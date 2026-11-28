@@ -1,12 +1,12 @@
 "use client";
 
 import React, { useState } from "react";
-import { useDashboardConfig, DASHBOARD_PRESETS } from "@/hooks/useDashboardConfig";
+import { useDashboardConfig } from "@/hooks/useDashboardConfig";
 import { WidgetRegistry } from "./WidgetRegistry";
 import { CustomizeDashboardModal } from "./CustomizeDashboardModal";
 import { MetricsListModal, DrillDownFilter } from "../widgets/MetricsListModal";
 import { AppButton } from "@/components/ui/AppButton";
-import { Settings2, AlertTriangle, Layers, Sparkles, SlidersHorizontal, LayoutDashboard, ChevronDown, ChevronUp, ChevronsUpDown, CheckCircle2, TrendingUp } from "lucide-react";
+import { Settings2, AlertTriangle, Sparkles, SlidersHorizontal, LayoutDashboard, ChevronDown, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 class WidgetErrorBoundary extends React.Component<{ children: React.ReactNode, type: string }, { hasError: boolean, error: Error | null }> {
@@ -64,13 +64,10 @@ const SECTIONS = [
 ];
 
 export function DashboardEngine({ metrics, kpis }: DashboardEngineProps) {
-  const { layout, loading, activePreset, applyPreset, saveLayout, resetToDefault } = useDashboardConfig();
+  const { layout, loading, saveLayout, resetToDefault } = useDashboardConfig();
   const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
   const [isListModalOpen, setIsListModalOpen] = useState(false);
   const [drillDownFilter, setDrillDownFilter] = useState<DrillDownFilter | null>(null);
-
-  const [presetDropdownOpen, setPresetDropdownOpen] = useState(false);
-  const presetRef = React.useRef<HTMLDivElement>(null);
 
   // Collapsed sections state: sectionId -> boolean
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
@@ -86,25 +83,17 @@ export function DashboardEngine({ metrics, kpis }: DashboardEngineProps) {
     setCollapsedSections({});
   };
 
+  const collapsibleSections = SECTIONS.filter(s => s.id !== "executive_center");
+
   const collapseAllSections = () => {
     const allCollapsed: Record<string, boolean> = {};
-    SECTIONS.forEach(s => {
+    collapsibleSections.forEach(s => {
       allCollapsed[s.id] = true;
     });
     setCollapsedSections(allCollapsed);
   };
 
-  const allAreCollapsed = SECTIONS.every(s => collapsedSections[s.id]);
-
-  React.useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (presetRef.current && !presetRef.current.contains(event.target as Node)) {
-        setPresetDropdownOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+  const allAreCollapsed = collapsibleSections.every(s => collapsedSections[s.id]);
 
   const handleDrillDown = (filter: DrillDownFilter) => {
     setDrillDownFilter(filter);
@@ -120,19 +109,23 @@ export function DashboardEngine({ metrics, kpis }: DashboardEngineProps) {
     return <div className="flex items-center justify-center h-64 text-sm text-muted-foreground animate-pulse">Loading Next-Gen Layout…</div>;
   }
 
-  // Active widgets ordered by user preference
-  const activeWidgets = layout.filter(w => w.order !== -1).sort((a, b) => a.order - b.order);
+  // Active widgets ordered by user preference (Executive smart digest & SLA ticker hidden per dashboard cleanup)
+  const activeWidgets = layout
+    .filter(w => w.order !== -1 && w.type !== "executive_digest" && w.type !== "sla_countdown")
+    .sort((a, b) => a.order - b.order);
 
   const renderSection = (section: typeof SECTIONS[0]) => {
     const sectionWidgets = activeWidgets.filter(w => section.types.includes(w.type));
     if (sectionWidgets.length === 0) return null;
 
-    const isCollapsed = !!collapsedSections[section.id];
+    const showSectionHeader = section.id !== "executive_center";
+    const isCollapsed = showSectionHeader ? !!collapsedSections[section.id] : false;
     const IconComp = section.icon;
 
     return (
       <div key={section.id} id={`section-${section.id}`} className="mb-8 scroll-mt-20">
-        {/* Card / Pill Section Header */}
+        {/* Card / Pill Section Header (omitted for executive_center) */}
+        {showSectionHeader && (
         <div 
           onClick={() => toggleSection(section.id)}
           className={cn(
@@ -174,6 +167,7 @@ export function DashboardEngine({ metrics, kpis }: DashboardEngineProps) {
             </div>
           </div>
         </div>
+        )}
 
         {/* Section Widgets Grid */}
         {!isCollapsed && (
@@ -216,98 +210,9 @@ export function DashboardEngine({ metrics, kpis }: DashboardEngineProps) {
 
   return (
     <div id="dashboard-export-area" className="w-full relative">
-      {/* KPI Sections Toolbar & Controls (Unwanted duplicate Workspace Overview title removed) */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-1 mb-4">
-        {/* Top Section KPI Quick Navigation & Accordion Pill Strip */}
-        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none flex-nowrap shrink-0 py-0.5">
-          <span className="text-[11px] font-semibold text-muted-foreground mr-1 shrink-0">
-            Sections:
-          </span>
-
-        {SECTIONS.map(s => {
-          const isCollapsed = !!collapsedSections[s.id];
-          const sectionWidgets = activeWidgets.filter(w => s.types.includes(w.type));
-          if (sectionWidgets.length === 0) return null;
-          const IconComp = s.icon;
-
-          return (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => {
-                // If collapsed, open it and scroll to it
-                if (isCollapsed) {
-                  setCollapsedSections(prev => ({ ...prev, [s.id]: false }));
-                }
-                setTimeout(() => {
-                  const el = document.getElementById(`section-${s.id}`);
-                  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }, 50);
-              }}
-              className={cn(
-                "flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors shrink-0 border select-none",
-                !isCollapsed 
-                  ? "bg-accent-soft text-accent-soft-text border-transparent" 
-                  : "bg-surface text-muted-foreground hover:text-foreground border-border hover:bg-surface-hover"
-              )}
-            >
-              <IconComp className="w-3.5 h-3.5" />
-              <span>{s.title.split('&')[0].trim()}</span>
-              <span className={cn(
-                "px-1.5 py-0.2 rounded-full text-[11px] font-semibold border",
-                !isCollapsed ? "bg-surface text-accent-soft-text border-border-active" : "bg-surface-hover text-muted-foreground border-border/40"
-              )}>
-                {sectionWidgets.length}
-              </span>
-              <span className="opacity-60 text-[11px]">
-                {isCollapsed ? "▸" : "▾"}
-              </span>
-            </button>
-          );
-        })}
-        </div>
-
-        <div className="ml-auto shrink-0 flex items-center gap-2 pl-2 flex-wrap">
-          {/* Preset Selector Dropdown */}
-          <div className="relative shrink-0" ref={presetRef}>
-            <AppButton
-              variant="outline"
-              size="sm"
-              leftIcon={<Layers className="h-3.5 w-3.5" />}
-              rightIcon={<ChevronDown className="h-3 w-3 opacity-60" />}
-              onClick={() => setPresetDropdownOpen(!presetDropdownOpen)}
-              className="text-xs theme-card-structural whitespace-nowrap h-7.5 px-2.5"
-            >
-              Preset: <strong className="ml-1 text-foreground truncate">{DASHBOARD_PRESETS[activePreset]?.name || "Custom"}</strong>
-            </AppButton>
-
-            {presetDropdownOpen && (
-              <div className="absolute right-0 mt-2 w-72 rounded-lg shadow-lg theme-card-structural border border-border z-50 p-1.5 animate-in fade-in slide-in-from-top-2 duration-150">
-                <div className="text-[11px] font-semibold text-muted-foreground px-3 py-1.5 border-b border-border/40">
-                  Switch dashboard layout preset
-                </div>
-                <div className="py-1 space-y-0.5">
-                  {Object.entries(DASHBOARD_PRESETS).map(([key, preset]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => {
-                        applyPreset(key);
-                        setPresetDropdownOpen(false);
-                      }}
-                      className={cn(
-                        "w-full text-left px-3 py-2 rounded-lg text-xs transition-colors flex flex-col",
-                        activePreset === key ? "bg-primary/15 text-primary font-semibold" : "hover:bg-surface text-foreground"
-                      )}
-                    >
-                      <span className="font-semibold">{preset.name}</span>
-                      <span className="text-[11px] text-muted-foreground font-normal line-clamp-1">{preset.description}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
+      {/* Dashboard Toolbar Controls */}
+      <div className="flex items-center justify-end gap-2 pb-1 mb-4">
+        <div className="shrink-0 flex items-center gap-2 flex-wrap">
 
           {/* Customize Button */}
           <AppButton 
