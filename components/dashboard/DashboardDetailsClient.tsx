@@ -2,7 +2,7 @@
 
 import React, { useMemo, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Download, Search, ExternalLink } from "lucide-react";
+import { ArrowLeft, Download, Search, ExternalLink, Layers, Activity, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import {
@@ -16,7 +16,6 @@ import {
 } from "@/components/ui/AppTable";
 import { MultiSelectFilter } from "@/components/ui/MultiSelectFilter";
 import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
-import { ReportKPIBar } from "@/components/ui/ReportKPIBar";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { formatDate } from "@/components/ui/data";
 import { usePersistentFilters } from "@/hooks/usePersistentFilters";
@@ -169,7 +168,7 @@ export default function DashboardDetailsClient({ initialMetrics }: { initialMetr
   const pageTitle = urlTitle || SLICE_LABELS[filters.slice] || "Dashboard Deliverables";
 
   return (
-    <div className="space-y-4">
+    <div className="w-full space-y-4">
       {/* Header with Back to Dashboard Navigation */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 min-w-0">
@@ -204,53 +203,86 @@ export default function DashboardDetailsClient({ initialMetrics }: { initialMetr
         </AppButton>
       </div>
 
-      {/* Summary KPIs */}
-      <ReportKPIBar
-        kpis={[
-          { label: "Total Shown", value: filtered.length },
-          { label: "Open / Active", value: filtered.length - completedCount },
-          { label: "Overdue / Breached", value: overdueCount },
-          { label: "Completed", value: completedCount },
-        ]}
-      />
+      {/* Full-Width Equal Summary KPIs */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 w-full">
+        <div className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs flex items-center justify-between gap-3">
+          <div>
+            <div className="text-xs font-medium text-muted">Total Shown</div>
+            <div className="text-2xl font-semibold text-foreground tabular-nums mt-0.5">{filtered.length}</div>
+          </div>
+          <div className="p-2 rounded-lg bg-accent-soft text-accent-soft-text shrink-0">
+            <Layers className="h-4 w-4" />
+          </div>
+        </div>
+        <div className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs flex items-center justify-between gap-3">
+          <div>
+            <div className="text-xs font-medium text-muted">Open / Active</div>
+            <div className="text-2xl font-semibold text-foreground tabular-nums mt-0.5">{filtered.length - completedCount}</div>
+          </div>
+          <div className="p-2 rounded-lg bg-info-soft text-info-text shrink-0">
+            <Activity className="h-4 w-4" />
+          </div>
+        </div>
+        <div className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs flex items-center justify-between gap-3">
+          <div>
+            <div className="text-xs font-medium text-muted">Overdue / Breached</div>
+            <div className={`text-2xl font-semibold tabular-nums mt-0.5 ${overdueCount > 0 ? "text-danger-text" : "text-foreground"}`}>{overdueCount}</div>
+          </div>
+          <div className={`p-2 rounded-lg shrink-0 ${overdueCount > 0 ? "bg-danger-soft text-danger-text" : "bg-sunken text-muted"}`}>
+            <AlertTriangle className="h-4 w-4" />
+          </div>
+        </div>
+        <div className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs flex items-center justify-between gap-3">
+          <div>
+            <div className="text-xs font-medium text-muted">Completed</div>
+            <div className="text-2xl font-semibold text-success-text tabular-nums mt-0.5">{completedCount}</div>
+          </div>
+          <div className="p-2 rounded-lg bg-success-soft text-success-text shrink-0">
+            <CheckCircle2 className="h-4 w-4" />
+          </div>
+        </div>
+      </div>
 
-      {/* Slice Switcher + Filters Bar */}
-      <div className="theme-card-structural rounded-xl p-3.5 space-y-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(Object.keys(SLICE_LABELS) as DashboardSliceKey[]).map((key) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => updateFilter("slice", key)}
-              className={`min-h-9 sm:min-h-7 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
-                filters.slice === key
-                  ? "bg-accent-soft text-accent-soft-text font-semibold border border-primary/25"
-                  : "bg-surface text-muted hover:text-foreground border border-border"
-              }`}
-            >
-              {key === "all"
-                ? "All"
-                : key === "open"
-                ? "Open"
-                : key === "overdue"
-                ? "Overdue"
-                : key === "due_soon"
-                ? "Due Soon (0–3d)"
-                : key === "pending_approval"
-                ? "Pending Approval"
-                : key === "unassigned"
-                ? "Unassigned"
-                : key === "stalled"
-                ? "Stalled (7d+)"
-                : key === "on_time"
-                ? "On-Time"
-                : "Recent"}
-            </button>
-          ))}
+      {/* Structured Slice Pills + Filter Toolbar */}
+      <div className="w-full rounded-xl border border-border bg-surface p-3.5 shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center gap-1 rounded-lg bg-sunken p-1 border border-border/60 w-full">
+          {(Object.keys(SLICE_LABELS) as DashboardSliceKey[]).map((key) => {
+            const active = filters.slice === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => updateFilter("slice", key)}
+                className={`min-h-9 sm:min-h-8 px-3 py-1 rounded-md text-xs transition-all whitespace-nowrap ${
+                  active
+                    ? "bg-surface text-foreground font-semibold shadow-xs ring-1 ring-border"
+                    : "text-muted hover:text-foreground hover:bg-surface/50 font-medium"
+                }`}
+              >
+                {key === "all"
+                  ? "All"
+                  : key === "open"
+                  ? "Open"
+                  : key === "overdue"
+                  ? "Overdue"
+                  : key === "due_soon"
+                  ? "Due Soon (0–3d)"
+                  : key === "pending_approval"
+                  ? "Pending Approval"
+                  : key === "unassigned"
+                  ? "Unassigned"
+                  : key === "stalled"
+                  ? "Stalled (7d+)"
+                  : key === "on_time"
+                  ? "On-Time"
+                  : "Recent"}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/50">
-          <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div className="relative w-full lg:w-72 shrink-0">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted" />
             <input
               type="search"
@@ -261,32 +293,34 @@ export default function DashboardDetailsClient({ initialMetrics }: { initialMetr
             />
           </div>
 
-          <MultiSelectFilter
-            placeholder="Module"
-            options={moduleOptions}
-            selectedValues={filters.modules}
-            onChange={(vals) => updateFilter("modules", vals)}
-          />
-          <MultiSelectFilter
-            placeholder="Status"
-            options={statusOptions}
-            selectedValues={filters.statuses}
-            onChange={(vals) => updateFilter("statuses", vals)}
-          />
-          <MultiSelectFilter
-            placeholder="Department"
-            options={departmentOptions}
-            selectedValues={filters.departments}
-            onChange={(vals) => updateFilter("departments", vals)}
-          />
-          <MultiSelectFilter
-            placeholder="Assignee"
-            options={assigneeOptions}
-            selectedValues={filters.assignees}
-            onChange={(vals) => updateFilter("assignees", vals)}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <MultiSelectFilter
+              placeholder="Module"
+              options={moduleOptions}
+              selectedValues={filters.modules}
+              onChange={(vals) => updateFilter("modules", vals)}
+            />
+            <MultiSelectFilter
+              placeholder="Status"
+              options={statusOptions}
+              selectedValues={filters.statuses}
+              onChange={(vals) => updateFilter("statuses", vals)}
+            />
+            <MultiSelectFilter
+              placeholder="Department"
+              options={departmentOptions}
+              selectedValues={filters.departments}
+              onChange={(vals) => updateFilter("departments", vals)}
+            />
+            <MultiSelectFilter
+              placeholder="Assignee"
+              options={assigneeOptions}
+              selectedValues={filters.assignees}
+              onChange={(vals) => updateFilter("assignees", vals)}
+            />
 
-          <ResetFiltersButton hasFilters={hasFilters} onReset={resetFilters} />
+            <ResetFiltersButton hasFilters={hasFilters} onReset={resetFilters} />
+          </div>
         </div>
       </div>
 
