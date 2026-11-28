@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/AppTable";
 import { MultiSelectFilter } from "@/components/ui/MultiSelectFilter";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/feedback/States";
+import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
 import { usePermissions } from "@/hooks/usePermissions";
 import { generateTicketReportData, type TicketReportRow } from "@/lib/actions/ticket_reports";
 import { cn } from "@/lib/utils";
@@ -425,6 +426,9 @@ export default function TicketReportsClient() {
     setIsSelectAllFiltered(false);
     setCurrentPage(1);
     setDateError(null);
+    try {
+      window.sessionStorage.removeItem("chandak_ticket_reports_filter_state_v1");
+    } catch { /* ignore */ }
   };
 
   const fileStamp = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
@@ -603,11 +607,7 @@ export default function TicketReportsClient() {
           <MultiSelectFilter placeholder="Department" options={optionsOf(rows, "department")} selectedValues={departments} onChange={setDepartments} />
           <MultiSelectFilter placeholder="Assigned to" options={optionsOf(rows, "assigned_to")} selectedValues={assignees} onChange={setAssignees} />
 
-          {hasFilters && (
-            <AppButton variant="ghost" size="sm" onClick={resetFilters} leftIcon={<RotateCcw className="h-3.5 w-3.5" />}>
-              Clear
-            </AppButton>
-          )}
+          <ResetFiltersButton hasFilters={hasFilters} onReset={resetFilters} />
 
           {/* Actions: Columns & Export */}
           <div className="ml-auto flex items-center gap-2">

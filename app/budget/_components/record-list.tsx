@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as A from "@/lib/budget/actions";
 import { useAction } from "./forms";
+import { usePersistentFilters } from "@/hooks/usePersistentFilters";
 
 /**
  * One list-page standard for every budget record (budgets, bills, cost entries, masters):
@@ -42,8 +43,17 @@ export function RecordList({
   columns: RecordColumn[]; rows: RecordRow[]; filters?: RecordFilter[]; searchPlaceholder?: string; empty?: React.ReactNode;
   toolbar?: React.ReactNode; initialFilters?: Record<string, string>; footer?: React.ReactNode; highlight?: string | null;
 }) {
-  const [q, setQ] = useState("");
-  const [f, setF] = useState<Record<string, string>>(initialFilters ?? {});
+  const pathname = usePathname() || "/budget";
+  const hasExplicitInitial = Boolean(initialFilters && Object.values(initialFilters).some(Boolean));
+  const { filters: persisted, setFilters: setPersisted, resetFilters } = usePersistentFilters<{
+    q: string;
+    f: Record<string, string>;
+  }>(`chandak_budget_list_v1_${pathname}`, { q: "", f: initialFilters ?? {} });
+  const q = persisted.q;
+  const setQ = (val: string) => setPersisted((prev) => ({ ...prev, q: val }));
+  const f = hasExplicitInitial ? (initialFilters ?? {}) : persisted.f;
+  const setF = (updater: (prev: Record<string, string>) => Record<string, string>) =>
+    setPersisted((prev) => ({ ...prev, f: updater(prev.f) }));
   const [open, setOpen] = useState<string | null>(null);
   const shown = useMemo(() => rows.filter((r) => {
     if (q && !r.search.includes(q.trim().toLowerCase())) return false;
@@ -77,7 +87,7 @@ export function RecordList({
             </select>
           </label>
         ))}
-        {active > 0 && <button type="button" className="btn-action" onClick={() => { setQ(""); setF({}); }}>Clear filters</button>}
+        {active > 0 && <button type="button" className="btn-action" onClick={resetFilters}>Reset filters</button>}
         <span className="rl-count">Showing <b>{shown.length}</b> of {rows.length}</span>
         {toolbar && <div className="rl-tools">{toolbar}</div>}
       </div>

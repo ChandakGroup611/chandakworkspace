@@ -1,7 +1,7 @@
 "use client";
 
 import { recordCreatedHref } from "@/components/ui/record";
-import React, { useState, useEffect, useMemo, Suspense } from "react";
+import React, { useState, useEffect, useMemo, useRef, Suspense } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { TicketCreationWizard } from "@/components/tickets/TicketCreationWizard";
 import { AppButton } from "@/components/ui/AppButton";
@@ -44,6 +44,7 @@ import { EmptyState } from "@/components/ui/feedback/States";
 import { MultiSelectFilter } from "@/components/ui/MultiSelectFilter";
 import { cn } from "@/lib/utils";
 import ChandakLoader from "@/components/ui/ChandakLoader";
+import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
 
 export default function TicketsPage() {
   return (
@@ -103,6 +104,56 @@ function TicketsPageContent() {
   const [dueFrom, setDueFrom] = useState("");
   const [dueTo, setDueTo] = useState("");
   const [dateError, setDateError] = useState<string | null>(null);
+
+  const isTicketsFilterHydratedRef = useRef(false);
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem("chandak_tickets_list_filter_state_v1");
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (p && typeof p === "object") {
+          if (typeof p.searchQuery === "string") setSearchQuery(p.searchQuery);
+          if (Array.isArray(p.selectedScopes)) setSelectedScopes(p.selectedScopes);
+          if (Array.isArray(p.selectedStatuses)) setSelectedStatuses(p.selectedStatuses);
+          if (Array.isArray(p.selectedPriorities)) setSelectedPriorities(p.selectedPriorities);
+          if (Array.isArray(p.selectedDepartments)) setSelectedDepartments(p.selectedDepartments);
+          if (Array.isArray(p.selectedAssignees)) setSelectedAssignees(p.selectedAssignees);
+          if (Array.isArray(p.selectedCategories)) setSelectedCategories(p.selectedCategories);
+          if (p.selectedCard !== undefined) setSelectedCard(p.selectedCard);
+          if (p.dateMode) setDateMode(p.dateMode);
+          if (typeof p.createdFrom === "string") setCreatedFrom(p.createdFrom);
+          if (typeof p.createdTo === "string") setCreatedTo(p.createdTo);
+          if (typeof p.dueFrom === "string") setDueFrom(p.dueFrom);
+          if (typeof p.dueTo === "string") setDueTo(p.dueTo);
+        }
+      }
+    } catch { /* ignore */ }
+    isTicketsFilterHydratedRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!isTicketsFilterHydratedRef.current) return;
+    try {
+      window.sessionStorage.setItem(
+        "chandak_tickets_list_filter_state_v1",
+        JSON.stringify({
+          searchQuery,
+          selectedScopes,
+          selectedStatuses,
+          selectedPriorities,
+          selectedDepartments,
+          selectedAssignees,
+          selectedCategories,
+          selectedCard,
+          dateMode,
+          createdFrom,
+          createdTo,
+          dueFrom,
+          dueTo,
+        })
+      );
+    } catch { /* ignore */ }
+  }, [searchQuery, selectedScopes, selectedStatuses, selectedPriorities, selectedDepartments, selectedAssignees, selectedCategories, selectedCard, dateMode, createdFrom, createdTo, dueFrom, dueTo]);
 
   const [showWizard, setShowWizard] = useState(false);
   // Record standard: the ticket just raised is highlighted in the list.
@@ -437,6 +488,9 @@ function TicketsPageContent() {
     setDueFrom("");
     setDueTo("");
     setDateError(null);
+    try {
+      window.sessionStorage.removeItem("chandak_tickets_list_filter_state_v1");
+    } catch { /* ignore */ }
   };
 
   if (!mounted || permissionsLoading) {
@@ -579,11 +633,7 @@ function TicketsPageContent() {
             <MultiSelectFilter placeholder="Assignee" options={assigneeOptions} selectedValues={selectedAssignees} onChange={setSelectedAssignees} />
             <MultiSelectFilter placeholder="Category" options={categoryOptions} selectedValues={selectedCategories} onChange={setSelectedCategories} />
 
-            {hasActiveFilters && (
-              <AppButton variant="ghost" size="sm" onClick={handleClearAllFilters} leftIcon={<RotateCcw className="h-3.5 w-3.5" />}>
-                Clear
-              </AppButton>
-            )}
+            <ResetFiltersButton hasFilters={hasActiveFilters} onReset={handleClearAllFilters} />
           </div>
 
           {/* Date Filtering Section */}

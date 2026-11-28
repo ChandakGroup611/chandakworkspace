@@ -47,6 +47,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/ui/feedback/S
 import { usePermissions } from "@/hooks/usePermissions";
 import { useSavedFilters, SavedFilter } from "@/hooks/useSavedFilters";
 import { SavedFiltersDropdown } from "@/components/ui/SavedFiltersDropdown";
+import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
 import { StatusBadge, PriorityIndicator, UserCell } from "@/components/ui/data";
 import { RequirementPrintModal } from "@/components/requirements/RequirementPrintModal";
 import { cn } from "@/lib/utils";
@@ -186,6 +187,59 @@ export default function RequirementListViewClient({ initialReqs }: { initialReqs
   const [colSearchQuery, setColSearchQuery] = useState("");
 
   const headerCheckboxRef = useRef<HTMLInputElement>(null);
+  const isFilterHydratedRef = useRef(false);
+
+  // Restore filter state across record navigation & Back to report/list
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem("chandak_req_reports_filter_state_v1");
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (p && typeof p === "object") {
+          if (typeof p.query === "string") setQuery(p.query);
+          if (Array.isArray(p.systems)) setSystems(p.systems);
+          if (Array.isArray(p.departments)) setDepartments(p.departments);
+          if (Array.isArray(p.statuses)) setStatuses(p.statuses);
+          if (Array.isArray(p.priorities)) setPriorities(p.priorities);
+          if (Array.isArray(p.assignees)) setAssignees(p.assignees);
+          if (Array.isArray(p.requesters)) setRequesters(p.requesters);
+          if (p.kpiCard !== undefined) setKpiCard(p.kpiCard);
+          if (p.dateMode) setDateMode(p.dateMode);
+          if (typeof p.createdFrom === "string") setCreatedFrom(p.createdFrom);
+          if (typeof p.createdTo === "string") setCreatedTo(p.createdTo);
+          if (typeof p.dueFrom === "string") setDueFrom(p.dueFrom);
+          if (typeof p.dueTo === "string") setDueTo(p.dueTo);
+          if (p.columnFilters && typeof p.columnFilters === "object") setColumnFilters(p.columnFilters);
+        }
+      }
+    } catch { /* ignore */ }
+    isFilterHydratedRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!isFilterHydratedRef.current) return;
+    try {
+      window.sessionStorage.setItem(
+        "chandak_req_reports_filter_state_v1",
+        JSON.stringify({
+          query,
+          systems,
+          departments,
+          statuses,
+          priorities,
+          assignees,
+          requesters,
+          kpiCard,
+          dateMode,
+          createdFrom,
+          createdTo,
+          dueFrom,
+          dueTo,
+          columnFilters,
+        })
+      );
+    } catch { /* ignore */ }
+  }, [query, systems, departments, statuses, priorities, assignees, requesters, kpiCard, dateMode, createdFrom, createdTo, dueFrom, dueTo, columnFilters]);
 
   // Restore columns choice from localStorage
   useEffect(() => {
@@ -316,6 +370,7 @@ export default function RequirementListViewClient({ initialReqs }: { initialReqs
     setCurrentPage(1);
     try {
       window.sessionStorage.removeItem(REPORT_STATE_STORAGE_KEY);
+      window.sessionStorage.removeItem("chandak_req_reports_filter_state_v1");
     } catch { }
   }, []);
 
@@ -730,6 +785,8 @@ export default function RequirementListViewClient({ initialReqs }: { initialReqs
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <ResetFiltersButton hasFilters={isFiltersActive} onReset={resetAllFilters} />
+
           {/* Saved Filters Dropdown */}
           <SavedFiltersDropdown<ReqReportFilterPayload>
             savedFilters={savedFilters}

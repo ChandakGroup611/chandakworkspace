@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { Search, X } from "lucide-react";
+import { RotateCcw, Search } from "lucide-react";
 
 /**
  * Filter bar for the Meet list pages. It's a plain GET form, so filters live in the URL
@@ -65,8 +65,8 @@ export default function ListFilters({
       <div className="flex items-center gap-2">
         <button type="submit" className="h-9 rounded-md border border-border bg-surface px-3 text-[13.5px] font-semibold text-foreground hover:bg-surface-hover">Apply</button>
         {active && (
-          <Link href={action + (hidden.tab ? `?tab=${hidden.tab}` : "")} className="inline-flex h-9 items-center gap-1 px-1 text-[13px] font-medium text-primary hover:underline">
-            <X className="h-3.5 w-3.5" aria-hidden /> Clear
+          <Link href={action + (hidden.tab ? `?tab=${hidden.tab}` : "")} className="inline-flex h-9 items-center gap-1 px-2 text-[13px] font-medium text-muted hover:text-danger">
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Reset filters
           </Link>
         )}
       </div>

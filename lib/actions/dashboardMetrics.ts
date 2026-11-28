@@ -54,7 +54,19 @@ export async function fetchLiveDashboardMetrics() {
       }
     }
 
-    // Get tasks where user is a participant
+    // Get tasks where user is a participant (for scope & personal "Enrolled me" filter)
+    const myEnrolledTaskIds = new Set<string>();
+    const { data: myTaskParticipants } = await supabase
+      .from("task_participants")
+      .select("task_id, tasks!inner(id)")
+      .eq("user_id", userId)
+      .eq("tasks.is_deleted", false);
+    if (myTaskParticipants) {
+      myTaskParticipants.forEach((p: any) => myEnrolledTaskIds.add(p.task_id));
+    }
+
+    const myEnrolledWsIds = new Set<string>(wsMembers?.map((m: any) => m.workspace_id) || []);
+
     for (const uChunk of userScopeChunks) {
       const { data: taskParticipants } = await supabase
         .from("task_participants")
@@ -362,7 +374,8 @@ export async function fetchLiveDashboardMetrics() {
         dueDate: t.end_date,
         daysInStatus: daysInStatus,
         slaRemainingMs: slaRemainingMs,
-        isOverdue: isOverdue(t.end_date, status)
+        isOverdue: isOverdue(t.end_date, status),
+        isEnrolled: myEnrolledTaskIds.has(t.id)
       });
     });
 
@@ -517,7 +530,8 @@ export async function fetchLiveDashboardMetrics() {
         dueDate: w.end_date,
         daysInStatus: daysInStatus,
         slaRemainingMs: null,
-        isOverdue: isOverdue(w.end_date, status)
+        isOverdue: isOverdue(w.end_date, status),
+        isEnrolled: myEnrolledWsIds.has(w.id)
       });
     });
 

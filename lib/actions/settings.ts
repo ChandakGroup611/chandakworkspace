@@ -143,6 +143,7 @@ export async function saveTemplateAndRules(payload: any, editId?: string) {
           .from("notification_rules")
           .update({ 
             recipient_type: recipient_types || [],
+            is_active: templatePayload.is_active ?? true,
             updated_at: nowIso 
           })
           .eq("id", rule.id);
@@ -154,7 +155,7 @@ export async function saveTemplateAndRules(payload: any, editId?: string) {
           module: templatePayload.module,
           event: targetEvent,
           recipient_type: recipient_types || [],
-          is_active: true
+          is_active: templatePayload.is_active ?? true
         });
     }
   }

@@ -12,8 +12,9 @@ import { onRenderCallback } from "@/utils/performance/profiler-utils";
 import { performanceGovernor, DegradationStage } from "@/utils/performance/PerformanceGovernanceEngine";
 import { ExperienceProvider } from "@/components/theme/ExperienceProvider";
 import { AppButton } from "@/components/ui/AppButton";
-import { Download, Plus, LayoutDashboard, Briefcase, Sparkles, Building2, Users, UserCheck, Globe, Printer } from "lucide-react";
+import { Download, Plus, LayoutDashboard, Briefcase, Sparkles, Building2, Users, UserCheck, Printer, UserPlus } from "lucide-react";
 import { MultiSelectFilter } from "@/components/ui/MultiSelectFilter";
+import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
 import { useSearchParams, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 
@@ -33,7 +34,7 @@ const STATUS_OPTIONS = [
   { value: "Resolved", label: "Resolved/Done" },
 ];
 
-type HierarchyScope = "all" | "my_dept" | "my_reports" | "assigned_me";
+type HierarchyScope = "all" | "my_dept" | "my_reports" | "assigned_me" | "enrolled_me";
 
 interface DashboardCommandCenterProps {
   metrics?: any[];
@@ -80,7 +81,7 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
 
   // Hierarchy & Department filter state
   const [hierarchyScope, setHierarchyScope] = useState<HierarchyScope>("all");
-  const [selectedDepartmentName, setSelectedDepartmentName] = useState<string>("ALL");
+  const [selectedDepartmentNames, setSelectedDepartmentNames] = useState<string[]>([]);
 
   const [globalScopes, setGlobalScopes] = useState<string[]>(SCOPE_OPTIONS.map(o => o.value));
   const [globalStatuses, setGlobalStatuses] = useState<string[]>(STATUS_OPTIONS.map(o => o.value));
@@ -158,6 +159,24 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
   const isManager = currentUser?.isManager || (currentUser?.subordinateUserIds && currentUser.subordinateUserIds.length > 1);
   const managedDepts = currentUser?.managedDepartments || [];
 
+  const departmentFilterOptions = useMemo(() => {
+    const source = isSuperAdmin
+      ? (meta?.departments || [])
+      : managedDepts.length > 0
+      ? managedDepts
+      : (meta?.departments || []);
+    const names = new Set<string>();
+    source.forEach((d: any) => {
+      if (d?.name) names.add(String(d.name));
+    });
+    metrics.forEach((m) => {
+      if (m.departmentName) names.add(String(m.departmentName));
+    });
+    return Array.from(names)
+      .sort((a, b) => a.localeCompare(b))
+      .map((name) => ({ value: name, label: name }));
+  }, [isSuperAdmin, meta?.departments, managedDepts, metrics]);
+
   // Automatically enforce user scope: non-super-admins cannot default to or remain on "all"
   useEffect(() => {
     if (currentUser && !isSuperAdmin && hierarchyScope === "all") {
@@ -177,8 +196,8 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
 
       // 1. Hierarchy & Department Filtering
       if (hierarchyScope === "my_dept") {
-        if (selectedDepartmentName !== "ALL") {
-          if (m.departmentName !== selectedDepartmentName) return false;
+        if (selectedDepartmentNames.length > 0) {
+          if (!selectedDepartmentNames.includes(m.departmentName)) return false;
         } else {
           // If viewing all managed departments (e.g. CFO managing Finance + Accounts)
           if (managedDepts.length > 0) {
@@ -194,11 +213,13 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
         if (!subIds.includes(m.userId)) return false;
       } else if (hierarchyScope === "assigned_me" && currentUser?.id) {
         if (m.userId !== currentUser.id) return false;
+      } else if (hierarchyScope === "enrolled_me") {
+        if (!m.isEnrolled) return false;
       }
 
-      // 2. Specific Department Filter (when set under any scope)
-      if (selectedDepartmentName !== "ALL" && hierarchyScope !== "my_dept") {
-        if (m.departmentName !== selectedDepartmentName) return false;
+      // 2. Specific Multi-Department Filter (when set under any scope)
+      if (selectedDepartmentNames.length > 0 && hierarchyScope !== "my_dept") {
+        if (!selectedDepartmentNames.includes(m.departmentName)) return false;
       }
 
       // 3. Workspace & Sub-workspace Matching
@@ -241,7 +262,7 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
 
       return statusMatch;
     });
-  }, [metrics, hierarchyScope, selectedDepartmentName, currentUser, managedDepts, globalWorkspaces, globalSubWorkspaces, globalScopes, globalUsers, globalStatuses, usersInitialized, uniqueUsers]);
+  }, [metrics, hierarchyScope, selectedDepartmentNames, currentUser, managedDepts, globalWorkspaces, globalSubWorkspaces, globalScopes, globalUsers, globalStatuses, usersInitialized, uniqueUsers]);
 
   // Dynamic KPIs calculated strictly from filteredMetrics for full segregation
   const dynamicKpis = useMemo(() => {
@@ -525,41 +546,16 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
           )}
         </div>
 
-        {/* HIERARCHY SCOPE BAR (Overview Mode) */}
+        {/* HIERARCHY & DEPARTMENT FILTER BAR (Overview Mode) */}
         {activeView === "overview" && (
-          <div className="px-3 sm:px-6 py-2 bg-surface/40 border-b border-border flex items-center justify-between gap-2 overflow-x-auto scrollbar-none text-xs">
-            <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
-              <span className="text-[11px] sm:text-[11px] font-semibold text-muted-foreground mr-1 shrink-0">
-                Scope:
-              </span>
-
-              {/* Entire Organization (Super Admin / Global) */}
-              {isSuperAdmin && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setHierarchyScope("all");
-                    setSelectedDepartmentName("ALL");
-                  }}
-                  className={cn(
-                    "flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold transition-all whitespace-nowrap shrink-0",
-                    hierarchyScope === "all" && selectedDepartmentName === "ALL"
-                      ? "bg-accent-soft text-accent-soft-text font-semibold ring-1 ring-inset ring-primary/25"
-                      : "bg-surface text-subtle hover:text-foreground hover:bg-surface-hover border border-border"
-                  )}
-                >
-                  <Globe className="w-3.5 h-3.5" />
-                  Entire organisation
-                </button>
-              )}
-
+          <div className="px-3 sm:px-6 py-2 bg-surface/40 border-b border-border flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
               {/* Reporting Line (for CFO / Managers / Team Leads) */}
               {isManager && (
                 <button
                   type="button"
                   onClick={() => {
-                    setHierarchyScope("my_reports");
-                    setSelectedDepartmentName("ALL");
+                    setHierarchyScope((prev) => (prev === "my_reports" && isSuperAdmin ? "all" : "my_reports"));
                   }}
                   className={cn(
                     "flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all whitespace-nowrap",
@@ -573,47 +569,39 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
                 </button>
               )}
 
-              {/* Department(s) Scope (Handles Single Dept or CFO Multi-Department) */}
-              {(managedDepts.length > 0 || currentUser?.departmentName) && (
-                <div className="flex items-center gap-1 bg-surface/60 rounded-lg p-0.5 border border-border/40">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setHierarchyScope("my_dept");
-                      setSelectedDepartmentName("ALL");
-                    }}
-                    className={cn(
-                      "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-all whitespace-nowrap",
-                      hierarchyScope === "my_dept" && selectedDepartmentName === "ALL"
-                        ? "bg-accent-soft text-accent-soft-text font-semibold ring-1 ring-inset ring-primary/25"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    <Building2 className="w-3.5 h-3.5" />
-                    {managedDepts.length > 1
-                      ? `All My Depts (${managedDepts.length})`
-                      : `My Dept (${currentUser?.departmentName || "General"})`}
-                  </button>
-
-                  {/* Multi-Department Dropdown (e.g. for CFO) */}
-                  {(managedDepts.length > 1 || isSuperAdmin) && (
-                    <select
-                      value={selectedDepartmentName}
-                      onChange={(e) => {
-                        setSelectedDepartmentName(e.target.value);
-                        setHierarchyScope("my_dept");
+              {/* Department(s) Scope & Multi-Department Filter */}
+              {(managedDepts.length > 0 || currentUser?.departmentName || isSuperAdmin) && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(managedDepts.length > 0 || currentUser?.departmentName) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHierarchyScope((prev) => (prev === "my_dept" && isSuperAdmin ? "all" : "my_dept"));
+                        setSelectedDepartmentNames([]);
                       }}
-                      className="text-xs bg-background/80 border border-border rounded px-2 py-0.5 text-foreground font-semibold cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary"
+                      className={cn(
+                        "flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all whitespace-nowrap border",
+                        hierarchyScope === "my_dept" && selectedDepartmentNames.length === 0
+                          ? "bg-accent-soft text-accent-soft-text font-semibold border-primary/25"
+                          : "bg-surface text-subtle hover:text-foreground hover:bg-surface-hover border-border"
+                      )}
                     >
-                      <option value="ALL">
-                        {isSuperAdmin ? "Filter by Dept (All)" : `All Managed (${managedDepts.length})`}
-                      </option>
-                      {(isSuperAdmin ? (meta?.departments || []) : managedDepts).map((d: any) => (
-                        <option key={d.id} value={d.name}>
-                          {d.name}
-                        </option>
-                      ))}
-                    </select>
+                      <Building2 className="w-3.5 h-3.5" />
+                      {managedDepts.length > 1
+                        ? `All My Depts (${managedDepts.length})`
+                        : `My Dept (${currentUser?.departmentName || "General"})`}
+                    </button>
+                  )}
+
+                  {(managedDepts.length > 1 || isSuperAdmin) && departmentFilterOptions.length > 0 && (
+                    <MultiSelectFilter
+                      placeholder="Departments"
+                      options={departmentFilterOptions}
+                      selectedValues={selectedDepartmentNames}
+                      onChange={(vals) => {
+                        setSelectedDepartmentNames(vals);
+                      }}
+                    />
                   )}
                 </div>
               )}
@@ -622,8 +610,7 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
               <button
                 type="button"
                 onClick={() => {
-                  setHierarchyScope("assigned_me");
-                  setSelectedDepartmentName("ALL");
+                  setHierarchyScope((prev) => (prev === "assigned_me" && isSuperAdmin ? "all" : "assigned_me"));
                 }}
                 className={cn(
                   "flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all whitespace-nowrap",
@@ -635,10 +622,39 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
                 <UserCheck className="w-3.5 h-3.5" />
                 Assigned to me
               </button>
-            </div>
 
-            <div className="text-[11px] text-muted-foreground font-medium shrink-0">
-              Showing <strong className="text-foreground">{filteredMetrics.length}</strong> of {metrics.length} operational deliverables
+              {/* Personal Enrolled Scope */}
+              <button
+                type="button"
+                onClick={() => {
+                  setHierarchyScope((prev) => (prev === "enrolled_me" && isSuperAdmin ? "all" : "enrolled_me"));
+                }}
+                className={cn(
+                  "flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all whitespace-nowrap",
+                  hierarchyScope === "enrolled_me"
+                    ? "bg-accent-soft text-accent-soft-text font-semibold ring-1 ring-inset ring-primary/25"
+                    : "bg-surface text-subtle hover:text-foreground hover:bg-surface-hover border border-border"
+                )}
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                Enrolled me
+              </button>
+
+              <ResetFiltersButton
+                hasFilters={Boolean(selectedDepartmentNames.length > 0 || (isSuperAdmin && hierarchyScope !== "all"))}
+                onReset={() => {
+                  setSelectedDepartmentNames([]);
+                  setHierarchyScope(
+                    isSuperAdmin
+                      ? "all"
+                      : isManager
+                      ? "my_reports"
+                      : currentUser?.departmentName
+                      ? "my_dept"
+                      : "assigned_me"
+                  );
+                }}
+              />
             </div>
           </div>
         )}

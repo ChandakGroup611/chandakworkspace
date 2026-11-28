@@ -8,6 +8,46 @@ type NotificationPayload = {
   [key: string]: any; // Additional data for merge tags
 };
 
+/**
+ * Resolves a custom template from `email_templates` for direct/external mailers
+ * (such as DMS document sharing), hydrating subject and html_body with merge tags.
+ * Returns `null` if the template exists and is marked inactive (`is_active === false`),
+ * so Active/Inactive toggles directly control email dispatch.
+ */
+export async function renderCustomEmailTemplate(
+  moduleName: string,
+  eventName: string,
+  payload: Record<string, any>,
+  fallback: { subject: string; htmlBody: string }
+): Promise<{ subject: string; htmlBody: string } | null> {
+  try {
+    const { data: templates } = await supabaseAdmin
+      .from("email_templates")
+      .select("subject, html_body, is_active")
+      .ilike("module", moduleName)
+      .ilike("event", eventName)
+      .order("updated_at", { ascending: false, nullsFirst: false })
+      .order("created_at", { ascending: false })
+      .limit(1);
+
+    const template = templates && templates.length > 0 ? templates[0] : null;
+    if (!template) return fallback;
+    if (template.is_active === false) return null;
+
+    const subject = template.subject
+      ? stripHtmlToText(hydrateTemplate(template.subject, payload))
+      : fallback.subject;
+    const htmlBody =
+      template.html_body && String(template.html_body).trim()
+        ? hydrateTemplate(template.html_body, payload)
+        : fallback.htmlBody;
+
+    return { subject, htmlBody };
+  } catch {
+    return fallback;
+  }
+}
+
 export async function queueBusinessEvent(moduleName: string, eventName: string, payload: NotificationPayload) {
   try {
     // 1. Fetch active rules for this event (with fallback between Created and Assigned)
@@ -46,13 +86,13 @@ export async function queueBusinessEvent(moduleName: string, eventName: string, 
 
     if (matchedRules.length === 0) return;
 
-    // 2. Fetch the active template for this event (prioritizing recently updated/customized templates)
+    // 2. Fetch the latest template for this event (prioritizing recently updated/customized templates)
+    // Check regardless of is_active so an explicitly deactivated template suppresses sending.
     let { data: templates } = await supabaseAdmin
       .from("email_templates")
       .select("*")
       .ilike("module", moduleName)
       .ilike("event", eventName)
-      .eq("is_active", true)
       .order("updated_at", { ascending: false, nullsFirst: false })
       .order("created_at", { ascending: false })
       .limit(1);
@@ -71,7 +111,6 @@ export async function queueBusinessEvent(moduleName: string, eventName: string, 
           .select("*")
           .ilike("module", moduleName)
           .ilike("event", fallbackEvent)
-          .eq("is_active", true)
           .order("updated_at", { ascending: false, nullsFirst: false })
           .order("created_at", { ascending: false })
           .limit(1);
@@ -80,6 +119,9 @@ export async function queueBusinessEvent(moduleName: string, eventName: string, 
         }
       }
     }
+
+    // If the template exists and is explicitly marked inactive, do not send any email.
+    if (template && template.is_active === false) return;
 
     // Chandak Meet sends only what the admin wrote: no template, no email (no built-in text).
     if (moduleName === "Meet" && !(template?.html_body && String(template.html_body).trim())) return;

@@ -32,6 +32,8 @@ import {
   ArrowRight
 } from "lucide-react";
 import { formatDate } from "@/components/ui/data";
+import { usePersistentFilters } from "@/hooks/usePersistentFilters";
+import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
 
 interface AMCContractsListTabProps {
   records: any[];
@@ -62,11 +64,30 @@ export function AMCContractsListTab({
   onDelete,
   hasPermission
 }: AMCContractsListTabProps) {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [deptFilter, setDeptFilter] = useState("all");
-  const [vendorFilter, setVendorFilter] = useState("all");
-  const [expiryFilter, setExpiryFilter] = useState<"all" | "active" | "expiring30" | "expiring60" | "expired">("all");
+  const { filters: persisted, updateFilter, resetFilters } = usePersistentFilters<{
+    searchQuery: string;
+    statusFilter: string;
+    deptFilter: string;
+    vendorFilter: string;
+    expiryFilter: "all" | "active" | "expiring30" | "expiring60" | "expired";
+  }>("chandak_amc_contracts_list_v1", {
+    searchQuery: "",
+    statusFilter: "all",
+    deptFilter: "all",
+    vendorFilter: "all",
+    expiryFilter: "all",
+  });
+  const searchQuery = persisted.searchQuery;
+  const setSearchQuery = (v: string) => updateFilter("searchQuery", v);
+  const statusFilter = persisted.statusFilter;
+  const setStatusFilter = (v: string) => updateFilter("statusFilter", v);
+  const deptFilter = persisted.deptFilter;
+  const setDeptFilter = (v: string) => updateFilter("deptFilter", v);
+  const vendorFilter = persisted.vendorFilter;
+  const setVendorFilter = (v: string) => updateFilter("vendorFilter", v);
+  const expiryFilter = persisted.expiryFilter;
+  const setExpiryFilter = (v: "all" | "active" | "expiring30" | "expiring60" | "expired") => updateFilter("expiryFilter", v);
+  const hasFilters = Boolean(searchQuery || statusFilter !== "all" || deptFilter !== "all" || vendorFilter !== "all" || expiryFilter !== "all");
 
   const vendorMap = useMemo(() => {
     return Object.fromEntries(vendors.map(v => [v.id, v.vendor_name || v.name]));
@@ -274,6 +295,8 @@ export function AMCContractsListTab({
             <option value="Expired">Expired</option>
             <option value="Terminated">Terminated</option>
           </select>
+
+          <ResetFiltersButton hasFilters={hasFilters} onReset={resetFilters} />
 
           {/* Active count badge */}
           <span className="ml-auto text-muted font-mono text-[11.5px]">

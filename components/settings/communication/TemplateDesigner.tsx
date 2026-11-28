@@ -91,6 +91,8 @@ const MODULES = [
   "Ticket", 
   "Requirement", 
   "Approval",
+  "Design",
+  "DMS",
   "Vehicle (FleetDesk)",
   "AMC (Contracts)",
   "SLA Management",
@@ -177,6 +179,38 @@ export function getEventsForModule(moduleName?: string): string[] {
       "Comment Added",
       "Updated",
       "Completed"
+    ];
+  }
+  if (mod === "dms") {
+    return [
+      "Document Shared",
+      "Share OTP Requested",
+      "Share Security Escalation"
+    ];
+  }
+  if (mod === "design") {
+    return [
+      "Drawing Submitted",
+      "Drawing Approved",
+      "Drawing Returned",
+      "GFC Released",
+      "Review Overdue",
+      "Revision Overdue",
+      "Daily Digest",
+      "Design Received",
+      "Drawing Coordination Started",
+      "Drawing Coordination Completed",
+      "Drawing Handed Over",
+      "Drawing Receipt Confirmed",
+      "Drawing Returned for Revision",
+      "Revised Drawing Resubmitted",
+      "Drawing Next Check Due",
+      "Drawing Next Task Created",
+      "Drawing SLA Due Soon",
+      "Drawing SLA Breached",
+      "Drawing Task Closed",
+      "Drawing Transmittal Issued",
+      "Drawing Transmittal Acknowledged"
     ];
   }
   if (mod.includes("amc")) {

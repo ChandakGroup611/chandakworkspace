@@ -24,6 +24,8 @@ import { AppButton } from "@/components/ui/AppButton";
 import { StatusBadge } from "@/components/meet/StatusBadge";
 import type { MeetingMoMVersion } from "@/types/meet";
 import { EmptyState } from "@/components/ui/feedback/States";
+import { usePersistentFilters } from "@/hooks/usePersistentFilters";
+import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
 
 interface ReportsClientProps {
   initialReportData: {
@@ -50,8 +52,14 @@ const ATT_LABEL: Record<string, string> = { present: "Present", late: "Late", ab
 const dt = (x: string | null) => (x ? new Date(x).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "—");
 
 export default function ReportsClient({ initialReportData }: ReportsClientProps) {
-  const [activeTab, setActiveTab] = useState<ReportTab>("r1");
-  const [search, setSearch] = useState("");
+  const { filters: persisted, updateFilter, resetFilters } = usePersistentFilters<{ activeTab: ReportTab; search: string }>(
+    "chandak_meet_reports_filter_state_v1",
+    { activeTab: "r1", search: "" }
+  );
+  const activeTab = persisted.activeTab;
+  const setActiveTab = (tab: ReportTab) => updateFilter("activeTab", tab);
+  const search = persisted.search;
+  const setSearch = (val: string) => updateFilter("search", val);
   const [selectedMoM, setSelectedMoM] = useState<any | null>(null);
 
   const reportTabs = [
@@ -232,6 +240,10 @@ export default function ReportsClient({ initialReportData }: ReportsClientProps)
         </div>
 
         <div className="flex items-center gap-2 self-end sm:self-auto">
+          <ResetFiltersButton
+            hasFilters={Boolean(search || activeTab !== "r1")}
+            onReset={resetFilters}
+          />
           <AppButton
             variant="outline"
             size="sm"

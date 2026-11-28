@@ -2,7 +2,7 @@
 import { useRecordHighlight } from "@/components/ui/record";
 import { toast } from 'react-toastify';
 
-import React, { useState, useEffect, useMemo, Suspense } from "react";
+import React, { useState, useEffect, useMemo, useRef, Suspense } from "react";
 import { AppCard, AppCardContent } from "@/components/ui/AppCard";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { AppButton } from "@/components/ui/AppButton";
@@ -44,6 +44,7 @@ import { useSavedFilters, SavedFilter } from "@/hooks/useSavedFilters";
 import { SavedFiltersDropdown } from "@/components/ui/SavedFiltersDropdown";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import { cn } from "@/lib/utils";
+import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
 
 interface RequirementItem {
   id: string;
@@ -160,6 +161,56 @@ function RequirementsPageContent() {
   const [dueTo, setDueTo] = useState("");
   const [dateError, setDateError] = useState<string | null>(null);
 
+  const isReqListFilterHydratedRef = useRef(false);
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem("chandak_requirements_list_filter_state_v1");
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (p && typeof p === "object") {
+          if (typeof p.searchQuery === "string") setSearchQuery(p.searchQuery);
+          if (Array.isArray(p.selectedSystems)) setSelectedSystems(p.selectedSystems);
+          if (Array.isArray(p.selectedDepartments)) setSelectedDepartments(p.selectedDepartments);
+          if (Array.isArray(p.selectedStatuses)) setSelectedStatuses(p.selectedStatuses);
+          if (Array.isArray(p.selectedPriorities)) setSelectedPriorities(p.selectedPriorities);
+          if (Array.isArray(p.selectedAssignees)) setSelectedAssignees(p.selectedAssignees);
+          if (Array.isArray(p.selectedRequesters)) setSelectedRequesters(p.selectedRequesters);
+          if (p.kpiCard !== undefined) setKpiCard(p.kpiCard);
+          if (p.dateMode) setDateMode(p.dateMode);
+          if (typeof p.createdFrom === "string") setCreatedFrom(p.createdFrom);
+          if (typeof p.createdTo === "string") setCreatedTo(p.createdTo);
+          if (typeof p.dueFrom === "string") setDueFrom(p.dueFrom);
+          if (typeof p.dueTo === "string") setDueTo(p.dueTo);
+        }
+      }
+    } catch { /* ignore */ }
+    isReqListFilterHydratedRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!isReqListFilterHydratedRef.current) return;
+    try {
+      window.sessionStorage.setItem(
+        "chandak_requirements_list_filter_state_v1",
+        JSON.stringify({
+          searchQuery,
+          selectedSystems,
+          selectedDepartments,
+          selectedStatuses,
+          selectedPriorities,
+          selectedAssignees,
+          selectedRequesters,
+          kpiCard,
+          dateMode,
+          createdFrom,
+          createdTo,
+          dueFrom,
+          dueTo,
+        })
+      );
+    } catch { /* ignore */ }
+  }, [searchQuery, selectedSystems, selectedDepartments, selectedStatuses, selectedPriorities, selectedAssignees, selectedRequesters, kpiCard, dateMode, createdFrom, createdTo, dueFrom, dueTo]);
+
   const searchParams = useSearchParams();
   useEffect(() => {
     if (searchParams?.get("create") === "true") {
@@ -233,6 +284,9 @@ function RequirementsPageContent() {
     setDueFrom("");
     setDueTo("");
     setDateError(null);
+    try {
+      window.sessionStorage.removeItem("chandak_requirements_list_filter_state_v1");
+    } catch { /* ignore */ }
   };
 
   const handleApplySavedFilter = (f: SavedFilter<ReqListFilterPayload>) => {
@@ -615,6 +669,8 @@ function RequirementsPageContent() {
             >
               <RefreshCw className={`h-4 w-4 ${loadingReqs ? 'animate-spin' : ''}`} />
             </AppButton>
+
+            <ResetFiltersButton hasFilters={filtersActive} onReset={resetAllFilters} />
 
             <SavedFiltersDropdown<ReqListFilterPayload>
               savedFilters={savedFilters}

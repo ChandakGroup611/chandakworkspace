@@ -2,7 +2,6 @@
 /* eslint-disable no-restricted-syntax */
 import { toast } from 'react-toastify';
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import Link from "next/link";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppInput } from "@/components/ui/AppInput";
 import { AppBadge } from "@/components/ui/AppBadge";
@@ -33,6 +32,7 @@ import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, us
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, horizontalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { EmptyState } from "@/components/ui/feedback/States";
+import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
 
 const getSafeExternalUrl = (url: string | undefined | null) => {
   if (!url) return '#';
@@ -112,8 +112,6 @@ const formatDate = (dateString: string | null | undefined): string => {
   }
 };
 
-const WORKSPACE_REPORT_STATE_KEY = "chandak_workspace_reports_filter_state_v1";
-
 export default function ReportsClient() {
   const { isLight: isLightMode } = useTheme();
   const { hasPermission, roleCode } = usePermissions();
@@ -121,8 +119,6 @@ export default function ReportsClient() {
 
   const [entityType, setEntityType] = useState<ReportEntityType>("WORKSPACE");
   const [scope, setScope] = useState<ReportScope>("ALL");
-  const isHydratedRef = useRef(false);
-  const prevEntityScopeRef = useRef<{ entityType: ReportEntityType; scope: ReportScope } | null>(null);
   
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -145,6 +141,59 @@ export default function ReportsClient() {
   const [dateTo, setDateTo] = useState<string>("");
 
   const [columnFilters, setColumnFilters] = useState<Record<string, string>>({});
+
+  const isFilterHydratedRef = useRef(false);
+  const prevEntityScopeRef = useRef<string>(`${entityType}:${scope}`);
+
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem("chandak_workspace_reports_filter_state_v1");
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (p && typeof p === "object") {
+          if (p.entityType) {
+            setEntityType(p.entityType);
+          }
+          if (p.scope) {
+            setScope(p.scope);
+          }
+          if (p.entityType || p.scope) {
+            prevEntityScopeRef.current = `${p.entityType || entityType}:${p.scope || scope}`;
+          }
+          if (typeof p.query === "string") setQuery(p.query);
+          if (typeof p.selectedStatus === "string") setSelectedStatus(p.selectedStatus);
+          if (Array.isArray(p.selectedStatuses)) setSelectedStatuses(p.selectedStatuses);
+          if (Array.isArray(p.selectedWorkspaceIds)) setSelectedWorkspaceIds(p.selectedWorkspaceIds);
+          if (Array.isArray(p.selectedSubWorkspaceIds)) setSelectedSubWorkspaceIds(p.selectedSubWorkspaceIds);
+          if (typeof p.dateFrom === "string") setDateFrom(p.dateFrom);
+          if (typeof p.dateTo === "string") setDateTo(p.dateTo);
+          if (p.columnFilters && typeof p.columnFilters === "object") setColumnFilters(p.columnFilters);
+        }
+      }
+    } catch { /* ignore */ }
+    isFilterHydratedRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!isFilterHydratedRef.current) return;
+    try {
+      window.sessionStorage.setItem(
+        "chandak_workspace_reports_filter_state_v1",
+        JSON.stringify({
+          entityType,
+          scope,
+          query,
+          selectedStatus,
+          selectedStatuses,
+          selectedWorkspaceIds,
+          selectedSubWorkspaceIds,
+          dateFrom,
+          dateTo,
+          columnFilters,
+        })
+      );
+    } catch { /* ignore */ }
+  }, [entityType, scope, query, selectedStatus, selectedStatuses, selectedWorkspaceIds, selectedSubWorkspaceIds, dateFrom, dateTo, columnFilters]);
 
   const [dynamicFields, setDynamicFields] = useState<UIFieldDefinition[]>([]);
 
@@ -181,59 +230,11 @@ export default function ReportsClient() {
     }
   };
 
-  // Restore saved report filters on mount (so navigating back from a record preserves filters)
-  useEffect(() => {
-    try {
-      const raw = window.sessionStorage.getItem(WORKSPACE_REPORT_STATE_KEY);
-      if (raw) {
-        const saved = JSON.parse(raw);
-        if (saved.entityType) setEntityType(saved.entityType);
-        if (saved.scope) setScope(saved.scope);
-        if (typeof saved.query === "string") setQuery(saved.query);
-        if (typeof saved.selectedStatus === "string") setSelectedStatus(saved.selectedStatus);
-        if (Array.isArray(saved.selectedStatuses)) setSelectedStatuses(saved.selectedStatuses);
-        if (Array.isArray(saved.selectedWorkspaceIds)) setSelectedWorkspaceIds(saved.selectedWorkspaceIds);
-        if (Array.isArray(saved.selectedSubWorkspaceIds)) setSelectedSubWorkspaceIds(saved.selectedSubWorkspaceIds);
-        if (typeof saved.dateFrom === "string") setDateFrom(saved.dateFrom);
-        if (typeof saved.dateTo === "string") setDateTo(saved.dateTo);
-        if (saved.columnFilters && typeof saved.columnFilters === "object") setColumnFilters(saved.columnFilters);
-        prevEntityScopeRef.current = {
-          entityType: saved.entityType || "WORKSPACE",
-          scope: saved.scope || "ALL",
-        };
-      }
-    } catch { /* ignore */ }
-    isHydratedRef.current = true;
-  }, []);
-
-  useEffect(() => {
-    if (!isHydratedRef.current) return;
-    try {
-      window.sessionStorage.setItem(
-        WORKSPACE_REPORT_STATE_KEY,
-        JSON.stringify({
-          entityType,
-          scope,
-          query,
-          selectedStatus,
-          selectedStatuses,
-          selectedWorkspaceIds,
-          selectedSubWorkspaceIds,
-          dateFrom,
-          dateTo,
-          columnFilters,
-        })
-      );
-    } catch { /* ignore */ }
-  }, [entityType, scope, query, selectedStatus, selectedStatuses, selectedWorkspaceIds, selectedSubWorkspaceIds, dateFrom, dateTo, columnFilters]);
-
   useEffect(() => {
     refreshData();
-    // Only reset filters when the user switches entity/scope after initial hydration
-    if (
-      prevEntityScopeRef.current &&
-      (prevEntityScopeRef.current.entityType !== entityType || prevEntityScopeRef.current.scope !== scope)
-    ) {
+    const currentKey = `${entityType}:${scope}`;
+    if (isFilterHydratedRef.current && prevEntityScopeRef.current !== currentKey) {
+      // Reset filters only when user switches entity/scope after hydration
       setQuery("");
       setSelectedStatus("");
       setSelectedStatuses([]);
@@ -243,7 +244,7 @@ export default function ReportsClient() {
       setDateTo("");
       setColumnFilters({});
     }
-    prevEntityScopeRef.current = { entityType, scope };
+    prevEntityScopeRef.current = currentKey;
   }, [entityType, scope]);
 
   const uniqueStatuses = useMemo(() => Array.from(new Set(data.map(d => d.status).filter(s => s !== "—"))) as string[], [data]);
@@ -340,6 +341,9 @@ export default function ReportsClient() {
     setQuery("");
     setColumnFilters({});
     setOpenDropdown(null);
+    try {
+      window.sessionStorage.removeItem("chandak_workspace_reports_filter_state_v1");
+    } catch { /* ignore */ }
   };
 
   const filtered = useMemo(() => {
@@ -395,7 +399,7 @@ export default function ReportsClient() {
         const filterVal = columnFilters[key]?.toLowerCase();
         if (!filterVal) continue;
         
-        let itemVal = key === "due_date" ? item.end_date : item[key];
+        let itemVal = item[key];
         if (itemVal === undefined && item.custom_fields) {
           itemVal = item.custom_fields[key];
         }
@@ -577,20 +581,7 @@ export default function ReportsClient() {
             <span>to</span>
             <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className={`text-xs px-2 py-1.5 rounded-lg theme-card-structural focus:outline-none focus:ring-2 focus:ring-ring`} />
             
-            {(selectedStatus || dateFrom || dateTo || query || Object.keys(columnFilters).some(k => columnFilters[k])) && (
-              <AppButton variant="secondary" 
-                onClick={() => {
-                  setSelectedStatus("");
-                  setDateFrom("");
-                  setDateTo("");
-                  setQuery("");
-                  setColumnFilters({});
-                }}
-                className="ml-2 px-2 py-1 theme-label font-semibold text-danger-text hover:bg-danger-soft rounded transition-colors"
-              >
-                Clear filters
-              </AppButton>
-            )}
+            <ResetFiltersButton hasFilters={totalActiveFilterCount > 0} onReset={handleClearAllFilters} />
           </div>
 
           {/* Workspace Filter Multi-Select */}
@@ -857,28 +848,19 @@ export default function ReportsClient() {
                     </AppTableCell>
                   </AppTableRow>
                 ) : (
-                  filtered.map((item) => {
-                    const recordHref =
-                      entityType === "TASK" || entityType === "SUB_TASK"
-                        ? `/tasks/${item.id}`
-                        : `/workspaces?workspace=${encodeURIComponent(item.id)}`;
-                    return (
+                  filtered.map((item) => (
                     <AppTableRow key={item.id}>
                       {visibleColumns.map((col, index) => {
                         const isCode = col.field_key === "code" || index === 0;
                         switch(col.field_key) {
                           case "code": return (
                             <AppTableCell key={col.field_id} className="font-mono font-semibold text-accent-soft-text whitespace-nowrap sticky left-0 bg-surface z-20 shadow-[4px_0_8px_rgba(0,0,0,0.06)]">
-                              <Link href={recordHref} className="hover:underline text-primary">
-                                {item.code || `ID-${item.id.substring(0,4).toUpperCase()}`}
-                              </Link>
+                              {item.code || `ID-${item.id.substring(0,4).toUpperCase()}`}
                             </AppTableCell>
                           );
                           case "title": return (
                             <AppTableCell key={col.field_id}>
-                              <Link href={recordHref} className="text-[13px] font-semibold text-foreground hover:text-primary hover:underline whitespace-normal break-words w-full block">
-                                {item.title}
-                              </Link>
+                              <div className="text-[13px] font-semibold text-foreground whitespace-normal break-words w-full">{item.title}</div>
                             </AppTableCell>
                           );
                           case "description": return (
@@ -989,8 +971,7 @@ export default function ReportsClient() {
                         }
                       })}
                     </AppTableRow>
-                    );
-                  })
+                  ))
                 )}
               </AppTableBody>
             </AppTable>

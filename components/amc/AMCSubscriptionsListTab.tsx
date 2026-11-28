@@ -34,6 +34,8 @@ import {
   ShieldAlert
 } from "lucide-react";
 import { formatDate } from "@/components/ui/data";
+import { usePersistentFilters } from "@/hooks/usePersistentFilters";
+import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
 
 interface AMCSubscriptionsListTabProps {
   records: any[];
@@ -64,11 +66,30 @@ export function AMCSubscriptionsListTab({
   onDelete,
   hasPermission
 }: AMCSubscriptionsListTabProps) {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [frequencyFilter, setFrequencyFilter] = useState("all");
-  const [deptFilter, setDeptFilter] = useState("all");
-  const [autoRenewFilter, setAutoRenewFilter] = useState("all");
-  const [expiryFilter, setExpiryFilter] = useState<"all" | "active" | "expiring30" | "expiring60" | "expired">("all");
+  const { filters: persisted, updateFilter, resetFilters } = usePersistentFilters<{
+    searchQuery: string;
+    frequencyFilter: string;
+    deptFilter: string;
+    autoRenewFilter: string;
+    expiryFilter: "all" | "active" | "expiring30" | "expiring60" | "expired";
+  }>("chandak_amc_subscriptions_list_v1", {
+    searchQuery: "",
+    frequencyFilter: "all",
+    deptFilter: "all",
+    autoRenewFilter: "all",
+    expiryFilter: "all",
+  });
+  const searchQuery = persisted.searchQuery;
+  const setSearchQuery = (v: string) => updateFilter("searchQuery", v);
+  const frequencyFilter = persisted.frequencyFilter;
+  const setFrequencyFilter = (v: string) => updateFilter("frequencyFilter", v);
+  const deptFilter = persisted.deptFilter;
+  const setDeptFilter = (v: string) => updateFilter("deptFilter", v);
+  const autoRenewFilter = persisted.autoRenewFilter;
+  const setAutoRenewFilter = (v: string) => updateFilter("autoRenewFilter", v);
+  const expiryFilter = persisted.expiryFilter;
+  const setExpiryFilter = (v: "all" | "active" | "expiring30" | "expiring60" | "expired") => updateFilter("expiryFilter", v);
+  const hasFilters = Boolean(searchQuery || frequencyFilter !== "all" || deptFilter !== "all" || autoRenewFilter !== "all" || expiryFilter !== "all");
 
   const vendorMap = useMemo(() => {
     return Object.fromEntries(vendors.map(v => [v.id, v.vendor_name || v.name]));
@@ -271,6 +292,8 @@ export function AMCSubscriptionsListTab({
             <option value="auto">Auto-Renewing</option>
             <option value="manual">Manual Renewal</option>
           </select>
+
+          <ResetFiltersButton hasFilters={hasFilters} onReset={resetFilters} />
 
           {/* Active count badge */}
           <span className="ml-auto text-muted font-mono text-[11.5px]">

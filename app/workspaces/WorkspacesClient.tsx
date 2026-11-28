@@ -55,6 +55,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { cn } from "@/lib/utils";
+import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
 
 const SEG_ON = "bg-surface text-foreground font-semibold shadow-sm";
 const SEG_OFF = "text-muted hover:text-foreground";
@@ -173,6 +174,33 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
     assigneeId: '',
     myTasksOnly: false
   });
+
+  const isWsFilterHydratedRef = useRef(false);
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem("chandak_workspaces_list_filter_state_v1");
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (p && typeof p === "object") {
+          if (typeof p.searchQuery === "string") setSearchQuery(p.searchQuery);
+          if (p.hierarchyScope) setHierarchyScope(p.hierarchyScope);
+          if (typeof p.selectedDepartmentName === "string") setSelectedDepartmentName(p.selectedDepartmentName);
+          if (p.filters && typeof p.filters === "object") setFilters((prev) => ({ ...prev, ...p.filters }));
+        }
+      }
+    } catch { /* ignore */ }
+    isWsFilterHydratedRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!isWsFilterHydratedRef.current) return;
+    try {
+      window.sessionStorage.setItem(
+        "chandak_workspaces_list_filter_state_v1",
+        JSON.stringify({ searchQuery, hierarchyScope, selectedDepartmentName, filters })
+      );
+    } catch { /* ignore */ }
+  }, [searchQuery, hierarchyScope, selectedDepartmentName, filters]);
 
   // Debounce search query
   useEffect(() => {
@@ -377,6 +405,8 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
 
   const clearFilters = () => {
     setSearchQuery("");
+    setHierarchyScope("all");
+    setSelectedDepartmentName("ALL");
     setFilters({
       entityType: 'ALL',
       entityTypes: [],
@@ -395,6 +425,9 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
       myTasksOnly: false
     });
     setOpenDropdown(null);
+    try {
+      window.sessionStorage.removeItem("chandak_workspaces_list_filter_state_v1");
+    } catch { /* ignore */ }
   };
 
   const toggleScope = (scopeId: 'WORKSPACES' | 'SUB_WORKSPACES' | 'TASKS') => {
@@ -1363,6 +1396,16 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
                 </button>
               )}
             </div>
+
+            <ResetFiltersButton
+              hasFilters={Boolean(
+                activeFilterCount > 0 ||
+                searchQuery ||
+                hierarchyScope !== "all" ||
+                selectedDepartmentName !== "ALL"
+              )}
+              onReset={clearFilters}
+            />
 
             <div className="relative shrink-0" ref={filterPopoverRef}>
               <AppButton

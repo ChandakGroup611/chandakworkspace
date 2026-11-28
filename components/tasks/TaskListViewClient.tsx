@@ -72,6 +72,7 @@ import { ConfirmDialog } from "@/components/ui/enterprise/ConfirmDialog";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { useSavedFilters, SavedFilter } from "@/hooks/useSavedFilters";
 import { SavedFiltersDropdown } from "@/components/ui/SavedFiltersDropdown";
+import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
 
 type Task = any;
 
@@ -459,6 +460,86 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
       }
     );
   };
+
+  // Global list filter persistence across record navigation & Back to list
+  const isFilterHydratedRef = useRef(false);
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem("chandak_tasks_list_filter_state_v1");
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (p && typeof p === "object") {
+          if (p.scope !== undefined) setScope(p.scope);
+          if (p.hierarchyScope !== undefined) setHierarchyScope(p.hierarchyScope);
+          if (p.selectedDepartmentName !== undefined) setSelectedDepartmentName(p.selectedDepartmentName);
+          if (Array.isArray(p.selectedDepartmentNames)) setSelectedDepartmentNames(p.selectedDepartmentNames);
+          if (typeof p.query === "string") setQuery(p.query);
+          if (p.columnFilters && typeof p.columnFilters === "object") setColumnFilters(p.columnFilters);
+          if (p.kpiFilter !== undefined) setKpiFilter(p.kpiFilter);
+          if (p.selectedWorkspaceId !== undefined) setSelectedWorkspaceId(p.selectedWorkspaceId);
+          if (Array.isArray(p.selectedWorkspaceIds)) setSelectedWorkspaceIds(p.selectedWorkspaceIds);
+          if (Array.isArray(p.selectedSubWorkspaceIds)) setSelectedSubWorkspaceIds(p.selectedSubWorkspaceIds);
+          if (typeof p.selectedStatus === "string") setSelectedStatus(p.selectedStatus);
+          if (Array.isArray(p.selectedStatuses)) setSelectedStatuses(p.selectedStatuses);
+          if (typeof p.selectedPriority === "string") setSelectedPriority(p.selectedPriority);
+          if (Array.isArray(p.selectedPriorities)) setSelectedPriorities(p.selectedPriorities);
+          if (Array.isArray(p.selectedAssigneeIds)) setSelectedAssigneeIds(p.selectedAssigneeIds);
+          if (p.showEscalatedOnly !== undefined) setShowEscalatedOnly(Boolean(p.showEscalatedOnly));
+          if (typeof p.dateFrom === "string") setDateFrom(p.dateFrom);
+          if (typeof p.dateTo === "string") setDateTo(p.dateTo);
+        }
+      }
+    } catch { /* ignore */ }
+    isFilterHydratedRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!isFilterHydratedRef.current) return;
+    try {
+      window.sessionStorage.setItem(
+        "chandak_tasks_list_filter_state_v1",
+        JSON.stringify({
+          scope,
+          hierarchyScope,
+          selectedDepartmentName,
+          selectedDepartmentNames,
+          query,
+          columnFilters,
+          kpiFilter,
+          selectedWorkspaceId,
+          selectedWorkspaceIds,
+          selectedSubWorkspaceIds,
+          selectedStatus,
+          selectedStatuses,
+          selectedPriority,
+          selectedPriorities,
+          selectedAssigneeIds,
+          showEscalatedOnly,
+          dateFrom,
+          dateTo,
+        })
+      );
+    } catch { /* ignore */ }
+  }, [
+    scope,
+    hierarchyScope,
+    selectedDepartmentName,
+    selectedDepartmentNames,
+    query,
+    columnFilters,
+    kpiFilter,
+    selectedWorkspaceId,
+    selectedWorkspaceIds,
+    selectedSubWorkspaceIds,
+    selectedStatus,
+    selectedStatuses,
+    selectedPriority,
+    selectedPriorities,
+    selectedAssigneeIds,
+    showEscalatedOnly,
+    dateFrom,
+    dateTo,
+  ]);
   const [deleteLoadingId, setDeleteLoadingId] = useState<string | null>(null);
 
   const [masterStatuses, setMasterStatuses] = useState<any[]>([]);
@@ -790,6 +871,9 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
     if (effectiveUserId) {
       localStorage.removeItem(`chandak_tasks_active_id_${effectiveUserId}`);
     }
+    try {
+      window.sessionStorage.removeItem("chandak_tasks_list_filter_state_v1");
+    } catch { /* ignore */ }
     fetchTasksData(null);
   };
 
@@ -1628,7 +1712,19 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
 
           </div>
 
-          <div className="flex items-center gap-2 w-full md:w-auto">
+          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+            <ResetFiltersButton
+              hasFilters={Boolean(
+                totalActiveFilterCount > 0 ||
+                query ||
+                kpiFilter ||
+                scope !== "ALL" ||
+                hierarchyScope !== "all" ||
+                selectedDepartmentName !== "ALL" ||
+                Object.values(columnFilters).some(Boolean)
+              )}
+              onReset={handleResetAllFilters}
+            />
             <div className="relative min-w-0 flex-1 lg:w-72">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
               <input

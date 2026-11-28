@@ -146,16 +146,33 @@ async function wrongEmail(share: ShareRow, entered: string): Promise<{ error: st
       if (au.email) recipients.add(String(au.email).toLowerCase());
     }
   }
-  for (const notifyTo of recipients) {
-    await queueShareEmail(
-      notifyTo,
-      "Security Escalation: Shared document link locked (email mismatch)",
-      mailFrame(
+  const { renderCustomEmailTemplate } = await import("@/lib/actions/notification-engine");
+  const rendered = await renderCustomEmailTemplate(
+    "DMS",
+    "Share Security Escalation",
+    {
+      recipient_email: escapeHtml(share.recipient_email),
+      share_title: share.title ? ` (“${escapeHtml(share.title)}”)` : "",
+      entered_email: escapeHtml(entered),
+      ip_address: escapeHtml(ip),
+    },
+    {
+      subject: "Security Escalation: Shared document link locked (email mismatch)",
+      htmlBody: mailFrame(
         "Shared document link locked & escalated",
         `<p>A shared document link intended for <b>${escapeHtml(share.recipient_email)}</b>${share.title ? ` (“${escapeHtml(share.title)}”)` : ""} exceeded the allowed email verification attempts with: <b>${escapeHtml(entered)}</b> (IP: ${escapeHtml(ip)}).</p>
 <p>Per security policy, the link is <b>now locked</b>.</p>`
-      )
-    ).catch(() => {});
+      ),
+    }
+  );
+  if (rendered) {
+    for (const notifyTo of recipients) {
+      await queueShareEmail(
+        notifyTo,
+        rendered.subject,
+        rendered.htmlBody
+      ).catch(() => {});
+    }
   }
   return {
     error: "That email address does not match the intended recipient. This link is now locked and the sender has been alerted.",
@@ -238,16 +255,33 @@ export async function requestShareOtpAction(params: { rawToken: string; email: s
     });
     if (error) throw error;
 
-    await queueShareEmail(
-      email,
-      `${otp} is your Chandak Group document code`,
-      mailFrame(
-        "Your one-time code",
-        `<p>Use this code to open the documents shared with you:</p>
+    const { renderCustomEmailTemplate } = await import("@/lib/actions/notification-engine");
+    const renderedOtp = await renderCustomEmailTemplate(
+      "DMS",
+      "Share OTP Requested",
+      {
+        otp,
+        otp_minutes: String(OTP_MINUTES),
+        recipient_email: email,
+        share_title: s.title || "Shared Documents",
+      },
+      {
+        subject: `${otp} is your Chandak Group document code`,
+        htmlBody: mailFrame(
+          "Your one-time code",
+          `<p>Use this code to open the documents shared with you:</p>
 <p style="font-size:28px;font-weight:bold;letter-spacing:6px;background:#f1f5f9;border-radius:8px;display:inline-block;padding:10px 20px">${otp}</p>
 <p style="font-size:12px;color:#64748b">It works once and expires in ${OTP_MINUTES} minutes. Chandak Group will never ask you for this code.</p>`
-      )
+        ),
+      }
     );
+    if (renderedOtp) {
+      await queueShareEmail(
+        email,
+        renderedOtp.subject,
+        renderedOtp.htmlBody
+      );
+    }
     await logShareAttempt(s.id, "OTP_SENT", true, email);
     return { success: true };
   } catch (err) {

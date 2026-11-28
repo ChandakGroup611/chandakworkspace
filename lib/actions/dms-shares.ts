@@ -205,18 +205,47 @@ export async function createShareAction(params: {
     const from = me?.full_name || me?.email || actor.email || "Chandak Group";
     const list = (docs || []).slice(0, 10).map((d: any) => `<li>${escapeHtml(d.title)}</li>`).join("");
     const more = (docs?.length || 0) > 10 ? `<li>and ${docs!.length - 10} more</li>` : "";
-    await queueShareEmail(
-      String(params.recipientEmail).toLowerCase().trim(),
-      `${from} shared ${params.title ? `“${params.title}”` : "documents"} with you`,
-      mailFrame(
-        `${escapeHtml(from)} shared documents with you`,
-        `${params.message ? `<p style="white-space:pre-wrap;border-left:3px solid #cbd5e1;padding-left:10px">${escapeHtml(params.message)}</p>` : ""}
+    const { renderCustomEmailTemplate } = await import("@/lib/actions/notification-engine");
+    const expiresAtFormatted = new Date(expiresAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
+    const messageBlock = params.message
+      ? `<p style="white-space:pre-wrap;border-left:3px solid #cbd5e1;padding-left:10px">${escapeHtml(params.message)}</p>`
+      : "";
+    const passwordBlock = password && params.sendPasswordInEmail !== false
+      ? `<p style="font-size:13px;background:#f8fafc;border:1px solid #cbd5e1;padding:10px 12px;border-radius:6px"><b>Access password:</b> <code style="font-size:14px">${escapeHtml(password)}</code></p>`
+      : "";
+    const securityNote = `You will be asked for this email address and a one-time code that we send here.${password && params.sendPasswordInEmail === false ? " You also need a password, which the sender will give you separately." : ""}${params.oneTimeView ? " <b>One-time view only:</b> this link expires immediately after your first view." : ""} The link works until ${expiresAtFormatted} IST. Do not forward it: opening with any other email immediately locks the link and alerts the sender.`;
+    const fallbackSubject = `${from} shared ${params.title ? `“${params.title}”` : "documents"} with you`;
+    const fallbackHtml = mailFrame(
+      `${escapeHtml(from)} shared documents with you`,
+      `${messageBlock}
 <ul>${list}${more}</ul>
 <p><a href="${url}" style="display:inline-block;background:#1d4ed8;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none">Open the documents</a></p>
-${password && params.sendPasswordInEmail !== false ? `<p style="font-size:13px;background:#f8fafc;border:1px solid #cbd5e1;padding:10px 12px;border-radius:6px"><b>Access password:</b> <code style="font-size:14px">${escapeHtml(password)}</code></p>` : ""}
-<p style="font-size:12px;color:#64748b">You will be asked for this email address and a one-time code that we send here.${password && params.sendPasswordInEmail === false ? " You also need a password, which the sender will give you separately." : ""}${params.oneTimeView ? " <b>One-time view only:</b> this link expires immediately after your first view." : ""} The link works until ${new Date(expiresAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })} IST. Do not forward it: opening with any other email immediately locks the link and alerts the sender.</p>`
-      )
+${passwordBlock}
+<p style="font-size:12px;color:#64748b">${securityNote}</p>`
     );
+    const rendered = await renderCustomEmailTemplate(
+      "DMS",
+      "Document Shared",
+      {
+        sender_name: escapeHtml(from),
+        share_title: params.title ? escapeHtml(params.title) : "documents",
+        message_block: messageBlock,
+        documents_list: `<ul>${list}${more}</ul>`,
+        share_url: url,
+        password_block: passwordBlock,
+        security_note: securityNote,
+        expires_at: `${expiresAtFormatted} IST`,
+        recipient_email: String(params.recipientEmail).toLowerCase().trim(),
+      },
+      { subject: fallbackSubject, htmlBody: fallbackHtml }
+    );
+    if (rendered) {
+      await queueShareEmail(
+        String(params.recipientEmail).toLowerCase().trim(),
+        rendered.subject,
+        rendered.htmlBody
+      );
+    }
     return { success: true, shareId: shareId as string, url, password, expiresAt };
   } catch (err) {
     return { success: false, error: dmsError(err, "Could not create the share.") };

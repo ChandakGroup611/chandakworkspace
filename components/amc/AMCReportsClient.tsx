@@ -21,6 +21,7 @@ import {
 import { MultiSelectFilter } from "@/components/ui/MultiSelectFilter";
 import { ReportKPIBar } from "@/components/ui/ReportKPIBar";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/feedback/States";
+import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
 import { usePermissions } from "@/hooks/usePermissions";
 import { generateAMCReportData, type AMCReportData } from "@/lib/actions/amc_reports";
 
@@ -373,13 +374,51 @@ export default function AMCReportsClient({
   const [visibleKeys, setVisibleKeys] = useState<string[]>(() => def.columns.filter((c) => c.defaultVisible).map((c) => c.key));
   const [columnsOpen, setColumnsOpen] = useState(false);
 
-  // Switching report: reset filters and restore that report's saved columns.
+  const filterStorageKey = `chandak_amc_reports_filter_state_v1_${defaultReport || "all"}`;
+  const isFilterHydratedRef = React.useRef(false);
+  const prevReportIdRef = React.useRef<ReportId>(reportId);
+
   useEffect(() => {
-    setQuery("");
-    setSelected({});
-    setDateFrom("");
-    setDateTo("");
-    setColumnFilters({});
+    try {
+      const raw = window.sessionStorage.getItem(filterStorageKey);
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (p && typeof p === "object") {
+          if (p.reportId && shownReports.some((r) => r.id === p.reportId)) {
+            setReportId(p.reportId);
+            prevReportIdRef.current = p.reportId;
+          }
+          if (typeof p.query === "string") setQuery(p.query);
+          if (p.selected && typeof p.selected === "object") setSelected(p.selected);
+          if (typeof p.dateFrom === "string") setDateFrom(p.dateFrom);
+          if (typeof p.dateTo === "string") setDateTo(p.dateTo);
+          if (p.columnFilters && typeof p.columnFilters === "object") setColumnFilters(p.columnFilters);
+        }
+      }
+    } catch { /* ignore */ }
+    isFilterHydratedRef.current = true;
+  }, [filterStorageKey, shownReports]);
+
+  useEffect(() => {
+    if (!isFilterHydratedRef.current) return;
+    try {
+      window.sessionStorage.setItem(
+        filterStorageKey,
+        JSON.stringify({ reportId, query, selected, dateFrom, dateTo, columnFilters })
+      );
+    } catch { /* ignore */ }
+  }, [filterStorageKey, reportId, query, selected, dateFrom, dateTo, columnFilters]);
+
+  // Switching report: reset filters only when user changes tab after hydration, and restore saved columns.
+  useEffect(() => {
+    if (isFilterHydratedRef.current && prevReportIdRef.current !== def.id) {
+      setQuery("");
+      setSelected({});
+      setDateFrom("");
+      setDateTo("");
+      setColumnFilters({});
+    }
+    prevReportIdRef.current = def.id;
     setColumnsOpen(false);
     setVisibleKeys(readSavedColumns(def));
   }, [def]);
@@ -559,11 +598,7 @@ export default function AMCReportsClient({
           <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} aria-label={`${def.dateLabel} to`}
             className="h-9 px-2 text-sm rounded-md border border-border bg-surface text-foreground" />
         </label>
-        {hasFilters && (
-          <AppButton variant="ghost" size="sm" onClick={resetFilters} leftIcon={<RotateCcw className="h-4 w-4" />}>
-            Clear filters
-          </AppButton>
-        )}
+        <ResetFiltersButton hasFilters={hasFilters} onReset={resetFilters} />
 
         <div className="ml-auto flex items-center gap-2">
           <AppButton variant="ghost" size="sm" onClick={load} leftIcon={<RefreshCw className="h-4 w-4" />} aria-label="Reload report">
