@@ -12,7 +12,7 @@ import { onRenderCallback } from "@/utils/performance/profiler-utils";
 import { performanceGovernor, DegradationStage } from "@/utils/performance/PerformanceGovernanceEngine";
 import { ExperienceProvider } from "@/components/theme/ExperienceProvider";
 import { AppButton } from "@/components/ui/AppButton";
-import { Download, Plus, LayoutDashboard, Briefcase, Sparkles, Building2, Users, UserCheck, Printer, UserPlus } from "lucide-react";
+import { Download, Plus, LayoutDashboard, Briefcase, Sparkles, Building2, Users, UserCheck, Printer, UserPlus, Settings2 } from "lucide-react";
 import { MultiSelectFilter } from "@/components/ui/MultiSelectFilter";
 import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -93,6 +93,8 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
   const [degradationStage, setDegradationStage] = useState<DegradationStage>(DegradationStage.STAGE_0_NORMAL);
 
   const [newMetricOpen, setNewMetricOpen] = useState(false);
+  const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
+  const [allDashboardCollapsed, setAllDashboardCollapsed] = useState(false);
   const newMetricRef = React.useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -656,6 +658,27 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
                 }}
               />
             </div>
+
+            {/* Inline Right Controls: Customise & Minimize All Sections on the same line */}
+            <div className="flex items-center gap-2 shrink-0 ml-auto">
+              <AppButton
+                variant="outline"
+                size="sm"
+                leftIcon={<Settings2 className="h-3.5 w-3.5" />}
+                onClick={() => setIsCustomizeOpen(true)}
+                className="theme-card-structural hover:bg-background/80 whitespace-nowrap text-xs shrink-0 h-8 px-2.5"
+              >
+                Customise
+              </AppButton>
+              <AppButton
+                variant="ghost"
+                size="sm"
+                onClick={() => setAllDashboardCollapsed((prev) => !prev)}
+                className="text-xs text-muted-foreground hover:text-foreground h-8 px-2.5 rounded-lg border border-border/60 whitespace-nowrap shrink-0"
+              >
+                {allDashboardCollapsed ? "Expand All Sections" : "Minimize All Sections"}
+              </AppButton>
+            </div>
           </div>
         )}
 
@@ -674,7 +697,13 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
           ) : (
             dynamicKpis && (
               <div className="mb-6">
-                <DashboardEngine metrics={filteredMetrics} kpis={dynamicKpis} />
+                <DashboardEngine
+                  metrics={filteredMetrics}
+                  kpis={dynamicKpis}
+                  isCustomizeOpen={isCustomizeOpen}
+                  onCustomizeOpenChange={setIsCustomizeOpen}
+                  allCollapsed={allDashboardCollapsed}
+                />
               </div>
             )
           )}

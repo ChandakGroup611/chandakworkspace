@@ -13,9 +13,11 @@ export interface DashboardWidgetConfig {
 
 export const DEFAULT_DASHBOARD_LAYOUT: DashboardWidgetConfig[] = [
   { id: "kpi_main", type: "kpi", colSpan: 4, rowSpan: 1, order: 1 },
-  { id: "recent_tickets", type: "recent_tickets", colSpan: 4, rowSpan: 2, order: 2 },
-  { id: "departmental_health", type: "departmental_health", colSpan: 4, rowSpan: 2, order: 3 },
-  { id: "team_performance", type: "team_performance", colSpan: 4, rowSpan: 2, order: 4 },
+  { id: "charts_row", type: "charts", colSpan: 2, rowSpan: 2, order: 2 },
+  { id: "status_comp", type: "status_comparison", colSpan: 2, rowSpan: 2, order: 3 },
+  { id: "recent_tickets", type: "recent_tickets", colSpan: 4, rowSpan: 2, order: 4 },
+  { id: "departmental_health", type: "departmental_health", colSpan: 4, rowSpan: 2, order: 5 },
+  { id: "team_performance", type: "team_performance", colSpan: 4, rowSpan: 2, order: 6 },
 ];
 
 export const DASHBOARD_PRESETS: Record<string, { name: string; description: string; layout: DashboardWidgetConfig[] }> = {
@@ -70,7 +72,7 @@ export function useDashboardConfig(dashboardCode: string = 'DEFAULT_COMMAND_CENT
 
   const fetchLayout = useCallback(() => {
     setLoading(true);
-    const storageKey = `dashboard_layout_v4_${dashboardCode}`;
+    const storageKey = `dashboard_layout_v5_${dashboardCode}`;
     const saved = localStorage.getItem(storageKey);
 
     if (saved) {
@@ -104,7 +106,7 @@ export function useDashboardConfig(dashboardCode: string = 'DEFAULT_COMMAND_CENT
 
   const saveLayout = useCallback((newLayout: DashboardWidgetConfig[]) => {
     setLayout(newLayout);
-    const storageKey = `dashboard_layout_v4_${dashboardCode}`;
+    const storageKey = `dashboard_layout_v5_${dashboardCode}`;
     localStorage.setItem(storageKey, JSON.stringify(newLayout));
   }, [dashboardCode]);
 
@@ -119,7 +121,7 @@ export function useDashboardConfig(dashboardCode: string = 'DEFAULT_COMMAND_CENT
   const resetToDefault = useCallback(() => {
     setLayout(DEFAULT_DASHBOARD_LAYOUT);
     setActivePreset("executive");
-    const storageKey = `dashboard_layout_v4_${dashboardCode}`;
+    const storageKey = `dashboard_layout_v5_${dashboardCode}`;
     localStorage.removeItem(storageKey);
   }, [dashboardCode]);
 

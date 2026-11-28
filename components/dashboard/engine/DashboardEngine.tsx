@@ -37,6 +37,9 @@ class WidgetErrorBoundary extends React.Component<{ children: React.ReactNode, t
 export interface DashboardEngineProps {
   metrics: any[];
   kpis?: any;
+  isCustomizeOpen?: boolean;
+  onCustomizeOpenChange?: (open: boolean) => void;
+  allCollapsed?: boolean;
 }
 
 const SECTIONS = [
@@ -63,37 +66,19 @@ const SECTIONS = [
   }
 ];
 
-export function DashboardEngine({ metrics, kpis }: DashboardEngineProps) {
+export function DashboardEngine({
+  metrics,
+  kpis,
+  isCustomizeOpen: controlledCustomizeOpen,
+  onCustomizeOpenChange,
+  allCollapsed = false,
+}: DashboardEngineProps) {
   const { layout, loading, saveLayout, resetToDefault } = useDashboardConfig();
-  const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
+  const [internalCustomizeOpen, setInternalCustomizeOpen] = useState(false);
+  const isCustomizeOpen = controlledCustomizeOpen ?? internalCustomizeOpen;
+  const setIsCustomizeOpen = onCustomizeOpenChange ?? setInternalCustomizeOpen;
   const [isListModalOpen, setIsListModalOpen] = useState(false);
   const [drillDownFilter, setDrillDownFilter] = useState<DrillDownFilter | null>(null);
-
-  // Collapsed sections state: sectionId -> boolean
-  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
-
-  const toggleSection = (sectionId: string) => {
-    setCollapsedSections(prev => ({
-      ...prev,
-      [sectionId]: !prev[sectionId]
-    }));
-  };
-
-  const expandAllSections = () => {
-    setCollapsedSections({});
-  };
-
-  const collapsibleSections = SECTIONS.filter(s => s.id !== "executive_center");
-
-  const collapseAllSections = () => {
-    const allCollapsed: Record<string, boolean> = {};
-    collapsibleSections.forEach(s => {
-      allCollapsed[s.id] = true;
-    });
-    setCollapsedSections(allCollapsed);
-  };
-
-  const allAreCollapsed = collapsibleSections.every(s => collapsedSections[s.id]);
 
   const handleDrillDown = (filter: DrillDownFilter) => {
     setDrillDownFilter(filter);
@@ -114,131 +99,44 @@ export function DashboardEngine({ metrics, kpis }: DashboardEngineProps) {
     .filter(w => w.order !== -1 && w.type !== "executive_digest" && w.type !== "sla_countdown")
     .sort((a, b) => a.order - b.order);
 
-  const renderSection = (section: typeof SECTIONS[0]) => {
-    const sectionWidgets = activeWidgets.filter(w => section.types.includes(w.type));
-    if (sectionWidgets.length === 0) return null;
-
-    const showSectionHeader = section.id !== "executive_center";
-    const isCollapsed = showSectionHeader ? !!collapsedSections[section.id] : false;
-    const IconComp = section.icon;
-
-    return (
-      <div key={section.id} id={`section-${section.id}`} className="mb-8 scroll-mt-20">
-        {/* Card / Pill Section Header (omitted for executive_center) */}
-        {showSectionHeader && (
-        <div 
-          onClick={() => toggleSection(section.id)}
-          className={cn(
-            "flex items-center justify-between p-3 sm:p-3.5 rounded-lg border transition-all cursor-pointer select-none group shadow-xs",
-            isCollapsed 
-              ? "bg-surface/70 hover:bg-surface border-border hover:border-border-active" 
-              : "bg-surface/90 border-border mb-5 hover:border-border-active shadow-sm"
-          )}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleSection(section.id); } }}
-          aria-expanded={!isCollapsed}
-        >
-          <div className="flex items-center gap-3 min-w-0 flex-1">
-            <div className="p-2 rounded-lg bg-accent-soft text-accent-soft-text shrink-0 transition-transform">
-              <IconComp className="w-4 h-4" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-xs sm:text-sm font-semibold text-foreground truncate">
-                  {section.title}
-                </h2>
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-accent-soft text-accent-soft-text border border-border-active shrink-0">
-                  {sectionWidgets.length} {sectionWidgets.length === 1 ? 'KPI / Widget' : 'KPIs & Widgets'}
-                </span>
-              </div>
-              <p className="text-[11px] text-muted-foreground truncate mt-0.5">
-                {section.description}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0 ml-2">
-            <span className="text-[11px] font-semibold text-muted-foreground hidden md:inline group-hover:text-foreground transition-colors">
-              {isCollapsed ? "Click to Expand" : "Click to Minimize"}
-            </span>
-            <div className="h-7 w-7 rounded-lg flex items-center justify-center bg-surface-hover text-foreground group-hover:bg-sunken transition-colors">
-              {isCollapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
-            </div>
-          </div>
-        </div>
-        )}
-
-        {/* Section Widgets Grid */}
-        {!isCollapsed && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 animate-in fade-in slide-in-from-top-2 duration-200">
-            {sectionWidgets.map(widgetConfig => {
-              const WidgetComponent = WidgetRegistry[widgetConfig.type];
-              if (!WidgetComponent) {
-                console.warn(`Widget type ${widgetConfig.type} not found in registry.`);
-                return null;
-              }
-
-              return (
-                <div 
-                  key={widgetConfig.id} 
-                  className={cn(
-                    widgetConfig.colSpan === 4 && "col-span-1 md:col-span-2 lg:col-span-4",
-                    widgetConfig.colSpan === 3 && "col-span-1 md:col-span-2 lg:col-span-3",
-                    widgetConfig.colSpan === 2 && "col-span-1 md:col-span-2 lg:col-span-2",
-                    widgetConfig.colSpan === 1 && "col-span-1",
-                    "h-full min-w-0"
-                  )}
-                >
-                  <WidgetErrorBoundary type={widgetConfig.type}>
-                    <WidgetComponent 
-                      metrics={metrics} 
-                      kpis={kpis} 
-                      {...widgetConfig.props} 
-                      onOpenList={handleOpenGeneralList}
-                      onDrillDown={handleDrillDown}
-                    />
-                  </WidgetErrorBoundary>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    );
-  };
-
   return (
     <div id="dashboard-export-area" className="w-full relative">
-      {/* Dashboard Toolbar Controls */}
-      <div className="flex items-center justify-end gap-2 pb-1 mb-4">
-        <div className="shrink-0 flex items-center gap-2 flex-wrap">
-
-          {/* Customize Button */}
-          <AppButton 
-            variant="outline" 
-            size="sm" 
-            leftIcon={<Settings2 className="h-3.5 w-3.5" />}
-            onClick={() => setIsCustomizeOpen(true)}
-            className="theme-card-structural hover:bg-background/80 whitespace-nowrap text-xs shrink-0 h-7.5 px-2.5"
-          >
-            Customise
-          </AppButton>
-
-          {/* Expand/Minimize All Sections */}
-          <AppButton
-            variant="ghost"
-            size="sm"
-            onClick={allAreCollapsed ? expandAllSections : collapseAllSections}
-            className="text-xs text-muted-foreground hover:text-foreground h-7.5 px-2.5 rounded-lg border border-border/40 whitespace-nowrap shrink-0"
-          >
-            {allAreCollapsed ? "Expand All Sections" : "Minimize All Sections"}
-          </AppButton>
+      {!allCollapsed && activeWidgets.length > 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+          {activeWidgets.map(widgetConfig => {
+            const WidgetComponent = WidgetRegistry[widgetConfig.type];
+            if (!WidgetComponent) return null;
+            return (
+              <div
+                key={widgetConfig.id}
+                className={cn(
+                  widgetConfig.colSpan === 4 && "col-span-1 md:col-span-2 lg:col-span-4",
+                  widgetConfig.colSpan === 3 && "col-span-1 md:col-span-2 lg:col-span-3",
+                  widgetConfig.colSpan === 2 && "col-span-1 md:col-span-2 lg:col-span-2",
+                  widgetConfig.colSpan === 1 && "col-span-1",
+                  "h-full min-w-0"
+                )}
+              >
+                <WidgetErrorBoundary type={widgetConfig.type}>
+                  <WidgetComponent
+                    metrics={metrics}
+                    kpis={kpis}
+                    {...widgetConfig.props}
+                    onOpenList={handleOpenGeneralList}
+                    onDrillDown={handleDrillDown}
+                  />
+                </WidgetErrorBoundary>
+              </div>
+            );
+          })}
         </div>
-      </div>
+      )}
 
-      {/* Sections rendering */}
-      {SECTIONS.map(section => renderSection(section))}
+      {allCollapsed && activeWidgets.length > 0 && (
+        <div className="rounded-lg border border-border bg-surface/60 p-6 text-center text-xs text-muted-foreground">
+          All dashboard sections are minimized. Click <strong>Expand All Sections</strong> above to view widgets.
+        </div>
+      )}
 
       {activeWidgets.length === 0 && (
         <div className="flex flex-col items-center justify-center p-12 mt-8 text-center rounded-lg theme-card-structural border-border">
