@@ -79,9 +79,34 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
     }
   }, [searchParams]);
 
-  // Hierarchy & Department filter state
+  // Hierarchy & Department filter state (persisted across drill-down & Back to Dashboard, cleared on module switch)
   const [hierarchyScope, setHierarchyScope] = useState<HierarchyScope>("all");
   const [selectedDepartmentNames, setSelectedDepartmentNames] = useState<string[]>([]);
+  const isDashboardFilterHydratedRef = React.useRef(false);
+
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem("chandak_dashboard_filter_state_v1");
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (p && typeof p === "object") {
+          if (p.hierarchyScope) setHierarchyScope(p.hierarchyScope);
+          if (Array.isArray(p.selectedDepartmentNames)) setSelectedDepartmentNames(p.selectedDepartmentNames);
+        }
+      }
+    } catch { /* ignore */ }
+    isDashboardFilterHydratedRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!isDashboardFilterHydratedRef.current) return;
+    try {
+      window.sessionStorage.setItem(
+        "chandak_dashboard_filter_state_v1",
+        JSON.stringify({ hierarchyScope, selectedDepartmentNames })
+      );
+    } catch { /* ignore */ }
+  }, [hierarchyScope, selectedDepartmentNames]);
 
   const [globalScopes, setGlobalScopes] = useState<string[]>(SCOPE_OPTIONS.map(o => o.value));
   const [globalStatuses, setGlobalStatuses] = useState<string[]>(STATUS_OPTIONS.map(o => o.value));
@@ -655,6 +680,9 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
                       ? "my_dept"
                       : "assigned_me"
                   );
+                  try {
+                    window.sessionStorage.removeItem("chandak_dashboard_filter_state_v1");
+                  } catch { /* ignore */ }
                 }}
               />
             </div>

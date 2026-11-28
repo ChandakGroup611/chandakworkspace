@@ -22,7 +22,7 @@ export function ResetFiltersButton({
   onReset,
   label = "Reset filters",
   className,
-  alwaysShow = false,
+  alwaysShow = true,
 }: ResetFiltersButtonProps) {
   if (!hasFilters && !alwaysShow) return null;
 

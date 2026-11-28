@@ -37,7 +37,22 @@ export default function WorkspaceShell({ children }: { children: React.ReactNode
   useEffect(() => {
     setMobileMenuOpen(false);
     requestAnimationFrame(() => mainRef.current?.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior }));
-  }, [pathname]);
+
+    const isTaskDetail = pathname.startsWith("/tasks/") && segs.length === 3;
+    const isTicketDetail = pathname.startsWith("/tickets/") && segs.length === 3 && !["reports", "dashboard", "automations"].includes(segs[2]);
+    const isDashboardFlow =
+      pathname === "/" ||
+      pathname === "/dashboards/details" ||
+      isTaskDetail ||
+      isTicketDetail ||
+      isRequirementDetails;
+
+    if (!isDashboardFlow) {
+      try {
+        window.sessionStorage.removeItem("chandak_dashboard_filter_state_v1");
+      } catch { /* ignore */ }
+    }
+  }, [pathname, segs.length, isRequirementDetails]);
 
   useEffect(() => {
     const toTop = () => mainRef.current?.scrollTo({ top: 0, behavior: "smooth" });
