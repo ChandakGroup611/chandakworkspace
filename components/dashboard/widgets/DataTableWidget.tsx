@@ -1,134 +1,195 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ListChecks } from "lucide-react";
-import { AppTable, AppTableHeader, AppTableRow, AppTableHead, AppTableBody, AppTableCell } from "@/components/ui/AppTable";
+import { ListChecks, ArrowUpRight } from "lucide-react";
+import {
+  AppTable,
+  AppTableHeader,
+  AppTableRow,
+  AppTableHead,
+  AppTableBody,
+  AppTableCell,
+  AppTableContainer,
+} from "@/components/ui/AppTable";
+import { AppBadge } from "@/components/ui/AppBadge";
 import { BaseWidget } from "./BaseWidget";
 import { formatDate } from "@/components/ui/data";
+import {
+  DashboardSliceKey,
+  getDaysUntilDue,
+  getRecordHref,
+  isItemResolved,
+  matchesDashboardSlice,
+} from "@/lib/dashboard/metric-filters";
 
 interface DataTableWidgetProps {
   metrics?: any[];
   onOpenList?: () => void;
 }
 
-export function DataTableWidget({ metrics = [], onOpenList }: DataTableWidgetProps) {
+const ACTION_TABS: Array<{ key: DashboardSliceKey; label: string }> = [
+  { key: "overdue", label: "Overdue" },
+  { key: "due_soon", label: "Due Soon (0–3d)" },
+  { key: "pending_approval", label: "Pending Approval" },
+  { key: "unassigned", label: "Unassigned" },
+  { key: "stalled", label: "Stalled (7d+)" },
+  { key: "recent", label: "Recent" },
+];
+
+export function DataTableWidget({ metrics = [] }: DataTableWidgetProps) {
   const router = useRouter();
-  
-  const recentItems = useMemo(() => {
-    return metrics.filter(m => m.id && m.module !== 'Workspaces').slice(0, 10);
+  const [activeTab, setActiveTab] = useState<DashboardSliceKey>("overdue");
+
+  const tabCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const tab of ACTION_TABS) {
+      counts[tab.key] =
+        tab.key === "recent"
+          ? metrics.filter((m) => m.id && m.module !== "Workspaces").length
+          : metrics.filter((m) => m.id && matchesDashboardSlice(m, tab.key)).length;
+    }
+    return counts;
   }, [metrics]);
 
-  const renderStatus = (s: string) => {
-    const statusStr = String(s || "").toLowerCase();
-    if (statusStr.includes("resolv") || statusStr.includes("done")) 
-      return <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-success-soft text-success-text border border-success-border">Done</span>;
-    if (statusStr.includes("escalat") || statusStr.includes("block")) 
-      return <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-danger-soft text-danger-text border border-danger-border">Blocked</span>;
-    if (statusStr.includes("review")) 
-      return <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-warning-soft text-warning-text border border-warning-border">Review</span>;
-    return <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-accent-soft text-accent-soft-text border border-border-active">Active</span>;
-  };
-
-  const renderPriority = (p: string) => {
-    const priorityStr = String(p || "").toLowerCase();
-    if (priorityStr.includes("critical") || priorityStr.includes("p1")) 
-      return <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-danger"></span><span className="text-xs text-foreground">Critical</span></div>;
-    if (priorityStr.includes("high") || priorityStr.includes("p2")) 
-      return <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-warning"></span><span className="text-xs text-foreground">High</span></div>;
-    if (priorityStr.includes("medium")) 
-      return <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-warning"></span><span className="text-xs text-foreground">Medium</span></div>;
-    return <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-border-active"></span><span className="text-xs text-foreground">Low</span></div>;
-  };
+  const shownItems = useMemo(() => {
+    const base =
+      activeTab === "recent"
+        ? metrics.filter((m) => m.id && m.module !== "Workspaces")
+        : metrics.filter((m) => m.id && matchesDashboardSlice(m, activeTab));
+    return base.slice(0, 10);
+  }, [metrics, activeTab]);
 
   return (
     <BaseWidget
       id="recent-items"
-      title="Recent assignments"
-      subtitle="Latest active and in-flight operational deliverables"
+      title="Action queue"
+      subtitle="Prioritized deliverables requiring attention across modules"
       icon={<ListChecks className="w-5 h-5 text-accent-soft-text" />}
       badge={
         <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-accent-soft text-accent-soft-text border border-border-active shrink-0">
-          {recentItems.length} Items
+          {tabCounts[activeTab] || 0} Items
         </span>
       }
-      className="h-[400px]"
       collapsible={true}
       noPadding
-      headerRight={<span className="text-xs text-primary hover:text-primary/80 cursor-pointer font-semibold transition-colors" onClick={onOpenList || (() => router.push('/tickets'))} role="button" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>View all</span>}
+      headerRight={
+        <button
+          type="button"
+          onClick={() => router.push(`/dashboards/details?slice=${activeTab}`)}
+          className="inline-flex items-center gap-1 text-xs text-primary hover:underline font-semibold cursor-pointer"
+        >
+          View full table <ArrowUpRight className="h-3.5 w-3.5" />
+        </button>
+      }
     >
-      <div className="w-full overflow-auto h-full custom-scrollbar">
-        <AppTable className="border-b-0">
-          <AppTableHeader className="sticky top-0 z-10 bg-surface/90 shadow-sm">
+      {/* Responsive Action Tabs */}
+      <div className="flex flex-wrap items-center gap-1.5 px-4 py-2.5 border-b border-border bg-surface/40">
+        {ACTION_TABS.map((t) => {
+          const active = activeTab === t.key;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => setActiveTab(t.key)}
+              className={`min-h-9 sm:min-h-7 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors inline-flex items-center gap-1.5 ${
+                active
+                  ? "bg-accent-soft text-accent-soft-text font-semibold border border-primary/25"
+                  : "bg-surface text-muted hover:text-foreground border border-border"
+              }`}
+            >
+              <span>{t.label}</span>
+              <span className="rounded-full bg-background/80 px-1.5 text-[11px] font-semibold tabular-nums">
+                {tabCounts[t.key] ?? 0}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <AppTableContainer className="border-0 rounded-none shadow-none">
+        <AppTable cardsOnPhone className="border-b-0">
+          <AppTableHeader>
             <AppTableRow className="border-b border-border">
-              <AppTableHead className="font-semibold text-xs text-muted-foreground bg-transparent">ID / title</AppTableHead>
-              <AppTableHead className="font-semibold text-xs text-muted-foreground bg-transparent w-24">Type</AppTableHead>
-              <AppTableHead className="font-semibold text-xs text-muted-foreground bg-transparent w-28">Priority</AppTableHead>
-              <AppTableHead className="font-semibold text-xs text-muted-foreground bg-transparent w-24">Status</AppTableHead>
-              <AppTableHead className="font-semibold text-xs text-muted-foreground bg-transparent w-20">Assignee</AppTableHead>
-              <AppTableHead className="font-semibold text-xs text-muted-foreground bg-transparent w-24">Due date</AppTableHead>
+              <AppTableHead className="text-xs text-muted-foreground">Code</AppTableHead>
+              <AppTableHead className="text-xs text-muted-foreground">Title</AppTableHead>
+              <AppTableHead className="text-xs text-muted-foreground">Module</AppTableHead>
+              <AppTableHead className="text-xs text-muted-foreground">Department</AppTableHead>
+              <AppTableHead className="text-xs text-muted-foreground">Assignee</AppTableHead>
+              <AppTableHead className="text-xs text-muted-foreground">Status</AppTableHead>
+              <AppTableHead className="text-xs text-muted-foreground">Due date</AppTableHead>
+              <AppTableHead className="text-xs text-muted-foreground text-right">Ageing</AppTableHead>
             </AppTableRow>
           </AppTableHeader>
           <AppTableBody>
-            {recentItems.length > 0 ? (
-              recentItems.map((m, i) => {
-                const shortId = m.id ? String(m.id).substring(0, 7).toUpperCase() : 'UNKNOWN';
-                const isBug = m.module === 'Tickets';
-                const isTask = m.module === 'Tasks';
-                const tagBg = isBug ? 'bg-danger-soft text-danger-text border-danger-border' : isTask ? 'bg-accent-soft text-accent-soft-text border-border-active' : 'bg-accent-soft text-accent-soft-text border-border-active';
-                
-                const initials = m.user ? m.user.substring(0,2).toUpperCase() : 'UN';
-
-                const handleRowClick = () => {
-                  if (m.module === 'Tickets') router.push(`/tickets/${m.id}`);
-                  else if (m.module === 'Tasks' || m.module === 'Sub Tasks') router.push(`/tasks/${m.id}`);
-                  else if (m.module === 'Requirements') router.push(`/requirements/${m.id}`);
-                  else router.push(`/${m.module.toLowerCase()}`);
-                };
-
+            {shownItems.length > 0 ? (
+              shownItems.map((m, i) => {
+                const resolved = isItemResolved(m);
+                const diff = getDaysUntilDue(m.dueDate);
                 return (
-                  <AppTableRow key={i} onClick={handleRowClick} className="cursor-pointer -hover/50 transition-colors border-b last:border-0 group">
-                    <AppTableCell>
-                      <div className="font-mono text-[11px] font-semibold text-muted-foreground mb-0.5">{m.code || `TF-${shortId}`}</div>
-                      <div className="text-sm font-semibold text-foreground truncate max-w-[250px] group-hover:text-primary transition-colors" title={m.title}>{m.title || `${m.module} Assignment`}</div>
+                  <AppTableRow
+                    key={`${m.module}-${m.id}-${i}`}
+                    onClick={() => router.push(getRecordHref(m))}
+                    className="cursor-pointer hover:bg-surface-hover/60 transition-colors"
+                  >
+                    <AppTableCell className="font-mono text-xs font-semibold text-primary whitespace-nowrap">
+                      {m.code || "—"}
+                    </AppTableCell>
+                    <AppTableCell className="text-xs font-medium text-foreground max-w-[240px] truncate">
+                      {m.title}
                     </AppTableCell>
                     <AppTableCell>
-                      <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold border ${tagBg}`}>
-                        {m.module.substring(0,4)}
-                      </span>
+                      <AppBadge variant="neutral" className="text-[11px]">
+                        {m.module}
+                      </AppBadge>
                     </AppTableCell>
-                    <AppTableCell>{renderPriority(m.priority || "")}</AppTableCell>
-                    <AppTableCell>{renderStatus(m.status)}</AppTableCell>
-                    <AppTableCell>
-                      <div className="w-6 h-6 rounded-full theme-card-structural flex items-center justify-center text-[11px] font-semibold text-foreground" title={m.user}>
-                        {initials}
-                      </div>
+                    <AppTableCell className="text-xs text-muted-foreground whitespace-nowrap">
+                      {m.departmentName || "General"}
+                    </AppTableCell>
+                    <AppTableCell className="text-xs text-foreground whitespace-nowrap">
+                      {m.user || "Unassigned"}
                     </AppTableCell>
                     <AppTableCell>
+                      <AppBadge
+                        variant={
+                          resolved
+                            ? "success"
+                            : m.isOverdue || m.slaBreached
+                            ? "danger"
+                            : String(m.status).toLowerCase().includes("review")
+                            ? "warning"
+                            : "info"
+                        }
+                        className="text-[11px]"
+                      >
+                        {m.status}
+                      </AppBadge>
+                    </AppTableCell>
+                    <AppTableCell className="text-xs whitespace-nowrap">
                       {m.dueDate ? (
-                        <div className={`text-xs font-semibold ${m.isOverdue ? 'text-danger-text' : 'text-muted-foreground'}`}>
+                        <span className={!resolved && diff !== null && diff < 0 ? "text-danger-text font-semibold" : "text-muted-foreground"}>
                           {formatDate(m.dueDate)}
-                        </div>
+                        </span>
                       ) : (
-                        <div className="text-xs text-muted-foreground/50 italic">N/A</div>
+                        "—"
                       )}
+                    </AppTableCell>
+                    <AppTableCell className="text-right font-mono text-xs tabular-nums">
+                      {m.daysInStatus ?? 0}d
                     </AppTableCell>
                   </AppTableRow>
                 );
               })
             ) : (
               <AppTableRow>
-                <AppTableCell colSpan={6} className="text-center py-12 text-muted-foreground border-0">
-                  <div className="flex flex-col items-center justify-center">
-                    <ListChecks className="w-8 h-8 mb-2 opacity-20" />
-                    <span className="text-sm">No recent assignments found</span>
-                  </div>
+                <AppTableCell colSpan={8} className="text-center py-8 text-xs text-muted-foreground">
+                  No deliverables in this queue.
                 </AppTableCell>
               </AppTableRow>
             )}
           </AppTableBody>
         </AppTable>
-      </div>
+      </AppTableContainer>
     </BaseWidget>
   );
 }

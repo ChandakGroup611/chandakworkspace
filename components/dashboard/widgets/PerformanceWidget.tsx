@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import { AppButton } from '@/components/ui/AppButton';
 import { Users, ArrowUpRight, FileSpreadsheet } from "lucide-react";
-import { AppTable, AppTableHeader, AppTableRow, AppTableHead, AppTableBody, AppTableCell } from "@/components/ui/AppTable";
+import { AppTable, AppTableHeader, AppTableRow, AppTableHead, AppTableBody, AppTableCell, AppTableContainer } from "@/components/ui/AppTable";
 import { BaseWidget } from "./BaseWidget";
 import { UserPerformanceWorkingSheetModal } from "../performance/UserPerformanceWorkingSheetModal";
 
@@ -13,6 +14,7 @@ interface PerformanceWidgetProps {
 }
 
 export function PerformanceWidget({ metrics = [], onOpenList }: PerformanceWidgetProps) {
+  const router = useRouter();
   const [selectedUser, setSelectedUser] = useState<string | null>(null);
   const [isSheetOpen, setIsSheetOpen] = useState<boolean>(false);
   
@@ -133,15 +135,15 @@ export function PerformanceWidget({ metrics = [], onOpenList }: PerformanceWidge
         noPadding
         headerRight={
           <AppButton variant="ghost" 
-            onClick={onOpenList}
+            onClick={() => router.push("/dashboards/details?slice=all&title=Team%20Deliverables")}
             className="text-xs text-primary hover:text-primary/80 cursor-pointer font-semibold transition-colors flex items-center gap-1 bg-transparent border-0 p-0"
           >
             View details <ArrowUpRight className="w-3.5 h-3.5" />
           </AppButton>
         }
       >
-        <div className="w-full overflow-auto h-full custom-scrollbar">
-          <AppTable className="border-b-0">
+        <AppTableContainer className="border-0 rounded-none shadow-none">
+          <AppTable cardsOnPhone className="border-b-0">
             <AppTableHeader className="sticky top-0 z-10 bg-surface/90 shadow-sm">
               <AppTableRow className="border-b border-border">
                 <AppTableHead className="font-semibold text-xs text-muted-foreground bg-transparent">Member</AppTableHead>
@@ -165,9 +167,9 @@ export function PerformanceWidget({ metrics = [], onOpenList }: PerformanceWidge
                 return (
                   <AppTableRow 
                     key={i} 
-                    onClick={() => handleOpenUserSheet(u)}
+                    onClick={() => router.push(`/dashboards/details?user=${encodeURIComponent(u.name)}&title=${encodeURIComponent(`${u.name} Deliverables`)}`)}
                     className="hover:bg-primary/5 dark:hover:bg-primary/10 transition-colors border-b border-border/40 last:border-0 group cursor-pointer"
-                    title={`Click to view ${u.name}'s Performance Working Sheet`}
+                    title={`Click to view ${u.name}'s detailed deliverables`}
                   >
                     <AppTableCell>
                       <div className="flex items-center gap-3">
@@ -229,7 +231,7 @@ export function PerformanceWidget({ metrics = [], onOpenList }: PerformanceWidge
               )}
             </AppTableBody>
           </AppTable>
-        </div>
+        </AppTableContainer>
       </BaseWidget>
 
       {isSheetOpen && (

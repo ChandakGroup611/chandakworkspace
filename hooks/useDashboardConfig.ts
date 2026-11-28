@@ -12,22 +12,10 @@ export interface DashboardWidgetConfig {
 }
 
 export const DEFAULT_DASHBOARD_LAYOUT: DashboardWidgetConfig[] = [
-  { id: "executive_digest", type: "executive_digest", colSpan: 4, rowSpan: 2, order: 1 },
-  { id: "kpi_main", type: "kpi", colSpan: 4, rowSpan: 1, order: 2 },
-  { id: "sla_countdown", type: "sla_countdown", colSpan: 4, rowSpan: 2, order: 3 },
-  { id: "departmental_health", type: "departmental_health", colSpan: 4, rowSpan: 2, order: 4 },
-  { id: "bottleneck_radar", type: "bottleneck_radar", colSpan: 4, rowSpan: 2, order: 5 },
-  { id: "upcoming_deadlines", type: "upcoming_deadlines", colSpan: 4, rowSpan: 2, order: 6 },
-  { id: "recent_tickets", type: "recent_tickets", colSpan: 2, rowSpan: 2, order: 7 },
-  { id: "activity_feed", type: "activity_feed", colSpan: 2, rowSpan: 2, order: 8 },
-  { id: "risk_intel", type: "risk_intelligence", colSpan: 2, rowSpan: 2, order: 9 },
-  { id: "status_comp", type: "status_comparison", colSpan: 2, rowSpan: 2, order: 10 },
-  { id: "reso_velo", type: "resolution_velocity", colSpan: 4, rowSpan: 2, order: 11 },
-  { id: "health_sla", type: "sla_governance", colSpan: 2, rowSpan: 2, order: 12 },
-  { id: "health_workload", type: "workload_intelligence", colSpan: 2, rowSpan: 2, order: 13 },
-  { id: "charts_row", type: "charts", colSpan: 4, rowSpan: 2, order: 14 },
-  { id: "kanban_board", type: "kanban", colSpan: 4, rowSpan: 2, order: 15 },
-  { id: "team_performance", type: "team_performance", colSpan: 4, rowSpan: 2, order: 16 },
+  { id: "kpi_main", type: "kpi", colSpan: 4, rowSpan: 1, order: 1 },
+  { id: "recent_tickets", type: "recent_tickets", colSpan: 4, rowSpan: 2, order: 2 },
+  { id: "departmental_health", type: "departmental_health", colSpan: 4, rowSpan: 2, order: 3 },
+  { id: "team_performance", type: "team_performance", colSpan: 4, rowSpan: 2, order: 4 },
 ];
 
 export const DASHBOARD_PRESETS: Record<string, { name: string; description: string; layout: DashboardWidgetConfig[] }> = {
@@ -82,7 +70,7 @@ export function useDashboardConfig(dashboardCode: string = 'DEFAULT_COMMAND_CENT
 
   const fetchLayout = useCallback(() => {
     setLoading(true);
-    const storageKey = `dashboard_layout_v3_${dashboardCode}`;
+    const storageKey = `dashboard_layout_v4_${dashboardCode}`;
     const saved = localStorage.getItem(storageKey);
 
     if (saved) {
@@ -116,7 +104,7 @@ export function useDashboardConfig(dashboardCode: string = 'DEFAULT_COMMAND_CENT
 
   const saveLayout = useCallback((newLayout: DashboardWidgetConfig[]) => {
     setLayout(newLayout);
-    const storageKey = `dashboard_layout_v3_${dashboardCode}`;
+    const storageKey = `dashboard_layout_v4_${dashboardCode}`;
     localStorage.setItem(storageKey, JSON.stringify(newLayout));
   }, [dashboardCode]);
 
@@ -131,7 +119,7 @@ export function useDashboardConfig(dashboardCode: string = 'DEFAULT_COMMAND_CENT
   const resetToDefault = useCallback(() => {
     setLayout(DEFAULT_DASHBOARD_LAYOUT);
     setActivePreset("executive");
-    const storageKey = `dashboard_layout_v3_${dashboardCode}`;
+    const storageKey = `dashboard_layout_v4_${dashboardCode}`;
     localStorage.removeItem(storageKey);
   }, [dashboardCode]);
 

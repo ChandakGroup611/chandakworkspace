@@ -177,14 +177,14 @@ export async function fetchLiveDashboardMetrics() {
     if (isSuperAdmin) {
       requirementsPromise = supabaseAdmin
         .from("requirements")
-        .select(`id, code, created_at, updated_at, creator_id, title, status_id, status_master(status_name), due_date`)
+        .select(`id, code, created_at, updated_at, creator_id, title, status_id, approval_status, status_master(status_name), due_date`)
         .eq("is_deleted", false)
         .order("created_at", { ascending: false })
         .limit(1000);
     } else {
       requirementsPromise = supabaseAdmin
         .from("requirements")
-        .select(`id, code, created_at, updated_at, creator_id, title, status_id, status_master(status_name), due_date`)
+        .select(`id, code, created_at, updated_at, creator_id, title, status_id, approval_status, status_master(status_name), due_date`)
         .eq("is_deleted", false)
         .in('creator_id', userIdsForScope)
         .order("created_at", { ascending: false });
@@ -375,6 +375,8 @@ export async function fetchLiveDashboardMetrics() {
         daysInStatus: daysInStatus,
         slaRemainingMs: slaRemainingMs,
         isOverdue: isOverdue(t.end_date, status),
+        isUnassigned: !assignedUserId,
+        isOnTimeResolved: status === "Resolved" && (!t.end_date || new Date(updatedAtDate).getTime() <= new Date(t.end_date).getTime()),
         isEnrolled: myEnrolledTaskIds.has(t.id)
       });
     });
@@ -444,7 +446,9 @@ export async function fetchLiveDashboardMetrics() {
         daysInStatus: daysInStatus,
         slaRemainingMs: slaRemainingMs,
         isOverdue: isOverdue(t.due_date, status),
-        slaBreached: isOverdue(t.due_date, status)
+        slaBreached: isOverdue(t.due_date, status),
+        isUnassigned: !assignedUserId,
+        isOnTimeResolved: status === "Resolved" && (!t.due_date || new Date(updatedAtDate).getTime() <= new Date(t.due_date).getTime())
       });
     });
 
@@ -482,7 +486,10 @@ export async function fetchLiveDashboardMetrics() {
         dueDate: r.due_date,
         daysInStatus: daysInStatus,
         slaRemainingMs: slaRemainingMs,
-        isOverdue: isOverdue(r.due_date, status)
+        isOverdue: isOverdue(r.due_date, status),
+        approvalStatus: r.approval_status || null,
+        isUnassigned: !authorUserId,
+        isOnTimeResolved: status === "Resolved" && (!r.due_date || new Date(updatedAtDate).getTime() <= new Date(r.due_date).getTime())
       });
     });
 

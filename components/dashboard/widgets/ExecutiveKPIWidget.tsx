@@ -1,39 +1,50 @@
 "use client";
 
-import React from "react";
-import { Target, FolderOpen, LayoutDashboard, CheckCircle, Clock, FileText, Layers, GitMerge, ArrowUpRight } from "lucide-react";
-import Link from "next/link";
+import React, { useMemo } from "react";
+import { Target, FolderOpen, LayoutDashboard, CheckCircle, Clock, FileText, Layers, GitMerge, AlertTriangle, CalendarClock, UserX, ShieldAlert, CheckCircle2, Activity } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { BaseWidget } from "./BaseWidget";
 import { DrillDownFilter } from "./MetricsListModal";
 import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
+import { computeOperationalHealth } from "@/lib/dashboard/metric-filters";
 
 interface ExecutiveKPIWidgetProps {
+  metrics?: any[];
   analytics?: any;
   kpis?: any;
   onDrillDown?: (filter: DrillDownFilter) => void;
 }
 
-export function ExecutiveKPIWidget({ analytics, kpis: globalKpis, onDrillDown }: ExecutiveKPIWidgetProps) {
-  // Try to find the kpis object, fallback to checking analytics.kpis
+export function ExecutiveKPIWidget({ metrics = [], analytics, kpis: globalKpis }: ExecutiveKPIWidgetProps) {
+  const router = useRouter();
   const kpis = globalKpis || analytics?.kpis || analytics || {};
 
+  const health = useMemo(() => computeOperationalHealth(metrics), [metrics]);
+
+  const openSlice = (slice: string, title: string) => {
+    router.push(`/dashboards/details?slice=${encodeURIComponent(slice)}&title=${encodeURIComponent(title)}`);
+  };
+
   const handleCardClick = (moduleName: string, title: string) => {
-    if (onDrillDown) {
-      onDrillDown({
-        title: `${title} Deliverables`,
-        description: `All active and historical items under ${title}.`,
-        module: moduleName
-      });
-    }
+    router.push(`/dashboards/details?module=${encodeURIComponent(moduleName)}&title=${encodeURIComponent(`${title} Deliverables`)}`);
   };
 
   const totalCount = (kpis.workspaces?.total || 0) + (kpis.sub_workspaces?.total || 0) + (kpis.tasks?.total || 0) + (kpis.sub_tasks?.total || 0) + (kpis.requirements?.total || 0) + (kpis.tickets?.total || 0);
 
+  const healthCards = [
+    { label: "Open / Active", value: health.open, slice: "open", icon: Activity, tone: "text-primary bg-accent-soft", border: "hover:border-primary/50" },
+    { label: "Overdue", value: health.overdue, slice: "overdue", icon: AlertTriangle, tone: health.overdue > 0 ? "text-danger-text bg-danger-soft" : "text-muted bg-sunken", border: "hover:border-danger-border" },
+    { label: "Due Soon (0–3d)", value: health.dueSoon, slice: "due_soon", icon: CalendarClock, tone: health.dueSoon > 0 ? "text-warning-text bg-warning-soft" : "text-muted bg-sunken", border: "hover:border-warning-border" },
+    { label: "Pending Approval", value: health.pendingApproval, slice: "pending_approval", icon: ShieldAlert, tone: health.pendingApproval > 0 ? "text-info-text bg-info-soft" : "text-muted bg-sunken", border: "hover:border-info-border" },
+    { label: "Unassigned", value: health.unassigned, slice: "unassigned", icon: UserX, tone: health.unassigned > 0 ? "text-warning-text bg-warning-soft" : "text-muted bg-sunken", border: "hover:border-warning-border" },
+    { label: "On-Time Rate", value: `${health.onTimeRate}%`, slice: "on_time", icon: CheckCircle2, tone: "text-success-text bg-success-soft", border: "hover:border-success-border" },
+  ];
+
   return (
     <BaseWidget
       id="kpi-main-group"
-      title="Core deliverables & workspace KPIs"
-      subtitle="Workspaces, tasks, sub-tasks, requirements & tickets"
+      title="Operational health & deliverables"
+      subtitle="Click any KPI card to open its detailed tabular view"
       icon={<Target className="w-5 h-5 text-accent-soft-text" />}
       badge={
         <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-accent-soft text-accent-soft-text border border-border-active shrink-0 inline-flex items-center gap-1.5">
@@ -43,6 +54,32 @@ export function ExecutiveKPIWidget({ analytics, kpis: globalKpis, onDrillDown }:
       }
       collapsible={true}
     >
+      {/* Row 1: Actionable Operational Health Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 w-full mb-4">
+        {healthCards.map((c) => {
+          const Icon = c.icon;
+          return (
+            <button
+              key={c.slice}
+              type="button"
+              onClick={() => openSlice(c.slice, c.label)}
+              className={`text-left rounded-lg bg-surface/80 border border-border ${c.border} hover:bg-surface transition-all p-3 flex flex-col justify-between min-h-[88px] cursor-pointer`}
+            >
+              <div className="flex items-center justify-between gap-2 w-full">
+                <span className="text-[11.5px] font-semibold text-muted-foreground truncate">{c.label}</span>
+                <span className={`p-1 rounded-md shrink-0 ${c.tone}`}>
+                  <Icon className="h-3.5 w-3.5" />
+                </span>
+              </div>
+              <div className="text-xl sm:text-2xl font-semibold text-foreground tabular-nums mt-1">
+                {typeof c.value === "number" ? <AnimatedCounter value={c.value} /> : c.value}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Row 2: Module Volume KPIs */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5 w-full">
         {/* Workspaces KPI */}
         <div 
