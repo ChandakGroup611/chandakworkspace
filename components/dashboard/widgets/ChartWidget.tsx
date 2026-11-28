@@ -2,7 +2,9 @@
 
 import React, { useMemo } from "react";
 import { LineChart, Activity } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { BaseWidget } from "./BaseWidget";
+import { isItemResolved } from "@/lib/dashboard/metric-filters";
 import {
   BarChart,
   Bar,
@@ -22,7 +24,8 @@ interface ChartWidgetProps {
   onOpenList?: () => void;
 }
 
-export function ChartWidget({ metrics = [], onOpenList }: ChartWidgetProps) {
+export function ChartWidget({ metrics = [] }: ChartWidgetProps) {
+  const router = useRouter();
   const burndownData = useMemo(() => {
     const days: Record<string, { tasksT: number; tasksR: number; wsT: number; wsR: number; ticT: number; ticR: number; reqT: number; reqR: number; }> = {};
     const now = new Date();
@@ -40,11 +43,11 @@ export function ChartWidget({ metrics = [], onOpenList }: ChartWidgetProps) {
       if (diffDays >= 0 && diffDays < 15) {
         const dateStr = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
         if (days[dateStr]) {
-          const isRes = String(m.status).toLowerCase().includes('resolv') || String(m.status).toLowerCase().includes('done');
-          if (m.module === 'Tasks') {
+          const isRes = isItemResolved(m);
+          if (m.module === 'Tasks' || m.module === 'Sub Tasks') {
             days[dateStr].tasksT++;
             if (isRes) days[dateStr].tasksR++;
-          } else if (m.module === 'Workspaces') {
+          } else if (m.module === 'Workspaces' || m.module === 'Sub Workspaces') {
             days[dateStr].wsT++;
             if (isRes) days[dateStr].wsR++;
           } else if (m.module === 'Tickets') {
@@ -80,19 +83,23 @@ export function ChartWidget({ metrics = [], onOpenList }: ChartWidgetProps) {
   }, [metrics]);
 
   const donutData = useMemo(() => {
-    let tasks = 0, tickets = 0, reqs = 0, workspaces = 0;
+    let tasks = 0, subtasks = 0, tickets = 0, reqs = 0, workspaces = 0, subworkspaces = 0;
     metrics.forEach(m => {
       if (m.module === "Tasks") tasks++;
+      else if (m.module === "Sub Tasks") subtasks++;
       else if (m.module === "Tickets") tickets++;
       else if (m.module === "Requirements") reqs++;
       else if (m.module === "Workspaces") workspaces++;
+      else if (m.module === "Sub Workspaces") subworkspaces++;
     });
 
     return [
-      { name: "Tickets", value: tickets, color: "var(--chart-1)" },
       { name: "Tasks", value: tasks, color: "var(--chart-2)" },
-      { name: "Requirements", value: reqs, color: "var(--success)" },
+      { name: "Sub Tasks", value: subtasks, color: "var(--info)" },
       { name: "Workspaces", value: workspaces, color: "var(--warning)" },
+      { name: "Sub Workspaces", value: subworkspaces, color: "var(--chart-3, #8b5cf6)" },
+      { name: "Requirements", value: reqs, color: "var(--success)" },
+      { name: "Tickets", value: tickets, color: "var(--chart-1)" },
     ].filter(d => d.value > 0);
   }, [metrics]);
 
@@ -144,7 +151,7 @@ export function ChartWidget({ metrics = [], onOpenList }: ChartWidgetProps) {
         subtitle="14-day cumulative workload"
         icon={<Activity className="w-5 h-5 text-info-text" />}
         collapsible={true}
-        headerRight={<span onClick={onOpenList} role="button" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }} className="text-xs text-primary hover:text-primary/80 cursor-pointer font-semibold transition-colors">View details</span>}
+        headerRight={<span onClick={() => router.push("/dashboards/details?slice=open")} role="button" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); router.push("/dashboards/details?slice=open"); } }} className="text-xs text-primary hover:text-primary/80 cursor-pointer font-semibold transition-colors">View details</span>}
         overflowHidden
       >
         <div className="flex-1 w-full h-full pt-4 min-h-[280px] pb-2">
@@ -171,20 +178,20 @@ export function ChartWidget({ metrics = [], onOpenList }: ChartWidgetProps) {
         subtitle="Deliverables segmented by module"
         icon={<LineChart className="w-5 h-5 text-success-text" />}
         collapsible={true}
-        headerRight={<span onClick={onOpenList} role="button" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }} className="text-xs text-primary hover:text-primary/80 cursor-pointer font-semibold transition-colors">By type</span>}
+        headerRight={<span onClick={() => router.push("/dashboards/details?slice=all")} role="button" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); router.push("/dashboards/details?slice=all"); } }} className="text-xs text-primary hover:text-primary/80 cursor-pointer font-semibold transition-colors">All items ({total})</span>}
         overflowHidden
       >
-        <div className="flex items-center flex-1 w-full h-full min-h-[280px] pt-2 pb-2">
-          <div className="w-1/2 h-full flex-shrink-0">
+        <div className="flex flex-col sm:flex-row items-center gap-4 flex-1 w-full h-full min-h-[280px] pt-2 pb-2">
+          <div className="w-full sm:w-5/12 h-[200px] sm:h-full flex-shrink-0">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
                   data={donutData}
                   cx="50%"
                   cy="50%"
-                  innerRadius={60}
-                  outerRadius={80}
-                  paddingAngle={5}
+                  innerRadius={56}
+                  outerRadius={78}
+                  paddingAngle={4}
                   dataKey="value"
                   stroke="none"
                 >
@@ -196,17 +203,25 @@ export function ChartWidget({ metrics = [], onOpenList }: ChartWidgetProps) {
               </PieChart>
             </ResponsiveContainer>
           </div>
-          <div className="w-1/2 pl-4 space-y-4 relative z-10">
+          <div className="w-full sm:w-7/12 space-y-2.5 px-1 relative z-10">
             {donutData.map((d, i) => (
-              <div key={i} className="flex items-center justify-between group">
-                <div className="flex items-center gap-3">
-                  <div className="w-3 h-3 rounded-full shadow-sm" style={{ backgroundColor: d.color }}></div>
-                  <div className="text-sm font-medium text-foreground/80 group-hover:text-foreground transition-colors">{d.name}</div>
+              <button
+                key={i}
+                type="button"
+                onClick={() => router.push(`/dashboards/details?module=${encodeURIComponent(d.name)}&title=${encodeURIComponent(`${d.name} Deliverables`)}`)}
+                className="w-full flex items-center justify-between gap-2 group rounded-md px-2 py-1 hover:bg-surface-hover transition-colors text-left"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: d.color }}></div>
+                  <div className="text-xs font-medium text-foreground/90 group-hover:text-foreground truncate">{d.name}</div>
                 </div>
-                <div className="text-sm font-semibold theme-card-structural px-2 py-0.5 rounded-md">
-                  {total > 0 ? Math.round((d.value/total)*100) : 0}%
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-xs font-mono text-muted-foreground tabular-nums">{d.value}</span>
+                  <span className="text-xs font-semibold theme-card-structural px-2 py-0.5 rounded-md tabular-nums">
+                    {total > 0 ? Math.round((d.value/total)*100) : 0}%
+                  </span>
                 </div>
-              </div>
+              </button>
             ))}
           </div>
         </div>

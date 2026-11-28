@@ -22,8 +22,7 @@ export function StatusComparisonWidget({ kpis }: StatusComparisonWidgetProps) {
   const chartData = useMemo(() => {
     if (!kpis?.monthlyTrends) return [];
 
-    const reversed = [...kpis.monthlyTrends].reverse();
-    return reversed.map((t: any) => ({
+    return kpis.monthlyTrends.map((t: any) => ({
       month: t.month,
       Active: t.active,
       "In Review": t.review,
