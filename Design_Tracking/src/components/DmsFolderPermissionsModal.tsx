@@ -444,7 +444,7 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
                       };
                       return (
                         <tr key={dt.id}>
-                          <td className="py-2 px-3 font-medium">{dt.name} <span className="text-[10px] font-mono text-muted-foreground">({dt.code})</span></td>
+                          <td className="py-2 px-3 font-medium">{dt.name} <span className="text-xs font-mono text-muted-foreground">({dt.code})</span></td>
                           {(["canAdd", "canView", "canEditFields", "canDownload", "canPrint", "canEmail", "canDelete", "isPrivateView"] as const).map((k) => (
                             <td key={k} className="py-2 px-2 text-center">
                               <input type="checkbox" checked={!!cur[k]} onChange={() => toggle(k)} aria-label={`${dt.name} ${k}`} />

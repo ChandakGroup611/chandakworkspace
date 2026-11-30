@@ -99,6 +99,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
   const [docSearchQuery, setDocSearchQuery] = useState<string>("");
   const [docTypeFilter, setDocTypeFilter] = useState<string>("ALL");
   const [selectedDocIds, setSelectedDocIds] = useState<Set<string>>(new Set());
+  const [zipBusy, setZipBusy] = useState(false);
   const [favouriteIds, setFavouriteIds] = useState<Set<string>>(new Set());
   const [favouritesOnly, setFavouritesOnly] = useState<boolean>(false);
   const [bulkSharing, setBulkSharing] = useState<boolean>(false);
@@ -829,7 +830,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       {sub.documentCount !== undefined && sub.documentCount > 0 && (
-                        <span className="text-[10px] font-mono text-muted-foreground px-1.5 py-0.5 rounded-full bg-sunken border border-border">
+                        <span className="text-xs font-mono text-muted-foreground px-1.5 py-0.5 rounded-full bg-sunken border border-border">
                           {sub.documentCount}
                         </span>
                       )}
@@ -1049,6 +1050,39 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                   </button>
                   <button
                     type="button"
+                    disabled={zipBusy}
+                    onClick={async () => {
+                      setZipBusy(true);
+                      try {
+                        const res = await fetch("/api/design/dms-zip", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ documentIds: Array.from(selectedDocIds) }),
+                        });
+                        if (!res.ok) {
+                          toast.error((await res.text()) || "Download failed.");
+                          return;
+                        }
+                        const blob = await res.blob();
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = `${selectedFolder?.name || "dms"}-documents.zip`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      } catch {
+                        toast.error("Download failed. Check your connection and try again.");
+                      } finally {
+                        setZipBusy(false);
+                      }
+                    }}
+                    className="px-2 py-0.5 rounded bg-surface border border-border font-medium hover:bg-surface/80 disabled:opacity-60"
+                    title="Download the selected files in one ZIP, with an Excel index of their details"
+                  >
+                    {zipBusy ? "Preparing ZIP…" : "Download ZIP"}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => window.print()}
                     className="px-2 py-0.5 rounded bg-surface border border-border font-medium hover:bg-surface/80"
                   >
@@ -1247,7 +1281,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                 </>
               )}
 
-              <div className="relative w-48 sm:w-60">
+              <div className="relative w-full sm:w-60">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                 <input
                   type="text"
@@ -1260,8 +1294,51 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
             </div>
           </div>
 
-          {/* Document Table */}
-          <div className="overflow-x-auto rounded-lg border border-border">
+          {/* Phones: one card per document instead of an 11-column table */}
+          <div className="md:hidden space-y-2">
+            {docsError ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">{docsError}</p>
+            ) : isLoadingDocuments ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">Loading folder documents…</p>
+            ) : displayedDocuments.length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                {favouritesOnly ? "No favourite documents in this folder." : "No documents in this folder."}
+              </p>
+            ) : (
+              displayedDocuments.map((doc) => (
+                <button
+                  key={doc.id}
+                  type="button"
+                  onClick={() => {
+                    setDocModalMode("PREVIEW");
+                    setPanelInitialTab("details");
+                    setPanelInitialEditing(false);
+                    setSelectedDoc(doc);
+                  }}
+                  className="w-full text-left rounded-lg border border-border bg-surface p-3 min-h-[44px] cursor-pointer"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-semibold text-foreground break-words">{doc.title}</div>
+                      <div className="text-xs text-muted-foreground mt-0.5 truncate">{doc.docTypeName}</div>
+                    </div>
+                    <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-sunken border border-border shrink-0">
+                      v{doc.currentVersionNo}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-xs text-muted-foreground">
+                    <span>{doc.approvalStatus === "APPROVED" ? "Approved" : doc.approvalStatus === "REJECTED" ? "Rejected" : "Waiting for QC"}</span>
+                    <span>{(doc.fileSizeBytes / 1024 / 1024).toFixed(doc.fileSizeBytes > 1048576 ? 1 : 2)} MB</span>
+                    <span>{new Date(doc.updatedAt || doc.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</span>
+                    {doc.isLocked && <span className="text-warning-text">Checked out{doc.lockedByName ? ` by ${doc.lockedByName}` : ""}</span>}
+                  </div>
+                </button>
+              ))
+            )}
+          </div>
+
+          {/* Document Table (tablets and up) */}
+          <div className="hidden md:block overflow-x-auto rounded-lg border border-border">
             <table className="w-full text-left text-xs">
               <thead className="bg-surface/50 border-b border-border text-muted-foreground font-semibold text-[11px]">
                 <tr>
@@ -1357,7 +1434,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                             <div className="flex items-center gap-1.5">
                               <span className="font-semibold truncate">{doc.title}</span>
                               {isUploadedWithin24Hours(doc.createdAt) && (
-                                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px] font-bold uppercase shrink-0">
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-xs font-bold uppercase shrink-0">
                                   New
                                 </span>
                               )}
@@ -1399,7 +1476,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                         <td className="py-2.5 px-3 font-mono text-[11px]">
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-accent-soft text-primary font-semibold">
                             v{doc.currentVersionNo}
-                            <span className="text-[9px] uppercase">Live</span>
+                            <span className="text-xs uppercase">Live</span>
                           </span>
                         </td>
                       )}

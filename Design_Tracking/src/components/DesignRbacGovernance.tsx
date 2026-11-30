@@ -65,6 +65,7 @@ import {
   fetchRbacPoliciesAction,
   saveSingleDesignRbacPolicyAction
 } from "@/lib/actions/designTracking";
+import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 import { TransactionFormLayout } from "./DesignTransactionLayout";
 import { EmptyState } from "@/components/ui/feedback/States";
 
@@ -136,6 +137,7 @@ const DEFAULT_MODULE_PERMS: Record<FunctionalModuleCode, ModulePermRow> = {
 };
 
 export const DesignRbacGovernance: React.FC = () => {
+  const [askConfirm, confirmDialog] = useConfirmDialog();
   const [storeState, setStoreState] = useState<MasterStoreState>(DesignMasterStore.getState());
   const [workspaceUsers, setWorkspaceUsers] = useState<DesignWorkspaceUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -789,6 +791,7 @@ export const DesignRbacGovernance: React.FC = () => {
 
   return (
     <div className="w-full space-y-5 pb-12 animate-in fade-in duration-200">
+      {confirmDialog}
       {!isRoleModalOpen && !isDrawerOpen && (
         <div className="space-y-5">
           {/* 1. Platform Header */}
@@ -1302,7 +1305,7 @@ export const DesignRbacGovernance: React.FC = () => {
                                 </span>
                               </span>
                               {(access.assignedSubProjectIds || []).length > 0 && (
-                                <div className="text-[10px] text-muted-foreground truncate max-w-[200px]">
+                                <div className="text-xs text-muted-foreground truncate max-w-[200px]">
                                   Sub: {access.assignedSubProjectIds!.map(sid => towerById.get(sid) || sid).join(", ")}
                                 </div>
                               )}
@@ -1315,7 +1318,7 @@ export const DesignRbacGovernance: React.FC = () => {
                           )}
                         </td>
                         <td className="py-3 px-3">
-                          <span className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${
+                          <span className={`px-2 py-0.5 rounded-full border text-xs font-semibold ${
                             user.inviteStatus === "ACTIVE"
                               ? "bg-success-soft text-success-text border-success-border"
                               : user.inviteStatus === "PENDING_INVITE"
@@ -1333,7 +1336,7 @@ export const DesignRbacGovernance: React.FC = () => {
                         </td>
                         <td className="py-3 px-3 text-[11px] text-muted-foreground">
                           <div>{user.assignedAt ? new Date(user.assignedAt).toLocaleDateString("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" }) : "—"}</div>
-                          {user.assignedByName && <div className="text-[10px]">by {user.assignedByName}</div>}
+                          {user.assignedByName && <div className="text-xs">by {user.assignedByName}</div>}
                         </td>
                         <td className="py-3 px-4 text-right space-x-1.5">
                           <button
@@ -1347,7 +1350,7 @@ export const DesignRbacGovernance: React.FC = () => {
                             <button
                               type="button"
                               onClick={async () => {
-                                if (!confirm(`Revoke Design & Tracking access for ${user.fullName}?`)) return;
+                                if (!(await askConfirm({ title: `Revoke Design & Tracking access for ${user.fullName}?`, tone: "danger", confirmLabel: "Revoke access" }))) return;
                                 const res = await deleteDesignUserAccessAction(user.id);
                                 if (res.success) {
                                   toast.success("Design & Tracking access revoked.");

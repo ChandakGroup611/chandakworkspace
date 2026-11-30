@@ -42,6 +42,8 @@ export interface DmsRights {
   own?: boolean;
   restricted?: boolean;
   create_folder?: boolean;
+  /** Set when a newer version is waiting for QC: this person sees only the last approved version. */
+  approved_version_only?: number;
 }
 
 const has = (cap: DesignCap) => requireDesign(cap).then(() => true, () => false);

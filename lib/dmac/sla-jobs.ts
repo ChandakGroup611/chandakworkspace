@@ -25,6 +25,16 @@ export async function isWorkingDay(day: string): Promise<boolean> {
   return !data || data.length === 0;
 }
 
+/** Projects with their own holiday on this day. Their drawings get no escalation that day. */
+export async function projectHolidaysOn(day: string): Promise<Set<string>> {
+  const { data } = await supabaseAdmin
+    .from("dmac_holiday_calendar")
+    .select("project_id")
+    .eq("holiday_date", day)
+    .not("project_id", "is", null);
+  return new Set((data || []).map((r: any) => r.project_id).filter(Boolean));
+}
+
 type LiveRow = {
   drawing_id: string;
   project_id: string;
@@ -41,7 +51,7 @@ type LiveRow = {
 export async function escalate(today: string) {
   const { data: rows, error } = await supabaseAdmin
     .from("v_dmac_drawings_live_status")
-    .select("drawing_id, current_status, days_in_current_state, is_overdue")
+    .select("drawing_id, project_id, current_status, days_in_current_state, is_overdue")
     .eq("is_overdue", true)
     .in("current_status", ["UNDER_REVIEW", "RETURNED"])
     .limit(500);
@@ -52,9 +62,11 @@ export async function escalate(today: string) {
   const { data: marks } = await supabaseAdmin.from("dmac_drawings").select("id, last_escalated_on").in("id", ids);
   const already = new Set((marks || []).filter((m: any) => m.last_escalated_on === today).map((m: any) => m.id));
 
+  const holidayProjects = await projectHolidaysOn(today);
   let escalated = 0;
   for (const r of (rows || []) as LiveRow[]) {
     if (already.has(r.drawing_id)) continue;
+    if (holidayProjects.has(r.project_id)) continue;
     // Mark first so a second run the same day can't send it twice
     const { data: marked, error: markErr } = await supabaseAdmin
       .from("dmac_drawings")
@@ -169,6 +181,9 @@ export async function runDmacDailyJobs(now = new Date()): Promise<{ skipped?: st
         .from("meet_activity_log")
         .insert({ entity_type: "system", entity_id: DIGEST_LOCK_ID, action: "dmac_digest", channel: "system" });
       result.digestRecipients = (await digest(today)).recipients;
+      // Keep DMS audit partitions created three months ahead (they were only made up to Dec 2028)
+      const { error: partErr } = await supabaseAdmin.rpc("fn_dms_ensure_audit_partitions", { p_months_ahead: 3 });
+      if (partErr) console.warn("[dmac-sla] audit partitions not checked:", partErr.message);
     }
   }
   return result;

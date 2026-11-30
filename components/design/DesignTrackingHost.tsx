@@ -201,6 +201,41 @@ type ActiveTabType =
 let lastDesignAccessHydratedTimestamp = 0;
 const DESIGN_ACCESS_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
+// First path segment after /design → screen. Older link spellings are kept as aliases.
+const DESIGN_ROUTE_TABS: Record<string, ActiveTabType> = {
+  matrix: "MATRIX", dashboard: "MATRIX",
+  learning: "LEARNING", guide: "LEARNING", lifecycle: "LEARNING", flowchart: "LEARNING", playbook: "LEARNING", sop: "LEARNING",
+  "dms-approvals": "DMS_APPROVALS",
+  tracker: "TRACKER", "drawing-tracker": "TRACKER",
+  expected: "EXPECTED", "expected-deliverables": "EXPECTED",
+  cockpit: "COCKPIT",
+  dms: "DMS", "folder-repo": "DMS", "doc-repo": "DMS", repository: "DMS",
+  "building-matrix": "BUILDING_MATRIX", "section-matrix": "BUILDING_MATRIX", "heat-matrix": "BUILDING_MATRIX", "floor-matrix": "BUILDING_MATRIX",
+  "sub-packages": "SUB_PACKAGES", "sub-package": "SUB_PACKAGES", subpackages: "SUB_PACKAGES",
+  packages: "PACKAGES", categories: "PACKAGES", disciplines: "PACKAGES", "work-packages": "PACKAGES",
+  "sub-projects": "SUB_PROJECTS", subprojects: "SUB_PROJECTS", wings: "SUB_PROJECTS",
+  projects: "PROJECTS", "project-master": "PROJECTS", "projects-master": "PROJECTS",
+  authorities: "AUTHORITIES",
+  templates: "TEMPLATES", backup: "TEMPLATES",
+  rbac: "RBAC", access: "RBAC", governance: "RBAC",
+  masters: "MASTERS", settings: "MASTERS",
+  "sla-calendar": "SLA_CALENDAR",
+  notifications: "NOTIFICATIONS",
+  "consultant-performance": "CONSULTANT_PERFORMANCE", scorecard: "CONSULTANT_PERFORMANCE",
+  intelligence: "INTELLIGENCE",
+  transmittals: "TRANSMITTALS", dispatch: "TRANSMITTALS",
+  rfis: "RFIS", queries: "RFIS",
+  "look-ahead": "LOOK_AHEAD", forecast: "LOOK_AHEAD",
+  liaisoning: "LIAISONING", clearances: "LIAISONING",
+  stages: "STAGES", roadmap: "STAGES",
+  approvals: "APPROVALS", reviews: "APPROVALS",
+  revisions: "REVISIONS", history: "REVISIONS",
+  drawings: "DRAWINGS", register: "DRAWINGS",
+  handover: "GFC_HANDOVER", gfc: "GFC_HANDOVER",
+  consultants: "CONSULTANTS", directory: "CONSULTANTS",
+  reports: "REPORTS", analytics: "REPORTS",
+};
+
 export default function DesignTrackingHost({ initialSlug, currentUser }: DesignTrackingHostProps) {
   const pathname = usePathname() || "/design";
   const router = useRouter();
@@ -260,43 +295,13 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
 
   // Compute active tab seamlessly from URL path and initialSlug
   const activeTab = useMemo<ActiveTabType>(() => {
-    const slugStr = (initialSlug || []).join("/").toLowerCase();
-    const currentPath = (pathname || "/design").toLowerCase();
-    const combined = `${currentPath}/${slugStr}`;
-
-    if (combined.includes("/design/learning") || combined.includes("learning") || combined.includes("guide") || combined.includes("lifecycle") || combined.includes("flowchart") || combined.includes("playbook") || combined.includes("sop")) return "LEARNING";
-    if (combined.includes("/design/dms-approvals") || combined.includes("dms-approval")) return "DMS_APPROVALS";
-    if (combined.includes("/design/tracker") || combined.includes("drawing-tracker")) return "TRACKER";
-    if (combined.includes("/design/expected") || combined.includes("expected-deliverables")) return "EXPECTED";
-    if (combined.includes("/design/cockpit")) return "COCKPIT";
-    if (combined.includes("/design/dms") || combined.includes("folder-repo") || combined.includes("doc-repo") || combined.includes("repository")) return "DMS";
-    if (combined.includes("building-matrix") || combined.includes("section-matrix") || combined.includes("heat-matrix") || combined.includes("floor-matrix")) return "BUILDING_MATRIX";
-    if (combined.includes("sub-package") || combined.includes("subpackage") || combined.includes("/design/sub-packages")) return "SUB_PACKAGES";
-    if (combined.includes("category") || combined.includes("categories") || combined.includes("discipline")) return "PACKAGES";
-    // "wing" must be a whole word: "/design/drawings" contains "wing" and used to open Sub-projects
-    if (combined.includes("sub-project") || combined.includes("subproject") || /(^|[/_-])wings?($|[/_-])/.test(combined)) return "SUB_PROJECTS";
-    if (combined.includes("project-master") || combined.includes("projects-master") || combined.includes("/design/projects") || combined.endsWith("/projects")) return "PROJECTS";
-    if (combined.includes("authorit")) return "AUTHORITIES";
-    if (combined.includes("template") || combined.includes("backup")) return "TEMPLATES";
-    if (combined.includes("rbac") || combined.includes("access") || combined.includes("policy") || combined.includes("permission") || combined.includes("governance")) return "RBAC";
-    if (combined.includes("package") || combined.includes("work-package") || combined.includes("workpackage")) return "PACKAGES";
-    if (combined.includes("master") || combined.includes("setting")) return "MASTERS";
-    if (combined.includes("sla-calendar") || combined.includes("sla_calendar")) return "SLA_CALENDAR";
-    if (combined.includes("notifications") || combined.includes("notification")) return "NOTIFICATIONS";
-    if (combined.includes("consultant-performance") || combined.includes("scorecard")) return "CONSULTANT_PERFORMANCE";
-    if (combined.includes("intelligence")) return "INTELLIGENCE";
-    if (combined.includes("transmittal") || combined.includes("dispatch")) return "TRANSMITTALS";
-    if (combined.includes("rfi") || combined.includes("query") || combined.includes("clash")) return "RFIS";
-    if (combined.includes("look-ahead") || combined.includes("forecast")) return "LOOK_AHEAD";
-    if (combined.includes("liaison") || combined.includes("clearance") || combined.includes("noc")) return "LIAISONING";
-    if (combined.includes("stage") || combined.includes("roadmap")) return "STAGES";
-    if (combined.includes("approval") || combined.includes("review")) return "APPROVALS";
-    if (combined.includes("revision") || combined.includes("history")) return "REVISIONS";
-    if (combined.includes("drawing") || combined.includes("sheet") || combined.includes("register") || combined.includes("blueprint")) return "DRAWINGS";
-    if (combined.includes("handover") || combined.includes("gfc") || combined.includes("site-release")) return "GFC_HANDOVER";
-    if (combined.includes("consultant") || combined.includes("directory") || combined.includes("dictionary")) return "CONSULTANTS";
-    if (combined.includes("report") || combined.includes("analytic")) return "REPORTS";
-    return "MATRIX";
+    // Exact path segments. Matching words anywhere in the URL sent new routes containing
+    // "report", "query" or "access" to the wrong screen.
+    const fromPath = (pathname || "/design").toLowerCase().split("/").filter(Boolean);
+    const segs = fromPath[0] === "design" ? fromPath.slice(1) : (initialSlug || []).map((x) => x.toLowerCase());
+    const first = segs[0] || "";
+    if (first === "settings" && segs[1] === "rbac") return "RBAC";
+    return DESIGN_ROUTE_TABS[first] || "MATRIX";
   }, [pathname, initialSlug]);
 
   // Page heading = the screen's name, worded as in the side menu (was "Design & engineering tracking" on every screen)
@@ -517,13 +522,14 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
       {!isAnyHostTransactionOpen && (
         <>
           {/* Top Header & Actions Bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
+          {/* Stacks until xl: on tablets the open side menu left too little room and the buttons covered the title */}
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4 border-b border-border pb-3 sm:pb-4">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="h-10 w-10 rounded-lg bg-accent-soft text-accent-soft-text flex items-center justify-center border border-border-active shrink-0">
+              <div className="hidden sm:flex h-10 w-10 rounded-lg bg-accent-soft text-accent-soft-text items-center justify-center border border-border-active shrink-0">
                 <Compass className="h-5 w-5" />
               </div>
               <div className="min-w-0">
-                <p className="text-[12.5px] text-muted mb-0.5">Design and Drawing</p>
+                <p className="hidden sm:block text-[12.5px] text-muted mb-0.5">Design and Drawing</p>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading">
                     {screenTitle}
@@ -544,35 +550,37 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
             </div>
 
             {/* Action Buttons on Right */}
-            <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+            <div className="flex flex-wrap items-center gap-2 xl:shrink-0">
               <button
                 type="button"
                 onClick={() => handleTabChange("LEARNING")}
-                className={`flex items-center gap-1.5 h-9 px-3 rounded-[var(--radius-button)] border text-[13px] font-medium transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 h-10 sm:h-9 px-3 rounded-[var(--radius-button)] border text-[13px] font-medium transition-colors cursor-pointer ${
                   activeTab === "LEARNING"
                     ? "bg-accent-soft border-transparent text-accent-soft-text"
                     : "border-border-active bg-surface hover:bg-surface-hover text-foreground"
                 }`}
                 title="View end-to-end workflow & lifecycle guide"
+                aria-label="Learning & playbook"
               >
                 <BookOpen className="h-3.5 w-3.5 text-accent-soft-text" />
-                <span>Learning & playbook</span>
+                <span className="hidden sm:inline">Learning & playbook</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setIsDataEntryOpen(true)}
-                className="flex items-center gap-1.5 h-9 px-3 rounded-[var(--radius-button)] border border-border-active bg-surface hover:bg-surface-hover text-foreground text-[13px] font-medium transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 h-10 sm:h-9 px-3 rounded-[var(--radius-button)] border border-border-active bg-surface hover:bg-surface-hover text-foreground text-[13px] font-medium transition-colors cursor-pointer"
                 title="Open quick data entry form"
+                aria-label="Quick entry"
               >
                 <Plus className="h-3.5 w-3.5 text-accent-soft-text" />
-                <span>Quick entry</span>
+                <span className="hidden sm:inline">Quick entry</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setIsUploadOpen(true)}
-                className="flex items-center gap-1.5 h-9 px-3.5 rounded-[var(--radius-button)] bg-primary hover:bg-primary-hover text-primary-foreground text-[13px] font-semibold transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 h-10 sm:h-9 px-3.5 rounded-[var(--radius-button)] bg-primary hover:bg-primary-hover text-primary-foreground text-[13px] font-semibold transition-colors cursor-pointer"
               >
                 <Upload className="h-3.5 w-3.5" />
                 <span>Upload drawing</span>

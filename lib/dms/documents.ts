@@ -15,7 +15,9 @@ export async function namesFor(ids: (string | null | undefined)[]): Promise<Map<
 
 export function summarize(row: any, rights: DmsRights | undefined, actorId: string, names: Map<string, string>): DmsDocumentSummary {
   const versions = (Array.isArray(row.dms_document_versions) ? row.dms_document_versions : [row.dms_document_versions]).filter(Boolean);
-  const current = versions.find((v: any) => v.version_no === row.current_version_no) || versions.sort((a: any, b: any) => b.version_no - a.version_no)[0] || {};
+  // While a new version waits for QC, people outside QC keep seeing the last approved version
+  const visibleNo = rights?.approved_version_only || row.current_version_no;
+  const current = versions.find((v: any) => v.version_no === visibleNo) || versions.sort((a: any, b: any) => b.version_no - a.version_no)[0] || {};
   const lockRow = Array.isArray(row.dms_document_locks) ? row.dms_document_locks[0] : row.dms_document_locks;
   const lockActive = !!lockRow && new Date(lockRow.expires_at).getTime() > Date.now();
   const type = Array.isArray(row.dms_doc_types) ? row.dms_doc_types[0] : row.dms_doc_types;
@@ -27,8 +29,8 @@ export function summarize(row: any, rights: DmsRights | undefined, actorId: stri
     docTypeName: type?.name || "Document",
     title: row.title,
     originalFileName: row.original_file_name,
-    currentVersionNo: row.current_version_no || 1,
-    approvalStatus: row.approval_status || "PENDING",
+    currentVersionNo: visibleNo || 1,
+    approvalStatus: rights?.approved_version_only ? "APPROVED" : row.approval_status || "PENDING",
     fileSizeBytes: Number(current.file_size_bytes || 0),
     mimeType: current.mime_type || "application/octet-stream",
     storageKey: "",

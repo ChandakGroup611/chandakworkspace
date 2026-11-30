@@ -4,6 +4,7 @@ import { toast } from 'react-toastify';
 import { useEffect, useRef, useCallback } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { useRouter } from "next/navigation";
+import { clearDesignBrowserCache } from "@/lib/design-cache";
 
 // =========================================================================
 // Production-Grade Session Manager
@@ -71,7 +72,7 @@ export default function ClientSessionManager() {
           const isAuthPage = window.location.pathname.startsWith('/login') || window.location.pathname.startsWith('/register');
           if (!isAuthPage) {
             const supabase = createClient();
-            await supabase.auth.signOut().catch(() => {});
+            clearDesignBrowserCache(); await supabase.auth.signOut().catch(() => {});
             if (isConcurrent) {
               toast.warning("Your account was logged into on another device or browser.", {
                 position: "top-center",
@@ -340,7 +341,7 @@ export default function ClientSessionManager() {
                   
                   if (payload.eventType === "DELETE") {
                     // Admin killed session from IAM
-                    await supabase.auth.signOut().catch(() => {});
+                    clearDesignBrowserCache(); await supabase.auth.signOut().catch(() => {});
                     window.location.href = "/login?reason=terminated";
                   } else if (payload.eventType === "UPDATE" || payload.eventType === "INSERT") {
                     const newSessionToken = payload.new?.session_token;
@@ -350,7 +351,7 @@ export default function ClientSessionManager() {
                         position: "top-center",
                         autoClose: 4000
                       });
-                      await supabase.auth.signOut().catch(() => {});
+                      clearDesignBrowserCache(); await supabase.auth.signOut().catch(() => {});
                       setTimeout(() => {
                         window.location.href = "/login?reason=concurrent_login";
                       }, 500);

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { EY_DESIGN_STAGES, DesignStageItem } from "../data/eyTenderData";
+import { EY_DESIGN_STAGES, DesignStageItem } from "../data/designStages";
 import { 
   CheckCircle2, 
   ChevronRight, 

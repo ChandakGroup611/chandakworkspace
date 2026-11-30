@@ -11,10 +11,12 @@ import {
   type ExpectedDeliverableRow,
   type UnmatchedDrawingRow,
 } from "@/lib/actions/design-cockpit";
+import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 
 const inputCls = "w-full text-xs rounded-lg bg-surface border border-border px-2.5 py-2 text-foreground";
 
 export const ExpectedDeliverablesView: React.FC = () => {
+  const [askConfirm, confirmDialog] = useConfirmDialog();
   const [deliverables, setDeliverables] = useState<ExpectedDeliverableRow[]>([]);
   const [unmatched, setUnmatched] = useState<UnmatchedDrawingRow[]>([]);
   const [summary, setSummary] = useState({ totalExpected: 0, submitted: 0, pending: 0, approved: 0, overdue: 0, unmatched: 0 });
@@ -110,6 +112,7 @@ export const ExpectedDeliverablesView: React.FC = () => {
 
   return (
     <div className="space-y-4 text-xs">
+      {confirmDialog}
       {/* Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
         {[
@@ -121,7 +124,7 @@ export const ExpectedDeliverablesView: React.FC = () => {
           ["Unmatched Drawings", summary.unmatched, "text-info-text"],
         ].map(([label, val, cls]) => (
           <div key={String(label)} className="bg-surface border border-border rounded-lg p-3">
-            <div className="text-[10px] text-muted-foreground uppercase">{label}</div>
+            <div className="text-xs text-muted-foreground uppercase">{label}</div>
             <div className={`text-xl font-bold ${cls}`}>{val}</div>
           </div>
         ))}
@@ -312,7 +315,7 @@ export const ExpectedDeliverablesView: React.FC = () => {
                     <td className="py-2.5 px-3">{d.consultantName || "—"}</td>
                     <td className="py-2.5 px-3">
                       <span className={d.isOverdue ? "text-danger-text font-semibold" : ""}>{d.plannedSubmissionDate || "—"}</span>
-                      {d.isOverdue && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-danger-soft text-danger-text">Overdue</span>}
+                      {d.isOverdue && <span className="ml-1.5 text-xs px-1.5 py-0.5 rounded bg-danger-soft text-danger-text">Overdue</span>}
                     </td>
                     <td className="py-2.5 px-3">
                       {d.matchedDrawingId ? (
@@ -349,7 +352,7 @@ export const ExpectedDeliverablesView: React.FC = () => {
                       <button
                         type="button"
                         onClick={async () => {
-                          if (!confirm("Delete expected deliverable?")) return;
+                          if (!(await askConfirm({ title: "Delete this expected deliverable?", tone: "danger", confirmLabel: "Delete" }))) return;
                           const res = await deleteExpectedDeliverableAction(d.id);
                           if (res.success) { toast.success("Deleted."); load(); }
                           else toast.error(res.error || "Delete failed.");
