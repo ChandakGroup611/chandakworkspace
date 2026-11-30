@@ -264,7 +264,7 @@ export default function RequirementsPage() {
     <PageContainer strict={true}>
       <PageHeader
         title="Requirement approvals"
-        description={waitingOnMe > 0 ? `${waitingOnMe} ${waitingOnMe === 1 ? "requirement is" : "requirements are"} waiting for your decision` : "Nothing is waiting for your decision right now"}
+        description={`${visibleReqs.length} ${visibleReqs.length === 1 ? "requirement" : "requirements"} · ${waitingOnMe > 0 ? `${waitingOnMe} waiting for your decision` : "none waiting for you"}`}
         breadcrumbs={[{ label: "Requirements", href: "/requirements" }, { label: "Approvals" }]}
         actions={
           <AppButton
@@ -333,15 +333,15 @@ export default function RequirementsPage() {
                   <AppTableRow>
                     <AppTableHead>Requirement</AppTableHead>
                     <AppTableHead className="min-w-[220px]">Title</AppTableHead>
-                    <AppTableHead>System</AppTableHead>
-                    <AppTableHead>Module</AppTableHead>
-                    <AppTableHead>Sub-module</AppTableHead>
-                    <AppTableHead>Particulars</AppTableHead>
+                    <AppTableHead>Approval</AppTableHead>
                     <AppTableHead>Priority</AppTableHead>
                     <AppTableHead>Department</AppTableHead>
                     <AppTableHead>Raised by</AppTableHead>
                     <AppTableHead>Raised on</AppTableHead>
-                    <AppTableHead>Approval</AppTableHead>
+                    <AppTableHead>System</AppTableHead>
+                    <AppTableHead>Module</AppTableHead>
+                    <AppTableHead>Sub-module</AppTableHead>
+                    <AppTableHead>Particulars</AppTableHead>
                     <AppTableHead className="w-28 text-right">Actions</AppTableHead>
                   </AppTableRow>
                 </AppTableHeader>
@@ -356,20 +356,20 @@ export default function RequirementsPage() {
                       >
                         <AppTableCell className="whitespace-nowrap font-mono text-[12.5px] font-medium text-accent-soft-text">{r.id}</AppTableCell>
                         <AppTableCell className="max-w-[260px] truncate font-medium text-foreground" title={r.title}>{r.title}</AppTableCell>
-                        <AppTableCell className="text-subtle">{r.softwareSystem !== '-' ? r.softwareSystem : '—'}</AppTableCell>
-                        <AppTableCell className="text-subtle">{r.module !== '-' ? r.module : '—'}</AppTableCell>
-                        <AppTableCell className="text-subtle">{r.subModule !== '-' ? r.subModule : '—'}</AppTableCell>
-                        <AppTableCell className="text-subtle">{r.subCategory !== '-' ? r.subCategory : '—'}</AppTableCell>
-                        <AppTableCell>{r.priority !== '-' ? <PriorityIndicator priority={r.priority} /> : <span className="text-muted">—</span>}</AppTableCell>
-                        <AppTableCell className="text-subtle">{r.department !== '-' ? r.department : '—'}</AppTableCell>
-                        <AppTableCell><UserCell name={r.createdBy !== '-' ? r.createdBy : null} emptyLabel="—" /></AppTableCell>
-                        <AppTableCell className="whitespace-nowrap text-subtle tabular">{r.createdAt}</AppTableCell>
                         <AppTableCell>
                           <div className="flex flex-col items-start gap-0.5">
                             <StatusBadge status={baseStatus(r.approvalStatus)} />
                             {r.approvalStatus.includes(" · ") && <span className="text-[11.5px] text-muted">{r.approvalStatus.split(" · ")[1]}</span>}
                           </div>
                         </AppTableCell>
+                        <AppTableCell>{r.priority !== '-' ? <PriorityIndicator priority={r.priority} /> : <span className="text-muted">—</span>}</AppTableCell>
+                        <AppTableCell className="text-subtle">{r.department !== '-' ? r.department : '—'}</AppTableCell>
+                        <AppTableCell><UserCell name={r.createdBy !== '-' ? r.createdBy : null} emptyLabel="—" /></AppTableCell>
+                        <AppTableCell className="whitespace-nowrap text-subtle tabular">{r.createdAt}</AppTableCell>
+                        <AppTableCell className="text-subtle">{r.softwareSystem !== '-' ? r.softwareSystem : '—'}</AppTableCell>
+                        <AppTableCell className="text-subtle">{r.module !== '-' ? r.module : '—'}</AppTableCell>
+                        <AppTableCell className="text-subtle">{r.subModule !== '-' ? r.subModule : '—'}</AppTableCell>
+                        <AppTableCell className="text-subtle">{r.subCategory !== '-' ? r.subCategory : '—'}</AppTableCell>
                         <AppTableCell>
                           <div className="flex items-center justify-end gap-1">
                             <button

@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Briefcase,
   Users,
   Calendar,
   Filter,
@@ -296,18 +295,14 @@ export function MyPortfolioSection() {
         {/* Top Title & Quick Actions */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-lg bg-primary text-primary-foreground shadow-md">
-                <Briefcase className="h-5 w-5" />
-              </div>
-              <div>
-                <h2 className="text-xl font-semibold text-foreground tracking-tight">
-                  My portfolio & user analytics
-                </h2>
-                <p className="text-xs text-muted">
-                  Personal, team & comparative operational health metrics with timeline revision analysis
-                </p>
-              </div>
+            {/* The page title already says "My portfolio": this is the section heading (30 Nov 2026) */}
+            <div>
+              <h2 className="text-[15px] font-semibold text-foreground">
+                User analytics
+              </h2>
+              <p className="text-[12.5px] text-muted">
+                Your own, your team&apos;s and compared workload, with how deadlines were revised over time
+              </p>
             </div>
           </div>
 

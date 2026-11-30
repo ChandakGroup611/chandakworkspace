@@ -8,8 +8,8 @@ import { AMCShell } from "@/components/amc/AMCShell";
 export default function AMCTransactionsPage() {
   return (
     <AMCShell
-      title="Transactions"
-      breadcrumbs={[{ label: "AMC & Subscriptions", href: "/amc" }, { label: "Transactions" }]}
+      title="Payments & renewals"
+      breadcrumbs={[{ label: "AMC & Subscriptions", href: "/amc" }, { label: "Payments & renewals" }]}
     >
       <div className="theme-card-structural p-4">
         <AMCReportsClient reportIds={["invoices", "renewals", "transactions", "allocations"]} defaultReport="invoices" />

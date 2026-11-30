@@ -6,7 +6,7 @@ import NotificationProviderForm from "@/components/settings/NotificationProvider
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
-  title: "Email configuration | enterprise operations",
+  title: "Email configuration · Chandak Workspace",
   description: "Configure system-wide email providers like Gmail, Office 365, or Resend API.",
 };
 

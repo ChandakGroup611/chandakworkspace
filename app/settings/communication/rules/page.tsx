@@ -6,7 +6,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: "Notification rules | enterprise operations",
+  title: "Notification rules · Chandak Workspace",
   description: "Configure dynamic event-driven notification routing constraints.",
 };
 

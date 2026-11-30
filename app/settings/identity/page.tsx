@@ -8,7 +8,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: "Identity & access | enterprise operations",
+  title: "Identity & access · Chandak Workspace",
   description: "Configure Microsoft 365 single sign-on and enterprise authentication policies.",
 };
 

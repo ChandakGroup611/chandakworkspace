@@ -6,7 +6,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: "Email templates | enterprise operations",
+  title: "Email templates · Chandak Workspace",
   description: "Design HTML email payloads with dynamic merge tags.",
 };
 

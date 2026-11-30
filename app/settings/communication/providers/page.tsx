@@ -6,7 +6,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: "Email providers | enterprise operations",
+  title: "Email providers · Chandak Workspace",
   description: "Configure multi-provider failover routing.",
 };
 

@@ -161,7 +161,7 @@ export function AMCRegisterTable({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <label className="relative min-w-[240px] flex-1 sm:max-w-sm">
+        <label className="relative min-w-[260px] flex-1 sm:max-w-md">
           <span className="sr-only">Search</span>
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
           <input
@@ -179,7 +179,7 @@ export function AMCRegisterTable({
         </div>
         <label className="flex items-center gap-1.5 text-[13px] text-subtle">
           Department
-          <select value={dept} onChange={(e) => setDept(e.target.value)} className={select}>
+          <select value={dept} onChange={(e) => setDept(e.target.value)} className={`${select} w-44 max-w-full`}>
             <option value="all">All</option>
             {departments.map((d: any) => (
               <option key={d.id} value={d.id}>{d.name}</option>
@@ -188,7 +188,7 @@ export function AMCRegisterTable({
         </label>
         <label className="flex items-center gap-1.5 text-[13px] text-subtle">
           Vendor
-          <select value={vendor} onChange={(e) => setVendor(e.target.value)} className={select}>
+          <select value={vendor} onChange={(e) => setVendor(e.target.value)} className={`${select} w-44 max-w-full`}>
             <option value="all">All</option>
             {vendors.map((v: any) => (
               <option key={v.id} value={v.id}>{v.vendor_name || v.name}</option>
@@ -252,7 +252,7 @@ export function AMCRegisterTable({
                         {isSub ? "Subscription" : r.contract_type === "AMC" ? "AMC" : r.contract_type || "AMC"}
                       </span>
                     </td>
-                    <td className="px-3 py-3 text-right text-[14px] font-semibold tabular-nums">{money(r.cost, r.currency)}</td>
+                    <td className="whitespace-nowrap px-3 py-3 text-right text-[14px] font-semibold tabular-nums">{money(r.cost, r.currency)}</td>
                     <td className="whitespace-nowrap px-3 py-3 text-[13.5px]">
                       {fmt(r.expiry_date)}
                       {(days !== null || total > 0) && (
@@ -279,13 +279,20 @@ export function AMCRegisterTable({
                       )}
                     </td>
                     <td className="px-3 py-3">
-                      <span
-                        className={`inline-flex h-6 items-center rounded-full px-2.5 text-[12px] font-semibold ${
-                          st === "active" ? "bg-success-soft text-success-text" : st === "expired" || st.includes("terminat") ? "bg-danger-soft text-danger-text" : "bg-sunken text-subtle"
-                        }`}
-                      >
-                        {r.status || "—"}
-                      </span>
+                      {/* An "Active" record whose end date has passed shows "Ended" (approved 30 Nov 2026); the saved status is unchanged */}
+                      {st === "active" && days !== null && days < 0 ? (
+                        <span className="inline-flex h-6 items-center whitespace-nowrap rounded-full bg-warning-soft px-2.5 text-[12px] font-semibold text-warning-text" title="Marked Active, but the end date has passed">
+                          Ended
+                        </span>
+                      ) : (
+                        <span
+                          className={`inline-flex h-6 items-center whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold ${
+                            st === "active" ? "bg-success-soft text-success-text" : st === "expired" || st.includes("terminat") ? "bg-danger-soft text-danger-text" : "bg-sunken text-subtle"
+                          }`}
+                        >
+                          {r.status || "—"}
+                        </span>
+                      )}
                     </td>
                   </tr>
                 );

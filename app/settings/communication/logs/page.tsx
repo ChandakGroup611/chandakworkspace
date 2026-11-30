@@ -6,7 +6,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: "Delivery logs | enterprise operations",
+  title: "Delivery logs · Chandak Workspace",
   description: "Communication center audit trail and delivery receipts.",
 };
 

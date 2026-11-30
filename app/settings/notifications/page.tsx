@@ -8,7 +8,7 @@ import { AccessRestricted } from "@/components/errors/AccessRestricted";
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
-  title: "Notification triggers | enterprise operations",
+  title: "Notification triggers · Chandak Workspace",
   description: "Configure granular event triggers for system notifications."
 };;
 

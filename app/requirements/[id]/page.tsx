@@ -832,9 +832,20 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
               Print
             </AppButton>
             {!isViewMode && (isSuperAdmin || hasPermission('REQUIREMENTS_DELETE')) && (
-              <AppButton variant="ghost" className="text-danger-text hover:bg-danger-soft" leftIcon={<Trash2 className="h-4 w-4"/>} onClick={() => setShowDeleteConfirm(true)}>
-                Delete
-              </AppButton>
+              <details className="relative">
+                <summary aria-label="More requirement actions" className="list-none inline-flex h-9 cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-3 text-[13px] font-medium text-foreground hover:bg-surface-hover [&::-webkit-details-marker]:hidden">
+                  More
+                </summary>
+                <div className="absolute right-0 z-30 mt-1 w-44 rounded-md border border-border bg-elevated p-1 shadow-lg">
+                  <button
+                    type="button"
+                    onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); setShowDeleteConfirm(true); }}
+                    className="flex w-full items-center gap-2 rounded px-2.5 py-2 text-left text-[13px] text-danger-text hover:bg-danger-soft"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden /> Delete requirement
+                  </button>
+                </div>
+              </details>
             )}
             {!isViewMode && (requirement.approval_status === 'Approved' || requirement.approval_status === 'In Progress') && (isSuperAdmin || requirement.creator_id === currentUserId) && (
               <AppButton variant="secondary" leftIcon={<Edit2 className="h-4 w-4"/>} onClick={() => setShowAmendmentDialog(true)}>
@@ -1298,7 +1309,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
               <div className="p-5 space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
                   <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                    <span className="theme-label mb-1.5 text-muted flex items-center gap-1.5">
+                    <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
                       <FileText className="w-3.5 h-3.5 text-accent" /> Issue description
                     </span>
                     <div className="theme-data-value text-foreground whitespace-pre-wrap leading-relaxed break-words">
@@ -1307,7 +1318,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                   </div>
 
                   <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                    <span className="theme-label mb-1.5 text-muted flex items-center gap-1.5">
+                    <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
                       <FileText className="w-3.5 h-3.5 text-accent" /> Requirement reason
                     </span>
                     <div className="theme-data-value text-foreground whitespace-pre-wrap leading-relaxed break-words">
@@ -1316,7 +1327,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                   </div>
 
                   <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                    <span className="theme-label mb-1.5 text-muted flex items-center gap-1.5">
+                    <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
                       <FileText className="w-3.5 h-3.5 text-accent" /> Requirement details
                     </span>
                     <div className="theme-data-value text-foreground whitespace-pre-wrap leading-relaxed break-words">
@@ -1386,7 +1397,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-3.5">
                   {(requirement.business_classification?.name || snap.business_classification || requirement.requirement_type?.name) && (
                   <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                    <span className="theme-label mb-2 text-muted flex items-center gap-1.5">
+                    <span className="text-[12.5px] font-medium tracking-normal mb-2 text-muted flex items-center gap-1.5">
                       <Briefcase className="w-3.5 h-3.5 text-accent" /> Business classification
                     </span>
                     <div>
@@ -1399,7 +1410,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
 
                   {(requirement.business_criticality?.name || requirement.priority?.name) && (
                   <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                    <span className="theme-label mb-2 text-muted flex items-center gap-1.5">
+                    <span className="text-[12.5px] font-medium tracking-normal mb-2 text-muted flex items-center gap-1.5">
                       <AlertTriangle className="w-3.5 h-3.5 text-accent" /> Business criticality <span className="text-danger">*</span>
                     </span>
                     <div>
@@ -1412,7 +1423,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
 
                   {(requirement.business_value?.name || masters.business_values?.find((b: any) => b.id === requirement.custom_fields?.business_value)?.name || requirement.custom_fields?.business_value) && (
                   <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                    <span className="theme-label mb-1.5 text-muted flex items-center gap-1.5">
+                    <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
                       <Target className="w-3.5 h-3.5 text-accent" /> Business value
                     </span>
                     <span className="theme-data-value text-foreground break-all">
@@ -1423,7 +1434,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
 
                   {(requirement.business_impact || requirement.custom_fields?.business_impact) && (
                   <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                    <span className="theme-label mb-1.5 text-muted flex items-center gap-1.5">
+                    <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
                       <Target className="w-3.5 h-3.5 text-accent" /> Business impact
                     </span>
                     <span className="theme-data-value text-foreground break-all">
@@ -1438,7 +1449,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                   {(requirement.dependency_notes || requirement.custom_fields?.dependency_notes) && (
                   <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                    <span className="theme-label mb-1.5 text-muted flex items-center gap-1.5">
+                    <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
                       <AlertTriangle className="w-3.5 h-3.5 text-accent" /> Dependency notes <span className="text-danger">*</span>
                     </span>
                     <div className="theme-data-value text-foreground whitespace-pre-wrap leading-relaxed break-words">
@@ -1449,7 +1460,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
 
                   {(requirement.technical_scope || requirement.custom_fields?.technical_scope || snap.technical_scope) && (
                   <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                    <span className="theme-label mb-1.5 text-muted flex items-center gap-1.5">
+                    <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
                       <Server className="w-3.5 h-3.5 text-accent" /> Technical scope / architecture <span className="text-danger">*</span>
                     </span>
                     <div 
@@ -1470,14 +1481,14 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3 shrink-0">
                 <div className="flex flex-col p-3 rounded-xl bg-surface border border-border">
-                  <span className="theme-label mb-1 text-muted flex items-center gap-1">
+                  <span className="text-[12.5px] font-medium tracking-normal mb-1 text-muted flex items-center gap-1">
                     <Target className="w-3 h-3 text-theme-icon" /> Scope
                   </span>
                   <span className="theme-data-value text-foreground truncate" title={requirement.scope || '-'}>{requirement.scope || '-'}</span>
                 </div>
 
                 <div className="flex flex-col p-3 rounded-xl bg-surface border border-border">
-                  <span className="theme-label mb-1 text-muted flex items-center gap-1">
+                  <span className="text-[12.5px] font-medium tracking-normal mb-1 text-muted flex items-center gap-1">
                     <Server className="w-3 h-3 text-theme-icon" /> {requirement.scope === 'INFRA' ? 'Affected Asset' : 'System'}
                   </span>
                   <span className="theme-data-value text-foreground truncate" title={requirement.scope === 'INFRA' ? (assetName || snap.assetId || '-') : (requirement.software_system?.name || snap.system || '-')}>
@@ -1486,36 +1497,36 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                 </div>
 
                 <div className="flex flex-col p-3 rounded-xl bg-surface border border-border">
-                  <span className="theme-label mb-1 text-muted flex items-center gap-1">
+                  <span className="text-[12.5px] font-medium tracking-normal mb-1 text-muted flex items-center gap-1">
                     <Briefcase className="w-3 h-3 text-theme-icon" /> Module
                   </span>
                   <span className="theme-data-value text-foreground truncate" title={requirement.module?.name || snap.module || '-'}>{requirement.module?.name || snap.module || '-'}</span>
                 </div>
 
                 <div className="flex flex-col p-3 rounded-xl bg-surface border border-border">
-                  <span className="theme-label mb-1 text-muted flex items-center gap-1">
+                  <span className="text-[12.5px] font-medium tracking-normal mb-1 text-muted flex items-center gap-1">
                     <FileText className="w-3 h-3 text-theme-icon" /> Submodule
                   </span>
                   <span className="theme-data-value text-foreground truncate" title={requirement.sub_module?.name || snap.submodule || '-'}>{requirement.sub_module?.name || snap.submodule || '-'}</span>
                 </div>
 
                 <div className="flex flex-col p-3 rounded-xl bg-surface border border-border">
-                  <span className="theme-label mb-1 text-muted flex items-center gap-1">Category</span>
+                  <span className="text-[12.5px] font-medium tracking-normal mb-1 text-muted flex items-center gap-1">Category</span>
                   <span className="theme-data-value text-foreground truncate" title={requirement.category?.name || snap.category || '-'}>{requirement.category?.name || snap.category || '-'}</span>
                 </div>
 
                 <div className="flex flex-col p-3 rounded-xl bg-surface border border-border">
-                  <span className="theme-label mb-1 text-muted flex items-center gap-1">Sub category</span>
+                  <span className="text-[12.5px] font-medium tracking-normal mb-1 text-muted flex items-center gap-1">Sub category</span>
                   <span className="theme-data-value text-foreground truncate" title={requirement.sub_category?.name || snap.subcategory || '-'}>{requirement.sub_category?.name || snap.subcategory || '-'}</span>
                 </div>
 
                 <div className="flex flex-col p-3 rounded-xl bg-surface border border-border">
-                  <span className="theme-label mb-1 text-muted flex items-center gap-1">Created by</span>
+                  <span className="text-[12.5px] font-medium tracking-normal mb-1 text-muted flex items-center gap-1">Created by</span>
                   <span className="theme-data-value text-foreground truncate" title={requirement.creator?.full_name || '-'}>{requirement.creator?.full_name || '-'}</span>
                 </div>
 
                 <div className="flex flex-col p-3 rounded-xl bg-surface border border-border">
-                  <span className="theme-label mb-1 text-muted flex items-center gap-1">Department</span>
+                  <span className="text-[12.5px] font-medium tracking-normal mb-1 text-muted flex items-center gap-1">Department</span>
                   <span className="theme-data-value text-foreground truncate" title={requirement.department?.name || '-'}>{requirement.department?.name || '-'}</span>
                 </div>
               </div>
@@ -1539,7 +1550,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
 
             {requirement.status?.status_name === 'UAT' && (
               <section className="bg-warning-soft rounded-2xl p-6 border border-warning-border shadow-sm">
-                <h3 className="theme-label text-warning mb-2 font-semibold text-base flex items-center gap-2">
+                <h3 className="text-[12.5px] font-medium tracking-normal text-warning mb-2 font-semibold text-base flex items-center gap-2">
                   <AlertTriangle className="w-5 h-5" />
                   User acceptance testing (UAT)
                 </h3>
@@ -1589,7 +1600,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
               <div className="p-5 space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="flex flex-col space-y-1.5">
-                    <label className="theme-label text-muted flex items-center justify-between">
+                    <label className="text-[12.5px] font-medium tracking-normal text-muted flex items-center justify-between">
                       <span className="flex items-center gap-1.5"><Briefcase className="w-3.5 h-3.5 text-accent" /> Business classification <span className="text-danger">*</span></span>
                       {isEditable && (
                         <AppButton aria-label="Add" variant="ghost" type="button" onClick={() => { setMasterModalType('issue_type'); setShowAddMasterModal(true); }} className="text-accent hover:text-accent/80 p-0.5 rounded-full hover:bg-accent/10 h-auto min-h-0 min-w-0">
@@ -1616,7 +1627,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                   </div>
 
                   <div className="flex flex-col space-y-1.5">
-                    <label className="theme-label text-muted flex items-center justify-between">
+                    <label className="text-[12.5px] font-medium tracking-normal text-muted flex items-center justify-between">
                       <span className="flex items-center gap-1.5"><AlertTriangle className="w-3.5 h-3.5 text-accent" /> Business criticality <span className="text-danger">*</span></span>
                     </label>
                     {isEditable ? (
@@ -1638,7 +1649,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                   </div>
 
                   <div className="flex flex-col space-y-1.5">
-                    <label className="theme-label text-muted flex items-center justify-between">
+                    <label className="text-[12.5px] font-medium tracking-normal text-muted flex items-center justify-between">
                       <span className="flex items-center gap-1.5"><Target className="w-3.5 h-3.5 text-accent" /> Business value</span>
                       {isEditable && (
                         <AppButton aria-label="Add" variant="ghost" type="button" onClick={() => { setMasterModalType('business_value'); setShowAddMasterModal(true); }} className="text-accent hover:text-accent/80 p-0.5 rounded-full hover:bg-accent/10 h-auto min-h-0 min-w-0">
@@ -1667,7 +1678,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
                   <div className="flex flex-col space-y-1.5">
-                    <label className="theme-label text-muted flex items-center justify-between">
+                    <label className="text-[12.5px] font-medium tracking-normal text-muted flex items-center justify-between">
                       <span className="flex items-center gap-1.5"><Target className="w-3.5 h-3.5 text-accent" /> Business impact</span>
                     </label>
                     {isEditable ? (
@@ -1685,7 +1696,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                   </div>
 
                   <div className="flex flex-col space-y-1.5">
-                    <label className="theme-label text-muted flex items-center justify-between">
+                    <label className="text-[12.5px] font-medium tracking-normal text-muted flex items-center justify-between">
                       <span className="flex items-center gap-1.5"><AlertTriangle className="w-3.5 h-3.5 text-accent" /> Dependency notes <span className="text-danger">*</span></span>
                     </label>
                     {isEditable ? (
@@ -1716,7 +1727,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
               <div className="p-5 space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
                   <div className="flex flex-col space-y-1.5">
-                    <label className="theme-label text-muted flex items-center justify-between">
+                    <label className="text-[12.5px] font-medium tracking-normal text-muted flex items-center justify-between">
                       <span className="flex items-center gap-1.5"><FileText className="w-3.5 h-3.5 text-accent" /> Issue description</span>
                     </label>
                     <div className="p-3.5 rounded-xl bg-surface border border-border h-full">
@@ -1727,7 +1738,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                   </div>
 
                   <div className="flex flex-col space-y-1.5">
-                    <label className="theme-label text-muted flex items-center justify-between">
+                    <label className="text-[12.5px] font-medium tracking-normal text-muted flex items-center justify-between">
                       <span className="flex items-center gap-1.5"><FileText className="w-3.5 h-3.5 text-accent" /> Requirement reason</span>
                     </label>
                     {isEditable ? (
@@ -1747,7 +1758,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                   </div>
 
                   <div className="flex flex-col space-y-1.5">
-                    <label className="theme-label text-muted flex items-center justify-between">
+                    <label className="text-[12.5px] font-medium tracking-normal text-muted flex items-center justify-between">
                       <span className="flex items-center gap-1.5"><FileText className="w-3.5 h-3.5 text-accent" /> Requirement details</span>
                     </label>
                     {isEditable ? (
@@ -1768,7 +1779,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                 </div>
 
                 <div className="flex flex-col space-y-1.5 mt-4">
-                  <label className="theme-label text-muted flex items-center justify-between">
+                  <label className="text-[12.5px] font-medium tracking-normal text-muted flex items-center justify-between">
                     <span className="flex items-center gap-1.5"><Server className="w-3.5 h-3.5 text-accent" /> Technical scope / architecture details <span className="text-danger">*</span></span>
                   </label>
                   {isEditable ? (
@@ -1799,25 +1810,25 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                 <div className="p-5">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                      <span className="theme-label mb-1.5 text-muted">Target system / application</span>
+                      <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted">Target system / application</span>
                       <span className="theme-data-value text-foreground">{requirement.custom_fields?.target_system || '-'}</span>
                     </div>
                     <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                      <span className="theme-label mb-1.5 text-muted">Data privacy & security</span>
+                      <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted">Data privacy & security</span>
                       <span className="theme-data-value text-foreground">{requirement.custom_fields?.data_privacy || '-'}</span>
                     </div>
                     <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                      <span className="theme-label mb-1.5 text-muted">Software license cost</span>
+                      <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted">Software license cost</span>
                       <span className="theme-data-value text-foreground">{requirement.custom_fields?.software_cost ? `₹${requirement.custom_fields.software_cost}` : 'N/A'}</span>
                     </div>
                     <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                      <span className="theme-label mb-1.5 text-muted">Development cost</span>
+                      <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted">Development cost</span>
                       <span className="theme-data-value text-foreground">{requirement.custom_fields?.dev_cost ? `₹${requirement.custom_fields.dev_cost}` : 'N/A'}</span>
                     </div>
                   </div>
                   {requirement.custom_fields?.integrations && (
                     <div className="mt-3.5 flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                      <span className="theme-label mb-1.5 text-muted">Integration dependencies</span>
+                      <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted">Integration dependencies</span>
                       <span className="theme-data-value text-foreground whitespace-pre-wrap">{requirement.custom_fields.integrations}</span>
                     </div>
                   )}
@@ -1837,19 +1848,19 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                 <div className="p-5">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                      <span className="theme-label mb-1.5 text-muted">Target environment</span>
+                      <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted">Target environment</span>
                       <span className="theme-data-value text-foreground">{requirement.custom_fields?.target_environment || '-'}</span>
                     </div>
                     <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                      <span className="theme-label mb-1.5 text-muted">Hardware & capacity needs</span>
+                      <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted">Hardware & capacity needs</span>
                       <span className="theme-data-value text-foreground">{requirement.custom_fields?.hardware_needs || '-'}</span>
                     </div>
                     <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                      <span className="theme-label mb-1.5 text-muted">CAPEX amount</span>
+                      <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted">CAPEX amount</span>
                       <span className="theme-data-value text-foreground">{requirement.custom_fields?.capex_amount ? `₹${requirement.custom_fields.capex_amount}` : 'N/A'}</span>
                     </div>
                     <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                      <span className="theme-label mb-1.5 text-muted">OPEX amount</span>
+                      <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted">OPEX amount</span>
                       <span className="theme-data-value text-foreground">{requirement.custom_fields?.opex_amount ? `₹${requirement.custom_fields.opex_amount}` : 'N/A'}</span>
                     </div>
                   </div>
@@ -1869,7 +1880,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
               <div className="p-5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
                   <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border justify-center min-h-[76px]">
-                    <span className="theme-label mb-1.5 text-muted flex items-center gap-1.5">
+                    <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
                       <Calendar className="w-3.5 h-3.5 text-accent" /> Start date <span className="text-danger">*</span>
                     </span>
                     {isEditable ? (
@@ -1882,7 +1893,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                   </div>
 
                   <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border justify-center min-h-[76px]">
-                    <span className="theme-label mb-1.5 text-muted flex items-center gap-1.5">
+                    <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
                       <Calendar className="w-3.5 h-3.5 text-accent" /> Due date <span className="text-danger">*</span>
                     </span>
                     {isEditable ? (
@@ -1895,7 +1906,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                   </div>
 
                   <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border justify-center min-h-[76px]">
-                    <span className="theme-label mb-1.5 text-muted flex items-center gap-1.5">
+                    <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
                       <Hourglass className="w-3.5 h-3.5 text-accent" /> Estimated effort (days) <span className="text-danger">*</span>
                     </span>
                     {isEditable ? (
@@ -1908,7 +1919,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                   </div>
 
                   <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border justify-center min-h-[76px]">
-                    <span className="theme-label mb-1.5 text-muted flex items-center gap-1.5">
+                    <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
                       <Briefcase className="w-3.5 h-3.5 text-accent" /> Estimated cost
                     </span>
                     {isEditable ? (
@@ -1921,7 +1932,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                   </div>
 
                   <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border justify-center min-h-[76px]">
-                    <span className="theme-label mb-1.5 text-muted flex items-center gap-1.5">
+                    <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
                       <Users className="w-3.5 h-3.5 text-accent" /> Estimated resources
                     </span>
                     {isEditable ? (
@@ -1949,7 +1960,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
               <div className="p-5 space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                    <span className="theme-label mb-1.5 text-accent">
+                    <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-accent">
                       Primary impacted department
                     </span>
                     <div className="flex items-center gap-2">
@@ -1960,7 +1971,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                   </div>
 
                   <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                    <span className="theme-label mb-1.5 text-accent">
+                    <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-accent">
                       Department approvers & stakeholders (sequence configured)
                     </span>
                     <div className="flex flex-wrap gap-2">
@@ -2030,7 +2041,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                   {/* 2. Interactive Approval Sequence Builder per Selected Department */}
                   {formData.impacted_departments.length > 0 && (
                     <div className="mt-4 space-y-4 pt-3 border-t border-border">
-                      <label className="block theme-label text-muted">
+                      <label className="block text-[12.5px] font-medium text-muted">
                         Configure department approval sequence <span className="text-danger">*</span>
                       </label>
                       {formData.impacted_departments.map((deptId: string) => {
@@ -2049,7 +2060,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                                 <span className="w-2 h-2 rounded-full bg-accent" />
                                 {deptName} Approvers
                               </span>
-                              <span className="theme-label text-muted">Select users in order (1st = Approver, 2nd = Executive, etc)</span>
+                              <span className="text-[12.5px] font-medium tracking-normal text-muted">Select users in order (1st = Approver, 2nd = Executive, etc)</span>
                             </div>
 
                             <div className="flex flex-wrap gap-2 pt-1">
@@ -2111,7 +2122,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                             {/* Approval Sequence Preview Strip */}
                             {selectedApprovers.length > 0 && (
                               <div className="mt-2 p-2.5 rounded-lg bg-surface border border-border">
-                                <div className="theme-label text-foreground font-semibold mb-1">
+                                <div className="text-[12.5px] font-medium tracking-normal text-foreground font-semibold mb-1">
                                   {deptName} - Configured approval sequence
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-foreground">
@@ -2137,7 +2148,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
 
                   {/* 3. Sign-Off Approver Selection */}
                   <div className="mt-4 pt-4 border-t border-border">
-                    <label className="block theme-label text-muted mb-2">
+                    <label className="block text-[12.5px] font-medium text-muted mb-2">
                       Designated sign-off approver <span className="text-danger">*</span>
                     </label>
                     <select 
@@ -2189,7 +2200,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                 {/* SECTION 2: Remarks History (Separated, Default Minimized) */}
                 <div className="pt-3 border-t border-border space-y-3">
                   <div className="flex items-center justify-between">
-                    <h4 className="theme-label flex items-center gap-1.5">
+                    <h4 className="text-[12.5px] font-medium tracking-normal flex items-center gap-1.5">
                       <Clock className="w-3.5 h-3.5 text-theme-icon" /> Remarks history ({auditLogs.length})
                     </h4>
                     
@@ -2225,7 +2236,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center justify-between gap-2 mb-1">
                                   <span className="theme-data-value text-foreground truncate">{log.user?.full_name || log.actor_name || 'System Actor'}</span>
-                                  <span className="theme-label text-muted">{formatDateTime(log.performed_at || log.created_at || log.timestamp)}</span>
+                                  <span className="text-[12.5px] font-medium tracking-normal text-muted">{formatDateTime(log.performed_at || log.created_at || log.timestamp)}</span>
                                 </div>
                                 <div className="theme-data-value text-muted-foreground leading-relaxed break-words">
                                   <SafeHtml html={log.new_value?.remarks || log.new_value?.message || log.action || log.remarks || log.message || '-'} />
@@ -2497,7 +2508,8 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                     <AppButton variant="primary" onClick={() => submitApproval('Approve')} isLoading={savingApproval} leftIcon={<CheckCircle className="h-4 w-4"/>}>Approve</AppButton>
                   </>
                 ) : (
-                  isEditable ? (
+                  // a closed requirement has nothing left to decide (approved 30 Nov 2026): no draft/hold/reject/accept bar
+                  isEditable && requirement.approval_status !== 'Closed' ? (
                     <>
                       <AppButton
                         type="button"
