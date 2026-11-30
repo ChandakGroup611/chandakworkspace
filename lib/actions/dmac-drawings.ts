@@ -629,10 +629,9 @@ export async function reviewDrawingRevisionAction(params: {
     commentText: string;
     markupGeometry?: unknown;
   }[];
-}): Promise<ActionResult<{ status: string; holder: string; openComments: number }>> {
+}): Promise<ActionResult<{ status: string; holder: string; openComments: number; pendingSteps?: number; nextStage?: number }>> {
   try {
     const d = await resolveDrawing(params.drawingId);
-    const user = await requireDesign("gfc", [scopeOf(d)]);
 
     let revisionId = params.revisionId && UUID_RE.test(params.revisionId) ? params.revisionId : null;
     if (!revisionId) {
@@ -641,6 +640,21 @@ export async function reviewDrawingRevisionAction(params: {
       revisionId = cur?.id || null;
     }
     if (!revisionId) throw new Error("Nothing has been submitted for this drawing yet.");
+
+    // Reviewers named in the project's approval chain (or their delegates) may decide their
+    // stage without the general GFC-approval right. Everyone else needs it.
+    let user;
+    try {
+      user = await requireDesign("gfc", [scopeOf(d)]);
+    } catch (gfcErr) {
+      user = await requireDesign("any", [scopeOf(d)]);
+      await supabaseAdmin.rpc("fn_dmac_open_chain_steps", { p_revision: revisionId });
+      const { data: isReviewer } = await supabaseAdmin.rpc("fn_dmac_is_current_reviewer", {
+        p_revision: revisionId,
+        p_user: user.id,
+      });
+      if (!isReviewer) throw gfcErr;
+    }
 
     const { data, error } = await supabaseAdmin.rpc("fn_dmac_record_review", {
       p_actor: user.id,
@@ -657,7 +671,11 @@ export async function reviewDrawingRevisionAction(params: {
       p_allow_own_submission: await isSuperAdmin(user.id),
     });
     if (error) throw error;
-    const outcome = data as { status: string; holder: string; openComments: number };
+    const outcome = data as { status: string; holder: string; openComments: number; pendingSteps?: number; nextStage?: number };
+    if (outcome.status === "UNDER_REVIEW") {
+      // An approval chain stage is not finished yet: nothing else happens until the last reviewer decides
+      return { success: true, data: outcome };
+    }
     // The review is saved at this point. Nothing after it may report a failure, or a retry would
     // say "not waiting for review". A failed coordination start is kept on the tracker for retry.
     if (outcome.status === "APPROVED") {
