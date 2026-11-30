@@ -179,7 +179,7 @@ export function AMCRegisterTable({
         </div>
         <label className="flex items-center gap-1.5 text-[13px] text-subtle">
           Department
-          <select value={dept} onChange={(e) => setDept(e.target.value)} className={`${select} w-44 max-w-full`}>
+          <select value={dept} onChange={(e) => setDept(e.target.value)} className={`${select} !w-44 max-w-full`}>
             <option value="all">All</option>
             {departments.map((d: any) => (
               <option key={d.id} value={d.id}>{d.name}</option>
@@ -188,7 +188,7 @@ export function AMCRegisterTable({
         </label>
         <label className="flex items-center gap-1.5 text-[13px] text-subtle">
           Vendor
-          <select value={vendor} onChange={(e) => setVendor(e.target.value)} className={`${select} w-44 max-w-full`}>
+          <select value={vendor} onChange={(e) => setVendor(e.target.value)} className={`${select} !w-44 max-w-full`}>
             <option value="all">All</option>
             {vendors.map((v: any) => (
               <option key={v.id} value={v.id}>{v.vendor_name || v.name}</option>
