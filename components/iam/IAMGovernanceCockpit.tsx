@@ -48,6 +48,9 @@ interface IAMGovernanceCockpitProps {
   onRefresh?: () => Promise<void> | void;
 }
 
+/** Modules that manage access on their own screens, so IAM controls does not list them. */
+const OWN_ACCESS_MODULES = new Set(["DASHBOARDS", "FLEET & VEHICLES", "VEHICLE DESK", "CHANDAK MEET", "DESIGN TRACKING"]);
+
 export default function IAMGovernanceCockpit({
   initialRoles = [],
   initialPermissions = [],
@@ -138,22 +141,33 @@ export default function IAMGovernanceCockpit({
 
   const activeRole = useMemo(() => rolesList.find((r: any) => r.id === activeRoleID), [rolesList, activeRoleID]);
 
+  // IAM controls is for Chandak Workspace's own modules (Tasks, Tickets, Requirements,
+  // Workspaces, SLA, AMC, Users, Masters, Settings…). Fleet, Design, Chandak Meet and the
+  // Executive Dashboards have their own access screens, so their permissions are not listed
+  // here. Display only: saving still sends the role's full permission list from the
+  // database, so anything a role already has in those modules is kept.
+  const workspacePermissions = useMemo(
+    () => permissionsList.filter((p: any) => !OWN_ACCESS_MODULES.has(String(p.module || "").trim().toUpperCase())),
+    [permissionsList]
+  );
+  const workspacePermIds = useMemo(() => new Set(workspacePermissions.map((p: any) => p.id)), [workspacePermissions]);
+
   // Dynamic Module Tabs list
   const uniqueModules = useMemo(() => {
     const mods = new Set<string>();
-    permissionsList.forEach((p: any) => {
+    workspacePermissions.forEach((p: any) => {
       if (p.module) mods.add(p.module.toUpperCase());
     });
     return ["ALL", ...Array.from(mods)].sort();
-  }, [permissionsList]);
+  }, [workspacePermissions]);
 
   // Tab count stats
   const moduleStats = useMemo(() => {
     const stats: Record<string, { active: number; total: number }> = {
-      ALL: { active: activeRolePerms.length, total: permissionsList.length }
+      ALL: { active: activeRolePerms.filter((id) => workspacePermIds.has(id)).length, total: workspacePermissions.length }
     };
     
-    permissionsList.forEach((p: any) => {
+    workspacePermissions.forEach((p: any) => {
       const mod = p.module ? p.module.toUpperCase() : "GENERAL";
       if (!stats[mod]) {
         stats[mod] = { active: 0, total: 0 };
@@ -165,11 +179,11 @@ export default function IAMGovernanceCockpit({
     });
     
     return stats;
-  }, [permissionsList, activeRolePerms]);
+  }, [workspacePermissions, workspacePermIds, activeRolePerms]);
 
   // Filtering Permissions list based on module tab and search term
   const filteredPermissions = useMemo(() => {
-    return permissionsList.filter((p: any) => {
+    return workspacePermissions.filter((p: any) => {
       const mod = p.module ? p.module.toUpperCase() : "GENERAL";
       const matchesModule = selectedModule === "ALL" || mod === selectedModule.toUpperCase();
       const matchesSearch = p.name.toLowerCase().includes(permSearchQuery.toLowerCase()) ||
@@ -177,7 +191,7 @@ export default function IAMGovernanceCockpit({
                             (p.submodule && p.submodule.toLowerCase().includes(permSearchQuery.toLowerCase()));
       return matchesModule && matchesSearch;
     });
-  }, [permissionsList, selectedModule, permSearchQuery]);
+  }, [workspacePermissions, selectedModule, permSearchQuery]);
 
   // Grouping filtered permissions by module dynamically
   const groupedFilteredPermissions = useMemo(() => {
@@ -194,7 +208,7 @@ export default function IAMGovernanceCockpit({
   const gridModules = useMemo(() => {
     const modulesMap = new Map<string, { name: string; module: string; submodule: string; code: string; perms: any[] }>();
     
-    permissionsList.forEach((p: any) => {
+    workspacePermissions.forEach((p: any) => {
       const modName = p.module ? p.module.toUpperCase() : "GENERAL";
       const codeParts = p.code.split("_");
       const lastPart = codeParts[codeParts.length - 1];
@@ -223,7 +237,7 @@ export default function IAMGovernanceCockpit({
       const matchesTab = selectedModule === "ALL" || m.module === selectedModule.toUpperCase();
       return matchesSearch && matchesTab;
     }).sort((a, b) => a.name.localeCompare(b.name));
-  }, [permissionsList, permSearchQuery, selectedModule]);
+  }, [workspacePermissions, permSearchQuery, selectedModule]);
 
   const handleTogglePermissionByCode = async (permissionId: string, action: string) => {
     if (!activeRoleID || isRoleLoading || isSaving) return;
