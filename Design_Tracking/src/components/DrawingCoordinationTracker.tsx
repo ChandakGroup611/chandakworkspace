@@ -24,6 +24,7 @@ import {
   type DrawingAuditTimelineRow,
   type DrawingTrackerRow,
 } from "@/lib/actions/drawing-coordination";
+import { submitDrawingRevisionAction } from "@/lib/actions/dmac-drawings";
 import {
   fetchAllCoordinationMastersAction,
   type AllCoordinationMasters,
@@ -147,6 +148,8 @@ export const DrawingCoordinationTracker: React.FC = () => {
   };
 
   if (selected) {
+    const canUploadInitial =
+      !selected.isClosed && selected.coordinationStatusCode === "PENDING_UPLOAD";
     const canConfirmReceipt =
       !selected.isClosed &&
       (selected.coordinationStatusCode === "AWAITING_DRAWING_RECEIPT" ||
@@ -251,6 +254,29 @@ export const DrawingCoordinationTracker: React.FC = () => {
                   className="w-full rounded-lg border border-border bg-background p-2.5 text-xs"
                 />
                 <div className="flex flex-wrap items-center gap-2">
+                  {canUploadInitial && (
+                    <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground font-semibold cursor-pointer">
+                      <span>{busy ? "Uploading…" : "Upload R0 Drawing Sheet"}</span>
+                      <input
+                        type="file"
+                        accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg,.zip"
+                        disabled={busy}
+                        className="sr-only"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const fd = new FormData();
+                          fd.append("drawingId", selected.drawingId);
+                          fd.append("file", file);
+                          fd.append("changeSummary", remarks.trim() || "Manual R0 upload on auto-scheduled floor task");
+                          await runAction(
+                            () => submitDrawingRevisionAction(fd),
+                            "R0 drawing uploaded and ready for receipt."
+                          );
+                        }}
+                      />
+                    </label>
+                  )}
                   {canConfirmReceipt && (
                     <button
                       type="button"

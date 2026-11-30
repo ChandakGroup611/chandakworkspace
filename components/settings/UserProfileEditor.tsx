@@ -8,6 +8,7 @@ import { AppCard, AppCardHeader, AppCardTitle, AppCardContent } from "@/componen
 import { AppInput } from "@/components/ui/AppInput";
 import { AppButton } from "@/components/ui/AppButton";
 import { Camera, Check, Briefcase, Mail, User, Shield, Key, ChevronRight, Lock, Loader2, AlertCircle, Building, Users, ChevronDown, BadgeCheck, Building2 } from "lucide-react";
+import { useSession } from "next-auth/react";
 import { updateMyProfile } from "@/lib/actions/settings";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 
@@ -74,6 +75,7 @@ export default function UserProfileEditor() {
   const loadUserProfile = async () => {
     try {
       const { data: { user: authUser }, error: authError } = await supabase.auth.getUser();
+  const { data: session } = useSession();
       if (authError) throw new Error("Auth Error: " + authError.message);
       if (!authUser) throw new Error("No authenticated user");
 
@@ -94,6 +96,15 @@ export default function UserProfileEditor() {
       }
 
       setProfile(data as any);
+      // Merge Microsoft profile from NextAuth session if available
+      if (session?.user) {
+        setProfile(prev => ({
+          ...prev,
+          full_name: (session.user as any).displayName || prev.full_name,
+          department_id: (session.user as any).department || prev.department_id,
+          // you can map additional fields (jobTitle, officeLocation, etc.) here
+        }));
+      }
       setFormPhoto(data.profile_photo || "");
       
       const missingDetails = !data.department_id || !data.designation_id || !data.manager_id;
