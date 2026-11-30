@@ -55,6 +55,8 @@ interface ModuleRbacManagerProps {
   backHref?: string;
   backLabel?: string;
   childrenLegacyIAM?: React.ReactNode;
+  /** open on initialModuleCode's role editor instead of the overview */
+  startOnModule?: boolean;
 }
 
 const MODULE_ICONS: Record<string, any> = {
@@ -79,10 +81,13 @@ export default function ModuleRbacManager({
   backHref,
   backLabel,
   childrenLegacyIAM,
+  startOnModule = false,
 }: ModuleRbacManagerProps) {
   // Navigation / active module tab: "OVERVIEW" | <MODULE_CODE> | "LEGACY_IAM"
+  // A link that names a module (/rbac?module=DASHBOARDS) opens that module's role editor;
+  // plain /rbac opens the overview. (It used to open the overview in both cases.)
   const [activeTab, setActiveTab] = useState<string>(
-    showModuleSwitcher && allModulesSummaries.length > 0 ? "OVERVIEW" : initialModuleCode
+    showModuleSwitcher && allModulesSummaries.length > 0 && !startOnModule ? "OVERVIEW" : initialModuleCode
   );
 
   const [activeModuleCode, setActiveModuleCode] = useState<string>(initialModuleCode);
@@ -223,8 +228,11 @@ export default function ModuleRbacManager({
     <div className="space-y-6 w-full max-w-7xl mx-auto">
       {showModuleSwitcher && (
         <div>
-          <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading">Access policies</h1>
-          <p className="text-[13px] text-muted mt-0.5">Who can see and do what in each module.</p>
+          <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading">RBAC access policies</h1>
+          <p className="text-[13px] text-muted mt-0.5">
+            The built-in roles of each module. To create your own roles and tick module and sub-module permissions, use{" "}
+            <Link href="/iam" className="font-semibold text-primary hover:underline">IAM controls</Link>.
+          </p>
         </div>
       )}
       {/* Module Switcher Bar (Rendered when showModuleSwitcher is active) */}

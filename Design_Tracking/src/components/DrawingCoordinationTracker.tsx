@@ -478,7 +478,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                     <div key={a.id} className="p-2.5 rounded-lg border border-border bg-sunken/40 space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-foreground">{a.action.replace(/_/g, " ")}</span>
-                        <span className="text-[10px] font-mono text-muted-foreground">R{a.revNo}</span>
+                        <span className="text-xs font-mono text-muted-foreground">R{a.revNo}</span>
                       </div>
                       {(a.previousStatus || a.newStatus) && (
                         <div className="text-[11px] text-muted-foreground">
@@ -490,7 +490,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                           {a.details.remarks}
                         </div>
                       )}
-                      <div className="text-[10px] text-muted-foreground">
+                      <div className="text-xs text-muted-foreground">
                         {a.actorEmail || "System"} &bull; {fmtDate(a.createdAt)}
                       </div>
                     </div>
@@ -607,7 +607,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                       <div className="font-mono font-semibold text-foreground">{t.drawingNumber}</div>
                       <div className="text-[11px] text-muted-foreground truncate max-w-52">{t.drawingTitle}</div>
                       {t.referenceNumber && (
-                        <div className="text-[10px] font-mono text-muted-foreground">Ref: {t.referenceNumber}</div>
+                        <div className="text-xs font-mono text-muted-foreground">Ref: {t.referenceNumber}</div>
                       )}
                     </td>
                     <td className="py-2.5 px-3">
@@ -618,7 +618,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                     <td className="py-2.5 px-3">
                       <div className="font-semibold text-foreground">{t.coordinationStatusName}</div>
                       {t.pendingAction && (
-                        <div className="text-[10px] text-primary">{t.pendingAction}</div>
+                        <div className="text-xs text-primary">{t.pendingAction}</div>
                       )}
                     </td>
                     <td className="py-2.5 px-3">
@@ -630,7 +630,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                       <div className="text-muted-foreground">Create: {fmtDate(t.nextCreationAt)}</div>
                     </td>
                     <td className="py-2.5 px-3">
-                      <span className={`inline-block px-2 py-0.5 rounded-full border text-[10px] font-semibold ${SLA_BADGE[t.slaStatusCode] || SLA_BADGE.WITHIN_SLA}`}>
+                      <span className={`inline-block px-2 py-0.5 rounded-full border text-xs font-semibold ${SLA_BADGE[t.slaStatusCode] || SLA_BADGE.WITHIN_SLA}`}>
                         {t.slaStatusName}
                       </span>
                     </td>

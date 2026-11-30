@@ -78,7 +78,7 @@ export const DesignCockpitView: React.FC = () => {
             ["Upcoming (7d)", data.kpis.upcomingSubmissions, "text-primary"],
           ].map(([label, val, cls]) => (
             <div key={String(label)} className="bg-surface border border-border rounded-lg p-3">
-              <div className="text-[10px] text-muted-foreground uppercase">{label}</div>
+              <div className="text-xs text-muted-foreground uppercase">{label}</div>
               <div className={`text-xl font-bold ${cls}`}>{val}</div>
             </div>
           ))}
@@ -130,7 +130,7 @@ export const DesignCockpitView: React.FC = () => {
             <div className="font-semibold text-sm">Consultant Submission Performance</div>
             <div className="max-h-52 overflow-y-auto">
               <table className="w-full text-left border-collapse">
-                <thead className="text-[10px] text-muted-foreground uppercase border-b border-border">
+                <thead className="text-xs text-muted-foreground uppercase border-b border-border">
                   <tr><th className="py-1.5">Consultant</th><th className="py-1.5 text-right">Exp</th><th className="py-1.5 text-right">Sub</th><th className="py-1.5 text-right">App</th><th className="py-1.5 text-right">Ret</th></tr>
                 </thead>
                 <tbody className="divide-y divide-border">

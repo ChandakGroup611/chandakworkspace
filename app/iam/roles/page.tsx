@@ -12,6 +12,8 @@ import { fetchRoles, fetchPermissions, fetchRolePermissions, createRole, updateR
 import { toast } from "react-toastify";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 
+const OWN_ACCESS_MODULES = new Set(["DASHBOARDS", "FLEET & VEHICLES", "VEHICLE DESK", "CHANDAK MEET", "DESIGN TRACKING", "ORGANIZATION BUDGET"]);
+
 export default function IAMRoleBuilder() {
   const [roles, setRoles] = useState<any[]>([]);
   const [permissions, setPermissions] = useState<any[]>([]);
@@ -115,6 +117,9 @@ export default function IAMRoleBuilder() {
   const groupedPermissions = useMemo(() => {
     const groups: Record<string, any[]> = {};
     permissions.forEach(p => {
+      // Fleet, Design, Chandak Meet and Executive Dashboards manage access on their own screens;
+      // not listed here (display only: saving keeps whatever the role already has in them)
+      if (OWN_ACCESS_MODULES.has(String(p.module || "").trim().toUpperCase())) return;
       const mod = p.module || "General";
       if (!groups[mod]) groups[mod] = [];
       groups[mod].push(p);

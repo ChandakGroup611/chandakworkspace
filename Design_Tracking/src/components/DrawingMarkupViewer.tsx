@@ -46,6 +46,7 @@ import {
 } from "@/lib/actions/dmac-drawings";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { toast } from "react-toastify";
+import { RevisionCompareView } from "./RevisionCompareView";
 
 export type MarkupTool =
   | "select"
@@ -144,6 +145,7 @@ export const DrawingMarkupViewer: React.FC<DrawingMarkupViewerProps> = ({
   userRole = "ENGINEERING_REVIEWER",
   onDecisionCommitted,
 }) => {
+  const [showCompare, setShowCompare] = useState(false);
   const [activeRevId, setActiveRevId] = useState<string>(
     revisions.length > 0 ? revisions[revisions.length - 1].id : ""
   );
@@ -532,6 +534,14 @@ export const DrawingMarkupViewer: React.FC<DrawingMarkupViewerProps> = ({
             <p className="text-xs text-muted-foreground truncate">{drawing.title}</p>
           </div>
         </div>
+
+        {revisions.filter((r) => r.dmac_revision_files?.some((f) => f.file_role === "PRIMARY_PDF")).length >= 2 && (
+          <button type="button" onClick={() => setShowCompare(true)}
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-border text-sm font-medium text-foreground hover:bg-surface shrink-0"
+            title="Compare this revision with an earlier one">
+            <Layers className="h-4 w-4" /><span className="hidden sm:inline">Compare</span>
+          </button>
+        )}
 
         {/* Viewport Zoom & Rotation Controls */}
         <div className="hidden md:flex items-center gap-1 bg-surface border border-border rounded-lg p-1">
@@ -1473,6 +1483,14 @@ export const DrawingMarkupViewer: React.FC<DrawingMarkupViewerProps> = ({
             </div>
           </div>
         </div>
+      )}
+      {showCompare && (
+        <RevisionCompareView
+          drawingNumber={drawing.drawingNumber}
+          revisions={revisions}
+          initialNewId={activeRevId}
+          onClose={() => setShowCompare(false)}
+        />
       )}
     </div>
   );

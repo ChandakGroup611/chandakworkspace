@@ -40,6 +40,9 @@ async function tick() {
     await processDueDrawingCoordinationTasksAndSlaAction().catch((e) =>
       console.warn("[meet-scheduler] drawing coordination tick failed:", e)
     );
+    // Drawing review escalations (once per drawing per day) and the daily digest (once per day)
+    const { runDmacDailyJobs } = await import("@/lib/dmac/sla-jobs");
+    await runDmacDailyJobs().catch((e) => console.warn("[meet-scheduler] drawing SLA jobs failed:", e));
   } catch (err) {
     console.error("[meet-scheduler] round failed:", err);
   }

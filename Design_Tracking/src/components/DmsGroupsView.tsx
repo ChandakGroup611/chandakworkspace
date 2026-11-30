@@ -22,11 +22,13 @@ import {
   type DmsDepartmentOption,
   type DmsGroupRow,
 } from "@/lib/actions/dms-groups";
+import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 
 const inputCls =
   "w-full text-xs rounded-lg bg-surface border border-border px-2.5 py-2 text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary";
 
 export function DmsGroupsView() {
+  const [askConfirm, confirmDialog] = useConfirmDialog();
   const [groups, setGroups] = useState<DmsGroupRow[]>([]);
   const [departments, setDepartments] = useState<DmsDepartmentOption[]>([]);
   const [users, setUsers] = useState<DmsActiveUserOption[]>([]);
@@ -213,7 +215,7 @@ export function DmsGroupsView() {
   };
 
   const handleDelete = async (g: DmsGroupRow) => {
-    if (!confirm(`Delete group "${g.name}"? This cannot be undone.`)) return;
+    if (!(await askConfirm({ title: `Delete group "${g.name}"?`, description: "This cannot be undone.", tone: "danger", confirmLabel: "Delete group" }))) return;
     const res = await deleteDmsGroupAction(g.id);
     if (!res.success) return toast.error(res.error || "Could not delete group.");
     toast.success("Group deleted.");
@@ -450,6 +452,7 @@ export function DmsGroupsView() {
 
   return (
     <div className="space-y-3 text-xs">
+      {confirmDialog}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
           <div className="relative flex-1 min-w-44 max-w-xs">
@@ -528,7 +531,7 @@ export function DmsGroupsView() {
                     <div className="flex items-center gap-2">
                       <span className="font-semibold text-foreground">{g.name}</span>
                       {g.code && (
-                        <span className="px-1.5 py-0.5 rounded bg-sunken border border-border font-mono text-[10px]">
+                        <span className="px-1.5 py-0.5 rounded bg-sunken border border-border font-mono text-xs">
                           {g.code}
                         </span>
                       )}
@@ -549,19 +552,19 @@ export function DmsGroupsView() {
                       {g.members.slice(0, 3).map((m) => (
                         <span
                           key={m.userId}
-                          className="px-1.5 py-0.5 rounded bg-sunken text-[10px] text-muted-foreground"
+                          className="px-1.5 py-0.5 rounded bg-sunken text-xs text-muted-foreground"
                         >
                           {m.fullName}
                         </span>
                       ))}
                       {g.members.length > 3 && (
-                        <span className="text-[10px] text-muted-foreground">+{g.members.length - 3} more</span>
+                        <span className="text-xs text-muted-foreground">+{g.members.length - 3} more</span>
                       )}
                     </div>
                   </td>
                   <td className="py-2.5 px-3">
                     <span
-                      className={`inline-block px-2 py-0.5 rounded-full border text-[10px] font-semibold ${
+                      className={`inline-block px-2 py-0.5 rounded-full border text-xs font-semibold ${
                         g.isActive
                           ? "bg-success-soft text-success-text border-success-border"
                           : "bg-sunken text-muted-foreground border-border"

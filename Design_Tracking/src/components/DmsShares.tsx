@@ -215,15 +215,15 @@ export function DmsShareDialog({
             <span className="font-semibold text-muted-foreground block">Link works for (days / hrs / mins)</span>
             <div className="grid grid-cols-3 gap-2 max-w-sm">
               <label className="block">
-                <span className="text-[10px] text-muted-foreground">Days</span>
+                <span className="text-xs text-muted-foreground">Days</span>
                 <input type="number" min={0} max={policy?.maxDays || 30} value={days} onChange={(e) => setDays(Math.max(0, Number(e.target.value) || 0))} className={input} aria-label="Link duration days" />
               </label>
               <label className="block">
-                <span className="text-[10px] text-muted-foreground">Hours</span>
+                <span className="text-xs text-muted-foreground">Hours</span>
                 <input type="number" min={0} max={23} value={hours} onChange={(e) => setHours(Math.min(23, Math.max(0, Number(e.target.value) || 0)))} className={input} aria-label="Link duration hours" />
               </label>
               <label className="block">
-                <span className="text-[10px] text-muted-foreground">Mins</span>
+                <span className="text-xs text-muted-foreground">Mins</span>
                 <input type="number" min={0} max={59} value={minutes} onChange={(e) => setMinutes(Math.min(59, Math.max(0, Number(e.target.value) || 0)))} className={input} aria-label="Link duration minutes" />
               </label>
             </div>
@@ -417,7 +417,7 @@ function ShareRow({ s, showSharer, onChanged }: { s: ShareRegisterRow; showShare
       <div className="flex flex-wrap items-center gap-2 justify-between">
         <div className="min-w-0">
           <span className="font-semibold">{s.recipientEmail}</span>
-          <span className={`ml-2 inline-block px-1.5 py-0.5 rounded-full border text-[10px] font-semibold ${STATUS_STYLE[s.status]}`}>{STATUS_LABEL[s.status]}</span>
+          <span className={`ml-2 inline-block px-1.5 py-0.5 rounded-full border text-xs font-semibold ${STATUS_STYLE[s.status]}`}>{STATUS_LABEL[s.status]}</span>
           {s.title && <span className="block text-muted-foreground truncate">{s.title}</span>}
         </div>
         <RevokeButton share={s} onDone={onChanged} />

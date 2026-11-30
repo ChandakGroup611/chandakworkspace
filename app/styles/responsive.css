@@ -1,0 +1,16 @@
+/* Any screen size (26 Nov 2026).
+   A check of all 172 pages at 1366/1024/768/390 px found no sideways scrolling or cut-off
+   content; the remaining problem was search boxes squeezed to ~55 px by the filters next to
+   them on tablets and phones (Workspace tasks, Fleet, Design liaisoning, Vendors…).
+   A search box now keeps at least 200 px (or the full width on very narrow screens) and its
+   row wraps, so the filters move to the next line instead. The top bar (<header>) is left as is. */
+.flex:not(:where(header, header *)) > :is(div, label):has(> :is(input[type="search"], input[aria-label^="Search" i], input[placeholder^="Search" i], svg ~ input:not([type="checkbox"]):not([type="radio"]))),
+.flex:not(:where(header, header *)) > :is(div, label):has(> div > :is(input[type="search"], input[aria-label^="Search" i], input[placeholder^="Search" i], svg ~ input:not([type="checkbox"]):not([type="radio"]))) {
+  min-width: min(100%, 12.5rem);
+}
+.flex:not(.flex-col):not(:where(header, header *)):has(> :is(div, label) > :is(input[type="search"], input[aria-label^="Search" i], input[placeholder^="Search" i], svg ~ input:not([type="checkbox"]):not([type="radio"]))),
+.flex:not(.flex-col):not(:where(header, header *)):has(> :is(div, label) > div > :is(input[type="search"], input[aria-label^="Search" i], input[placeholder^="Search" i], svg ~ input:not([type="checkbox"]):not([type="radio"]))) {
+  flex-wrap: wrap;
+}
+/* single-choice dropdowns are never narrower than their value and arrow */
+select:not([multiple]) { min-width: 4.25rem; }

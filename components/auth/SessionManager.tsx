@@ -4,6 +4,7 @@ import { toast } from 'react-toastify';
 import { useEffect, useState, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
+import { clearDesignBrowserCache } from "@/lib/design-cache";
 
 // Timeout duration in milliseconds (5 minutes)
 const INACTIVITY_TIMEOUT = 5 * 60 * 1000;
@@ -28,6 +29,7 @@ export function SessionManager() {
   const handleInactivityLogout = async () => {
     if (isAuthRoute) return;
     try {
+      clearDesignBrowserCache();
       await supabase.auth.signOut();
       router.push("/login?reason=timeout");
     } catch (e) {

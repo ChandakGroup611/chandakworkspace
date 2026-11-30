@@ -33,6 +33,8 @@ export default async function RbacPage({ searchParams }: RbacPageProps) {
 
   const sp = searchParams ? await searchParams : {};
   const requestedModule = (sp.module || "CHANDAK_MEET").toUpperCase();
+  // AMC access is set only in IAM controls (role ticks for AMC view / manage), not here.
+  if (requestedModule === "AMC") redirect("/iam");
 
   // Load summaries across all modules and initial active module state
   const [summaryRes, initialRbacRes] = await Promise.all([
@@ -52,11 +54,12 @@ export default async function RbacPage({ searchParams }: RbacPageProps) {
         manifest={initialRbacRes.manifest}
         initialRoles={initialRbacRes.roles || []}
         initialAuditLogs={initialRbacRes.auditLogs || []}
-        allModulesSummaries={summaryRes.modules || []}
+        allModulesSummaries={(summaryRes.modules || []).filter((m) => m.code !== "AMC")}
         showModuleSwitcher={true}
         title="Chandak Workspace · Autonomous Module RBAC Directory"
         description="Autonomous module-scoped roles, permissions, and policy management across all 7 business modules"
         childrenLegacyIAM={<IAMGovernanceCockpit />}
+        startOnModule={!!sp.module}
       />
     </div>
   );

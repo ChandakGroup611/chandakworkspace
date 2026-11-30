@@ -396,12 +396,12 @@ export const LiveTenderMatrixView: React.FC = () => {
                     <div key={rv.id} className="p-2 rounded border border-border bg-sunken/30 space-y-1">
                       <div className="flex items-center justify-between">
                         <span className="font-mono font-semibold">R{rv.revNo} {rv.isGfc ? "• GFC" : ""}</span>
-                        <span className="text-[10px] text-muted-foreground">{rv.submittedByName} • {fmtDate(rv.submittedAt)}</span>
+                        <span className="text-xs text-muted-foreground">{rv.submittedByName} • {fmtDate(rv.submittedAt)}</span>
                       </div>
                       {rv.changeSummary && <div className="text-[11px] text-muted-foreground">{rv.changeSummary}</div>}
                       <div className="flex flex-wrap gap-1.5">
                         {rv.files.map((f) => (
-                          <span key={f.id} className="px-2 py-0.5 rounded bg-surface border border-border font-mono text-[10px]">
+                          <span key={f.id} className="px-2 py-0.5 rounded bg-surface border border-border font-mono text-xs">
                             {f.fileName} ({f.fileRole})
                           </span>
                         ))}
@@ -426,9 +426,9 @@ export const LiveTenderMatrixView: React.FC = () => {
                   <div key={a.id} className="p-2 rounded-lg border border-border bg-sunken/40 space-y-0.5">
                     <div className="flex justify-between font-semibold">
                       <span>{a.action.replace(/_/g, " ")}</span>
-                      <span className="font-mono text-[10px]">R{a.revNo}</span>
+                      <span className="font-mono text-xs">R{a.revNo}</span>
                     </div>
-                    <div className="text-[10px] text-muted-foreground">
+                    <div className="text-xs text-muted-foreground">
                       {a.actorEmail || "System"} &bull; {fmtDate(a.createdAt)}
                     </div>
                   </div>
@@ -457,7 +457,7 @@ export const LiveTenderMatrixView: React.FC = () => {
             ["SLA Breached", data.summary.slaBreached, "text-danger-text"],
           ].map(([label, val, cls]) => (
             <div key={String(label)} className="bg-surface border border-border rounded-lg p-2.5">
-              <div className="text-[10px] text-muted-foreground uppercase">{label}</div>
+              <div className="text-xs text-muted-foreground uppercase">{label}</div>
               <div className={`text-lg font-bold ${cls}`}>{val}</div>
             </div>
           ))}
@@ -572,13 +572,13 @@ export const LiveTenderMatrixView: React.FC = () => {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono font-semibold">{d.drawingNumber} (R{d.revNo})</span>
-                  <span className={`px-1.5 py-0.5 rounded-full border text-[10px] font-semibold ${REGISTER_STATUS_BADGE[d.drawingRegisterStatus] || REGISTER_STATUS_BADGE["Not Submitted"]}`}>
+                  <span className={`px-1.5 py-0.5 rounded-full border text-xs font-semibold ${REGISTER_STATUS_BADGE[d.drawingRegisterStatus] || REGISTER_STATUS_BADGE["Not Submitted"]}`}>
                     {d.drawingRegisterStatus}
                   </span>
                 </div>
                 <div className="text-muted-foreground truncate">{d.title}</div>
                 {d.slaStatusName && (
-                  <span className={`inline-block px-1.5 py-0.5 rounded border text-[10px] ${SLA_BADGE[d.slaStatusCode || "WITHIN_SLA"] || SLA_BADGE.WITHIN_SLA}`}>
+                  <span className={`inline-block px-1.5 py-0.5 rounded border text-xs ${SLA_BADGE[d.slaStatusCode || "WITHIN_SLA"] || SLA_BADGE.WITHIN_SLA}`}>
                     SLA: {d.slaStatusName}
                   </span>
                 )}
@@ -598,7 +598,7 @@ export const LiveTenderMatrixView: React.FC = () => {
                 {scopedConsultants.map((c) => (
                   <th key={c.id} className="py-2.5 px-3 min-w-44">
                     <div className="font-semibold text-foreground">{c.firmName}</div>
-                    {c.discipline && <div className="text-[10px] font-normal">{c.discipline}</div>}
+                    {c.discipline && <div className="text-xs font-normal">{c.discipline}</div>}
                   </th>
                 ))}
               </tr>
@@ -642,11 +642,11 @@ export const LiveTenderMatrixView: React.FC = () => {
                               </button>
                             )}
                             <div>
-                              <span className="inline-block px-1.5 py-0.5 rounded bg-accent-soft text-primary text-[10px] font-semibold">
+                              <span className="inline-block px-1.5 py-0.5 rounded bg-accent-soft text-primary text-xs font-semibold">
                                 {row.packageName}
                               </span>
                               <div className="font-semibold text-foreground mt-0.5">{row.subPackageName}</div>
-                              <div className="text-[10px] text-muted-foreground">{row.drawings.length} drawing(s)</div>
+                              <div className="text-xs text-muted-foreground">{row.drawings.length} drawing(s)</div>
                             </div>
                           </div>
                         </td>
@@ -691,18 +691,18 @@ export const LiveTenderMatrixView: React.FC = () => {
                                 className="w-full text-left p-2 rounded-lg border border-border hover:bg-sunken space-y-1 cursor-pointer"
                               >
                                 <div className="flex items-center justify-between gap-1">
-                                  <span className={`px-1.5 py-0.5 rounded-full border text-[10px] font-semibold ${REGISTER_STATUS_BADGE[first.drawingRegisterStatus] || REGISTER_STATUS_BADGE["Not Submitted"]}`}>
+                                  <span className={`px-1.5 py-0.5 rounded-full border text-xs font-semibold ${REGISTER_STATUS_BADGE[first.drawingRegisterStatus] || REGISTER_STATUS_BADGE["Not Submitted"]}`}>
                                     {first.drawingRegisterStatus}
                                   </span>
                                   {cellDrawings.length > 1 && (
-                                    <span className="text-[10px] font-mono text-muted-foreground">{cellDrawings.length} docs</span>
+                                    <span className="text-xs font-mono text-muted-foreground">{cellDrawings.length} docs</span>
                                   )}
                                 </div>
-                                <div className="text-[10px] font-mono text-muted-foreground truncate">
+                                <div className="text-xs font-mono text-muted-foreground truncate">
                                   {first.drawingNumber} (R{first.revNo})
                                 </div>
                                 {first.slaStatusName && (
-                                  <span className={`inline-block px-1.5 py-0.5 rounded border text-[10px] ${SLA_BADGE[first.slaStatusCode || "WITHIN_SLA"] || SLA_BADGE.WITHIN_SLA}`}>
+                                  <span className={`inline-block px-1.5 py-0.5 rounded border text-xs ${SLA_BADGE[first.slaStatusCode || "WITHIN_SLA"] || SLA_BADGE.WITHIN_SLA}`}>
                                     {breachedCount > 0 ? `${breachedCount} SLA Breached` : `SLA: ${first.slaStatusName}`}
                                   </span>
                                 )}
@@ -718,16 +718,16 @@ export const LiveTenderMatrixView: React.FC = () => {
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span className="font-mono font-semibold">{d.drawingNumber}</span>
-                                  <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-surface border border-border">
+                                  <span className="font-mono text-xs px-1.5 py-0.5 rounded bg-surface border border-border">
                                     R{d.revNo}
                                   </span>
                                   <span>{d.title}</span>
                                   {d.consultantName && <span className="text-muted-foreground">• {d.consultantName}</span>}
-                                  <span className={`px-1.5 py-0.5 rounded-full border text-[10px] font-semibold ${REGISTER_STATUS_BADGE[d.drawingRegisterStatus] || REGISTER_STATUS_BADGE["Not Submitted"]}`}>
+                                  <span className={`px-1.5 py-0.5 rounded-full border text-xs font-semibold ${REGISTER_STATUS_BADGE[d.drawingRegisterStatus] || REGISTER_STATUS_BADGE["Not Submitted"]}`}>
                                     {d.drawingRegisterStatus}
                                   </span>
                                   {d.slaStatusName && (
-                                    <span className={`px-1.5 py-0.5 rounded border text-[10px] ${SLA_BADGE[d.slaStatusCode || "WITHIN_SLA"] || SLA_BADGE.WITHIN_SLA}`}>
+                                    <span className={`px-1.5 py-0.5 rounded border text-xs ${SLA_BADGE[d.slaStatusCode || "WITHIN_SLA"] || SLA_BADGE.WITHIN_SLA}`}>
                                       SLA: {d.slaStatusName}
                                     </span>
                                   )}

@@ -414,6 +414,24 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
         if (!rights.view || (isDownload && !rights.download)) {
           return new NextResponse(isDownload ? 'Forbidden: you cannot download this document' : 'Forbidden: you cannot open this document', { status: 403 });
         }
+        // A newer version is waiting for QC: outside QC only the approved versions can be opened
+        if (rights.approved_version_only) {
+          const { data: askedVer } = await supabaseAdmin.from('dms_document_versions').select('version_no').eq('id', id).maybeSingle();
+          if (askedVer && askedVer.version_no > rights.approved_version_only) {
+            return new NextResponse('Forbidden: this version is still waiting for QC approval', { status: 403 });
+          }
+          if (!askedVer) {
+            // Asked by document id: serve the last approved version, not the one in QC
+            const { data: approvedVer } = await supabaseAdmin
+              .from('dms_document_versions')
+              .select('file_name, mime_type, storage_key')
+              .eq('document_id', dmsDocumentId)
+              .eq('version_no', rights.approved_version_only)
+              .maybeSingle();
+            if (!approvedVer?.storage_key) return new NextResponse('Forbidden', { status: 403 });
+            attachment = { file_name: approvedVer.file_name, file_url: approvedVer.storage_key, file_type: approvedVer.mime_type || null };
+          }
+        }
         void supabaseAdmin.rpc('fn_dms_audit', {
           p_actor: user.id,
           p_action: isDownload ? 'DOCUMENT_DOWNLOADED' : 'DOCUMENT_VIEWED',

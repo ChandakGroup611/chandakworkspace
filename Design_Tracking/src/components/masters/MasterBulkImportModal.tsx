@@ -264,8 +264,8 @@ export const MasterBulkImportModal: React.FC<MasterBulkImportModalProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    const outcome = DesignMasterStore.loadEyTenderMasterData();
+                  onClick={async () => {
+                    const outcome = await DesignMasterStore.loadEyTenderMasterData();
                     toast.success(`Import complete! Loaded ${outcome.projects} Projects, ${outcome.towers} Towers, ${outcome.packages} Sub-Packages, ${outcome.consultants} Consultants, ${outcome.matrixEntries} Matrix Entries.`);
                     if (onImportComplete) onImportComplete();
                     handleClose();

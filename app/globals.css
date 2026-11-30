@@ -8,6 +8,8 @@
 @import "./styles/legacy-compat.css";
 /* 4. Lists shown as cards on phones (AppTable cardsOnPhone) */
 @import "./styles/table-cards.css";
+/* 5. Any screen size: search boxes keep their width, rows wrap */
+@import "./styles/responsive.css";
 
 /* Dark utilities follow the app's mode attribute, not the OS setting */
 @custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));

@@ -682,12 +682,15 @@ export async function submitDrawingRevisionAction(formData: FormData): Promise<A
       p_change_summary: String(formData.get("changeSummary") || "") || null,
     });
     if (error) throw error;
+    // The database returns revNo, not a revision label
+    const revNo = Number((data as any)?.revNo ?? (d.latest_rev_no ?? -1) + 1);
+    const revision = `R${revNo}`;
     await syncTrackerOnRevisionResubmitted({
       drawingId: d.id,
-      revNo: Number((data as any)?.revNo ?? (d.latest_rev_no ?? 0) + 1),
+      revNo,
       actorId: user.id,
       actorEmail: user.email || null,
-    }).catch(() => {});
+    }).catch((e) => console.error("[dmac] coordination tracker not updated on resubmit:", e?.message || e));
 
     // Automatically attach uploaded drawing file(s) to any linked Workflow Task (e.g. auto-scheduled floor task)
     try {
@@ -709,8 +712,8 @@ export async function submitDrawingRevisionAction(formData: FormData): Promise<A
       }
     } catch { /* non-blocking attachment sync */ }
 
-    await notifyDrawingEvent("Drawing Submitted", d.id, user.id, { revision: (data as any).revision });
-    return { success: true, data: { revisionId: (data as any).revisionId, revision: (data as any).revision } };
+    await notifyDrawingEvent("Drawing Submitted", d.id, user.id, { revision }).catch(() => {});
+    return { success: true, data: { revisionId: (data as any).revisionId, revision } };
   } catch (err) {
     return fail(err, "Failed to submit revision");
   }
@@ -913,10 +916,9 @@ export async function reviewDrawingRevisionAction(params: {
     commentText: string;
     markupGeometry?: unknown;
   }[];
-}): Promise<ActionResult<{ status: string; holder: string; openComments: number }>> {
+}): Promise<ActionResult<{ status: string; holder: string; openComments: number; pendingSteps?: number; nextStage?: number }>> {
   try {
     const d = await resolveDrawing(params.drawingId);
-    const user = await requireDesign("gfc", [scopeOf(d)]);
 
     let revisionId = params.revisionId && UUID_RE.test(params.revisionId) ? params.revisionId : null;
     if (!revisionId) {
@@ -925,6 +927,21 @@ export async function reviewDrawingRevisionAction(params: {
       revisionId = cur?.id || null;
     }
     if (!revisionId) throw new Error("Nothing has been submitted for this drawing yet.");
+
+    // Reviewers named in the project's approval chain (or their delegates) may decide their
+    // stage without the general GFC-approval right. Everyone else needs it.
+    let user;
+    try {
+      user = await requireDesign("gfc", [scopeOf(d)]);
+    } catch (gfcErr) {
+      user = await requireDesign("any", [scopeOf(d)]);
+      await supabaseAdmin.rpc("fn_dmac_open_chain_steps", { p_revision: revisionId });
+      const { data: isReviewer } = await supabaseAdmin.rpc("fn_dmac_is_current_reviewer", {
+        p_revision: revisionId,
+        p_user: user.id,
+      });
+      if (!isReviewer) throw gfcErr;
+    }
 
     const { data, error } = await supabaseAdmin.rpc("fn_dmac_record_review", {
       p_actor: user.id,
@@ -941,19 +958,26 @@ export async function reviewDrawingRevisionAction(params: {
       p_allow_own_submission: await isSuperAdmin(user.id),
     });
     if (error) throw error;
-    const outcome = data as { status: string; holder: string; openComments: number };
+    const outcome = data as { status: string; holder: string; openComments: number; pendingSteps?: number; nextStage?: number };
+    if (outcome.status === "UNDER_REVIEW") {
+      // An approval chain stage is not finished yet: nothing else happens until the last reviewer decides
+      return { success: true, data: outcome };
+    }
+    // The review is saved at this point. Nothing after it may report a failure, or a retry would
+    // say "not waiting for review". A failed coordination start is kept on the tracker for retry.
     if (outcome.status === "APPROVED") {
-      await initiateDrawingCoordinationOnApproval({
+      const coord = await initiateDrawingCoordinationOnApproval({
         drawingId: d.id,
         actorId: user.id,
         actorEmail: user.email || null,
-      });
+      }).catch((e) => ({ taskSyncStatus: "FAILED" as const, error: e?.message }));
+      if (coord.taskSyncStatus === "FAILED") console.error("[dmac] coordination not started after approval:", coord.error);
     }
     await notifyDrawingEvent(outcome.status === "APPROVED" ? "Drawing Approved" : "Drawing Returned", d.id, user.id, {
       code: params.decisionCode,
       remarks: params.remarks,
       openComments: outcome.openComments,
-    });
+    }).catch(() => {});
     return { success: true, data: outcome };
   } catch (err) {
     return fail(err, "Failed to record review decision");
@@ -971,7 +995,7 @@ export async function releaseDrawingGfcAction(drawingRef: string): Promise<Actio
       p_drawing_id: d.id,
     });
     if (error) throw error;
-    await notifyDrawingEvent("GFC Released", d.id, user.id, { revision: (data as any).revision });
+    await notifyDrawingEvent("GFC Released", d.id, user.id, { revision: (data as any).revision }).catch(() => {});
     return { success: true, data: { revision: (data as any).revision, verifyPath: `/verify-drawing/${(data as any).qrToken}` } };
   } catch (err) {
     return fail(err, "Failed to release drawing for construction");

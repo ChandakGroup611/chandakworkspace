@@ -21,7 +21,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   LayoutDashboard, Ticket, FileCheck2, ShieldAlert, Settings, Database, FolderKanban,
-  ChevronsLeft, ShieldCheck, ChevronsRight, UserCheck, Users, ChevronDown, BookOpen, LineChart,
+  ChevronsLeft, ShieldCheck, ChevronsRight, Workflow, UserCheck, Users, ChevronDown, BookOpen, LineChart,
   Trash2, LifeBuoy, Car, Wrench, Package, Calendar, Layers, PlusCircle, Clock, Settings2,
   FileText, CheckCircle2, RotateCcw, Building2, Send, HelpCircle, Key, FolderTree, X, Tag,
   Video, StickyNote, Wallet, DoorOpen, Zap, Search, Bell, Award, PauseCircle,
@@ -126,7 +126,7 @@ const taskNavGroups: NavGroup[] = [
         ]
       },
       { label: "Users", href: "/users", icon: Users, permission: "USERS_VIEW" },
-      { label: "Access policies", href: "/rbac", icon: Key, permission: "USERS_VIEW" },
+      { label: "RBAC access policies", href: "/rbac", icon: Key, permission: "USERS_VIEW" },
       { label: "IAM controls", href: "/iam", icon: UserCheck, permission: "IAM_VIEW" },
       { label: "Learning hub", href: "/learning", icon: BookOpen },
     ]
@@ -192,7 +192,7 @@ const vehicleNavGroups: NavGroup[] = [
       { label: "Fleet reports", href: "/vehicle/reports", icon: LineChart, fleetModule: "REPORTS" },
       { label: "My assigned vehicles", href: "/vehicle/my-garage", icon: LifeBuoy, fleetModule: "MY_GARAGE" },
       { label: "Fleet guidelines and SOPs", href: "/vehicle/learning", icon: BookOpen, fleetModule: "LEARNING" },
-      { label: "Access policies", href: "/vehicle/rbac", icon: Key, fleetModule: "RBAC" },
+      { label: "RBAC access policies", href: "/vehicle/rbac", icon: Key, fleetModule: "RBAC" },
       { label: "Fleet settings", href: "/vehicle/settings", icon: Settings, fleetModule: "SETTINGS" },
     ]
   }
@@ -211,7 +211,7 @@ const dashboardsNavGroups: NavGroup[] = [
       { label: "Engineering budget", href: "/dashboards/engg", icon: LineChart, permission: "DASH_ENGG_VIEW" },
       { label: "Sales (Salesforce)", href: "/dashboards/sfdc", icon: LineChart, permission: "DASH_SFDC_VIEW" },
       { label: "Workspace admin", href: "/dashboards/cws", icon: LineChart, permission: "DASH_CWS_VIEW" },
-      { label: "Access policies", href: "/rbac?module=DASHBOARDS", icon: Key, permission: "DASH_ADM_VIEW" },
+      { label: "RBAC access policies", href: "/rbac?module=DASHBOARDS", icon: Key, permission: "DASH_ADM_VIEW" },
     ]
   }
 ];
@@ -238,6 +238,7 @@ const designNavGroups: NavGroup[] = [
       { label: "Drawing register", href: "/design/drawings", icon: FileText },
       { label: "Drawing tracker", href: "/design/tracker", icon: FileCheck2 },
       { label: "SLA & holiday calendar", href: "/design/sla-calendar", icon: PauseCircle },
+      { label: "Approval chains", href: "/design/approval-chains", icon: Workflow },
       { label: "Design notifications", href: "/design/notifications", icon: Bell },
       { label: "Design approvals", href: "/design/approvals", icon: CheckCircle2 },
       { label: "Revision history", href: "/design/revisions", icon: RotateCcw },
@@ -558,7 +559,12 @@ export default function Sidebar({ isOpenMobile, onCloseMobile }: { isOpenMobile?
 
   // remember collapsed state
   useEffect(() => {
-    try { setIsCompact(localStorage.getItem(COMPACT_KEY) === "1"); } catch { /* ignore */ }
+    try {
+      const saved = localStorage.getItem(COMPACT_KEY);
+      // Tablets (below 1024 px) start with the narrow rail unless the person chose otherwise:
+      // the full 248 px menu left page headers too little room
+      setIsCompact(saved === null ? window.innerWidth < 1024 : saved === "1");
+    } catch { /* ignore */ }
   }, []);
   const toggleCompact = () => {
     isTogglingRef.current = true;
