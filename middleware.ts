@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { updateSession } from "@/utils/supabase/middleware";
+import { roleNeedsTwoFactor, TWO_FACTOR_PATH } from "@/lib/auth/two-factor";
 import { MODULE_CHOSEN_COOKIE } from "@/lib/module-gate";
 
 // Pages that never go through the module gate (sign-in flow, onboarding, public share links, shared user settings).
@@ -182,7 +183,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const { supabaseResponse, user } = await updateSession(request);
+  const { supabaseResponse, user, aal } = await updateSession(request);
 
   const isAuthPage = pathname === "/login" || pathname === "/register";
   // Dashboard engine API calls (/dashboards/<key>/api/...) answer 401 JSON themselves.
@@ -196,10 +197,14 @@ export async function middleware(request: NextRequest) {
     const srKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (supaUrl && srKey) {
       try {
-        const res = await fetch(
-          `${supaUrl}/rest/v1/user_master?id=eq.${encodeURIComponent(user.id)}&select=is_active,is_deleted&limit=1`,
-          { headers: { apikey: srKey, Authorization: `Bearer ${srKey}` }, cache: "no-store" }
-        );
+        const srHeaders = { apikey: srKey, Authorization: `Bearer ${srKey}` };
+        const [res, accessRes] = await Promise.all([
+          fetch(`${supaUrl}/rest/v1/user_master?id=eq.${encodeURIComponent(user.id)}&select=is_active,is_deleted&limit=1`, { headers: srHeaders, cache: "no-store" }),
+          // Two-step sign-in only matters until the session reaches aal2
+          aal === "aal2"
+            ? Promise.resolve(null)
+            : fetch(`${supaUrl}/rest/v1/design_user_access?user_id=eq.${encodeURIComponent(user.id)}&select=design_role&limit=1`, { headers: srHeaders, cache: "no-store" }),
+        ]);
         if (res.ok) {
           const rows = await res.json();
           const record = Array.isArray(rows) ? rows[0] : null;
@@ -214,6 +219,21 @@ export async function middleware(request: NextRequest) {
             request.cookies.getAll().forEach((c) => {
               if (c.name.startsWith("sb-")) resp.cookies.delete(c.name);
             });
+            return resp;
+          }
+          // Consultants must finish two-step sign-in before using the app
+          const accessRows = accessRes && accessRes.ok ? await accessRes.json().catch(() => []) : [];
+          const access = Array.isArray(accessRows) ? accessRows[0] : null;
+          if (roleNeedsTwoFactor(access?.design_role) && aal !== "aal2" && !pathname.startsWith("/api/session/")) {
+            if (isApiRoute || isServerAction) {
+              return NextResponse.json({ error: "Finish two-step sign-in to continue." }, { status: 401 });
+            }
+            const mfaUrl = request.nextUrl.clone();
+            mfaUrl.pathname = TWO_FACTOR_PATH;
+            mfaUrl.search = "";
+            mfaUrl.searchParams.set("next", pathname + request.nextUrl.search);
+            const resp = NextResponse.redirect(mfaUrl);
+            supabaseResponse.cookies.getAll().forEach((cookie) => resp.cookies.set(cookie.name, cookie.value, cookie));
             return resp;
           }
         }

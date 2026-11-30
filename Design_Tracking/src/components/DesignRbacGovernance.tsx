@@ -66,6 +66,7 @@ import {
   saveSingleDesignRbacPolicyAction
 } from "@/lib/actions/designTracking";
 import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
+import { resetTwoFactorAction } from "@/lib/actions/two-factor-admin";
 import { TransactionFormLayout } from "./DesignTransactionLayout";
 import { EmptyState } from "@/components/ui/feedback/States";
 
@@ -1943,7 +1944,26 @@ export const DesignRbacGovernance: React.FC = () => {
               </div>
             </div>
             {/* Bottom Action Triggers */}
-            <div className="pt-4 border-t border-border flex items-center justify-end gap-3">
+            <div className="pt-4 border-t border-border flex flex-wrap items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!drawerUserId) return;
+                  const ok = await askConfirm({
+                    title: "Reset two-step sign-in?",
+                    description: "Their authenticator app is removed. If they need two-step sign-in, they set it up again the next time they sign in.",
+                    confirmLabel: "Reset",
+                    tone: "danger",
+                  });
+                  if (!ok) return;
+                  const res = await resetTwoFactorAction(drawerUserId);
+                  if (!res.success) toast.error(res.error);
+                  else toast.success(res.removed ? "Two-step sign-in reset." : "This person has no authenticator set up.");
+                }}
+                className="mr-auto px-3 py-2 text-xs font-semibold text-foreground hover:bg-sunken rounded-lg border border-border cursor-pointer transition-colors"
+              >
+                Reset two-step sign-in
+              </button>
               <button
                 type="button"
                 onClick={() => setIsDrawerOpen(false)}

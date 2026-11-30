@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
+import { roleNeedsTwoFactor } from "@/lib/auth/two-factor";
 
 // ---------- server-side access guard for Design Tracking, DMAC and DMS ----------
 // Server actions in this module run with full database access, so this guard is what enforces the
@@ -118,6 +119,10 @@ export async function requireDesign(
   }
 
   const access = await loadDesignAccess(user.id);
+  if (access && roleNeedsTwoFactor(access.design_role)) {
+    const { getCachedAal } = await import("@/lib/auth/cached-user");
+    if ((await getCachedAal()) !== "aal2") throw new Error("Finish two-step sign-in to continue.");
+  }
   if (allowedByModule) {
     // The Design project limits apply even when the module role allows the action
     if (access && ids.length > 0) {

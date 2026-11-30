@@ -53,5 +53,13 @@ export async function updateSession(request: NextRequest) {
   
   const { data: { user } } = await supabase.auth.getUser();
 
-  return { supabaseResponse, user };
+  // Session assurance level (aal1 = password only, aal2 = two-step sign-in done). Read from the
+  // session token, no network call.
+  let aal: string | null = null;
+  if (user) {
+    const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    aal = data?.currentLevel ?? null;
+  }
+
+  return { supabaseResponse, user, aal };
 }
