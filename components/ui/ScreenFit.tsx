@@ -180,12 +180,16 @@ export function ScreenFit() {
       if (!(el instanceof HTMLElement) || el.clientHeight > 90 || el.scrollWidth <= el.clientWidth + 4) return;
       el.toggleAttribute("data-fit-more", el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
     };
+    // a page opened in a background tab is fitted when it is first shown
+    const onVisible = () => { if (!document.hidden) run(); };
     window.addEventListener("resize", onResize);
+    document.addEventListener("visibilitychange", onVisible);
     document.addEventListener("scroll", onScroll, { capture: true, passive: true });
     return () => {
       observer.disconnect();
       window.clearTimeout(timer);
       window.removeEventListener("resize", onResize);
+      document.removeEventListener("visibilitychange", onVisible);
       document.removeEventListener("scroll", onScroll, { capture: true });
     };
   }, []);
