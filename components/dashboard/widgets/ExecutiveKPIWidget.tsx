@@ -66,7 +66,7 @@ export function ExecutiveKPIWidget({ metrics = [], analytics, kpis: globalKpis }
               className={`text-left rounded-lg bg-surface/80 border border-border ${c.border} hover:bg-surface transition-all p-3 flex flex-col justify-between min-h-[88px] cursor-pointer`}
             >
               <div className="flex items-center justify-between gap-2 w-full">
-                <span className="text-[11.5px] font-semibold text-muted-foreground truncate">{c.label}</span>
+                <span className="text-[11.5px] font-semibold leading-tight text-muted-foreground line-clamp-2 break-words">{c.label}</span>
                 <span className={`p-1 rounded-md shrink-0 ${c.tone}`}>
                   <Icon className="h-3.5 w-3.5" />
                 </span>
@@ -92,7 +92,7 @@ export function ExecutiveKPIWidget({ metrics = [], analytics, kpis: globalKpis }
             </div>
 
             <div className="flex justify-between items-center mb-1 relative z-10">
-              <h3 className="text-xs font-semibold text-muted-foreground tracking-wide truncate">Workspaces</h3>
+              <h3 className="text-xs font-semibold leading-tight text-muted-foreground tracking-wide line-clamp-2 break-words">Workspaces</h3>
               <div className="p-1 rounded-md bg-success-soft text-success-text transition-transform duration-200">
                 <FolderOpen className="h-3.5 w-3.5" />
               </div>
@@ -123,7 +123,7 @@ export function ExecutiveKPIWidget({ metrics = [], analytics, kpis: globalKpis }
             </div>
 
             <div className="flex justify-between items-center mb-1 relative z-10">
-              <h3 className="text-xs font-semibold text-muted-foreground tracking-wide truncate">Sub workspaces</h3>
+              <h3 className="text-xs font-semibold leading-tight text-muted-foreground tracking-wide line-clamp-2 break-words">Sub workspaces</h3>
               <div className="p-1 rounded-md bg-info-soft text-info-text transition-transform duration-200">
                 <Layers className="h-3.5 w-3.5" />
               </div>
@@ -154,7 +154,7 @@ export function ExecutiveKPIWidget({ metrics = [], analytics, kpis: globalKpis }
             </div>
 
             <div className="flex justify-between items-center mb-1 relative z-10">
-              <h3 className="text-xs font-semibold text-muted-foreground tracking-wide truncate">Tasks</h3>
+              <h3 className="text-xs font-semibold leading-tight text-muted-foreground tracking-wide line-clamp-2 break-words">Tasks</h3>
               <div className="p-1 rounded-md bg-info-soft text-info-text transition-transform duration-200">
                 <Target className="h-3.5 w-3.5" />
               </div>
@@ -185,7 +185,7 @@ export function ExecutiveKPIWidget({ metrics = [], analytics, kpis: globalKpis }
             </div>
 
             <div className="flex justify-between items-center mb-1 relative z-10">
-              <h3 className="text-xs font-semibold text-muted-foreground tracking-wide truncate">Sub tasks</h3>
+              <h3 className="text-xs font-semibold leading-tight text-muted-foreground tracking-wide line-clamp-2 break-words">Sub tasks</h3>
               <div className="p-1 rounded-md bg-surface text-accent-soft-text transition-transform duration-200">
                 <GitMerge className="h-3.5 w-3.5" />
               </div>
@@ -216,7 +216,7 @@ export function ExecutiveKPIWidget({ metrics = [], analytics, kpis: globalKpis }
             </div>
 
             <div className="flex justify-between items-center mb-1 relative z-10">
-              <h3 className="text-xs font-semibold text-muted-foreground tracking-wide truncate">Requirements</h3>
+              <h3 className="text-xs font-semibold leading-tight text-muted-foreground tracking-wide line-clamp-2 break-words">Requirements</h3>
               <div className="p-1 rounded-md bg-surface text-accent-soft-text transition-transform duration-200">
                 <FileText className="h-3.5 w-3.5" />
               </div>
@@ -247,7 +247,7 @@ export function ExecutiveKPIWidget({ metrics = [], analytics, kpis: globalKpis }
             </div>
 
             <div className="flex justify-between items-center mb-1 relative z-10">
-              <h3 className="text-xs font-semibold text-muted-foreground tracking-wide truncate">Tickets</h3>
+              <h3 className="text-xs font-semibold leading-tight text-muted-foreground tracking-wide line-clamp-2 break-words">Tickets</h3>
               <div className="p-1 rounded-md bg-surface text-accent-soft-text transition-transform duration-200">
                 <LayoutDashboard className="h-3.5 w-3.5" />
               </div>

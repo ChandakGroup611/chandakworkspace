@@ -226,7 +226,7 @@ function DraggableTableHead({
   );
 }
 
-const MIN_COL_WIDTH: Record<string, number> = { assignee: 180, creator_name: 170, executors: 140, reviewers: 140, status: 140, due_date: 130, created_at: 120, updated_at: 120, start_date: 120, priority: 110, department: 150, workspace: 150, sub_workspace: 150 };
+const MIN_COL_WIDTH: Record<string, number> = { assignee: 180, creator_name: 170, executors: 140, reviewers: 140, status: 170, due_date: 130, created_at: 120, updated_at: 120, start_date: 120, priority: 110, department: 150, workspace: 150, sub_workspace: 150 };
 const SEG_ON = "bg-surface text-foreground font-semibold shadow-sm";
 const SEG_OFF = "text-muted hover:text-foreground";
 const ROW_ICON_BTN = "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
