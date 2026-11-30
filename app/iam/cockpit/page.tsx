@@ -3,7 +3,7 @@ import { Metadata } from "next";
 import IAMGovernanceCockpit from "@/components/iam/IAMGovernanceCockpit";
 
 export const metadata: Metadata = {
-  title: "Access control · Chandak Workspace",
+  title: "IAM controls · Chandak Workspace",
   description: "Identity and access overview",
 };
 

@@ -57,6 +57,7 @@ export default async function RbacPage({ searchParams }: RbacPageProps) {
         title="Chandak Workspace · Autonomous Module RBAC Directory"
         description="Autonomous module-scoped roles, permissions, and policy management across all 7 business modules"
         childrenLegacyIAM={<IAMGovernanceCockpit />}
+        startOnModule={!!sp.module}
       />
     </div>
   );
