@@ -38,7 +38,6 @@ const isSuperAdminCached = cache(async (userId: string) => {
   const { hasPermission } = await import("@/lib/permissions");
   return hasPermission(userId, "SUPER_ADMIN");
 });
-});
 
 export type DesignProjectScope = { all: true; projectIds: null } | { all: false; projectIds: string[] };
 
