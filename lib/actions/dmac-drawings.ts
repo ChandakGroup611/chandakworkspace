@@ -163,6 +163,21 @@ export async function fetchDmacSetupAction(projectRef: string): Promise<ActionRe
     const project = await resolveProject(projectRef);
     await requireDesign("any", [scopeOf(project)]);
 
+    // Sync any towers configured in Design Masters (`design_towers`) into `dmac_buildings`
+    if (project.legacy_design_project_id) {
+      const { data: legacyTowers } = await supabaseAdmin
+        .from("design_towers")
+        .select("id")
+        .eq("project_id", project.legacy_design_project_id);
+      for (const t of legacyTowers || []) {
+        if (t?.id) {
+          try {
+            await supabaseAdmin.rpc("fn_dmac_sync_tower", { p_tower_id: t.id });
+          } catch { /* ignore */ }
+        }
+      }
+    }
+
     let [{ data: buildings, error: bErr }, { data: departments, error: dErr }] = await Promise.all([
       supabaseAdmin
         .from("dmac_buildings")
@@ -225,6 +240,76 @@ export async function fetchDmacSetupAction(projectRef: string): Promise<ActionRe
     };
   } catch (err) {
     return fail(err, "Failed to load project setup");
+  }
+}
+
+/**
+ * Generates and saves N floors (e.g. 1F..10F, optional GF/B1) on a project's building/tower
+ * so multi-floor sheets and floor-wise task creation work out of the box.
+ */
+export async function defineBuildingFloorsAction(input: {
+  projectRef: string;
+  buildingRef: string;
+  buildingName?: string;
+  buildingCode?: string;
+  floorCount: number;
+  includeGround?: boolean;
+  includeBasement?: boolean;
+}): Promise<ActionResult<DmacSetup>> {
+  try {
+    const project = await resolveProject(input.projectRef);
+    await requireDesign("drawings", [scopeOf(project)]);
+
+    const count = Math.max(1, Math.min(120, Math.floor(Number(input.floorCount) || 0)));
+    let building = await resolveBuilding(project.id, input.buildingRef);
+    if (!building) {
+      const code = (input.buildingCode || input.buildingName || "TWR")
+        .replace(/[^a-zA-Z0-9]/g, "")
+        .toUpperCase()
+        .slice(0, 12) || "TWR";
+      const name = (input.buildingName || code).trim();
+      const { data: created, error: bErr } = await supabaseAdmin
+        .from("dmac_buildings")
+        .upsert(
+          {
+            project_id: project.id,
+            code,
+            name,
+            legacy_tower_id: UUID_RE.test(input.buildingRef) ? null : input.buildingRef,
+            sort_order: 10,
+          },
+          { onConflict: "project_id,code" }
+        )
+        .select("id, code, name")
+        .single();
+      if (bErr) throw bErr;
+      building = created;
+    }
+
+    const floorsToUpsert: Array<{ building_id: string; code: string; name: string; floor_order: number }> = [];
+    if (input.includeBasement) {
+      floorsToUpsert.push({ building_id: building.id, code: "B1", name: "Basement 1", floor_order: -1 });
+    }
+    if (input.includeGround) {
+      floorsToUpsert.push({ building_id: building.id, code: "GF", name: "Ground Floor", floor_order: 0 });
+    }
+    for (let i = 1; i <= count; i++) {
+      floorsToUpsert.push({
+        building_id: building.id,
+        code: `${i}F`,
+        name: `Floor ${i}`,
+        floor_order: i,
+      });
+    }
+
+    const { error: fErr } = await supabaseAdmin
+      .from("dmac_floors")
+      .upsert(floorsToUpsert, { onConflict: "building_id,code" });
+    if (fErr) throw fErr;
+
+    return await fetchDmacSetupAction(project.id);
+  } catch (err) {
+    return fail(err, "Failed to generate floors for building");
   }
 }
 
@@ -606,10 +691,212 @@ export async function submitDrawingRevisionAction(formData: FormData): Promise<A
       actorId: user.id,
       actorEmail: user.email || null,
     }).catch((e) => console.error("[dmac] coordination tracker not updated on resubmit:", e?.message || e));
+
+    // Automatically attach uploaded drawing file(s) to any linked Workflow Task (e.g. auto-scheduled floor task)
+    try {
+      const { data: tracker } = await supabaseAdmin
+        .from("drawing_coordination_tracker")
+        .select("active_task_id")
+        .eq("drawing_id", d.id)
+        .maybeSingle();
+      if (tracker?.active_task_id && files.length > 0) {
+        const taskAtts = files.map((f) => ({
+          task_id: tracker.active_task_id,
+          file_name: f.fileName,
+          file_url: f.storageKey,
+          file_type: f.mimeType,
+          size: f.fileSizeBytes,
+          uploaded_by: user.id,
+        }));
+        await supabaseAdmin.from("task_attachments").insert(taskAtts);
+      }
+    } catch { /* non-blocking attachment sync */ }
+
     await notifyDrawingEvent("Drawing Submitted", d.id, user.id, { revision }).catch(() => {});
     return { success: true, data: { revisionId: (data as any).revisionId, revision } };
   } catch (err) {
     return fail(err, "Failed to submit revision");
+  }
+}
+
+export interface PendingScheduledDrawingItem {
+  drawingId: string;
+  drawingNumber: string;
+  title: string;
+  buildingId: string;
+  departmentId: string;
+  primaryFloorId: string | null;
+  floorCode: string;
+  plannedSubmission: string | null;
+  activeTaskId: string | null;
+}
+
+/**
+ * Lists auto-scheduled (`NOT_SUBMITTED`) placeholder drawings for a project (optionally filtered
+ * by building and discipline) so users can upload Floor 2..N designs directly from Drawing Register.
+ */
+export async function fetchPendingScheduledDrawingsAction(params: {
+  projectRef: string;
+  buildingId?: string;
+  departmentId?: string;
+}): Promise<ActionResult<PendingScheduledDrawingItem[]>> {
+  try {
+    const project = await resolveProject(params.projectRef);
+    await requireDesign("any", [scopeOf(project)]);
+
+    let q = supabaseAdmin
+      .from("dmac_drawings")
+      .select("id, drawing_number, title, building_id, department_id, primary_floor_id, planned_submission, dmac_floors(code)")
+      .eq("project_id", project.id)
+      .eq("current_status", "NOT_SUBMITTED")
+      .is("deleted_at", null)
+      .order("planned_submission", { ascending: true, nullsFirst: false })
+      .order("created_at", { ascending: true });
+
+    if (params.buildingId && UUID_RE.test(params.buildingId)) {
+      q = q.eq("building_id", params.buildingId);
+    }
+    if (params.departmentId && UUID_RE.test(params.departmentId)) {
+      q = q.eq("department_id", params.departmentId);
+    }
+
+    const { data: rows, error } = await q.limit(100);
+    if (error) throw error;
+
+    const drawingIds = (rows || []).map((r: any) => r.id);
+    const trackerMap = new Map<string, string | null>();
+    if (drawingIds.length > 0) {
+      const { data: trackers } = await supabaseAdmin
+        .from("drawing_coordination_tracker")
+        .select("drawing_id, active_task_id")
+        .in("drawing_id", drawingIds);
+      for (const tr of trackers || []) {
+        trackerMap.set(tr.drawing_id, tr.active_task_id || null);
+      }
+    }
+
+    const result: PendingScheduledDrawingItem[] = (rows || []).map((r: any) => {
+      const fl = Array.isArray(r.dmac_floors) ? r.dmac_floors[0] : r.dmac_floors;
+      return {
+        drawingId: r.id,
+        drawingNumber: r.drawing_number,
+        title: r.title,
+        buildingId: r.building_id,
+        departmentId: r.department_id,
+        primaryFloorId: r.primary_floor_id || null,
+        floorCode: fl?.code || "—",
+        plannedSubmission: r.planned_submission || null,
+        activeTaskId: trackerMap.get(r.id) ?? null,
+      };
+    });
+
+    return { success: true, data: result };
+  } catch (err) {
+    return fail(err, "Failed to load pending scheduled drawings");
+  }
+}
+
+function addMonthsIsoDate(yyyyMmDd: string, monthsToAdd: number): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(yyyyMmDd);
+  if (!m) {
+    const d = new Date();
+    d.setMonth(d.getMonth() + monthsToAdd);
+    return d.toISOString().split("T")[0];
+  }
+  const year = parseInt(m[1], 10);
+  const month = parseInt(m[2], 10) - 1 + monthsToAdd;
+  const day = parseInt(m[3], 10);
+  const target = new Date(Date.UTC(year, month, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(day, lastDay));
+  return target.toISOString().split("T")[0];
+}
+
+/**
+ * Auto-creates monthly recurring placeholder drawings (`NOT_SUBMITTED`) + linked Workflow Tasks
+ * + SLA due dates + mail reminders for all subsequent floors after the 1st floor drawing.
+ */
+export async function scheduleRecurringFloorDrawingsAction(params: {
+  projectId: string;
+  buildingId: string;
+  departmentId: string;
+  title: string;
+  baseSubmissionDate: string;
+  baseApprovalDate?: string | null;
+  subPackage?: string | null;
+  drawingType?: string | null;
+  consultantName?: string | null;
+  floors: Array<{ id: string; code: string }>;
+}): Promise<ActionResult<{ createdCount: number; items: Array<{ floorCode: string; drawingNumber: string; scheduledDate: string; taskId: string }> }>> {
+  try {
+    const project = await resolveProject(params.projectId);
+    const user = await requireDesign("drawings", [scopeOf(project)]);
+    const building = await resolveBuilding(project.id, params.buildingId);
+    if (!building) throw new Error("Building/tower not found.");
+    if (!UUID_RE.test(params.departmentId)) throw new Error("Invalid discipline.");
+    if (!params.floors || params.floors.length === 0) {
+      return { success: true, data: { createdCount: 0, items: [] } };
+    }
+
+    const { createAutoScheduledFloorTaskAndTracker } = await import("@/lib/actions/drawing-coordination");
+    const items: Array<{ floorCode: string; drawingNumber: string; scheduledDate: string; taskId: string }> = [];
+
+    for (let idx = 0; idx < params.floors.length; idx++) {
+      const fl = params.floors[idx];
+      const monthOffset = idx + 1;
+      const scheduledSub = addMonthsIsoDate(params.baseSubmissionDate, monthOffset);
+      const scheduledApp = params.baseApprovalDate ? addMonthsIsoDate(params.baseApprovalDate, monthOffset) : null;
+      const floorTitle = `${params.title.trim()} (${fl.code})`;
+
+      const { data: drawingId, error: regErr } = await supabaseAdmin.rpc("fn_dmac_register_drawing", {
+        p_actor: user.id,
+        p_actor_email: user.email || null,
+        p_project_id: project.id,
+        p_building_id: building.id,
+        p_department_id: params.departmentId,
+        p_title: floorTitle,
+        p_drawing_number: null,
+        p_floor_ids: [fl.id],
+        p_primary_floor_id: fl.id,
+        p_planned_submission: scheduledSub,
+        p_planned_approval: scheduledApp,
+        p_design_owner: user.id,
+        p_reviewer: null,
+        p_consultant_name: params.consultantName || null,
+        p_sub_package: params.subPackage || null,
+        p_reference_number: null,
+        p_drawing_date: scheduledSub,
+        p_drawing_type: params.drawingType || null,
+      });
+      if (regErr) throw regErr;
+
+      const { data: created } = await supabaseAdmin
+        .from("dmac_drawings")
+        .select("drawing_number")
+        .eq("id", drawingId as string)
+        .single();
+      const drawingNumber = String(created?.drawing_number || "");
+
+      const { taskId } = await createAutoScheduledFloorTaskAndTracker({
+        drawingId: drawingId as string,
+        drawingNumber,
+        drawingTitle: floorTitle,
+        projectId: project.id,
+        departmentId: params.departmentId,
+        subPackage: params.subPackage || null,
+        actorId: user.id,
+        actorEmail: user.email || null,
+        scheduledDateIso: `${scheduledSub}T09:00:00.000Z`,
+        generationNo: monthOffset + 1,
+        floorCode: fl.code,
+      });
+
+      items.push({ floorCode: fl.code, drawingNumber, scheduledDate: scheduledSub, taskId });
+    }
+
+    return { success: true, data: { createdCount: items.length, items } };
+  } catch (err) {
+    return fail(err, "Failed to schedule recurring floor drawings");
   }
 }
 

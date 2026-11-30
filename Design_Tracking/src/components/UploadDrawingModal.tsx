@@ -21,7 +21,7 @@ import { RecordModeProvider, RecordFieldset, type RecordMode } from "@/component
 import { TransactionFormLayout } from "./DesignTransactionLayout";
 import { AppCard, AppCardContent, AppCardHeader, AppCardTitle } from "@/components/ui/AppCard";
 import { toast } from "react-toastify";
-import { fetchDmacSetupAction, submitNewDrawingAction, type DmacSetup } from "@/lib/actions/dmac-drawings";
+import { fetchDmacSetupAction, defineBuildingFloorsAction, submitNewDrawingAction, submitDrawingRevisionAction, scheduleRecurringFloorDrawingsAction, fetchPendingScheduledDrawingsAction, type DmacSetup, type PendingScheduledDrawingItem } from "@/lib/actions/dmac-drawings";
 
 interface UploadDrawingModalProps {
   isOpen: boolean;
@@ -84,6 +84,13 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
   const [floorIds, setFloorIds] = useState<string[]>([]);
   const [plannedSubmission, setPlannedSubmission] = useState("");
   const [plannedApproval, setPlannedApproval] = useState("");
+  const [floorGenCount, setFloorGenCount] = useState<string>("10");
+  const [floorGenIncludeGround, setFloorGenIncludeGround] = useState<boolean>(true);
+  const [generatingFloors, setGeneratingFloors] = useState<boolean>(false);
+  const [creationMode, setCreationMode] = useState<"SINGLE_SHEET" | "PER_FLOOR" | "RECURRING_FLOORS">("SINGLE_SHEET");
+  const [uploadTargetMode, setUploadTargetMode] = useState<"NEW_DRAWING" | "EXISTING_SCHEDULED">("NEW_DRAWING");
+  const [pendingDrawings, setPendingDrawings] = useState<PendingScheduledDrawingItem[]>([]);
+  const [selectedPendingDrawingId, setSelectedPendingDrawingId] = useState<string>("");
 
   useEffect(() => {
     if (!isCreate || !projectId) return;
@@ -102,6 +109,25 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
     });
     return () => { live = false; };
   }, [isCreate, projectId]);
+
+  useEffect(() => {
+    if (!isCreate || !projectId || uploadTargetMode !== "EXISTING_SCHEDULED") return;
+    let live = true;
+    fetchPendingScheduledDrawingsAction({
+      projectRef: projectId,
+      buildingId: buildingId || undefined,
+      departmentId: departmentId || undefined,
+    }).then((res) => {
+      if (!live || !res.success) return;
+      setPendingDrawings(res.data);
+      if (res.data.length > 0) {
+        setSelectedPendingDrawingId((cur) => (res.data.some((x) => x.drawingId === cur) ? cur : res.data[0].drawingId));
+      } else {
+        setSelectedPendingDrawingId("");
+      }
+    });
+    return () => { live = false; };
+  }, [isCreate, projectId, buildingId, departmentId, uploadTargetMode]);
 
   const masterState = DesignMasterStore.getState();
   const activeDept = setup?.departments.find((dep) => dep.id === departmentId);
@@ -128,7 +154,63 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
   });
   const consultantOptions = scopedConsultants.length > 0 ? scopedConsultants : (masterState.consultants || []);
 
-  const building = setup?.buildings.find((b) => b.id === buildingId);
+  const masterTowersForProject = DesignMasterStore.getUserAccessibleTowers(null, projectId);
+  const buildingOptions = React.useMemo(() => {
+    const dbBuildings = setup?.buildings || [];
+    const seen = new Set(dbBuildings.map((b) => b.legacyId || b.id));
+    const merged = [...dbBuildings];
+    for (const t of masterTowersForProject) {
+      if (!seen.has(t.id)) {
+        merged.push({
+          id: t.id,
+          legacyId: t.id,
+          code: t.subProjectCode || t.towerName.slice(0, 6).toUpperCase(),
+          name: t.towerName,
+          floors: [],
+        });
+      }
+    }
+    return merged;
+  }, [setup?.buildings, masterTowersForProject]);
+
+  const building = buildingOptions.find((b) => b.id === buildingId);
+
+  const handleGenerateFloors = async () => {
+    const count = parseInt(floorGenCount, 10);
+    if (!count || count < 1 || count > 120) {
+      toast.error("Enter a floor count between 1 and 120.");
+      return;
+    }
+    if (!projectId || !buildingId) {
+      toast.error("Select a project and building/tower first.");
+      return;
+    }
+    setGeneratingFloors(true);
+    try {
+      const res = await defineBuildingFloorsAction({
+        projectRef: projectId,
+        buildingRef: buildingId,
+        buildingName: building?.name,
+        buildingCode: building?.code,
+        floorCount: count,
+        includeGround: floorGenIncludeGround,
+      });
+      if (!res.success) throw new Error(res.error);
+      setSetup(res.data);
+      const updatedBld =
+        res.data.buildings.find((b) => b.id === buildingId || b.legacyId === buildingId) ||
+        res.data.buildings.find((b) => b.name === building?.name);
+      if (updatedBld) {
+        setBuildingId(updatedBld.id);
+        setFloorIds([]);
+      }
+      toast.success(`Generated ${count} floors${floorGenIncludeGround ? " + GF" : ""} for ${building?.name || "tower"}.`);
+    } catch (err: any) {
+      toast.error(err?.message || "Could not generate floors.");
+    } finally {
+      setGeneratingFloors(false);
+    }
+  };
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   // Staged local file state
@@ -227,6 +309,32 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
 
     if (!selectedFile) { setUploadError("Attach the drawing sheet for R0."); return; }
     if (!departmentId || !buildingId) { setUploadError("Pick the building and discipline."); return; }
+
+    if (uploadTargetMode === "EXISTING_SCHEDULED") {
+      if (!selectedPendingDrawingId) {
+        setUploadError("Select an auto-scheduled floor drawing to upload.");
+        return;
+      }
+      setSubmitting(true);
+      setUploadError(null);
+      try {
+        const fd = new FormData();
+        fd.append("drawingId", selectedPendingDrawingId);
+        fd.append("file", selectedFile);
+        fd.append("changeSummary", description.trim() || "Design uploaded from Drawing Register for scheduled floor task");
+        const res = await submitDrawingRevisionAction(fd);
+        if (!res.success) throw new Error(res.error);
+        toast.success(`R0 uploaded for approval and attached to the linked floor task.`);
+        onDrawingUploaded(selectedPendingDrawingId);
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        setSubmitting(false);
+        onClose();
+      } catch (err: any) {
+        setUploadError(err?.message || "Failed to upload drawing for scheduled floor.");
+        setSubmitting(false);
+      }
+      return;
+    }
     if (referenceNumber.trim().length > 100) { setUploadError("Reference number cannot exceed 100 characters."); return; }
     if (referenceNumber.trim() && !/^[a-zA-Z0-9\-_/. ]+$/.test(referenceNumber.trim())) {
       setUploadError("Reference number can only contain letters, numbers, spaces, and - _ / .");
@@ -236,31 +344,118 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
     setSubmitting(true);
     setUploadError(null);
     try {
-      const fd = new FormData();
-      fd.append("projectId", projectId);
-      fd.append("buildingId", buildingId);
-      fd.append("departmentId", departmentId);
-      fd.append("floorIds", JSON.stringify(floorIds));
-      if (floorIds[0]) fd.append("primaryFloorId", floorIds[0]);
-      fd.append("title", title.trim());
-      if (referenceNumber.trim()) fd.append("referenceNumber", referenceNumber.trim());
-      if (subPackage.trim()) fd.append("subPackage", subPackage.trim());
-      if (drawingType) fd.append("drawingType", drawingType);
-      if (drawingDate) fd.append("drawingDate", drawingDate);
-      fd.append("plannedSubmissionDate", plannedSubmission);
-      fd.append("plannedApprovalDate", plannedApproval);
-      fd.append("consultantName", consultant.trim());
-      fd.append("changeSummary", description.trim());
-      fd.append("file", selectedFile);
+      // Order selected floors bottom-to-top (lowest floor_order first) for predictable sequence
+      const orderedFloors = (building?.floors || [])
+        .filter((f) => floorIds.includes(f.id))
+        .sort((a, b) => a.floorOrder - b.floorOrder);
 
-      const res = await submitNewDrawingAction(fd);
-      if (!res.success) throw new Error(res.error);
-      if (res.data.submitted) {
-        toast.success(`${res.data.drawingNumber} registered and R0 sent for review.`);
-      } else {
-        toast.warning(`${res.data.drawingNumber} is registered, but R0 wasn't submitted: ${res.data.submitError}. Open it from the register to submit the file.`);
+      if (creationMode === "RECURRING_FLOORS") {
+        // 1st floor drawing is submitted immediately with the attached file; remaining floors get monthly scheduled placeholder drawings + tasks
+        const allBuildingFloors = [...(building?.floors || [])].sort((a, b) => a.floorOrder - b.floorOrder);
+        const firstFloor = orderedFloors[0] || allBuildingFloors[0] || null;
+        const remainingFloors =
+          orderedFloors.length > 1
+            ? orderedFloors.slice(1)
+            : allBuildingFloors.filter((f) => f.id !== firstFloor?.id);
+
+        const fd = new FormData();
+        fd.append("projectId", projectId);
+        fd.append("buildingId", buildingId);
+        fd.append("departmentId", departmentId);
+        const firstFloorIds = firstFloor ? [firstFloor.id] : [];
+        fd.append("floorIds", JSON.stringify(firstFloorIds));
+        if (firstFloor) fd.append("primaryFloorId", firstFloor.id);
+        fd.append("title", firstFloor ? `${title.trim()} (${firstFloor.code})` : title.trim());
+        if (referenceNumber.trim()) fd.append("referenceNumber", referenceNumber.trim());
+        if (subPackage.trim()) fd.append("subPackage", subPackage.trim());
+        if (drawingType) fd.append("drawingType", drawingType);
+        if (drawingDate) fd.append("drawingDate", drawingDate);
+        fd.append("plannedSubmissionDate", plannedSubmission);
+        fd.append("plannedApprovalDate", plannedApproval);
+        fd.append("consultantName", consultant.trim());
+        fd.append("changeSummary", description.trim());
+        fd.append("file", selectedFile);
+
+        const firstRes = await submitNewDrawingAction(fd);
+        if (!firstRes.success) throw new Error(firstRes.error);
+
+        const baseDate = plannedSubmission || drawingDate || new Date().toISOString().split("T")[0];
+        let scheduledCount = 0;
+        if (remainingFloors.length > 0) {
+          const schedRes = await scheduleRecurringFloorDrawingsAction({
+            projectId,
+            buildingId,
+            departmentId,
+            title: title.trim(),
+            baseSubmissionDate: baseDate,
+            baseApprovalDate: plannedApproval || null,
+            subPackage: subPackage.trim() || null,
+            drawingType: drawingType || null,
+            consultantName: consultant.trim() || null,
+            floors: remainingFloors.map((f) => ({ id: f.id, code: f.code })),
+          });
+          if (!schedRes.success) throw new Error(schedRes.error);
+          scheduledCount = schedRes.data.createdCount;
+        }
+
+        toast.success(
+          `${firstRes.data.drawingNumber} submitted for R0, plus ${scheduledCount} monthly floor task${scheduledCount === 1 ? "" : "s"} auto-scheduled.`
+        );
+        onDrawingUploaded(firstRes.data.drawingRef);
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        setSubmitting(false);
+        onClose();
+        return;
       }
-      onDrawingUploaded(res.data.drawingRef);
+
+      const selectedFloorEntries =
+        creationMode === "PER_FLOOR" && floorIds.length > 1
+          ? floorIds.map((fid) => ({
+              id: fid,
+              label: building?.floors.find((f) => f.id === fid)?.code || fid,
+            }))
+          : [null];
+
+      let lastDrawingRef = "";
+      let createdCount = 0;
+      let submittedCount = 0;
+
+      for (const floorEntry of selectedFloorEntries) {
+        const fd = new FormData();
+        fd.append("projectId", projectId);
+        fd.append("buildingId", buildingId);
+        fd.append("departmentId", departmentId);
+        const entryFloorIds = floorEntry ? [floorEntry.id] : floorIds;
+        fd.append("floorIds", JSON.stringify(entryFloorIds));
+        if (entryFloorIds[0]) fd.append("primaryFloorId", entryFloorIds[0]);
+        const sheetTitle = floorEntry ? `${title.trim()} (${floorEntry.label})` : title.trim();
+        fd.append("title", sheetTitle);
+        if (referenceNumber.trim()) fd.append("referenceNumber", referenceNumber.trim());
+        if (subPackage.trim()) fd.append("subPackage", subPackage.trim());
+        if (drawingType) fd.append("drawingType", drawingType);
+        if (drawingDate) fd.append("drawingDate", drawingDate);
+        fd.append("plannedSubmissionDate", plannedSubmission);
+        fd.append("plannedApprovalDate", plannedApproval);
+        fd.append("consultantName", consultant.trim());
+        fd.append("changeSummary", description.trim());
+        fd.append("file", selectedFile);
+
+        const res = await submitNewDrawingAction(fd);
+        if (!res.success) throw new Error(res.error);
+        createdCount++;
+        lastDrawingRef = res.data.drawingRef;
+        if (res.data.submitted) submittedCount++;
+        else if (selectedFloorEntries.length === 1) {
+          toast.warning(`${res.data.drawingNumber} is registered, but R0 wasn't submitted: ${res.data.submitError}. Open it from the register to submit the file.`);
+        }
+      }
+
+      if (selectedFloorEntries.length > 1) {
+        toast.success(`Created ${createdCount} floor-wise drawings & ${submittedCount} R0 review tasks.`);
+      } else if (submittedCount > 0) {
+        toast.success(`Drawing registered and R0 sent for review.`);
+      }
+      onDrawingUploaded(lastDrawingRef);
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       setSubmitting(false);
       onClose();
@@ -309,16 +504,58 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
       backLabel="Back to Drawing Register"
       onReset={isCreate ? handleReset : undefined}
       onSave={recordMode === "view" && !onEdit ? undefined : handleSubmit}
-      saveLabel={isCreate ? "Register and submit R0" : recordMode === "edit" ? "Save changes" : "Edit"}
+      saveLabel={
+        isCreate
+          ? uploadTargetMode === "EXISTING_SCHEDULED"
+            ? "Upload & submit R0 for approval"
+            : "Register and submit R0"
+          : recordMode === "edit"
+          ? "Save changes"
+          : "Edit"
+      }
       saveIcon={recordMode === "view" ? Pencil : Save}
       isSubmitting={submitting}
-      isSaveDisabled={isCreate ? !title.trim() || !selectedFile || !buildingId || !departmentId : !code.trim() || !title.trim()}
+      isSaveDisabled={
+        isCreate
+          ? uploadTargetMode === "EXISTING_SCHEDULED"
+            ? !selectedPendingDrawingId || !selectedFile
+            : !title.trim() || !selectedFile || !buildingId || !departmentId
+          : !code.trim() || !title.trim()
+      }
     >
-      <RecordFieldset className="space-y-6 max-w-4xl">
+      <RecordFieldset className="space-y-6 max-w-4xl mx-auto w-full">
         {uploadError && (
           <div className="p-3.5 rounded-lg border border-danger-border bg-danger-soft text-danger-text text-xs font-semibold flex items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{uploadError}</span>
+          </div>
+        )}
+
+        {/* Upload Target Mode Switcher (New Drawing vs Existing Auto-Scheduled Floor Task) */}
+        {isCreate && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface/60 p-2">
+            <button
+              type="button"
+              onClick={() => setUploadTargetMode("NEW_DRAWING")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                uploadTargetMode === "NEW_DRAWING"
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground hover:bg-surface"
+              }`}
+            >
+              Register New Drawing
+            </button>
+            <button
+              type="button"
+              onClick={() => setUploadTargetMode("EXISTING_SCHEDULED")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                uploadTargetMode === "EXISTING_SCHEDULED"
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground hover:bg-surface"
+              }`}
+            >
+              Upload Design to Auto-Scheduled Floor / Task
+            </button>
           </div>
         )}
 
@@ -331,6 +568,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
             </AppCardTitle>
           </AppCardHeader>
           <AppCardContent className="p-5 space-y-4">
+            {/* Row 1: Project -> Building / Tower (Sub-project) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-foreground">Target project *</label>
@@ -340,6 +578,9 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                   onChange={(e) => {
                     setProjectId(e.target.value);
                     setProject(projects.find((p) => p.id === e.target.value)?.name || "");
+                    setBuildingId("");
+                    setFloorIds([]);
+                    setSubPackage("");
                   }}
                   className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground cursor-pointer focus:outline-hidden focus:ring-1 focus:ring-primary font-semibold"
                 >
@@ -349,61 +590,259 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                 </select>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground">Engineering discipline *</label>
-                {isCreate ? (
+              {isCreate ? (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground">Building / tower (Sub-project) *</label>
                   <select
-                    value={departmentId}
-                    onChange={(e) => setDepartmentId(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary font-semibold cursor-pointer"
+                    value={buildingId}
+                    onChange={(e) => { setBuildingId(e.target.value); setFloorIds([]); }}
+                    className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground font-semibold cursor-pointer focus:outline-hidden focus:ring-1 focus:ring-primary"
                   >
-                    {(setup?.departments || []).map((dep) => (
-                      <option key={dep.id} value={dep.id}>{dep.name} ({dep.code})</option>
+                    {buildingOptions.map((b) => (
+                      <option key={b.id} value={b.id}>{b.name} ({b.code})</option>
                     ))}
                   </select>
-                ) : (
-                <select
-                  value={discipline}
-                  onChange={(e) => setDiscipline(e.target.value as DesignDiscipline)}
-                  className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary font-semibold cursor-pointer"
-                >
-                  <option value="Architectural">Architectural (General Arrangement)</option>
-                  <option value="Structural">Structural (RCC & Steel)</option>
-                  <option value="MEP">MEP (mech / elec / plumbing / HVAC)</option>
-                  <option value="Civil">Civil / infrastructure & site grading</option>
-                  <option value="Façade">Façade & curtain wall detailing</option>
-                  <option value="Landscape">Landscape & hardscape works</option>
-                  <option value="Interior">Interior / common area finishes</option>
-                  <option value="BIM">BIM & 3d clash coordination</option>
-                </select>
-                )}
-              </div>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground">Package / Engineering discipline *</label>
+                  <select
+                    value={discipline}
+                    onChange={(e) => setDiscipline(e.target.value as DesignDiscipline)}
+                    className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary font-semibold cursor-pointer"
+                  >
+                    <option value="Architectural">Architectural (General Arrangement)</option>
+                    <option value="Structural">Structural (RCC & Steel)</option>
+                    <option value="MEP">MEP (mech / elec / plumbing / HVAC)</option>
+                    <option value="Civil">Civil / infrastructure & site grading</option>
+                    <option value="Façade">Façade & curtain wall detailing</option>
+                    <option value="Landscape">Landscape & hardscape works</option>
+                    <option value="Interior">Interior / common area finishes</option>
+                    <option value="BIM">BIM & 3d clash coordination</option>
+                  </select>
+                </div>
+              )}
             </div>
+
             {isCreate && setupError && (
               <div className="p-2.5 rounded-lg border border-warning-border bg-warning-soft/60 text-warning-text text-xs">
                 {setupError}
               </div>
             )}
-            {isCreate && setup?.reviewWarning && (
+            {isCreate && setup?.reviewWarning && buildingOptions.every((b) => b.code === "GEN") && (
               <div className="p-2.5 rounded-lg border border-warning-border bg-warning-soft/60 text-warning-text text-xs">
                 {setup.reviewWarning}
               </div>
             )}
+
+            {/* Row 2: Package (Engineering discipline) -> Sub-package */}
             {isCreate && setup && (
               <>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-foreground">Building / tower *</label>
+                    <label className="text-xs font-semibold text-foreground">Package / Engineering discipline *</label>
                     <select
-                      value={buildingId}
-                      onChange={(e) => { setBuildingId(e.target.value); setFloorIds([]); }}
-                      className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground font-semibold cursor-pointer"
+                      value={departmentId}
+                      onChange={(e) => { setDepartmentId(e.target.value); setSubPackage(""); }}
+                      className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary font-semibold cursor-pointer"
                     >
-                      {setup.buildings.map((b) => (
-                        <option key={b.id} value={b.id}>{b.name}</option>
+                      {(setup.departments || []).map((dep) => (
+                        <option key={dep.id} value={dep.id}>{dep.name} ({dep.code})</option>
                       ))}
                     </select>
                   </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-foreground">Sub-package</label>
+                    {subPackageOptions.length > 0 ? (
+                      <select
+                        value={subPackage}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setSubPackage(val);
+                          const matched = subPackageOptions.find((p) => (p.subPackageName || p.packageName) === val);
+                          if (matched?.defaultConsultant && !consultant.trim()) {
+                            setConsultant(matched.defaultConsultant);
+                          }
+                        }}
+                        className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
+                      >
+                        <option value="">Select sub-package (optional)</option>
+                        {subPackageOptions.map((p) => {
+                          const label = p.subPackageName || p.packageName;
+                          return (
+                            <option key={p.id} value={label}>
+                              {label}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        value={subPackage}
+                        onChange={(e) => setSubPackage(e.target.value)}
+                        placeholder="e.g. Podium / Core / Facade"
+                        className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
+                      />
+                    )}
+                  </div>
+                </div>
+
+                {/* Row 3: Existing Scheduled Floor Picker OR Floors this sheet covers + Floor Generator + Task Creation Mode */}
+                {uploadTargetMode === "EXISTING_SCHEDULED" ? (
+                  <div className="rounded-lg border border-primary/30 bg-accent-soft/40 p-3.5 space-y-2">
+                    <label className="text-xs font-semibold text-foreground">
+                      Select auto-scheduled floor drawing * <span className="font-normal text-muted-foreground">(attaches R0, submits for approval, and links file to the scheduled task)</span>
+                    </label>
+                    {pendingDrawings.length > 0 ? (
+                      <select
+                        value={selectedPendingDrawingId}
+                        onChange={(e) => {
+                          const id = e.target.value;
+                          setSelectedPendingDrawingId(id);
+                          const item = pendingDrawings.find((x) => x.drawingId === id);
+                          if (item) setTitle(item.title);
+                        }}
+                        className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground font-semibold cursor-pointer"
+                      >
+                        {pendingDrawings.map((item) => (
+                          <option key={item.drawingId} value={item.drawingId}>
+                            {item.drawingNumber} · {item.floorCode} — {item.title} {item.plannedSubmission ? `(Due: ${item.plannedSubmission})` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        No pending auto-scheduled floor drawings found for this project/tower/discipline. Switch to <strong>Register New Drawing</strong> to create one.
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                <div className="rounded-lg border border-border bg-surface/40 p-3.5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-semibold text-foreground">
+                      Floors this sheet covers <span className="font-normal text-muted-foreground">(first ticked is primary; pick multiple for typical-floor or batch creation)</span>
+                    </label>
+                    {building && building.floors.length > 0 && (
+                      <div className="flex items-center gap-2 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => setFloorIds([...building.floors].reverse().map((f) => f.id))}
+                          className="font-semibold text-primary hover:underline cursor-pointer"
+                        >
+                          Select all ({building.floors.length})
+                        </button>
+                        {floorIds.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setFloorIds([])}
+                            className="font-semibold text-muted-foreground hover:text-danger cursor-pointer"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {building && building.floors.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {[...building.floors].reverse().map((f) => {
+                        const on = floorIds.includes(f.id);
+                        return (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setFloorIds((cur) => (on ? cur.filter((x) => x !== f.id) : [...cur, f.id]))}
+                            className={`h-8 px-2.5 rounded-md border text-[11px] font-mono font-semibold cursor-pointer transition-colors ${
+                              on ? "border-primary bg-primary/10 text-primary" : "border-border bg-background text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            {f.code}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">No floors defined yet for this building/tower.</p>
+                  )}
+
+                  {/* Inline Floor Generator (e.g., define 10 floors right here) */}
+                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/60">
+                    <span className="text-[11px] font-semibold text-muted-foreground">Define floors for {building?.name || "tower"}:</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={120}
+                      value={floorGenCount}
+                      onChange={(e) => setFloorGenCount(e.target.value)}
+                      aria-label="Number of floors"
+                      className="h-8 w-20 rounded-md border border-border bg-background px-2 text-xs text-foreground font-mono"
+                    />
+                    <label className="inline-flex items-center gap-1.5 text-[11px] text-foreground cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={floorGenIncludeGround}
+                        onChange={(e) => setFloorGenIncludeGround(e.target.checked)}
+                        className="h-3.5 w-3.5 rounded border-border"
+                      />
+                      Include GF
+                    </label>
+                    <button
+                      type="button"
+                      disabled={generatingFloors}
+                      onClick={handleGenerateFloors}
+                      className="h-8 px-3 rounded-md border border-border bg-surface hover:bg-surface-hover text-xs font-semibold text-primary cursor-pointer disabled:opacity-50"
+                    >
+                      {generatingFloors ? "Generating…" : `Generate ${floorGenCount || 0} floors`}
+                    </button>
+                  </div>
+
+                  {/* Task / Sheet Creation Mode */}
+                  <div className="flex flex-col gap-2 pt-2 border-t border-border/60 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="creationMode"
+                            checked={creationMode === "SINGLE_SHEET"}
+                            onChange={() => setCreationMode("SINGLE_SHEET")}
+                          />
+                          <span>Single sheet &amp; task</span>
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="creationMode"
+                            checked={creationMode === "PER_FLOOR"}
+                            onChange={() => setCreationMode("PER_FLOOR")}
+                          />
+                          <span>Separate sheet &amp; task per floor (now)</span>
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="creationMode"
+                            checked={creationMode === "RECURRING_FLOORS"}
+                            onChange={() => setCreationMode("RECURRING_FLOORS")}
+                          />
+                          <span>Monthly floor recursion (1st now + auto-schedule next floors)</span>
+                        </label>
+                      </div>
+                      <span className="font-semibold text-primary">
+                        {creationMode === "RECURRING_FLOORS"
+                          ? `1 immediate R0 + ${Math.max(0, (floorIds.length > 1 ? floorIds.length : building?.floors.length || 1) - 1)} monthly auto-tasks`
+                          : `Will create: ${creationMode === "PER_FLOOR" && floorIds.length > 1 ? `${floorIds.length} drawings & ${floorIds.length} tasks` : "1 drawing & 1 task"}`}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                )}
+
+                {/* Row 4: Planned Dates */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-foreground">Planned submission</label>
                     <input type="date" value={plannedSubmission} onChange={(e) => setPlannedSubmission(e.target.value)}
@@ -415,30 +854,6 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                       className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground" />
                   </div>
                 </div>
-                {building && building.floors.length > 0 && (
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-foreground">
-                      Floors this sheet covers <span className="font-normal text-muted-foreground">(first ticked is the primary floor; pick several for a typical-floor sheet)</span>
-                    </label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {[...building.floors].reverse().map((f) => {
-                        const on = floorIds.includes(f.id);
-                        return (
-                          <button
-                            key={f.id}
-                            type="button"
-                            onClick={() => setFloorIds((cur) => (on ? cur.filter((x) => x !== f.id) : [...cur, f.id]))}
-                            className={`h-7 px-2.5 rounded-md border text-[11px] font-mono font-semibold cursor-pointer ${
-                              on ? "border-primary bg-primary/10 text-primary" : "border-border bg-background text-muted-foreground hover:text-foreground"
-                            }`}
-                          >
-                            {f.code}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
               </>
             )}
           </AppCardContent>
@@ -513,7 +928,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-foreground">Drawing type</label>
                 <select
@@ -530,42 +945,6 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                   <option value="As-Built">As-Built</option>
                   <option value="Other">Other</option>
                 </select>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground">Sub-package</label>
-                {subPackageOptions.length > 0 ? (
-                  <select
-                    value={subPackage}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setSubPackage(val);
-                      const matched = subPackageOptions.find((p) => (p.subPackageName || p.packageName) === val);
-                      if (matched?.defaultConsultant && !consultant.trim()) {
-                        setConsultant(matched.defaultConsultant);
-                      }
-                    }}
-                    className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
-                  >
-                    <option value="">Select sub-package (optional)</option>
-                    {subPackageOptions.map((p) => {
-                      const label = p.subPackageName || p.packageName;
-                      return (
-                        <option key={p.id} value={label}>
-                          {label}
-                        </option>
-                      );
-                    })}
-                  </select>
-                ) : (
-                  <input
-                    type="text"
-                    value={subPackage}
-                    onChange={(e) => setSubPackage(e.target.value)}
-                    placeholder="e.g. Podium / Core / Facade"
-                    className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
-                  />
-                )}
               </div>
 
               <div className="space-y-1.5">

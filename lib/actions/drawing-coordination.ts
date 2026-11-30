@@ -198,17 +198,44 @@ async function createLinkedDrawingTask(params: {
   previousTaskId?: string | null;
   dueDateIso: string;
 }): Promise<{ taskId: string; createdAt: string }> {
-  const { data: ws } = await supabaseAdmin
-    .from("workspaces")
-    .select("id")
-    .eq("is_deleted", false)
-    .order("created_at")
-    .limit(1)
-    .maybeSingle();
-  if (!ws?.id) throw new Error("No active workspace found for Task Management.");
+  const targetAssignee = params.assigneeId || params.actorId;
+  let wsId: string | null = null;
+  if (targetAssignee) {
+    const { data: memberWs } = await supabaseAdmin
+      .from("workspace_members")
+      .select("workspace_id, workspaces!inner(id, is_deleted)")
+      .eq("user_id", targetAssignee)
+      .eq("is_deleted", false)
+      .eq("workspaces.is_deleted", false)
+      .limit(1)
+      .maybeSingle();
+    if (memberWs?.workspace_id) wsId = memberWs.workspace_id;
+  }
+  if (!wsId) {
+    const { data: ws } = await supabaseAdmin
+      .from("workspaces")
+      .select("id")
+      .eq("is_deleted", false)
+      .order("created_at")
+      .limit(1)
+      .maybeSingle();
+    wsId = ws?.id || null;
+  }
+  if (!wsId) throw new Error("No active workspace found for Task Management.");
+
+  const ws = { id: wsId };
 
   const statusId = await resolveTaskStatusId(params.coordinationStatusCode);
   if (!statusId) throw new Error("No active TASK status found in status_master.");
+
+  const { data: defaultPri } = await supabaseAdmin
+    .from("priority_master")
+    .select("id")
+    .eq("is_active", true)
+    .eq("is_deleted", false)
+    .limit(1)
+    .maybeSingle();
+  if (!defaultPri?.id) throw new Error("No active priority found in priority_master.");
 
   const nowIso = new Date().toISOString();
   const subject = `[Drawing ${params.drawingNumber} R${params.revNo}] ${params.drawingTitle}`.slice(0, 200);
@@ -221,13 +248,13 @@ async function createLinkedDrawingTask(params: {
       subject,
       description,
       status_id: statusId,
+      priority_id: defaultPri.id,
       department_id: params.receivingDepartmentId || null,
       start_date: nowIso,
       end_date: params.dueDateIso,
       created_by: params.actorId,
       owner_id: params.assigneeId || params.actorId,
       assigned_to: params.assigneeId || params.actorId,
-      tat_status: "Within SLA",
       custom_fields: {
         drawing_id: params.drawingId,
         drawing_number: params.drawingNumber,
@@ -895,20 +922,36 @@ export async function syncTrackerOnRevisionResubmitted(params: {
   // receive it until it is approved again (initiateDrawingCoordinationOnApproval restarts the steps).
   const nowIso = new Date().toISOString();
   const prev = t.coordination_status_code;
+  const isInitialUploadOnAutoTask = params.revNo === 0 || prev === "PENDING_UPLOAD";
+  // A revised drawing goes through review first; coordination restarts once it is approved again
+  const nextStatus = isInitialUploadOnAutoTask ? "AWAITING_DRAWING_RECEIPT" : "REVISED_DRAWING_SUBMITTED";
+  const nextPending = isInitialUploadOnAutoTask ? "Confirm Drawing Receipt" : "Approve Revised Drawing";
+  const auditAction = isInitialUploadOnAutoTask ? "AUTO_TASK_DRAWING_UPLOADED" : "REVISED_DRAWING_RESUBMITTED";
+
   await supabaseAdmin
     .from("drawing_coordination_tracker")
     .update({
       current_rev_no: params.revNo,
-      approval_status: "UNDER_REVIEW",
-      coordination_status_code: "REVISED_DRAWING_SUBMITTED",
-      pending_action: "Approve Revised Drawing",
-      current_responsible_department_id: null,
-      sla_paused: true,
+      ...(isInitialUploadOnAutoTask
+        ? {
+            // First upload on an auto-scheduled floor task: hand it to the receiving department
+            coordination_status_code: nextStatus,
+            pending_action: nextPending,
+            last_handover_at: nowIso,
+            current_responsible_department_id: t.receiving_department_id,
+          }
+        : {
+            approval_status: "UNDER_REVIEW",
+            coordination_status_code: nextStatus,
+            pending_action: nextPending,
+            current_responsible_department_id: null,
+            sla_paused: true,
+          }),
       updated_at: nowIso,
     })
     .eq("id", t.id);
 
-  await syncTaskStatusFromCoordination(t.active_task_id, "REVISED_DRAWING_SUBMITTED");
+  await syncTaskStatusFromCoordination(t.active_task_id, nextStatus);
   await appendAudit({
     trackerId: t.id,
     drawingId: t.drawing_id,
@@ -916,14 +959,126 @@ export async function syncTrackerOnRevisionResubmitted(params: {
     revNo: params.revNo,
     taskId: t.active_task_id,
     previousStatus: prev,
-    newStatus: "REVISED_DRAWING_SUBMITTED",
-    action: "REVISED_DRAWING_RESUBMITTED",
+    newStatus: nextStatus,
+    action: auditAction,
     actorId: params.actorId,
     actorEmail: params.actorEmail,
     details: { revNo: params.revNo },
   });
 
-  await notifyDrawingEvent("Revised Drawing Resubmitted", t.drawing_id, params.actorId, {}).catch(() => {});
+  await notifyDrawingEvent(
+    isInitialUploadOnAutoTask ? "Drawing Submitted" : "Revised Drawing Resubmitted",
+    t.drawing_id,
+    params.actorId,
+    { revision: `R${params.revNo}` }
+  ).catch(() => {});
+}
+
+/**
+ * Creates a tracker + linked Task Workflow task + SLA schedule + audit entry for an
+ * auto-generated monthly floor placeholder drawing (`NOT_SUBMITTED` until manually uploaded).
+ */
+export async function createAutoScheduledFloorTaskAndTracker(params: {
+  drawingId: string;
+  drawingNumber: string;
+  drawingTitle: string;
+  referenceNumber?: string | null;
+  projectId: string;
+  departmentId: string;
+  subPackage?: string | null;
+  actorId: string;
+  actorEmail?: string | null;
+  scheduledDateIso: string;
+  generationNo: number;
+  floorCode: string;
+}): Promise<{ trackerId: string; taskId: string }> {
+  const nowIso = new Date().toISOString();
+  const { data: engDept } = await supabaseAdmin
+    .from("departments")
+    .select("id")
+    .or("is_deleted.is.null,is_deleted.eq.false")
+    .ilike("name", "%Engineering%")
+    .limit(1)
+    .maybeSingle();
+  const receivingDeptId = engDept?.id || null;
+
+  const { data: tracker, error: trErr } = await supabaseAdmin
+    .from("drawing_coordination_tracker")
+    .insert({
+      drawing_id: params.drawingId,
+      drawing_number: params.drawingNumber,
+      reference_number: params.referenceNumber || null,
+      drawing_title: params.drawingTitle,
+      current_rev_no: 0,
+      project_id: params.projectId,
+      sub_package: params.subPackage || null,
+      department_id: params.departmentId,
+      receiving_department_id: receivingDeptId,
+      current_responsible_department_id: receivingDeptId,
+      current_responsible_user_id: params.actorId,
+      design_owner_id: params.actorId,
+      coordination_status_code: "PENDING_UPLOAD",
+      pending_action: `Upload R0 Drawing (${params.floorCode})`,
+      next_check_interval_code: "MONTHLY",
+      next_check_at: params.scheduledDateIso,
+      next_creation_interval_code: "MONTHLY",
+      next_creation_at: params.scheduledDateIso,
+      sla_due_at: params.scheduledDateIso,
+      is_closed: false,
+      task_sync_status: "SYNCED",
+      created_at: nowIso,
+      updated_at: nowIso,
+    })
+    .select("id")
+    .single();
+  if (trErr) throw trErr;
+
+  const created = await createLinkedDrawingTask({
+    trackerId: tracker.id,
+    drawingId: params.drawingId,
+    drawingNumber: params.drawingNumber,
+    referenceNumber: params.referenceNumber || null,
+    drawingTitle: params.drawingTitle,
+    revNo: 0,
+    projectId: params.projectId,
+    subPackage: params.subPackage || null,
+    departmentId: params.departmentId,
+    approvalStepId: null,
+    approvedFileId: null,
+    actorId: params.actorId,
+    assigneeId: params.actorId,
+    receivingDepartmentId: receivingDeptId,
+    coordinationStatusCode: "PENDING_UPLOAD",
+    generationNo: params.generationNo,
+    dueDateIso: params.scheduledDateIso,
+  });
+
+  await supabaseAdmin
+    .from("drawing_coordination_tracker")
+    .update({ active_task_id: created.taskId, updated_at: new Date().toISOString() })
+    .eq("id", tracker.id);
+
+  await appendAudit({
+    trackerId: tracker.id,
+    drawingId: params.drawingId,
+    drawingNumber: params.drawingNumber,
+    revNo: 0,
+    taskId: created.taskId,
+    previousStatus: null,
+    newStatus: "PENDING_UPLOAD",
+    action: "AUTO_FLOOR_RECURSION_TASK_CREATED",
+    actorId: params.actorId,
+    actorEmail: params.actorEmail || null,
+    newDeptId: params.departmentId,
+    newUserId: params.actorId,
+    details: { floorCode: params.floorCode, scheduledDate: params.scheduledDateIso, generationNo: params.generationNo },
+  });
+
+  await notifyDrawingEvent("Drawing Next Task Created", params.drawingId, params.actorId, {
+    remarks: `Auto-scheduled task created for ${params.floorCode} (Target: ${params.scheduledDateIso.split("T")[0]}).`,
+  }).catch(() => {});
+
+  return { trackerId: tracker.id, taskId: created.taskId };
 }
 
 export async function fetchDrawingCoordinationTrackersAction(): Promise<{
