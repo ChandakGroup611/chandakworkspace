@@ -120,7 +120,12 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
     });
     setSubmitting(false);
     if (!res.success) return toast.error(res.error);
-    await done(`Code ${code} recorded on R${current?.rev_no ?? ""}.`);
+    const waiting = res.data?.status === "UNDER_REVIEW" && (res.data?.pendingSteps || 0) > 0;
+    await done(
+      waiting
+        ? `Code ${code} recorded on R${current?.rev_no ?? ""}. Waiting for ${res.data!.pendingSteps} more reviewer(s) (stage ${res.data!.nextStage}).`
+        : `Code ${code} recorded on R${current?.rev_no ?? ""}.`
+    );
   };
 
   const handleRelease = async () => {

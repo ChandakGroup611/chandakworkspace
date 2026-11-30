@@ -98,6 +98,9 @@ const LiveTransmittalHandoverView = dynamic(() => import("../../Design_Tracking/
   ssr: false,
   loading: () => <AppTableSkeleton rows={8} />
 });
+const ApprovalChainsView = dynamic(() => import("../../Design_Tracking/src/components/ApprovalChainsView").then(m => m.ApprovalChainsView), {
+  ssr: false,
+});
 const SlaCalendarDashboardView = dynamic(() => import("../../Design_Tracking/src/components/SlaCalendarDashboardView").then(m => m.SlaCalendarDashboardView), {
   ssr: false,
   loading: () => <AppTableSkeleton rows={8} />
@@ -173,6 +176,7 @@ type ActiveTabType =
   | "COCKPIT"
   | "INTELLIGENCE"
   | "SLA_CALENDAR"
+  | "APPROVAL_CHAINS"
   | "NOTIFICATIONS"
   | "CONSULTANT_PERFORMANCE"
   | "LOOK_AHEAD" 
@@ -220,6 +224,7 @@ const DESIGN_ROUTE_TABS: Record<string, ActiveTabType> = {
   rbac: "RBAC", access: "RBAC", governance: "RBAC",
   masters: "MASTERS", settings: "MASTERS",
   "sla-calendar": "SLA_CALENDAR",
+  "approval-chains": "APPROVAL_CHAINS", delegation: "APPROVAL_CHAINS",
   notifications: "NOTIFICATIONS",
   "consultant-performance": "CONSULTANT_PERFORMANCE", scorecard: "CONSULTANT_PERFORMANCE",
   intelligence: "INTELLIGENCE",
@@ -315,6 +320,7 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
     COCKPIT: "Design management cockpit",
     INTELLIGENCE: "Design intelligence",
     SLA_CALENDAR: "SLA & holiday calendar",
+    APPROVAL_CHAINS: "Approval chains and delegation",
     NOTIFICATIONS: "Design notifications",
     CONSULTANT_PERFORMANCE: "Consultant scorecard",
     LOOK_AHEAD: "Look-ahead forecast",
@@ -352,6 +358,7 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
       COCKPIT: "/design/cockpit",
       INTELLIGENCE: "/design/intelligence",
       SLA_CALENDAR: "/design/sla-calendar",
+      APPROVAL_CHAINS: "/design/approval-chains",
       NOTIFICATIONS: "/design/notifications",
       CONSULTANT_PERFORMANCE: "/design/consultant-performance",
       LOOK_AHEAD: "/design/look-ahead",
@@ -635,6 +642,10 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
           {/* SLA & Holiday Calendar (Release 3) */}
           {activeTab === "SLA_CALENDAR" && (
             <SlaCalendarDashboardView />
+          )}
+
+          {activeTab === "APPROVAL_CHAINS" && (
+            <ApprovalChainsView />
           )}
 
           {/* Design Notifications (Release 3) */}

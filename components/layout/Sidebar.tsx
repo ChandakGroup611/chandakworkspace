@@ -21,7 +21,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   LayoutDashboard, Ticket, FileCheck2, ShieldAlert, Settings, Database, FolderKanban,
-  ChevronsLeft, ShieldCheck, ChevronsRight, UserCheck, Users, ChevronDown, BookOpen, LineChart,
+  ChevronsLeft, ShieldCheck, ChevronsRight, Workflow, UserCheck, Users, ChevronDown, BookOpen, LineChart,
   Trash2, LifeBuoy, Car, Wrench, Package, Calendar, Layers, PlusCircle, Clock, Settings2,
   FileText, CheckCircle2, RotateCcw, Building2, Send, HelpCircle, Key, FolderTree, X, Tag,
   Video, StickyNote, Wallet, DoorOpen, Zap, Search, Bell, Award, PauseCircle,
@@ -238,6 +238,7 @@ const designNavGroups: NavGroup[] = [
       { label: "Drawing register", href: "/design/drawings", icon: FileText },
       { label: "Drawing tracker", href: "/design/tracker", icon: FileCheck2 },
       { label: "SLA & holiday calendar", href: "/design/sla-calendar", icon: PauseCircle },
+      { label: "Approval chains", href: "/design/approval-chains", icon: Workflow },
       { label: "Design notifications", href: "/design/notifications", icon: Bell },
       { label: "Design approvals", href: "/design/approvals", icon: CheckCircle2 },
       { label: "Revision history", href: "/design/revisions", icon: RotateCcw },
