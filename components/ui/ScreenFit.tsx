@@ -16,6 +16,7 @@ import { useEffect } from "react";
  *  - a large number (20 px or more) cut off by its card shrinks just enough to fit (min 70%)
  *  - a table cut off by its card scrolls sideways inside the card
  *  - other text cut off by its card wraps
+ *  - a one-column grid whose column grew wider than the screen fits the screen again
  *  - rows that scroll sideways fade at the edge while there is more to see
  *
  * Nothing is removed, moved or hidden; laptops and desktops (1024 px and up) are not touched.
@@ -98,6 +99,12 @@ function fitPass(main: HTMLElement, ctx: Ctx): boolean {
           p.setAttribute("data-fit-narrow", "");
           changed = true;
         }
+        break;
+      }
+      // a one-column grid whose column grew wider than the screen: the column fits the screen
+      if (cs.display === "grid" && !p.hasAttribute("data-fit-grid") && !cs.gridTemplateColumns.trim().includes(" ") && p.scrollWidth > p.clientWidth + 2) {
+        p.setAttribute("data-fit-grid", "");
+        changed = true;
         break;
       }
       // the row (not a button inside it) wraps: when it runs past the screen or its content overflows it

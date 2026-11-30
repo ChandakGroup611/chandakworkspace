@@ -152,7 +152,7 @@ export default function MeetEmailEditor({ items, canEdit, smtpReady }: { items: 
         </button>
       </div>
     )}
-    <div className="grid gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
       {/* Events */}
       <nav aria-label="Meet emails" className="rounded-xl border border-border bg-surface p-2 lg:self-start">
         <ul className="space-y-0.5">

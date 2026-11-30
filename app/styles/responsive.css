@@ -23,6 +23,8 @@ select:not([multiple]) { min-width: 4.25rem; }
   [data-fit-wrap] > * { flex-shrink: 0 !important; max-width: 100%; }
   /* a sideways-scrolling row wider than the screen is narrowed so it can scroll */
   [data-fit-narrow] { min-width: 0 !important; max-width: 100% !important; flex-shrink: 1 !important; }
+  /* a one-column grid whose column grew wider than the screen fits the screen again */
+  [data-fit-grid] { grid-template-columns: minmax(0, 1fr) !important; }
   /* a table cut off by its card scrolls sideways inside the card */
   [data-fit-scroll] { overflow-x: auto !important; -webkit-overflow-scrolling: touch; }
   /* other text cut off by its card wraps */
