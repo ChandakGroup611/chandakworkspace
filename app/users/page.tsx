@@ -961,14 +961,12 @@ export default function UserMasterPage() {
                     <AppTableHeader>
                       <tr>
                         <AppTableHead className="w-14 text-center px-2"><span className="sr-only">Photo</span></AppTableHead>
-                        <AppTableHead>Full name</AppTableHead>
-                        <AppTableHead>Corporate email</AppTableHead>
+                        <AppTableHead>Person</AppTableHead>
                         <AppTableHead>Department</AppTableHead>
-                        <AppTableHead>Designation</AppTableHead>
-                        <AppTableHead>Reporting manager</AppTableHead>
                         <AppTableHead className="w-28 text-center">Account status</AppTableHead>
-                        <AppTableHead>Unique code (UIN)</AppTableHead>
                         <AppTableHead>System role</AppTableHead>
+                        <AppTableHead>Reporting manager</AppTableHead>
+                        <AppTableHead>Unique code (UIN)</AppTableHead>
                         <AppTableHead className="text-right w-32 shrink-0 pr-4">Actions</AppTableHead>
                       </tr>
                     </AppTableHeader>
@@ -1003,29 +1001,15 @@ export default function UserMasterPage() {
                               <span className={`text-sm font-semibold text-foreground block`}>
                                 {usr.full_name}
                               </span>
-                            </AppTableCell>
-
-                            <AppTableCell>
-                              <span className="truncate max-w-[220px] text-subtle text-[13px] block">
+                              <span className="truncate max-w-[260px] text-muted text-[12.5px] block">
                                 {usr.email}
                               </span>
                             </AppTableCell>
 
                             <AppTableCell>
-                              <span className="flex items-center gap-1 shrink-0 text-subtle text-[13px]">
-                                <span className="truncate max-w-[150px]">{usr.departmentObj?.name || "Global Scope"}</span>
-                              </span>
-                            </AppTableCell>
-
-                            <AppTableCell>
-                              <span className="text-[13px] text-subtle whitespace-nowrap">
+                              <span className="block truncate max-w-[180px] text-foreground text-[13px]">{usr.departmentObj?.name || "Global Scope"}</span>
+                              <span className="block truncate max-w-[180px] text-[12.5px] text-muted">
                                 {usr.designationObj?.name || "General Assignee"}
-                              </span>
-                            </AppTableCell>
-
-                            <AppTableCell>
-                              <span className="text-[13px] text-foreground whitespace-nowrap">
-                                {usr.managerObj?.full_name || "Self / Root"}
                               </span>
                             </AppTableCell>
 
@@ -1038,6 +1022,20 @@ export default function UserMasterPage() {
                               </span>
                             </AppTableCell>
 
+
+                            <AppTableCell>
+                              <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${usr.roleObj?.code?.toUpperCase() === "SUPER_ADMIN" ? "bg-warning-soft text-warning-text" : "bg-sunken text-subtle"
+                                }`}>
+                                {usr.roleObj?.name || "Standard Profile"}
+                              </span>
+                            </AppTableCell>
+
+                            <AppTableCell>
+                              <span className="text-[13px] text-foreground whitespace-nowrap">
+                                {usr.managerObj?.full_name || "Self / Root"}
+                              </span>
+                            </AppTableCell>
+
                             <AppTableCell>
                               {usr.user_code ? (
                                 <span className={`text-[11px] px-1.5 py-0.5 rounded-md font-mono tracking-wide whitespace-nowrap bg-sunken text-muted`}>
@@ -1046,13 +1044,6 @@ export default function UserMasterPage() {
                               ) : (
                                 <span className="text-[11px] text-muted italic">NA</span>
                               )}
-                            </AppTableCell>
-
-                            <AppTableCell>
-                              <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${usr.roleObj?.code?.toUpperCase() === "SUPER_ADMIN" ? "bg-warning-soft text-warning-text" : "bg-sunken text-subtle"
-                                }`}>
-                                {usr.roleObj?.name || "Standard Profile"}
-                              </span>
                             </AppTableCell>
 
                             <AppTableCell className="text-right w-32 shrink-0 pr-4" onClick={(e) => e.stopPropagation()}>

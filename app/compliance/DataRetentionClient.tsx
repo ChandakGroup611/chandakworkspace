@@ -369,7 +369,7 @@ export default function DataRetentionClient() {
               {activeView === "deleted" && <AppTableHead>Deleted by</AppTableHead>}
               {activeView === "deleted" ? <AppTableHead>Deleted on</AppTableHead> : <AppTableHead>Last updated</AppTableHead>}
               {activeView === "deleted" && <AppTableHead>Reason</AppTableHead>}
-              <AppTableHead className="text-right">Actions</AppTableHead>
+              <AppTableHead className="text-right sticky right-0 z-[2] bg-surface shadow-[inset_1px_0_0_var(--border-subtle)]">Actions</AppTableHead>
             </tr>
           </AppTableHeader>
           <AppTableBody>
@@ -392,7 +392,7 @@ export default function DataRetentionClient() {
                       />
                     </AppTableCell>
                   )}
-                  <AppTableCell className="font-mono text-xs font-semibold text-primary">{displayCode}</AppTableCell>
+                  <AppTableCell className="font-mono text-xs font-semibold text-primary whitespace-nowrap">{displayCode}</AppTableCell>
                   <AppTableCell className="font-medium text-foreground max-w-xs truncate" title={displayName}>{displayName}</AppTableCell>
                   {activeView === "deleted" && (
                     <AppTableCell className="text-xs text-muted">{deletedBy}</AppTableCell>
@@ -403,7 +403,7 @@ export default function DataRetentionClient() {
                   {activeView === "deleted" && (
                     <AppTableCell className="text-xs text-muted max-w-[200px] truncate" title={reason}>{reason}</AppTableCell>
                   )}
-                  <AppTableCell className="text-right">
+                  <AppTableCell className="text-right sticky right-0 z-[1] bg-surface shadow-[inset_1px_0_0_var(--border-subtle)]">
                     {activeView === "deleted" ? (
                       <div className="flex justify-end gap-1.5">
                         {canRestore && (
@@ -494,7 +494,7 @@ export default function DataRetentionClient() {
 
       {/* Module Tabs (WP5 5.5: Module-wise Trash tabs) */}
       <div className="pb-2">
-        <div className="flex gap-1.5 overflow-x-auto p-1.5 bg-surface/50 dark:bg-surface/30 border border-border rounded-lg w-max max-w-full shadow-sm scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent">
+        <div className="flex flex-wrap gap-1.5 p-1.5 bg-surface/50 dark:bg-surface/30 border border-border rounded-lg max-w-full shadow-sm">
           {visibleTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -503,7 +503,7 @@ export default function DataRetentionClient() {
                 key={tab.id}
                 variant="ghost"
                 onClick={() => setActiveTab(tab.id)}
-                className={`theme-tab-standard rounded-lg min-w-[110px] ${isActive
+                className={`theme-tab-standard rounded-lg ${isActive
                     ? 'bg-surface dark:bg-surface text-primary shadow-sm border border-border font-semibold'
                     : 'text-muted hover:text-foreground border border-transparent'
                   }`}
@@ -528,17 +528,18 @@ export default function DataRetentionClient() {
 
           <div className="flex bg-surface/40 rounded-lg p-1 border border-border">
             <AppButton
-              variant={activeView === "deleted" ? "destructive" : "ghost"}
+              variant="ghost"
               onClick={() => setActiveView("deleted")}
-              className="px-3 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5"
+              aria-pressed={activeView === "deleted"}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 ${activeView === "deleted" ? "bg-surface text-foreground shadow-sm ring-1 ring-border" : "text-muted"}`}
             >
-              <ShieldAlert className="h-3.5 w-3.5" />
               Recycle bin
             </AppButton>
             <AppButton
-              variant={activeView === "active" ? "primary" : "ghost"}
+              variant="ghost"
               onClick={() => setActiveView("active")}
-              className="px-3 py-1.5 rounded-md text-xs font-semibold transition-all"
+              aria-pressed={activeView === "active"}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${activeView === "active" ? "bg-surface text-foreground shadow-sm ring-1 ring-border" : "text-muted"}`}
             >
               Active records
             </AppButton>

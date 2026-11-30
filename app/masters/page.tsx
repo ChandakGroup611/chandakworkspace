@@ -570,8 +570,8 @@ function MastersPageContent() {
   return (
     <PageContainer strict={true}>
       <PageHeader
-        title="Master data configuration"
-        icon={<Database className="h-6 w-6" />}
+        title="Master data"
+        description="The lists every module picks from: issue types, categories, statuses and more."
         actions={
           <>
             <AppButton 
@@ -689,7 +689,7 @@ function MastersPageContent() {
           <AppCard className="flex-1 p-4 space-y-4 flex flex-col min-h-0 overflow-hidden border-none shadow-none bg-surface/50">
             
             {/* Category Tier Selector Tabs */}
-            <div className={`p-1 rounded-lg grid grid-cols-2 sm:grid-cols-3 gap-1 text-xs font-semibold tracking-tight ${
+            <div className={`p-1 rounded-lg flex flex-wrap gap-1 text-xs font-semibold tracking-tight ${
               "bg-sunken text-muted"
             }`}>
               {[
@@ -755,7 +755,7 @@ function MastersPageContent() {
                             setActiveTab(tab.id);
                             setSearchQuery("");
                           }}
-                          className={`w-full p-3 rounded-lg border text-left transition-all duration-300 cursor-pointer flex items-start gap-3 group relative overflow-hidden ${
+                          className={`w-full px-3 py-2 rounded-lg border text-left transition-colors cursor-pointer flex items-start gap-2.5 group relative overflow-hidden ${
                             isActive 
                               ? "theme-card-structural border-border-active ring-1 ring-ring" 
                               : "bg-surface/40 border-transparent hover:bg-elevated hover:border-border/40 hover:shadow-sm"
@@ -764,7 +764,7 @@ function MastersPageContent() {
                           {isActive && (
                             <div className="absolute inset-y-0 left-0 w-1 bg-primary" />
                           )}
-                          <div className={`p-2.5 rounded-lg mt-0.5 transition-colors ${
+                          <div className={`p-1.5 rounded-md mt-0.5 transition-colors ${
                             isActive 
                               ? "bg-accent-soft text-accent-soft-text" 
                               : "bg-sunken text-muted group-hover:text-foreground group-hover:bg-surface"
@@ -781,13 +781,8 @@ function MastersPageContent() {
                             </div>
                             <p className="text-[11px] text-muted font-medium line-clamp-2 leading-relaxed opacity-80">{tab.desc}</p>
                             {tab.parentTable && (
-                              <span className={`text-[11px] font-mono px-1.5 py-0.5 rounded-md border inline-flex items-center gap-1 mt-1.5 transition-colors ${
-                                isActive
-                                  ? "text-accent-soft-text bg-accent-soft border-border-active"
-                                  : "text-muted bg-surface/50 border-border"
-                              }`}>
-                                <div className="w-1 h-1 rounded-full bg-current opacity-50" />
-                                Depends on {tab.parentTable}
+                              <span className="mt-0.5 block text-[11.5px] text-muted">
+                                Linked to {String(tab.parentTable).replace(/_/g, " ")}
                               </span>
                             )}
                           </div>
@@ -886,13 +881,13 @@ function MastersPageContent() {
                                   type="button"
                                   onClick={(e) => { e.stopPropagation(); toggleActive(rec); }}
                                   disabled={!hasPermission("MASTERS_UPDATE")}
-                                  className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed ${
+                                  className={`px-2 py-0.5 rounded-md border border-transparent bg-transparent text-[12px] font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed hover:bg-sunken ${
                                     rec.is_active 
-                                      ? "bg-success-soft border-success-border text-success-text hover:bg-success-soft"
-                                      : "bg-elevated border-border text-muted line-through hover:bg-elevated"
+                                      ? "text-success-text"
+                                      : "text-muted"
                                   }`}
                                 >
-                                  {rec.is_active ? "Active" : "Disabled"}
+                                  {rec.is_active ? "● Active" : "○ Disabled"}
                                 </AppButton>
                               </div>
                             </div>
@@ -1068,13 +1063,13 @@ function MastersPageContent() {
                                       type="button"
                                       onClick={(e) => { e.stopPropagation(); toggleActive(rec); }}
                                       disabled={!hasPermission("MASTERS_UPDATE")}
-                                      className={`px-2.5 py-1 rounded-lg border text-xs font-semibold transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed ${
+                                      className={`px-2 py-1 rounded-md border border-transparent bg-transparent text-[12.5px] font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed hover:bg-sunken ${
                                         rec.is_active 
-                                          ? ("bg-success-soft border-success-border text-success-text hover:bg-success-soft")
-                                          : ("bg-elevated border-border text-muted line-through hover:bg-elevated")
+                                          ? ("text-success-text")
+                                          : ("text-muted")
                                       }`}
                                     >
-                                      {rec.is_active ? "Active" : "Disabled"}
+                                      {rec.is_active ? "● Active" : "○ Disabled"}
                                     </AppButton>
                                   </AppTableCell>
 
@@ -1083,7 +1078,7 @@ function MastersPageContent() {
                                       <AppButton aria-label="View record details" variant="secondary"
                                         type="button"
                                         onClick={() => openViewModal(rec)}
-                                        className="p-1.5 rounded-lg border transition-colors bg-surface border-border text-muted hover:text-foreground"
+                                        className="p-1.5 rounded-md border border-transparent bg-transparent transition-colors text-muted hover:bg-sunken hover:text-foreground"
                                         title="View"
                                       >
                                         <RecordEyeIcon className="h-3.5 w-3.5" />
@@ -1093,7 +1088,7 @@ function MastersPageContent() {
                                         onClick={() => openEditModal(rec)}
                                         disabled={!hasPermission("MASTERS_UPDATE")}
                                         className={`p-1.5 rounded-lg border transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-                                          "bg-surface border-border text-muted hover:text-accent-soft-text hover:border-border-active"
+                                          "border-transparent bg-transparent text-muted hover:bg-sunken hover:text-accent-soft-text"
                                         }`}
                                         title="Edit record details"
                                       >
@@ -1104,7 +1099,7 @@ function MastersPageContent() {
                                         onClick={() => handleDelete(rec)}
                                         disabled={!hasPermission("MASTERS_DELETE")}
                                         className={`p-1.5 rounded-lg border transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-                                          "bg-surface border-border text-muted hover:text-danger-text hover:border-danger-border"
+                                          "border-transparent bg-transparent text-muted hover:bg-danger-soft hover:text-danger-text"
                                         }`}
                                         title="Delete record"
                                       >
@@ -1128,9 +1123,9 @@ function MastersPageContent() {
             <div className="p-4 bg-surface/[0.005] border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-muted">
               <div className="flex items-center gap-1.5">
                 <ShieldCheck className="h-3 w-3 text-success-text shrink-0" />
-                <span>Auditing active: all status updates automatically export JSONB snapshots.</span>
+                <span>Every change is recorded in the audit log.</span>
               </div>
-              <span className="text-muted font-mono">Visible entities: {filteredDataset.length} of {records.length}</span>
+              <span className="text-muted tabular-nums">Showing {filteredDataset.length} of {records.length}</span>
             </div>
           </AppCard>
         </div>
