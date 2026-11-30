@@ -38,11 +38,6 @@ const isSuperAdminCached = cache(async (userId: string) => {
   const { hasPermission } = await import("@/lib/permissions");
   return hasPermission(userId, "SUPER_ADMIN");
 });
-const canCached = cache(async (userId: string, perm: string, projectId: string | null, subProjectId: string | null) => {
-  const { can } = await import("@/lib/permissions/module-access");
-  if (!projectId && !subProjectId) return can(userId, "DESIGN_TRACKING", perm);
-  return can(userId, "DESIGN_TRACKING", perm, { project_id: projectId, sub_project_id: subProjectId });
-});
 
 export type DesignProjectScope = { all: true; projectIds: null } | { all: false; projectIds: string[] };
 
@@ -97,11 +92,14 @@ export async function requireDesign(
   const { getCachedUser } = await import("@/lib/auth/cached-user");
   const { user } = await getCachedUser();
   if (!user) throw new Error("Please sign in again.");
-  if (await isSuperAdminCached(user.id)) return user;
+  const { hasPermission } = await import("@/lib/permissions");
+  if (await hasPermission(user.id, "SUPER_ADMIN")) return user;
 
   const ids = (Array.isArray(projectIds) ? projectIds : [projectIds]).filter((x): x is string => !!x && x !== "ALL");
   const subIds = (Array.isArray(subProjectIds) ? subProjectIds : [subProjectIds]).filter((x): x is string => !!x && x !== "ALL");
   const reqPerm = CAP_PERMISSION_MAP[cap] || "DESIGN_PROJECTS_VIEW";
+  // module-access keeps its own per-user cache, so repeated checks stay cheap
+  const { can } = await import("@/lib/permissions/module-access");
 
   let allowedByModule = false;
   if (ids.length > 0 || subIds.length > 0) {
@@ -110,12 +108,12 @@ export async function requireDesign(
     const checks: Promise<boolean>[] = [];
     for (const pid of pairs) {
       for (const sid of subPairs) {
-        checks.push(canCached(user.id, reqPerm, pid, sid));
+        checks.push(can(user.id, "DESIGN_TRACKING", reqPerm, { project_id: pid, sub_project_id: sid }));
       }
     }
     allowedByModule = (await Promise.all(checks)).every(Boolean);
   } else {
-    allowedByModule = await canCached(user.id, reqPerm, null, null);
+    allowedByModule = await can(user.id, "DESIGN_TRACKING", reqPerm);
   }
 
   const access = await loadDesignAccess(user.id);
