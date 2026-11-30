@@ -25,7 +25,23 @@ interface UserProfile {
   designation?: { name: string } | null;
   role?: { name: string } | null;
   manager?: { full_name: string, profile_photo: string } | null;
+  // Filled from Microsoft 365 (Graph) each time the person signs in with Microsoft
+  job_title?: string | null;
+  department_name?: string | null;
+  office_location?: string | null;
+  mobile_phone?: string | null;
+  business_phone?: string | null;
+  company_name?: string | null;
 }
+
+const MICROSOFT_FIELDS: { key: keyof UserProfile; label: string }[] = [
+  { key: "job_title", label: "Job title" },
+  { key: "department_name", label: "Department (Microsoft)" },
+  { key: "company_name", label: "Company" },
+  { key: "office_location", label: "Office" },
+  { key: "business_phone", label: "Work phone" },
+  { key: "mobile_phone", label: "Mobile" },
+];
 
 import { PRESET_AVATARS, getInitialsAvatarUrl } from "@/lib/utils/preset-avatars";
 
@@ -413,6 +429,23 @@ export default function UserProfileEditor() {
                   />
                 </div>
               </div>
+
+              {MICROSOFT_FIELDS.some(({ key }) => profile?.[key]) && (
+                <div className="space-y-3">
+                  <p className="text-[11px] font-semibold text-muted">From your Microsoft account (updated each time you sign in with Microsoft)</p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {MICROSOFT_FIELDS.filter(({ key }) => profile?.[key]).map(({ key, label }) => (
+                      <div key={key} className="space-y-2">
+                        <label className="text-[11px] font-semibold text-muted flex items-center justify-between">
+                          {label}
+                          <Lock className="h-3 w-3 opacity-50" />
+                        </label>
+                        <AppInput type="text" value={String(profile?.[key] || "")} readOnly className="cursor-default opacity-80" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </AppCardContent>
           </AppCard>
 
