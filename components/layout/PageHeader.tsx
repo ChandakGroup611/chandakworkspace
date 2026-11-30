@@ -23,8 +23,10 @@ interface PageHeaderProps {
 
 export function PageHeader({ title, description, icon, badge, actions, breadcrumbs, children }: PageHeaderProps) {
   return (
-    <div className="mb-5 flex shrink-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div className="min-w-0 flex-1 space-y-1">
+    // The title column keeps at least 18rem; when the actions need more room they move to the next
+    // line instead of squeezing the description to one word per line (Workspaces, 30 Nov 2026).
+    <div className="mb-5 flex shrink-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+      <div className="min-w-0 flex-1 space-y-1 sm:basis-[18rem]">
         {breadcrumbs && breadcrumbs.length > 0 && (
           <nav aria-label="Breadcrumb">
             <ol className="flex flex-wrap items-center gap-1 text-[12.5px] text-muted">
@@ -45,7 +47,7 @@ export function PageHeader({ title, description, icon, badge, actions, breadcrum
         {description && <p className="max-w-3xl text-[13.5px] text-muted">{description}</p>}
         {children}
       </div>
-      {actions && <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">{actions}</div>}
+      {actions && <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto sm:max-w-full sm:shrink-0">{actions}</div>}
     </div>
   );
 }

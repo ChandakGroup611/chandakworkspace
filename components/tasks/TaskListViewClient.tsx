@@ -232,17 +232,19 @@ const SEG_OFF = "text-muted hover:text-foreground";
 const ROW_ICON_BTN = "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
 
 const INITIAL_TASK_FIELDS: UIFieldDefinition[] = [
-  { field_key: "code", display_name: "Code", data_type: "text", is_default: true, default_width: 100 },
+  // Approved Module 1 design (30 Nov 2026): the columns people decide on come first; the rest stay
+  // available under the column settings.
   { field_key: "title_description", display_name: "Title", data_type: "custom", is_default: true, default_width: 300 },
-  { field_key: "workspace", display_name: "Workspace", data_type: "text", is_default: true, default_width: 160 },
-  { field_key: "sub_workspace", display_name: "Sub-Workspace", data_type: "text", is_default: true, default_width: 160 },
-  { field_key: "department", display_name: "Department", data_type: "badge", is_default: true, default_width: 160 },
-  { field_key: "priority", display_name: "Priority", data_type: "badge", is_default: true, default_width: 120 },
-  { field_key: "due_date", display_name: "Due Date", data_type: "date", is_default: true, default_width: 120 },
   { field_key: "status", display_name: "Status", data_type: "badge", is_default: true, default_width: 150 },
+  { field_key: "due_date", display_name: "Due Date", data_type: "date", is_default: true, default_width: 120 },
   { field_key: "assignee", display_name: "Assignee", data_type: "user", is_default: true, default_width: 180 },
-  { field_key: "created_at", display_name: "Created At", data_type: "date", is_default: true, default_width: 130 },
+  { field_key: "priority", display_name: "Priority", data_type: "badge", is_default: true, default_width: 120 },
+  { field_key: "workspace", display_name: "Workspace", data_type: "text", is_default: true, default_width: 160 },
+  { field_key: "department", display_name: "Department", data_type: "badge", is_default: true, default_width: 160 },
   { field_key: "actions", display_name: "Actions", data_type: "custom", is_default: true, default_width: 120 },
+  { field_key: "code", display_name: "Code", data_type: "text", is_default: false, default_width: 100 },
+  { field_key: "sub_workspace", display_name: "Sub-Workspace", data_type: "text", is_default: false, default_width: 160 },
+  { field_key: "created_at", display_name: "Created At", data_type: "date", is_default: false, default_width: 130 },
   { field_key: "start_date", display_name: "Start Date", data_type: "date", is_default: false, default_width: 120 },
   { field_key: "duration", display_name: "Duration", data_type: "custom", is_default: false, default_width: 100 },
   { field_key: "progress", display_name: "Checklist Progress", data_type: "custom", is_default: false, default_width: 130 },
@@ -309,7 +311,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
     return [...INITIAL_TASK_FIELDS, ...dynamicFields];
   }, [dynamicFields]);
 
-  const { layout, availableFields, loading: configLoading, saveLayout, resetToDefault } = useLocalReportConfig('WORKSPACE_TASKS', combinedFields);
+  const { layout, availableFields, loading: configLoading, saveLayout, resetToDefault } = useLocalReportConfig('WORKSPACE_TASKS_V2', combinedFields);
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [isCreatingTask, setIsCreatingTask] = useState(false);
   const [showWorkspaceSelector, setShowWorkspaceSelector] = useState(false);
@@ -1496,7 +1498,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
   return (
     <ExperienceProvider mode="operational">
       <div className="space-y-6">
-        <header className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
             <button
               type="button"
@@ -1517,20 +1519,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
             </p>
           </div>
 
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-            <StatTileRow>
-              {kpis.map((k, i) => (
-                <StatTile
-                  key={k.label}
-                  label={k.label === "In Progress" ? "In progress" : k.label}
-                  value={k.value}
-                  icon={k.icon}
-                  tone={(["neutral", "info", "accent", "success"] as const)[i] ?? "neutral"}
-                  selected={k.isActive}
-                  onSelect={k.onClick}
-                />
-              ))}
-            </StatTileRow>
+          <div className="flex shrink-0 items-center gap-2">
             {canCreate && (
               <AppButton size="lg" onClick={() => {
                 let initialWs = selectedWorkspaceId || "";
@@ -1550,9 +1539,24 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
           </div>
         </header>
 
-        {/* Toolbar card: scope, view, involvement, search and actions */}
-        <div className="theme-card-structural flex flex-col gap-3 p-3">
-          <div className="flex flex-wrap items-center gap-2">
+        {/* Counts as clickable tabs (30 Nov 2026): their own row, so the title is never squeezed */}
+        <StatTileRow>
+              {kpis.map((k, i) => (
+                <StatTile
+                  key={k.label}
+                  label={k.label === "In Progress" ? "In progress" : k.label}
+                  value={k.value}
+                  icon={k.icon}
+                  tone={(["neutral", "info", "accent", "success"] as const)[i] ?? "neutral"}
+                  selected={k.isActive}
+                  onSelect={k.onClick}
+                />
+              ))}
+            </StatTileRow>
+
+        {/* Toolbar card: scope, view, involvement, search and actions, in one wrapping row */}
+        <div className="theme-card-structural flex flex-wrap items-center gap-2 p-3">
+          <div className="contents">
             <span className="theme-label mr-1">Scope</span>
             <div className="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-border bg-sunken p-0.5" role="radiogroup" aria-label="Scope">
               {(isSuperAdmin || !isManager) && (
@@ -1625,8 +1629,8 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
             )}
           </div>
 
-          <div className="flex flex-col items-stretch gap-2 border-t border-border pt-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar">
+          <div className="contents">
+          <div className="flex max-w-full items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar">
             {/* View Toggles */}
             <div className="inline-flex shrink-0 gap-0.5 rounded-lg border border-border bg-sunken p-0.5" role="radiogroup" aria-label="View">
               <button type="button" role="radio" aria-checked={viewMode === "list"} aria-label="List view" title="List view"
