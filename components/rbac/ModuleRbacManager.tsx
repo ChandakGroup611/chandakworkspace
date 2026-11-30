@@ -235,8 +235,9 @@ export default function ModuleRbacManager({
           </p>
         </div>
       )}
-      {/* Module Switcher Bar (Rendered when showModuleSwitcher is active) */}
-      {showModuleSwitcher && (
+      {/* Module Switcher Bar: shown inside a module's editor to move between modules; on the
+          overview the module cards below do the same job (30 Nov 2026). */}
+      {showModuleSwitcher && activeTab !== "OVERVIEW" && (
         <div className="bg-surface border border-border rounded-xl p-3 shadow-xs">
           <div className="flex items-center justify-between pb-2 mb-2 border-b border-border text-xs text-muted">
             <span className="font-semibold text-heading uppercase tracking-wider text-[11px]">
@@ -305,16 +306,9 @@ export default function ModuleRbacManager({
       {/* VIEW A: All Modules Overview Cards */}
       {activeTab === "OVERVIEW" && allModulesSummaries.length > 0 && (
         <div className="space-y-6">
-          <div className="bg-surface border border-border rounded-xl p-5">
-            <h2 className="text-base font-semibold text-heading">
-              How access works in each module
-            </h2>
-            <p className="text-xs text-muted mt-1 leading-relaxed max-w-3xl">
-              Chandak Workspace implements independent module authority. Chandak Workspace assigns{" "}
-              <strong>WHO</strong> has access and in what role, while each business module independently owns{" "}
-              <strong>WHAT</strong> that role can perform within its perimeter.
-            </p>
-          </div>
+          <p className="text-[13px] text-muted -mt-3">
+            Each person gets a role per module from their profile in People; each module decides what its roles can do. Access stays off until a role allows it.
+          </p>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {allModulesSummaries.map((mod) => {
@@ -335,8 +329,8 @@ export default function ModuleRbacManager({
                           <span className="text-[11px] font-mono text-muted">{mod.code}</span>
                         </div>
                       </div>
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-success-soft text-success-text border border-success-border">
-                        STANDARD
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-success-soft text-success-text">
+                        Standard
                       </span>
                     </div>
 
@@ -362,7 +356,7 @@ export default function ModuleRbacManager({
 
                   <div className="flex items-center gap-2 pt-3 border-t border-border/50">
                     <AppButton
-                      variant="primary"
+                      variant="outline"
                       size="sm"
                       className="flex-1 text-xs font-semibold gap-1.5"
                       onClick={() => handleSwitchModule(mod.code)}
@@ -466,8 +460,8 @@ export default function ModuleRbacManager({
                   <div className="flex items-center justify-between gap-2 mb-1.5">
                     <span className="font-semibold text-sm text-heading">{r.name}</span>
                     {r.role_code === "STANDARD" ? (
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-success-soft text-success-text border border-success-border">
-                        STANDARD
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-success-soft text-success-text">
+                        Standard
                       </span>
                     ) : (
                       <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-sunken text-muted">

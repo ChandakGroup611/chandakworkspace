@@ -152,6 +152,15 @@ export default function IAMGovernanceCockpit({
   );
   const workspacePermIds = useMemo(() => new Set(workspacePermissions.map((p: any) => p.id)), [workspacePermissions]);
 
+  // Module names are stored in capitals ("CHANDAK MESSENGER"); show them as words, keeping acronyms.
+  const moduleLabel = (mod: string) => {
+    if (mod === "ALL") return "All modules";
+    const ACRONYMS = new Set(["AMC", "IAM", "SLA", "IT", "HR", "ERP", "CRM", "SFDC", "RBAC"]);
+    const words = mod.toLowerCase().split(/\s+/).map((w) => (ACRONYMS.has(w.toUpperCase()) ? w.toUpperCase() : w));
+    const out = words.join(" ");
+    return out.charAt(0).toUpperCase() + out.slice(1);
+  };
+
   // Dynamic Module Tabs list
   const uniqueModules = useMemo(() => {
     const mods = new Set<string>();
@@ -444,34 +453,23 @@ export default function IAMGovernanceCockpit({
         </div>
 
         <div className="flex items-center gap-4">
-          <div className={cn(
-            "flex items-center gap-2 px-4 py-2 rounded-lg border transition-all duration-300",
-            isSaving 
-              ? ("bg-success-soft border-success-border text-success-text")
-              : ("bg-elevated border-border text-muted")
-          )}>
-            <Zap className={`h-4 w-4 ${isSaving ? "animate-pulse" : ""}`} />
-            <span className="text-xs font-semibold">
-              {isSaving ? "Syncing Logic Gates..." : "Snapshot Synced"}
-            </span>
-          </div>
+          <span role="status" className={cn("flex items-center gap-1.5 text-[12.5px] font-medium", isSaving ? "text-warning-text" : "text-success-text")}>
+            <span aria-hidden className={cn("h-2 w-2 rounded-full", isSaving ? "bg-warning animate-pulse" : "bg-success")} />
+            {isSaving ? "Saving…" : "Saved and synced"}
+          </span>
           <AppButton variant="outline" size="sm" className="text-xs font-semibold">
             Audit export
           </AppButton>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Role Directory Pane */}
-        <div className="lg:col-span-4 flex flex-col space-y-6">
+        <div className="lg:col-span-3 flex flex-col space-y-6 min-w-0">
           <AppCard className={cn("overflow-hidden flex-1 flex flex-col")}>
-            <div className="p-6 space-y-6">
+            <div className="p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Layers className="h-4 w-4 text-accent-soft-text" />
-                  <span className={cn("text-xs font-semibold", "text-muted")}>Role registry</span>
-                </div>
-                <AppBadge className={cn("font-mono text-xs", "bg-elevated text-muted border-border")}>{rolesList.length} Units</AppBadge>
+                <h2 className="text-[14px] font-semibold text-heading">Roles <span className="font-medium text-muted">{rolesList.length}</span></h2>
               </div>
 
               <div className="relative group">
@@ -480,19 +478,44 @@ export default function IAMGovernanceCockpit({
                   placeholder="Search by role or code…" 
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className={cn("pl-10 h-11 transition-all text-xs", "bg-surface border-border focus:border-primary text-foreground placeholder:text-muted")}
+                  className={cn("pl-10 h-9 transition-all text-[13px]", "bg-surface border-border focus:border-primary text-foreground placeholder:text-muted")}
                 />
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto max-h-[500px] px-2 space-y-2 custom-scrollbar pb-6">
+            {hasPermission("IAM_CREATE") && (
+              <div className={cn("px-4 pb-3 border-b", "border-border")}>
+                <form onSubmit={handleCreateRole} className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[12.5px] font-semibold text-muted">New role</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <AppInput 
+                      placeholder="New role name…"
+                      value={newRoleName}
+                      onChange={(e) => setNewRoleName(e.target.value)}
+                      className={cn("h-9 text-[13px]", "bg-surface border-border text-foreground focus:border-primary focus:bg-surface")}
+                    />
+                    <AppButton
+                      variant="primary"
+                      type="submit"
+                      className="h-9 shrink-0 px-3"
+                      leftIcon={<Plus className="h-4 w-4" />}
+                    >
+                      Add
+                    </AppButton>
+                  </div>
+                </form>
+              </div>
+            )}
+            <div className="flex-1 overflow-y-auto max-h-[560px] px-2 space-y-0.5 custom-scrollbar pb-3">
               {filteredRoles.map((role) => {
                 const isSelected = activeRoleID === role.id;
                 return (
                   <div 
                     key={role.id}
                     onClick={() => setActiveRoleID(role.id)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}
-                    className={cn("group relative p-4 rounded-lg border transition-all duration-300 cursor-pointer",
+                    className={cn("group relative px-3 py-2.5 rounded-lg border transition-colors cursor-pointer",
                       isSelected
                         ? ("bg-accent-soft border-border-active shadow-xs")
                         : ("bg-transparent border-transparent hover:bg-sunken hover:border-border")
@@ -535,36 +558,11 @@ export default function IAMGovernanceCockpit({
               })}
             </div>
 
-            {hasPermission("IAM_CREATE") && (
-              <div className={cn("p-6 border-t", "border-border bg-surface/50")}>
-                <form onSubmit={handleCreateRole} className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-muted">Add custom role</span>
-                    <Settings className="h-3 w-3 text-subtle" />
-                  </div>
-                  <div className="flex gap-2">
-                    <AppInput 
-                      placeholder="New role name…"
-                      value={newRoleName}
-                      onChange={(e) => setNewRoleName(e.target.value)}
-                      className={cn("h-10 text-xs", "bg-surface border-border text-foreground focus:border-primary focus:bg-surface")}
-                    />
-                    <AppButton aria-label="Add" 
-                      variant="primary" 
-                      type="submit" 
-                      className="h-10 px-4 bg-primary hover:opacity-90 text-primary-foreground"
-                    >
-                      <Plus className="h-4 w-4" />
-                    </AppButton>
-                  </div>
-                </form>
-              </div>
-            )}
           </AppCard>
         </div>
 
         {/* Capability Matrix Pane */}
-        <div className="lg:col-span-8 flex flex-col">
+        <div className="lg:col-span-9 flex flex-col min-w-0">
           <AppCard className={cn("flex-1 overflow-hidden flex flex-col relative")}>
             {isRoleLoading && (
               <div className="absolute inset-0 bg-surface/30-[2px] flex flex-col items-center justify-center space-y-3 z-50">
@@ -577,13 +575,12 @@ export default function IAMGovernanceCockpit({
             {activeRole ? (
               <>
                 {/* Visual Premium Header inside Matrix */}
-                <div className={cn("p-6 border-b space-y-4", "border-border")}>
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className={cn("px-5 py-4 border-b", "border-border")}>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
-                        <Zap className="h-4 w-4 text-warning-text" />
                         <h3 className={cn("text-lg font-semibold tracking-tight", "text-foreground")}>
-                          Capability Matrix: <span className="text-accent-soft-text">{activeRole.name}</span>
+                          {activeRole.name}
                         </h3>
                         {activeRole.is_system && (
                           <AppBadge className="bg-warning-soft text-warning-text border-warning-border py-0.5 px-1.5 text-[11px] font-mono">System</AppBadge>
@@ -593,10 +590,9 @@ export default function IAMGovernanceCockpit({
                         <span className="text-xs text-muted flex items-center gap-1.5 font-mono text-xs">
                           {activeRole.code}
                         </span>
-                        <div className={cn("w-1 h-1 rounded-full", "bg-elevated")} />
-                        <span className="text-xs text-muted flex items-center gap-1.5">
-                          <Lock className="h-3 w-3" />
-                          Protected logic gates
+                        <span aria-hidden className="text-muted">·</span>
+                        <span className="text-xs text-muted">
+                          {(moduleStats["ALL"]?.active ?? 0)} of {(moduleStats["ALL"]?.total ?? 0)} permissions ticked
                         </span>
                       </div>
                     </div>
@@ -605,11 +601,8 @@ export default function IAMGovernanceCockpit({
                       {hasPermission("IAM_UPDATE") && (
                         <AppButton
                           onClick={() => handleToggleStatus(activeRole)}
-                          className={cn("h-9 px-3 text-xs font-semibold gap-1.5 transition-all border",
-                            activeRole.is_active
-                              ? "bg-danger-soft hover:bg-danger-soft text-danger-text border-danger-border"
-                              : "bg-success-soft hover:bg-success-soft text-success-text border-success-border"
-                          )}
+                          variant="outline"
+                          className="h-9 px-3 text-[13px] font-medium gap-1.5"
                         >
                           <Power className="h-3.5 w-3.5" />
                           {activeRole.is_active ? "Disable Role" : "Enable Role"}
@@ -619,7 +612,8 @@ export default function IAMGovernanceCockpit({
                       {hasPermission("IAM_CREATE") && (
                         <AppButton
                           onClick={() => handleCloneRole(activeRole)}
-                          className="h-9 px-3 text-xs font-semibold gap-1.5 bg-accent-soft text-accent-soft-text hover:opacity-90/20 border border-border-active"
+                          variant="outline"
+                          className="h-9 px-3 text-[13px] font-medium gap-1.5"
                         >
                           <Copy className="h-3.5 w-3.5" />
                           Clone role
@@ -627,24 +621,31 @@ export default function IAMGovernanceCockpit({
                       )}
 
                       {!activeRole.is_system && hasPermission("IAM_DELETE") && (
-                        <AppButton
-                          onClick={() => handleDeleteRole(activeRole)}
-                          className="h-9 px-3 text-xs font-semibold gap-1.5 bg-danger-soft text-danger-text hover:bg-danger-soft border border-danger-border"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          Delete
-                        </AppButton>
+                        <details className="relative">
+                          <summary aria-label="More role actions" className="list-none inline-flex h-9 cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-3 text-[13px] font-medium text-foreground hover:bg-surface-hover [&::-webkit-details-marker]:hidden">
+                            More <ChevronRight className="h-3.5 w-3.5 rotate-90" aria-hidden />
+                          </summary>
+                          <div className="absolute right-0 z-20 mt-1 w-44 rounded-md border border-border bg-elevated p-1 shadow-lg">
+                            <button
+                              type="button"
+                              onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); handleDeleteRole(activeRole); }}
+                              className="flex w-full items-center gap-2 rounded px-2.5 py-2 text-left text-[13px] text-danger-text hover:bg-danger-soft"
+                            >
+                              <Trash2 className="h-4 w-4" aria-hidden /> Delete role
+                            </button>
+                          </div>
+                        </details>
                       )}
                     </div>
                   </div>
                 </div>
 
-                {/* Filters and Permission Search Row */}
-                <div className={cn("p-6 border-b space-y-4 bg-transparent", "border-border")}>
-                  {/* Module Horizontal Filter Tabs */}
+                {/* Module list (left on laptops, wrapping chips on phones) + search and matrix (right) */}
+                <div className="flex flex-col lg:flex-row">
+                <nav aria-label="Modules" className={cn("border-b lg:border-b-0 lg:border-r p-3 lg:w-56 lg:shrink-0", "border-border")}>
                   <div className="space-y-2">
-                    <span className={cn("text-[0.7rem] font-semibold block", "text-muted")}>Filter by module</span>
-                    <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none custom-scrollbar">
+                    <span className={cn("text-[12px] font-semibold block px-1", "text-muted")}>Modules</span>
+                    <div className="flex flex-wrap gap-1.5 lg:flex-col lg:flex-nowrap lg:gap-0.5 lg:max-h-[620px] lg:overflow-y-auto custom-scrollbar">
                       {uniqueModules.map((mod) => {
                         const isTabSelected = selectedModule === mod;
                         const stats = moduleStats[mod] || { active: 0, total: 0 };
@@ -652,19 +653,18 @@ export default function IAMGovernanceCockpit({
                           <AppButton variant="secondary"
                             key={mod}
                             onClick={() => setSelectedModule(mod)}
+                            aria-pressed={isTabSelected}
                             className={cn(
-                              "flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap border cursor-pointer",
+                              "flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-[13px] transition-colors whitespace-nowrap border lg:border-0 cursor-pointer lg:w-full lg:justify-between",
                               isTabSelected
-                                ? "bg-primary border-primary text-primary-foreground shadow-xs"
-                                : "bg-elevated border-border text-muted hover:bg-elevated hover:text-muted"
+                                ? "bg-accent-soft border-border-active text-accent-soft-text font-semibold"
+                                : "bg-surface border-border text-foreground font-normal hover:bg-surface-hover"
                             )}
                           >
-                            <span>{mod === "ALL" ? "All Capabilities" : mod}</span>
+                            <span className="truncate">{moduleLabel(mod)}</span>
                             <span className={cn(
-                              "text-[0.7rem] font-mono font-semibold px-1.5 py-0.5 rounded-md",
-                              isTabSelected
-                                ? "bg-surface/20 text-current"
-                                : "bg-sunken text-muted"
+                              "text-[12px] tabular-nums",
+                              isTabSelected ? "text-accent-soft-text" : "text-muted"
                             )}>
                               {stats.active}/{stats.total}
                             </span>
@@ -673,30 +673,31 @@ export default function IAMGovernanceCockpit({
                       })}
                     </div>
                   </div>
+                </nav>
 
+                <div className="min-w-0 flex-1 flex flex-col">
                   {/* Matrix Permission Search Input */}
-                  <div className="relative">
-                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted" />
+                  <div className={cn("relative p-3 border-b", "border-border")}>
+                    <Search className="absolute left-6 top-1/2 -translate-y-1/2 h-4 w-4 text-muted" />
                     <AppInput
-                      placeholder={`Search permissions in ${selectedModule === "ALL" ? "all modules" : selectedModule}...`}
+                      placeholder={`Search permissions in ${selectedModule === "ALL" ? "all modules" : moduleLabel(selectedModule)}…`}
                       value={permSearchQuery}
                       onChange={(e) => setPermSearchQuery(e.target.value)}
-                      className={cn("pl-11 h-11 text-xs", "bg-surface border-border focus:border-primary text-foreground placeholder:text-muted")}
+                      className={cn("pl-10 h-9 text-[13px]", "bg-surface border-border focus:border-primary text-foreground placeholder:text-muted")}
                     />
                   </div>
-                </div>
 
                 {/* Matrix Grid: Responsive 5-column Table */}
-                <div className="flex-1 overflow-y-auto p-6 max-h-[600px] custom-scrollbar">
+                <div className="flex-1 overflow-y-auto p-3 max-h-[620px] custom-scrollbar">
                   {gridModules.length > 0 ? (
                     <div className="overflow-x-auto">
                       <AppTable>
                         <AppTableHeader>
                           <AppTableRow>
-                            <AppTableHead>Module directory</AppTableHead>
+                            <AppTableHead>Permission</AppTableHead>
                             <AppTableHead className="text-center">View</AppTableHead>
                             <AppTableHead className="text-center">Create</AppTableHead>
-                            <AppTableHead className="text-center">Update</AppTableHead>
+                            <AppTableHead className="text-center">Edit</AppTableHead>
                             <AppTableHead className="text-center">Delete</AppTableHead>
                             <AppTableHead className="text-center">Manage</AppTableHead>
                           </AppTableRow>
@@ -713,8 +714,8 @@ export default function IAMGovernanceCockpit({
                               <React.Fragment key={moduleName}>
                                 <AppTableRow className={cn("border-y", "bg-accent-soft")}>
                                   <AppTableCell colSpan={6} className="py-2">
-                                    <span className="text-[0.65rem] font-semibold text-accent-soft-text">
-                                      {moduleName} Directory
+                                    <span className="text-[12.5px] font-semibold text-accent-soft-text">
+                                      {moduleLabel(moduleName.toUpperCase())}
                                     </span>
                                   </AppTableCell>
                                 </AppTableRow>
@@ -740,10 +741,10 @@ export default function IAMGovernanceCockpit({
                                     >
                                       <AppTableCell className="pl-6">
                                         <div className="space-y-0.5">
-                                          <div className={cn("text-xs font-semibold transition-colors", "text-foreground group-hover/row:text-accent-soft-text")}>
+                                          <div className={cn("text-[13px] font-medium transition-colors", "text-foreground group-hover/row:text-accent-soft-text")}>
                                             {m.submodule}
                                           </div>
-                                          <div className="text-[12px] font-mono text-muted">
+                                          <div className="text-[11.5px] font-mono text-subtle">
                                             {m.code}_*
                                           </div>
                                         </div>
@@ -801,6 +802,8 @@ export default function IAMGovernanceCockpit({
                     </div>
                   )}
                 </div>
+                </div>
+                </div>
               </>
             ) : (
               <div className={cn("flex-1 flex flex-col items-center justify-center space-y-3", "text-muted")}>
@@ -811,19 +814,8 @@ export default function IAMGovernanceCockpit({
             )}
 
             {/* Matrix Footer */}
-            <div className={cn("p-8 border-t bg-transparent", "border-border via-sunken")}>
-              <div className="flex items-start gap-4 max-w-3xl">
-                <div className={cn("p-3 rounded-lg shadow-inner", "bg-accent-soft border border-border")}>
-                  <ShieldCheck className="h-5 w-5 text-accent-soft-text" />
-                </div>
-                <div className="space-y-2">
-                  <h4 className={cn("text-xs font-semibold", "text-muted")}>Recursive governance enforcement</h4>
-                  <p className="text-[0.8rem] text-muted leading-relaxed font-medium">
-                    State transitions committed in this matrix are recursively propagated to the <span className="text-accent-soft-text font-semibold">Identity cache</span>.
-                    Authorization policies will reflect system-wide without session invalidation. System-critical roles enforce immutable logic gates.
-                  </p>
-                </div>
-              </div>
+            <div className={cn("px-5 py-3 border-t text-[12.5px] text-muted", "border-border")}>
+              Ticks take effect for everyone with this role straight away, without signing them out. System roles can&apos;t be deleted.
             </div>
           </AppCard>
         </div>
