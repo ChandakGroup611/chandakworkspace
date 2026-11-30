@@ -60,6 +60,22 @@ export default async function TaskDetailsPage({ params, searchParams }: TaskPage
   const effectiveReadOnly = isViewMode || isFrozen;
   const canEditTitle = !effectiveReadOnly && (isSuperAdmin || isTaskAssigneeOrOwner || isExecutor);
 
+  const descriptionCard = (
+    <AppCard className="space-y-4 border border-border bg-surface p-5 shadow-xs">
+      <EditableTaskDescription task={task} readOnly={effectiveReadOnly || !canEditTitle} />
+
+      {typeof task.custom_fields?.progress_percentage === 'number' && (
+        <div className="flex items-center gap-3 border-t border-border pt-3">
+          <span className="text-[12.5px] text-muted">Subtask progress</span>
+          <div className="h-1.5 w-64 max-w-full overflow-hidden rounded-full bg-sunken" role="progressbar" aria-valuenow={task.custom_fields.progress_percentage} aria-valuemin={0} aria-valuemax={100} aria-label="Subtask progress">
+            <div className="h-full rounded-full bg-success transition-all duration-500" style={{ width: `${task.custom_fields.progress_percentage}%` }}></div>
+          </div>
+          <span className="text-[12.5px] font-medium tabular-nums text-foreground">{task.custom_fields.progress_percentage}%</span>
+        </div>
+      )}
+    </AppCard>
+  );
+
   return (
     <div className="space-y-5 pb-6 pt-2">
       <header className="flex flex-col gap-3 border-b border-border pb-4">
@@ -100,19 +116,6 @@ export default async function TaskDetailsPage({ params, searchParams }: TaskPage
       </header>
 
       <div className="space-y-5">
-        <AppCard className="space-y-4 border border-border bg-surface p-5 shadow-xs">
-          <EditableTaskDescription task={task} readOnly={effectiveReadOnly || !canEditTitle} />
-
-          {typeof task.custom_fields?.progress_percentage === 'number' && (
-            <div className="flex items-center gap-3 border-t border-border pt-3">
-              <span className="text-[12.5px] text-muted">Subtask progress</span>
-              <div className="h-1.5 w-64 max-w-full overflow-hidden rounded-full bg-sunken" role="progressbar" aria-valuenow={task.custom_fields.progress_percentage} aria-valuemin={0} aria-valuemax={100} aria-label="Subtask progress">
-                <div className="h-full rounded-full bg-success transition-all duration-500" style={{ width: `${task.custom_fields.progress_percentage}%` }}></div>
-              </div>
-              <span className="text-[12.5px] font-medium tabular-nums text-foreground">{task.custom_fields.progress_percentage}%</span>
-            </div>
-          )}
-        </AppCard>
 
         <div className="w-full">
           {isFrozen && (
@@ -133,6 +136,7 @@ export default async function TaskDetailsPage({ params, searchParams }: TaskPage
             initialDepartments={departments}
             initialPriorities={priorities}
             readOnly={effectiveReadOnly}
+            leadSlot={descriptionCard}
           />
         </div>
       </div>
