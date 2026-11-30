@@ -49,7 +49,7 @@ interface IAMGovernanceCockpitProps {
 }
 
 /** Modules that manage access on their own screens, so IAM controls does not list them. */
-const OWN_ACCESS_MODULES = new Set(["DASHBOARDS", "FLEET & VEHICLES", "VEHICLE DESK", "CHANDAK MEET", "DESIGN TRACKING"]);
+const OWN_ACCESS_MODULES = new Set(["DASHBOARDS", "FLEET & VEHICLES", "VEHICLE DESK", "CHANDAK MEET", "DESIGN TRACKING", "ORGANIZATION BUDGET"]);
 
 export default function IAMGovernanceCockpit({
   initialRoles = [],
