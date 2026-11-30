@@ -134,10 +134,12 @@ export function ScreenFit() {
     let running = false;
     let lastRun = 0;
     const run = () => {
-      window.clearTimeout(timer);
-      // at most about once a second, so pages with live counters stay smooth
+      // at most about once a second, so pages with live counters stay smooth; a pass already
+      // waiting is kept (not pushed back), so pages that keep changing while they load still get fitted
+      if (timer) return;
       const wait = Math.max(250, 1000 - (Date.now() - lastRun));
       timer = window.setTimeout(() => {
+        timer = 0;
         if (running || window.innerWidth >= MAX_W || document.hidden) return;
         lastRun = Date.now();
         const main = document.querySelector<HTMLElement>("main#main-content") || document.querySelector<HTMLElement>("main");
