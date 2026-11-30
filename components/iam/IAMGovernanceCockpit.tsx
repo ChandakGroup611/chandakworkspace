@@ -489,12 +489,12 @@ export default function IAMGovernanceCockpit({
                   <div className="flex items-center justify-between">
                     <span className="text-[12.5px] font-semibold text-muted">New role</span>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <AppInput 
                       placeholder="New role name…"
                       value={newRoleName}
                       onChange={(e) => setNewRoleName(e.target.value)}
-                      className={cn("h-9 text-[13px]", "bg-surface border-border text-foreground focus:border-primary focus:bg-surface")}
+                      className={cn("h-9 min-w-0 flex-1 basis-40 text-[13px]", "bg-surface border-border text-foreground focus:border-primary focus:bg-surface")}
                     />
                     <AppButton
                       variant="primary"
@@ -641,11 +641,11 @@ export default function IAMGovernanceCockpit({
                 </div>
 
                 {/* Module list (left on laptops, wrapping chips on phones) + search and matrix (right) */}
-                <div className="flex flex-col lg:flex-row">
-                <nav aria-label="Modules" className={cn("border-b lg:border-b-0 lg:border-r p-3 lg:w-56 lg:shrink-0", "border-border")}>
+                <div className="flex flex-col 2xl:flex-row">
+                <nav aria-label="Modules" className={cn("border-b 2xl:border-b-0 2xl:border-r p-3 2xl:w-56 2xl:shrink-0", "border-border")}>
                   <div className="space-y-2">
                     <span className={cn("text-[12px] font-semibold block px-1", "text-muted")}>Modules</span>
-                    <div className="flex flex-wrap gap-1.5 lg:flex-col lg:flex-nowrap lg:gap-0.5 lg:max-h-[620px] lg:overflow-y-auto custom-scrollbar">
+                    <div className="flex flex-wrap gap-1.5 2xl:flex-col 2xl:flex-nowrap 2xl:gap-0.5 2xl:max-h-[620px] 2xl:overflow-y-auto custom-scrollbar">
                       {uniqueModules.map((mod) => {
                         const isTabSelected = selectedModule === mod;
                         const stats = moduleStats[mod] || { active: 0, total: 0 };
@@ -655,7 +655,7 @@ export default function IAMGovernanceCockpit({
                             onClick={() => setSelectedModule(mod)}
                             aria-pressed={isTabSelected}
                             className={cn(
-                              "flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-[13px] transition-colors whitespace-nowrap border lg:border-0 cursor-pointer lg:w-full lg:justify-between",
+                              "flex items-center justify-between gap-2 px-2.5 py-1 rounded-md text-[13px] transition-colors whitespace-nowrap border 2xl:border-0 cursor-pointer 2xl:w-full 2xl:justify-between",
                               isTabSelected
                                 ? "bg-accent-soft border-border-active text-accent-soft-text font-semibold"
                                 : "bg-surface border-border text-foreground font-normal hover:bg-surface-hover"
