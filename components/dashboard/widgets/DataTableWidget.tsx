@@ -152,9 +152,10 @@ export function DataTableWidget({ metrics = [] }: DataTableWidgetProps) {
                     <AppTableCell>
                       <AppBadge
                         variant={
+                          // red only for a real SLA breach; lateness already shows in red on the due date
                           resolved
                             ? "success"
-                            : m.isOverdue || m.slaBreached
+                            : m.slaBreached
                             ? "danger"
                             : String(m.status).toLowerCase().includes("review")
                             ? "warning"

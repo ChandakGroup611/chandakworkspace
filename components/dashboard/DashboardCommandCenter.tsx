@@ -432,7 +432,7 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
             </h1>
           </div>
 
-          {/* MAIN DASHBOARD VIEW SWITCHER + NEW ITEM + LIVE BADGE (All in one unified flex group) */}
+          {/* VIEW SWITCHER, SNAPSHOT, NEW ITEM, LIVE BADGE */}
           <div className="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap">
             <div className="flex items-center gap-1 p-1 bg-sunken rounded-lg shrink-0">
               <button
@@ -476,6 +476,19 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
               </button>
             </div>
 
+            {activeView === "overview" && (
+                <AppButton
+                  variant="outline"
+                  size="sm"
+                  onClick={handlePrintSnapshot}
+                  leftIcon={<Printer className="h-3.5 w-3.5 shrink-0" />}
+                  className="theme-card-structural hidden lg:inline-flex text-xs shrink-0"
+                  title="Print executive snapshot"
+                >
+                  Snapshot
+                </AppButton>
+            )}
+
             {/* + New Item Button */}
             <div className="relative shrink-0" ref={newMetricRef}>
               <AppButton 
@@ -509,68 +522,6 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
             )}
           </div>
 
-          {/* FILTERS & SNAPSHOT (Right side) */}
-          {activeView === "overview" && (
-            <div className="flex items-center gap-1.5 pb-0.5 flex-wrap lg:flex-nowrap lg:overflow-x-auto scrollbar-none lg:shrink-0 lg:ml-auto">
-              {workspaceOptions.length > 0 && (
-                <MultiSelectFilter
-                  options={workspaceOptions}
-                  selectedValues={globalWorkspaces}
-                  onChange={(vals) => {
-                    setGlobalWorkspaces(vals);
-                    if (vals.length > 0) {
-                      setGlobalSubWorkspaces(prev => prev.filter(sw => {
-                        const match = metrics.find(m => m.subWorkspaceName === sw);
-                        return match?.workspaceName && vals.includes(match.workspaceName);
-                      }));
-                    }
-                  }}
-                  placeholder="Workspaces"
-                />
-              )}
-
-              {subWorkspaceOptions.length > 0 && (
-                <MultiSelectFilter
-                  options={subWorkspaceOptions}
-                  selectedValues={globalSubWorkspaces}
-                  onChange={setGlobalSubWorkspaces}
-                  placeholder="Sub-workspaces"
-                />
-              )}
-
-              <MultiSelectFilter
-                options={SCOPE_OPTIONS}
-                selectedValues={globalScopes}
-                onChange={setGlobalScopes}
-                placeholder="Scopes"
-              />
-
-              <MultiSelectFilter
-                options={STATUS_OPTIONS}
-                selectedValues={globalStatuses}
-                onChange={setGlobalStatuses}
-                placeholder="Statuses"
-              />
-
-              <MultiSelectFilter
-                options={userOptions}
-                selectedValues={globalUsers}
-                onChange={setGlobalUsers}
-                placeholder="Users"
-              />
-
-              <AppButton
-                variant="outline"
-                size="sm"
-                onClick={handlePrintSnapshot}
-                leftIcon={<Printer className="h-3.5 w-3.5 shrink-0" />}
-                className="theme-card-structural hidden lg:inline-flex text-xs shrink-0"
-                title="Print executive snapshot"
-              >
-                Snapshot
-              </AppButton>
-            </div>
-          )}
         </div>
 
         {/* HIERARCHY & DEPARTMENT FILTER BAR (Overview Mode) */}
@@ -666,6 +617,55 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
                 <UserPlus className="w-3.5 h-3.5" />
                 Enrolled me
               </button>
+
+              {/* Workspace, scope, status and user filters sit in this same bar (30 Nov 2026): one filter row */}
+              <span aria-hidden className="mx-1 hidden h-5 w-px bg-border sm:inline-block" />
+              {workspaceOptions.length > 0 && (
+                <MultiSelectFilter
+                  options={workspaceOptions}
+                  selectedValues={globalWorkspaces}
+                  onChange={(vals) => {
+                    setGlobalWorkspaces(vals);
+                    if (vals.length > 0) {
+                      setGlobalSubWorkspaces(prev => prev.filter(sw => {
+                        const match = metrics.find(m => m.subWorkspaceName === sw);
+                        return match?.workspaceName && vals.includes(match.workspaceName);
+                      }));
+                    }
+                  }}
+                  placeholder="Workspaces"
+                />
+              )}
+
+              {subWorkspaceOptions.length > 0 && (
+                <MultiSelectFilter
+                  options={subWorkspaceOptions}
+                  selectedValues={globalSubWorkspaces}
+                  onChange={setGlobalSubWorkspaces}
+                  placeholder="Sub-workspaces"
+                />
+              )}
+
+              <MultiSelectFilter
+                options={SCOPE_OPTIONS}
+                selectedValues={globalScopes}
+                onChange={setGlobalScopes}
+                placeholder="Scopes"
+              />
+
+              <MultiSelectFilter
+                options={STATUS_OPTIONS}
+                selectedValues={globalStatuses}
+                onChange={setGlobalStatuses}
+                placeholder="Statuses"
+              />
+
+              <MultiSelectFilter
+                options={userOptions}
+                selectedValues={globalUsers}
+                onChange={setGlobalUsers}
+                placeholder="Users"
+              />
 
               <ResetFiltersButton
                 hasFilters={Boolean(selectedDepartmentNames.length > 0 || (isSuperAdmin && hierarchyScope !== "all"))}
