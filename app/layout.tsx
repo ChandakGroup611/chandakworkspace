@@ -19,7 +19,7 @@ const roboto = Roboto({ subsets: ['latin'], weight: ['300', '400', '500', '700']
 export const viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
+  // pinch-to-zoom stays available (30 Nov 2026); fields are 16 px on phones so iOS doesn't jump-zoom
   viewportFit: 'cover' as const,
   // Browser UI colour follows light/dark mode (matches --bg-app of Chandak Classic).
   // ui-audit-ignore-next-line meta theme-color must be a literal colour

@@ -511,7 +511,7 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
 
           {/* FILTERS & SNAPSHOT (Right side) */}
           {activeView === "overview" && (
-            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-0.5 shrink-0 ml-auto flex-nowrap">
+            <div className="flex items-center gap-1.5 pb-0.5 flex-wrap lg:flex-nowrap lg:overflow-x-auto scrollbar-none lg:shrink-0 lg:ml-auto">
               {workspaceOptions.length > 0 && (
                 <MultiSelectFilter
                   options={workspaceOptions}

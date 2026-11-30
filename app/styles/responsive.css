@@ -14,3 +14,32 @@
 }
 /* single-choice dropdowns are never narrower than their value and arrow */
 select:not([multiple]) { min-width: 4.25rem; }
+
+/* Screen fit (30 Nov 2026), phones and tablets only. components/ui/ScreenFit.tsx marks what runs
+   past the right edge of the screen; these rules make it fit. Nothing is hidden or moved. */
+@media (max-width: 1023px) {
+  /* a row of buttons or filters that doesn't fit continues on the next line */
+  [data-fit-wrap] { flex-wrap: wrap !important; min-width: 0 !important; max-width: 100% !important; flex-shrink: 1 !important; row-gap: 0.5rem; }
+  [data-fit-wrap] > * { flex-shrink: 0 !important; max-width: 100%; }
+  /* a sideways-scrolling row wider than the screen is narrowed so it can scroll */
+  [data-fit-narrow] { min-width: 0 !important; max-width: 100% !important; flex-shrink: 1 !important; }
+  /* a table cut off by its card scrolls sideways inside the card */
+  [data-fit-scroll] { overflow-x: auto !important; -webkit-overflow-scrolling: touch; }
+  /* other text cut off by its card wraps */
+  [data-fit-text] { white-space: normal !important; overflow-wrap: anywhere; min-width: 0; }
+  /* rows that scroll sideways fade at the edge while there is more to see */
+  [data-fit-more] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+}
+
+/* Phones under 400 px: the top bar's icons are 34 px so the whole bar fits, account menu
+   included (touch screens otherwise make them 40 px, which pushed the account button off). */
+@media (pointer: coarse) and (max-width: 399px) {
+  header :is(button, [role="button"], a) { min-height: 34px !important; min-width: 34px !important; }
+}
+
+/* Touch screens: small icon-only links get the same 40 px tap size as icon buttons. */
+@media (pointer: coarse) {
+  main a:where(:has(> svg:only-child)):not(:where(.fc *, .react-datepicker *, [role="grid"] *, [data-calendar] *, .rdp *)) {
+    min-height: 40px; min-width: 40px; display: inline-flex; align-items: center; justify-content: center;
+  }
+}
