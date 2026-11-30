@@ -77,7 +77,8 @@ function fitPass(main: HTMLElement, ctx: Ctx): boolean {
           changed = true;
           continue;
         }
-        if (leaf && !el.hasAttribute("data-fit-text")) {
+        // text already shortened on purpose with "…" stays as it is
+        if (leaf && !el.hasAttribute("data-fit-text") && ctx.gcs(el).textOverflow !== "ellipsis") {
           el.setAttribute("data-fit-text", "");
           changed = true;
           continue;
