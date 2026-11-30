@@ -228,8 +228,11 @@ export default function ModuleRbacManager({
     <div className="space-y-6 w-full max-w-7xl mx-auto">
       {showModuleSwitcher && (
         <div>
-          <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading">Access policies</h1>
-          <p className="text-[13px] text-muted mt-0.5">Who can see and do what in each module.</p>
+          <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading">RBAC access policies</h1>
+          <p className="text-[13px] text-muted mt-0.5">
+            The built-in roles of each module. To create your own roles and tick module and sub-module permissions, use{" "}
+            <Link href="/iam" className="font-semibold text-primary hover:underline">IAM controls</Link>.
+          </p>
         </div>
       )}
       {/* Module Switcher Bar (Rendered when showModuleSwitcher is active) */}

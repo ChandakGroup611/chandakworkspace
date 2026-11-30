@@ -126,7 +126,7 @@ const taskNavGroups: NavGroup[] = [
         ]
       },
       { label: "Users", href: "/users", icon: Users, permission: "USERS_VIEW" },
-      { label: "Access policies", href: "/rbac", icon: Key, permission: "USERS_VIEW" },
+      { label: "RBAC access policies", href: "/rbac", icon: Key, permission: "USERS_VIEW" },
       { label: "IAM controls", href: "/iam", icon: UserCheck, permission: "IAM_VIEW" },
       { label: "Learning hub", href: "/learning", icon: BookOpen },
     ]
@@ -192,7 +192,7 @@ const vehicleNavGroups: NavGroup[] = [
       { label: "Fleet reports", href: "/vehicle/reports", icon: LineChart, fleetModule: "REPORTS" },
       { label: "My assigned vehicles", href: "/vehicle/my-garage", icon: LifeBuoy, fleetModule: "MY_GARAGE" },
       { label: "Fleet guidelines and SOPs", href: "/vehicle/learning", icon: BookOpen, fleetModule: "LEARNING" },
-      { label: "Access policies", href: "/vehicle/rbac", icon: Key, fleetModule: "RBAC" },
+      { label: "RBAC access policies", href: "/vehicle/rbac", icon: Key, fleetModule: "RBAC" },
       { label: "Fleet settings", href: "/vehicle/settings", icon: Settings, fleetModule: "SETTINGS" },
     ]
   }
@@ -211,7 +211,7 @@ const dashboardsNavGroups: NavGroup[] = [
       { label: "Engineering budget", href: "/dashboards/engg", icon: LineChart, permission: "DASH_ENGG_VIEW" },
       { label: "Sales (Salesforce)", href: "/dashboards/sfdc", icon: LineChart, permission: "DASH_SFDC_VIEW" },
       { label: "Workspace admin", href: "/dashboards/cws", icon: LineChart, permission: "DASH_CWS_VIEW" },
-      { label: "Access policies", href: "/rbac?module=DASHBOARDS", icon: Key, permission: "DASH_ADM_VIEW" },
+      { label: "RBAC access policies", href: "/rbac?module=DASHBOARDS", icon: Key, permission: "DASH_ADM_VIEW" },
     ]
   }
 ];

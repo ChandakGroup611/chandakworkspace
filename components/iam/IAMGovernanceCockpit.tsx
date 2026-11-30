@@ -423,8 +423,9 @@ export default function IAMGovernanceCockpit({
           </div>
           <div>
             <h1 className={cn("text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading ", "")}>
-              Access control
+              IAM controls
             </h1>
+            <p className="text-[13px] text-muted mt-0.5">Create roles and tick what each role can view, create, edit and delete in every module and sub-module.</p>
           </div>
         </div>
 
