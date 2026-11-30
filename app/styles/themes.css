@@ -950,4 +950,16 @@
   :is(button, [role="button"]):where(:has(> svg:only-child), :has(> span.sr-only + svg), :has(> svg + span.sr-only)):not(:where(.fc *, .react-datepicker *, [role="grid"] *, [data-calendar] *, .rdp *)) {
     min-width: 40px;
   }
+  /* Empty buttons drawn as tick boxes or dots (IAM permission matrix, 30 Nov 2026) keep their own
+     size, so they stay square; an invisible area around them makes them as easy to tap. */
+  :is(button, [role="button"]):empty {
+    min-height: 0;
+    min-width: 0;
+    position: relative;
+  }
+  :is(button, [role="button"]):empty::after {
+    content: "";
+    position: absolute;
+    inset: -10px;
+  }
 }
