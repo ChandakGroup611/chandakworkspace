@@ -80,18 +80,24 @@ async function lookupQrToken(token: string): Promise<QrVerificationResult> {
 
   if (!r.is_superseded) return { ...base, status: "ACTIVE_GFC" };
 
-  const { data: latest } = await supabaseAdmin
+  // The site sheet stays valid until a newer revision is released for construction. A newer
+  // revision that is only submitted or under review does not replace it yet.
+  const { data: newerGfc } = await supabaseAdmin
     .from("dmac_drawing_revisions")
     .select("rev_no")
     .eq("drawing_id", r.drawing_id)
     .eq("is_gfc", true)
-    .eq("is_superseded", false)
+    .gt("rev_no", r.rev_no)
+    .order("rev_no", { ascending: false })
+    .limit(1)
     .maybeSingle();
+
+  if (!newerGfc) return { ...base, status: "ACTIVE_GFC" };
 
   return {
     ...base,
     status: "SUPERSEDED",
-    latestApprovedRev: latest ? `R${latest.rev_no} (GFC)` : "a newer revision",
+    latestApprovedRev: `R${newerGfc.rev_no} (GFC)`,
   };
 }
 

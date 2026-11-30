@@ -380,9 +380,20 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
 
             <AppCard className="border-border shadow-xs">
               <AppCardHeader className="bg-surface/50 border-b border-border pb-3">
-                <AppCardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <History className="h-4 w-4 text-primary" /> Revision history
-                </AppCardTitle>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <AppCardTitle className="text-sm font-semibold flex items-center gap-2">
+                    <History className="h-4 w-4 text-primary" /> Revision history
+                  </AppCardTitle>
+                  {revisions.length > 0 && (
+                    <a
+                      href={`/api/design/comment-sheet/${encodeURIComponent(drawing.id)}`}
+                      className="text-xs font-semibold text-primary hover:underline"
+                      title="Download every comment and the designer's answers as Excel"
+                    >
+                      Comment response sheet (Excel)
+                    </a>
+                  )}
+                </div>
               </AppCardHeader>
               <AppCardContent className="p-5 space-y-2 text-xs">
                 {revisions.length === 0 && <span className="text-muted-foreground">Nothing submitted yet.</span>}

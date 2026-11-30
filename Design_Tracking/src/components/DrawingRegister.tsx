@@ -437,8 +437,89 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
         )}
       </div>
 
-      {/* Table with Horizontal Scroll Container */}
-      <div className="rounded-lg border border-border bg-surface overflow-hidden shadow-xs">
+      {/* Phones: one card per drawing instead of a 1,300 px wide table */}
+      <div className="md:hidden space-y-2">
+        {filteredDrawings.length === 0 ? (
+          <div className="rounded-lg border border-border bg-surface">
+            {drawings.length === 0 ? (
+              <EmptyState
+                title="No drawings in the register yet"
+                description="Upload the first drawing sheet and it appears here with its revision and status."
+                action={<AppButton type="button" onClick={onOpenUploadModal}>Upload drawing</AppButton>}
+              />
+            ) : (
+              <EmptyState
+                kind="no-results"
+                title="No drawing sheets match these filters"
+                description="Change or clear the filters to see the other sheets."
+                action={<AppButton type="button" variant="secondary" onClick={handleClearAllFilters}>Clear filters</AppButton>}
+              />
+            )}
+          </div>
+        ) : (
+          filteredDrawings.map((item) => (
+            <div
+              key={item.id}
+              data-record-id={item.id}
+              data-highlight={item.id === highlightId || item.id === editedId || undefined}
+              className="rounded-lg border border-border bg-surface p-3 shadow-xs"
+            >
+              <button
+                type="button"
+                onClick={() => setDrawingForm({ drawing: item, mode: "view" })}
+                className="w-full text-left cursor-pointer"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-mono font-semibold text-[13px] text-foreground break-all">{item.code}</div>
+                    <div className="text-[13px] font-semibold text-foreground leading-snug mt-0.5">{item.title}</div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded font-mono font-semibold text-xs bg-sunken border border-border text-foreground shrink-0">
+                    {item.revision}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                  <span className={`px-2 py-0.5 rounded-full text-xs font-semibold border ${getStatusBadge(item.status)}`}>{item.status}</span>
+                  <span className={`px-2 py-0.5 rounded text-xs font-semibold border ${getDisciplineBadge(item.discipline)}`}>{item.discipline}</span>
+                </div>
+                <div className="mt-2 text-xs text-muted-foreground space-y-0.5">
+                  <div className="truncate">{item.project}{item.consultant ? ` · ${item.consultant}` : ""}</div>
+                  <div>
+                    Submitted {item.submittedDate}
+                    {item.approvedDate ? <span className="text-success-text"> · GFC {item.approvedDate}</span> : null}
+                  </div>
+                </div>
+              </button>
+              <div className="grid grid-cols-3 gap-2 mt-3">
+                <button
+                  type="button"
+                  onClick={() => handleViewDrawing(item)}
+                  className="h-11 rounded-lg border border-border bg-surface text-foreground text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" /> Open
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDownloadDrawing(item)}
+                  className="h-11 rounded-lg border border-border bg-surface text-foreground text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <Download className="h-3.5 w-3.5" /> Download
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenReviewModal(item)}
+                  className="h-11 rounded-lg border border-success-border bg-success-soft text-success-text text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" /> Review
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Tablets and up: table with horizontal scroll container */}
+      <div className="hidden md:block rounded-lg border border-border bg-surface overflow-hidden shadow-xs">
         <div className="overflow-x-auto custom-scrollbar">
           <table className="w-full text-left text-xs border-collapse min-w-[1300px]">
             <thead>

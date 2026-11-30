@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 
 // ---------- server-side access guard for Design Tracking, DMAC and DMS ----------
@@ -27,6 +28,66 @@ const CAP_PERMISSION_MAP: Record<DesignCap, string> = {
   rfis: "RFIS_RAISE",
 };
 
+// Loaded once per request: a DMS action used to repeat these reads up to five times.
+const loadDesignAccess = cache(async (userId: string) => {
+  const { data } = await supabaseAdmin.from("design_user_access").select("*").eq("user_id", userId).maybeSingle();
+  return data as Record<string, any> | null;
+});
+const isSuperAdminCached = cache(async (userId: string) => {
+  const { hasPermission } = await import("@/lib/permissions");
+  return hasPermission(userId, "SUPER_ADMIN");
+});
+const canCached = cache(async (userId: string, perm: string, projectId: string | null, subProjectId: string | null) => {
+  const { can } = await import("@/lib/permissions/module-access");
+  if (!projectId && !subProjectId) return can(userId, "DESIGN_TRACKING", perm);
+  return can(userId, "DESIGN_TRACKING", perm, { project_id: projectId, sub_project_id: subProjectId });
+});
+
+export type DesignProjectScope = { all: true; projectIds: null } | { all: false; projectIds: string[] };
+
+/**
+ * Which projects this person may see in Design Tracking. Super Admins, Design administrators and
+ * people with project access "ALL" see everything; everyone else sees only their assigned projects.
+ * Used to filter data on the server so other projects never reach the browser.
+ */
+export async function getDesignProjectScope(userId: string): Promise<DesignProjectScope> {
+  if (await isSuperAdminCached(userId)) return { all: true, projectIds: null };
+  const access = await loadDesignAccess(userId);
+  if (!access) {
+    // No Design access row: the module role alone decides, and it carries no project list.
+    return { all: true, projectIds: null };
+  }
+  const isDesignAdmin = String(access.design_role || "").toUpperCase() === "DESIGN_ADMIN";
+  if (isDesignAdmin || String(access.project_access_type || "ALL").toUpperCase() !== "SPECIFIC") {
+    return { all: true, projectIds: null };
+  }
+  return { all: false, projectIds: (access.assigned_project_ids || []).filter(Boolean) };
+}
+
+/**
+ * DMAC tables use dmac_projects ids, while Design access lists design_projects ids
+ * (dmac_projects.legacy_design_project_id links them). Returns the dmac project ids this
+ * person may see, or null for all projects.
+ */
+export async function getAllowedDmacProjectIds(userId: string): Promise<Set<string> | null> {
+  const scope = await getDesignProjectScope(userId);
+  if (scope.all) return null;
+  const allowed = new Set(scope.projectIds);
+  const { data } = await supabaseAdmin.from("dmac_projects").select("id, legacy_design_project_id");
+  const out = new Set<string>();
+  for (const p of data || []) {
+    if (allowed.has(p.id) || (p.legacy_design_project_id && allowed.has(p.legacy_design_project_id))) out.add(p.id);
+  }
+  return out;
+}
+
+/** The id that Design access checks for a dmac project: its design_projects id when linked. */
+export async function designScopeIdForDmacProject(dmacProjectId: string | null | undefined): Promise<string | null> {
+  if (!dmacProjectId) return null;
+  const { data } = await supabaseAdmin.from("dmac_projects").select("id, legacy_design_project_id").eq("id", dmacProjectId).maybeSingle();
+  return data?.legacy_design_project_id || data?.id || dmacProjectId;
+}
+
 export async function requireDesign(
   cap: DesignCap,
   projectIds?: (string | null | undefined)[] | string | null,
@@ -35,10 +96,8 @@ export async function requireDesign(
   const { getCachedUser } = await import("@/lib/auth/cached-user");
   const { user } = await getCachedUser();
   if (!user) throw new Error("Please sign in again.");
-  const { hasPermission } = await import("@/lib/permissions");
-  if (await hasPermission(user.id, "SUPER_ADMIN")) return user;
+  if (await isSuperAdminCached(user.id)) return user;
 
-  const { can } = await import("@/lib/permissions/module-access");
   const ids = (Array.isArray(projectIds) ? projectIds : [projectIds]).filter((x): x is string => !!x && x !== "ALL");
   const subIds = (Array.isArray(subProjectIds) ? subProjectIds : [subProjectIds]).filter((x): x is string => !!x && x !== "ALL");
   const reqPerm = CAP_PERMISSION_MAP[cap] || "DESIGN_PROJECTS_VIEW";
@@ -50,16 +109,24 @@ export async function requireDesign(
     const checks: Promise<boolean>[] = [];
     for (const pid of pairs) {
       for (const sid of subPairs) {
-        checks.push(can(user.id, "DESIGN_TRACKING", reqPerm, { project_id: pid, sub_project_id: sid }));
+        checks.push(canCached(user.id, reqPerm, pid, sid));
       }
     }
     allowedByModule = (await Promise.all(checks)).every(Boolean);
   } else {
-    allowedByModule = await can(user.id, "DESIGN_TRACKING", reqPerm);
+    allowedByModule = await canCached(user.id, reqPerm, null, null);
   }
 
-  const { data: access } = await supabaseAdmin.from("design_user_access").select("*").eq("user_id", user.id).maybeSingle();
+  const access = await loadDesignAccess(user.id);
   if (allowedByModule) {
+    // The Design project limits apply even when the module role allows the action
+    if (access && ids.length > 0) {
+      const isDesignAdmin = String(access.design_role || "").toUpperCase() === "DESIGN_ADMIN";
+      if (!isDesignAdmin && String(access.project_access_type || "ALL").toUpperCase() === "SPECIFIC") {
+        const allowed: string[] = access.assigned_project_ids || [];
+        if (ids.some((id) => !allowed.includes(id))) throw new Error("This project is outside your assigned Design projects.");
+      }
+    }
     // Also enforce sub-project isolation if design_user_access restricts sub-projects
     if (access && subIds.length > 0) {
       const isDesignAdmin = String(access.design_role || "").toUpperCase() === "DESIGN_ADMIN";

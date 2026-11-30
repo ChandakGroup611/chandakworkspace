@@ -31,6 +31,7 @@ import { ChandakMessengerTrigger } from "@/components/messenger/ChandakMessenger
 import { CopilotDrawer } from "@/components/copilot/CopilotDrawer";
 import { ChandakMitraIcon } from "@/components/copilot/ChandakMitraIcon";
 import { GlobalVoiceAssistant } from "@/components/voice/GlobalVoiceAssistant";
+import { clearDesignBrowserCache } from "@/lib/design-cache";
 
 type QuickAction = { id: string; label: string; href: string; icon: React.ElementType };
 const QUICK_ACTIONS: QuickAction[] = [
@@ -119,7 +120,7 @@ export default function Navbar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => 
   const signOut = async () => {
     setLoggingOut(true);
     document.cookie = "active_module=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-    try { await supabase.auth.signOut(); } catch (e) { console.error(e); }
+    try { clearDesignBrowserCache(); await supabase.auth.signOut(); } catch (e) { console.error(e); }
     window.location.href = "/login";
   };
 

@@ -1,7 +1,8 @@
 "use server";
 
 import { supabaseAdmin } from "@/lib/supabase/service_role";
-import { requireDesign } from "@/lib/permissions/design-guard";
+import { requireDesign, getDesignProjectScope } from "@/lib/permissions/design-guard";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { can, invalidateModuleAccessCache } from "@/lib/permissions/module-access";
 import { 
   ProjectMaster, 
@@ -47,10 +48,20 @@ async function getSupabase() {
  */
 export async function fetchFullDesignTrackingState() {
   try {
-    await requireDesign("any");
+    const viewer = await requireDesign("any");
     const supabase = await getSupabase();
 
-    // Parallel fetch with error suppression if tables don't exist yet
+    // Only the person's own projects leave the server. Before, every project's data reached every
+    // browser and was filtered there. "None" uses an id that can't match, so the lists come back empty.
+    const scope = await getDesignProjectScope(viewer.id);
+    const NO_MATCH = "00000000-0000-0000-0000-000000000000";
+    const scopeIds = scope.all ? null : scope.projectIds.length ? scope.projectIds : [NO_MATCH];
+    const byProject = <Q extends { in: (col: string, vals: string[]) => Q }>(q: Q, col = "project_id"): Q =>
+      scopeIds ? q.in(col, scopeIds) : q;
+    const isAccessAdmin = await requireDesign("admin").then(() => true, () => false);
+
+    // Parallel fetch with error suppression if tables don't exist yet. Big tables are paged past
+    // the 1,000-row API limit, which used to cut them off silently.
     const [
       projectsRes,
       towersRes,
@@ -69,22 +80,27 @@ export async function fetchFullDesignTrackingState() {
       userAccessRes,
       umaRes
     ] = await Promise.all([
-      supabase.from("design_projects").select("*").order("name"),
-      supabase.from("design_towers").select("*").order("tower_name"),
+      byProject(supabase.from("design_projects").select("*").order("name"), "id"),
+      byProject(supabase.from("design_towers").select("*").order("tower_name")),
       supabase.from("design_packages").select("*").order("name"),
       supabase.from("design_sub_packages").select("*").order("package_name"),
       supabase.from("design_statutory_authorities").select("*").order("authority_name"),
       supabase.from("design_consultants").select("*").order("firm_name"),
-      supabase.from("design_matrix_entries").select("*"),
-      supabase.from("design_look_aheads").select("*").order("planned_date"),
-      supabase.from("design_statutory_clearances").select("*"),
-      supabase.from("design_drawings").select("*").order("created_at", { ascending: false }),
-      supabase.from("design_transmittals").select("*").order("issue_date", { ascending: false }),
-      supabase.from("design_rfis").select("*").order("raised_date", { ascending: false }),
-      supabase.from("design_matrix_audit_logs").select("*").order("timestamp", { ascending: false }).limit(150),
+      fetchAllRows(() => byProject(supabase.from("design_matrix_entries").select("*").order("id"))),
+      fetchAllRows(() => byProject(supabase.from("design_look_aheads").select("*").order("planned_date").order("id"))),
+      fetchAllRows(() => byProject(supabase.from("design_statutory_clearances").select("*").order("id"))),
+      fetchAllRows(() => byProject(supabase.from("design_drawings").select("*").order("created_at", { ascending: false }).order("id"))),
+      fetchAllRows(() => byProject(supabase.from("design_transmittals").select("*").order("issue_date", { ascending: false }).order("id"))),
+      fetchAllRows(() => byProject(supabase.from("design_rfis").select("*").order("raised_date", { ascending: false }).order("id"))),
+      byProject(supabase.from("design_matrix_audit_logs").select("*").order("timestamp", { ascending: false }).limit(150)),
       supabase.from("design_rbac_policies").select("*"),
-      supabase.from("design_user_access").select("*"),
-      supabase.from("user_module_access").select("user_id, role_code, scope").eq("module_code", "DESIGN_TRACKING")
+      // Everyone's access list is for Design administrators only; others get their own entry
+      isAccessAdmin
+        ? supabase.from("design_user_access").select("*")
+        : supabase.from("design_user_access").select("*").eq("user_id", viewer.id),
+      isAccessAdmin
+        ? supabase.from("user_module_access").select("user_id, role_code, scope").eq("module_code", "DESIGN_TRACKING")
+        : supabase.from("user_module_access").select("user_id, role_code, scope").eq("module_code", "DESIGN_TRACKING").eq("user_id", viewer.id)
     ]);
 
     const userAccessList = [...(userAccessRes.data || [])];
@@ -125,12 +141,12 @@ export async function fetchFullDesignTrackingState() {
         subPackages: subPackagesRes.data || null,
         authorities: authoritiesRes.data || null,
         consultants: consultantsRes.data || null,
-        packageStatuses: matrixRes.data || null,
-        lookAheads: lookAheadsRes.data || null,
-        statutoryClearances: clearancesRes.data || null,
-        drawings: drawingsRes.data || null,
-        transmittals: transmittalsRes.data || null,
-        rfis: rfisRes.data || null,
+        packageStatuses: matrixRes.error ? null : matrixRes.data,
+        lookAheads: lookAheadsRes.error ? null : lookAheadsRes.data,
+        statutoryClearances: clearancesRes.error ? null : clearancesRes.data,
+        drawings: drawingsRes.error ? null : drawingsRes.data,
+        transmittals: transmittalsRes.error ? null : transmittalsRes.data,
+        rfis: rfisRes.error ? null : rfisRes.data,
         auditLogs: auditRes.data || null,
         rbacPolicies: rbacRes.data || null,
         userAccessList
@@ -1263,7 +1279,8 @@ export async function fetchDesignWorkspaceUsersAction(): Promise<{
   error?: string;
 }> {
   try {
-    await requireDesign("any");
+    const viewer = await requireDesign("any");
+    const isAccessAdmin = await requireDesign("admin").then(() => true, () => false);
     const supabase = await getSupabase();
 
     const [
@@ -1405,7 +1422,8 @@ export async function fetchDesignWorkspaceUsersAction(): Promise<{
         inviteStatus,
         assignedAt: uma?.granted_at || access?.updatedAt || null,
         assignedByName: uma?.granted_by ? userNameById.get(uma.granted_by) || access?.updatedBy || null : access?.updatedBy || null,
-        designAccess: access
+        // Other people's access settings are for Design administrators only
+        designAccess: isAccessAdmin || u.id === viewer.id ? access : null
       };
     });
 

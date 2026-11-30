@@ -2,6 +2,7 @@
 
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { requireDesign } from "@/lib/permissions/design-guard";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { hasPermission } from "@/lib/permissions";
 import { notifyDrawingEvent } from "@/lib/dmac/notify";
 import { processDueDrawingCoordinationTasksAndSlaAction } from "@/lib/actions/drawing-coordination";
@@ -80,12 +81,12 @@ export async function fetchLiveTransmittalsAction(projectIdFilter?: string): Pro
 
     const [trmRes, itemRes, projRes, deptRes, drawRes, revRes, trackerRes] = await Promise.all([
       supabaseAdmin.from("dmac_transmittals").select("*").order("issued_at", { ascending: false }).limit(200),
-      supabaseAdmin.from("dmac_transmittal_items").select("*"),
+      fetchAllRows(() => supabaseAdmin.from("dmac_transmittal_items").select("*").order("id")),
       supabaseAdmin.from("dmac_projects").select("id, name"),
       supabaseAdmin.from("departments").select("id, name").order("name"),
       supabaseAdmin.from("dmac_drawings").select("id, drawing_number, title, project_id, latest_rev_no, current_status").order("created_at", { ascending: false }).limit(400),
-      supabaseAdmin.from("dmac_drawing_revisions").select("id, drawing_id, rev_no").order("rev_no", { ascending: false }),
-      supabaseAdmin.from("drawing_coordination_tracker").select("id, drawing_id"),
+      fetchAllRows(() => supabaseAdmin.from("dmac_drawing_revisions").select("id, drawing_id, rev_no").order("rev_no", { ascending: false }).order("id")),
+      fetchAllRows(() => supabaseAdmin.from("drawing_coordination_tracker").select("id, drawing_id").order("id")),
     ]);
 
     if (trmRes.error) throw trmRes.error;

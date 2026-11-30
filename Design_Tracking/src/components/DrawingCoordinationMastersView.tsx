@@ -12,12 +12,14 @@ import {
   saveSlaStatusMasterAction,
   type AllCoordinationMasters,
 } from "@/lib/actions/drawing-coordination-masters";
+import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 
 type MasterTab = "INTERVALS" | "STATUSES" | "OUTCOMES" | "SLA";
 
 const inputCls = "w-full text-xs rounded-lg bg-surface border border-border px-2.5 py-1.5 text-foreground";
 
 export function DrawingCoordinationMastersView() {
+  const [askConfirm, confirmDialog] = useConfirmDialog();
   const [tab, setTab] = useState<MasterTab>("INTERVALS");
   const [data, setData] = useState<AllCoordinationMasters | null>(null);
   const [loading, setLoading] = useState(true);
@@ -117,7 +119,7 @@ export function DrawingCoordinationMastersView() {
     table: "drawing_schedule_intervals" | "drawing_coordination_statuses" | "drawing_review_outcomes" | "drawing_sla_statuses",
     id: string
   ) => {
-    if (!confirm("Delete this master record?")) return;
+    if (!(await askConfirm({ title: "Delete this master record?", tone: "danger", confirmLabel: "Delete" }))) return;
     const res = await deleteCoordinationMasterAction(table, id);
     if (!res.success) return toast.error(res.error || "Delete failed.");
     toast.success("Master record deleted.");
@@ -126,6 +128,7 @@ export function DrawingCoordinationMastersView() {
 
   return (
     <div className="space-y-4 text-xs">
+      {confirmDialog}
       <div className="flex flex-wrap items-center gap-1 bg-sunken p-1 rounded-lg border border-border w-fit">
         {(
           [

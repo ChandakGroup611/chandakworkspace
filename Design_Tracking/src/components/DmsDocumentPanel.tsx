@@ -627,11 +627,11 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
           <div className="rounded-lg border border-border p-2.5 space-y-2 bg-surface/60">
             <div className="flex items-center justify-between gap-2">
               <div className="text-[11px] font-semibold text-muted-foreground">Document access (RBAC)</div>
-              <span className="text-[10px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 {docGrants.length === 0 ? "All folder users" : `${docGrants.length} custom`}
               </span>
             </div>
-            <p className="text-[10px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Only users, groups, departments, &amp; roles with access to this folder are listed.
             </p>
             <div className="flex items-center gap-1">
@@ -693,7 +693,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
             {docGrants.length > 0 && (
               <div className="space-y-1.5">
                 {docGrants.map((g, idx) => (
-                  <div key={`${g.userId || g.roleCode}-${idx}`} className="p-1.5 rounded border border-border bg-background space-y-1 text-[10px]">
+                  <div key={`${g.userId || g.roleCode}-${idx}`} className="p-1.5 rounded border border-border bg-background space-y-1 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold truncate">{g.label}</span>
                       <button
@@ -834,11 +834,11 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
                   <span className="font-semibold flex items-center gap-1.5">
                     v{v.versionNo}
                     {isLive ? (
-                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-success-soft text-success-text">
+                      <span className="px-1.5 py-0.5 rounded-full text-xs font-bold bg-success-soft text-success-text">
                         LIVE
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-sunken text-muted-foreground border border-border">
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-xs font-semibold bg-sunken text-muted-foreground border border-border">
                         <Lock className="h-2.5 w-2.5" /> LOCKED
                       </span>
                     )}

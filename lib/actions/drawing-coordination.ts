@@ -1,9 +1,10 @@
 "use server";
 
 import { supabaseAdmin } from "@/lib/supabase/service_role";
-import { requireDesign } from "@/lib/permissions/design-guard";
+import { requireDesign, getAllowedDmacProjectIds, designScopeIdForDmacProject } from "@/lib/permissions/design-guard";
 import { hasPermission } from "@/lib/permissions";
 import { notifyDrawingEvent } from "@/lib/dmac/notify";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -81,16 +82,16 @@ function computeNextDate(
   }
   const base = new Date(baseIso);
   if (intervalType === "MONTHLY") {
-    const ist = new Date(base.toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
-    const year = ist.getFullYear();
-    const month = ist.getMonth();
-    const day = ist.getDate();
-    const targetMonth = month + 1;
-    const daysInTarget = new Date(year, targetMonth + 1, 0).getDate();
-    const clampedDay = Math.min(day, daysInTarget);
-    const next = new Date(base);
-    next.setUTCFullYear(year, targetMonth, clampedDay);
-    return next.toISOString();
+    // Work on the IST calendar date: shift into IST, step one month with UTC getters, shift back.
+    // Using the IST day with a UTC time put the date one day late near IST midnight.
+    const IST_OFFSET_MS = 330 * 60000;
+    const ist = new Date(base.getTime() + IST_OFFSET_MS);
+    const year = ist.getUTCFullYear();
+    const targetMonth = ist.getUTCMonth() + 1;
+    const daysInTarget = new Date(Date.UTC(year, targetMonth + 1, 0)).getUTCDate();
+    const clampedDay = Math.min(ist.getUTCDate(), daysInTarget);
+    const nextIst = Date.UTC(year, targetMonth, clampedDay, ist.getUTCHours(), ist.getUTCMinutes(), ist.getUTCSeconds());
+    return new Date(nextIst - IST_OFFSET_MS).toISOString();
   }
   const days = Math.max(1, intervalType === "WEEKLY" ? intervalDays || 7 : intervalDays || 1);
   return new Date(base.getTime() + days * 86400000).toISOString();
@@ -290,14 +291,15 @@ export async function initiateDrawingCoordinationOnApproval(params: {
 
     let receivingDeptId = params.receivingDepartmentId || null;
     if (!receivingDeptId) {
-      const { data: engDept } = await supabaseAdmin
+      // Fallback only when exactly one department is named Engineering. Otherwise leave it empty,
+      // so a Design administrator must choose it (nobody can act on the steps until then).
+      const { data: engDepts } = await supabaseAdmin
         .from("departments")
         .select("id")
         .or("is_deleted.is.null,is_deleted.eq.false")
         .ilike("name", "%Engineering%")
-        .limit(1)
-        .maybeSingle();
-      receivingDeptId = engDept?.id || null;
+        .limit(2);
+      receivingDeptId = engDepts && engDepts.length === 1 ? engDepts[0].id : null;
     }
 
     const { data: existing } = await supabaseAdmin
@@ -313,6 +315,9 @@ export async function initiateDrawingCoordinationOnApproval(params: {
     const nextCreationAt = computeNextDate(nowIso, creationCfg.intervalType, creationCfg.intervalDays);
 
     if (existing) {
+      // A new approval always starts a fresh coordination cycle, also for a tracker that was
+      // accepted and closed for an earlier revision.
+      const restartStatus = existing.last_received_rev_no != null ? "AWAITING_RE_RECEIPT" : "AWAITING_DRAWING_RECEIPT";
       await supabaseAdmin
         .from("drawing_coordination_tracker")
         .update({
@@ -322,10 +327,20 @@ export async function initiateDrawingCoordinationOnApproval(params: {
           approved_file_id: primaryFile?.id || existing.approved_file_id,
           approved_at: nowIso,
           approved_by: params.actorId,
-          coordination_status_code: existing.is_closed ? existing.coordination_status_code : "AWAITING_DRAWING_RECEIPT",
-          pending_action: existing.is_closed ? null : "Confirm Drawing Received",
+          coordination_status_code: restartStatus,
+          pending_action: restartStatus === "AWAITING_RE_RECEIPT" ? "Confirm Drawing Received (Revised)" : "Confirm Drawing Received",
           last_handover_at: nowIso,
-          current_responsible_department_id: receivingDeptId || existing.current_responsible_department_id,
+          receiving_department_id: existing.receiving_department_id || receivingDeptId,
+          current_responsible_department_id: existing.receiving_department_id || receivingDeptId,
+          is_closed: false,
+          closed_at: null,
+          closed_by: null,
+          sla_paused: false,
+          sla_status_code: "WITHIN_SLA",
+          sla_breached_at: null,
+          sla_last_notified_at: null,
+          sla_due_at: nextCheckAt,
+          next_check_at: nextCheckAt,
           updated_at: nowIso,
         })
         .eq("id", existing.id);
@@ -337,7 +352,7 @@ export async function initiateDrawingCoordinationOnApproval(params: {
         revNo,
         taskId: existing.active_task_id,
         previousStatus: existing.coordination_status_code,
-        newStatus: "AWAITING_DRAWING_RECEIPT",
+        newStatus: restartStatus,
         action: "DRAWING_APPROVED",
         actorId: params.actorId,
         actorEmail: params.actorEmail,
@@ -345,6 +360,7 @@ export async function initiateDrawingCoordinationOnApproval(params: {
       });
 
       if (existing.active_task_id) {
+        await syncTaskStatusFromCoordination(existing.active_task_id, restartStatus);
         return { trackerId: existing.id, taskSyncStatus: "SYNCED" };
       }
     }
@@ -463,10 +479,10 @@ export async function initiateDrawingCoordinationOnApproval(params: {
 
 export async function retryDrawingTaskSyncAction(trackerId: string): Promise<{ success: boolean; error?: string }> {
   try {
-    const user = await requireDesign("any");
     if (!UUID_RE.test(trackerId)) throw new Error("Invalid tracker ID.");
     const { data: t } = await supabaseAdmin.from("drawing_coordination_tracker").select("*").eq("id", trackerId).single();
     if (!t) throw new Error("Tracker not found.");
+    const user = await requireDesign("any", await designScopeIdForDmacProject(t.project_id));
     if (t.active_task_id) return { success: true };
 
     const res = await initiateDrawingCoordinationOnApproval({
@@ -499,7 +515,9 @@ async function assertDepartmentOrAdmin(userId: string, departmentId: string | nu
   if (await hasPermission(userId, "SUPER_ADMIN")) return;
   const { data: da } = await supabaseAdmin.from("design_user_access").select("design_role").eq("user_id", userId).maybeSingle();
   if (da?.design_role === "DESIGN_ADMIN") return;
-  if (!departmentId) return;
+  if (!departmentId) {
+    throw new Error("No receiving department is set for this drawing. Ask a Design administrator to set it on the coordination schedule.");
+  }
   const { data: um } = await supabaseAdmin.from("user_master").select("department_id").eq("id", userId).maybeSingle();
   if (um?.department_id === departmentId) return;
   const { data: uda } = await supabaseAdmin
@@ -512,26 +530,72 @@ async function assertDepartmentOrAdmin(userId: string, departmentId: string | nu
   throw new Error("Only members of the receiving department or Design Administrators can confirm this action.");
 }
 
+/**
+ * Coordination steps and the states each one may start from. Anything else is refused, so a step
+ * can't be skipped, repeated or run after the drawing was accepted.
+ */
+const ALLOWED_FROM: Record<"RECEIPT" | "DESIGN_RECEIVED" | "OUTCOME", string[]> = {
+  RECEIPT: ["AWAITING_DRAWING_RECEIPT", "AWAITING_RE_RECEIPT"],
+  DESIGN_RECEIVED: ["DRAWING_RECEIVED"],
+  OUTCOME: ["DESIGN_RECEIVED", "UNDER_REVIEW"],
+};
+
+function assertTransition(step: keyof typeof ALLOWED_FROM, current: string) {
+  if (ALLOWED_FROM[step].includes(current)) return;
+  const hint: Record<string, string> = {
+    RETURNED_FOR_REVISION: "The drawing was returned to Design. Wait for the revised drawing to be approved.",
+    REVISED_DRAWING_SUBMITTED: "A revised drawing is in review. Coordination restarts once it is approved.",
+    DRAWING_COORDINATION_COMPLETED: "Coordination for this drawing is already completed.",
+    CLOSED: "Coordination for this drawing is already closed.",
+  };
+  throw new Error(hint[current] || `This step can't be done now. The drawing is at "${current.replace(/_/g, " ").toLowerCase()}".`);
+}
+
+/** Updates only if the tracker is still in the state we read, so two people can't both act on it. */
+async function updateTrackerFrom(trackerId: string, expectedStatus: string, patch: Record<string, any>) {
+  const { data, error } = await supabaseAdmin
+    .from("drawing_coordination_tracker")
+    .update(patch)
+    .eq("id", trackerId)
+    .eq("coordination_status_code", expectedStatus)
+    .eq("is_closed", false)
+    .select("id");
+  if (error) throw new Error(error.message);
+  if (!data || data.length === 0) throw new Error("Someone else just updated this drawing. Refresh and try again.");
+}
+
+/** Each completed step restarts the SLA clock: a breach belongs to the step that was late. */
+async function freshSla(t: any, nowIso: string) {
+  const checkCfg = await resolveScheduleInterval(t.next_check_interval_code || "WEEKLY");
+  const due = computeNextDate(nowIso, checkCfg.intervalType, checkCfg.intervalDays);
+  return { sla_status_code: "WITHIN_SLA", sla_due_at: due, sla_breached_at: null, sla_last_notified_at: null };
+}
+
+async function loadTrackerForStep(trackerId: string, revNo: number) {
+  if (!UUID_RE.test(trackerId)) throw new Error("Invalid tracker ID.");
+  const { data: t } = await supabaseAdmin.from("drawing_coordination_tracker").select("*").eq("id", trackerId).single();
+  if (!t) throw new Error("Tracker not found.");
+  if (t.is_closed) throw new Error("Drawing coordination is already closed.");
+  if (revNo !== t.current_rev_no) throw new Error(`Outdated revision: current revision is R${t.current_rev_no}.`);
+  // The person must have Design access to this drawing's project
+  const user = await requireDesign("any", await designScopeIdForDmacProject(t.project_id));
+  return { t, user };
+}
+
 export async function confirmDrawingReceivedAction(params: {
   trackerId: string;
   revNo: number;
   remarks?: string;
 }): Promise<{ success: boolean; error?: string }> {
   try {
-    const user = await requireDesign("any");
-    const { data: t } = await supabaseAdmin.from("drawing_coordination_tracker").select("*").eq("id", params.trackerId).single();
-    if (!t) throw new Error("Tracker not found.");
-    if (t.is_closed) throw new Error("Drawing coordination is already closed.");
-    if (params.revNo !== t.current_rev_no) {
-      throw new Error(`Outdated revision: current revision is R${t.current_rev_no}.`);
-    }
+    const { t, user } = await loadTrackerForStep(params.trackerId, params.revNo);
+    assertTransition("RECEIPT", t.coordination_status_code);
     await assertDepartmentOrAdmin(user.id, t.receiving_department_id);
 
     const nowIso = new Date().toISOString();
     const prev = t.coordination_status_code;
-    await supabaseAdmin
-      .from("drawing_coordination_tracker")
-      .update({
+    await updateTrackerFrom(t.id, prev, {
+        ...(await freshSla(t, nowIso)),
         coordination_status_code: "DRAWING_RECEIVED",
         pending_action: "Confirm Design Received",
         last_received_at: nowIso,
@@ -539,8 +603,7 @@ export async function confirmDrawingReceivedAction(params: {
         last_received_rev_no: t.current_rev_no,
         current_responsible_user_id: user.id,
         updated_at: nowIso,
-      })
-      .eq("id", t.id);
+      });
 
     await syncTaskStatusFromCoordination(t.active_task_id, "DRAWING_RECEIVED");
     await appendAudit({
@@ -572,20 +635,14 @@ export async function confirmDesignReceivedAction(params: {
   remarks?: string;
 }): Promise<{ success: boolean; error?: string }> {
   try {
-    const user = await requireDesign("any");
-    const { data: t } = await supabaseAdmin.from("drawing_coordination_tracker").select("*").eq("id", params.trackerId).single();
-    if (!t) throw new Error("Tracker not found.");
-    if (t.is_closed) throw new Error("Drawing coordination is already closed.");
-    if (params.revNo !== t.current_rev_no) {
-      throw new Error(`Outdated revision: current revision is R${t.current_rev_no}.`);
-    }
+    const { t, user } = await loadTrackerForStep(params.trackerId, params.revNo);
+    assertTransition("DESIGN_RECEIVED", t.coordination_status_code);
     await assertDepartmentOrAdmin(user.id, t.receiving_department_id);
 
     const nowIso = new Date().toISOString();
     const prev = t.coordination_status_code;
-    await supabaseAdmin
-      .from("drawing_coordination_tracker")
-      .update({
+    await updateTrackerFrom(t.id, prev, {
+        ...(await freshSla(t, nowIso)),
         coordination_status_code: "DESIGN_RECEIVED",
         pending_action: "Submit Review Outcome",
         design_received_at: nowIso,
@@ -593,8 +650,7 @@ export async function confirmDesignReceivedAction(params: {
         design_received_rev_no: t.current_rev_no,
         current_responsible_user_id: user.id,
         updated_at: nowIso,
-      })
-      .eq("id", t.id);
+      });
 
     await syncTaskStatusFromCoordination(t.active_task_id, "DESIGN_RECEIVED");
     await appendAudit({
@@ -627,13 +683,8 @@ export async function submitCoordinationReviewOutcomeAction(params: {
   remarks?: string;
 }): Promise<{ success: boolean; error?: string }> {
   try {
-    const user = await requireDesign("any");
-    const { data: t } = await supabaseAdmin.from("drawing_coordination_tracker").select("*").eq("id", params.trackerId).single();
-    if (!t) throw new Error("Tracker not found.");
-    if (t.is_closed) throw new Error("Drawing coordination is already closed.");
-    if (params.revNo !== t.current_rev_no) {
-      throw new Error(`Outdated revision: current revision is R${t.current_rev_no}.`);
-    }
+    const { t, user } = await loadTrackerForStep(params.trackerId, params.revNo);
+    assertTransition("OUTCOME", t.coordination_status_code);
     await assertDepartmentOrAdmin(user.id, t.receiving_department_id);
 
     const { data: outcome } = await supabaseAdmin
@@ -656,22 +707,27 @@ export async function submitCoordinationReviewOutcomeAction(params: {
     const isReturn = params.outcomeCode === "RETURN_FOR_REVISION";
     const isAccept = params.outcomeCode === "ACCEPT";
 
-    await supabaseAdmin
-      .from("drawing_coordination_tracker")
-      .update({
+    // Accept completes and closes the tracker, so no more reminders or monthly tasks are made.
+    // A return asks Design for a new revision. That revision goes through the normal review loop,
+    // and coordination starts again (receipt first) once it is approved.
+    await updateTrackerFrom(t.id, prev, {
+        ...(isAccept
+          ? { sla_status_code: "RESOLVED", is_closed: true, closed_at: nowIso, closed_by: user.id }
+          : isReturn
+          ? { sla_status_code: "WITHIN_SLA", sla_breached_at: null, sla_paused: true }
+          : await freshSla(t, nowIso)),
         coordination_status_code: nextStatus,
         pending_action: isReturn
           ? "Upload Revised Drawing"
           : isAccept
-          ? "Close Drawing Coordination"
+          ? null
           : "Complete Pending Review",
         last_returned_at: isReturn ? nowIso : t.last_returned_at,
         last_returned_by: isReturn ? user.id : t.last_returned_by,
         last_return_reason: isReturn ? remarks : t.last_return_reason,
         current_responsible_user_id: isReturn ? t.design_owner_id : user.id,
         updated_at: nowIso,
-      })
-      .eq("id", t.id);
+      });
 
     await syncTaskStatusFromCoordination(t.active_task_id, nextStatus);
     await appendAudit({
@@ -707,9 +763,10 @@ export async function closeDrawingCoordinationAction(params: {
   remarks?: string;
 }): Promise<{ success: boolean; error?: string }> {
   try {
-    const user = await requireDesign("gfc");
+    if (!UUID_RE.test(params.trackerId)) throw new Error("Invalid tracker ID.");
     const { data: t } = await supabaseAdmin.from("drawing_coordination_tracker").select("*").eq("id", params.trackerId).single();
     if (!t) throw new Error("Tracker not found.");
+    const user = await requireDesign("gfc", await designScopeIdForDmacProject(t.project_id));
     if (t.is_closed) return { success: true };
 
     const nowIso = new Date().toISOString();
@@ -759,9 +816,11 @@ export async function updateCoordinationScheduleAction(params: {
   nextCreationCustomDate?: string | null;
 }): Promise<{ success: boolean; error?: string }> {
   try {
-    const user = await requireDesign("any");
+    if (!UUID_RE.test(params.trackerId)) throw new Error("Invalid tracker ID.");
     const { data: t } = await supabaseAdmin.from("drawing_coordination_tracker").select("*").eq("id", params.trackerId).single();
     if (!t) throw new Error("Tracker not found.");
+    // Changing who receives the drawing, or its schedule, needs GFC approval rights on the project
+    const user = await requireDesign("gfc", await designScopeIdForDmacProject(t.project_id));
     if (t.is_closed) throw new Error("Cannot edit schedule on a closed tracker.");
 
     const baseIso = t.task_created_at || t.created_at || new Date().toISOString();
@@ -770,7 +829,17 @@ export async function updateCoordinationScheduleAction(params: {
     const nextCheckAt = computeNextDate(baseIso, checkCfg.intervalType, checkCfg.intervalDays, params.nextCheckCustomDate);
     const nextCreationAt = computeNextDate(baseIso, creationCfg.intervalType, creationCfg.intervalDays, params.nextCreationCustomDate);
 
-    const nextDept = UUID_RE.test(params.receivingDepartmentId || "") ? params.receivingDepartmentId! : t.receiving_department_id;
+    let nextDept = t.receiving_department_id;
+    if (UUID_RE.test(params.receivingDepartmentId || "")) {
+      const { data: dept } = await supabaseAdmin
+        .from("departments")
+        .select("id")
+        .eq("id", params.receivingDepartmentId!)
+        .or("is_deleted.is.null,is_deleted.eq.false")
+        .maybeSingle();
+      if (!dept) throw new Error("That receiving department doesn't exist.");
+      nextDept = dept.id;
+    }
 
     await supabaseAdmin
       .from("drawing_coordination_tracker")
@@ -822,21 +891,24 @@ export async function syncTrackerOnRevisionResubmitted(params: {
     .maybeSingle();
   if (!t || t.is_closed) return;
 
+  // The revised drawing now goes through the normal review loop. Engineering is not asked to
+  // receive it until it is approved again (initiateDrawingCoordinationOnApproval restarts the steps).
   const nowIso = new Date().toISOString();
   const prev = t.coordination_status_code;
   await supabaseAdmin
     .from("drawing_coordination_tracker")
     .update({
       current_rev_no: params.revNo,
-      coordination_status_code: "AWAITING_RE_RECEIPT",
-      pending_action: "Confirm Drawing Received (Revised)",
-      last_handover_at: nowIso,
-      current_responsible_department_id: t.receiving_department_id,
+      approval_status: "UNDER_REVIEW",
+      coordination_status_code: "REVISED_DRAWING_SUBMITTED",
+      pending_action: "Approve Revised Drawing",
+      current_responsible_department_id: null,
+      sla_paused: true,
       updated_at: nowIso,
     })
     .eq("id", t.id);
 
-  await syncTaskStatusFromCoordination(t.active_task_id, "AWAITING_RE_RECEIPT");
+  await syncTaskStatusFromCoordination(t.active_task_id, "REVISED_DRAWING_SUBMITTED");
   await appendAudit({
     trackerId: t.id,
     drawingId: t.drawing_id,
@@ -844,11 +916,10 @@ export async function syncTrackerOnRevisionResubmitted(params: {
     revNo: params.revNo,
     taskId: t.active_task_id,
     previousStatus: prev,
-    newStatus: "AWAITING_RE_RECEIPT",
+    newStatus: "REVISED_DRAWING_SUBMITTED",
     action: "REVISED_DRAWING_RESUBMITTED",
     actorId: params.actorId,
     actorEmail: params.actorEmail,
-    newDeptId: t.receiving_department_id,
     details: { revNo: params.revNo },
   });
 
@@ -862,17 +933,20 @@ export async function fetchDrawingCoordinationTrackersAction(): Promise<{
   error?: string;
 }> {
   try {
-    await requireDesign("any");
+    const viewer = await requireDesign("any");
+    const allowedProjects = await getAllowedDmacProjectIds(viewer.id);
     const [trRes, projRes, depRes, deptRes, stRes, slaRes, usersRes] = await Promise.all([
-      supabaseAdmin.from("drawing_coordination_tracker").select("*").order("updated_at", { ascending: false }),
+      fetchAllRows(() => supabaseAdmin.from("drawing_coordination_tracker").select("*").order("updated_at", { ascending: false }).order("id")),
       supabaseAdmin.from("dmac_projects").select("id, name"),
       supabaseAdmin.from("dmac_departments").select("id, name"),
       supabaseAdmin.from("departments").select("id, code, name").or("is_deleted.is.null,is_deleted.eq.false").order("name"),
       supabaseAdmin.from("drawing_coordination_statuses").select("code, name"),
       supabaseAdmin.from("drawing_sla_statuses").select("code, name"),
-      supabaseAdmin.from("user_master").select("id, full_name, email"),
+      fetchAllRows(() => supabaseAdmin.from("user_master").select("id, full_name, email").order("id")),
     ]);
     if (trRes.error) throw trRes.error;
+    // Only trackers for the person's own projects
+    if (allowedProjects) trRes.data = (trRes.data || []).filter((r: any) => allowedProjects.has(r.project_id));
 
     const projMap = new Map((projRes.data || []).map((p: any) => [p.id, p.name]));
     const discMap = new Map((depRes.data || []).map((d: any) => [d.id, d.name]));
@@ -956,7 +1030,10 @@ export async function fetchDrawingCoordinationDetailAction(trackerId: string): P
   error?: string;
 }> {
   try {
-    await requireDesign("any");
+    if (!UUID_RE.test(trackerId)) throw new Error("Invalid tracker ID.");
+    const { data: tr } = await supabaseAdmin.from("drawing_coordination_tracker").select("project_id").eq("id", trackerId).maybeSingle();
+    if (!tr) throw new Error("Tracker not found.");
+    await requireDesign("any", await designScopeIdForDmacProject(tr.project_id));
     const [auditRes, genRes] = await Promise.all([
       supabaseAdmin
         .from("drawing_coordination_audit_logs")
@@ -998,6 +1075,8 @@ export async function fetchDrawingCoordinationDetailAction(trackerId: string): P
   }
 }
 
+const TERMINAL_COORDINATION = new Set(["DRAWING_COORDINATION_COMPLETED", "CLOSED"]);
+
 /** Cron-callable idempotent processor for Next Creation tasks & SLA breaches. */
 export async function processDueDrawingCoordinationTasksAndSlaAction(): Promise<{
   slaUpdated: number;
@@ -1008,12 +1087,19 @@ export async function processDueDrawingCoordinationTasksAndSlaAction(): Promise<
   let slaUpdated = 0;
   let tasksGenerated = 0;
 
-  const { data: active } = await supabaseAdmin
-    .from("drawing_coordination_tracker")
-    .select("*")
-    .eq("is_closed", false);
+  const { data: active } = await fetchAllRows(() =>
+    supabaseAdmin
+      .from("drawing_coordination_tracker")
+      .select("*")
+      .eq("is_closed", false)
+      .not("coordination_status_code", "in", "(DRAWING_COORDINATION_COMPLETED,CLOSED)")
+      .order("id")
+  );
 
   for (const t of active || []) {
+    // A drawing whose coordination is completed or closed gets no more reminders or follow-up tasks
+    if (TERMINAL_COORDINATION.has(String(t.coordination_status_code || ""))) continue;
+
     // 1. SLA Check (skip while SLA is paused)
     if (t.sla_due_at && !t.sla_paused) {
       const due = new Date(t.sla_due_at);
@@ -1065,9 +1151,13 @@ export async function processDueDrawingCoordinationTasksAndSlaAction(): Promise<
       new Date(t.next_check_at) <= now &&
       (!t.sla_last_notified_at || new Date(t.sla_last_notified_at).getTime() < now.getTime() - 12 * 3600 * 1000)
     ) {
+      // Move the next check forward one interval, so the reminder goes once per check, not every 12 hours
+      const checkCfg = await resolveScheduleInterval(t.next_check_interval_code || "WEEKLY");
+      let nextCheckAt = computeNextDate(t.next_check_at, checkCfg.intervalType, checkCfg.intervalDays);
+      if (new Date(nextCheckAt) <= now) nextCheckAt = computeNextDate(nowIso, checkCfg.intervalType, checkCfg.intervalDays);
       await supabaseAdmin
         .from("drawing_coordination_tracker")
-        .update({ sla_last_notified_at: nowIso, updated_at: nowIso })
+        .update({ sla_last_notified_at: nowIso, next_check_at: nextCheckAt, updated_at: nowIso })
         .eq("id", t.id);
       await appendAudit({
         trackerId: t.id,
@@ -1231,7 +1321,10 @@ export async function fetchDrawingRevisionHistoryForMatrixAction(drawingId: stri
   error?: string;
 }> {
   try {
-    await requireDesign("any");
+    if (!UUID_RE.test(drawingId)) throw new Error("Invalid drawing ID.");
+    const { data: drw } = await supabaseAdmin.from("dmac_drawings").select("project_id").eq("id", drawingId).maybeSingle();
+    if (!drw) throw new Error("Drawing not found.");
+    await requireDesign("any", await designScopeIdForDmacProject(drw.project_id));
     const [revRes, expRes] = await Promise.all([
       supabaseAdmin
         .from("dmac_drawing_revisions")
@@ -1285,7 +1378,8 @@ export async function fetchLiveTenderMatrixAction(): Promise<{
   error?: string;
 }> {
   try {
-    await requireDesign("any");
+    const viewer = await requireDesign("any");
+    const allowedDmac = await getAllowedDmacProjectIds(viewer.id);
     const [
       projRes,
       towerRes,
@@ -1311,16 +1405,28 @@ export async function fetchLiveTenderMatrixAction(): Promise<{
       supabaseAdmin.from("dmac_departments").select("id, code, name, legacy_package_id"),
       supabaseAdmin.from("dmac_projects").select("id, name, legacy_design_project_id"),
       supabaseAdmin.from("dmac_buildings").select("id, code, name"),
-      supabaseAdmin.from("dmac_drawings").select("id, project_id, building_id, department_id, drawing_number, reference_number, title, sub_package, consultant_name, current_status, latest_rev_no, legacy_drawing_id").is("deleted_at", null),
-      supabaseAdmin.from("design_drawings").select("id, status, code"),
-      supabaseAdmin.from("drawing_coordination_tracker").select("*"),
+      fetchAllRows(() => supabaseAdmin.from("dmac_drawings").select("id, project_id, building_id, department_id, drawing_number, reference_number, title, sub_package, consultant_name, current_status, latest_rev_no, legacy_drawing_id").is("deleted_at", null).order("id")),
+      fetchAllRows(() => supabaseAdmin.from("design_drawings").select("id, status, code").order("id")),
+      fetchAllRows(() => supabaseAdmin.from("drawing_coordination_tracker").select("*").order("id")),
       supabaseAdmin.from("drawing_coordination_statuses").select("code, name"),
       supabaseAdmin.from("drawing_sla_statuses").select("code, name"),
       supabaseAdmin.from("departments").select("id, name"),
-      supabaseAdmin.from("user_master").select("id, full_name, email"),
+      fetchAllRows(() => supabaseAdmin.from("user_master").select("id, full_name, email").order("id")),
     ]);
 
     if (dmacDrwRes.error) throw dmacDrwRes.error;
+    // Only the person's own projects reach the browser
+    if (allowedDmac) {
+      const allowedLegacy = new Set(
+        (dmacProjRes.data || [])
+          .filter((p: any) => allowedDmac.has(p.id))
+          .flatMap((p: any) => [p.id, p.legacy_design_project_id].filter(Boolean))
+      );
+      dmacDrwRes.data = dmacDrwRes.data.filter((d: any) => allowedDmac.has(d.project_id));
+      trackerRes.data = trackerRes.data.filter((t: any) => allowedDmac.has(t.project_id));
+      projRes.data = (projRes.data || []).filter((p: any) => allowedLegacy.has(p.id));
+      towerRes.data = (towerRes.data || []).filter((t: any) => allowedLegacy.has(t.project_id));
+    }
 
     const dmacDeptMap = new Map((dmacDeptRes.data || []).map((d: any) => [d.id, d]));
     const dmacProjMap = new Map((dmacProjRes.data || []).map((p: any) => [p.id, p]));

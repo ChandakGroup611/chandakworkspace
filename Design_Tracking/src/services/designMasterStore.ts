@@ -5,7 +5,7 @@
 //              from user-defined masters and user-filled transaction data.
 // ==============================================================================
 
-import { 
+import {
   ProjectMaster, 
   TowerMaster, 
   SubProjectMaster,
@@ -31,7 +31,7 @@ import {
   DesignProjectAccessType
 } from "../types/masterTypes";
 
-import { 
+import {
   DrawingItem, 
   DrawingRevision, 
   TransmittalItem, 
@@ -39,17 +39,8 @@ import {
   ConsultantPartner
 } from "../types";
 
-import { 
-  CHANDAK_EY_PROJECTS,
-  CHANDAK_EY_TOWERS,
-  CHANDAK_EY_DISCIPLINES,
-  CHANDAK_EY_PACKAGES,
-  CHANDAK_EY_CONSULTANTS,
-  CHANDAK_EY_MATRIX_ENTRIES,
-  CHANDAK_EY_LOOK_AHEADS,
-  CHANDAK_EY_AUTHORITIES,
-  CHANDAK_EY_CLEARANCES
-} from "../data/eyTenderData";
+// The 1.3 MB sample tender data is loaded on demand (Masters → load sample data), not with every page.
+
 
 import {
   saveProjectAction,
@@ -77,10 +68,15 @@ import {
   deleteTransmittalAction,
   saveRfiAction,
   deleteRfiAction,
-  recordMatrixAuditAction
+  recordMatrixAuditAction,
+  fetchFullDesignTrackingState
 } from "@/lib/actions/designTracking";
+import { toast } from "react-toastify";
 
-const STORAGE_KEY = "CHANDAK_DESIGN_MASTER_STORE_V4";
+// The browser cache is kept per user: one shared key let the next person on the same browser see
+// the previous person's projects. The old shared key is removed on first use.
+const STORAGE_KEY_BASE = "CHANDAK_DESIGN_MASTER_STORE_V5";
+const LEGACY_STORAGE_KEYS = ["CHANDAK_DESIGN_MASTER_STORE_V4"];
 
 export const DEFAULT_DESIGN_CATEGORIES: PackageMaster[] = [
   { id: "cat-arch", name: "Architectural", code: "ARCH", icon: "🏛️", color: "purple", description: "Master planning, floor plans, elevations, sections & 3D visualization" },
@@ -248,8 +244,44 @@ export class DesignMasterStore {
   private static currentUserRole: string | null = null;
 
   public static setCurrentUser(userId: string | null, roleCode: string | null = null) {
+    const changed = userId !== this.currentUserId;
     this.currentUserId = userId;
     if (roleCode) this.currentUserRole = roleCode;
+    if (changed && typeof window !== "undefined") {
+      try {
+        // Remove the old shared cache and any other person's cache on this browser
+        for (const k of LEGACY_STORAGE_KEYS) localStorage.removeItem(k);
+        const mine = this.storageKey();
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith(`${STORAGE_KEY_BASE}:`) && k !== mine) localStorage.removeItem(k);
+        }
+      } catch {
+        // storage unavailable
+      }
+      // Reload this person's own cache
+      this.state = null;
+      this.notifyListenersOnly();
+    }
+  }
+
+  /** Clears the cached design data on this browser (call on sign-out). */
+  public static clearBrowserCache() {
+    if (typeof window === "undefined") return;
+    try {
+      for (const k of LEGACY_STORAGE_KEYS) localStorage.removeItem(k);
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(STORAGE_KEY_BASE)) localStorage.removeItem(k);
+      }
+    } catch {
+      // storage unavailable
+    }
+    this.state = null;
+  }
+
+  private static storageKey(): string | null {
+    return this.currentUserId ? `${STORAGE_KEY_BASE}:${this.currentUserId}` : null;
   }
 
   public static getCurrentUserId(): string | null {
@@ -362,10 +394,23 @@ export class DesignMasterStore {
   }
 
   private static notify() {
-    this.saveToStorage(true); // Always persist immediately to prevent loss across tabs/navigation
+    // Writing the whole store on every change stalled the screen as data grew; batch the writes.
+    // The database is the record; this cache only makes the next page load faster.
+    this.saveToStorage(false);
+    this.notifyListenersOnly();
+  }
+
+  private static notifyListenersOnly() {
     this.listeners.forEach(cb => {
       try { cb(); } catch (err) { console.error("Store listener error:", err); }
     });
+  }
+
+  private static flushHooked = false;
+  private static hookFlush() {
+    if (this.flushHooked || typeof window === "undefined") return;
+    this.flushHooked = true;
+    window.addEventListener("pagehide", () => this.saveToStorage(true));
   }
 
   /**
@@ -374,36 +419,26 @@ export class DesignMasterStore {
   public static getState(): MasterStoreState {
     if (this.state) return this.state;
 
-    if (typeof window !== "undefined") {
+    const key = this.storageKey();
+    if (typeof window !== "undefined" && key) {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
+        const raw = localStorage.getItem(key);
         if (raw) {
           const parsed = JSON.parse(raw);
-          // Migration check for collections
-          if (!parsed.projects || !Array.isArray(parsed.projects) || parsed.projects.length === 0) {
-            parsed.projects = [...CHANDAK_EY_PROJECTS];
-            parsed.towers = [...CHANDAK_EY_TOWERS];
-            parsed.disciplines = [...CHANDAK_EY_DISCIPLINES];
-            parsed.packages = [...CHANDAK_EY_PACKAGES];
-            parsed.consultants = [...CHANDAK_EY_CONSULTANTS];
-            parsed.packageStatuses = { ...CHANDAK_EY_MATRIX_ENTRIES };
-            parsed.lookAheads = [...CHANDAK_EY_LOOK_AHEADS];
-            parsed.authorities = [...CHANDAK_EY_AUTHORITIES];
-            parsed.statutoryClearances = { ...CHANDAK_EY_CLEARANCES };
-          }
-          if (!parsed.towers || !Array.isArray(parsed.towers)) parsed.towers = [...CHANDAK_EY_TOWERS];
-          if (!parsed.disciplines || !Array.isArray(parsed.disciplines) || parsed.disciplines.length === 0) {
-            parsed.disciplines = [...CHANDAK_EY_DISCIPLINES];
-          }
-          if (!parsed.packages || !Array.isArray(parsed.packages)) parsed.packages = [...CHANDAK_EY_PACKAGES];
-          if (!parsed.authorities || !Array.isArray(parsed.authorities)) parsed.authorities = [...CHANDAK_EY_AUTHORITIES];
+          // Missing collections start empty. Sample data is never filled in here: an empty or
+          // restricted user used to get the sample tender projects back.
+          if (!parsed.projects || !Array.isArray(parsed.projects)) parsed.projects = [];
+          if (!parsed.towers || !Array.isArray(parsed.towers)) parsed.towers = [];
+          if (!parsed.disciplines || !Array.isArray(parsed.disciplines)) parsed.disciplines = [];
+          if (!parsed.packages || !Array.isArray(parsed.packages)) parsed.packages = [];
+          if (!parsed.authorities || !Array.isArray(parsed.authorities)) parsed.authorities = [];
           if (!parsed.drawings || !Array.isArray(parsed.drawings)) parsed.drawings = [];
           if (!parsed.transmittals || !Array.isArray(parsed.transmittals)) parsed.transmittals = [];
           if (!parsed.rfis || !Array.isArray(parsed.rfis)) parsed.rfis = [];
-          if (!parsed.consultants || !Array.isArray(parsed.consultants)) parsed.consultants = [...CHANDAK_EY_CONSULTANTS];
-          if (!parsed.packageStatuses || Object.keys(parsed.packageStatuses).length === 0) parsed.packageStatuses = { ...CHANDAK_EY_MATRIX_ENTRIES };
-          if (!parsed.lookAheads || !Array.isArray(parsed.lookAheads)) parsed.lookAheads = [...CHANDAK_EY_LOOK_AHEADS];
-          if (!parsed.statutoryClearances || Object.keys(parsed.statutoryClearances).length === 0) parsed.statutoryClearances = { ...CHANDAK_EY_CLEARANCES };
+          if (!parsed.consultants || !Array.isArray(parsed.consultants)) parsed.consultants = [];
+          if (!parsed.packageStatuses || typeof parsed.packageStatuses !== "object") parsed.packageStatuses = {};
+          if (!parsed.lookAheads || !Array.isArray(parsed.lookAheads)) parsed.lookAheads = [];
+          if (!parsed.statutoryClearances || typeof parsed.statutoryClearances !== "object") parsed.statutoryClearances = {};
           if (!parsed.auditLogs || !Array.isArray(parsed.auditLogs)) parsed.auditLogs = [];
           if (!parsed.rbacPolicies || !Array.isArray(parsed.rbacPolicies)) parsed.rbacPolicies = this.buildDefaultRbacPolicies();
           if (!parsed.userAccessList || !Array.isArray(parsed.userAccessList)) parsed.userAccessList = [];
@@ -417,41 +452,74 @@ export class DesignMasterStore {
       }
     }
 
-    // Initialize with comprehensive master state
+    // Start empty; the database fills it in (hydrateFromDatabase)
     this.state = this.buildBlankState();
-    this.saveToStorage(true);
     return this.state;
+  }
+
+  /**
+   * Saves run in the background so the screen stays fast, but a refused or failed save must not
+   * look saved: tell the person and reload what the database actually holds.
+   */
+  private static resyncTimer: ReturnType<typeof setTimeout> | null = null;
+  private static persist(label: string, run: () => Promise<{ success?: boolean; error?: string } | void>): void {
+    let p: Promise<{ success?: boolean; error?: string } | void>;
+    try {
+      p = run();
+    } catch (err: any) {
+      p = Promise.reject(err);
+    }
+    p.then(
+      (res) => {
+        if (res && res.success === false) this.reportSaveFailure(label, res.error);
+      },
+      (err) => this.reportSaveFailure(label, err?.message)
+    );
+  }
+
+  private static reportSaveFailure(label: string, error?: string): void {
+    console.error(`[DesignMasterStore] ${label} not saved:`, error);
+    if (typeof window !== "undefined") {
+      toast.error(`${label} was not saved${error ? `: ${String(error).replace(/^DMAC:\s*/, "")}` : "."}`, { toastId: `save-fail-${label}` });
+    }
+    if (this.resyncTimer) clearTimeout(this.resyncTimer);
+    this.resyncTimer = setTimeout(() => {
+      this.resyncTimer = null;
+      fetchFullDesignTrackingState()
+        .then((res: any) => {
+          if (res?.success && res.data) this.hydrateFromDatabase(res.data);
+        })
+        .catch(() => {});
+    }, 300);
   }
 
   private static saveTimeout: ReturnType<typeof setTimeout> | null = null;
 
   private static saveToStorage(immediate = false) {
-    if (typeof window !== "undefined" && this.state) {
-      if (immediate) {
-        if (this.saveTimeout) {
-          clearTimeout(this.saveTimeout);
-          this.saveTimeout = null;
-        }
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
-        } catch (e) {
-          console.warn("Failed to save DesignMasterStore to localStorage:", e);
-        }
-        return;
+    const key = this.storageKey();
+    if (typeof window === "undefined" || !this.state || !key) return;
+    this.hookFlush();
+    const write = () => {
+      try {
+        if (this.state) localStorage.setItem(key, JSON.stringify(this.state));
+      } catch (e) {
+        // Over the browser quota: drop the cache rather than keep a stale partial copy
+        console.warn("Design cache not saved in this browser:", e);
+        try { localStorage.removeItem(key); } catch { /* ignore */ }
       }
-
-      if (this.saveTimeout) clearTimeout(this.saveTimeout);
-      this.saveTimeout = setTimeout(() => {
-        try {
-          if (this.state) {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
-          }
-        } catch (e) {
-          console.warn("Failed to save DesignMasterStore to localStorage:", e);
-        }
-        this.saveTimeout = null;
-      }, 50);
+    };
+    if (this.saveTimeout) {
+      clearTimeout(this.saveTimeout);
+      this.saveTimeout = null;
     }
+    if (immediate) {
+      write();
+      return;
+    }
+    this.saveTimeout = setTimeout(() => {
+      this.saveTimeout = null;
+      write();
+    }, 1500);
   }
 
   /**
@@ -462,7 +530,7 @@ export class DesignMasterStore {
     const state = this.getState();
     let hasChanges = false;
 
-    if (dbData.projects && Array.isArray(dbData.projects) && dbData.projects.length > 0) {
+    if (dbData.projects && Array.isArray(dbData.projects)) {
       state.projects = dbData.projects.map((p: any) => ({
         id: p.id,
         code: p.code,
@@ -493,7 +561,7 @@ export class DesignMasterStore {
       hasChanges = true;
     }
 
-    if (dbData.towers && Array.isArray(dbData.towers) && dbData.towers.length > 0) {
+    if (dbData.towers && Array.isArray(dbData.towers)) {
       state.towers = dbData.towers.map((t: any) => ({
         id: t.id,
         projectId: t.project_id,
@@ -513,7 +581,7 @@ export class DesignMasterStore {
       hasChanges = true;
     }
 
-    if (dbData.packages && Array.isArray(dbData.packages) && dbData.packages.length > 0) {
+    if (dbData.packages && Array.isArray(dbData.packages)) {
       state.disciplines = dbData.packages.map((pkg: any) => ({
         id: pkg.id,
         name: pkg.name,
@@ -526,7 +594,7 @@ export class DesignMasterStore {
       hasChanges = true;
     }
 
-    if (dbData.subPackages && Array.isArray(dbData.subPackages) && dbData.subPackages.length > 0) {
+    if (dbData.subPackages && Array.isArray(dbData.subPackages)) {
       state.packages = dbData.subPackages.map((sp: any) => ({
         id: sp.id,
         disciplineId: sp.discipline_id,
@@ -542,7 +610,7 @@ export class DesignMasterStore {
       hasChanges = true;
     }
 
-    if (dbData.consultants && Array.isArray(dbData.consultants) && dbData.consultants.length > 0) {
+    if (dbData.consultants && Array.isArray(dbData.consultants)) {
       state.consultants = dbData.consultants.map((c: any) => ({
         id: c.id,
         name: c.firm_name,
@@ -566,7 +634,7 @@ export class DesignMasterStore {
       hasChanges = true;
     }
 
-    if (dbData.packageStatuses && Array.isArray(dbData.packageStatuses) && dbData.packageStatuses.length > 0) {
+    if (dbData.packageStatuses && Array.isArray(dbData.packageStatuses)) {
       const statusMap: Record<string, PackageStatusEntry> = {};
       dbData.packageStatuses.forEach((ps: any) => {
         const key = ps.entry_key || `${ps.project_id}__${ps.tower_id}__${ps.package_id}`;
@@ -596,7 +664,7 @@ export class DesignMasterStore {
       hasChanges = true;
     }
 
-    if (dbData.lookAheads && Array.isArray(dbData.lookAheads) && dbData.lookAheads.length > 0) {
+    if (dbData.lookAheads && Array.isArray(dbData.lookAheads)) {
       state.lookAheads = dbData.lookAheads.map((la: any) => ({
         id: la.id,
         projectId: la.project_id,
@@ -616,7 +684,7 @@ export class DesignMasterStore {
       hasChanges = true;
     }
 
-    if (dbData.statutoryClearances && Array.isArray(dbData.statutoryClearances) && dbData.statutoryClearances.length > 0) {
+    if (dbData.statutoryClearances && Array.isArray(dbData.statutoryClearances)) {
       const clearanceMap: Record<string, StatutoryClearanceEntry> = {};
       dbData.statutoryClearances.forEach((sc: any) => {
         const key = sc.entry_key || `${sc.project_id}__${sc.tower_id || "all"}__${sc.authority_id}`;
@@ -638,7 +706,7 @@ export class DesignMasterStore {
       hasChanges = true;
     }
 
-    if (dbData.drawings && Array.isArray(dbData.drawings) && dbData.drawings.length > 0) {
+    if (dbData.drawings && Array.isArray(dbData.drawings)) {
       state.drawings = dbData.drawings.map((d: any) => ({
         id: d.id,
         projectId: d.project_id || undefined,
@@ -665,7 +733,7 @@ export class DesignMasterStore {
       hasChanges = true;
     }
 
-    if (dbData.transmittals && Array.isArray(dbData.transmittals) && dbData.transmittals.length > 0) {
+    if (dbData.transmittals && Array.isArray(dbData.transmittals)) {
       state.transmittals = dbData.transmittals.map((t: any) => ({
         id: t.id,
         transmittalNumber: t.transmittal_number,
@@ -687,7 +755,7 @@ export class DesignMasterStore {
       hasChanges = true;
     }
 
-    if (dbData.rfis && Array.isArray(dbData.rfis) && dbData.rfis.length > 0) {
+    if (dbData.rfis && Array.isArray(dbData.rfis)) {
       state.rfis = dbData.rfis.map((r: any) => ({
         id: r.id,
         rfiNumber: r.rfi_number,
@@ -1314,8 +1382,8 @@ export class DesignMasterStore {
 
     // Background Database Persistence
     try {
-      saveProjectAction(newProj).catch(e => console.warn("Background saveProjectAction note:", e));
-      saveTowerAction(defaultTower).catch(e => console.warn("Background saveTowerAction note:", e));
+      this.persist("Project", () => saveProjectAction(newProj));
+      this.persist("Tower", () => saveTowerAction(defaultTower));
     } catch (e) {
       // suppress
     }
@@ -1409,7 +1477,7 @@ export class DesignMasterStore {
 
     // Background Database Persistence
     try {
-      saveProjectAction(updatedProj).catch(e => console.warn("Background saveProjectAction update note:", e));
+      this.persist("Project", () => saveProjectAction(updatedProj));
     } catch (e) {
       // suppress
     }
@@ -1475,7 +1543,7 @@ export class DesignMasterStore {
 
     // Background Database Persistence
     try {
-      deleteProjectAction(id, reason).catch(e => console.warn("Background deleteProjectAction note:", e));
+      this.persist("Project delete", () => deleteProjectAction(id, reason));
     } catch (e) {
       // suppress
     }
@@ -1529,7 +1597,7 @@ export class DesignMasterStore {
 
     // Background Database Persistence
     try {
-      saveTowerAction(newTower).catch(e => console.warn("Background saveTowerAction note:", e));
+      this.persist("Tower", () => saveTowerAction(newTower));
     } catch (e) {
       // suppress
     }
@@ -1587,7 +1655,7 @@ export class DesignMasterStore {
 
     // Background Database Persistence
     try {
-      saveTowerAction(updatedTower).catch(e => console.warn("Background saveTowerAction update note:", e));
+      this.persist("Tower", () => saveTowerAction(updatedTower));
     } catch (e) {
       // suppress
     }
@@ -1634,7 +1702,7 @@ export class DesignMasterStore {
 
     // Background Database Persistence
     try {
-      deleteTowerAction(id, reason).catch(e => console.warn("Background deleteTowerAction note:", e));
+      this.persist("Tower delete", () => deleteTowerAction(id, reason));
     } catch (e) {
       // suppress
     }
@@ -1695,7 +1763,7 @@ export class DesignMasterStore {
 
     // Background Database Persistence
     try {
-      savePackageAction(newPkg).catch(e => console.warn("Background savePackageAction note:", e));
+      this.persist("Package", () => savePackageAction(newPkg));
     } catch (e) {
       // suppress
     }
@@ -1776,7 +1844,7 @@ export class DesignMasterStore {
 
     // Background Database Persistence
     try {
-      savePackageAction(updatedPkg).catch(e => console.warn("Background savePackageAction update note:", e));
+      this.persist("Package", () => savePackageAction(updatedPkg));
     } catch (e) {
       // suppress
     }
@@ -1838,7 +1906,7 @@ export class DesignMasterStore {
 
     // Background Database Persistence
     try {
-      deletePackageAction(id).catch(e => console.warn("Background deletePackageAction note:", e));
+      this.persist("Package delete", () => deletePackageAction(id));
     } catch (e) {
       // suppress
     }
@@ -1971,7 +2039,7 @@ export class DesignMasterStore {
 
     // Background Database Persistence
     try {
-      saveSubPackageAction(newSubPkg).catch(e => console.warn("Background saveSubPackageAction note:", e));
+      this.persist("Sub-package", () => saveSubPackageAction(newSubPkg));
     } catch (e) {
       // suppress
     }
@@ -2027,7 +2095,7 @@ export class DesignMasterStore {
 
     // Background Database Persistence
     try {
-      saveSubPackageAction(updatedPkg).catch(e => console.warn("Background saveSubPackageAction update note:", e));
+      this.persist("Sub-package", () => saveSubPackageAction(updatedPkg));
     } catch (e) {
       // suppress
     }
@@ -2074,7 +2142,7 @@ export class DesignMasterStore {
 
     // Background Database Persistence
     try {
-      deleteSubPackageAction(id).catch(e => console.warn("Background deleteSubPackageAction note:", e));
+      this.persist("Sub-package delete", () => deleteSubPackageAction(id));
     } catch (e) {
       // suppress
     }
@@ -2113,7 +2181,7 @@ export class DesignMasterStore {
 
     // Background Database Persistence
     try {
-      saveStatutoryAuthorityAction(newAuth).catch(e => console.warn("Background saveStatutoryAuthorityAction note:", e));
+      this.persist("Authority", () => saveStatutoryAuthorityAction(newAuth));
     } catch (e) {
       // suppress
     }
@@ -2150,7 +2218,7 @@ export class DesignMasterStore {
 
     // Background Database Persistence
     try {
-      saveStatutoryAuthorityAction(updatedAuth).catch(e => console.warn("Background saveStatutoryAuthorityAction update note:", e));
+      this.persist("Authority", () => saveStatutoryAuthorityAction(updatedAuth));
     } catch (e) {
       // suppress
     }
@@ -2184,7 +2252,7 @@ export class DesignMasterStore {
 
     // Background Database Persistence
     try {
-      deleteStatutoryAuthorityAction(id).catch(e => console.warn("Background deleteStatutoryAuthorityAction note:", e));
+      this.persist("Authority delete", () => deleteStatutoryAuthorityAction(id));
     } catch (e) {
       // suppress
     }
@@ -2247,7 +2315,7 @@ export class DesignMasterStore {
 
     // Background Database Persistence
     try {
-      saveConsultantAction(newC).catch(e => console.warn("Background saveConsultantAction note:", e));
+      this.persist("Consultant", () => saveConsultantAction(newC));
     } catch (e) {
       // suppress
     }
@@ -2329,7 +2397,7 @@ export class DesignMasterStore {
 
     // Background Database Persistence
     try {
-      saveConsultantAction(updatedCons).catch(e => console.warn("Background saveConsultantAction update note:", e));
+      this.persist("Consultant", () => saveConsultantAction(updatedCons));
     } catch (e) {
       // suppress
     }
@@ -2381,7 +2449,7 @@ export class DesignMasterStore {
 
     // Background Database Persistence
     try {
-      deleteConsultantAction(id).catch(e => console.warn("Background deleteConsultantAction note:", e));
+      this.persist("Consultant delete", () => deleteConsultantAction(id));
     } catch (e) {
       // suppress
     }
@@ -3022,9 +3090,7 @@ export class DesignMasterStore {
 
     // Background Database Persistence
     try {
-      saveMatrixEntryAction(state.packageStatuses[key], changedBy, "design.head@chandakgroup.com").catch(e => 
-        console.warn("Background saveMatrixEntryAction note:", e)
-      );
+      this.persist("Matrix entry", () => saveMatrixEntryAction(state.packageStatuses[key], changedBy, "design.head@chandakgroup.com"));
     } catch (e) {
       // suppress
     }
@@ -3120,9 +3186,7 @@ export class DesignMasterStore {
     // Background Database Persistence
     try {
       if (updatedEntriesList.length > 0) {
-        saveBatchMatrixEntriesAction(updatedEntriesList, changedBy).catch(e =>
-          console.warn("Background saveBatchMatrixEntriesAction note:", e)
-        );
+        this.persist("Matrix entries", () => saveBatchMatrixEntriesAction(updatedEntriesList, changedBy));
       }
     } catch (e) {
       // suppress
@@ -3699,9 +3763,7 @@ export class DesignMasterStore {
     const newItem: LookAheadEntry = { ...entry, id, isExpedited: false };
     state.lookAheads.unshift(newItem);
     this.notify();
-    saveLookAheadAction(newItem).catch(err => {
-      console.error("Failed to sync LookAhead create to database:", err);
-    });
+    this.persist("Look-ahead item", () => saveLookAheadAction(newItem));
     return newItem;
   }
 
@@ -3711,9 +3773,7 @@ export class DesignMasterStore {
     if (idx === -1) return null;
     state.lookAheads[idx] = { ...state.lookAheads[idx], ...updates };
     this.notify();
-    saveLookAheadAction(state.lookAheads[idx]).catch(err => {
-      console.error("Failed to sync LookAhead update to database:", err);
-    });
+    this.persist("Look-ahead item", () => saveLookAheadAction(state.lookAheads[idx]));
     return state.lookAheads[idx];
   }
 
@@ -3723,9 +3783,7 @@ export class DesignMasterStore {
     if (target) {
       target.isExpedited = !target.isExpedited;
       this.notify();
-      saveLookAheadAction(target).catch(err => {
-        console.error("Failed to sync LookAhead expedite to database:", err);
-      });
+      this.persist("Look-ahead item", () => saveLookAheadAction(target));
     }
   }
 
@@ -3733,9 +3791,7 @@ export class DesignMasterStore {
     const state = this.getState();
     state.lookAheads = state.lookAheads.filter(i => i.id !== id);
     this.notify();
-    deleteLookAheadAction(id).catch(err => {
-      console.error("Failed to sync LookAhead delete to database:", err);
-    });
+    this.persist("Look-ahead delete", () => deleteLookAheadAction(id));
   }
 
   // ============================================================================
@@ -3763,9 +3819,7 @@ export class DesignMasterStore {
     };
     state.statutoryClearances[key] = clearanceEntry;
     this.notify();
-    saveStatutoryClearanceAction(clearanceEntry).catch(err => {
-      console.error("Failed to sync Statutory Clearance to database:", err);
-    });
+    this.persist("Clearance", () => saveStatutoryClearanceAction(clearanceEntry));
   }
 
   public static getStatutoryClearance(projectId: string, towerId: string, authorityId: string): StatutoryClearanceEntry | undefined {
@@ -3865,9 +3919,7 @@ export class DesignMasterStore {
       state.transmittals.unshift(transmittal);
     }
     this.notify();
-    saveTransmittalAction(transmittal).catch(err => {
-      console.error("Failed to sync Transmittal to database:", err);
-    });
+    this.persist("Transmittal", () => saveTransmittalAction(transmittal));
   }
 
   public static acknowledgeTransmittal(id: string, acknowledgedBy: string): void {
@@ -3878,9 +3930,7 @@ export class DesignMasterStore {
       item.acknowledgedAt = new Date().toISOString().split("T")[0];
       item.acknowledgedBy = acknowledgedBy;
       this.notify();
-      saveTransmittalAction(item).catch(err => {
-        console.error("Failed to sync Transmittal acknowledgment to database:", err);
-      });
+      this.persist("Transmittal", () => saveTransmittalAction(item));
     }
   }
 
@@ -3888,9 +3938,7 @@ export class DesignMasterStore {
     const state = this.getState();
     state.transmittals = (state.transmittals || []).filter(t => t.id !== id);
     this.notify();
-    deleteTransmittalAction(id).catch(err => {
-      console.error("Failed to sync Transmittal delete to database:", err);
-    });
+    this.persist("Transmittal delete", () => deleteTransmittalAction(id));
   }
 
   // ============================================================================
@@ -3915,9 +3963,7 @@ export class DesignMasterStore {
       state.rfis.unshift(rfi);
     }
     this.notify();
-    saveRfiAction(rfi).catch(err => {
-      console.error("Failed to sync RFI to database:", err);
-    });
+    this.persist("RFI", () => saveRfiAction(rfi));
   }
 
   public static resolveRfi(
@@ -3937,9 +3983,7 @@ export class DesignMasterStore {
         item.resolvingRevisionNumber = resolvingRevisionNumber;
       }
       this.notify();
-      saveRfiAction(item).catch(err => {
-        console.error("Failed to sync RFI resolution to database:", err);
-      });
+      this.persist("RFI", () => saveRfiAction(item));
     }
   }
 
@@ -3947,9 +3991,7 @@ export class DesignMasterStore {
     const state = this.getState();
     state.rfis = (state.rfis || []).filter(r => r.id !== id);
     this.notify();
-    deleteRfiAction(id).catch(err => {
-      console.error("Failed to sync RFI delete to database:", err);
-    });
+    this.persist("RFI delete", () => deleteRfiAction(id));
   }
 
   // ============================================================================
@@ -3961,15 +4003,15 @@ export class DesignMasterStore {
    */
   public static buildBlankState(): MasterStoreState {
     return {
-      projects: [...CHANDAK_EY_PROJECTS],
-      towers: [...CHANDAK_EY_TOWERS],
-      disciplines: [...CHANDAK_EY_DISCIPLINES],
-      packages: [...CHANDAK_EY_PACKAGES],
-      authorities: [...CHANDAK_EY_AUTHORITIES],
-      consultants: [...CHANDAK_EY_CONSULTANTS],
-      packageStatuses: { ...CHANDAK_EY_MATRIX_ENTRIES },
-      lookAheads: [...CHANDAK_EY_LOOK_AHEADS],
-      statutoryClearances: { ...CHANDAK_EY_CLEARANCES },
+      projects: [],
+      towers: [],
+      disciplines: [],
+      packages: [],
+      authorities: [],
+      consultants: [],
+      packageStatuses: {},
+      lookAheads: [],
+      statutoryClearances: {},
       drawings: [],
       transmittals: [],
       rfis: [],
@@ -3992,7 +4034,7 @@ export class DesignMasterStore {
   /**
    * Loads/Restores the complete Chandak Tender Design Tracker master dataset
    */
-  public static loadEyTenderMasterData(): {
+  public static async loadEyTenderMasterData(): Promise<{
     projects: number;
     towers: number;
     packages: number;
@@ -4000,7 +4042,11 @@ export class DesignMasterStore {
     matrixEntries: number;
     lookAheads: number;
     authorities: number;
-  } {
+  }> {
+    const {
+      CHANDAK_EY_PROJECTS, CHANDAK_EY_TOWERS, CHANDAK_EY_DISCIPLINES, CHANDAK_EY_PACKAGES, CHANDAK_EY_CONSULTANTS,
+      CHANDAK_EY_MATRIX_ENTRIES, CHANDAK_EY_LOOK_AHEADS, CHANDAK_EY_AUTHORITIES, CHANDAK_EY_CLEARANCES,
+    } = await import("../data/eyTenderData");
     const state = this.getState();
     state.projects = [...CHANDAK_EY_PROJECTS];
     state.towers = [...CHANDAK_EY_TOWERS];

@@ -29,8 +29,10 @@ export function shareConfigured(): boolean {
 
 /**
  * Ensures the share signing secret is loaded.
- * Uses process.env.SHARE_SECRET_SALT first; if missing, auto-generates and stores
- * a 64-character random salt in core_module_settings (server-only via supabaseAdmin).
+ * SHARE_SECRET_SALT (environment, at least 32 characters) is the only supported source.
+ * Older builds generated a salt and stored it in core_module_settings; if one exists it is still
+ * read, so links already sent keep working, but a new one is never created there: a secret kept
+ * in the same database as the hashes it protects does not protect them.
  */
 export async function ensureShareSecret(): Promise<boolean> {
   if ((process.env.SHARE_SECRET_SALT || "").length >= 32) return true;
@@ -46,15 +48,7 @@ export async function ensureShareSecret(): Promise<boolean> {
     const existing = String((data?.value_json as any)?.salt || "");
     if (existing.length >= 32) {
       cachedDbSecret = existing;
-      return true;
-    }
-    const generated = crypto.randomBytes(32).toString("hex");
-    const { error } = await supabaseAdmin.from("core_module_settings").upsert(
-      { module_key: "dms", key: "share_secret_salt", value_json: { salt: generated }, updated_at: new Date().toISOString() },
-      { onConflict: "module_key,key" }
-    );
-    if (!error) {
-      cachedDbSecret = generated;
+      console.warn("[dms-share] SHARE_SECRET_SALT is not set; using the legacy salt stored in the database. Set the environment variable.");
       return true;
     }
   } catch {

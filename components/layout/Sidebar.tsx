@@ -558,7 +558,12 @@ export default function Sidebar({ isOpenMobile, onCloseMobile }: { isOpenMobile?
 
   // remember collapsed state
   useEffect(() => {
-    try { setIsCompact(localStorage.getItem(COMPACT_KEY) === "1"); } catch { /* ignore */ }
+    try {
+      const saved = localStorage.getItem(COMPACT_KEY);
+      // Tablets (below 1024 px) start with the narrow rail unless the person chose otherwise:
+      // the full 248 px menu left page headers too little room
+      setIsCompact(saved === null ? window.innerWidth < 1024 : saved === "1");
+    } catch { /* ignore */ }
   }, []);
   const toggleCompact = () => {
     isTogglingRef.current = true;
