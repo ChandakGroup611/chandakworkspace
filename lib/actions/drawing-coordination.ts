@@ -998,6 +998,8 @@ export async function fetchDrawingCoordinationDetailAction(trackerId: string): P
   }
 }
 
+const TERMINAL_COORDINATION = new Set(["DRAWING_COORDINATION_COMPLETED", "CLOSED"]);
+
 /** Cron-callable idempotent processor for Next Creation tasks & SLA breaches. */
 export async function processDueDrawingCoordinationTasksAndSlaAction(): Promise<{
   slaUpdated: number;
@@ -1014,6 +1016,9 @@ export async function processDueDrawingCoordinationTasksAndSlaAction(): Promise<
     .eq("is_closed", false);
 
   for (const t of active || []) {
+    // A drawing whose coordination is completed or closed gets no more reminders or follow-up tasks
+    if (TERMINAL_COORDINATION.has(String(t.coordination_status_code || ""))) continue;
+
     // 1. SLA Check (skip while SLA is paused)
     if (t.sla_due_at && !t.sla_paused) {
       const due = new Date(t.sla_due_at);
@@ -1065,9 +1070,13 @@ export async function processDueDrawingCoordinationTasksAndSlaAction(): Promise<
       new Date(t.next_check_at) <= now &&
       (!t.sla_last_notified_at || new Date(t.sla_last_notified_at).getTime() < now.getTime() - 12 * 3600 * 1000)
     ) {
+      // Move the next check forward one interval, so the reminder goes once per check, not every 12 hours
+      const checkCfg = await resolveScheduleInterval(t.next_check_interval_code || "WEEKLY");
+      let nextCheckAt = computeNextDate(t.next_check_at, checkCfg.intervalType, checkCfg.intervalDays);
+      if (new Date(nextCheckAt) <= now) nextCheckAt = computeNextDate(nowIso, checkCfg.intervalType, checkCfg.intervalDays);
       await supabaseAdmin
         .from("drawing_coordination_tracker")
-        .update({ sla_last_notified_at: nowIso, updated_at: nowIso })
+        .update({ sla_last_notified_at: nowIso, next_check_at: nextCheckAt, updated_at: nowIso })
         .eq("id", t.id);
       await appendAudit({
         trackerId: t.id,
