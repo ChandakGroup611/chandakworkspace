@@ -64,7 +64,7 @@ export function ThemePicker() {
       {groups.map((g) => (
         <section key={g} aria-labelledby={`theme-group-${g}`} className="space-y-3">
           <h3 id={`theme-group-${g}`} className="theme-label">{g} themes</h3>
-          <div role="radiogroup" aria-label={`${g} themes`} className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(210px,1fr))]">
+          <div role="radiogroup" aria-label={`${g} themes`} className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(165px,1fr))]">
             {THEMES.filter((t) => t.group === g).map((t) => (
               <ThemeTile key={t.id} id={t.id} label={t.label} blurb={t.blurb} active={theme === t.id} onSelect={() => setTheme(t.id)} />
             ))}

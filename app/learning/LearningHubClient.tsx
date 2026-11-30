@@ -64,58 +64,50 @@ export default function LearningHubClient() {
   };
 
   return (
-    <div className="w-full min-h-[calc(100vh-4rem)] p-4 md:p-8 relative flex flex-col items-center max-w-7xl mx-auto space-y-8">
-      
-      {/* Top Hero Banner */}
-      <div className="w-full text-center space-y-4 pt-2">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-accent-soft text-primary border border-border-active mb-1">
-          <GraduationCap className="h-4 w-4" />
-          <span>Learning hub</span>
+    <div className="w-full relative flex flex-col max-w-7xl mx-auto space-y-5">
+
+      {/* Header in the app's normal style (30 Nov 2026): same three sections and content as before */}
+      <div className="w-full space-y-3">
+        <div>
+          <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading">Learning hub</h1>
+          <p className="mt-0.5 max-w-3xl text-[13.5px] text-muted">
+            How the modules connect, what each one does step by step, and every field explained.
+          </p>
         </div>
-        
-        <h1 className="text-2xl md:text-4xl font-semibold tracking-tight text-foreground">
-          System architecture, module connections & CRUD operations
-        </h1>
-        <p className="text-sm md:text-base max-w-3xl mx-auto text-muted-foreground leading-relaxed">
-          Master how modules connect, understand downstream data flows and ripple impacts, and explore complete field-to-field specifications for every entity in the platform.
-        </p>
 
-        {/* Primary Navigation Tabs */}
-        <div className="flex flex-wrap items-center justify-center gap-2 pt-4">
-          <button type="button"
+        <div role="tablist" aria-label="Learning hub sections" className="flex flex-wrap items-center gap-1 border-b border-border">
+          <button type="button" role="tab" aria-selected={activeTopTab === "DIAGRAM"}
             onClick={() => setActiveTopTab("DIAGRAM")}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-xs md:text-sm font-semibold transition-all border ${
+            className={`-mb-px flex items-center gap-2 border-b-2 px-3 py-2.5 text-[13.5px] font-medium transition-colors ${
               activeTopTab === "DIAGRAM"
-                ? "bg-primary text-white border-primary shadow-lg shadow-theme-btn-primary/20"
-                : "bg-surface hover:bg-elevated border-border text-muted-foreground hover:text-foreground"
+                ? "border-primary text-foreground font-semibold"
+                : "border-transparent text-muted hover:text-foreground"
             }`}
           >
-            <Workflow className="h-4 w-4" />
-            <span>1. Architecture & module diagram</span>
+            <Workflow className="h-4 w-4" aria-hidden />
+            <span>Module map</span>
           </button>
-
-          <button type="button"
+          <button type="button" role="tab" aria-selected={activeTopTab === "MODULE_SPECS"}
             onClick={() => setActiveTopTab("MODULE_SPECS")}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-xs md:text-sm font-semibold transition-all border ${
+            className={`-mb-px flex items-center gap-2 border-b-2 px-3 py-2.5 text-[13.5px] font-medium transition-colors ${
               activeTopTab === "MODULE_SPECS"
-                ? "bg-primary text-white border-primary shadow-lg shadow-theme-btn-primary/20"
-                : "bg-surface hover:bg-elevated border-border text-muted-foreground hover:text-foreground"
+                ? "border-primary text-foreground font-semibold"
+                : "border-transparent text-muted hover:text-foreground"
             }`}
           >
-            <Layers className="h-4 w-4" />
-            <span>2. Module deep-dive & CRUD playbooks</span>
+            <Layers className="h-4 w-4" aria-hidden />
+            <span>Module guides</span>
           </button>
-
-          <button type="button"
+          <button type="button" role="tab" aria-selected={activeTopTab === "GLOBAL_FIELDS"}
             onClick={() => setActiveTopTab("GLOBAL_FIELDS")}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-xs md:text-sm font-semibold transition-all border ${
+            className={`-mb-px flex items-center gap-2 border-b-2 px-3 py-2.5 text-[13.5px] font-medium transition-colors ${
               activeTopTab === "GLOBAL_FIELDS"
-                ? "bg-primary text-white border-primary shadow-lg shadow-theme-btn-primary/20"
-                : "bg-surface hover:bg-elevated border-border text-muted-foreground hover:text-foreground"
+                ? "border-primary text-foreground font-semibold"
+                : "border-transparent text-muted hover:text-foreground"
             }`}
           >
-            <Database className="h-4 w-4" />
-            <span>3. Global field & schema index</span>
+            <Database className="h-4 w-4" aria-hidden />
+            <span>Field index</span>
           </button>
         </div>
       </div>

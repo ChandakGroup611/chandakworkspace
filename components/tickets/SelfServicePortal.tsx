@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { AppButton } from "@/components/ui/AppButton";
-import { Plus, Search, Loader2, MessageSquare, Clock, ArrowRight } from "lucide-react";
+import { Plus, Search, MessageSquare, Clock, ArrowRight, Server, Monitor, Layers } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { fetchTicketDashboardData } from "@/lib/actions/tickets";
 import { TicketCreationWizard } from "@/components/tickets/TicketCreationWizard";
@@ -41,7 +41,22 @@ export function SelfServicePortal({ initialData }: SelfServicePortalProps = {}) 
   });
   const [loading, setLoading] = useState(!initialData?.tickets);
   const [showWizard, setShowWizard] = useState(false);
+  const [wizardScope, setWizardScope] = useState<any | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [statusView, setStatusView] = useState<"OPEN" | "RESOLVED" | "ALL">("ALL");
+  // The same request categories as step 1 of New request, shown up front (30 Nov 2026)
+  const [scopes, setScopes] = useState<any[]>([]);
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/masters/scopes")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data) => { if (alive && Array.isArray(data)) setScopes(data); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  const scopeIcon = (code: string) => (code === "INFRA" ? Server : code === "ERP" ? Monitor : Layers);
+  const isResolved = (t: any) => /resolv|clos/i.test(t.statusObj?.name || "");
+  const visibleTickets = tickets.filter((t) => statusView === "ALL" ? true : statusView === "RESOLVED" ? isResolved(t) : !isResolved(t));
 
   const fetchData = async () => {
     setLoading(true);
@@ -83,40 +98,66 @@ export function SelfServicePortal({ initialData }: SelfServicePortalProps = {}) 
     <PageContainer strict={true}>
       <PageHeader
         title="My IT support"
-        icon={<MessageSquare className="h-6 w-6 text-theme-icon" />}
+        description="Ask for help and follow your requests in one place."
         actions={
           <AppButton
             variant="primary"
             size="sm"
-            onClick={() => setShowWizard(true)}
+            onClick={() => { setWizardScope(null); setShowWizard(true); }}
             leftIcon={<Plus className="h-4 w-4" />}
-            className="bg-theme-btn-primary hover:opacity-90 text-theme-btn-primary-text font-bold"
           >
             New request
           </AppButton>
         }
       />
-      <div className="flex-1 flex flex-col p-6 max-w-5xl mx-auto w-full gap-6">
+      <div className="flex-1 flex flex-col max-w-5xl mx-auto w-full gap-5">
 
-        <div className="theme-card-structural p-6 rounded-2xl shadow-sm border-border dark:border-border flex flex-col sm:flex-row justify-between items-center gap-4">
-          <div>
-            <h2 className="text-lg font-bold text-foreground">Support requests</h2>
-          </div>
-          <div className="relative w-full sm:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted" />
-            <input
-              type="text"
-              placeholder="Search your tickets…"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 theme-card-structural rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-theme-btn-primary"
-            />
-          </div>
-        </div>
+        {scopes.length > 0 && (
+          <section aria-label="Start a request" className="theme-card-structural rounded-xl border-border p-4 sm:p-5 space-y-3">
+            <h2 className="text-[15px] font-semibold text-heading">What do you need help with?</h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {scopes.map((sc: any) => {
+                const Icon = scopeIcon(sc.code);
+                return (
+                  <button
+                    key={sc.id || sc.code}
+                    type="button"
+                    onClick={() => { setWizardScope(sc); setShowWizard(true); }}
+                    className="flex items-start gap-3 rounded-lg border border-border bg-surface p-3.5 text-left transition-colors hover:border-border-active hover:bg-surface-hover"
+                  >
+                    <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent-soft-text"><Icon className="h-4 w-4" aria-hidden /></span>
+                    <span className="min-w-0">
+                      <span className="block text-[13.5px] font-semibold text-foreground">{sc.name || sc.code}</span>
+                      {sc.description && <span className="mt-0.5 block text-[12.5px] leading-snug text-muted line-clamp-2">{sc.description}</span>}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
-        <div className="flex-1 min-h-0 theme-card-structural rounded-2xl shadow-sm border-border dark:border-border overflow-hidden flex flex-col">
-          <div className="p-4 border-b border-border dark:border-border">
-            <h3 className="font-bold text-foreground ">Recent requests</h3>
+        <div className="flex-1 min-h-0 theme-card-structural rounded-xl border-border overflow-hidden flex flex-col">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-3 sm:p-4 border-b border-border">
+            <div className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-sunken p-0.5" role="radiogroup" aria-label="Show requests">
+              {([["OPEN", "Open"], ["RESOLVED", "Resolved"], ["ALL", "All"]] as const).map(([k, label]) => (
+                <button key={k} type="button" role="radio" aria-checked={statusView === k} onClick={() => setStatusView(k)}
+                  className={`h-8 rounded-md px-3 text-[13px] font-medium transition-colors ${statusView === k ? "bg-surface text-foreground font-semibold shadow-sm" : "text-muted hover:text-foreground"}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="relative w-full sm:w-72">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted" aria-hidden />
+              <input
+                type="search"
+                aria-label="Search your requests"
+                placeholder="Search your requests"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="h-9 w-full pl-9 pr-3 text-[13.5px]"
+              />
+            </div>
           </div>
 
           <div className="flex-1 overflow-y-auto">
@@ -124,7 +165,7 @@ export function SelfServicePortal({ initialData }: SelfServicePortalProps = {}) 
               <div className="flex items-center justify-center h-48">
                 <ChandakLoader size="sm" title="Loading requests…" />
               </div>
-            ) : tickets.length > 0 ? (
+            ) : visibleTickets.length > 0 ? (
               <AppTableContainer>
                 <AppTable>
                   <AppTableHeader>
@@ -137,7 +178,7 @@ export function SelfServicePortal({ initialData }: SelfServicePortalProps = {}) 
                     </AppTableRow>
                   </AppTableHeader>
                   <AppTableBody>
-                    {tickets.map(ticket => (
+                    {visibleTickets.map(ticket => (
                       <AppTableRow key={ticket.dbId} onClick={() => router.push(`/tickets/${ticket.dbId}`)} className="cursor-pointer group hover:bg-surface dark:hover:bg-surface/5">
                         <AppTableCell className="font-mono text-xs font-bold text-theme-icon dark:text-theme-icon">
                           {ticket.id}
@@ -167,8 +208,8 @@ export function SelfServicePortal({ initialData }: SelfServicePortalProps = {}) 
             ) : (
               <div className="flex flex-col items-center justify-center h-48 text-muted gap-3">
                 <MessageSquare className="h-8 w-8 opacity-20" />
-                <span className="text-sm">You haven't submitted any requests yet.</span>
-                <AppButton variant="outline" size="sm" onClick={() => setShowWizard(true)}>Create one now</AppButton>
+                <span className="text-sm">{tickets.length === 0 ? "You haven't submitted any requests yet." : "No requests in this view."}</span>
+                {tickets.length === 0 && <AppButton variant="outline" size="sm" onClick={() => { setWizardScope(null); setShowWizard(true); }}>New request</AppButton>}
               </div>
             )}
           </div>
@@ -177,6 +218,7 @@ export function SelfServicePortal({ initialData }: SelfServicePortalProps = {}) 
 
       {showWizard && (
         <TicketCreationWizard
+          initialScope={wizardScope}
           onClose={() => setShowWizard(false)}
           onSuccess={() => {
             setShowWizard(false);

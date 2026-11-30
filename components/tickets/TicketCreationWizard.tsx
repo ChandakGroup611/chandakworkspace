@@ -20,11 +20,13 @@ import { useTheme } from "../theme/ThemeProvider";
 interface TicketCreationWizardProps {
   onClose: () => void;
   onSuccess: (ticketId: string) => void;
+  /** a category already picked (My IT support tiles): the wizard opens on step 2; Back still returns to step 1 */
+  initialScope?: any;
 }
 
-export function TicketCreationWizard({ onClose, onSuccess }: TicketCreationWizardProps) {
-  const [step, setStep] = useState<"SCOPE" | "FORM">("SCOPE");
-  const [scope, setScope] = useState<any | null>(null);
+export function TicketCreationWizard({ onClose, onSuccess, initialScope }: TicketCreationWizardProps) {
+  const [step, setStep] = useState<"SCOPE" | "FORM">(initialScope ? "FORM" : "SCOPE");
+  const [scope, setScope] = useState<any | null>(initialScope ?? null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [voiceDraft, setVoiceDraft] = useState<Record<string, any>>({});
   const [voiceFormKey, setVoiceFormKey] = useState(0);

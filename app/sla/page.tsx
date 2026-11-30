@@ -49,6 +49,25 @@ interface SLATracker {
   actionRecipient: string;
 }
 
+// "4454h overdue" is hard to read: long spans show in days (30 Nov 2026)
+function readableElapsed(text: string | null | undefined): string {
+  if (!text) return "";
+  return String(text).replace(/(\d+)\s*h\b/, (m, h) => {
+    const hours = Number(h);
+    if (!Number.isFinite(hours) || hours < 48) return m;
+    const days = Math.round(hours / 24);
+    return `${days} days`;
+  });
+}
+
+// Policy codes such as ROUTINE_P3 read as "Routine P3"
+function readableCode(text: string | null | undefined): string {
+  if (!text) return "";
+  const t = String(text);
+  if (!/^[A-Z0-9_]+$/.test(t)) return t;
+  return t.split("_").filter(Boolean).map((w) => (/^[A-Z]\d+$/.test(w) ? w : w.charAt(0) + w.slice(1).toLowerCase())).join(" ");
+}
+
 export default function SLAPage() {
   const { hasPermission, roleCode } = usePermissions();
   const canView = roleCode === "SUPER_ADMIN" || hasPermission("SLA_VIEW");
@@ -146,8 +165,9 @@ export default function SLAPage() {
         <StatTile label="Breached" value={loading ? '—' : escalatedRecords} tone="danger" icon={<Flame className="h-4 w-4" />} selected={filter === 'ESCALATED'} onSelect={() => setFilter('ESCALATED')} />
       </StatTileRow>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-        <div className="flex flex-col lg:col-span-2">
+      {/* The list gets the full width; the escalation explainer opens on demand (30 Nov 2026) */}
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-col">
           <AppCard className="flex flex-1 flex-col overflow-hidden p-0">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
               <div>
@@ -207,7 +227,7 @@ export default function SLAPage() {
                           <AppTableCell>
                             <div className="space-y-0.5">
                               <span className="block text-[13.5px] text-foreground">{item.allocatedWindow}</span>
-                              <span className={cn("block text-[12.5px] tabular-nums", item.status === "Breached" ? "font-medium text-danger-text" : item.status === "Warning" ? "text-warning-text" : "text-muted")}>{item.elapsedTime}</span>
+                              <span className={cn("block text-[12.5px] tabular-nums", item.status === "Breached" ? "font-medium text-danger-text" : item.status === "Warning" ? "text-warning-text" : "text-muted")}>{readableElapsed(item.elapsedTime)}</span>
                             </div>
                           </AppTableCell>
                           <AppTableCell>
@@ -217,7 +237,7 @@ export default function SLAPage() {
                               >
                                 {item.status === "Healthy" ? "On track" : item.status === "Warning" ? "Due soon" : "Breached"}
                               </AppBadge>
-                              <span className="block text-[12.5px] text-muted">{item.escalationTier}{item.actionRecipient ? ` · ${item.actionRecipient}` : ""}</span>
+                              <span className="block text-[12.5px] text-muted">{item.escalationTier}{item.actionRecipient ? ` · ${readableCode(item.actionRecipient)}` : ""}</span>
                             </div>
                           </AppTableCell>
                           <AppTableCell className="text-right">
@@ -265,14 +285,13 @@ export default function SLAPage() {
           </AppCard>
         </div>
 
-        <div className="space-y-5">
-          <AppCard className="space-y-3 p-4">
-            <div className="flex items-center gap-2 border-b border-border pb-2">
-              <BellRing className="h-4 w-4 text-muted" aria-hidden />
-              <h2 className="text-[14px] font-semibold text-heading">How escalation works</h2>
-            </div>
-
-            <ol className="space-y-2">
+        <details className="group">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-[13px] font-medium text-foreground hover:bg-surface-hover [&::-webkit-details-marker]:hidden">
+            <BellRing className="h-4 w-4 text-muted" aria-hidden />
+            How escalation works
+          </summary>
+          <AppCard className="mt-3 space-y-3 p-4">
+            <ol className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
               {levels.map((lvl, idx) => (
                 <li key={idx} className="flex items-start gap-3 rounded-md border border-border bg-surface p-3">
                   <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sunken text-[11px] font-semibold tabular-nums text-subtle">{idx + 1}</span>
@@ -291,7 +310,7 @@ export default function SLAPage() {
               Each level is added on top of the previous one, so earlier notifications keep going.
             </p>
           </AppCard>
-        </div>
+        </details>
       </div>
     </div>
   );
