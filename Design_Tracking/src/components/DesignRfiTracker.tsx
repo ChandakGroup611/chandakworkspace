@@ -31,6 +31,7 @@ import { DesignMultiSelectDropdown } from "./DesignMultiSelectDropdown";
 import { TransactionFormLayout, WorkingDocumentLayout } from "./DesignTransactionLayout";
 import { AppCard, AppCardContent, AppCardHeader, AppCardTitle } from "@/components/ui/AppCard";
 import { confirmAction } from "@/components/ui/feedback/confirm";
+import { designDate } from "../utils/designDate";
 
 export function DesignRfiTracker() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -555,7 +556,7 @@ export function DesignRfiTracker() {
                   </div>
 
                   <div className="text-[11px] text-muted-foreground flex items-center gap-2 font-mono">
-                    <span>Target TAT: {r.targetResolutionDate}</span>
+                    <span>Target TAT: {designDate(r.targetResolutionDate)}</span>
                   </div>
                 </div>
 
@@ -585,7 +586,7 @@ export function DesignRfiTracker() {
 
                   <div className="flex items-center gap-1.5 text-muted-foreground">
                     <User className="h-3.5 w-3.5" />
-                    <span>Raised by: <b className="text-foreground">{r.raisedBy}</b> ({r.raisedDate})</span>
+                    <span>Raised by: <b className="text-foreground">{r.raisedBy}</b> ({designDate(r.raisedDate)})</span>
                   </div>
 
                   <div className="flex items-center gap-1.5 text-muted-foreground">
@@ -603,7 +604,7 @@ export function DesignRfiTracker() {
                         <span>Consultant clarification & solution:</span>
                       </div>
                       <span className="font-normal text-muted-foreground">
-                        By {r.respondedBy} on {r.respondedDate}
+                        By {r.respondedBy} on {designDate(r.respondedDate)}
                       </span>
                     </div>
                     <p className="text-foreground leading-relaxed pl-5">
@@ -893,7 +894,7 @@ export function DesignRfiTracker() {
                 <AppCardContent className="p-5 space-y-2 text-xs">
                   <p className="text-foreground leading-relaxed whitespace-pre-wrap">{activeRfi.consultantResponse}</p>
                   <p className="text-muted-foreground">
-                    By {activeRfi.respondedBy} on {activeRfi.respondedDate}
+                    By {activeRfi.respondedBy} on {designDate(activeRfi.respondedDate)}
                     {activeRfi.resolvingRevisionNumber ? ` · resolved in ${activeRfi.resolvingRevisionNumber}` : ""}
                   </p>
                 </AppCardContent>

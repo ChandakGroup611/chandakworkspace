@@ -723,7 +723,7 @@ export class DesignMasterStore {
         consultantName: d.consultant_name || undefined,
         fileUrl: d.file_url || undefined,
         fileSize: d.file_size || "2.4 MB",
-        submittedDate: d.submitted_date || new Date().toISOString().split("T")[0],
+        submittedDate: d.submitted_date || "", // never submitted: empty, not today (1 Dec 2026)
         approvedDate: d.approved_date || undefined,
         tags: d.tags || [],
         isGfc: !!d.is_gfc,

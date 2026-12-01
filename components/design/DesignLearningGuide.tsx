@@ -46,7 +46,7 @@ export default function DesignLearningGuide({ onNavigateTab }: DesignLearningGui
   const lifecyclePhases = [
     {
       phaseNumber: 1,
-      name: "Master Setup & Hierarchy",
+      name: "Master setup and hierarchy",
       badge: "Prerequisite Phase",
       icon: Settings2,
       color: "text-info-text",

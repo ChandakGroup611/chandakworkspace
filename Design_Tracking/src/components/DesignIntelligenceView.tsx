@@ -143,7 +143,7 @@ export function DesignIntelligenceView() {
 
           <AppCard>
             <AppCardHeader>
-              <AppCardTitle className="text-base">30-Day Deliverables Forecast</AppCardTitle>
+              <AppCardTitle className="text-base">30-day deliverables forecast</AppCardTitle>
             </AppCardHeader>
             <AppCardContent>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -164,7 +164,7 @@ export function DesignIntelligenceView() {
             <AppCardHeader>
               <AppCardTitle className="text-base flex items-center gap-2">
                 <Zap className="w-4 h-4" />
-                Detected Risk & Bottleneck Anomalies ({data.anomalies.length})
+                Risks and bottlenecks found ({data.anomalies.length})
               </AppCardTitle>
             </AppCardHeader>
             <AppCardContent>

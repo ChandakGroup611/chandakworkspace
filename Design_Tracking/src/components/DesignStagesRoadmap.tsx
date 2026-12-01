@@ -82,8 +82,8 @@ export const DesignStagesRoadmap: React.FC = () => {
   return (
     <div className="space-y-4 animate-in fade-in duration-150">
       {/* Header Ribbon */}
-      <div className="p-4 sm:p-5 rounded-lg border border-border bg-surface shadow-xs flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+      <div className="sr-only">
+        {/* title shown once, in the page header (1 Dec 2026) */}<div className="sr-only">
           <div className="h-9 w-9 rounded-lg bg-info-soft text-info-text flex items-center justify-center border border-info-border shrink-0">
             <Layers className="h-4 w-4" />
           </div>

@@ -31,6 +31,7 @@ import { TransactionFormLayout, WorkingDocumentLayout } from "./DesignTransactio
 import { AppCard, AppCardContent, AppCardHeader, AppCardTitle } from "@/components/ui/AppCard";
 import { confirmAction, promptAction } from "@/components/ui/feedback/confirm";
 import { EmptyState } from "@/components/ui/feedback/States";
+import { designDate } from "../utils/designDate";
 
 export function TransmittalManager() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -518,7 +519,7 @@ export function TransmittalManager() {
                       </td>
 
                       <td className="p-3.5 font-mono text-[11px] text-muted-foreground">
-                        {t.issueDate}
+                        {designDate(t.issueDate)}
                       </td>
 
                       <td className="p-3.5">
@@ -916,7 +917,7 @@ export function TransmittalManager() {
               <div>
                 <span className="text-[11px] font-semibold text-muted block">Transmittal ref no:</span>
                 <span className="font-mono font-semibold text-info-text text-sm">{selectedTransmittal.transmittalNumber}</span>
-                <span className="text-[11px] text-subtle block">Date of Issue: {selectedTransmittal.issueDate}</span>
+                <span className="text-[11px] text-subtle block">Date of Issue: {designDate(selectedTransmittal.issueDate)}</span>
               </div>
 
               <div>
@@ -977,7 +978,7 @@ export function TransmittalManager() {
               <div className="border border-border rounded-lg p-4 bg-sunken">
                 <div className="text-[11px] font-semibold text-muted mb-8">Issued by (Chandak design division):</div>
                 <div className="border-b border-border-active pb-1 mb-1 font-semibold text-foreground">{selectedTransmittal.issuedBy}</div>
-                <div className="text-[11px] text-muted">Authorised design signatory & date: {selectedTransmittal.issueDate}</div>
+                <div className="text-[11px] text-muted">Authorised design signatory & date: {designDate(selectedTransmittal.issueDate)}</div>
               </div>
 
               <div className="border border-border rounded-lg p-4 bg-sunken">
@@ -986,7 +987,7 @@ export function TransmittalManager() {
                   {selectedTransmittal.acknowledgedBy || "_______________________________"}
                 </div>
                 <div className="text-[11px] text-muted">
-                  {selectedTransmittal.acknowledgedAt ? `Signed on: ${selectedTransmittal.acknowledgedAt}` : "Signature / Stamp / Date"}
+                  {selectedTransmittal.acknowledgedAt ? `Signed on: ${designDate(selectedTransmittal.acknowledgedAt)}` : "Signature / Stamp / Date"}
                 </div>
               </div>
             </div>

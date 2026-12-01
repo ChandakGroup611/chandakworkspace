@@ -27,6 +27,7 @@ import { AppCard, AppCardContent, AppCardHeader, AppCardTitle } from "@/componen
 import { AppButton } from "@/components/ui/AppButton";
 import { toast } from "react-toastify";
 import { confirmAction } from "@/components/ui/feedback/confirm";
+import { designDate } from "../utils/designDate";
 
 export const LookAheadDashboard: React.FC = () => {
   const [storeState, setStoreState] = useState(() => DesignMasterStore.getState());
@@ -226,7 +227,7 @@ export const LookAheadDashboard: React.FC = () => {
           {/* Header & Filter Ribbon */}
       <div className="p-4 sm:p-5 rounded-lg border border-border bg-surface shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          {/* title shown once, in the page header (1 Dec 2026) */}<div className="sr-only">
             <div className="h-9 w-9 rounded-lg bg-warning-soft text-warning-text flex items-center justify-center border border-warning-border shrink-0">
               <Clock className="h-4 w-4" />
             </div>
@@ -531,7 +532,7 @@ export const LookAheadDashboard: React.FC = () => {
                         </span>
                         {item.targetDate && (
                           <span className="text-[11px] text-muted-foreground font-mono">
-                            Target: {item.targetDate}
+                            Target: {designDate(item.targetDate)}
                           </span>
                         )}
                       </div>
@@ -658,7 +659,7 @@ export const LookAheadDashboard: React.FC = () => {
                   {selectedItem.targetDate && (
                     <div className="flex items-center justify-between p-2.5 rounded-lg border border-border bg-background">
                       <span className="text-muted-foreground">Target Date:</span>
-                      <span className="font-semibold font-mono text-foreground">{selectedItem.targetDate}</span>
+                      <span className="font-semibold font-mono text-foreground">{designDate(selectedItem.targetDate)}</span>
                     </div>
                   )}
                 </AppCardContent>

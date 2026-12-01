@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { DesignMultiSelectDropdown } from "./DesignMultiSelectDropdown";
 import { EmptyState } from "@/components/ui/feedback/States";
+import { designDate } from "../utils/designDate";
 
 interface GfcHandoverViewProps {
   releases: GfcRelease[];
@@ -299,7 +300,7 @@ export const GfcHandoverView: React.FC<GfcHandoverViewProps> = ({
                       </div>
                     </td>
                     <td className="p-3.5 font-mono text-muted-foreground whitespace-nowrap min-w-[130px]">
-                      {rel.handoverDate}
+                      {designDate(rel.handoverDate)}
                     </td>
                     <td className="p-3.5 text-center font-mono font-semibold text-foreground whitespace-nowrap min-w-[120px]">
                       {rel.physicalCopiesIssued} Sets

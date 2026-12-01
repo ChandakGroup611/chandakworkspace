@@ -23,6 +23,7 @@ import {
 } from "@/lib/actions/design-operations";
 import { AppCard, AppCardContent, AppCardHeader, AppCardTitle } from "@/components/ui/AppCard";
 import { EmptyState } from "@/components/ui/feedback/States";
+import { designDate } from "../utils/designDate";
 
 export function SlaCalendarDashboardView() {
   const [loading, setLoading] = useState(true);
@@ -182,7 +183,7 @@ export function SlaCalendarDashboardView() {
 
       <AppCard>
         <AppCardHeader>
-          <AppCardTitle className="text-base">Active Drawing SLA Controls (Pause / Resume)</AppCardTitle>
+          <AppCardTitle className="text-base">Drawing SLA controls (pause / resume)</AppCardTitle>
         </AppCardHeader>
         <AppCardContent>
           {loading ? (
@@ -275,7 +276,7 @@ export function SlaCalendarDashboardView() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <AppCard>
           <AppCardHeader>
-            <AppCardTitle className="text-base">Holiday Calendar ({year})</AppCardTitle>
+            <AppCardTitle className="text-base">Holiday calendar ({year})</AppCardTitle>
           </AppCardHeader>
           <AppCardContent className="space-y-3">
             <form onSubmit={handleAddHoliday} className="grid grid-cols-1 sm:grid-cols-4 gap-2">
@@ -333,7 +334,7 @@ export function SlaCalendarDashboardView() {
                   <div key={h.id} className="flex items-center justify-between px-3 py-2 text-xs">
                     <div className="flex items-center gap-2">
                       <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
-                      <span className="font-medium tabular-nums">{h.holidayDate}</span>
+                      <span className="font-medium tabular-nums">{designDate(h.holidayDate)}</span>
                       <span>{h.holidayName}</span>
                       <span className="text-muted-foreground">({h.projectName})</span>
                     </div>
@@ -354,7 +355,7 @@ export function SlaCalendarDashboardView() {
 
         <AppCard>
           <AppCardHeader>
-            <AppCardTitle className="text-base">Recent SLA Pause / Resume Audit</AppCardTitle>
+            <AppCardTitle className="text-base">Recent SLA pause / resume log</AppCardTitle>
           </AppCardHeader>
           <AppCardContent>
             {pauseLogs.length === 0 ? (

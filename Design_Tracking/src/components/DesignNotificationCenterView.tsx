@@ -134,7 +134,7 @@ export function DesignNotificationCenterView() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <AppCard className="lg:col-span-2">
           <AppCardHeader>
-            <AppCardTitle className="text-base">Design & Drawing Notification Stream</AppCardTitle>
+            <AppCardTitle className="text-base">Design notifications</AppCardTitle>
           </AppCardHeader>
           <AppCardContent>
             {loading ? (
@@ -194,7 +194,7 @@ export function DesignNotificationCenterView() {
           <AppCardHeader>
             <AppCardTitle className="text-base flex items-center gap-2">
               <ShieldAlert className="w-4 h-4" />
-              SLA Escalation Contacts
+              SLA escalation contacts
             </AppCardTitle>
           </AppCardHeader>
           <AppCardContent>

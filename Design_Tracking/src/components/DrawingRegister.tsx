@@ -33,6 +33,8 @@ import { AppButton } from "@/components/ui/AppButton";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { fetchDesignDrawingSignedUrlAction } from "@/lib/actions/design";
 import { confirmAction } from "@/components/ui/feedback/confirm";
+import { designDate } from "../utils/designDate";
+import { BottomSheet } from "@/components/ui/BottomSheet";
 
 interface DrawingRegisterProps {
   drawings: DrawingItem[];
@@ -51,6 +53,7 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedDisciplineFilters, setSelectedDisciplineFilters] = useState<string[]>([]);
   const [selectedProjectFilters, setSelectedProjectFilters] = useState<string[]>([]);
+  const [filtersSheetOpen, setFiltersSheetOpen] = useState(false); // phones: Filters sheet (1 Dec 2026)
   const [selectedStatusFilters, setSelectedStatusFilters] = useState<string[]>([]);
   const [previewDrawing, setPreviewDrawing] = useState<DrawingItem | null>(null);
   // Record standard: a saved drawing opens in the same form it was registered with.
@@ -270,7 +273,7 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
           {/* Control Header Strip */}
           <div className="p-4 sm:p-5 rounded-lg border border-border bg-surface shadow-xs space-y-3.5">
         <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          {/* title shown once, in the page header (1 Dec 2026) */}<div className="sr-only">
             <div className="h-9 w-9 rounded-lg bg-success-soft text-success-text flex items-center justify-center border border-success-border shrink-0">
               <FileText className="h-4 w-4" />
             </div>
@@ -288,6 +291,7 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
               <input
                 type="text"
                 aria-label="Search drawings"
+                placeholder="Search drawing number or title"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-border bg-sunken text-foreground focus:outline-none focus:border-success-border"
@@ -308,7 +312,80 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
 
         {/* Multi-Selection Dropdowns Filter Row */}
         <div className="pt-3 border-t border-border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          {/* Phones: status chips and a Filters sheet instead of three full-width dropdowns (1 Dec 2026) */}
+          <div className="sm:hidden -mx-1 px-1 flex w-full items-center gap-1.5 overflow-x-auto pb-0.5">
+            <button
+              type="button"
+              onClick={() => setSelectedStatusFilters([])}
+              className={`h-8 shrink-0 rounded-full border px-3 text-xs font-medium ${selectedStatusFilters.length === 0 ? "border-transparent bg-foreground text-background" : "border-border bg-surface text-foreground"}`}
+            >
+              All {drawings.length}
+            </button>
+            {statusOptions.filter(o => (o.count || 0) > 0).map(o => {
+              const on = selectedStatusFilters.length === 1 && selectedStatusFilters[0] === o.value;
+              return (
+                <button
+                  key={`chip-${o.value}`}
+                  type="button"
+                  onClick={() => setSelectedStatusFilters(on ? [] : [o.value])}
+                  className={`h-8 shrink-0 rounded-full border px-3 text-xs font-medium ${on ? "border-transparent bg-foreground text-background" : "border-border bg-surface text-foreground"}`}
+                >
+                  {o.label} {o.count}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setFiltersSheetOpen(true)}
+              className="h-8 shrink-0 rounded-full border border-border bg-surface px-3 text-xs font-medium text-foreground inline-flex items-center gap-1.5"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              Filters{totalActiveFilterCount > 0 ? ` (${totalActiveFilterCount})` : ""}
+            </button>
+          </div>
+          <BottomSheet
+            open={filtersSheetOpen}
+            onOpenChange={setFiltersSheetOpen}
+            title="Filters"
+            action={totalActiveFilterCount > 0 ? (
+              <button type="button" onClick={handleClearAllFilters} className="text-xs font-semibold text-danger-text">Reset</button>
+            ) : undefined}
+            footer={
+              <button type="button" onClick={() => setFiltersSheetOpen(false)} className="h-11 w-full rounded-[var(--radius-button)] bg-primary text-primary-foreground text-sm font-semibold">
+                Show {filteredDrawings.length} sheet{filteredDrawings.length === 1 ? "" : "s"}
+              </button>
+            }
+          >
+            <div className="space-y-4">
+              {([
+                ["Discipline", disciplineOptions, selectedDisciplineFilters, setSelectedDisciplineFilters],
+                ["Project", projectOptions, selectedProjectFilters, setSelectedProjectFilters],
+                ["Status", statusOptions, selectedStatusFilters, setSelectedStatusFilters],
+              ] as const).map(([label, opts, sel, set]) => (
+                <div key={label} className="space-y-2">
+                  <div className="text-xs font-semibold text-muted-foreground">{label}</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {opts.map(o => {
+                      const on = sel.includes(o.value);
+                      return (
+                        <button
+                          key={`${label}-${o.value}`}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => set(on ? sel.filter(v => v !== o.value) : [...sel, o.value])}
+                          className={`h-8 rounded-full border px-3 text-xs font-medium ${on ? "border-transparent bg-foreground text-background" : "border-border bg-surface text-foreground"}`}
+                        >
+                          {o.label}{typeof o.count === "number" ? ` · ${o.count}` : ""}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </BottomSheet>
+
+          <div className="hidden sm:flex flex-wrap items-center gap-2 w-full sm:w-auto">
             {/* 1. Discipline Dropdown */}
             <DesignMultiSelectDropdown
               label="Discipline"
@@ -485,8 +562,8 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                 <div className="mt-2 text-xs text-muted-foreground space-y-0.5">
                   <div className="truncate">{item.project}{item.consultant ? ` · ${item.consultant}` : ""}</div>
                   <div>
-                    Submitted {item.submittedDate}
-                    {item.approvedDate ? <span className="text-success-text"> · GFC {item.approvedDate}</span> : null}
+                    {item.submittedDate ? `Submitted ${designDate(item.submittedDate)}` : "Not submitted yet"}
+                    {item.approvedDate ? <span className="text-success-text"> · GFC {designDate(item.approvedDate)}</span> : null}
                   </div>
                 </div>
               </button>
@@ -614,12 +691,12 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                     <td className="p-3.5 font-mono text-[11px] text-muted-foreground whitespace-nowrap min-w-[160px]">
                       <div className="flex items-center gap-1 whitespace-nowrap">
                         <span className="text-muted-foreground/80">Sub:</span>
-                        <span className="text-foreground">{item.submittedDate}</span>
+                        <span className="text-foreground">{item.submittedDate ? designDate(item.submittedDate) : "Not submitted yet"}</span>
                       </div>
                       {item.approvedDate && (
                         <div className="flex items-center gap-1 text-success-text whitespace-nowrap mt-0.5">
                           <span>GFC:</span>
-                          <span>{item.approvedDate}</span>
+                          <span>{designDate(item.approvedDate)}</span>
                         </div>
                       )}
                     </td>
@@ -787,7 +864,7 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
               </div>
               <div className="p-3.5 rounded-lg bg-muted/20 border border-border space-y-1">
                 <span className="text-[11px] font-semibold text-muted-foreground block">Revision & date</span>
-                <span className="text-xs font-semibold font-mono text-foreground">Rev {previewDrawing.revision} • {previewDrawing.submittedDate}</span>
+                <span className="text-xs font-semibold font-mono text-foreground">Rev {previewDrawing.revision} • {previewDrawing.submittedDate ? designDate(previewDrawing.submittedDate) : "Not submitted yet"}</span>
               </div>
             </div>
 

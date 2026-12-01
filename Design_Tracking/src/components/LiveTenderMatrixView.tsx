@@ -86,7 +86,7 @@ export const LiveTenderMatrixView: React.FC = () => {
     const res = await fetchLiveTenderMatrixAction();
     setLoading(false);
     if (!res.success || !res.data) {
-      setError(res.error || "Could not load Live Tender Design Matrix.");
+      setError(res.error || "Could not load the live matrix.");
       return;
     }
     setData(res.data);
@@ -445,20 +445,20 @@ export const LiveTenderMatrixView: React.FC = () => {
     <div className="space-y-4 text-xs">
       {/* Management Summary Strip */}
       {data && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+        <div className="grid grid-cols-4 lg:grid-cols-8 gap-1.5 sm:gap-2">
           {[
             ["Deliverables", data.summary.totalDeliverables, "text-foreground"],
             ["Submitted", data.summary.submitted, "text-primary"],
             ["Approved", data.summary.approved, "text-success-text"],
             ["Received", data.summary.received, "text-info-text"],
-            ["Under Review", data.summary.underReview, "text-info-text"],
+            ["Under review", data.summary.underReview, "text-info-text"],
             ["Returned", data.summary.returnedForRevision, "text-danger-text"],
             ["Completed", data.summary.completed, "text-success-text"],
-            ["SLA Breached", data.summary.slaBreached, "text-danger-text"],
+            ["SLA breached", data.summary.slaBreached, "text-danger-text"],
           ].map(([label, val, cls]) => (
-            <div key={String(label)} className="bg-surface border border-border rounded-lg p-2.5">
-              <div className="text-xs text-muted-foreground uppercase">{label}</div>
-              <div className={`text-lg font-bold ${cls}`}>{val}</div>
+            <div key={String(label)} className="bg-surface border border-border rounded-lg px-2 py-1.5 sm:p-2.5 min-w-0">
+              <div className="text-[11px] sm:text-xs text-muted-foreground truncate">{label}</div>
+              <div className={`text-base sm:text-lg font-bold ${cls}`}>{val}</div>
             </div>
           ))}
         </div>
@@ -607,7 +607,7 @@ export const LiveTenderMatrixView: React.FC = () => {
               {loading ? (
                 <tr>
                   <td colSpan={Math.max(2, scopedConsultants.length + 1)} className="py-10 text-center text-muted-foreground">
-                    Loading Live Tender Design Matrix…
+                    Loading the live matrix…
                   </td>
                 </tr>
               ) : matrixRows.length === 0 ? (

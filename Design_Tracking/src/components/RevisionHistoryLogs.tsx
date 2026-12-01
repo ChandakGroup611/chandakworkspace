@@ -35,6 +35,7 @@ import {
 import { DesignMultiSelectDropdown } from "./DesignMultiSelectDropdown";
 import { formatDate } from "@/components/ui/data";
 import { EmptyState } from "@/components/ui/feedback/States";
+import { designDate } from "../utils/designDate";
 
 interface RevisionHistoryProps {
   drawings: DrawingItem[];
@@ -99,7 +100,11 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
   const revisionLogs = useMemo<RevisionLogEntry[]>(() => {
     const logs: RevisionLogEntry[] = [];
 
+    // Only what was recorded (1 Dec 2026). This list used to add two invented older revisions for
+    // every drawing at R2 or later (fixed text, dates and file sizes) and filled missing summaries
+    // and sizes with sample text.
     drawings.forEach((d) => {
+      const n = /^R(\d+)$/i.exec(String(d.revision || ""));
       logs.push({
         id: `${d.id}-current`,
         drawingCode: d.code,
@@ -107,42 +112,13 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
         project: d.project,
         discipline: d.discipline,
         revision: d.revision,
-        previousRevision: d.revision === "R3" ? "R2" : d.revision === "R2" ? "R1" : d.revision === "R4" ? "R3" : "R0",
-        changeSummary: d.description || "Updated specifications and coordinated MEP clashes.",
+        previousRevision: n && Number(n[1]) > 0 ? `R${Number(n[1]) - 1}` : undefined,
+        changeSummary: d.description || "—",
         consultant: d.consultant,
         submittedDate: d.submittedDate,
         certifiedGfcDate: d.approvedDate,
-        fileSize: d.fileSize || "18.5 MB"
+        fileSize: d.fileSize || "—"
       });
-
-      if (d.revision !== "R0" && d.revision !== "R1") {
-        logs.push({
-          id: `${d.id}-prior-1`,
-          drawingCode: d.code,
-          drawingTitle: d.title,
-          project: d.project,
-          discipline: d.discipline,
-          revision: d.revision === "R4" ? "R3" : d.revision === "R3" ? "R2" : "R1",
-          previousRevision: d.revision === "R4" ? "R2" : d.revision === "R3" ? "R1" : "R0",
-          changeSummary: "Structural load calculations revised per peer review committee remarks.",
-          consultant: d.consultant,
-          submittedDate: "2026-07-15",
-          fileSize: "16.8 MB"
-        });
-
-        logs.push({
-          id: `${d.id}-prior-0`,
-          drawingCode: d.code,
-          drawingTitle: d.title,
-          project: d.project,
-          discipline: d.discipline,
-          revision: "R0",
-          changeSummary: "Initial Concept & Tender Release drawing submission.",
-          consultant: d.consultant,
-          submittedDate: "2026-06-01",
-          fileSize: "14.2 MB"
-        });
-      }
     });
 
     return logs;
@@ -812,7 +788,7 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
                         {entry.certifiedGfcDate && (
                           <span className="text-[11px] text-success-text font-semibold inline-flex items-center gap-1 mt-1 whitespace-nowrap">
                             <CheckCircle2 className="h-3 w-3 shrink-0" />
-                            <span>Certified GFC on {entry.certifiedGfcDate}</span>
+                            <span>Certified GFC on {designDate(entry.certifiedGfcDate)}</span>
                           </span>
                         )}
                       </td>
@@ -820,7 +796,7 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
                         {entry.consultant}
                       </td>
                       <td className="p-3.5 font-mono text-[11px] text-muted-foreground whitespace-nowrap min-w-[140px]">
-                        {entry.submittedDate}
+                        {designDate(entry.submittedDate)}
                       </td>
                       <td className="p-3.5 text-right font-mono text-[11px] text-muted-foreground whitespace-nowrap min-w-[110px]">
                         {entry.fileSize}

@@ -266,7 +266,7 @@ export const LiaisoningTracker: React.FC = () => {
           {/* Control Header Ribbon */}
           <div className="p-4 sm:p-5 rounded-lg border border-border bg-surface shadow-xs space-y-3.5">
         <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          {/* title shown once, in the page header (1 Dec 2026) */}<div className="sr-only">
             <div className="h-9 w-9 rounded-lg bg-surface text-accent-soft-text dark:text-muted-foreground flex items-center justify-center border border-border shrink-0">
               <Shield className="h-4 w-4" />
             </div>

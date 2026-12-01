@@ -1156,7 +1156,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                   title="Open dedicated Approval queue"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
-                  <span>Approval Queue</span>
+                  <span>Approval queue</span>
                 </Link>
               )}
 
@@ -1741,7 +1741,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                   Target parent folder
                 </label>
                 <p className="text-xs font-medium text-foreground mt-0.5">
-                  {selectedFolder ? `${selectedFolder.name} (${selectedFolder.path})` : "Chandak Master Archive (Root)"}
+                  {selectedFolder ? `${selectedFolder.name} (${selectedFolder.path})` : "Chandak master archive (root)"}
                 </p>
               </div>
 

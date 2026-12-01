@@ -12,6 +12,7 @@ import {
   type ApprovalChainRow,
   type ChainSetupData,
 } from "@/lib/actions/dmac-approval-chains";
+import { designDate } from "../utils/designDate";
 
 // Approval chains: who reviews a project's drawings, stage by stage. Reviewers in the same stage
 // review in parallel and must all approve. Delegation lets someone review in place of a colleague
@@ -240,7 +241,7 @@ export function ApprovalChainsView() {
               <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
                 <span>
                   <span className="font-semibold">{d.delegateName}</span> reviews for <span className="font-semibold">{d.delegatorName}</span>,{" "}
-                  {d.startDate} to {d.endDate}{d.reason ? ` · ${d.reason}` : ""}{!d.isActive ? " · ended" : ""}
+                  {designDate(d.startDate)} to {designDate(d.endDate)}{d.reason ? ` · ${d.reason}` : ""}{!d.isActive ? " · ended" : ""}
                 </span>
                 {d.isActive && (data.isAdmin || d.delegatorId === data.currentUserId) && (
                   <button type="button" className="text-primary font-semibold h-8 px-2"

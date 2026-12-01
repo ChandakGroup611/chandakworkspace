@@ -234,7 +234,7 @@ const designNavGroups: NavGroup[] = [
     label: "Drawings and site execution",
     items: [
       { label: "DMS folders", href: "/design/dms", icon: FolderTree },
-      { label: "DMS Approval", href: "/design/dms-approvals", icon: CheckCircle2 },
+      { label: "DMS approval", href: "/design/dms-approvals", icon: CheckCircle2 },
       { label: "Drawing register", href: "/design/drawings", icon: FileText },
       { label: "Drawing tracker", href: "/design/tracker", icon: FileCheck2 },
       { label: "SLA & holiday calendar", href: "/design/sla-calendar", icon: PauseCircle },
@@ -254,7 +254,7 @@ const designNavGroups: NavGroup[] = [
       { label: "Consultant directory", href: "/design/consultants", icon: Users },
       { label: "Consultant scorecard", href: "/design/consultant-performance", icon: Award },
       { label: "Design analytics", href: "/design/reports", icon: LineChart },
-      { label: "Users & Access", href: "/design/rbac", icon: Key, permission: "USERS_VIEW" },
+      { label: "Users and access", href: "/design/rbac", icon: Key, permission: "USERS_VIEW" },
       { 
         label: "Masters setup", 
         href: "/design/masters", 

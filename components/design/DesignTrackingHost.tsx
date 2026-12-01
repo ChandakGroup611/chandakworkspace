@@ -314,7 +314,7 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
     MATRIX: "Tender design matrix",
     BUILDING_MATRIX: "Building section matrix",
     DMS: "DMS folders",
-    DMS_APPROVALS: "DMS & Drawing Approval",
+    DMS_APPROVALS: "DMS and drawing approval",
     TRACKER: "Drawing register tracker",
     EXPECTED: "Expected drawing deliverables",
     COCKPIT: "Design management cockpit",
@@ -335,7 +335,7 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
     LEARNING: "Learning and lifecycle guide",
     CONSULTANTS: "Consultant directory",
     REPORTS: "Design analytics",
-    RBAC: "Users & Access",
+    RBAC: "Users and access",
     MASTERS: "Masters setup",
     PROJECTS: "Projects",
     SUB_PROJECTS: "Sub-projects",
@@ -346,6 +346,10 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
     TEMPLATES: "Templates",
   };
   const screenTitle = SCREEN_TITLE[activeTab] ?? "Design and Drawing";
+  // Browser tab names each screen (was "Design & Drawing" on all 30 pages), 1 Dec 2026
+  useEffect(() => {
+    document.title = `${screenTitle} · Chandak Workspace`;
+  }, [screenTitle]);
 
   const handleTabChange = (tab: ActiveTabType) => {
     const routeMap: Record<ActiveTabType, string> = {
@@ -570,7 +574,7 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
                 aria-label="Learning & playbook"
               >
                 <BookOpen className="h-3.5 w-3.5 text-accent-soft-text" />
-                <span className="hidden sm:inline">Learning & playbook</span>
+                <span className="hidden sm:inline">Guide</span>
               </button>
 
               <button

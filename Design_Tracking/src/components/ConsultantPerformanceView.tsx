@@ -110,7 +110,7 @@ export function ConsultantPerformanceView() {
 
       <AppCard>
         <AppCardHeader>
-          <AppCardTitle className="text-base">Consultant Performance Scorecards</AppCardTitle>
+          <AppCardTitle className="text-base">Consultant scorecards</AppCardTitle>
         </AppCardHeader>
         <AppCardContent>
           {loading ? (

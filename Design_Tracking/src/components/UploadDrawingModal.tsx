@@ -22,6 +22,7 @@ import { TransactionFormLayout } from "./DesignTransactionLayout";
 import { AppCard, AppCardContent, AppCardHeader, AppCardTitle } from "@/components/ui/AppCard";
 import { toast } from "react-toastify";
 import { fetchDmacSetupAction, defineBuildingFloorsAction, submitNewDrawingAction, submitDrawingRevisionAction, scheduleRecurringFloorDrawingsAction, fetchPendingScheduledDrawingsAction, type DmacSetup, type PendingScheduledDrawingItem } from "@/lib/actions/dmac-drawings";
+import { designDate } from "../utils/designDate";
 
 interface UploadDrawingModalProps {
   isOpen: boolean;
@@ -1048,7 +1049,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                       {d?.fileName || (d?.fileUrl ? "Attached drawing file" : "No file attached")}
                     </div>
                     <div className="text-[11px] text-muted-foreground font-mono mt-0.5">
-                      {d?.fileSize || "—"} · Rev {d?.revision} · submitted {d?.submittedDate}
+                      {d?.fileSize || "—"} · Rev {d?.revision} · {d?.submittedDate ? `submitted ${designDate(d.submittedDate)}` : "not submitted yet"}
                     </div>
                   </div>
                 </div>

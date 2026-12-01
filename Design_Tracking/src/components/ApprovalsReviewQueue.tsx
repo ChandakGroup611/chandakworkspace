@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { DesignMultiSelectDropdown, DropdownOption } from "./DesignMultiSelectDropdown";
 import { DesignMasterStore } from "../services/designMasterStore";
+import { designDate } from "../utils/designDate";
 
 interface ApprovalsReviewQueueProps {
   drawings: DrawingItem[];
@@ -133,7 +134,7 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
       {/* Control Strip */}
       <div className="p-4 sm:p-5 rounded-lg border border-border bg-surface shadow-xs space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          {/* title shown once, in the page header (1 Dec 2026) */}<div className="sr-only">
             <div className="h-9 w-9 rounded-lg bg-success-soft text-success-text flex items-center justify-center border border-success-border shrink-0">
               <CheckCircle2 className="h-4 w-4" />
             </div>
@@ -367,10 +368,10 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
                     <span>{drawing.project}</span>
                   </span>
                   <span>Consultant: <strong className="text-foreground">{drawing.consultant}</strong></span>
-                  <span>Submitted: <strong className="text-foreground font-mono">{drawing.submittedDate}</strong></span>
+                  <span>Submitted: <strong className="text-foreground font-mono">{drawing.submittedDate ? designDate(drawing.submittedDate) : "not yet"}</strong></span>
                   {drawing.approvedDate && (
                     <span className="text-success-text font-semibold">
-                      GFC Date: {drawing.approvedDate}
+                      GFC Date: {designDate(drawing.approvedDate)}
                     </span>
                   )}
                 </div>

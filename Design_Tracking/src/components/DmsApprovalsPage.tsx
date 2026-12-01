@@ -38,7 +38,7 @@ export const DmsApprovalsPage: React.FC<DmsApprovalsPageProps> = ({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 bg-surface border border-border px-4 py-3 rounded-xl shadow-xs">
         <div>
-          <h2 className="text-sm font-semibold text-foreground">Approval Queue</h2>
+          <h2 className="text-sm font-semibold text-foreground">Approval queue</h2>
           <p className="text-xs text-muted-foreground">
             Manage Normal Document Approvals (DMS) and Drawing Register Approvals in one dedicated workspace.
           </p>

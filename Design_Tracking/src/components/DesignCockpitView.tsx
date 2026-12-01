@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { BarChart3, RefreshCw } from "lucide-react";
 import { fetchDesignCockpitAction, type DesignCockpitData } from "@/lib/actions/design-cockpit";
+import { designDate } from "../utils/designDate";
 
 export const DesignCockpitView: React.FC = () => {
   const [data, setData] = useState<DesignCockpitData | null>(null);
@@ -78,7 +79,7 @@ export const DesignCockpitView: React.FC = () => {
             ["Upcoming (7d)", data.kpis.upcomingSubmissions, "text-primary"],
           ].map(([label, val, cls]) => (
             <div key={String(label)} className="bg-surface border border-border rounded-lg p-3">
-              <div className="text-xs text-muted-foreground uppercase">{label}</div>
+              <div className="text-xs text-muted-foreground">{label}</div>
               <div className={`text-xl font-bold ${cls}`}>{val}</div>
             </div>
           ))}
@@ -199,7 +200,7 @@ export const DesignCockpitView: React.FC = () => {
               <div className="space-y-1">
                 <div className="text-[11px] font-semibold text-muted-foreground">Upcoming Expected</div>
                 {data.charts.upcomingDeadlines.length === 0 ? <span className="text-muted-foreground">None</span> : data.charts.upcomingDeadlines.slice(0, 5).map((u, idx) => (
-                  <div key={idx} className="truncate">{u.plannedDate} • {u.drawingTitle}</div>
+                  <div key={idx} className="truncate">{designDate(u.plannedDate)} • {u.drawingTitle}</div>
                 ))}
               </div>
               <div className="space-y-1">

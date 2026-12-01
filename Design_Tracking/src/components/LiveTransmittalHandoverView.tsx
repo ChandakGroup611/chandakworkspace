@@ -242,7 +242,7 @@ export function LiveTransmittalHandoverView() {
 
       <AppCard>
         <AppCardHeader>
-          <AppCardTitle className="text-base">Live Drawing Transmittals & Handovers</AppCardTitle>
+          <AppCardTitle className="text-base">Live drawing transmittals and handovers</AppCardTitle>
         </AppCardHeader>
         <AppCardContent>
           {loading ? (
