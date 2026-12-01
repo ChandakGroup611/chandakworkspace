@@ -82,7 +82,7 @@ export default function PerformanceCommandCenter() {
   const totalRowsReturned = metrics.reduce((acc, m) => acc + (m.rowsReturned || 0), 0);
 
   return (
-    <div className="p-4 sm:p-8 max-w-7xl mx-auto space-y-8 min-w-0">
+    <div className="w-full p-4 sm:p-8 max-w-7xl mx-auto space-y-8 min-w-0">
       <div className="flex flex-wrap justify-between items-center gap-3">
         <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading">Team performance</h1>
         <div className="flex flex-wrap items-center gap-4">
