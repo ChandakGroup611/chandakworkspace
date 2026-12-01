@@ -531,7 +531,7 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
   const activeFilterCount =
     (selectedDepartmentNames.length > 0 ? 1 : 0) + (globalWorkspaces.length > 0 ? 1 : 0) + (globalSubWorkspaces.length > 0 ? 1 : 0) +
     (globalScopes.length > 0 && globalScopes.length < SCOPE_OPTIONS.length ? 1 : 0) +
-    (globalStatuses.length > 0 && globalStatuses.length < STATUS_OPTIONS.length ? 1 : 0) + (globalUsers.length > 0 ? 1 : 0);
+    (globalStatuses.length > 0 && globalStatuses.length < STATUS_OPTIONS.length ? 1 : 0) + (globalUsers.length > 0 && globalUsers.length < userOptions.length ? 1 : 0);
 
   // Hero tile on Home (1 Dec 2026): the same counts as the "Operational health" cards below
   const heroHealth = computeOperationalHealth(filteredMetrics || []);
@@ -786,11 +786,11 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
                       <span className="h-full bg-[#34d399]" style={{ width: heroPct(heroDone) }} />
                     </div>
                     <div className="mt-3 grid grid-cols-3 gap-2 text-left">
-                      <button type="button" onClick={() => openSlice("open", "Open / Active")} className="rounded-xl app-hero-box px-3 py-2 hover:brightness-110">
+                      <button type="button" onClick={() => openSlice("open", "Open / Active")} className="rounded-xl app-hero-box px-3 py-2 text-left hover:brightness-110">
                         <span className="flex items-center gap-1.5 text-[11.5px] app-hero-muted"><span aria-hidden className="h-2 w-2 rounded-full bg-[#a5b4fc]" />Open</span>
                         <span className="block text-[18px] font-bold tabular-nums">{heroOnTrack}</span>
                       </button>
-                      <button type="button" onClick={() => openSlice("overdue", "Overdue")} className="rounded-xl app-hero-box px-3 py-2 hover:brightness-110">
+                      <button type="button" onClick={() => openSlice("overdue", "Overdue")} className="rounded-xl app-hero-box px-3 py-2 text-left hover:brightness-110">
                         <span className="flex items-center gap-1.5 text-[11.5px] app-hero-muted"><span aria-hidden className="h-2 w-2 rounded-full bg-[#fb7185]" />Overdue</span>
                         <span className="block text-[18px] font-bold tabular-nums">{heroHealth.overdue}</span>
                       </button>
