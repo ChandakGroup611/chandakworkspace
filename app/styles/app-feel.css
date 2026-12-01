@@ -149,3 +149,28 @@ html:root {
   color: var(--accent-primary);
   pointer-events: none;
 }
+
+/* Record forms in view mode (ticket "as raised", 1 Dec 2026): values read as plain text */
+[data-record-view] :is(input, select, textarea):is(:disabled, [readonly]) {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: none !important;
+  color: var(--text-primary) !important;
+  -webkit-text-fill-color: var(--text-primary);
+  opacity: 1 !important;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: default;
+  resize: none;
+}
+[data-record-view] textarea:is(:disabled, [readonly]) {
+  font-weight: 400;
+  field-sizing: content;
+}

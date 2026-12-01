@@ -17,6 +17,25 @@ import { AppButton } from "@/components/ui/AppButton";
 import { formatDate, formatDateTime } from "@/components/ui/data";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 
+/** On phones a section folds to one row you tap to open; on laptops it is always open (1 Dec 2026). */
+function Fold({ title, card = false, children }: { title: string; card?: boolean; children: React.ReactNode }) {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <div className={card ? "rounded-xl border border-border bg-surface shadow-xs max-lg:overflow-hidden lg:px-4 lg:py-3" : ""}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className={`flex min-h-12 w-full items-center justify-between gap-3 px-4 text-left text-[14px] font-semibold text-foreground lg:hidden ${card ? "" : "rounded-xl border border-border bg-surface shadow-xs"} ${open && !card ? "mb-3" : ""}`}
+      >
+        {title}
+        <ChevronDown className={`h-4 w-4 text-muted transition-transform ${open ? "" : "-rotate-90"}`} aria-hidden />
+      </button>
+      <div className={`${open ? "block" : "hidden"} lg:block ${card ? "max-lg:border-t max-lg:border-border max-lg:px-4 max-lg:py-2" : ""}`}>{children}</div>
+    </div>
+  );
+}
+
 export function TicketWorkspaceConsole({
   ticket,
   onUpdate,
@@ -27,7 +46,10 @@ export function TicketWorkspaceConsole({
   subcategories,
   issueTypes,
   currentUserId,
-  readOnly = false
+  readOnly = false,
+  heroNav,
+  heroBody,
+  detailsSlot
 }: any) {
   const { hasPermission, roleCode } = usePermissions();
 
@@ -76,7 +98,7 @@ export function TicketWorkspaceConsole({
 
   const isAssignee = !!currentUserId && (currentUserId === ticket?.assignee_id || currentUserId === ticket?.assignee?.id || currentUserId === ticket?.assigned_to);
   const isCreator = !!currentUserId && (currentUserId === ticket?.creator_id || currentUserId === ticket?.created_by);
-  const [activeTab, setActiveTab] = useState<'checklist' | 'links' | 'attachments' | 'chat' | 'activity' | 'time'>('checklist');
+  const [activeTab, setActiveTab] = useState<'checklist' | 'links' | 'attachments' | 'chat' | 'activity' | 'time'>('activity');
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [loadingAudits, setLoadingAudits] = useState(false);
 
@@ -133,8 +155,9 @@ export function TicketWorkspaceConsole({
 
   useEffect(() => {
     if (!ticket?.created_at) return;
-    const interval = setInterval(() => {
-      if (typeof document !== "undefined" && document.hidden) return;
+    // worked out straight away, then every 30 s (1 Dec 2026: the first result used to wait 30 s,
+    // so the page said "Calculating…" for half a minute or longer)
+    const tick = () => {
       const statusCode = ticket.statusObj?.code || "";
       if (statusCode === "ST_RESOLVED" || statusCode === "ST_CLOSED") {
         setSlaStatus("MET");
@@ -172,6 +195,11 @@ export function TicketWorkspaceConsole({
           setSlaTimeRemaining(`${diffMins}m remaining`);
         }
       }
+    };
+    tick();
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      tick();
     }, 30000);
     return () => clearInterval(interval);
   }, [ticket, ticket?.priorityObj]);
@@ -318,139 +346,20 @@ export function TicketWorkspaceConsole({
   );
 
   const tabs = [
+    { id: 'activity', label: 'Activity', icon: ActivitySquare },
     { id: 'checklist', label: 'Checklist', icon: CheckSquare, count: subTasks.length },
-    { id: 'links', label: 'Links', icon: LinkIcon, count: relations.length },
     { id: 'attachments', label: 'Attachments', icon: Paperclip },
     { id: 'chat', label: 'Chat', icon: MessageCircle },
-    { id: 'activity', label: 'Activity', icon: ActivitySquare },
     { id: 'time', label: 'Time logs', icon: Clock },
+    { id: 'links', label: 'Links', icon: LinkIcon, count: relations.length },
   ] as const;
 
-  return (
-    <div className="space-y-5">
-
-      {/* 1. Schedule and people — same card and tile layout as the Task page */}
-      <AppCard className="overflow-hidden border border-border p-0 shadow-xs">
-        <CardHeader icon={Clock} title="Schedule and people" />
-        <div className="p-5">
-          <div className="grid grid-cols-1 items-stretch gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-            <div className={tileCls}>
-              <span className={tileLabel}><User className="h-3.5 w-3.5" aria-hidden /> Raised by</span>
-              <div className={tileValue}>{ticket.creator?.full_name || "System"}</div>
-            </div>
-            <div className={tileCls}>
-              <span className={tileLabel}><Calendar className="h-3.5 w-3.5" aria-hidden /> Raised on</span>
-              <div className={tileValue}>{ticket.created_at ? formatDateTime(ticket.created_at) : "—"}</div>
-            </div>
-            <div className={tileCls}>
-              <label htmlFor="tk-assignee" className={tileLabel}><Users className="h-3.5 w-3.5" aria-hidden /> Executive (assignee)</label>
-              <select
-                id="tk-assignee"
-                value={pendingChanges.assignee_id !== undefined ? pendingChanges.assignee_id : (ticket.assignee_id || "")}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  const updates: any = { assignee_id: val };
-                  if (val) {
-                    const assignedState = states.find((s: any) => s.status_code === 'ST_ASSIGNED' || s.code === 'ST_ASSIGNED' || s.name?.toUpperCase() === 'ASSIGNED');
-                    if (assignedState) updates.status_id = assignedState.id;
-                  }
-                  handleFieldUpdate(updates);
-                }}
-                disabled={!canEditFields}
-                className={fieldCls}
-              >
-                <option value="">Unassigned</option>
-                {assigneesList.map(a => (
-                  <option key={a.id} value={a.id}>{a.full_name}</option>
-                ))}
-              </select>
-            </div>
-            <div className={tileCls}>
-              <label htmlFor="tk-due" className={tileLabel}><Calendar className="h-3.5 w-3.5" aria-hidden /> Due date</label>
-              {canEditFields ? (
-                <input
-                  id="tk-due"
-                  type="date"
-                  min={ticket?.createdAt ? new Date(ticket.createdAt).toISOString().split('T')[0] : undefined}
-                  value={dateValue}
-                  onChange={(e) => handleFieldUpdate({ due_date: e.target.value })}
-                  className={fieldCls}
-                />
-              ) : (
-                <div className={tileValue}>{ticket.due_date ? formatDate(ticket.due_date) : "Not set"}</div>
-              )}
-            </div>
-            <div className={tileCls}>
-              <span className={tileLabel}><Timer className="h-3.5 w-3.5" aria-hidden /> SLA</span>
-              <div className={`${tileValue} font-medium ${slaStatus === "BREACHED" ? "text-danger-text" : slaStatus === "MET" ? "text-success" : ""}`}>
-                {slaTimeRemaining || "Calculating…"}
-              </div>
-            </div>
-            <div className={tileCls}>
-              <span className={tileLabel}><Clock className="h-3.5 w-3.5" aria-hidden /> Time logged</span>
-              <div className={`${tileValue} tabular-nums`}>{Math.floor(timeLogged / 60)}h {timeLogged % 60}m</div>
-            </div>
-            <div className={tileCls}>
-              <span className={tileLabel}><Gauge className="h-3.5 w-3.5" aria-hidden /> Impact</span>
-              <div className={tileValue}>{ticket.custom_fields?.impact || "Moderate"}</div>
-            </div>
-            <div className={tileCls}>
-              <span className={tileLabel}><Zap className="h-3.5 w-3.5" aria-hidden /> Urgency</span>
-              <div className={tileValue}>{ticket.custom_fields?.urgency || "Moderate"}</div>
-            </div>
-          </div>
-        </div>
-      </AppCard>
-
-      {/* 2. Classification */}
-      <AppCard className="overflow-hidden border border-border p-0 shadow-xs">
-        <CardHeader icon={Network} title="Classification" />
-        <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="space-y-1.5">
-            <label htmlFor="tk-dept" className="text-[13px] font-medium text-subtle">Department</label>
-            <select id="tk-dept" value={pendingChanges.department_id !== undefined ? pendingChanges.department_id : defaultDeptId} onChange={(e) => handleFieldUpdate({ department_id: e.target.value })} disabled={isClassificationLocked} className={selectCls}>
-              <option value="">Select department</option>
-              {departments?.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
-            </select>
-          </div>
-          <div className="space-y-1.5">
-            <label htmlFor="tk-itype" className="text-[13px] font-medium text-subtle">Issue type</label>
-            <select id="tk-itype" value={pendingChanges.issue_type_id !== undefined ? pendingChanges.issue_type_id : defaultIssueTypeId} onChange={(e) => handleFieldUpdate({ issue_type_id: e.target.value })} disabled={isClassificationLocked} className={selectCls}>
-              <option value="">Select issue type</option>
-              {issueTypes?.map((it: any) => <option key={it.id} value={it.id}>{it.name}</option>)}
-            </select>
-          </div>
-          <div className="space-y-1.5">
-            <label htmlFor="tk-cat" className="text-[13px] font-medium text-subtle">Category</label>
-            <select id="tk-cat" value={currentCategoryId} onChange={(e) => handleFieldUpdate({ category_id: e.target.value, sub_category_id: null })} disabled={isClassificationLocked} className={selectCls}>
-              <option value="">Select category</option>
-              {categories?.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </div>
-          <div className="space-y-1.5">
-            <label htmlFor="tk-subcat" className="text-[13px] font-medium text-subtle">Subcategory</label>
-            <select id="tk-subcat" value={pendingChanges.sub_category_id !== undefined ? (pendingChanges.sub_category_id || "") : defaultSubCategoryId} onChange={(e) => handleFieldUpdate({ sub_category_id: e.target.value })} disabled={isClassificationLocked || !currentCategoryId} className={selectCls}>
-              <option value="">Select subcategory</option>
-              {subcategories?.filter((sc: any) => sc.category_id === currentCategoryId).map((sc: any) => (
-                <option key={sc.id} value={sc.id}>{sc.name}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-      </AppCard>
-
-      {/* 3. Status and remarks */}
-      <AppCard className="overflow-hidden border border-border p-0 shadow-xs">
-        <CardHeader
-          icon={MessageSquare}
-          title="Status and remarks"
-          right={canEditFields ? (
-            <div className="flex gap-2">
-              <AppButton
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
+  // Ticket page layout (approved 1 Dec 2026, board 14)
+  const railRow = "flex min-h-[46px] items-center justify-between gap-3 py-2 text-[13.5px]";
+  const railLabel = "shrink-0 text-[12.5px] text-muted";
+  const railSelect = "h-8 w-[10.5rem] min-w-0 rounded-md border border-border bg-surface px-2 text-[13px] text-foreground outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-60";
+  const headSelect = "h-9 w-full rounded-md border border-border bg-surface px-3 text-[13.5px] text-foreground outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-60 sm:w-40";
+  const acknowledge = () => {
                   const inProgressStatus = states.find((s: any) => s.name?.includes("Progress") || s.name?.toUpperCase().includes("PROGRESS") || s.name?.includes("Doing"));
                   if (inProgressStatus) {
                     handleFieldUpdate({ status_id: inProgressStatus.id, assignee_id: currentUserId });
@@ -459,34 +368,84 @@ export function TicketWorkspaceConsole({
                   } else {
                     toast.info("No 'In progress' status is set up for this scope in Masters.");
                   }
-                }}
-              >
-                Acknowledge
-              </AppButton>
-              <AppButton
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  const resolvedStatus = states.find((s: any) => s.name?.toUpperCase().includes("RESOLV") || s.code === "ST_RESOLVED");
-                  if (resolvedStatus) {
-                    handleFieldUpdate({ status_id: resolvedStatus.id });
-                    setUpdateRemark("Issue has been resolved successfully.");
-                    setIsRemarkModalOpen(true);
-                  } else {
-                    toast.info("No 'Resolved' status is set up for this scope in Masters.");
-                  }
-                }}
-              >
-                Mark resolved
-              </AppButton>
-            </div>
-          ) : undefined}
-        />
-        <div className="space-y-5 p-5">
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-            <div className="space-y-1.5">
-              <label htmlFor="tk-status" className="text-[13px] font-medium text-subtle">Status <span className="text-danger">*</span></label>
+  };
+  const markResolved = () => {
+    const resolvedStatus = states.find((s: any) => s.name?.toUpperCase().includes("RESOLV") || s.code === "ST_RESOLVED");
+    if (resolvedStatus) {
+      handleFieldUpdate({ status_id: resolvedStatus.id });
+      setUpdateRemark("Issue has been resolved successfully.");
+      setIsRemarkModalOpen(true);
+    } else {
+      toast.info("No 'Resolved' status is set up for this scope in Masters.");
+    }
+  };
+  const ticketActions = canEditFields ? (
+    <div className="ml-auto flex items-center justify-end gap-2 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-[var(--z-mobile-nav)] max-sm:m-0 max-sm:border-t max-sm:border-border max-sm:bg-surface/95 max-sm:px-3 max-sm:pt-2.5 max-sm:pb-[calc(10px+env(safe-area-inset-bottom))] max-sm:shadow-[0_-6px_24px_rgba(16,24,40,0.10)] max-sm:backdrop-blur-md">
+      <AppButton type="button" variant="outline" size="sm" onClick={acknowledge} className="max-sm:h-12 max-sm:px-4">Acknowledge</AppButton>
+      <AppButton type="button" variant="primary" size="sm" onClick={markResolved} leftIcon={<CheckCircle2 className="h-4 w-4" />} className="max-sm:h-12 max-sm:flex-1 max-sm:text-[15px]">Mark resolved</AppButton>
+    </div>
+  ) : null;
+  const heroAssignee = assigneesList.find((a: any) => a.id === ticket.assignee_id)?.full_name || ticket.assignee?.full_name || null;
+  const heroDept = departments?.find((d: any) => d.id === defaultDeptId)?.name || ticket.departmentObj?.name || null;
+  const slaTone = slaStatus === "BREACHED" ? "late" : slaStatus === "MET" ? "done" : slaPercent < 25 ? "soon" : "ok";
+  const slaText = slaTimeRemaining ? slaTimeRemaining.replace("SLA BREACHED", "Breached").replace("SLA MET", "Met").replace(" remaining", " left") : "Working out…";
+  const factStrip = (
+    <div className="grid grid-cols-2 gap-px border-t border-border bg-border sm:grid-cols-4 lg:grid-cols-[1.2fr_1fr_1fr_1fr_1.6fr] [&>div]:min-w-0">
+      <div className="flex flex-col gap-1.5 bg-surface px-4 py-3 sm:px-5">
+        <span className="text-[12px] text-muted">Raised by</span>
+        <span className="truncate text-[14px] font-semibold text-foreground">{ticket.creator?.full_name || "System"}</span>
+      </div>
+      <div className="flex flex-col gap-1.5 bg-surface px-4 py-3 sm:px-5">
+        <span className="text-[12px] text-muted">Assignee</span>
+        <span className={`truncate text-[14px] font-semibold ${heroAssignee ? "text-foreground" : "text-warning-text"}`}>{heroAssignee || "Unassigned"}</span>
+      </div>
+      <div className="flex flex-col gap-1.5 bg-surface px-4 py-3 sm:px-5">
+        <span className="text-[12px] text-muted">Priority</span>
+        <span className="truncate text-[14px] font-semibold text-foreground">{ticket.priorityObj?.name || "Not set"}</span>
+      </div>
+      <div className="flex flex-col gap-1.5 bg-surface px-4 py-3 sm:px-5">
+        <span className="text-[12px] text-muted">Department</span>
+        <span className={`truncate text-[14px] font-semibold ${heroDept ? "text-foreground" : "text-muted"}`}>{heroDept || "Not set"}</span>
+      </div>
+      <div className={`col-span-2 flex flex-col justify-center gap-2 px-4 py-3 sm:col-span-4 sm:px-5 lg:col-span-1 ${slaTone === "late" ? "bg-danger-soft" : slaTone === "soon" ? "bg-warning-soft" : "bg-surface"}`}>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[12px] text-muted">SLA</span>
+          <span className={`text-[12.5px] font-bold ${slaTone === "late" ? "text-danger-text" : slaTone === "soon" ? "text-warning-text" : slaTone === "done" ? "text-success-text" : "text-foreground"}`}>{slaText}</span>
+        </div>
+        <div className="h-1.5 overflow-hidden rounded-full bg-foreground/10" role="img" aria-label={`SLA: ${slaText}`}>
+          <div className={`h-full rounded-full transition-[width] duration-700 ${slaTone === "late" ? "bg-danger" : slaTone === "soon" ? "bg-warning" : slaTone === "done" ? "bg-success" : "bg-primary"}`} style={{ width: `${slaTone === "late" || slaTone === "done" ? 100 : Math.max(4, 100 - slaPercent)}%` }} />
+        </div>
+        <div className="flex justify-between gap-2 text-[11.5px] text-muted"><span>Raised {ticket.created_at ? formatDateTime(ticket.created_at) : "—"}</span><span>Due {ticket.due_date ? formatDate(ticket.due_date) : "not set"}</span></div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="space-y-5">
+      {/* Header card (1 Dec 2026): code, status, title, description, actions and key facts */}
+      <section aria-label="Ticket summary" className="overflow-hidden rounded-2xl border border-border bg-surface shadow-xs">
+        <div aria-hidden className="h-1 bg-gradient-to-r from-primary via-accent to-success" />
+        <div className="flex flex-col gap-4 px-4 pb-4 pt-4 sm:px-6 sm:pb-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {heroNav}
+            {ticketActions}
+          </div>
+          {heroBody}
+        </div>
+        {factStrip}
+      </section>
+
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-5">
+      <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
+
+      {/* 3. Post an update: status, priority and remark (1 Dec 2026) */}
+      <div className="order-1 lg:order-none">
+      <AppCard className="overflow-hidden border border-border p-0 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-border bg-surface px-4 py-3 sm:px-5">
+          <h3 className="text-[15px] font-semibold text-heading">Post an update</h3>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center sm:gap-4">
+            <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+              <label htmlFor="tk-status" className="text-[12px] text-muted">Status</label>
               <select
                 id="tk-status"
                 value={pendingChanges.status_id !== undefined ? pendingChanges.status_id : (ticket.status_id || "")}
@@ -495,7 +454,7 @@ export function TicketWorkspaceConsole({
                   setIsRemarkModalOpen(true);
                 }}
                 disabled={!canEditFields}
-                className={selectCls}
+                className={headSelect}
               >
                 <option value="" disabled>Select status</option>
                 {states.map((s: any) => (
@@ -503,15 +462,15 @@ export function TicketWorkspaceConsole({
                 ))}
               </select>
             </div>
-            <div className="space-y-1.5">
-              <label htmlFor="tk-priority" className="text-[13px] font-medium text-subtle">Priority</label>
+            <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+              <label htmlFor="tk-priority" className="text-[12px] text-muted">Priority</label>
               {priorities.length > 0 ? (
                 <select
                   id="tk-priority"
                   value={pendingChanges.priority_id !== undefined ? pendingChanges.priority_id : (ticket.priority_id || ticket.priorityObj?.id || "")}
                   onChange={(e) => { if (e.target.value) handleFieldUpdate({ priority_id: e.target.value }); }}
                   disabled={!canEditFields}
-                  className={selectCls}
+                  className={headSelect}
                 >
                   <option value="" disabled>Select priority</option>
                   {priorities.map((p: any) => (
@@ -525,7 +484,8 @@ export function TicketWorkspaceConsole({
               )}
             </div>
           </div>
-
+        </div>
+        <div className="space-y-4 p-4 sm:p-5">
           {hasPending && (
             <div role="status" className="flex items-center justify-between gap-3 rounded-md border border-warning-border bg-warning-soft p-3 text-[13px] text-warning-text">
               <div className="flex min-w-0 items-center gap-2.5">
@@ -544,7 +504,7 @@ export function TicketWorkspaceConsole({
           )}
 
           <div className="space-y-1.5">
-            <label htmlFor="tk-remark" className="text-[13px] font-medium text-subtle">
+            <label htmlFor="tk-remark" className="sr-only">
               Remark <span className="font-normal text-muted">(optional)</span>
             </label>
             <textarea
@@ -640,6 +600,13 @@ export function TicketWorkspaceConsole({
           </div>
         </div>
       </AppCard>
+      </div>
+
+      {detailsSlot && (
+        <div className="order-2 lg:order-none">
+          <Fold title="Ticket details">{detailsSlot}</Fold>
+        </div>
+      )}
 
       {/* Remark Popup Modal */}
       <Dialog open={isRemarkModalOpen} onOpenChange={setIsRemarkModalOpen}>
@@ -705,9 +672,9 @@ export function TicketWorkspaceConsole({
         </DialogContent>
       </Dialog>
 
-      {/* 4. Details and activity — tabbed, like the Task page */}
+      {/* 4. Activity, checklist, attachments, chat, time logs, links */}
+      <div className="order-4 lg:order-none">
       <AppCard className="overflow-hidden border border-border p-0 shadow-xs">
-        <CardHeader icon={ActivitySquare} title="Details and activity" />
         <div className="p-5">
           <div role="tablist" aria-label="Ticket details" className="hide-scrollbar -mx-5 -mt-5 mb-2 flex flex-nowrap items-center gap-1 overflow-x-auto border-b border-border px-5">
             {tabs.map(t => {
@@ -934,6 +901,92 @@ export function TicketWorkspaceConsole({
           </div>
         </div>
       </AppCard>
+      </div>
+      </div>
+      <aside aria-label="Ticket people, schedule and classification" className="order-3 flex min-w-0 flex-col gap-4 lg:order-none lg:sticky lg:top-4">
+        <Fold title="People and schedule" card>
+          <h3 className="mb-0.5 hidden text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted lg:block">People</h3>
+          <div className="divide-y divide-border">
+            <div className={railRow}><span className={railLabel}>Raised by</span><span className="truncate">{ticket.creator?.full_name || "System"}</span></div>
+            <div className={railRow}><label htmlFor="tk-assignee" className={railLabel}>Executive</label>
+              <select
+                id="tk-assignee"
+                value={pendingChanges.assignee_id !== undefined ? pendingChanges.assignee_id : (ticket.assignee_id || "")}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  const updates: any = { assignee_id: val };
+                  if (val) {
+                    const assignedState = states.find((s: any) => s.status_code === 'ST_ASSIGNED' || s.code === 'ST_ASSIGNED' || s.name?.toUpperCase() === 'ASSIGNED');
+                    if (assignedState) updates.status_id = assignedState.id;
+                  }
+                  handleFieldUpdate(updates);
+                }}
+                disabled={!canEditFields}
+                className={railSelect}
+              >
+                <option value="">Unassigned</option>
+                {assigneesList.map(a => (
+                  <option key={a.id} value={a.id}>{a.full_name}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <h3 className="mb-0.5 mt-4 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">Schedule</h3>
+          <div className="divide-y divide-border">
+            <div className={railRow}><span className={railLabel}>Raised on</span><span className="whitespace-nowrap text-[13px]">{ticket.created_at ? formatDateTime(ticket.created_at) : "—"}</span></div>
+            <div className={railRow}><label htmlFor="tk-due" className={railLabel}>Due date</label>
+              {canEditFields ? (
+                <input
+                  id="tk-due"
+                  type="date"
+                  min={ticket?.createdAt ? new Date(ticket.createdAt).toISOString().split('T')[0] : undefined}
+                  value={dateValue}
+                  onChange={(e) => handleFieldUpdate({ due_date: e.target.value })}
+                  className={railSelect}
+                />
+              ) : (
+                <div className={tileValue}>{ticket.due_date ? formatDate(ticket.due_date) : "Not set"}</div>
+              )}
+            </div>
+            <div className={railRow}><span className={railLabel}>SLA</span><span className={`text-[13px] font-medium ${slaStatus === "BREACHED" ? "text-danger-text" : slaStatus === "MET" ? "text-success-text" : ""}`}>{slaTimeRemaining || "Working out…"}</span></div>
+            <div className={railRow}><span className={railLabel}>Time logged</span><span className="text-[13px] tabular-nums">{Math.floor(timeLogged / 60)}h {timeLogged % 60}m</span></div>
+          </div>
+        </Fold>
+        <Fold title="Classification" card>
+          <h3 className="mb-0.5 hidden text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted lg:block">Classification</h3>
+          <div className="divide-y divide-border">
+            <div className={railRow}><label htmlFor="tk-dept" className={railLabel}>Department</label>
+              <select id="tk-dept" value={pendingChanges.department_id !== undefined ? pendingChanges.department_id : defaultDeptId} onChange={(e) => handleFieldUpdate({ department_id: e.target.value })} disabled={isClassificationLocked} className={railSelect}>
+              <option value="">Select department</option>
+              {departments?.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+            </div>
+            <div className={railRow}><label htmlFor="tk-itype" className={railLabel}>Issue type</label>
+              <select id="tk-itype" value={pendingChanges.issue_type_id !== undefined ? pendingChanges.issue_type_id : defaultIssueTypeId} onChange={(e) => handleFieldUpdate({ issue_type_id: e.target.value })} disabled={isClassificationLocked} className={railSelect}>
+              <option value="">Select issue type</option>
+              {issueTypes?.map((it: any) => <option key={it.id} value={it.id}>{it.name}</option>)}
+            </select>
+            </div>
+            <div className={railRow}><label htmlFor="tk-cat" className={railLabel}>Category</label>
+              <select id="tk-cat" value={currentCategoryId} onChange={(e) => handleFieldUpdate({ category_id: e.target.value, sub_category_id: null })} disabled={isClassificationLocked} className={railSelect}>
+              <option value="">Select category</option>
+              {categories?.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            </div>
+            <div className={railRow}><label htmlFor="tk-subcat" className={railLabel}>Subcategory</label>
+              <select id="tk-subcat" value={pendingChanges.sub_category_id !== undefined ? (pendingChanges.sub_category_id || "") : defaultSubCategoryId} onChange={(e) => handleFieldUpdate({ sub_category_id: e.target.value })} disabled={isClassificationLocked || !currentCategoryId} className={railSelect}>
+              <option value="">Select subcategory</option>
+              {subcategories?.filter((sc: any) => sc.category_id === currentCategoryId).map((sc: any) => (
+                <option key={sc.id} value={sc.id}>{sc.name}</option>
+              ))}
+            </select>
+            </div>
+            <div className={railRow}><span className={railLabel}>Impact</span><span className="text-[13px]">{ticket.custom_fields?.impact || "Moderate"}</span></div>
+            <div className={railRow}><span className={railLabel}>Urgency</span><span className="text-[13px]">{ticket.custom_fields?.urgency || "Moderate"}</span></div>
+          </div>
+        </Fold>
+      </aside>
+      </div>
     </div>
   );
 }

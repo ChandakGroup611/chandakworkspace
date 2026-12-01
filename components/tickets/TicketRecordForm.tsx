@@ -149,7 +149,8 @@ export function IntakeRecordForm({
           </AppButton>
         )}
       </header>
-      <div className="p-5">
+      {/* view mode reads as plain text, not greyed-out boxes (1 Dec 2026; styles in app-feel.css) */}
+      <div className="p-5" data-record-view={mode === "view" ? "" : undefined}>
         {scopeCode === "INFRA" && <TicketFormInfra key={formKey} {...formProps} />}
         {scopeCode === "ERP" && <TicketFormERP key={formKey} {...formProps} />}
         {scopeCode === "OTHERS" && <TicketFormOthers key={formKey} {...formProps} />}

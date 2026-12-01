@@ -162,11 +162,10 @@ function TicketDetailsContent({ ticketId }: { ticketId: string }) {
   const hasRecordForm = Boolean(scopeRow?.id && scopeCodeOf(ticketData));
   const inlineEdit = canEditTicket && !hasRecordForm;
 
-  return (
-    <div className="space-y-5 pb-6 pt-2 text-foreground">
-      {/* Header — same structure as the Task page */}
-      <header className="flex flex-col gap-3 border-b border-border pb-4">
-        <nav aria-label="Ticket navigation" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[13px]">
+  // Ticket page (approved 1 Dec 2026, board 14): the console frames these in the header card and
+  // the main column, the same layout as the task page.
+  const heroNav = (
+        <nav aria-label="Ticket navigation" className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[13px]">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {fromReports ? (
               <>
@@ -208,9 +207,11 @@ function TicketDetailsContent({ ticketId }: { ticketId: string }) {
             </Link>
           )}
         </nav>
-
+  );
+  const heroBody = (
+    <div className="flex flex-col gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-[12.5px] font-medium text-accent-soft-text">{ticketData.id}</span>
+          <span className="rounded-md bg-accent-soft px-2 py-0.5 font-mono text-[12px] font-semibold text-accent-soft-text">{ticketData.id}</span>
           <StatusBadge status={ticketData.statusObj?.name || null} />
           {ticketData.priorityObj?.name && <PriorityIndicator priority={ticketData.priorityObj.name} className="text-[12.5px] text-subtle" />}
           <span className="text-[12.5px] text-muted">
@@ -225,7 +226,6 @@ function TicketDetailsContent({ ticketId }: { ticketId: string }) {
             </Link>
           )}
         </div>
-
         <div>
           {editingTitle ? (
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -250,7 +250,7 @@ function TicketDetailsContent({ ticketId }: { ticketId: string }) {
             </div>
           ) : (
             <div className="group flex items-start gap-2">
-              <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading w-full whitespace-normal break-words leading-snug">{ticketData.title}</h1>
+              <h1 className="w-full whitespace-normal break-words text-[21px] font-bold leading-snug tracking-[-0.015em] text-heading sm:text-[26px]">{ticketData.title}</h1>
               {inlineEdit && (
                 <button
                   type="button"
@@ -265,8 +265,28 @@ function TicketDetailsContent({ ticketId }: { ticketId: string }) {
             </div>
           )}
         </div>
-      </header>
-
+      {hasRecordForm && ticketData.description && (
+        <div
+          className="prose prose-sm line-clamp-3 w-full max-w-3xl text-[14.5px] leading-relaxed text-subtle dark:prose-invert"
+          dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(ticketData.description) }}
+        />
+      )}
+      {isViewMode && (
+        <div role="status" className="flex items-start gap-3 rounded-md border border-border bg-sunken p-3 text-[13px] text-subtle">
+          <Eye className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          You are viewing this ticket in read-only mode.
+        </div>
+      )}
+      {!isViewMode && !canEditTicket && (
+        <div role="status" className="flex items-start gap-3 rounded-md border border-warning-border bg-warning-soft p-3 text-[13px] text-warning-text">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          Only the creator, the assignee, a ticket manager or a super admin can change this ticket.
+        </div>
+      )}
+    </div>
+  );
+  const detailsSlot = (
+    <div className="flex flex-col gap-4">
       {hasRecordForm ? (
         <TicketRecordForm
           ticket={{ ...ticketData, id: ticketData.dbId, code: ticketData.id }}
@@ -311,19 +331,11 @@ function TicketDetailsContent({ ticketId }: { ticketId: string }) {
       </AppCard>
       )}
 
-      {isViewMode && (
-        <div role="status" className="flex items-start gap-3 rounded-md border border-border bg-sunken p-3 text-[13px] text-subtle">
-          <Eye className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          You are viewing this ticket in read-only mode.
-        </div>
-      )}
-      {!isViewMode && !canEditTicket && (
-        <div role="status" className="flex items-start gap-3 rounded-md border border-warning-border bg-warning-soft p-3 text-[13px] text-warning-text">
-          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          Only the creator, the assignee, a ticket manager or a super admin can change this ticket.
-        </div>
-      )}
+    </div>
+  );
 
+  return (
+    <div className="pb-6 pt-2 text-foreground">
       <TicketWorkspaceConsole
         ticket={ticketData}
         onUpdate={() => fetchData(false)}
@@ -335,6 +347,9 @@ function TicketDetailsContent({ ticketId }: { ticketId: string }) {
         issueTypes={issueTypes}
         currentUserId={userId}
         readOnly={isViewMode}
+        heroNav={heroNav}
+        heroBody={heroBody}
+        detailsSlot={detailsSlot}
       />
     </div>
   );

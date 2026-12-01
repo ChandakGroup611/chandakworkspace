@@ -117,7 +117,7 @@ export default function MobileBottomNav({ onOpenMobileMenu }: { onOpenMobileMenu
   const showCreate = key === "task";
   // On a task or requirement page, phones show that record's own action bar at the bottom instead (1 Dec 2026)
   const segs = pathname.split("/");
-  const onRecord = segs.length === 3 && (segs[1] === "tasks" || (segs[1] === "requirements" && !["reports", "approvals", "grooming"].includes(segs[2])));
+  const onRecord = segs.length === 3 && (segs[1] === "tasks" || (segs[1] === "tickets" && !["reports", "dashboard", "automations"].includes(segs[2])) || (segs[1] === "requirements" && !["reports", "approvals", "grooming"].includes(segs[2])));
   const renderTab = (t: Tab) => {
     const on = t.match(pathname);
     const Icon = t.icon;
