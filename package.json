@@ -92,7 +92,7 @@
       "quill": "file:vendor/quill-patched"
     },
     "braces": "^3.0.3",
-    "cross-spawn": "^7.0.3",
+    "cross-spawn": "^7.1.2",
     "debug": "^4.3.4",
     "esbuild": "^0.25.0",
     "form-data": "^4.0.0",
