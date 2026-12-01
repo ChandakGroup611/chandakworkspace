@@ -45,6 +45,7 @@ import {
 } from "@/lib/actions/meet/sessions";
 import { generateMoMSnapshot, publishMoM } from "@/lib/actions/meet/mom";
 import { toast } from "react-toastify";
+import { todayIST, toISTDateString } from "@/lib/utils/date-utils";
 import type {
   MeetingSession,
   MeetingPoint,
@@ -126,7 +127,7 @@ export default function SessionWorkspaceClient({
   // Modals state
   const [isRescheduleOpen, setIsRescheduleOpen] = useState(false);
   const [rescheduleDate, setRescheduleDate] = useState(
-    new Date(session.scheduled_start).toISOString().split("T")[0]
+    toISTDateString(session.scheduled_start) || todayIST()
   );
   const [rescheduleTime, setRescheduleTime] = useState(
     new Date(session.scheduled_start).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })

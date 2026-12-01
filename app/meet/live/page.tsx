@@ -14,7 +14,7 @@ import { getMyMeetScope } from "@/lib/utils/meet-scope";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Live Meeting Mode · Chandak Meet",
+  title: "Live meeting · Chandak Meet",
   description: "Real-time agenda timer, video war room, quick point capture and inline carry-forward management",
 };
 

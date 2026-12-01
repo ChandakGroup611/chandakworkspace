@@ -14,7 +14,7 @@ export async function generateMetadata({ params }: { params: Promise<{ sessionId
   const { sessionId } = await params;
   const { session } = await getSessionById(sessionId);
   return {
-    title: session ? `Live: ${session.code} · Chandak Meet` : "Live Mode · Chandak Meet",
+    title: session ? `Live: ${session.code} · Chandak Meet` : "Live meeting · Chandak Meet",
   };
 }
 

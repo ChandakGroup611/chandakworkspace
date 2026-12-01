@@ -635,7 +635,7 @@ export default function MeetAdminClient({
                     className="font-semibold text-xs gap-1.5 border-theme-btn-primary/40 text-theme-btn-primary hover:bg-theme-btn-primary/10"
                   >
                     <ShieldCheck className="w-3.5 h-3.5" />
-                    Module RBAC Policy
+                    Module access policy
                   </AppButton>
                 </Link>
                 <button
@@ -919,7 +919,7 @@ export default function MeetAdminClient({
       {activeTab === "policies" && (
         <div className="p-6 rounded-xl border border-border bg-elevated space-y-6 max-w-2xl">
           <div>
-            <h3 className="text-sm font-bold text-foreground">Module Meeting Policies</h3>
+            <h3 className="text-sm font-bold text-foreground">Meeting policies</h3>
             <p className="text-xs text-muted mt-0.5">Enforced across all server actions and workflows.</p>
           </div>
 
@@ -955,7 +955,7 @@ export default function MeetAdminClient({
 
             <div className="flex items-center justify-between p-3 rounded-lg bg-surface border border-border">
               <div>
-                <span className="font-semibold text-foreground block">Attendees Can Write in Running Notes</span>
+                <span className="font-semibold text-foreground block">Attendees can write in running notes</span>
                 <span className="text-[12.5px] text-muted">Allow non-organizers to contribute to session running notes</span>
               </div>
               <input
@@ -998,7 +998,7 @@ export default function MeetAdminClient({
 
           <div className="pt-4 border-t border-border flex justify-end">
             <AppButton variant="primary" size="sm" onClick={handleSavePolicySettings}>
-              Save Meeting Policies
+              Save meeting policies
             </AppButton>
           </div>
         </div>

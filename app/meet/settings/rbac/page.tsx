@@ -10,7 +10,7 @@ import { AppButton } from "@/components/ui/AppButton";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Module RBAC Policy · Chandak Meet",
+  title: "Access policy · Chandak Meet",
   description: "Independent module role definitions, permissions, and policy synchronization for Chandak Meet",
 };
 

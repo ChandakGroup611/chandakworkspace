@@ -24,6 +24,14 @@ import { StatusBadge } from "@/components/meet/StatusBadge";
 import { recordDecision, supersedeDecision, updateDecisionStatus } from "@/lib/actions/meet/decisions";
 import { toast } from "react-toastify";
 import type { MeetingDecision, DecisionStatus } from "@/types/meet";
+import { todayIST } from "@/lib/utils/date-utils";
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "2026-11-25" → "25 Nov 2026" (board 17, 1 Dec 2026) */
+function dmy(v?: string | null): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || ""));
+  return m ? `${m[3]} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : String(v || "");
+}
 
 interface DecisionsClientProps {
   initialDecisions: MeetingDecision[];
@@ -55,7 +63,7 @@ export default function DecisionsClient({ initialDecisions, sessions }: Decision
   const [selectedSessionId, setSelectedSessionId] = useState(sessions[0]?.id || "");
   const [decisionText, setDecisionText] = useState("");
   const [decidedBy, setDecidedBy] = useState("Meeting Committee");
-  const [effectiveFrom, setEffectiveFrom] = useState(new Date().toISOString().split("T")[0]);
+  const [effectiveFrom, setEffectiveFrom] = useState(todayIST());
   const [reviewDate, setReviewDate] = useState("");
   const [tagsInput, setTagsInput] = useState("");
 
@@ -251,43 +259,43 @@ export default function DecisionsClient({ initialDecisions, sessions }: Decision
   return (
     <div className="space-y-6">
       {/* Top Stats / Metrics Bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div className="bg-surface border border-border rounded-xl p-4 flex items-center justify-between">
+      <div className="grid grid-cols-4 gap-1.5 sm:gap-4">
+        <div className="bg-surface border border-border rounded-xl px-2.5 py-2 sm:p-4 flex items-center justify-between min-w-0">
           <div>
-            <p className="text-[13px] font-medium text-subtle">Total Decisions</p>
-            <p className="text-2xl font-bold text-heading mt-1">{decisions.length}</p>
+            <p className="text-[11.5px] sm:text-[13px] font-medium text-subtle truncate"><span className="sm:hidden">All</span><span className="hidden sm:inline">Total decisions</span></p>
+            <p className="text-lg sm:text-2xl font-bold text-heading mt-1">{decisions.length}</p>
           </div>
-          <div className="w-10 h-10 rounded-lg bg-elevated flex items-center justify-center text-foreground">
+          <div className="hidden sm:flex w-10 h-10 rounded-lg bg-elevated flex items-center justify-center text-foreground">
             <FileCheck2 className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-surface border border-border rounded-xl p-4 flex items-center justify-between">
+        <div className="bg-surface border border-border rounded-xl px-2.5 py-2 sm:p-4 flex items-center justify-between min-w-0">
           <div>
-            <p className="text-[13px] font-medium text-subtle">Active & Binding</p>
-            <p className="text-2xl font-bold text-success-text mt-1">{activeCount}</p>
+            <p className="text-[11.5px] sm:text-[13px] font-medium text-subtle truncate"><span className="sm:hidden">Active</span><span className="hidden sm:inline">Active and binding</span></p>
+            <p className="text-lg sm:text-2xl font-bold text-success-text mt-1">{activeCount}</p>
           </div>
-          <div className="w-10 h-10 rounded-lg bg-success-soft flex items-center justify-center text-success-text">
+          <div className="hidden sm:flex w-10 h-10 rounded-lg bg-success-soft flex items-center justify-center text-success-text">
             <CheckCircle2 className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-surface border border-border rounded-xl p-4 flex items-center justify-between">
+        <div className="bg-surface border border-border rounded-xl px-2.5 py-2 sm:p-4 flex items-center justify-between min-w-0">
           <div>
-            <p className="text-[13px] font-medium text-subtle">Superseded</p>
-            <p className="text-2xl font-bold text-warning-text mt-1">{supersededCount}</p>
+            <p className="text-[11.5px] sm:text-[13px] font-medium text-subtle truncate"><span className="sm:hidden">Replaced</span><span className="hidden sm:inline">Superseded</span></p>
+            <p className="text-lg sm:text-2xl font-bold text-warning-text mt-1">{supersededCount}</p>
           </div>
-          <div className="w-10 h-10 rounded-lg bg-warning-soft flex items-center justify-center text-warning-text">
+          <div className="hidden sm:flex w-10 h-10 rounded-lg bg-warning-soft flex items-center justify-center text-warning-text">
             <History className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-surface border border-border rounded-xl p-4 flex items-center justify-between">
+        <div className="bg-surface border border-border rounded-xl px-2.5 py-2 sm:p-4 flex items-center justify-between min-w-0">
           <div>
-            <p className="text-[13px] font-medium text-subtle">Revoked</p>
-            <p className="text-2xl font-bold text-danger-text mt-1">{revokedCount}</p>
+            <p className="text-[11.5px] sm:text-[13px] font-medium text-subtle truncate">Revoked</p>
+            <p className="text-lg sm:text-2xl font-bold text-danger-text mt-1">{revokedCount}</p>
           </div>
-          <div className="w-10 h-10 rounded-lg bg-danger-soft flex items-center justify-center text-danger-text">
+          <div className="hidden sm:flex w-10 h-10 rounded-lg bg-danger-soft flex items-center justify-center text-danger-text">
             <AlertCircle className="w-5 h-5" />
           </div>
         </div>
@@ -299,7 +307,7 @@ export default function DecisionsClient({ initialDecisions, sessions }: Decision
         <div className="flex items-center gap-1 bg-elevated p-1 rounded-lg border border-border overflow-x-auto">
           {(
             [
-              { key: "all", label: "All Decisions", count: decisions.length },
+              { key: "all", label: "All decisions", count: decisions.length },
               { key: "active", label: "Active", count: activeCount },
               { key: "superseded", label: "Superseded", count: supersededCount },
               { key: "revoked", label: "Revoked", count: revokedCount },
@@ -348,7 +356,7 @@ export default function DecisionsClient({ initialDecisions, sessions }: Decision
             onChange={(e) => setSelectedMeetingId(e.target.value)}
             className="px-2.5 py-1.5 bg-elevated border border-border rounded-lg text-xs text-foreground focus:outline-none"
           >
-            <option value="all">All Meeting Series</option>
+            <option value="all">All meeting series</option>
             {meetingOptions.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.code} - {m.title}
@@ -376,18 +384,90 @@ export default function DecisionsClient({ initialDecisions, sessions }: Decision
         </div>
       </div>
 
+      {/* Phones (board 17): one card per decision instead of the wide table */}
+      <div className="space-y-2.5 sm:hidden">
+        {filteredDecisions.length === 0 ? (
+          <div className="rounded-xl border border-border bg-surface px-4 py-10 text-center">
+            <FileCheck2 className="w-8 h-8 mx-auto text-subtle/50 mb-2" />
+            <p className="text-sm font-medium text-foreground">No decisions found</p>
+            <p className="text-xs text-subtle mt-1">
+              {search || statusFilter !== "all"
+                ? "Try adjusting your filters or search keywords"
+                : "Decisions recorded in live meetings or registered here will appear in this registry."}
+            </p>
+          </div>
+        ) : (
+          filteredDecisions.map((decision) => {
+            const isReviewDue = !!decision.review_date && decision.review_date <= todayIST() && decision.status === "active";
+            return (
+              <div key={decision.id} className="theme-card-structural space-y-1.5 px-4 py-3">
+                <div className="flex items-center justify-between gap-2">
+                  <Link href={`/meet/decisions/${decision.id}`} className="font-mono text-[12.5px] font-semibold text-primary">{decision.code}</Link>
+                  <StatusBadge status={decision.status} />
+                </div>
+                <Link href={`/meet/decisions/${decision.id}`} className="block text-[14.5px] font-semibold leading-snug text-foreground">{decision.text}</Link>
+                {decision.tags && decision.tags.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {decision.tags.map((t, idx) => (
+                      <span key={idx} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[12px] bg-elevated border border-border text-subtle font-medium">
+                        <Tag className="w-2.5 h-2.5 text-subtle/70" />
+                        {t}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <p className="text-[12.5px] text-subtle">
+                  {[
+                    decision.session?.meeting?.title,
+                    decision.decided_by ? `by ${decision.decided_by}` : null,
+                    `effective ${dmy(decision.effective_from || decision.created_at)}`,
+                  ].filter(Boolean).join(" · ")}
+                </p>
+                {decision.review_date && (
+                  <p className={`text-[12.5px] ${isReviewDue ? "font-semibold text-warning-text" : "text-subtle"}`}>
+                    Review {dmy(decision.review_date)}{isReviewDue ? " · due" : ""}
+                  </p>
+                )}
+                {decision.status === "active" && (
+                  <div className="flex gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSupersedeModalTarget(decision);
+                        setSupersedeText("");
+                        setSupersedeSessionId(decision.session_id || sessions[0]?.id || "");
+                      }}
+                      className="h-9 flex-1 rounded-md border border-border bg-surface text-[13px] font-semibold text-foreground"
+                    >
+                      Supersede
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRevoke(decision.id)}
+                      className="h-9 flex-1 rounded-md border border-danger-border bg-danger-soft text-[13px] font-semibold text-danger-text"
+                    >
+                      Revoke
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+
       {/* Decisions List Table */}
-      <div className="bg-surface border border-border rounded-xl overflow-hidden shadow-sm">
+      <div className="hidden sm:block bg-surface border border-border rounded-xl overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-elevated border-b border-border text-subtle font-medium uppercase tracking-wider">
+            <thead className="bg-elevated border-b border-border text-subtle font-medium">
               <tr>
                 <th className="py-3 px-4">Code</th>
-                <th className="py-3 px-4">Decision & Policy Details</th>
+                <th className="py-3 px-4">Decision</th>
                 <th className="py-3 px-4">Meeting</th>
-                <th className="py-3 px-4">Decided By</th>
-                <th className="py-3 px-4">Effective Date</th>
-                <th className="py-3 px-4">Review Date</th>
+                <th className="py-3 px-4">Decided by</th>
+                <th className="py-3 px-4">Effective from</th>
+                <th className="py-3 px-4">Review date</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
@@ -409,7 +489,7 @@ export default function DecisionsClient({ initialDecisions, sessions }: Decision
                 filteredDecisions.map((decision) => {
                   const isReviewDue =
                     decision.review_date &&
-                    new Date(decision.review_date) <= new Date() &&
+                    decision.review_date <= todayIST() &&
                     decision.status === "active";
 
                   return (
@@ -464,7 +544,7 @@ export default function DecisionsClient({ initialDecisions, sessions }: Decision
 
                       {/* Effective Date */}
                       <td className="py-3.5 px-4 text-subtle whitespace-nowrap">
-                        {decision.effective_from || decision.created_at?.split("T")[0]}
+                        {dmy(decision.effective_from || decision.created_at)}
                       </td>
 
                       {/* Review Date */}
@@ -476,7 +556,7 @@ export default function DecisionsClient({ initialDecisions, sessions }: Decision
                             }`}
                           >
                             <Calendar className="w-3 h-3" />
-                            {decision.review_date}
+                            {dmy(decision.review_date)}
                             {isReviewDue && <span className="text-[12px] bg-warning-soft px-1 rounded">Due</span>}
                           </span>
                         ) : (
@@ -537,7 +617,7 @@ export default function DecisionsClient({ initialDecisions, sessions }: Decision
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <div className="flex items-center gap-2">
                 <FileCheck2 className="w-5 h-5 text-theme-btn-primary-text bg-theme-btn-primary p-1 rounded-md" />
-                <h3 className="text-base font-semibold text-heading">Record Standing Decision</h3>
+                <h3 className="text-base font-semibold text-heading">Record a standing decision</h3>
               </div>
               <button
                 onClick={() => setIsRecordModalOpen(false)}
@@ -550,7 +630,7 @@ export default function DecisionsClient({ initialDecisions, sessions }: Decision
             <form onSubmit={handleRecordSubmit} className="mt-4 space-y-4">
               <div>
                 <label className="block text-xs font-medium text-subtle mb-1">
-                  Target Session & Meeting <span className="text-danger-text">*</span>
+                  Meeting and date <span className="text-danger-text">*</span>
                 </label>
                 <select
                   value={selectedSessionId}
@@ -582,7 +662,7 @@ export default function DecisionsClient({ initialDecisions, sessions }: Decision
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-subtle mb-1">Decided By</label>
+                  <label className="block text-xs font-medium text-subtle mb-1">Decided by</label>
                   <input
                     type="text"
                     value={decidedBy}
@@ -592,7 +672,7 @@ export default function DecisionsClient({ initialDecisions, sessions }: Decision
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-subtle mb-1">Effective From</label>
+                  <label className="block text-xs font-medium text-subtle mb-1">Effective from</label>
                   <input
                     type="date"
                     value={effectiveFrom}
@@ -604,7 +684,7 @@ export default function DecisionsClient({ initialDecisions, sessions }: Decision
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-subtle mb-1">Review Date (Optional)</label>
+                  <label className="block text-xs font-medium text-subtle mb-1">Review date (optional)</label>
                   <input
                     type="date"
                     value={reviewDate}
@@ -705,7 +785,7 @@ export default function DecisionsClient({ initialDecisions, sessions }: Decision
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-subtle mb-1">Decided By</label>
+                <label className="block text-xs font-medium text-subtle mb-1">Decided by</label>
                 <input
                   type="text"
                   value={supersedeDecidedBy}

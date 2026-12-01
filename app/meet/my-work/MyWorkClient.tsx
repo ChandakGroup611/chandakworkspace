@@ -35,6 +35,7 @@ import {
 import { calculateDueDateFromTAT, calculateTATFromDates, formatPrettyDate } from "@/lib/utils/meet-working-days";
 import { toast } from "react-toastify";
 import type { MeetingTask, TaskStatus, PointPriority } from "@/types/meet";
+import { todayIST, toISTDateString } from "@/lib/utils/date-utils";
 
 interface MyWorkClientProps {
   initialTasks: MeetingTask[];
@@ -60,10 +61,9 @@ export default function MyWorkClient({ initialTasks, users = [], serverFiltered 
   const [bulkDue, setBulkDue] = useState("");
   const [bulkReason, setBulkReason] = useState("");
 
-  const todayStr = new Date().toISOString().split("T")[0];
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowStr = tomorrow.toISOString().split("T")[0];
+  // India dates (were UTC: a day behind until 5:30 am)
+  const todayStr = todayIST();
+  const tomorrowStr = toISTDateString(new Date(`${todayStr}T12:00:00+05:30`).getTime() + 86400000) || todayStr;
 
   // Create Task Modal State
   const [isCreateTaskOpen, setIsCreateTaskOpen] = useState(false);
@@ -389,7 +389,7 @@ export default function MyWorkClient({ initialTasks, users = [], serverFiltered 
                   leftIcon={<Plus className="h-3.5 w-3.5" />}
                   onClick={() => router.push("/meet/tasks/new?back=%2Fmeet%2Ftasks")}
                 >
-                  Create First Action Item
+                  Create the first action item
                 </AppButton>
               </div>
             </div>

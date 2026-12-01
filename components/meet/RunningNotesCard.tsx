@@ -113,7 +113,7 @@ export default function RunningNotesCard({
       <div className="p-3 border-b border-border flex items-center justify-between">
         <div className="flex items-center gap-2">
           <StickyNote className="w-4 h-4 text-theme-btn-primary" />
-          <h3 className="text-xs font-bold text-foreground">Live Running Notes</h3>
+          <h3 className="text-xs font-bold text-foreground">Live running notes</h3>
           {focusedPointCode && (
             <span className="text-[12px] px-1.5 py-0.5 rounded bg-accent-soft text-accent-soft-text font-medium">
               Tagging: {focusedPointCode}

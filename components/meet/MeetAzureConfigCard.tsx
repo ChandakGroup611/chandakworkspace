@@ -34,7 +34,7 @@ export default function MeetAzureConfigCard({ initial }: { initial: MeetAzureFor
           <KeyRound className="h-5 w-5 text-primary shrink-0" aria-hidden />
           <div>
             <h2 id="azure-h" className="text-[15px] font-semibold text-heading">
-              Microsoft Teams &amp; Azure App Keys
+              Microsoft Teams and Azure app keys
             </h2>
             <p className="text-[12.5px] text-muted">
               Used by Chandak Meet for Teams meeting links, Outlook calendar sync, attendance, and transcripts.

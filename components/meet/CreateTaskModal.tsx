@@ -8,6 +8,7 @@ import { createTask } from "@/lib/actions/meet/tasks";
 import { calculateDueDateFromTAT, calculateTATFromDates, formatPrettyDate } from "@/lib/utils/meet-working-days";
 import { toast } from "react-toastify";
 import type { PointPriority } from "@/types/meet";
+import { todayIST } from "@/lib/utils/date-utils";
 
 interface CreateTaskModalProps {
   open: boolean;
@@ -28,7 +29,7 @@ export function CreateTaskModal({
   users = [],
   onTaskCreated,
 }: CreateTaskModalProps) {
-  const todayStr = new Date().toISOString().split("T")[0];
+  const todayStr = todayIST(); // India date (was UTC: a day behind until 5:30 am)
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [ownerId, setOwnerId] = useState("");

@@ -19,7 +19,7 @@ import { AppButton } from "@/components/ui/AppButton";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Meet Settings & Administration · Chandak Meet",
+  title: "Settings · Chandak Meet",
   description: "Roles & permissions, meeting policies, alerts & SLA engine, custom templates, rooms, and masters.",
 };
 

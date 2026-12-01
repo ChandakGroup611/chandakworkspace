@@ -117,7 +117,7 @@ export default async function AutomationsPage() {
 
       {groups.map((g) => (
         <section key={g} aria-labelledby={`grp-${g}`}>
-          <h2 id={`grp-${g}`} className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-muted">
+          <h2 id={`grp-${g}`} className="mb-2 text-[14px] font-semibold text-muted">
             {g} the meeting
           </h2>
           <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
@@ -141,7 +141,7 @@ export default async function AutomationsPage() {
 
       <section aria-labelledby="grp-emails">
         <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
-          <h2 id="grp-emails" className="text-[13px] font-semibold uppercase tracking-wide text-muted">Emails</h2>
+          <h2 id="grp-emails" className="text-[14px] font-semibold text-muted">Emails</h2>
           <Link href="/meet/automations/emails" className="text-[13.5px] font-semibold text-primary hover:underline">
             {emailSetup.canEdit ? "Write and set up emails" : "See emails"}
           </Link>

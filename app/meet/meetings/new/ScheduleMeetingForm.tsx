@@ -876,7 +876,7 @@ export default function ScheduleMeetingForm({ masters, currentUserId, meeting, n
         {/* Invite preview + checks */}
         <aside className="space-y-4 lg:sticky lg:top-4 lg:self-start">
           <div className="rounded-xl border border-border bg-surface p-5">
-            <h2 className="text-[12px] font-semibold uppercase tracking-wide text-muted">Invite preview</h2>
+            <h2 className="text-[13px] font-semibold text-muted">Invite preview</h2>
             <p className="mt-2 text-[17px] font-semibold text-heading">{title.trim() || "Untitled meeting"}</p>
             <ul className="mt-2 space-y-1 text-[13.5px] text-subtle">
               <li>{prettyDate(date)} · {fmtTime(time)} – {fmtTime(time, duration)}</li>
@@ -896,7 +896,7 @@ export default function ScheduleMeetingForm({ masters, currentUserId, meeting, n
           </div>
 
           <div className="rounded-xl border border-border bg-surface p-5">
-            <h2 className="text-[12px] font-semibold uppercase tracking-wide text-muted">Checks</h2>
+            <h2 className="text-[13px] font-semibold text-muted">Checks</h2>
             <ul className="mt-2 space-y-2">
               {checks.length === 0 && <li className="text-[13.5px] text-muted">Checking…</li>}
               {checks.map((c) => (

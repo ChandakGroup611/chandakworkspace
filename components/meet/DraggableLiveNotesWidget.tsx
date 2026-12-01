@@ -163,7 +163,7 @@ export default function DraggableLiveNotesWidget({
               </div>
               <div>
                 <div className="flex items-center gap-1.5">
-                  <h3 className="text-[13.5px] font-semibold text-heading">Live Running Notes</h3>
+                  <h3 className="text-[13.5px] font-semibold text-heading">Live running notes</h3>
                   <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[11px] font-semibold bg-success-soft text-success-text border border-success-border">
                     <span className="h-1.5 w-1.5 rounded-full bg-success animate-pulse"></span>
                     Live

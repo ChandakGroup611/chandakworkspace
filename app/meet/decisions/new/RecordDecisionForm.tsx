@@ -8,6 +8,7 @@ import { createDecisionFull } from "@/lib/actions/meet/decision-new";
 import { uploadMeetFile } from "@/lib/actions/meet/files";
 import MultiPersonPicker from "@/components/meet/MultiPersonPicker";
 import type { PickPerson } from "@/components/meet/PersonPicker";
+import { todayIST } from "@/lib/utils/date-utils";
 
 const input = "h-10 w-full rounded-md border border-border bg-surface px-3 text-[14px] text-foreground placeholder:text-muted focus:border-primary focus:outline-none";
 const label = "mb-1 block text-[13px] font-semibold text-foreground";
@@ -34,7 +35,7 @@ export default function RecordDecisionForm({
   const [category, setCategory] = useState("Policy");
   const [priority, setPriority] = useState("normal");
   const [decidedBy, setDecidedBy] = useState("Management");
-  const [effectiveFrom, setEffectiveFrom] = useState(new Date().toISOString().slice(0, 10));
+  const [effectiveFrom, setEffectiveFrom] = useState(todayIST());
   const [reviewDate, setReviewDate] = useState("");
   const [appliesTo, setAppliesTo] = useState<"everyone" | "departments" | "people">("everyone");
   const [deptIds, setDeptIds] = useState<string[]>([]);

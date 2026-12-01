@@ -29,6 +29,7 @@ import {
   Loader2,
 } from "lucide-react";
 import type { MeetingType, MeetingRoom, MeetingTemplate, MeetingSeries } from "@/types/meet";
+import { todayIST } from "@/lib/utils/date-utils";
 
 interface CreateMeetingClientFormProps {
   masters: {
@@ -73,7 +74,7 @@ export default function CreateMeetingClientForm({ masters, recordMode = "create"
   const [roomId, setRoomId] = useState(m?.room_id || "");
   const [videoProvider, setVideoProvider] = useState<"none" | "google_meet" | "teams" | "zoom">((m?.video_provider as any) || "google_meet");
   const [videoLink, setVideoLink] = useState(m?.video_link || "");
-  const [startDate, setStartDate] = useState(new Date().toISOString().split("T")[0]);
+  const [startDate, setStartDate] = useState(todayIST());
   const [startTime, setStartTime] = useState(m?.default_start_time || "10:00:00");
   const [duration, setDuration] = useState(m?.default_duration_minutes || 60);
   const [recurrence, setRecurrence] = useState<"none" | "daily" | "weekly" | "biweekly" | "monthly">((m?.recurrence as any) || "weekly");

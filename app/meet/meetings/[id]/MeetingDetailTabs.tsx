@@ -32,6 +32,7 @@ import { addMeetingMember, removeMeetingMember } from "@/lib/actions/meet/meetin
 import CreateMeetingClientForm from "../new/CreateMeetingClientForm";
 import { toast } from "react-toastify";
 import type { MeetingSeries, MeetingSession } from "@/types/meet";
+import { todayIST } from "@/lib/utils/date-utils";
 
 interface MeetingDetailTabsProps {
   meeting: MeetingSeries;
@@ -70,7 +71,7 @@ export default function MeetingDetailTabs({
   const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
 
   // Schedule Session Form
-  const [sessionStartDate, setSessionStartDate] = useState(new Date().toISOString().split("T")[0]);
+  const [sessionStartDate, setSessionStartDate] = useState(todayIST());
   const [sessionStartTime, setSessionStartTime] = useState(meeting.default_start_time?.slice(0, 5) || "10:00");
   const [sessionDuration, setSessionDuration] = useState(meeting.default_duration_minutes || 60);
   const [sessionRoomId, setSessionRoomId] = useState(meeting.room_id || "");

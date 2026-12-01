@@ -309,7 +309,7 @@ export default function NotesClient({ initialNotes, masters, initialKind = "all"
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded bg-theme-btn-primary text-theme-btn-primary-text hover:brightness-110 shadow-sm"
               >
                 <Plus className="w-4 h-4" />
-                New Personal Note
+                New personal note
               </button>
             </div>
           }
@@ -342,7 +342,7 @@ export default function NotesClient({ initialNotes, masters, initialKind = "all"
               { id: "mine", label: "Mine" },
               {
                 id: "open_loops",
-                label: `Open Loops (${totalOpenLoops})`,
+                label: `Open loops (${totalOpenLoops})`,
                 alert: totalOpenLoops > 0,
               },
             ].map((tab) => (
@@ -459,7 +459,7 @@ export default function NotesClient({ initialNotes, masters, initialKind = "all"
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded bg-theme-btn-primary text-theme-btn-primary-text hover:brightness-110"
                     >
                       <Video className="w-3.5 h-3.5" />
-                      Open Live Mode
+                      Open live mode
                     </Link>
                   )}
                 </div>

@@ -9,6 +9,7 @@ import CommentsPanel from "@/components/meet/CommentsPanel";
 import FilesPanel from "@/components/meet/FilesPanel";
 import { readDecisionMeta, getDecisionImplementation } from "@/lib/actions/meet/decision-new";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
+import { todayIST } from "@/lib/utils/date-utils";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +40,7 @@ export default async function DecisionPage({ params }: { params: Promise<{ id: s
   const appliesLabel = !meta || meta.applies_to === "everyone" ? "Everyone" : meta.applies_to === "departments" ? deptNames.join(", ") || "Departments" : meta.user_ids.map(userName).join(", ");
   const doneCount = impl.filter((t) => t.status === "completed").length;
   const st = STATUS[x.d.status] || STATUS.active;
-  const reviewDue = x.d.status === "active" && x.d.review_date && x.d.review_date <= new Date().toISOString().slice(0, 10);
+  const reviewDue = x.d.status === "active" && x.d.review_date && x.d.review_date <= todayIST();
 
   return (
     <div className="space-y-5 pb-6">

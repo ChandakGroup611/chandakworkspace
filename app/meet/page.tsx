@@ -63,22 +63,23 @@ export default async function MeetHomePage() {
             {greet}{d.userFirstName ? `, ${d.userFirstName}` : ""}
           </h1>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <form action="/meet/join" className="flex items-center gap-2">
+        {/* Phones (board 17): Schedule + Meet now first, then Meeting ID + Join; "All meetings" is in the bottom bar */}
+        <div className="grid w-full grid-cols-[1.4fr_1fr] gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-2.5">
+          <form action="/meet/join" className="order-3 col-span-2 flex items-center gap-2 sm:order-none">
             <label htmlFor="home-join-code" className="sr-only">Meeting ID</label>
             <input
               id="home-join-code"
               name="code"
               placeholder="Meeting ID"
-              className="h-10 w-[140px] rounded-md border border-border bg-surface px-3 text-[14px] uppercase text-foreground placeholder:normal-case placeholder:text-muted focus:border-primary focus:outline-none"
+              className="h-10 min-w-0 flex-1 sm:w-[140px] sm:flex-none rounded-md border border-border bg-surface px-3 text-[14px] uppercase text-foreground placeholder:normal-case placeholder:text-muted focus:border-primary focus:outline-none"
             />
             <button type="submit" className={btnSecondary}>Join</button>
           </form>
-          <Link href="/meet/meetings" className={btnSecondary}>
+          <Link href="/meet/meetings" className={`${btnSecondary} max-sm:hidden`}>
             <Calendar className="h-4 w-4" aria-hidden /> All meetings
           </Link>
-          <MeetNowButton />
-          <Link href="/meet/meetings/new" className={btnPrimary}>
+          <MeetNowButton className="order-2 w-full sm:order-none sm:w-auto" />
+          <Link href="/meet/meetings/new" className={`${btnPrimary} order-1 justify-center sm:order-none`}>
             <Plus className="h-4 w-4" aria-hidden /> Schedule meeting
           </Link>
         </div>
@@ -151,11 +152,13 @@ export default async function MeetHomePage() {
               </div>
             </section>
           ) : (
-            <section className="theme-card-structural p-8 text-center">
-              <Calendar className="mx-auto mb-2 h-8 w-8 text-muted" aria-hidden />
+            <section className="theme-card-structural flex items-center gap-3 px-4 py-3.5 sm:block sm:p-8 sm:text-center">
+              <Calendar className="h-6 w-6 shrink-0 text-muted sm:mx-auto sm:mb-2 sm:h-8 sm:w-8" aria-hidden />
+              <div className="min-w-0 sm:contents">
               <p className="text-[14px] font-medium text-foreground">{d.today.length ? "Nothing else coming up" : "No meetings coming up"}</p>
               <p className="mt-0.5 text-[13px] text-muted">{d.today.length ? "Today's meetings that weren't started are listed below." : "Meetings you organise or are invited to will show here."}</p>
-              <div className="mt-4">
+              </div>
+              <div className="mt-4 hidden sm:block">
                 <Link href="/meet/meetings/new" className={btnPrimary}>
                   <Plus className="h-4 w-4" aria-hidden /> Schedule meeting
                 </Link>

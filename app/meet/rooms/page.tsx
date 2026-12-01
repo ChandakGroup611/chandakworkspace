@@ -105,7 +105,7 @@ function RoomCard({ r }: { r: RoomToday }) {
       </div>
 
       <div className="mt-4 flex-1">
-        <h3 className="text-[12px] font-semibold uppercase tracking-wide text-muted">Today</h3>
+        <h3 className="text-[12.5px] font-semibold text-muted">Today</h3>
         {r.bookings.length === 0 ? (
           <p className="mt-1.5 text-[13.5px] text-subtle">Nothing booked today.</p>
         ) : (

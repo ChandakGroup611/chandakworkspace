@@ -262,12 +262,12 @@ export default function ReportsClient({ initialReportData }: ReportsClientProps)
         {activeTab === "r1" && (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-elevated border-b border-border text-subtle font-medium uppercase tracking-wider">
+              <thead className="bg-elevated border-b border-border text-subtle font-medium">
                 <tr>
                   <th className="py-3 px-4">Meeting date</th>
-                  <th className="py-3 px-4">Meeting Series</th>
+                  <th className="py-3 px-4">Meeting series</th>
                   <th className="py-3 px-4">Version</th>
-                  <th className="py-3 px-4">Generated Date</th>
+                  <th className="py-3 px-4">Generated date</th>
                   <th className="py-3 px-4">Status</th>
                   <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
@@ -323,15 +323,15 @@ export default function ReportsClient({ initialReportData }: ReportsClientProps)
         {activeTab === "r2" && (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-elevated border-b border-border text-subtle font-medium uppercase tracking-wider">
+              <thead className="bg-elevated border-b border-border text-subtle font-medium">
                 <tr>
-                  <th className="py-3 px-4">Series Code</th>
-                  <th className="py-3 px-4">Meeting Title</th>
+                  <th className="py-3 px-4">Series code</th>
+                  <th className="py-3 px-4">Meeting title</th>
                   <th className="py-3 px-4">Department</th>
                   <th className="py-3 px-4">Organizer</th>
                   <th className="py-3 px-4">Cadence</th>
                   <th className="py-3 px-4">Times held</th>
-                  <th className="py-3 px-4">Avg Score</th>
+                  <th className="py-3 px-4">Avg score</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -363,15 +363,15 @@ export default function ReportsClient({ initialReportData }: ReportsClientProps)
         {activeTab === "r3" && (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-elevated border-b border-border text-subtle font-medium uppercase tracking-wider">
+              <thead className="bg-elevated border-b border-border text-subtle font-medium">
                 <tr>
-                  <th className="py-3 px-4">Point Code</th>
-                  <th className="py-3 px-4">Point Title</th>
+                  <th className="py-3 px-4">Point code</th>
+                  <th className="py-3 px-4">Point title</th>
                   <th className="py-3 px-4">Meeting</th>
                   <th className="py-3 px-4">Owner</th>
                   <th className="py-3 px-4">Priority</th>
                   <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">TAT Due</th>
+                  <th className="py-3 px-4">TAT due</th>
                   <th className="py-3 px-4">Carries</th>
                   <th className="py-3 px-4">Progress</th>
                 </tr>
@@ -429,16 +429,16 @@ export default function ReportsClient({ initialReportData }: ReportsClientProps)
         {activeTab === "r4" && (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-elevated border-b border-border text-subtle font-medium uppercase tracking-wider">
+              <thead className="bg-elevated border-b border-border text-subtle font-medium">
                 <tr>
                   <th className="py-3 px-4">Code</th>
-                  <th className="py-3 px-4">Carried Point Title</th>
-                  <th className="py-3 px-4">Meeting Series</th>
+                  <th className="py-3 px-4">Carried point title</th>
+                  <th className="py-3 px-4">Meeting series</th>
                   <th className="py-3 px-4">Owner</th>
-                  <th className="py-3 px-4">Times Carried</th>
-                  <th className="py-3 px-4">Escalation Status</th>
-                  <th className="py-3 px-4">Current Status</th>
-                  <th className="py-3 px-4">Target Date</th>
+                  <th className="py-3 px-4">Times carried</th>
+                  <th className="py-3 px-4">Escalation status</th>
+                  <th className="py-3 px-4">Current status</th>
+                  <th className="py-3 px-4">Target date</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -482,16 +482,16 @@ export default function ReportsClient({ initialReportData }: ReportsClientProps)
         {activeTab === "r5" && (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-elevated border-b border-border text-subtle font-medium uppercase tracking-wider">
+              <thead className="bg-elevated border-b border-border text-subtle font-medium">
                 <tr>
-                  <th className="py-3 px-4">Task Code</th>
-                  <th className="py-3 px-4">Action Item</th>
-                  <th className="py-3 px-4">Origin Meeting</th>
+                  <th className="py-3 px-4">Task code</th>
+                  <th className="py-3 px-4">Action item</th>
+                  <th className="py-3 px-4">Origin meeting</th>
                   <th className="py-3 px-4">Owner</th>
-                  <th className="py-3 px-4">TAT Working Days</th>
-                  <th className="py-3 px-4">Due Date</th>
-                  <th className="py-3 px-4">TAT Result</th>
-                  <th className="py-3 px-4">Delay Days</th>
+                  <th className="py-3 px-4">TAT working days</th>
+                  <th className="py-3 px-4">Due date</th>
+                  <th className="py-3 px-4">TAT result</th>
+                  <th className="py-3 px-4">Delay days</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -536,16 +536,16 @@ export default function ReportsClient({ initialReportData }: ReportsClientProps)
         {activeTab === "r6" && (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-elevated border-b border-border text-subtle font-medium uppercase tracking-wider">
+              <thead className="bg-elevated border-b border-border text-subtle font-medium">
                 <tr>
-                  <th className="py-3 px-4">Action Item Owner</th>
-                  <th className="py-3 px-4">Total Assigned</th>
+                  <th className="py-3 px-4">Action item owner</th>
+                  <th className="py-3 px-4">Total assigned</th>
                   <th className="py-3 px-4">Completed</th>
                   <th className="py-3 px-4">Within TAT</th>
                   <th className="py-3 px-4">Breached</th>
-                  <th className="py-3 px-4">Open Items</th>
-                  <th className="py-3 px-4">TAT Compliance Rate</th>
-                  <th className="py-3 px-4">Avg Delay (Days)</th>
+                  <th className="py-3 px-4">Open items</th>
+                  <th className="py-3 px-4">TAT compliance rate</th>
+                  <th className="py-3 px-4">Avg delay (days)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">

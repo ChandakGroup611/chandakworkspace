@@ -41,6 +41,7 @@ import { updateSessionAttendance, startSession, updateSessionVideoLink } from "@
 import { recordDecision, getDecisions } from "@/lib/actions/meet/decisions";
 import { toast } from "react-toastify";
 import { createClient } from "@/utils/supabase/client";
+import { todayIST } from "@/lib/utils/date-utils";
 import type {
   MeetingSession,
   MeetingPoint,
@@ -343,7 +344,7 @@ export default function LiveMeetingClient({
   const startedAt = (session as any).actual_start ? new Date((session as any).actual_start).getTime() : null;
   const meetingMins = startedAt ? Math.max(0, Math.floor((now - startedAt) / 60000)) : null;
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = todayIST(); // India date (was UTC: a day behind until 5:30 am)
   const daysLate = (due?: string | null) => {
     if (!due) return 0;
     const d = Math.floor((new Date(todayStr).getTime() - new Date(due.slice(0, 10)).getTime()) / 86400000);

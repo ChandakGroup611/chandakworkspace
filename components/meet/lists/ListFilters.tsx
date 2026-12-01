@@ -1,12 +1,14 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
-import { RotateCcw, Search } from "lucide-react";
+import { RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 
 /**
  * Filter bar for the Meet list pages. It's a plain GET form, so filters live in the URL
  * (shareable, back button works). Dropdowns apply as soon as they change.
+ * Phones (1 Dec 2026, board 17): the search box and a Filters button; the same dropdowns open in a
+ * sheet from the bottom and apply with "Show results". Filters in use show as chips that remove them.
  */
 
 export interface FilterField {
@@ -35,34 +37,111 @@ export default function ListFilters({
   resultLabel?: string;
 }) {
   const active = fields.some((f) => f.value && f.anyLabel !== undefined) || !!search;
-  const submit = (e: React.ChangeEvent<HTMLSelectElement | HTMLInputElement>) => e.currentTarget.form?.requestSubmit();
+  const [sheetOpen, setSheetOpen] = useState(false);
+  // on a phone with the sheet open, wait for "Show results" instead of reloading on every change
+  const submit = (e: React.ChangeEvent<HTMLSelectElement | HTMLInputElement>) => {
+    if (sheetOpen) return;
+    e.currentTarget.form?.requestSubmit();
+  };
   const input = "h-9 rounded-md border border-border bg-surface px-2.5 text-[13.5px] text-foreground focus:border-primary focus:outline-none";
+  const inUse = fields.filter((f) => f.value && f.anyLabel !== undefined);
+  const hrefWithout = (name: string) => {
+    const p = new URLSearchParams();
+    Object.entries(hidden).forEach(([k, v]) => v && p.set(k, v));
+    if (search) p.set("q", search);
+    fields.forEach((f) => { if (f.value && f.name !== name) p.set(f.name, f.value); });
+    const q = p.toString();
+    return q ? `${action}?${q}` : action;
+  };
   return (
     <form action={action} method="get" className="theme-card-structural flex flex-wrap items-end gap-2.5 p-3">
       {Object.entries(hidden).map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}
-      <label className="relative min-w-[200px] flex-[1_1_220px]">
-        <span className="mb-1 block text-[12px] font-medium text-muted">Search</span>
+      <label className="relative min-w-0 flex-[1_1_180px] sm:min-w-[200px] sm:flex-[1_1_220px]">
+        <span className="mb-1 hidden text-[12px] font-medium text-muted sm:block">Search</span>
         <Search className="pointer-events-none absolute bottom-2.5 left-2.5 h-4 w-4 text-muted" aria-hidden />
-        <input type="search" name="q" defaultValue={search} placeholder={searchPlaceholder} className={`${input} w-full pl-8`} />
+        <input type="search" name="q" defaultValue={search} placeholder={searchPlaceholder} aria-label="Search" className={`${input} h-10 w-full pl-8 sm:h-9`} />
       </label>
-      {fields.map((f) => (
-        <label key={f.name} className="min-w-[140px] flex-[0_1_200px]">
-          <span className="mb-1 block text-[12px] font-medium text-muted">{f.label}</span>
-          {f.type === "select" ? (
-            <select name={f.name} defaultValue={f.value || ""} onChange={submit} className={`${input} w-full`}>
-              {f.anyLabel !== undefined && <option value="">{f.anyLabel}</option>}
-              {(f.options || []).map((o) => (
-                <option key={o.id} value={o.id}>{o.label}</option>
-              ))}
-            </select>
-          ) : (
-            <input type="date" name={f.name} defaultValue={f.value || ""} onChange={submit} className={`${input} w-full`} />
-          )}
-        </label>
-      ))}
-      <div className="flex items-center gap-2">
+      {fields.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setSheetOpen(true)}
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13.5px] font-semibold text-foreground sm:hidden"
+        >
+          <SlidersHorizontal className="h-4 w-4" aria-hidden />
+          Filters{inUse.length ? ` · ${inUse.length}` : ""}
+        </button>
+      )}
+      {inUse.length > 0 && (
+        <div className="-mx-1 flex basis-full gap-1.5 overflow-x-auto px-1 pb-0.5 sm:hidden">
+          {inUse.map((f) => (
+            <Link
+              key={f.name}
+              href={hrefWithout(f.name)}
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-foreground px-3 text-[12.5px] font-medium text-background"
+              aria-label={`Remove filter ${f.label}`}
+            >
+              {f.type === "select" ? (f.options || []).find((o) => o.id === f.value)?.label || f.value : `${f.label}: ${f.value}`}
+              <X className="h-3.5 w-3.5" aria-hidden />
+            </Link>
+          ))}
+          <Link href={action + (hidden.tab ? `?tab=${hidden.tab}` : "")} className="inline-flex h-8 shrink-0 items-center rounded-full border border-border px-3 text-[12.5px] font-medium text-muted">
+            Reset
+          </Link>
+        </div>
+      )}
+
+      {/* Phones: the dropdowns sit in a sheet from the bottom (still inside this form). Wider: inline, as before. */}
+      {sheetOpen && <div className="fixed inset-0 z-[60] bg-[var(--overlay,rgba(16,24,40,.4))] sm:hidden" onClick={() => setSheetOpen(false)} aria-hidden />}
+      <div
+        role={sheetOpen ? "dialog" : undefined}
+        aria-modal={sheetOpen ? true : undefined}
+        aria-label={sheetOpen ? "Filters" : undefined}
+        className={`${sheetOpen ? "fixed inset-x-0 bottom-0 z-[61] flex max-h-[85dvh] flex-col gap-3 overflow-y-auto rounded-t-[22px] bg-elevated px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-2 shadow-2xl" : "hidden"} sm:contents`}
+        style={sheetOpen ? { animation: "app-sheet-up 280ms cubic-bezier(0.2, 0.8, 0.2, 1)" } : undefined}
+      >
+        {sheetOpen && (
+          <div className="sm:hidden">
+            <div className="mx-auto mb-2 h-[5px] w-10 rounded-full bg-border" aria-hidden />
+            <div className="flex items-center justify-between">
+              <strong className="text-[18px] text-heading">Filters</strong>
+              <button type="button" onClick={() => setSheetOpen(false)} className="inline-flex h-9 w-9 items-center justify-center rounded-full text-muted" aria-label="Close filters">
+                <X className="h-5 w-5" aria-hidden />
+              </button>
+            </div>
+          </div>
+        )}
+        <div className="grid grid-cols-2 gap-3 sm:contents">
+          {fields.map((f) => (
+            <label key={f.name} className="min-w-0 sm:min-w-[140px] sm:flex-[0_1_200px]">
+              <span className="mb-1 block text-[12px] font-medium text-muted">{f.label}</span>
+              {f.type === "select" ? (
+                <select name={f.name} defaultValue={f.value || ""} onChange={submit} className={`${input} h-10 w-full sm:h-9`}>
+                  {f.anyLabel !== undefined && <option value="">{f.anyLabel}</option>}
+                  {(f.options || []).map((o) => (
+                    <option key={o.id} value={o.id}>{o.label}</option>
+                  ))}
+                </select>
+              ) : (
+                <input type="date" name={f.name} defaultValue={f.value || ""} onChange={submit} className={`${input} h-10 w-full sm:h-9`} />
+              )}
+            </label>
+          ))}
+        </div>
+        {sheetOpen && (
+          <div className="flex gap-2 pt-1 sm:hidden">
+            {active && (
+              <Link href={action + (hidden.tab ? `?tab=${hidden.tab}` : "")} className="inline-flex h-11 items-center justify-center rounded-md border border-border px-4 text-[14px] font-semibold text-foreground">
+                Reset
+              </Link>
+            )}
+            <button type="submit" className="h-11 flex-1 rounded-md bg-primary text-[14px] font-semibold text-primary-foreground">Show results</button>
+          </div>
+        )}
+      </div>
+
+      <div className="hidden items-center gap-2 sm:flex">
         <button type="submit" className="h-9 rounded-md border border-border bg-surface px-3 text-[13.5px] font-semibold text-foreground hover:bg-surface-hover">Apply</button>
         {active && (
           <Link href={action + (hidden.tab ? `?tab=${hidden.tab}` : "")} className="inline-flex h-9 items-center gap-1 px-2 text-[13px] font-medium text-muted hover:text-danger">
