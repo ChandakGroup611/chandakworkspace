@@ -3425,7 +3425,7 @@ export default function FleetDeskHost({
         }
       }).catch((e) => console.warn("On-demand trips load error:", e));
     }
-    if ((activeTab === "parts" || activeTab === "dashboard" || isAddPartOpen || isEditPartOpen || Boolean(viewingVehicle)) && !dataLoaded.parts) {
+    if ((activeTab === "parts" || activeTab === "dashboard" || activeTab === "reports" || isAddPartOpen || isEditPartOpen || Boolean(viewingVehicle)) && !dataLoaded.parts) {
       fetchVehiclePartsList().then((res) => {
         if (res.success && res.parts) {
           setParts(res.parts);
@@ -9843,14 +9843,14 @@ export default function FleetDeskHost({
               title: "Total fleet cost",
               // 1 Dec 2026: says what it is made of; waits for the service bills instead of showing ₹0
               value: dataLoaded.maintenance ? "₹" + (fleetReportsData.totalMaintenanceSpend + (fleetReportsData.totalOdometerKm * 8)).toLocaleString("en-IN") : "Loading…",
-              subtext: "Service bills + estimated running cost (₹8/km)",
+              subtext: "Service bills, parts + estimated running cost (₹8/km)",
               icon: Receipt,
               iconColor: "text-success-text",
               iconBg: "bg-success-soft border-success/30"
             },
             {
               title: "Total service spend",
-              value: dataLoaded.maintenance ? "₹" + fleetReportsData.totalMaintenanceSpend.toLocaleString("en-IN") : "Loading…",
+              value: dataLoaded.maintenance ? "₹" + fleetReportsData.totalServiceSpend.toLocaleString("en-IN") : "Loading…",
               subtext: "Workshop invoices",
               icon: Wrench,
               iconColor: "text-warning-text",
@@ -12825,7 +12825,7 @@ export default function FleetDeskHost({
               </button>
               <button type="button" onClick={() => setFleetHomeTab("maintenance")} className="theme-card-structural col-span-2 flex flex-col gap-1 p-4 text-left lg:col-span-1">
                 <span className="text-[12px] text-muted">Service spend</span>
-                <span className="text-[26px] font-bold tabular-nums text-foreground">{dataLoaded.maintenance ? "₹" + fleetReportsData.totalMaintenanceSpend.toLocaleString("en-IN") : "Loading…"}</span>
+                <span className="text-[26px] font-bold tabular-nums text-foreground">{dataLoaded.maintenance ? "₹" + fleetReportsData.totalServiceSpend.toLocaleString("en-IN") : "Loading…"}</span>
                 <span className="text-[12px] text-muted">{maintenance.length} job cards</span>
               </button>
             </div>

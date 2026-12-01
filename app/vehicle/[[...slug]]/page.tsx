@@ -93,7 +93,7 @@ export default async function VehicleModulePage({ params }: PageProps) {
     (primaryTab === "maintenance" || primaryTab === "dashboard" || primaryTab === "reports") ? fetchMaintenanceList().catch(() => ({ success: false, records: [] })) : Promise.resolve(undefined),
     (primaryTab === "vendors" || primaryTab === "register") ? fetchInsuranceVendorsListAction().catch(() => ({ success: false, vendors: [] })) : Promise.resolve(undefined),
     primaryTab === "register" ? fetchPurchaseVendorsListAction().catch(() => ({ success: false, vendors: [] })) : Promise.resolve(undefined),
-    (primaryTab === "parts" || primaryTab === "dashboard") ? fetchVehiclePartsList().catch(() => ({ success: false, parts: [] })) : Promise.resolve(undefined),
+    (primaryTab === "parts" || primaryTab === "dashboard" || primaryTab === "reports") ? fetchVehiclePartsList().catch(() => ({ success: false, parts: [] })) : Promise.resolve(undefined),
     primaryTab === "sales" ? fetchVehicleSalesListAction().catch(() => ({ success: false, sales: [] })) : Promise.resolve(undefined),
     fetchMyFleetAccessAction().catch(() => ({ success: false, fleetAccess: null }))
   ]);
