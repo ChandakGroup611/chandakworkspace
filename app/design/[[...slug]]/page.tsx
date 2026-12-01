@@ -3,11 +3,15 @@ import { redirect } from "next/navigation";
 import { getCachedUser } from "@/lib/auth/cached-user";
 import { getUserAllowedModules } from "@/lib/actions/module-switcher";
 import DesignTrackingHost from "@/components/design/DesignTrackingHost";
+import { SCREEN_TITLE, designTabFor } from "@/components/design/designScreens";
 
-export const metadata = {
-  title: "Design & Drawing · Chandak Workspace",
-  description: "Architectural drawings, CAD revisions, stage-gate reviews & site execution releases."
-};
+export async function generateMetadata({ params }: PageProps) {
+  const { slug } = await params;
+  return {
+    title: `${SCREEN_TITLE[designTabFor(slug || [])] || "Design and Drawing"} · Chandak Workspace`,
+    description: "Architectural drawings, CAD revisions, stage-gate reviews & site execution releases."
+  };
+}
 
 export const dynamic = "force-dynamic";
 
