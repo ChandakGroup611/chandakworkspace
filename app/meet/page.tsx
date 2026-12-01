@@ -75,9 +75,11 @@ export default async function MeetHomePage() {
             />
             <button type="submit" className={btnSecondary}>Join</button>
           </form>
-          <Link href="/meet/meetings" className={`${btnSecondary} max-sm:hidden`}>
+          <span className="hidden sm:contents">
+            <Link href="/meet/meetings" className={`${btnSecondary}`}>
             <Calendar className="h-4 w-4" aria-hidden /> All meetings
           </Link>
+          </span>
           <MeetNowButton className="order-2 w-full sm:order-none sm:w-auto" />
           <Link href="/meet/meetings/new" className={`${btnPrimary} order-1 justify-center sm:order-none`}>
             <Plus className="h-4 w-4" aria-hidden /> Schedule meeting
