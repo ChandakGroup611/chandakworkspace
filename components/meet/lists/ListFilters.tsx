@@ -19,6 +19,8 @@ export interface FilterField {
   options?: { id: string; label: string }[];
   /** Label for the empty option ("Any"). Omit to have no empty option. */
   anyLabel?: string;
+  /** The page's default when the link has no value (only for fields without an "Any" option; defaults to the first option) */
+  defaultValue?: string;
 }
 
 export default function ListFilters({
@@ -36,7 +38,9 @@ export default function ListFilters({
   hidden?: Record<string, string>;
   resultLabel?: string;
 }) {
-  const active = fields.some((f) => f.value && f.anyLabel !== undefined) || !!search;
+  // a filter is "in use" when it differs from the page's default (the empty "Any" option, or the first option when there is none)
+  const isInUse = (f: FilterField) => !!f.value && (f.anyLabel !== undefined || f.value !== (f.defaultValue ?? f.options?.[0]?.id));
+  const active = fields.some(isInUse) || !!search;
   const [sheetOpen, setSheetOpen] = useState(false);
   // on a phone with the sheet open, wait for "Show results" instead of reloading on every change
   const submit = (e: React.ChangeEvent<HTMLSelectElement | HTMLInputElement>) => {
@@ -44,7 +48,7 @@ export default function ListFilters({
     e.currentTarget.form?.requestSubmit();
   };
   const input = "h-9 rounded-md border border-border bg-surface px-2.5 text-[13.5px] text-foreground focus:border-primary focus:outline-none";
-  const inUse = fields.filter((f) => f.value && f.anyLabel !== undefined);
+  const inUse = fields.filter(isInUse);
   const hrefWithout = (name: string) => {
     const p = new URLSearchParams();
     Object.entries(hidden).forEach(([k, v]) => v && p.set(k, v));

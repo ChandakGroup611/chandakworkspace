@@ -59,7 +59,7 @@ export default async function MinutesListPage({ searchParams }: { searchParams: 
         searchPlaceholder="Meeting title or code"
         resultLabel={`${data.rows.length} meeting${data.rows.length === 1 ? "" : "s"}`}
         fields={[
-          { name: "show", label: "Whose", type: "select", value: data.show, options: showOpts },
+          { name: "show", label: "Whose", type: "select", value: data.show, options: showOpts, defaultValue: data.isAdmin ? "all" : "meetings" },
           { name: "state", label: "Minutes", type: "select", value: sp.state, anyLabel: "Any", options: [
             { id: "draft", label: "Draft" }, { id: "missing", label: "Not written yet" }, { id: "sent", label: "Sent" },
           ] },

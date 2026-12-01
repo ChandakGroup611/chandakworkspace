@@ -51,7 +51,7 @@ export default async function TasksListPage({ searchParams }: { searchParams: Pr
         search={sp.q}
         searchPlaceholder="Task title or ID (TSK-…)"
         fields={[
-          { name: "show", label: "Whose", type: "select", value: data.show, options: showOpts },
+          { name: "show", label: "Whose", type: "select", value: data.show, options: showOpts, defaultValue: data.isAdmin ? "all" : "meetings" },
           { name: "status", label: "Status", type: "select", value: sp.status || "open_any", options: STATUS_OPTS },
           { name: "meeting", label: "Meeting", type: "select", value: sp.meeting, anyLabel: "Any meeting", options: data.meetings },
           { name: "owner", label: "Owner", type: "select", value: sp.owner, anyLabel: "Anyone", options: [{ id: "none", label: "No owner yet" }, ...data.owners] },
