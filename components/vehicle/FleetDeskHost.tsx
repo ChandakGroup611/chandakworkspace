@@ -934,6 +934,16 @@ export default function FleetDeskHost({
   const [sales, setSales] = useState<VehicleSaleRecord[]>(() => initialSales || []);
 
   // Granular dataset loaded flags — live data preloaded directly from server
+  // Fleet home tabs (1 Dec 2026)
+  const [fleetHomeTab, setFleetHomeTab] = useState<"compliance" | "maintenance" | "operations" | "people">("compliance");
+
+  // Long lists show 25 at a time with "Show 25 more" (approved 1 Dec 2026); search, filters and totals
+  // still cover every record. Starts again at 25 when you open another Fleet page.
+  const [fleetListLimits, setFleetListLimits] = useState<Record<string, number>>({});
+  const fleetListLimit = (key: string) => fleetListLimits[key] ?? 25;
+  const showMoreFleet = (key: string) => setFleetListLimits((prev) => ({ ...prev, [key]: (prev[key] ?? 25) + 25 }));
+  useEffect(() => { setFleetListLimits({}); }, [activeTab]);
+
   // Browser tab name follows the Fleet page you are on (1 Dec 2026)
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -10508,12 +10518,22 @@ export default function FleetDeskHost({
           )}
 
           {/* Form Body: Clean full-width responsive form sections with zero card boxes */}
-          <form onSubmit={handleCreateVehicle} className="space-y-10 w-full max-w-5xl mx-auto pb-16">
+          {/* Register vehicle (1 Dec 2026): section index on laptops; Save stays in reach at the bottom */}
+          <div className="lg:grid lg:grid-cols-[190px_minmax(0,1fr)] lg:items-start lg:gap-8">
+          <nav aria-label="Form sections" className="hidden lg:sticky lg:top-4 lg:flex lg:flex-col lg:gap-0.5 lg:rounded-xl lg:border lg:border-border lg:bg-surface lg:p-2">
+            <a href="#reg-plate" className="rounded-lg px-2.5 py-2 text-[13px] text-subtle hover:bg-surface-hover hover:text-foreground">Plate and lookup</a>
+            <a href="#reg-specs" className="rounded-lg px-2.5 py-2 text-[13px] text-subtle hover:bg-surface-hover hover:text-foreground">Specifications</a>
+            <a href="#reg-owner" className="rounded-lg px-2.5 py-2 text-[13px] text-subtle hover:bg-surface-hover hover:text-foreground">Ownership and IDs</a>
+            <a href="#reg-compliance" className="rounded-lg px-2.5 py-2 text-[13px] text-subtle hover:bg-surface-hover hover:text-foreground">Compliance dates</a>
+            <a href="#reg-ops" className="rounded-lg px-2.5 py-2 text-[13px] text-subtle hover:bg-surface-hover hover:text-foreground">Operations and driver</a>
+            <a href="#reg-docs" className="rounded-lg px-2.5 py-2 text-[13px] text-subtle hover:bg-surface-hover hover:text-foreground">Documents</a>
+          </nav>
+          <form onSubmit={handleCreateVehicle} className="space-y-10 w-full max-w-5xl mx-auto pb-16 min-w-0">
             {/* 1. REGISTRATION PLATE & INSTANT INTELLIGENCE */}
             <div className="space-y-6 border-b border-border/80 pb-8">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h3 className="text-base font-bold text-foreground">
+                  <h3 id="reg-plate" className="scroll-mt-4 text-base font-bold text-foreground">
                     Registration plate & instant intelligence
                   </h3>
                 </div>
@@ -10742,7 +10762,7 @@ export default function FleetDeskHost({
             {/* SPECIFICATIONS & POWERTRAIN */}
             <div className="space-y-4 border-b border-border/80 pb-8">
               <div>
-                <h3 className="text-base font-bold text-foreground">
+                <h3 id="reg-specs" className="scroll-mt-4 text-base font-bold text-foreground">
                   Vehicle specifications & powertrain
                 </h3>
               </div>
@@ -10964,7 +10984,7 @@ export default function FleetDeskHost({
             {/* LEGAL OWNERSHIP & IDENTIFICATION */}
             <div className="space-y-4 border-b border-border/80 pb-8">
               <div>
-                <h3 className="text-base font-bold text-foreground">
+                <h3 id="reg-owner" className="scroll-mt-4 text-base font-bold text-foreground">
                   Legal ownership & identification numbers
                 </h3>
               </div>
@@ -11868,7 +11888,7 @@ export default function FleetDeskHost({
             {/* STATUTORY COMPLIANCE & VALIDITY */}
             <div className="space-y-4 border-b border-border/80 pb-8">
               <div>
-                <h3 className="text-base font-bold text-foreground">
+                <h3 id="reg-compliance" className="scroll-mt-4 text-base font-bold text-foreground">
                   Statutory compliance & document validity
                 </h3>
               </div>
@@ -12342,7 +12362,7 @@ export default function FleetDeskHost({
             {/* FLEET ASSIGNMENT & INITIAL TELEMATICS */}
             <div className="space-y-4 border-b border-border/80 pb-8">
               <div>
-                <h3 className="text-base font-bold text-foreground">
+                <h3 id="reg-ops" className="scroll-mt-4 text-base font-bold text-foreground">
                   Fleet operations & driver assignment
                 </h3>
               </div>
@@ -12403,7 +12423,7 @@ export default function FleetDeskHost({
             <div className="space-y-6 border-b border-border/80 pb-8">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h3 className="text-base font-bold text-foreground">
+                  <h3 id="reg-docs" className="scroll-mt-4 text-base font-bold text-foreground">
                     Vehicle legal & compliance documents vault
                   </h3>
                 </div>
@@ -12664,8 +12684,8 @@ export default function FleetDeskHost({
               )}
             </div>
 
-            {/* Bottom Form Actions */}
-            <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+            {/* Bottom Form Actions: fixed at the bottom of the screen while you fill the form */}
+            <div className="sticky bottom-0 z-10 -mx-3 flex flex-col items-center justify-between gap-3 border-t border-border bg-background/95 px-3 py-3 backdrop-blur-md sm:flex-row max-md:bottom-[calc(64px+env(safe-area-inset-bottom))]">
               <AppButton
                 type="button"
                 variant="outline"
@@ -12700,6 +12720,7 @@ export default function FleetDeskHost({
               </div>
             </div>
           </form>
+          </div>
         </div>
         </FleetErrorBoundary>
       )}
@@ -12778,8 +12799,54 @@ export default function FleetDeskHost({
                 </div>
               </div>
             </div>
+            {/* Fleet home (approved 1 Dec 2026, board 15): a top row like Home, then four tabs with the same sections */}
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-[1.3fr_1fr_1fr_1fr] lg:gap-4">
+              <section aria-label="Fleet" className="app-hero col-span-2 rounded-[20px] p-4 text-white sm:p-5 lg:col-span-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="app-hero-muted text-[13px] font-medium">Fleet</span>
+                  <span className="app-hero-box rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold">{utilizationRate}% in use</span>
+                </div>
+                <div className="mt-1 flex items-end gap-2"><span className="text-[38px] font-extrabold leading-none tracking-[-0.03em] tabular-nums">{stats.totalVehicles}</span><span className="app-hero-muted pb-1 text-[13px]">vehicles</span></div>
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  <button type="button" onClick={() => router.push("/vehicle/inventory")} className="app-hero-box rounded-xl px-3 py-2 text-left"><span className="app-hero-muted block text-[11.5px]">At depot</span><span className="block text-[17px] font-bold tabular-nums">{stats.availableVehicles}</span></button>
+                  <button type="button" onClick={() => router.push("/vehicle/trips")} className="app-hero-box rounded-xl px-3 py-2 text-left"><span className="app-hero-muted block text-[11.5px]">En route</span><span className="block text-[17px] font-bold tabular-nums">{stats.onRouteVehicles}</span></button>
+                  <button type="button" onClick={() => router.push("/vehicle/maintenance")} className="app-hero-box rounded-xl px-3 py-2 text-left"><span className="app-hero-muted block text-[11.5px]">Workshop</span><span className="block text-[17px] font-bold tabular-nums">{stats.inMaintenanceVehicles}</span></button>
+                </div>
+              </section>
+              <button type="button" onClick={() => setFleetHomeTab("compliance")} className="theme-card-structural flex flex-col gap-1 p-4 text-left">
+                <span className="text-[12px] text-muted">Renewals overdue</span>
+                <span className={`text-[26px] font-bold tabular-nums ${renewalRadarCounts.overdue > 0 ? "text-danger-text" : "text-foreground"}`}>{renewalRadarCounts.overdue}</span>
+                <span className="text-[12px] text-muted">Expired documents</span>
+              </button>
+              <button type="button" onClick={() => setFleetHomeTab("compliance")} className="theme-card-structural flex flex-col gap-1 p-4 text-left">
+                <span className="text-[12px] text-muted">Due in 7 days</span>
+                <span className={`text-[26px] font-bold tabular-nums ${renewalRadarCounts.due7d > 0 ? "text-warning-text" : "text-foreground"}`}>{renewalRadarCounts.due7d}</span>
+                <span className="text-[12px] text-muted">Renewals coming up</span>
+              </button>
+              <button type="button" onClick={() => setFleetHomeTab("maintenance")} className="theme-card-structural col-span-2 flex flex-col gap-1 p-4 text-left lg:col-span-1">
+                <span className="text-[12px] text-muted">Service spend</span>
+                <span className="text-[26px] font-bold tabular-nums text-foreground">{dataLoaded.maintenance ? "₹" + fleetReportsData.totalMaintenanceSpend.toLocaleString("en-IN") : "Loading…"}</span>
+                <span className="text-[12px] text-muted">{maintenance.length} job cards</span>
+              </button>
+            </div>
+            <div role="tablist" aria-label="Fleet home" className="hide-scrollbar -mb-3 flex gap-1 overflow-x-auto border-b border-border">
+              {([["compliance", "Compliance", renewalRadarCounts.overdue + renewalRadarCounts.due7d], ["maintenance", "Maintenance", 0], ["operations", "Operations", 0], ["people", "People", 0]] as const).map(([id, label, badge]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={fleetHomeTab === id}
+                  onClick={() => setFleetHomeTab(id)}
+                  className={`flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-[14px] ${fleetHomeTab === id ? "border-[var(--accent-primary)] font-semibold text-foreground" : "border-transparent text-muted hover:text-foreground"}`}
+                >
+                  {label}
+                  {badge > 0 && <span className="rounded-full bg-danger-soft px-1.5 text-[11px] font-semibold leading-5 text-danger-text tabular-nums">{badge}</span>}
+                </button>
+              ))}
+            </div>
 
             {/* 2. STATUTORY EXPIRIES & RENEWALS */}
+            {fleetHomeTab === "compliance" && (
             <AppCard className="border-border shadow-xs overflow-hidden">
               <AppCardHeader className="bg-surface/50 pb-3 border-b border-border/60">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -13100,8 +13167,10 @@ export default function FleetDeskHost({
                 )}
               </AppCardContent>
             </AppCard>
+            )}
 
             {/* 3. VEHICLE-WISE EXPENSES & MAINTENANCE MATRIX */}
+            {fleetHomeTab === "maintenance" && (
             <AppCard className="border-border shadow-xs overflow-hidden">
               <AppCardHeader className="bg-surface/50 pb-3 border-b border-border/60">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -13347,8 +13416,10 @@ export default function FleetDeskHost({
                 )}
               </AppCardContent>
             </AppCard>
+            )}
 
             {/* 4. KPI CARDS */}
+            {fleetHomeTab === "operations" && (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               
               {/* KPI 1: Fleet Utilization */}
@@ -13503,8 +13574,10 @@ export default function FleetDeskHost({
               </div>
 
             </div>
+            )}
 
             {/* 5. FUEL DISTRIBUTION */}
+            {fleetHomeTab === "maintenance" && (
             <AppCard className="border-border shadow-xs overflow-hidden">
               <AppCardHeader className="bg-surface/50 pb-3 border-b border-border/60 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
                 <AppCardTitle className="text-sm font-bold flex items-center gap-2">
@@ -13671,8 +13744,10 @@ export default function FleetDeskHost({
                 </div>
               </AppCardContent>
             </AppCard>
+            )}
 
             {/* 6. MAINTENANCE TREND & WORKSHOP PARTNERS */}
+            {fleetHomeTab === "maintenance" && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               
               {/* 6-Month Expenditure Trend */}
@@ -13785,8 +13860,10 @@ export default function FleetDeskHost({
               </AppCard>
 
             </div>
+            )}
 
             {/* 7. LIVE DISPATCHES & FLEET AVAILABILITY */}
+            {fleetHomeTab === "operations" && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               
               {/* Left: Active Dispatches */}
@@ -14061,11 +14138,13 @@ export default function FleetDeskHost({
               </AppCard>
 
             </div>
+            )}
 
             {/* 8. SERVICES & DRIVERS */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <>
               
               {/* Left: Workshop Service Logs */}
+            {fleetHomeTab === "maintenance" && (
               <AppCard className="border-border shadow-xs overflow-hidden">
                 <AppCardHeader className="bg-surface/50 pb-3 border-b border-border/60 flex flex-row items-center justify-between">
                   <AppCardTitle className="text-sm font-bold flex items-center gap-2">
@@ -14156,8 +14235,10 @@ export default function FleetDeskHost({
                   )}
                 </AppCardContent>
               </AppCard>
+            )}
 
               {/* Right: Drivers Roster */}
+            {fleetHomeTab === "people" && (
               <AppCard className="border-border shadow-xs overflow-hidden">
                 <AppCardHeader className="bg-surface/50 pb-3 border-b border-border/60 flex flex-row items-center justify-between">
                   <AppCardTitle className="text-sm font-bold flex items-center gap-2">
@@ -14251,10 +14332,12 @@ export default function FleetDeskHost({
                   )}
                 </AppCardContent>
               </AppCard>
+            )}
 
-            </div>
+            </>
 
             {/* 9. QUICK ACTIONS */}
+            {fleetHomeTab === "operations" && (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
@@ -14361,6 +14444,7 @@ export default function FleetDeskHost({
                 </button>
               </div>
             </div>
+            )}
 
           </div>
         </FleetErrorBoundary>
@@ -15713,7 +15797,7 @@ export default function FleetDeskHost({
                       </AppTableCell>
                     </AppTableRow>
                   ) : (
-                    filteredMaintenance.map((m) => {
+                    filteredMaintenance.slice(0, fleetListLimit("maint")).map((m) => {
                       const partsData = (m.parts_replaced && typeof m.parts_replaced === "object") ? m.parts_replaced : null;
                       const catId = partsData?.category;
                       const catInfo = MAINTENANCE_CATEGORIES.find((c) => c.id === catId) || {
@@ -15858,6 +15942,12 @@ export default function FleetDeskHost({
                 </AppTableBody>
               </AppTable>
             </AppTableContainer>
+            {filteredMaintenance.length > fleetListLimit("maint") && (
+              <div className="flex items-center justify-center gap-3 border-t border-border py-3 text-[13px]">
+                <span className="text-muted">{fleetListLimit("maint")} of {filteredMaintenance.length}</span>
+                <button type="button" onClick={() => showMoreFleet("maint")} className="font-semibold text-accent-soft-text hover:underline">Show 25 more</button>
+              </div>
+            )}
           </AppCardContent>
         </AppCard>
         </FleetErrorBoundary>
@@ -16179,8 +16269,9 @@ export default function FleetDeskHost({
                 </AppCardContent>
               </AppCard>
             ) : (
+              <>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {filteredVaultDocuments.map((doc, idx) => {
+                {filteredVaultDocuments.slice(0, fleetListLimit("docs")).map((doc, idx) => {
                   const typeConfig = VEHICLE_DOC_TYPES.find((t) => t.value === doc.doc_type) || {
                     badgeColor: "bg-surface text-foreground border-border",
                     label: doc.categoryLabel || doc.doc_type || "Document"
@@ -16379,6 +16470,13 @@ export default function FleetDeskHost({
                   );
                 })}
               </div>
+              {filteredVaultDocuments.length > fleetListLimit("docs") && (
+                <div className="flex items-center justify-center gap-3 border-t border-border py-3 text-[13px]">
+                  <span className="text-muted">{fleetListLimit("docs")} of {filteredVaultDocuments.length}</span>
+                  <button type="button" onClick={() => showMoreFleet("docs")} className="font-semibold text-accent-soft-text hover:underline">Show 25 more</button>
+                </div>
+              )}
+              </>
             )}
           </div>
         </FleetErrorBoundary>
@@ -16474,7 +16572,7 @@ export default function FleetDeskHost({
                         </AppTableCell>
                       </AppTableRow>
                     ) : (
-                      complianceAlerts.map((item) => (
+                      complianceAlerts.slice(0, fleetListLimit("alerts")).map((item) => (
                         <AppTableRow 
                           key={item.id} 
                           onClick={() => {
@@ -16690,6 +16788,12 @@ export default function FleetDeskHost({
                   </AppTableBody>
                 </AppTable>
               </AppTableContainer>
+              {complianceAlerts.length > fleetListLimit("alerts") && (
+                <div className="flex items-center justify-center gap-3 border-t border-border py-3 text-[13px]">
+                  <span className="text-muted">{fleetListLimit("alerts")} of {complianceAlerts.length}</span>
+                  <button type="button" onClick={() => showMoreFleet("alerts")} className="font-semibold text-accent-soft-text hover:underline">Show 25 more</button>
+                </div>
+              )}
             </AppCardContent>
           </AppCard>
         </div>
