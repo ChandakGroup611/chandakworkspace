@@ -765,6 +765,26 @@ export interface FleetDeskHostProps {
   initialFleetAccess?: FleetUserAccessRecord | null;
 }
 
+const FLEET_PAGE_NAMES: Record<string, string> = {
+  dashboard: "Fleet dashboard",
+  inventory: "Vehicle inventory",
+  register: "Register vehicle",
+  trips: "Daily trip sheets",
+  drivers: "Driver roster",
+  travelers: "Traveller allocations",
+  sales: "Vehicle sales & disposals",
+  documents: "Document vault",
+  maintenance: "Service bills and job cards",
+  parts: "Parts and accessories",
+  vendors: "Insurance vendors",
+  alerts: "Compliance and alerts",
+  reports: "Fleet reports",
+  "my-garage": "My assigned vehicles",
+  learning: "Fleet guidelines and SOPs",
+  rbac: "RBAC access policies",
+  settings: "Fleet settings",
+};
+
 export default function FleetDeskHost({ 
   initialSlug,
   initialStats,
@@ -914,6 +934,12 @@ export default function FleetDeskHost({
   const [sales, setSales] = useState<VehicleSaleRecord[]>(() => initialSales || []);
 
   // Granular dataset loaded flags — live data preloaded directly from server
+  // Browser tab name follows the Fleet page you are on (1 Dec 2026)
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.title = `${FLEET_PAGE_NAMES[activeTab] || "Fleet"} · Chandak Workspace`;
+  }, [activeTab]);
+
   const [dataLoaded, setDataLoaded] = useState({
     vehicles: initialVehicles !== undefined,
     drivers: initialDrivers !== undefined,
@@ -1041,11 +1067,13 @@ export default function FleetDeskHost({
     "SPECS" | "SERVICES" | "PARTS" | "DOCS" | "COMPLIANCE" | "TRIPS" | "ALL"
   >("SPECS");
   const [showInventoryFinancials, setShowInventoryFinancials] = useState<boolean>(true);
-  const [showDocsCol, setShowDocsCol] = useState<boolean>(true);
-  const [showExShowroomCol, setShowExShowroomCol] = useState<boolean>(true);
-  const [showRtoCol, setShowRtoCol] = useState<boolean>(true);
-  const [showOtherCol, setShowOtherCol] = useState<boolean>(true);
-  const [showOnRoadCol, setShowOnRoadCol] = useState<boolean>(true);
+  // Vehicle inventory opens with the most used columns (1 Dec 2026); cost and document columns are one
+  // click away under Columns
+  const [showDocsCol, setShowDocsCol] = useState<boolean>(false);
+  const [showExShowroomCol, setShowExShowroomCol] = useState<boolean>(false);
+  const [showRtoCol, setShowRtoCol] = useState<boolean>(false);
+  const [showOtherCol, setShowOtherCol] = useState<boolean>(false);
+  const [showOnRoadCol, setShowOnRoadCol] = useState<boolean>(false);
   const [showInventoryRelations, setShowInventoryRelations] = useState<boolean>(true);
   const [isColumnOptionsOpen, setIsColumnOptionsOpen] = useState<boolean>(false);
   // Inventory layout: table (list), picture cards (grid) or one-at-a-time showroom; remembered per browser
@@ -3363,7 +3391,7 @@ export default function FleetDeskHost({
 
   // On-demand loader for sub-tabs and transaction modals when not pre-fetched in initial payload
   useEffect(() => {
-    if ((activeTab === "maintenance" || activeTab === "dashboard" || isAddMaintenanceOpen || isEditMaintenanceOpen || Boolean(viewingVehicle)) && !dataLoaded.maintenance) {
+    if ((activeTab === "maintenance" || activeTab === "dashboard" || activeTab === "reports" || isAddMaintenanceOpen || isEditMaintenanceOpen || Boolean(viewingVehicle)) && !dataLoaded.maintenance) {
       fetchMaintenanceList().then((res) => {
         if (res.success && res.records) {
           setMaintenance(res.records);
@@ -3379,7 +3407,7 @@ export default function FleetDeskHost({
         }
       }).catch((e) => console.warn("On-demand drivers load error:", e));
     }
-    if ((activeTab === "trips" || activeTab === "dashboard" || isDispatchTripOpen || Boolean(viewingVehicle)) && !dataLoaded.trips) {
+    if ((activeTab === "trips" || activeTab === "travelers" || activeTab === "dashboard" || activeTab === "reports" || isDispatchTripOpen || Boolean(viewingVehicle)) && !dataLoaded.trips) {
       fetchTripsList().then((res) => {
         if (res.success && res.trips) {
           setTrips(res.trips);
@@ -9416,7 +9444,7 @@ export default function FleetDeskHost({
           ) : null,
           kpis: [
             {
-              title: "Total Service Spend",
+              title: "Total service spend",
               value: "₹" + fleetReportsData.totalMaintenanceSpend.toLocaleString("en-IN"),
               subtext: "Aggregate workshop bills",
               icon: Receipt,
@@ -9803,15 +9831,16 @@ export default function FleetDeskHost({
           kpis: [
             {
               title: "Total fleet cost",
-              value: "₹" + (fleetReportsData.totalMaintenanceSpend + (fleetReportsData.totalOdometerKm * 8)).toLocaleString("en-IN"),
-              subtext: "Operations & maintenance",
+              // 1 Dec 2026: says what it is made of; waits for the service bills instead of showing ₹0
+              value: dataLoaded.maintenance ? "₹" + (fleetReportsData.totalMaintenanceSpend + (fleetReportsData.totalOdometerKm * 8)).toLocaleString("en-IN") : "Loading…",
+              subtext: "Service bills + estimated running cost (₹8/km)",
               icon: Receipt,
               iconColor: "text-success-text",
               iconBg: "bg-success-soft border-success/30"
             },
             {
-              title: "Total Service Spend",
-              value: "₹" + fleetReportsData.totalMaintenanceSpend.toLocaleString("en-IN"),
+              title: "Total service spend",
+              value: dataLoaded.maintenance ? "₹" + fleetReportsData.totalMaintenanceSpend.toLocaleString("en-IN") : "Loading…",
               subtext: "Workshop invoices",
               icon: Wrench,
               iconColor: "text-warning-text",
@@ -9856,38 +9885,39 @@ export default function FleetDeskHost({
               <span>Dispatch trip</span>
             </AppButton>
           ) : null,
+          // traveller counts from the trips that carry a traveller (1 Dec 2026; was vehicle counts)
           kpis: [
             {
-              title: "Total Fleet Master",
-              value: stats.totalVehicles,
-              subtext: "Registered vehicles",
-              icon: Car,
-              iconColor: "text-success-text",
-              iconBg: "bg-success-soft border-success/30"
+              title: "Traveller allocations",
+              value: trips.filter(t => t.traveler_name).length,
+              subtext: "Trips with a named traveller",
+              icon: UserCheck,
+              iconColor: "text-theme-btn-primary",
+              iconBg: "bg-accent-soft border-theme-btn-primary/20"
             },
             {
-              title: "En-Route Vehicles",
-              value: stats.onRouteVehicles,
-              subtext: "Currently on active transit",
+              title: "En route",
+              value: trips.filter(t => t.traveler_name && (t.status === "EN_ROUTE" || t.status === "IN_PROGRESS" || t.status === "ON_TRIP")).length,
+              subtext: "Travellers on the road now",
               icon: MapPin,
               iconColor: "text-info-text",
               iconBg: "bg-info-soft border-info/30"
             },
             {
-              title: "Available at Depot",
-              value: stats.availableVehicles,
-              subtext: "Ready for dispatch",
-              icon: CheckCircle2,
-              iconColor: "text-theme-icon",
-              iconBg: "bg-surface border-border"
-            },
-            {
-              title: "In Workshop / Service",
-              value: stats.inMaintenanceVehicles,
-              subtext: "Under maintenance",
-              icon: Wrench,
+              title: "Scheduled",
+              value: trips.filter(t => t.traveler_name && (t.status === "SCHEDULED" || t.status === "PLANNED" || t.status === "DISPATCHED")).length,
+              subtext: "Upcoming traveller trips",
+              icon: Calendar,
               iconColor: "text-warning-text",
               iconBg: "bg-warning-soft border-warning/30"
+            },
+            {
+              title: "Completed",
+              value: trips.filter(t => t.traveler_name && t.status === "COMPLETED").length,
+              subtext: "Finished traveller trips",
+              icon: CheckCircle2,
+              iconColor: "text-success-text",
+              iconBg: "bg-success-soft border-success/30"
             }
           ]
         };
@@ -9914,7 +9944,7 @@ export default function FleetDeskHost({
           ) : null,
           kpis: [
             {
-              title: "Total Fleet Master",
+              title: "Total fleet",
               value: stats.totalVehicles,
               subtext: "Registered company vehicles",
               icon: Car,
@@ -9922,7 +9952,7 @@ export default function FleetDeskHost({
               iconBg: "bg-accent-soft border-theme-btn-primary/20"
             },
             {
-              title: "En-Route Vehicles",
+              title: "En route",
               value: stats.onRouteVehicles,
               subtext: "Currently on active transit",
               icon: MapPin,
@@ -9930,7 +9960,7 @@ export default function FleetDeskHost({
               iconBg: "bg-success-soft border-success/30"
             },
             {
-              title: "Available at Depot",
+              title: "Available at depot",
               value: stats.availableVehicles,
               subtext: "Ready for dispatch",
               icon: CheckCircle2,
@@ -9938,7 +9968,7 @@ export default function FleetDeskHost({
               iconBg: "bg-surface border-border"
             },
             {
-              title: "In Workshop / Service",
+              title: "In workshop / service",
               value: stats.inMaintenanceVehicles,
               subtext: "Under maintenance",
               icon: Wrench,
@@ -10009,6 +10039,44 @@ export default function FleetDeskHost({
           ]
         };
 
+      // These pages show their own title, without the vehicle count tiles or "Add vehicle" (1 Dec 2026)
+      case "my-garage":
+        return {
+          category: "Fleet Operations",
+          badge: "My vehicles",
+          badgeColor: "bg-surface text-foreground border-border",
+          icon: LifeBuoy,
+          iconBg: "bg-surface text-theme-icon border-border",
+          title: "My assigned vehicles",
+          description: "Vehicles assigned to you and the corporate pool you can book",
+          actionBtn: null,
+          kpis: []
+        };
+      case "learning":
+        return {
+          category: "Fleet Operations",
+          badge: "Guidelines",
+          badgeColor: "bg-surface text-foreground border-border",
+          icon: BookOpen,
+          iconBg: "bg-surface text-theme-icon border-border",
+          title: "Fleet guidelines and SOPs",
+          description: "Chauffeur conduct, safety rules and standard operating procedures",
+          actionBtn: null,
+          kpis: []
+        };
+      case "settings":
+        return {
+          category: "Fleet Operations",
+          badge: "Settings",
+          badgeColor: "bg-surface text-foreground border-border",
+          icon: Settings,
+          iconBg: "bg-surface text-theme-icon border-border",
+          title: "Fleet settings",
+          description: "Notification templates, expiry thresholds and insurance vendors",
+          actionBtn: null,
+          kpis: []
+        };
+
       default:
         return {
           category: "Fleet Operations",
@@ -10031,7 +10099,7 @@ export default function FleetDeskHost({
           ) : null,
           kpis: [
             {
-              title: "Total Fleet Master",
+              title: "Total fleet",
               value: stats.totalVehicles,
               subtext: "Registered company vehicles",
               icon: Car,
@@ -10039,7 +10107,7 @@ export default function FleetDeskHost({
               iconBg: "bg-accent-soft border-theme-btn-primary/20"
             },
             {
-              title: "En-Route Vehicles",
+              title: "En route",
               value: stats.onRouteVehicles,
               subtext: "Currently on active transit",
               icon: MapPin,
@@ -10047,7 +10115,7 @@ export default function FleetDeskHost({
               iconBg: "bg-success-soft border-success/30"
             },
             {
-              title: "Available at Depot",
+              title: "Available at depot",
               value: stats.availableVehicles,
               subtext: "Ready for dispatch",
               icon: CheckCircle2,
@@ -10055,7 +10123,7 @@ export default function FleetDeskHost({
               iconBg: "bg-surface border-border"
             },
             {
-              title: "In Workshop / Service",
+              title: "In workshop / service",
               value: stats.inMaintenanceVehicles,
               subtext: "Under maintenance",
               icon: Wrench,
@@ -10248,23 +10316,8 @@ export default function FleetDeskHost({
             </div>
 
             <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-              <AppButton
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setIsCommandPaletteOpen(true);
-                  setCommandQuery("");
-                  setCommandSelectedIndex(0);
-                }}
-                className="text-xs h-9 px-3 font-medium gap-2 border-border/70 hover:border-theme-btn-primary/40 hidden sm:flex items-center text-muted-foreground hover:text-foreground shadow-2xs"
-                title="Press Ctrl+K to search records and actions"
-              >
-                <Search className="h-3.5 w-3.5" />
-                <span>Quick search</span>
-                <kbd className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-surface/80 border border-border text-muted-foreground font-semibold">
-                  Ctrl K
-                </kbd>
-              </AppButton>
+              {/* 1 Dec 2026: the separate "Quick search" button is gone (the top bar has search);
+                  Ctrl K still opens the Fleet command palette */}
 
               <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium text-muted-foreground bg-surface border border-border">
                 <span className="h-1.5 w-1.5 rounded-full bg-success animate-pulse" />
@@ -17588,7 +17641,7 @@ export default function FleetDeskHost({
                   onChange={(e) => setSalesTypeFilter(e.target.value)}
                   className="h-9 px-3 text-xs rounded-lg border border-border bg-surface text-foreground font-medium focus:outline-none focus:border-theme-btn-primary"
                 >
-                  <option value="ALL">All Disposal Types</option>
+                  <option value="ALL">All disposal types</option>
                   <option value="Full Sale">Full Sale</option>
                   <option value="Scrap / Salvage">Scrap / Salvage</option>
                   <option value="Auction">Auction</option>
@@ -17634,7 +17687,7 @@ export default function FleetDeskHost({
                 <div>
                   <AppCardTitle className="text-base flex items-center gap-2">
                     <Tag className="h-4 w-4 text-theme-btn-primary" />
-                    <span>Vehicle Sales, Disposals & Scrap Register</span>
+                    <span>Vehicle sales, disposals & scrap register</span>
                   </AppCardTitle>
                   <p className="text-xs text-muted-foreground mt-0.5">
                     Showing {filteredSales.length} of {sales.length} decommissioned asset {sales.length === 1 ? "record" : "records"}
@@ -17648,11 +17701,11 @@ export default function FleetDeskHost({
                     <AppTableHeader>
                       <AppTableRow className="border-b border-border bg-sunken/40">
                         <AppTableHead className="text-xs font-bold py-3 px-3.5">Vehicle Asset</AppTableHead>
-                        <AppTableHead className="text-xs font-bold py-3 px-3.5">Disposal Type & Date</AppTableHead>
+                        <AppTableHead className="text-xs font-bold py-3 px-3.5">Disposal type & date</AppTableHead>
                         <AppTableHead className="text-xs font-bold py-3 px-3.5">Buyer / Purchaser</AppTableHead>
                         <AppTableHead className="text-xs font-bold py-3 px-3.5 text-right">Realized Price</AppTableHead>
                         <AppTableHead className="text-xs font-bold py-3 px-3.5 text-right">Capital Recovery</AppTableHead>
-                        <AppTableHead className="text-xs font-bold py-3 px-3.5">Payment & Finance</AppTableHead>
+                        <AppTableHead className="text-xs font-bold py-3 px-3.5">Payment & finance</AppTableHead>
                         <AppTableHead className="text-xs font-bold py-3 px-3.5 text-center">Transfer Documents</AppTableHead>
                         <AppTableHead className="text-xs font-bold py-3 px-3.5 text-right">Actions</AppTableHead>
                       </AppTableRow>
@@ -17786,7 +17839,7 @@ export default function FleetDeskHost({
                                     ₹{sPrice.toLocaleString("en-IN")}
                                   </div>
                                   {origCost > 0 && (
-                                    <div className="text-2xs text-muted-foreground font-mono" title="Original Landed Acquisition Cost">
+                                    <div className="text-2xs text-muted-foreground font-mono" title="Original landed acquisition cost">
                                       Cost: ₹{origCost.toLocaleString("en-IN")}
                                     </div>
                                   )}
@@ -26726,7 +26779,7 @@ export default function FleetDeskHost({
                       className="w-full h-10 px-3 text-xs rounded-lg border border-border bg-surface text-foreground font-medium focus:outline-none focus:border-theme-btn-primary"
                     >
                       <option value="" disabled>Select vehicle to liquidate / scrap...</option>
-                      <optgroup label="Available Active Fleet Assets">
+                      <optgroup label="Available active fleet assets">
                         {vehicles
                           .filter((v) => v.status !== "SOLD" && v.status !== "DISPOSED")
                           .map((v) => (
@@ -26795,7 +26848,7 @@ export default function FleetDeskHost({
                           </div>
 
                           <div className="text-right sm:border-l sm:border-border sm:pl-4 space-y-1">
-                            <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold block">Original Landed Cost</span>
+                            <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold block">Original landed cost</span>
                             <div className="text-lg font-mono font-bold text-foreground">
                               {origCost > 0 ? `₹${origCost.toLocaleString("en-IN")}` : "Unrecorded"}
                             </div>
@@ -27089,7 +27142,7 @@ export default function FleetDeskHost({
                             </div>
 
                             <div className="p-2.5 rounded-lg bg-sunken/40 border border-border/60 space-y-0.5">
-                              <span className="text-[11px] font-bold text-muted-foreground">Initial Insurance Premium</span>
+                              <span className="text-[11px] font-bold text-muted-foreground">Initial insurance premium</span>
                               <div className="font-mono font-semibold text-foreground">
                                 ₹{Number(selectedVehicleForSale.insurance_cost || 0).toLocaleString("en-IN")}
                               </div>
@@ -27124,7 +27177,7 @@ export default function FleetDeskHost({
                             </div>
 
                             <div className="p-2.5 rounded-lg bg-theme-btn-primary/10 border border-theme-btn-primary/30 space-y-0.5">
-                              <span className="text-[11px] font-bold text-theme-btn-primary">Total Landed On-Road CapEx</span>
+                              <span className="text-[11px] font-bold text-theme-btn-primary">Total landed on-road CapEx</span>
                               <div className="font-mono font-bold text-theme-btn-primary text-sm">
                                 ₹{origCost.toLocaleString("en-IN")}
                               </div>
@@ -27314,7 +27367,7 @@ export default function FleetDeskHost({
                             <div className="p-3 rounded-lg border border-border bg-sunken/40 space-y-1">
                               <span className="text-[11px] font-bold text-muted-foreground flex items-center gap-1">
                                 <IndianRupee className="h-3 w-3 text-muted-foreground" />
-                                <span>Acquisition Landed Cost</span>
+                                <span>Acquisition landed cost</span>
                               </span>
                               <div className="font-mono font-bold text-foreground text-sm">
                                 ₹{origCost.toLocaleString("en-IN")}
@@ -27338,7 +27391,7 @@ export default function FleetDeskHost({
                             <div className="p-3 rounded-lg border border-border bg-sunken/40 space-y-1">
                               <span className="text-[11px] font-bold text-muted-foreground flex items-center gap-1">
                                 <Package className="h-3 w-3 text-muted-foreground" />
-                                <span>Spare Parts Fitted</span>
+                                <span>Spare parts fitted</span>
                               </span>
                               <div className="font-mono font-bold text-foreground text-sm">
                                 ₹{totalPartsValue.toLocaleString("en-IN")}
@@ -27351,7 +27404,7 @@ export default function FleetDeskHost({
                             <div className="p-3 rounded-lg border border-theme-btn-primary/40 bg-accent-soft/30 space-y-1">
                               <span className="text-[11px] font-bold text-theme-btn-primary flex items-center gap-1">
                                 <DollarSign className="h-3 w-3 text-theme-btn-primary" />
-                                <span>Total Invested Capital</span>
+                                <span>Total invested capital</span>
                               </span>
                               <div className="font-mono font-extrabold text-foreground text-sm">
                                 ₹{totalInvestedCapital.toLocaleString("en-IN")}
@@ -27507,9 +27560,9 @@ export default function FleetDeskHost({
                         onChange={(e) => setSaleType(e.target.value)}
                         className="w-full h-9 px-3 text-xs rounded-lg border border-border bg-surface text-foreground font-medium focus:outline-none focus:border-theme-btn-primary"
                       >
-                        <option value="Full Sale">Full Outright Sale</option>
+                        <option value="Full Sale">Full outright sale</option>
                         <option value="Scrap / Salvage">Scrap / Salvage Disposal</option>
-                        <option value="Auction">Commercial Public Auction</option>
+                        <option value="Auction">Commercial public auction</option>
                         <option value="Buyback / Trade-In">OEM Buyback / Trade-In</option>
                         <option value="Transfer">Inter-Entity Transfer</option>
                       </select>
@@ -27667,7 +27720,7 @@ export default function FleetDeskHost({
                 <AppCardHeader className="bg-surface/50 pb-3 border-b border-border/50">
                   <AppCardTitle className="text-sm font-semibold flex items-center gap-2">
                     <CreditCard className="h-4 w-4 text-theme-btn-primary" />
-                    <span>Payment Mode & Financing Details</span>
+                    <span>Payment mode & financing details</span>
                   </AppCardTitle>
                 </AppCardHeader>
                 <AppCardContent className="p-4 space-y-4">
@@ -27845,7 +27898,7 @@ export default function FleetDeskHost({
                 <AppCardHeader className="bg-surface/50 pb-3 border-b border-border/50">
                   <AppCardTitle className="text-sm font-semibold flex items-center gap-2">
                     <FileText className="h-4 w-4 text-theme-btn-primary" />
-                    <span>Remarks & RTO Transfer Status Notes</span>
+                    <span>Remarks & RTO transfer status notes</span>
                   </AppCardTitle>
                 </AppCardHeader>
                 <AppCardContent className="p-4">
@@ -28012,7 +28065,7 @@ export default function FleetDeskHost({
                       <span className="text-foreground">{viewingSale.buyer_email || "—"}</span>
                     </div>
                     <div className="flex items-center justify-between text-xs py-1.5">
-                      <span className="text-muted-foreground">Payment Settlement Mode</span>
+                      <span className="text-muted-foreground">Payment settlement mode</span>
                       <span className="font-medium text-foreground">{viewingSale.payment_mode || "Bank Transfer"}</span>
                     </div>
                   </AppCardContent>
@@ -28023,16 +28076,16 @@ export default function FleetDeskHost({
                   <AppCardHeader className="bg-surface/50 pb-3 border-b border-border/50">
                     <AppCardTitle className="text-sm font-semibold flex items-center gap-2">
                       <CreditCard className="h-4 w-4 text-theme-btn-primary" />
-                      <span>Financing & Capital Ledger</span>
+                      <span>Financing & capital ledger</span>
                     </AppCardTitle>
                   </AppCardHeader>
                   <AppCardContent className="p-4 space-y-3">
                     <div className="flex items-center justify-between text-xs py-1.5 border-b border-border/40">
-                      <span className="text-muted-foreground">Original Landed Cost</span>
+                      <span className="text-muted-foreground">Original landed cost</span>
                       <span className="font-mono font-medium text-foreground">{origCost > 0 ? `₹${origCost.toLocaleString("en-IN")}` : "Unrecorded"}</span>
                     </div>
                     <div className="flex items-center justify-between text-xs py-1.5 border-b border-border/40">
-                      <span className="text-muted-foreground">Realized Sale Proceeds</span>
+                      <span className="text-muted-foreground">Realized sale proceeds</span>
                       <span className="font-mono font-bold text-foreground">₹{sPrice.toLocaleString("en-IN")}</span>
                     </div>
                     <div className="flex items-center justify-between text-xs py-1.5 border-b border-border/40">
@@ -28060,7 +28113,7 @@ export default function FleetDeskHost({
                 <AppCardHeader className="bg-surface/50 pb-3 border-b border-border/50 flex flex-row items-center justify-between">
                   <AppCardTitle className="text-sm font-semibold flex items-center gap-2">
                     <FileText className="h-4 w-4 text-theme-btn-primary" />
-                    <span>Executed Sale Deed & Transfer Documents</span>
+                    <span>Executed sale deed & transfer documents</span>
                   </AppCardTitle>
                 </AppCardHeader>
                 <AppCardContent className="p-4">
@@ -28129,7 +28182,7 @@ export default function FleetDeskHost({
                   <AppCardHeader className="bg-surface/50 pb-3 border-b border-border/50">
                     <AppCardTitle className="text-sm font-semibold flex items-center gap-2">
                       <FileText className="h-4 w-4 text-theme-btn-primary" />
-                      <span>Transaction Notes & RTO Status</span>
+                      <span>Transaction notes & RTO status</span>
                     </AppCardTitle>
                   </AppCardHeader>
                   <AppCardContent className="p-4">
@@ -28656,7 +28709,7 @@ export default function FleetDeskHost({
                     </div>
                   </div>
                   <div className="p-3.5 rounded-xl border border-border bg-surface space-y-1">
-                    <span className="text-xs font-bold text-muted-foreground">Exterior Paint Colour</span>
+                    <span className="text-xs font-bold text-muted-foreground">Exterior paint colour</span>
                     <div className="font-semibold text-foreground text-xs flex items-center gap-1.5">
                       <span className="h-3.5 w-3.5 rounded-full border border-border shrink-0 shadow-2xs" style={{ backgroundColor: viewingVehicle.paint_color || "#334155" }} />
                       <span className="truncate">{viewingVehicle.paint_color || "Standard"}</span>
@@ -28770,7 +28823,7 @@ export default function FleetDeskHost({
                     </div>
                   </div>
                   <div className="p-3.5 rounded-xl border border-border bg-surface space-y-1">
-                    <span className="text-xs font-bold text-muted-foreground">Custom Extended Expiry</span>
+                    <span className="text-xs font-bold text-muted-foreground">Custom extended expiry</span>
                     <div className="font-mono font-semibold text-foreground text-xs">
                       {viewingVehicle.custom_extended_expiry_date ? String(viewingVehicle.custom_extended_expiry_date).split("T")[0] : "—"}
                     </div>
@@ -28852,7 +28905,7 @@ export default function FleetDeskHost({
                     </div>
                   </div>
                   <div className="p-3 rounded-xl border border-border bg-surface space-y-0.5">
-                    <span className="text-[11px] font-bold text-muted-foreground">Extended Warranty Cost</span>
+                    <span className="text-[11px] font-bold text-muted-foreground">Extended warranty cost</span>
                     <div className="font-mono font-bold text-foreground text-xs">
                       ₹{Number(viewingVehicle.extended_warranty_cost || 0).toLocaleString("en-IN")}
                     </div>
@@ -28864,13 +28917,13 @@ export default function FleetDeskHost({
                     </div>
                   </div>
                   <div className="p-3 rounded-xl border border-border bg-surface space-y-0.5">
-                    <span className="text-[11px] font-bold text-muted-foreground">Special Discount Received</span>
+                    <span className="text-[11px] font-bold text-muted-foreground">Special discount received</span>
                     <div className="font-mono font-bold text-success-text text-xs">
                       -₹{Number(viewingVehicle.discount_amount || 0).toLocaleString("en-IN")}
                     </div>
                   </div>
                   <div className="p-3 rounded-xl border border-success/30 bg-success-soft/30 dark:bg-success-soft space-y-0.5 col-span-2">
-                    <span className="text-[11px] font-bold text-success-text">Net Capitalized On-Road Cost</span>
+                    <span className="text-[11px] font-bold text-success-text">Net capitalized on-road cost</span>
                     <div className="font-mono font-extrabold text-success-text text-sm sm:text-base">
                       ₹{Number(viewingVehicle.on_road_price || viewingVehicle.purchase_price || viewingVehicle.purchase_cost || 0).toLocaleString("en-IN")}
                     </div>
@@ -28909,7 +28962,7 @@ export default function FleetDeskHost({
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                   <div className="p-3.5 rounded-xl border border-border bg-surface space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-muted-foreground">Own Damage Insurance</span>
+                      <span className="text-xs font-bold text-muted-foreground">Own damage insurance</span>
                       {viewingVehicle.insurance_expiry_date && (
                         <div>{renderExpiryBadge(viewingVehicle.insurance_expire_days ?? calculateDaysRemaining(viewingVehicle.insurance_expiry_date))}</div>
                       )}
@@ -28921,7 +28974,7 @@ export default function FleetDeskHost({
 
                   <div className="p-3.5 rounded-xl border border-border bg-surface space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-muted-foreground">Third Party Insurance</span>
+                      <span className="text-xs font-bold text-muted-foreground">Third party insurance</span>
                       {viewingVehicle.tp_insurance_expiry_date && (
                         <div>{renderExpiryBadge(calculateDaysRemaining(viewingVehicle.tp_insurance_expiry_date))}</div>
                       )}
@@ -28954,7 +29007,7 @@ export default function FleetDeskHost({
                         <div>{renderExpiryBadge(calculateDaysRemaining(viewingVehicle.fitness_expiry_date))}</div>
                       )}
                     </div>
-                    <div className="font-semibold text-foreground text-xs">Statutory Transport Fitness</div>
+                    <div className="font-semibold text-foreground text-xs">Statutory transport fitness</div>
                     <div className="font-mono text-[11px] text-foreground mt-2">
                       Expires: {viewingVehicle.fitness_expiry_date ? String(viewingVehicle.fitness_expiry_date).split("T")[0] : "—"}
                     </div>

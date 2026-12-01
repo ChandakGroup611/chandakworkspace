@@ -16,10 +16,35 @@ import {
 import { fetchMyFleetAccessAction } from "@/lib/actions/vehicleRbac";
 import FleetDeskHost from "@/components/vehicle/FleetDeskHost";
 
-export const metadata = {
-  title: "Fleet · Chandak Workspace",
-  description: "Vehicles, drivers, trips, renewals and maintenance."
+// Each Fleet page has its own name in the browser tab and history (1 Dec 2026)
+const FLEET_PAGE_NAMES: Record<string, string> = {
+  dashboard: "Fleet dashboard",
+  inventory: "Vehicle inventory",
+  register: "Register vehicle",
+  trips: "Daily trip sheets",
+  drivers: "Driver roster",
+  travelers: "Traveller allocations",
+  sales: "Vehicle sales & disposals",
+  documents: "Document vault",
+  maintenance: "Service bills and job cards",
+  parts: "Parts and accessories",
+  vendors: "Insurance vendors",
+  alerts: "Compliance and alerts",
+  reports: "Fleet reports",
+  "my-garage": "My assigned vehicles",
+  learning: "Fleet guidelines and SOPs",
+  rbac: "RBAC access policies",
+  settings: "Fleet settings",
 };
+
+export async function generateMetadata({ params }: PageProps) {
+  const { slug } = await params;
+  const key = slug?.[0] === "new" ? "register" : slug?.[0] === "vault" ? "documents" : slug?.[0] === "disposals" ? "sales" : slug?.[0] === "insurance-vendors" ? "vendors" : (slug?.[0] || "dashboard");
+  return {
+    title: `${FLEET_PAGE_NAMES[key] || "Fleet"} · Chandak Workspace`,
+    description: "Vehicles, drivers, trips, renewals and maintenance."
+  };
+}
 
 export const dynamic = "force-dynamic";
 
@@ -64,8 +89,8 @@ export default async function VehicleModulePage({ params }: PageProps) {
     fetchVehicleDashboardStats().catch(() => ({ success: false, stats: undefined })),
     fetchVehiclesList({ pageSize: 50 }).catch(() => ({ success: false, vehicles: [] })),
     fetchDriversList().catch(() => ({ success: false, drivers: [] })),
-    (primaryTab === "trips" || primaryTab === "dashboard") ? fetchTripsList().catch(() => ({ success: false, trips: [] })) : Promise.resolve(undefined),
-    (primaryTab === "maintenance" || primaryTab === "dashboard") ? fetchMaintenanceList().catch(() => ({ success: false, records: [] })) : Promise.resolve(undefined),
+    (primaryTab === "trips" || primaryTab === "travelers" || primaryTab === "dashboard" || primaryTab === "reports") ? fetchTripsList().catch(() => ({ success: false, trips: [] })) : Promise.resolve(undefined),
+    (primaryTab === "maintenance" || primaryTab === "dashboard" || primaryTab === "reports") ? fetchMaintenanceList().catch(() => ({ success: false, records: [] })) : Promise.resolve(undefined),
     (primaryTab === "vendors" || primaryTab === "register") ? fetchInsuranceVendorsListAction().catch(() => ({ success: false, vendors: [] })) : Promise.resolve(undefined),
     primaryTab === "register" ? fetchPurchaseVendorsListAction().catch(() => ({ success: false, vendors: [] })) : Promise.resolve(undefined),
     (primaryTab === "parts" || primaryTab === "dashboard") ? fetchVehiclePartsList().catch(() => ({ success: false, parts: [] })) : Promise.resolve(undefined),

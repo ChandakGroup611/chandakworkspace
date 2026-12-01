@@ -656,7 +656,7 @@ export default function TemplateDesigner({ initialModule }: TemplateDesignerProp
           <h2 className="text-lg font-semibold text-foreground">
             {editingTemplateId 
               ? (isVeh ? "Edit Vehicle Notification Template" : "Edit Template") 
-              : (isVeh ? "Vehicle Notification & Expiry Templates" : "Dynamic Template Designer")}
+              : (isVeh ? "Vehicle notification & expiry templates" : "Dynamic template designer")}
           </h2>
           <p className="text-xs text-muted-foreground mt-0.5">
             {editingTemplateId 
