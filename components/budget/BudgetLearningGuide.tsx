@@ -602,7 +602,7 @@ export default function BudgetLearningGuide({ projectId = "1", version, onNaviga
               <span>Organization Budget & Cost Control Playbook</span>
             </div>
             <h2 className="text-xl sm:text-2xl font-semibold text-foreground">
-              Lifecycle guide: What to do, why to do it, and downstream impact
+              Lifecycle guide: what to do, why, and what it affects
             </h2>
             <p className="text-sm text-muted-foreground max-w-3xl">
               Master the entire Organization Budget module: from physical hierarchy and multi-tier sign-offs to dynamic line rules, tower workings, supporting schedules, and vendor bill ledgers.

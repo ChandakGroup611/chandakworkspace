@@ -486,9 +486,9 @@ export function AccessSettings({
           </div>
           <div className="space-y-1.5 flex-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-bold text-heading">Super Administrator Master Authority</h3>
-              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-warning-soft text-warning-text font-bold uppercase tracking-wider">
-                Unrestricted Bypass Active
+              <h3 className="text-sm font-bold text-heading">Super admins: full access</h3>
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-warning-soft text-warning-text font-bold">
+                All rights, every project
               </span>
               {isSuperAdmin && (
                 <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-success-soft text-success-text font-semibold">
@@ -508,7 +508,7 @@ export function AccessSettings({
         <div className="panel-head">
           <div className="flex items-center gap-2">
             <Users className="h-4 w-4 text-primary" />
-            <h2>Budget Members</h2>
+            <h2>Budget members</h2>
           </div>
           <span className="sub">Assign Chandak Workspace users to roles and department / project scopes</span>
         </div>
@@ -600,7 +600,7 @@ export function AccessSettings({
           <div>
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-5 w-5 text-primary" />
-              <h2>Roles and Rights (CRUD Capability Matrix)</h2>
+              <h2>Roles and rights</h2>
             </div>
             <span className="sub">
               Action permissions are structured by View, Create, Update, and Delete capabilities across each functional domain.

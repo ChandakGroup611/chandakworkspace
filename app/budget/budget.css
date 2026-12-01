@@ -2218,3 +2218,28 @@ html:not([data-mode="dark"]):not(.dark) .budget-app { --bg: #f3f5f9; }
 .budget-app .panel { border-radius: var(--radius-card, 10px); box-shadow: none; }
 .budget-app th { background: var(--row-sub); color: var(--muted); font-size: 12px; font-weight: 600; }
 .budget-app tbody tr:hover > td { background: var(--row-sub); }
+
+/* Number tiles (board 18, 1 Dec 2026): a figure wrapped for its +/- colour keeps the tile's large size */
+.budget-app .br-kpi b span, .budget-app .kpi b span { font-size: inherit; font-weight: inherit; color: inherit; }
+.budget-app .br-kpi b span.neg, .budget-app .kpi b span.neg { color: var(--bad); }
+
+/* Project tabs on phones (board 18): full words, the row swipes instead of squeezing them together */
+.budget-app .areas > a { flex-shrink: 0; }
+
+/* Phones (board 18, 1 Dec 2026): show/hide helpers and the project cards on Budget home */
+.budget-app .phone-only { display: none; }
+@media (max-width: 639px) {
+  .budget-app .phone-hide { display: none !important; }
+  .budget-app .phone-only { display: block; }
+  .budget-app .pm-cards { display: flex; flex-direction: column; gap: 10px; }
+  .budget-app .pm-card { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); text-decoration: none; }
+  .budget-app .pm-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .budget-app .pm-card-name { font-weight: 700; font-size: 15px; color: var(--heading); }
+  .budget-app .pm-card-figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .budget-app .pm-card-figs span { display: block; font-size: 11.5px; color: var(--muted); }
+  .budget-app .pm-card-figs b { font-size: 13.5px; font-variant-numeric: tabular-nums; color: var(--heading); }
+  .budget-app .pm-card-figs b.neg { color: var(--bad); }
+}
+
+/* One writing style (board 18, 1 Dec 2026): labels and table headings in sentence case, like the rest of the app */
+.budget-app :is(.ctl, .chip, th, .field-label, .cf-section h4, .rl-filter, .br-meta dt) { text-transform: none; letter-spacing: normal; }

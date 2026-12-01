@@ -6,6 +6,7 @@ import * as F from "./forms";
 import { AddTowerForm, LinesGrid } from "./manual";
 import { VersionBanner } from "./shell";
 import { type Ctx, getTemplate, headFormData } from "./views";
+import { todayIST } from "@/lib/utils/date-utils";
 
 // Get started: the whole manual budget cycle for one project on one page, in order, with what is done,
 // what is next, and the form for each step. Nothing here needs an Excel file.
@@ -76,7 +77,7 @@ export async function GetStarted(c: Ctx) {
         : canOpen ? <>
           <p className="sub">Recommended: the <b>Create budget form</b> takes the as-on date, areas, towers, every line with Initial, CTC and cost incurred, and GST in one guided flow, and opens R1 when you save.</p>
           <div className="row"><Link className="btn-action primary" href={`/budget/${pid}/create`}>Open the Create budget form →</Link></div>
-          <details><summary>Or open an empty R1 and type in the sheet</summary><F.OpenVersionForm projectId={pid} defaultDate={nextQuarterEnd(new Date().toISOString().slice(0, 10))} first /></details>
+          <details><summary>Or open an empty R1 and type in the sheet</summary><F.OpenVersionForm projectId={pid} defaultDate={nextQuarterEnd(todayIST())} first /></details>
         </>
         : <p className="note">The budget preparer opens the first version.</p>,
     },

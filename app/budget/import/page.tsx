@@ -5,6 +5,8 @@ import { ImportTab } from "../_components/views";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Import from Excel · Chandak Workspace" };
+
 export default async function BudgetImportPage() {
   const { sb, me, block } = await loadSession();
   if (block || !me) return block;

@@ -10,6 +10,8 @@ export const dynamic = "force-dynamic";
 
 // All budgets: every version of every project in one list, with search, filters, actions and a detail drawer.
 // Clicking a row shows its details; "Open budget" goes to the budget's own page.
+export const metadata = { title: "All budgets · Chandak Workspace" };
+
 export default async function AllBudgets({ searchParams }: { searchParams?: Promise<Record<string, string | undefined>> }) {
   const sp = searchParams ? await searchParams : {};
   const { sb, me, block } = await loadSession();
@@ -70,7 +72,7 @@ export default async function AllBudgets({ searchParams }: { searchParams?: Prom
     <Shell me={me} projects={projects} project={null} versions={[]} version={null} tab="list">
       <section className="panel">
         <div className="panel-head">
-          <div><h2>All budgets</h2><p className="sub">Every budget and revision of every project. Click a row for details, or Open to go to the budget. Amounts in crores.</p></div>
+          <div><h2 className="sr-only">All budgets</h2><p className="sub">Every budget and revision of every project. Click a row for details, or Open to go to the budget. Amounts in crores.</p></div>
           {canCreate && <Link href="/budget/create" className="btn-action primary big">+ Create budget</Link>}
         </div>
         <div className="br-kpis compact">

@@ -179,7 +179,7 @@ export function DepartmentAccordionEntry({
       {/* 2. Executive Total Summary Strip */}
       <div className="master-kpi-strip">
         <div className="master-kpi-tile">
-          <span className="kpi-label">Initial Budget</span>
+          <span className="kpi-label">Initial budget</span>
           <span className="kpi-val">₹{fmt(total.initial_cr)} Cr</span>
           <span className="kpi-sub">Original base estimate</span>
         </div>
@@ -189,26 +189,26 @@ export function DepartmentAccordionEntry({
           <span className="kpi-sub">Approved / current ceiling</span>
         </div>
         <div className="master-kpi-tile">
-          <span className="kpi-label">Incurred Actuals</span>
+          <span className="kpi-label">Incurred actuals</span>
           <span className="kpi-val">₹{fmt(total.incurred_cr)} Cr</span>
           <span className="kpi-sub">Booked & approved bills</span>
         </div>
         <div className="master-kpi-tile">
-          <span className="kpi-label">Balance Headroom</span>
+          <span className="kpi-label">Balance headroom</span>
           <span className="kpi-val">
             <Neg v={total.balance_cr} /> Cr
           </span>
           <span className="kpi-sub">Remaining spending power</span>
         </div>
         <div className="master-kpi-tile">
-          <span className="kpi-label">Net Variance</span>
+          <span className="kpi-label">Net variance</span>
           <span className="kpi-val">
             <Neg v={total.variance_cr} /> Cr
           </span>
           <span className="kpi-sub">Initial vs. Estimated CTC</span>
         </div>
         <div className="master-kpi-tile">
-          <span className="kpi-label">Budget Utilised</span>
+          <span className="kpi-label">Budget utilised</span>
           <span className="kpi-val">
             {total.util_pct != null ? fmtPct(total.util_pct) : "0%"}
           </span>

@@ -13,6 +13,7 @@ import { type FormLine, LineByLineForm, LinesGrid } from "./manual";
 import { MasterNav, Notice, VersionBanner } from "./shell";
 import { getAlerts, latestNote, type Alert } from "@/lib/budget/insights";
 import { EmptyState } from "@/components/ui/feedback/States";
+import { todayIST } from "@/lib/utils/date-utils";
 
 // The budget screens. Server components: they read the calculated views as the signed-in user.
 
@@ -57,7 +58,7 @@ export function NoVersion({ me, project }: Ctx) {
   return (
     <section className="panel"><h2>{project.name} has no budget version yet</h2>
       <p>Start it either way: open R1 and type the budget on Budget entry, or import a detail-format workbook.</p>
-      {D.can(me, "version.open", project.id) ? <F.OpenVersionForm projectId={project.id} defaultDate={nextQuarterEnd(new Date().toISOString().slice(0, 10))} first />
+      {D.can(me, "version.open", project.id) ? <F.OpenVersionForm projectId={project.id} defaultDate={nextQuarterEnd(todayIST())} first />
         : <p className="note">The budget preparer starts the first version.</p>}
     </section>
   );
@@ -155,7 +156,7 @@ export async function Overview(c: Ctx & { version: Version }) {
               href={`/budget/${project.id}/budgets`}
               className="text-primary hover:underline text-xs font-semibold ml-auto"
             >
-              All Budgets Registry →
+              All budgets →
             </Link>
           </div>
         );
@@ -186,11 +187,11 @@ export async function Overview(c: Ctx & { version: Version }) {
       </div>
 
       <div className="kpis">
-        {kpi("Initial Budget (a)", fmt(t.initial_cr), "Crores")}
-        {kpi("Estimated CTC (b)", fmt(t.ctc_cr), psf == null ? undefined : `PSF ₹${fmt(psf)}`)}
-        {kpi("Cost Incurred (c)", fmt(t.incurred_cr), `till ${dmy(v.as_on)}`)}
-        {kpi("Balance CTC (b − c)", fmt(t.balance_cr), "Crores")}
-        {kpi("Variance (a − b)", <Neg v={t.variance_cr} />, t.variance_cr < 0 ? "CTC is above the initial budget" : "Within the initial budget")}
+        {kpi("Initial budget (a)", `₹${fmt(t.initial_cr)} Cr`, "Crores")}
+        {kpi("Estimated CTC (b)", `₹${fmt(t.ctc_cr)} Cr`, psf == null ? undefined : `PSF ₹${fmt(psf)}`)}
+        {kpi("Cost incurred (c)", `₹${fmt(t.incurred_cr)} Cr`, `till ${dmy(v.as_on)}`)}
+        {kpi("Balance CTC (b − c)", <>₹<Neg v={t.balance_cr} /> Cr</>, "Crores")}
+        {kpi("Variance (a − b)", <>₹<Neg v={t.variance_cr} /> Cr</>, t.variance_cr < 0 ? "CTC is above the initial budget" : "Within the initial budget")}
         {kpi("Budget utilised", fmtPct(t.util_pct), "Cost incurred ÷ CTC")}
       </div>
 
@@ -535,12 +536,12 @@ export function Portfolio({
           </div>
 
           <div className="kpis" style={{ marginBottom: 18 }}>
-            {kpi("Portfolio Initial Budget", `₹${fmt(totalInitialCr)}`, `Across ${withCur.length} project budgets`)}
-            {kpi("Portfolio Estimated CTC", `₹${fmt(totalCtcCr)}`, "Total approved cost to complete")}
-            {kpi("Total Incurred Actuals", `₹${fmt(totalIncurredCr)}`, "Recorded bills & vouchers")}
-            {kpi("Balance Headroom", `₹${fmt(totalBalanceCr)}`, "Remaining unspent CTC")}
-            {kpi("Net Portfolio Variance", <Neg v={totalVarianceCr} />, totalVarianceCr < 0 ? "Portfolio CTC is above initial" : "Within initial baseline")}
-            {kpi("Overall Utilisation", fmtPct(overallUtilPct), overallUtilPct != null ? `${fmt(totalIncurredCr)} / ${fmt(totalCtcCr)} Cr` : undefined)}
+            {kpi("Initial budget", `₹${fmt(totalInitialCr)} Cr`, `Across ${withCur.length} project budgets`)}
+            {kpi("Estimated CTC", `₹${fmt(totalCtcCr)} Cr`, "Total approved cost to complete")}
+            {kpi("Cost incurred", `₹${fmt(totalIncurredCr)} Cr`, "Recorded bills and vouchers")}
+            {kpi("Balance to spend", `₹${fmt(totalBalanceCr)} Cr`, "CTC not yet spent")}
+            {kpi("Variance vs initial", <>₹<Neg v={totalVarianceCr} /> Cr</>, totalVarianceCr < 0 ? "Portfolio CTC is above initial" : "Within initial baseline")}
+            {kpi("Utilised", fmtPct(overallUtilPct), overallUtilPct != null ? `${fmt(totalIncurredCr)} / ${fmt(totalCtcCr)} Cr` : undefined)}
           </div>
         </>
       )}
@@ -1078,7 +1079,7 @@ export async function Summary(c: Ctx & { version: Version }) {
     <>
       <section className="panel">
         <div className="panel-head"><h2>Project Budget Summary</h2><span className="sub">Chandak Group internal working · amounts in crores</span><Download c={c} kind="summary" /></div>
-        <dl className="sumhead"><dt>Project name</dt><dd>{project.name}</dd><dt>Version</dt><dd>R{v.number} ({v.status})</dd><dt>Date</dt><dd>{dmy(v.as_on)}</dd><dt>Print date</dt><dd>{dmy(new Date().toISOString())}</dd></dl>
+        <dl className="sumhead"><dt>Project name</dt><dd>{project.name}</dd><dt>Version</dt><dd>R{v.number} ({v.status})</dd><dt>Date</dt><dd>{dmy(v.as_on)}</dd><dt>Print date</dt><dd>{dmy(todayIST())}</dd></dl>
         <div className="scroll"><table><thead><tr><th className="sr">Sr</th><th className="label">Category</th><th className="label">Sub-category</th><th className="n">Carpet area</th><th className="n">Engg. construction area</th><th className="n">Amount</th><th className="n">Total amount</th></tr></thead><tbody>
           {[...byCat].map(([cat, subs], i) => (
             <SummaryCategory key={cat} sr={i + 1} cat={cat} total={Number(thisCats.find((x) => x.category === cat)?.budget_cr ?? 0)}
@@ -1299,7 +1300,7 @@ export async function Incurred(c: Ctx) {
                 projectId={project.id}
                 heads={headOptions}
                 towers={towers}
-                date={[new Date().toISOString().slice(0, 10), v?.as_on ?? "9999-12-31"].sort()[0]}
+                date={[todayIST(), v?.as_on ?? "9999-12-31"].sort()[0]}
                 vendors={vendors.map((v) => ({ id: v.id, name: v.name }))}
               />
             )}
@@ -1318,22 +1319,22 @@ export async function Incurred(c: Ctx) {
 
         <div className="master-kpi-strip">
           <div className="master-kpi-tile">
-            <span className="kpi-label">Recorded Bills</span>
+            <span className="kpi-label">Recorded bills</span>
             <span className="kpi-val">{bills.length}</span>
             <span className="kpi-sub">Total vendor bills</span>
           </div>
           <div className="master-kpi-tile">
-            <span className="kpi-label">Basic Amount</span>
+            <span className="kpi-label">Basic amount</span>
             <span className="kpi-val">₹{fmt(toCr(totalBasicPaise))} Cr</span>
             <span className="kpi-sub">Excluding GST</span>
           </div>
           <div className="master-kpi-tile">
-            <span className="kpi-label">GST Input</span>
+            <span className="kpi-label">GST input</span>
             <span className="kpi-val">₹{fmt(toCr(totalGstPaise))} Cr</span>
             <span className="kpi-sub">Tax component</span>
           </div>
           <div className="master-kpi-tile">
-            <span className="kpi-label">Gross Value</span>
+            <span className="kpi-label">Gross value</span>
             <span className="kpi-val">₹{fmt(toCr(totalGrossPaise))} Cr</span>
             <span className="kpi-sub">Invoice gross total</span>
           </div>
@@ -1390,7 +1391,7 @@ export async function Incurred(c: Ctx) {
                 projectId={project.id}
                 heads={headOptions}
                 towers={towers}
-                month={[new Date().toISOString().slice(0, 10), v?.as_on ?? "9999-12-31"].sort()[0].slice(0, 7)}
+                month={[todayIST(), v?.as_on ?? "9999-12-31"].sort()[0].slice(0, 7)}
               />
             )}
           </div>
@@ -1505,14 +1506,14 @@ export async function BudgetsRegistry(c: Ctx) {
         {/* Master Registry KPI Strip */}
         <div className="master-kpi-strip">
           <div className="master-kpi-tile">
-            <span className="kpi-label">Original Baseline Budget</span>
+            <span className="kpi-label">Original baseline budget</span>
             <span className="kpi-val">
               {initialTotals ? `₹${fmt(initialTotals.initial_cr)} Cr` : "—"}
             </span>
             <span className="kpi-sub">R1 Initial baseline</span>
           </div>
           <div className="master-kpi-tile">
-            <span className="kpi-label">Current Approved CTC</span>
+            <span className="kpi-label">Current approved CTC</span>
             <span className="kpi-val">
               {curTotals ? `₹${fmt(curTotals.ctc_cr)} Cr` : "—"}
             </span>
@@ -1521,21 +1522,21 @@ export async function BudgetsRegistry(c: Ctx) {
             </span>
           </div>
           <div className="master-kpi-tile">
-            <span className="kpi-label">Total Incurred Actuals</span>
+            <span className="kpi-label">Total incurred actuals</span>
             <span className="kpi-val">
               {curTotals ? `₹${fmt(curTotals.incurred_cr)} Cr` : "—"}
             </span>
             <span className="kpi-sub">Spent to date</span>
           </div>
           <div className="master-kpi-tile">
-            <span className="kpi-label">Unspent Balance Headroom</span>
+            <span className="kpi-label">Unspent balance headroom</span>
             <span className="kpi-val">
               {curTotals ? `₹${fmt(curTotals.balance_cr)} Cr` : "—"}
             </span>
             <span className="kpi-sub">Remaining unspent CTC</span>
           </div>
           <div className="master-kpi-tile">
-            <span className="kpi-label">Total Versions Logged</span>
+            <span className="kpi-label">Total versions logged</span>
             <span className="kpi-val">{versions.length}</span>
             <span className="kpi-sub">Baseline + Revisions</span>
           </div>
@@ -1611,7 +1612,7 @@ export async function Setup(c: Ctx) {
           </div>
           <div className="master-kpi-strip">
             <div className="master-kpi-tile">
-              <span className="kpi-label">Project Code</span>
+              <span className="kpi-label">Project code</span>
               <span className="kpi-val"><span className="chip">{project.code}</span></span>
               <span className="kpi-sub">Identifier in budgets</span>
             </div>
@@ -1621,12 +1622,12 @@ export async function Setup(c: Ctx) {
               <span className="kpi-sub">City / Suburb</span>
             </div>
             <div className="master-kpi-tile">
-              <span className="kpi-label">Towers Configured</span>
+              <span className="kpi-label">Towers configured</span>
               <span className="kpi-val">{towers.length}</span>
               <span className="kpi-sub">Subprojects</span>
             </div>
             <div className="master-kpi-tile">
-              <span className="kpi-label">Cost Heads</span>
+              <span className="kpi-label">Cost heads</span>
               <span className="kpi-val">{heads.length}</span>
               <span className="kpi-sub">Master line items</span>
             </div>
@@ -1648,19 +1649,19 @@ export async function Setup(c: Ctx) {
 
             <div className="master-kpi-strip">
               <div className="master-kpi-tile">
-                <span className="kpi-label">Total Towers</span>
+                <span className="kpi-label">Total towers</span>
                 <span className="kpi-val">{towers.length}</span>
                 <span className="kpi-sub">Active structures / wings</span>
               </div>
               <div className="master-kpi-tile">
-                <span className="kpi-label">Total Carpet Area</span>
+                <span className="kpi-label">Total carpet area</span>
                 <span className="kpi-val">
                   {towers.reduce((s, t) => s + (t.carpet_area || 0), 0).toLocaleString()} sft
                 </span>
                 <span className="kpi-sub">Sum of tower carpet areas</span>
               </div>
               <div className="master-kpi-tile">
-                <span className="kpi-label">Total Construction BUA</span>
+                <span className="kpi-label">Total construction BUA</span>
                 <span className="kpi-val">
                   {towers.reduce((s, t) => s + (t.eng_area || 0), 0).toLocaleString()} sft
                 </span>
@@ -1766,17 +1767,17 @@ export async function Setup(c: Ctx) {
 
           <div className="master-kpi-strip">
             <div className="master-kpi-tile">
-              <span className="kpi-label">Total Cost Heads</span>
+              <span className="kpi-label">Total cost heads</span>
               <span className="kpi-val">{heads.length}</span>
               <span className="kpi-sub">Across all departments</span>
             </div>
             <div className="master-kpi-tile">
-              <span className="kpi-label">Direct Cost Heads</span>
+              <span className="kpi-label">Direct cost heads</span>
               <span className="kpi-val">{plain.length}</span>
               <span className="kpi-sub">Standard expenditure heads</span>
             </div>
             <div className="master-kpi-tile">
-              <span className="kpi-label">Tax / GST Heads</span>
+              <span className="kpi-label">Tax / GST heads</span>
               <span className="kpi-val">{heads.length - plain.length}</span>
               <span className="kpi-sub">Rule-calculated tax heads</span>
             </div>

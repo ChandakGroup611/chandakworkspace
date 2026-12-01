@@ -263,24 +263,24 @@ function ProjectsMaster({
         {editable && (
           <AppButton size="sm" onClick={() => setAddOpen(true)}>
             <Plus className="h-3.5 w-3.5 inline mr-1" />
-            Add Project
+            Add project
           </AppButton>
         )}
       </div>
 
       <div className="master-kpi-strip">
         <div className="master-kpi-tile">
-          <span className="kpi-label">Total Projects</span>
+          <span className="kpi-label">Total projects</span>
           <span className="kpi-val">{projects.length}</span>
           <span className="kpi-sub">Registered projects</span>
         </div>
         <div className="master-kpi-tile">
-          <span className="kpi-label">Configured Towers</span>
+          <span className="kpi-label">Configured towers</span>
           <span className="kpi-val">{towers.length}</span>
           <span className="kpi-sub">Across all projects</span>
         </div>
         <div className="master-kpi-tile">
-          <span className="kpi-label">Standard FY Calendar</span>
+          <span className="kpi-label">Standard FY calendar</span>
           <span className="kpi-val">April (Month 4)</span>
           <span className="kpi-sub">Financial year start</span>
         </div>
@@ -578,17 +578,17 @@ function TowersMaster({
 
       <div className="master-kpi-strip">
         <div className="master-kpi-tile">
-          <span className="kpi-label">Total Towers</span>
+          <span className="kpi-label">Total towers</span>
           <span className="kpi-val">{towers.length}</span>
           <span className="kpi-sub">Across all projects</span>
         </div>
         <div className="master-kpi-tile">
-          <span className="kpi-label">Total Carpet Area</span>
+          <span className="kpi-label">Total carpet area</span>
           <span className="kpi-val">{totalCarpet.toLocaleString()} sft</span>
           <span className="kpi-sub">Carpet allocation</span>
         </div>
         <div className="master-kpi-tile">
-          <span className="kpi-label">Total Construction BUA</span>
+          <span className="kpi-label">Total construction BUA</span>
           <span className="kpi-val">{totalEng.toLocaleString()} sft</span>
           <span className="kpi-sub">Engineering BUA</span>
         </div>
@@ -940,17 +940,17 @@ function BuildingTypesMaster({
 
       <div className="master-kpi-strip">
         <div className="master-kpi-tile">
-          <span className="kpi-label">Defined Types</span>
+          <span className="kpi-label">Defined types</span>
           <span className="kpi-val">{buildingTypes.length}</span>
           <span className="kpi-sub">Standardized building types</span>
         </div>
         <div className="master-kpi-tile">
-          <span className="kpi-label">Mapped Towers</span>
+          <span className="kpi-label">Mapped towers</span>
           <span className="kpi-val">{towers.filter((t) => t.type).length}</span>
           <span className="kpi-sub">Towers assigned to types</span>
         </div>
         <div className="master-kpi-tile">
-          <span className="kpi-label">Summary Roll-Up</span>
+          <span className="kpi-label">Summary roll-Up</span>
           <span className="kpi-val">Construction</span>
           <span className="kpi-sub">Summary category</span>
         </div>
@@ -1051,17 +1051,17 @@ function DepartmentsMaster({
 
       <div className="master-kpi-strip">
         <div className="master-kpi-tile">
-          <span className="kpi-label">Total Departments</span>
+          <span className="kpi-label">Total departments</span>
           <span className="kpi-val">{rows.length}</span>
           <span className="kpi-sub">Operating departments</span>
         </div>
         <div className="master-kpi-tile">
-          <span className="kpi-label">Categories Covered</span>
+          <span className="kpi-label">Categories covered</span>
           <span className="kpi-val">{categories.length}</span>
           <span className="kpi-sub">Summary categories</span>
         </div>
         <div className="master-kpi-tile">
-          <span className="kpi-label">Total Cost Heads</span>
+          <span className="kpi-label">Total cost heads</span>
           <span className="kpi-val">{rows.reduce((s, d) => s + d.heads, 0)}</span>
           <span className="kpi-sub">Across all departments</span>
         </div>
@@ -1368,17 +1368,17 @@ function CostHeadsMaster({
 
       <div className="master-kpi-strip">
         <div className="master-kpi-tile">
-          <span className="kpi-label">Total Cost Heads</span>
+          <span className="kpi-label">Total cost heads</span>
           <span className="kpi-val">{heads.length}</span>
           <span className="kpi-sub">Across all projects</span>
         </div>
         <div className="master-kpi-tile">
-          <span className="kpi-label">Standard Base Heads</span>
+          <span className="kpi-label">Standard base heads</span>
           <span className="kpi-val">{heads.length - taxCount}</span>
           <span className="kpi-sub">Non-tax cost items</span>
         </div>
         <div className="master-kpi-tile">
-          <span className="kpi-label">GST / Tax Heads</span>
+          <span className="kpi-label">GST / tax heads</span>
           <span className="kpi-val">{taxCount}</span>
           <span className="kpi-sub">Calculated tax lines</span>
         </div>
@@ -1932,17 +1932,17 @@ function GstRulesMaster({
 
       <div className="master-kpi-strip">
         <div className="master-kpi-tile">
-          <span className="kpi-label">Active Rules</span>
+          <span className="kpi-label">Active rules</span>
           <span className="kpi-val">{rows.filter((r) => r.active).length}</span>
           <span className="kpi-sub">Available for cost heads</span>
         </div>
         <div className="master-kpi-tile">
-          <span className="kpi-label">Standard Rate</span>
+          <span className="kpi-label">Standard rate</span>
           <span className="kpi-val">18%</span>
           <span className="kpi-sub">Default GST rate</span>
         </div>
         <div className="master-kpi-tile">
-          <span className="kpi-label">Total Rules</span>
+          <span className="kpi-label">Total rules</span>
           <span className="kpi-val">{rows.length}</span>
           <span className="kpi-sub">All rules</span>
         </div>
@@ -2220,17 +2220,17 @@ function VendorsMaster({
 
       <div className="master-kpi-strip">
         <div className="master-kpi-tile">
-          <span className="kpi-label">Registered Vendors</span>
+          <span className="kpi-label">Registered vendors</span>
           <span className="kpi-val">{vendors.length}</span>
           <span className="kpi-sub">Total active directory</span>
         </div>
         <div className="master-kpi-tile">
-          <span className="kpi-label">With Email Contact</span>
+          <span className="kpi-label">With email contact</span>
           <span className="kpi-val">{vendors.filter((v) => v.contact_email).length}</span>
           <span className="kpi-sub">Direct communications</span>
         </div>
         <div className="master-kpi-tile">
-          <span className="kpi-label">With Phone</span>
+          <span className="kpi-label">With phone</span>
           <span className="kpi-val">{vendors.filter((v) => v.phone).length}</span>
           <span className="kpi-sub">Phone numbers on file</span>
         </div>

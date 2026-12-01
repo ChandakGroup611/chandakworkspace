@@ -5,7 +5,7 @@ import { Selectors, SignoffActions } from "./forms";
 import { MoreMenu } from "./more-menu";
 
 export const TABS: [string, string][] = [
-  ["start", "Get started"], ["create", "Create budget"], ["overview", "Overview"], ["budgets", "Budgets Registry"], ["entry", "Budget entry"], ["import", "Import from Excel"], ["summary", "Summary report"],
+  ["start", "Get started"], ["create", "Create budget"], ["overview", "Overview"], ["budgets", "Budgets registry"], ["entry", "Budget entry"], ["import", "Import from Excel"], ["summary", "Summary report"],
   ["detail", "Detail report"], ["compare", "Compare versions"], ["incurred", "Cost incurred"], ["periods", "Month / quarter / year"],
   ["setup", "Project setup"], ["workings", "Tower workings"], ["schedules", "Schedules"], ["line", "Budget line"], ["guide", "Workflow guide & learning hub"],
   ["view", "Budget"], ["edit", "Edit budget"],
@@ -44,10 +44,15 @@ const AREAS: { id: Area; label: string; first: string; subs?: SubTab[] }[] = [
   { id: "setup", label: "Setup", first: "setup" },
 ];
 const ADMIN_TABS: { id: string; label: string; href: string; right: (me: Me) => boolean }[] = [
-  { id: "masters", label: "Master Module", href: "/budget/admin/masters", right: (me) => can(me, "project.setup") || can(me, "project.view") },
+  { id: "masters", label: "Masters", href: "/budget/admin/masters", right: (me) => can(me, "project.setup") || can(me, "project.view") },
   { id: "access", label: "Access & roles", href: "/budget/admin/access", right: (me) => can(me, "access.manage") },
   { id: "fields", label: "Custom fields", href: "/budget/admin/fields", right: (me) => can(me, "fields.manage") },
 ];
+/** Screen name for the browser tab (board 18, 1 Dec 2026) */
+export function screenLabel(tab: string) {
+  return TAB_LABEL[tab] ?? TABS.find(([k]) => k === tab)?.[1] ?? "Budget";
+}
+
 const TAB_LABEL: Record<string, string> = Object.fromEntries([
   ...AREAS.flatMap((a) => (a.subs ?? []).map((t) => [t.id, t.label] as [string, string])),
   ["start", "Get started"], ["create", "Create budget"], ["list", "All budgets"], ["line", "Budget line"], ["guide", "Workflow guide"], ["approvals", "Approvals"], ...ADMIN_TABS.map((t) => [t.id, t.label] as [string, string]),

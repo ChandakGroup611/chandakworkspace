@@ -5,6 +5,8 @@ import { Shell } from "../_components/shell";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Budget guide · Chandak Workspace" };
+
 export default async function BudgetGuidePage() {
   const { sb, me, block } = await loadSession();
   if (block || !me) return block;

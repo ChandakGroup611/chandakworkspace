@@ -119,8 +119,8 @@ export async function BudgetRecord(c: Ctx & { version: Version }) {
         {kpi("Initial budget", `₹${fmt(t?.initial_cr)} Cr`, "(a)")}
         {kpi("Estimated CTC", `₹${fmt(t?.ctc_cr)} Cr`, "(b) cost to complete", "accent")}
         {kpi("Cost incurred", `₹${fmt(t?.incurred_cr)} Cr`, `(c) up to ${dmy(v.as_on)}`)}
-        {kpi("Balance to spend", <Neg v={t?.balance_cr} />, "(b − c) Cr", (t?.balance_cr ?? 0) < 0 ? "bad" : "")}
-        {kpi("Variance vs initial", <Neg v={t?.variance_cr} />, "(a − b) Cr", (t?.variance_cr ?? 0) < 0 ? "bad" : "good")}
+        {kpi("Balance to spend", <>₹<Neg v={t?.balance_cr} /> Cr</>, "(b − c) Cr", (t?.balance_cr ?? 0) < 0 ? "bad" : "")}
+        {kpi("Variance vs initial", <>₹<Neg v={t?.variance_cr} /> Cr</>, "(a − b) Cr", (t?.variance_cr ?? 0) < 0 ? "bad" : "good")}
         {kpi("Utilised", t?.util_pct == null ? "—" : fmtPct(t.util_pct), "c ÷ b", (t?.util_pct ?? 0) > 100 ? "bad" : (t?.util_pct ?? 0) >= 90 ? "warn" : "")}
       </div>
 

@@ -2002,34 +2002,34 @@ export function ProjectsMasterTable({
     <section className="panel">
       <div className="panel-head">
         <div>
-          <h2>Projects Master Directory</h2>
+          <h2>Projects</h2>
           <span className="sub">
             {filtered.length} of {summaries.length} projects · latest approved or active revision
           </span>
         </div>
 
         <div className="row" style={{ alignItems: "center", gap: 8 }}>
-          <div className="segmented-nav">
+          <div className="segmented-nav phone-hide">
             <button
               type="button"
               className={`segmented-btn ${viewMode === "table" ? "active" : ""}`}
               onClick={() => setViewMode("table")}
             >
-              Table View
+              Table
             </button>
             <button
               type="button"
               className={`segmented-btn ${viewMode === "cards" ? "active" : ""}`}
               onClick={() => setViewMode("cards")}
             >
-              Spend Cards
+              Spend cards
             </button>
           </div>
 
           {canCreate && (
-            <Link href="/budget/create" className="btn-action primary">
+            <Link href="/budget/create" className="btn-action primary phone-hide">
               <Plus className="h-3.5 w-3.5 inline mr-1" />
-              Create Budget
+              Create budget
             </Link>
           )}
         </div>
@@ -2057,13 +2057,35 @@ export function ProjectsMasterTable({
         </div>
       </div>
 
+      {/* Phones (board 18, 1 Dec 2026): one card per project instead of the squeezed table. Figures in crores. */}
+      <div className="phone-only pm-cards">
+        {filtered.map(({ project: p, cur }) => (
+          <Link key={p.id} href={cur ? `/budget/${p.id}/view?v=${cur.number}` : `/budget/${p.id}`} className="pm-card">
+            <div className="pm-card-top">
+              <span className="chip">{p.code}</span>
+              {cur ? <span className={`pill ${cur.status}`}>R{cur.number} · {cur.status.replace("_", " ")}</span> : <span className="sub">No version yet</span>}
+            </div>
+            <div className="pm-card-name">{p.name}{p.location ? <span className="sub"> · {p.location}</span> : null}</div>
+            {cur && (
+              <div className="pm-card-figs">
+                <div><span>Initial</span><b>{fmt(cur.initial_cr)}</b></div>
+                <div><span>CTC</span><b>{fmt(cur.ctc_cr)}</b></div>
+                <div><span>Incurred</span><b>{fmt(cur.incurred_cr)}</b></div>
+                <div><span>Utilised</span><b className={(cur.util_pct ?? 0) > 100 ? "neg" : ""}>{cur.util_pct != null ? `${fmt(cur.util_pct)}%` : "—"}</b></div>
+              </div>
+            )}
+          </Link>
+        ))}
+        {filtered.length === 0 && <p className="sub">No projects matching &quot;{search}&quot;.</p>}
+      </div>
+
       {viewMode === "table" ? (
-        <div className="scroll">
+        <div className="scroll phone-hide">
           <table>
             <thead>
               <tr>
                 <th>Code</th>
-                <th className="label">Project Name</th>
+                <th className="label">Project name</th>
                 <th>Revision</th>
                 <th className="n">Initial (Cr)</th>
                 <th className="n">CTC (Cr)</th>
@@ -2071,7 +2093,7 @@ export function ProjectsMasterTable({
                 <th className="n">Balance (Cr)</th>
                 <th className="n">Variance (Cr)</th>
                 <th className="n">Utilised</th>
-                <th className="actions-col">Quick Actions</th>
+                <th className="actions-col">Quick actions</th>
               </tr>
             </thead>
             <tbody>
@@ -2186,7 +2208,7 @@ export function ProjectsMasterTable({
           </table>
         </div>
       ) : (
-        <div className="project-progress-grid">
+        <div className="project-progress-grid phone-hide">
           {filtered.map(({ project: p, cur }) => {
             if (!cur) return null;
             const util = cur.util_pct ?? (cur.ctc_cr > 0 ? (cur.incurred_cr / cur.ctc_cr) * 100 : 0);

@@ -5,6 +5,7 @@ import { BudgetWizard, type WizLine } from "./budget-wizard";
 import { Notice } from "./shell";
 import { type Ctx, getTemplate } from "./views";
 import type { WizardGst } from "@/lib/budget/wizard-actions";
+import { todayIST } from "@/lib/utils/date-utils";
 
 // Create budget: the guided form with every workbook input, filled from the open draft, or from the latest
 // approved version when saving will open the next one (the same copy "Start R…" makes).
@@ -81,7 +82,7 @@ export async function CreateBudget(c: Ctx, mode: "create" | "edit" = "create") {
   const summaryOptions: Record<string, string[]> = {};
   for (const t of template) (summaryOptions[t.category] ??= []).push(t.subcategory);
   const next = Math.max(0, ...versions.map((v) => v.number)) + 1;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIST();
 
   return (
     <>

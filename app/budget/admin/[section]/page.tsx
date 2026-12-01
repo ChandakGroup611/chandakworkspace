@@ -9,6 +9,12 @@ import { MasterNav, Notice, Shell } from "../../_components/shell";
 export const dynamic = "force-dynamic";
 
 // Settings: /budget/admin/access (right access.manage) and /budget/admin/fields (right fields.manage).
+export async function generateMetadata({ params }: { params: Promise<{ section: string }> }) {
+  const { section } = await params;
+  const t = section === "access" ? "Budget access and roles" : section === "fields" ? "Budget custom fields" : "Budget masters";
+  return { title: `${t} · Chandak Workspace` };
+}
+
 export default async function Settings({ params, searchParams }: { params: Promise<{ section: string }>; searchParams?: Promise<Record<string, string | undefined>> }) {
   const { section } = await params;
   const sp = searchParams ? await searchParams : {};

@@ -12,10 +12,14 @@ export const fmtPct = (v: number | string | null | undefined) => (num(v) == null
 export const fmtRupees = (paise: number) => nf2.format(paise / 100);
 export const isNeg = (v: number | string | null | undefined) => (num(v) ?? 0) < -0.000001;
 
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dayMonYear = (y: string | number, m: string | number, d: string | number) => `${Number(d)} ${MON[Number(m) - 1] ?? m} ${y}`;
+
+/** On screen: "31 Dec 2026", like the rest of the app (1 Dec 2026, board 18). */
 export function dmy(iso: string | null | undefined) {
   if (!iso) return "";
   const [y, m, d] = iso.slice(0, 10).split("-");
-  return `${d}/${m}/${y}`;
+  return dayMonYear(y, m, d);
 }
 export function monthName(iso: string) {
   return new Date(iso.slice(0, 7) + "-01T00:00:00").toLocaleDateString("en-IN", { month: "short", year: "numeric" });
@@ -86,11 +90,11 @@ export function formatBudgetPeriod(isoDate: string | null | undefined, fyStartMo
   const quarterString = `Q${qNum}`;
 
   const [y, m, dayNum] = isoDate.slice(0, 10).split("-");
-  const asOnFormatted = `${dayNum}/${m}/${y}`;
-  const rangeStart = `01/${String(fyStartMonth).padStart(2, "0")}/${startYearShort}`;
+  const asOnFormatted = dayMonYear(y, m, dayNum);
+  const rangeStart = dayMonYear(startYearShort, fyStartMonth, 1);
   const lastDayOfPrevMonth = new Date(fyEndYear, (fyStartMonth - 1), 0).getDate();
-  const endMonthPadded = String((fyStartMonth - 1 + 12) % 12 || 12).padStart(2, "0");
-  const rangeEnd = `${lastDayOfPrevMonth}/${endMonthPadded}/${fyEndYear}`;
+  const endMonth = (fyStartMonth - 1 + 12) % 12 || 12;
+  const rangeEnd = dayMonYear(fyEndYear, endMonth, lastDayOfPrevMonth);
 
   return {
     fy: fyString,

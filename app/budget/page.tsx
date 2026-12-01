@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 const TAB_NAMES: Record<string, string> = {
   overview: "Overview",
-  budgets: "Budgets Registry",
+  budgets: "Budgets registry",
   entry: "Budget entry",
   workings: "Tower workings",
   schedules: "Schedules",
@@ -22,6 +22,8 @@ const TAB_NAMES: Record<string, string> = {
 };
 
 // Budget home: every project's latest approved figures, and the ways to start a new project.
+export const metadata = { title: "Budget projects · Chandak Workspace" };
+
 export default async function BudgetHome({
   searchParams,
 }: {
@@ -68,7 +70,7 @@ export default async function BudgetHome({
         </section>
       )}
       {D.can(me, "project.create") && <>
-        <section className="panel cb-cta" id="new-project">
+        <section className="panel cb-cta phone-hide" id="new-project">
           <div><h2>Create a budget</h2><p className="sub">Type everything in, step by step: project, towers, budget lines, GST and figures. No Excel file needed.</p></div>
           <Link href="/budget/create" className="btn-action primary big">Open Create budget →</Link>
         </section>

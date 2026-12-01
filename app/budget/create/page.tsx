@@ -32,6 +32,8 @@ function cardFor(me: D.Me, p: D.Project, versions: D.Version[]): CardState {
   return { tone: "new", label: "No budget yet", detail: "Create the first budget, R1, from a blank form.", cta: "Create R1", href: `/budget/${p.id}/create` };
 }
 
+export const metadata = { title: "Create budget · Chandak Workspace" };
+
 export default async function CreateBudgetHome() {
   const { sb, me, block } = await loadSession();
   if (block || !me) return block;
@@ -51,7 +53,7 @@ export default async function CreateBudgetHome() {
     <Shell me={me} projects={projects} project={null} versions={[]} version={null} tab="create">
       <section className="panel guide-head cb-head">
         <div>
-          <h2>Create budget</h2>
+          <h2 className="sr-only">Create budget</h2>
           <p className="sub">Type the budget in by hand, no Excel needed. Choose a project, then fill a short guided form. Your typing is kept on this browser until you save.</p>
         </div>
         <ol className="cb-how" aria-label="How it works">

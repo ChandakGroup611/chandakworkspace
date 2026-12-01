@@ -2,13 +2,26 @@ import BudgetLearningGuide from "@/components/budget/BudgetLearningGuide";
 import { notFound, redirect } from "next/navigation";
 import * as D from "@/lib/budget/data";
 import { loadSession } from "../../_components/page-data";
-import { Shell, TABS } from "../../_components/shell";
+import { Shell, TABS, screenLabel } from "../../_components/shell";
+import { createClient } from "@/lib/budget/supabase";
 import * as V from "../../_components/views";
 import { GetStarted } from "../../_components/start";
 import { CreateBudget } from "../../_components/create";
 import { BudgetRecord } from "../../_components/budget-record";
 
 export const dynamic = "force-dynamic";
+
+// Browser tab: "Greenairy · Budget details · Chandak Workspace" (was "Organization Budget" everywhere), 1 Dec 2026
+export async function generateMetadata({ params }: { params: Promise<{ projectId: string; tab: string }> }) {
+  const { projectId, tab } = await params;
+  let name = "";
+  try {
+    const sb = await createClient();
+    const { data } = await sb.from("budget_projects").select("name").eq("id", Number(projectId)).maybeSingle();
+    name = (data as { name?: string } | null)?.name || "";
+  } catch { /* the tab name is a nicety; never block the page */ }
+  return { title: `${name ? `${name} · ` : ""}${screenLabel(tab)} · Chandak Workspace` };
+}
 
 // One page per screen: /budget/<project>/<screen>?v=<version number>
 export default async function BudgetScreen({ params, searchParams }: {

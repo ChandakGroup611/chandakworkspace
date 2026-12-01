@@ -16,6 +16,8 @@ const ACTION_LABEL = { submitted: "Submitted", signed: "Signed", returned: "Sent
  *   3. Recent decisions   – the latest sign-off events
  * The same rules as the version banner apply (SignoffActions + database checks).
  */
+export const metadata = { title: "Budget approvals · Chandak Workspace" };
+
 export default async function BudgetApprovals() {
   const { sb, me, block } = await loadSession();
   if (block || !me) return block;
