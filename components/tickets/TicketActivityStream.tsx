@@ -108,7 +108,8 @@ export function TicketActivityStream({ ticket }: TicketActivityStreamProps) {
       initial_details = {
         code: snap.code || ticket?.code,
         title: snap.title || ticket?.title,
-        priority: snap.priority || ticket?.priority,
+        // priority can be text or a { priority_name, priority_color } record: keep the name only
+        priority: (() => { const v = snap.priority || ticket?.priorityObj?.name || ticket?.priority; return typeof v === "string" ? v : (v?.priority_name || v?.name || null); })(),
         status: snap.status_name || snap.status || "New"
       };
       return { diffs, remark, old_status, new_status, initial_details };
