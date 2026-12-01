@@ -127,7 +127,7 @@ export default function Navbar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => 
   const iconBtn = "inline-flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-surface-hover hover:text-foreground";
 
   return (
-    <header className="sticky top-0 z-[var(--z-header)] flex h-14 w-full shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-3 sm:px-4 md:px-6 transition-all duration-200">
+    <header className="app-topbar sticky top-0 z-[var(--z-header)] flex h-14 w-full shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-3 sm:px-4 md:px-6 transition-all duration-200">
       <div ref={boxRef} className="relative flex w-full max-w-md sm:max-w-lg md:max-w-xl lg:max-w-2xl flex-1 items-center gap-2 transition-[max-width,width] duration-200">
         <button type="button" onClick={() => onOpenMobileMenu?.()} aria-label="Open menu" className={cn(iconBtn, "md:hidden")}>
           <Menu className="h-5 w-5" aria-hidden />

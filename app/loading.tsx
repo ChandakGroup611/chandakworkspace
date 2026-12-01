@@ -1,14 +1,6 @@
 import React from "react";
-import ChandakLoader from "@/components/ui/ChandakLoader";
+import { HomePageSkeleton } from "@/components/ui/AppSkeleton";
 
 export default function RootLoading() {
-  return (
-    <div className="flex h-[80vh] w-full items-center justify-center">
-      <ChandakLoader
-        size="lg"
-        title="Chandak Workspace"
-        subtitle="Getting your workspace ready…"
-      />
-    </div>
-  );
+  return <HomePageSkeleton />;
 }

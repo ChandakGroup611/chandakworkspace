@@ -1,0 +1,83 @@
+/* ==========================================================================
+   App feel (approved 1 Dec 2026, board 13 "E + F")
+   One app on phone and in Chrome: rounder cards with soft shadows, buttons that press in,
+   pages that fade in, a top bar that lifts once you scroll, the bottom bar out of the way
+   while typing. Display only: no page, permission or record changes.
+   ========================================================================== */
+
+/* Shape: one set of radii for every theme */
+:root {
+  --radius-card: 16px;
+  --radius-button: 10px;
+  --radius-input: 10px;
+  --radius-modal: 20px;
+}
+
+/* Depth: softer, wider shadows in light themes (dark themes keep theirs) */
+:root[data-mode="light"],
+:root:not([data-mode]) {
+  --elevation-sm: 0 1px 2px rgba(16, 24, 40, 0.04), 0 3px 12px rgba(16, 24, 40, 0.05);
+  --elevation-md: 0 2px 4px rgba(16, 24, 40, 0.05), 0 10px 28px rgba(16, 24, 40, 0.09);
+}
+
+/* Hero tile on Home: the theme's accent, deepened so white text always reads */
+.app-hero {
+  background:
+    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--accent-primary) 55%, #a855f7) 0%, transparent 55%),
+    linear-gradient(135deg, color-mix(in srgb, var(--accent-primary) 80%, #000) 0%, color-mix(in srgb, var(--accent-secondary) 55%, #0b0b1a) 100%);
+  box-shadow: 0 12px 30px color-mix(in srgb, var(--accent-primary) 30%, transparent);
+}
+
+@layer base {
+  /* Buttons and tappable cards press in slightly when tapped or clicked */
+  :is(button, [role="button"], summary) {
+    transition-property: scale, background-color, border-color, color, box-shadow, opacity;
+    transition-duration: 150ms;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(button, [role="button"], summary):not(:disabled):not([aria-disabled="true"]):active {
+    scale: 0.97;
+  }
+
+  /* Pages fade and rise in when opened (only while the page appears; nothing stays shifted) */
+  main#main-content > :first-child {
+    animation: app-page-in 240ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  }
+
+  /* Clickable cards lift a little under the mouse */
+  @media (hover: hover) {
+    .theme-card-structural.cursor-pointer:hover {
+      translate: 0 -1px;
+    }
+  }
+}
+
+@keyframes app-page-in {
+  from { opacity: 0; translate: 0 6px; }
+}
+
+/* Top bar gets a soft shadow once the page is scrolled */
+.app-topbar {
+  transition: box-shadow 200ms ease, border-color 200ms ease;
+}
+:root[data-scrolled] .app-topbar {
+  box-shadow: 0 6px 20px rgba(16, 24, 40, 0.08);
+  border-bottom-color: transparent;
+}
+
+/* While the on-screen keyboard is open, the bottom bar steps aside */
+:root[data-keyboard] nav[aria-label="Quick navigation"] {
+  display: none;
+}
+:root[data-keyboard] main#main-content {
+  padding-bottom: 0;
+}
+
+/* Phones: slightly larger, bolder page titles and numbers, like native apps */
+@media (max-width: 639px) {
+  main#main-content h1 {
+    letter-spacing: -0.015em;
+  }
+}

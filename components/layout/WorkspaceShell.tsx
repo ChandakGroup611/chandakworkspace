@@ -55,6 +55,39 @@ export default function WorkspaceShell({ children }: { children: React.ReactNode
     }
   }, [pathname, segs.length, isRequirementDetails]);
 
+  // App feel (1 Dec 2026): the top bar lifts once the page is scrolled, and the bottom bar steps
+  // aside while the on-screen keyboard is open. Both only set an attribute on <html>.
+  useEffect(() => {
+    const main = mainRef.current;
+    const root = document.documentElement;
+    let frame = 0;
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const on = (main?.scrollTop || 0) > 4;
+        if (on !== root.hasAttribute("data-scrolled")) root.toggleAttribute("data-scrolled", on);
+      });
+    };
+    main?.addEventListener("scroll", onScroll, { passive: true });
+    const vv = window.visualViewport;
+    const onViewport = () => {
+      if (!vv) return;
+      const el = document.activeElement as HTMLElement | null;
+      const typing = !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+      const open = typing && window.innerHeight - vv.height > 150;
+      if (open !== root.hasAttribute("data-keyboard")) root.toggleAttribute("data-keyboard", open);
+    };
+    vv?.addEventListener("resize", onViewport);
+    document.addEventListener("focusout", onViewport);
+    return () => {
+      main?.removeEventListener("scroll", onScroll);
+      vv?.removeEventListener("resize", onViewport);
+      document.removeEventListener("focusout", onViewport);
+      cancelAnimationFrame(frame);
+    };
+  }, [isAuthRoute]);
+
   useEffect(() => {
     const toTop = () => mainRef.current?.scrollTo({ top: 0, behavior: "smooth" });
     window.addEventListener("app:scroll-top", toTop);

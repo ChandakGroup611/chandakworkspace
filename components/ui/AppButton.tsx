@@ -23,7 +23,7 @@ export interface AppButtonProps extends React.ButtonHTMLAttributes<HTMLButtonEle
  */
 const base =
   "relative inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium select-none " +
-  "rounded-[var(--radius-button)] transition-[background-color,border-color,color,box-shadow] duration-150 " +
+  "rounded-[var(--radius-button)] transition-[background-color,border-color,color,box-shadow,scale] duration-150 " +
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring " +
   "disabled:cursor-not-allowed disabled:opacity-55 active:scale-[0.98] disabled:active:scale-100 " +
   "[[data-no-tactile]_&]:active:scale-100";

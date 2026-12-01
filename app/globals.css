@@ -10,6 +10,8 @@
 @import "./styles/table-cards.css";
 /* 5. Any screen size: search boxes keep their width, rows wrap */
 @import "./styles/responsive.css";
+/* 6. App feel on phone and in Chrome (1 Dec 2026) */
+@import "./styles/app-feel.css";
 
 /* Dark utilities follow the app's mode attribute, not the OS setting */
 @custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));

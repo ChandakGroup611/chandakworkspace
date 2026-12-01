@@ -12,11 +12,13 @@ import { onRenderCallback } from "@/utils/performance/profiler-utils";
 import { performanceGovernor, DegradationStage } from "@/utils/performance/PerformanceGovernanceEngine";
 import { ExperienceProvider } from "@/components/theme/ExperienceProvider";
 import { AppButton } from "@/components/ui/AppButton";
-import { Download, Plus, LayoutDashboard, Briefcase, Sparkles, Building2, Users, UserCheck, Printer, UserPlus, Settings2 } from "lucide-react";
+import { Download, Plus, LayoutDashboard, Briefcase, Sparkles, Building2, Users, UserCheck, Printer, UserPlus, Settings2, SlidersHorizontal } from "lucide-react";
 import { MultiSelectFilter } from "@/components/ui/MultiSelectFilter";
 import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
 import { useSearchParams, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { BottomSheet } from "@/components/ui/BottomSheet";
+import { computeOperationalHealth } from "@/lib/dashboard/metric-filters";
 
 const SCOPE_OPTIONS = [
   { value: "Tickets", label: "Tickets" },
@@ -120,6 +122,13 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
   const [newMetricOpen, setNewMetricOpen] = useState(false);
   const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
   const [allDashboardCollapsed, setAllDashboardCollapsed] = useState(false);
+  // App feel (approved 1 Dec 2026): filters beyond the scope chips open in a sheet on phones and tablets
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [greeting, setGreeting] = useState<string | null>(null);
+  useEffect(() => {
+    const h = new Date().getHours();
+    setGreeting(h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening");
+  }, []);
   const newMetricRef = React.useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -417,6 +426,120 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
     return <div style={{ padding: '2rem', color: 'var(--text-muted)', fontFamily: 'monospace' }}>Loading the command center…</div>;
   }
 
+  // Filters beyond the scope chips (1 Dec 2026): inline on laptops, in the Filters sheet on phones and tablets
+  const advancedFilterControls = (
+    <>
+      {(managedDepts.length > 1 || isSuperAdmin) && departmentFilterOptions.length > 0 && (
+        <MultiSelectFilter
+          placeholder="Departments"
+          options={departmentFilterOptions}
+          selectedValues={selectedDepartmentNames}
+          onChange={(vals) => {
+            setSelectedDepartmentNames(vals);
+          }}
+        />
+      )}
+              {/* Workspace, scope, status and user filters sit in this same bar (30 Nov 2026): one filter row */}
+              {workspaceOptions.length > 0 && (
+                <MultiSelectFilter
+                  options={workspaceOptions}
+                  selectedValues={globalWorkspaces}
+                  onChange={(vals) => {
+                    setGlobalWorkspaces(vals);
+                    if (vals.length > 0) {
+                      setGlobalSubWorkspaces(prev => prev.filter(sw => {
+                        const match = metrics.find(m => m.subWorkspaceName === sw);
+                        return match?.workspaceName && vals.includes(match.workspaceName);
+                      }));
+                    }
+                  }}
+                  placeholder="Workspaces"
+                />
+              )}
+
+              {subWorkspaceOptions.length > 0 && (
+                <MultiSelectFilter
+                  options={subWorkspaceOptions}
+                  selectedValues={globalSubWorkspaces}
+                  onChange={setGlobalSubWorkspaces}
+                  placeholder="Sub-workspaces"
+                />
+              )}
+
+              <MultiSelectFilter
+                options={SCOPE_OPTIONS}
+                selectedValues={globalScopes}
+                onChange={setGlobalScopes}
+                placeholder="Scopes"
+              />
+
+              <MultiSelectFilter
+                options={STATUS_OPTIONS}
+                selectedValues={globalStatuses}
+                onChange={setGlobalStatuses}
+                placeholder="Statuses"
+              />
+
+              <MultiSelectFilter
+                options={userOptions}
+                selectedValues={globalUsers}
+                onChange={setGlobalUsers}
+                placeholder="Users"
+              />
+
+              <ResetFiltersButton
+                hasFilters={Boolean(selectedDepartmentNames.length > 0 || (isSuperAdmin && hierarchyScope !== "all"))}
+                onReset={() => {
+                  setSelectedDepartmentNames([]);
+                  setHierarchyScope(
+                    isSuperAdmin
+                      ? "all"
+                      : isManager
+                      ? "my_reports"
+                      : currentUser?.departmentName
+                      ? "my_dept"
+                      : "assigned_me"
+                  );
+                  try {
+                    window.sessionStorage.removeItem("chandak_dashboard_filter_state_v1");
+                  } catch { /* ignore */ }
+                }}
+              />
+    </>
+  );
+  const layoutControls = (
+    <>
+              <AppButton
+                variant="outline"
+                size="sm"
+                leftIcon={<Settings2 className="h-3.5 w-3.5" />}
+                onClick={() => setIsCustomizeOpen(true)}
+                className="theme-card-structural hover:bg-background/80 whitespace-nowrap text-xs shrink-0 h-8 px-2.5"
+              >
+                Customise
+              </AppButton>
+              <AppButton
+                variant="ghost"
+                size="sm"
+                onClick={() => setAllDashboardCollapsed((prev) => !prev)}
+                className="text-xs text-muted-foreground hover:text-foreground h-8 px-2.5 rounded-lg border border-border/60 whitespace-nowrap shrink-0"
+              >
+                {allDashboardCollapsed ? "Expand All Sections" : "Minimize All Sections"}
+              </AppButton>
+                </>
+  );
+  const activeFilterCount =
+    (selectedDepartmentNames.length > 0 ? 1 : 0) + (globalWorkspaces.length > 0 ? 1 : 0) + (globalSubWorkspaces.length > 0 ? 1 : 0) +
+    (globalScopes.length > 0 ? 1 : 0) + (globalStatuses.length > 0 ? 1 : 0) + (globalUsers.length > 0 ? 1 : 0);
+
+  // Hero tile on Home (1 Dec 2026): the same counts as the "Operational health" cards below
+  const heroHealth = computeOperationalHealth(filteredMetrics || []);
+  const heroTotal = (filteredMetrics || []).length;
+  const heroDone = Math.max(0, heroTotal - heroHealth.open);
+  const heroOnTrack = Math.max(0, heroHealth.open - heroHealth.overdue);
+  const heroPct = (n: number) => (heroTotal > 0 ? `${(n / heroTotal) * 100}%` : "0%");
+  const openSlice = (slice: string, title: string) => router.push(`/dashboards/details?slice=${encodeURIComponent(slice)}&title=${encodeURIComponent(title)}`);
+
   return (
     <ExperienceProvider mode="executive">
       <Profiler id="DashboardCommandCenter" onRender={onRenderCallback}>
@@ -426,7 +549,10 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
         {/* TOPBAR */}
         <div className="topbar">
           {/* TITLE */}
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex flex-col shrink-0">
+            {greeting && (
+              <span className="text-[13px] text-muted">{greeting}{currentUser?.name ? `, ${String(currentUser.name).split(" ")[0]}` : ""}</span>
+            )}
             <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading topbar-title whitespace-nowrap">
               {activeView === "portfolio" ? "My portfolio" : "Command center"}
             </h1>
@@ -526,8 +652,8 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
 
         {/* HIERARCHY & DEPARTMENT FILTER BAR (Overview Mode) */}
         {activeView === "overview" && (
-          <div className="px-3 sm:px-6 py-2 bg-surface/40 border-b border-border flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex flex-wrap items-center gap-1.5">
+          <div className="px-3 sm:px-6 py-2.5 bg-surface/40 border-b border-border flex items-center gap-2 text-xs lg:flex-wrap lg:justify-between">
+            <div data-fit-skip className="hide-scrollbar flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto lg:flex-none lg:flex-wrap lg:overflow-visible [&_button]:shrink-0 [&_button]:rounded-full">
               {/* Reporting Line (for CFO / Managers / Team Leads) */}
               {isManager && (
                 <button
@@ -549,7 +675,7 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
 
               {/* Department(s) Scope & Multi-Department Filter */}
               {(managedDepts.length > 0 || currentUser?.departmentName || isSuperAdmin) && (
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-nowrap items-center gap-1.5 lg:flex-wrap">
                   {(managedDepts.length > 0 || currentUser?.departmentName) && (
                     <button
                       type="button"
@@ -571,16 +697,6 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
                     </button>
                   )}
 
-                  {(managedDepts.length > 1 || isSuperAdmin) && departmentFilterOptions.length > 0 && (
-                    <MultiSelectFilter
-                      placeholder="Departments"
-                      options={departmentFilterOptions}
-                      selectedValues={selectedDepartmentNames}
-                      onChange={(vals) => {
-                        setSelectedDepartmentNames(vals);
-                      }}
-                    />
-                  )}
                 </div>
               )}
 
@@ -618,95 +734,23 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
                 Enrolled me
               </button>
 
-              {/* Workspace, scope, status and user filters sit in this same bar (30 Nov 2026): one filter row */}
-              <span aria-hidden className="mx-1 hidden h-5 w-px bg-border sm:inline-block" />
-              {workspaceOptions.length > 0 && (
-                <MultiSelectFilter
-                  options={workspaceOptions}
-                  selectedValues={globalWorkspaces}
-                  onChange={(vals) => {
-                    setGlobalWorkspaces(vals);
-                    if (vals.length > 0) {
-                      setGlobalSubWorkspaces(prev => prev.filter(sw => {
-                        const match = metrics.find(m => m.subWorkspaceName === sw);
-                        return match?.workspaceName && vals.includes(match.workspaceName);
-                      }));
-                    }
-                  }}
-                  placeholder="Workspaces"
-                />
-              )}
-
-              {subWorkspaceOptions.length > 0 && (
-                <MultiSelectFilter
-                  options={subWorkspaceOptions}
-                  selectedValues={globalSubWorkspaces}
-                  onChange={setGlobalSubWorkspaces}
-                  placeholder="Sub-workspaces"
-                />
-              )}
-
-              <MultiSelectFilter
-                options={SCOPE_OPTIONS}
-                selectedValues={globalScopes}
-                onChange={setGlobalScopes}
-                placeholder="Scopes"
-              />
-
-              <MultiSelectFilter
-                options={STATUS_OPTIONS}
-                selectedValues={globalStatuses}
-                onChange={setGlobalStatuses}
-                placeholder="Statuses"
-              />
-
-              <MultiSelectFilter
-                options={userOptions}
-                selectedValues={globalUsers}
-                onChange={setGlobalUsers}
-                placeholder="Users"
-              />
-
-              <ResetFiltersButton
-                hasFilters={Boolean(selectedDepartmentNames.length > 0 || (isSuperAdmin && hierarchyScope !== "all"))}
-                onReset={() => {
-                  setSelectedDepartmentNames([]);
-                  setHierarchyScope(
-                    isSuperAdmin
-                      ? "all"
-                      : isManager
-                      ? "my_reports"
-                      : currentUser?.departmentName
-                      ? "my_dept"
-                      : "assigned_me"
-                  );
-                  try {
-                    window.sessionStorage.removeItem("chandak_dashboard_filter_state_v1");
-                  } catch { /* ignore */ }
-                }}
-              />
             </div>
 
-            {/* Inline Right Controls: Customise & Minimize All Sections on the same line */}
-            <div className="flex items-center gap-2 shrink-0 ml-auto">
-              <AppButton
-                variant="outline"
-                size="sm"
-                leftIcon={<Settings2 className="h-3.5 w-3.5" />}
-                onClick={() => setIsCustomizeOpen(true)}
-                className="theme-card-structural hover:bg-background/80 whitespace-nowrap text-xs shrink-0 h-8 px-2.5"
-              >
-                Customise
-              </AppButton>
-              <AppButton
-                variant="ghost"
-                size="sm"
-                onClick={() => setAllDashboardCollapsed((prev) => !prev)}
-                className="text-xs text-muted-foreground hover:text-foreground h-8 px-2.5 rounded-lg border border-border/60 whitespace-nowrap shrink-0"
-              >
-                {allDashboardCollapsed ? "Expand All Sections" : "Minimize All Sections"}
-              </AppButton>
+            {/* Laptops: the other filters and Customise stay in this bar. Phones and tablets: in the Filters sheet. */}
+            <div className="hidden lg:flex lg:flex-wrap lg:items-center lg:gap-1.5">
+              {advancedFilterControls}
             </div>
+            <div className="hidden lg:ml-auto lg:flex lg:items-center lg:gap-2 lg:shrink-0">
+              {layoutControls}
+            </div>
+            <button
+              type="button"
+              onClick={() => setFiltersOpen(true)}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-foreground hover:bg-surface-hover lg:hidden"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden /> Filters
+              {activeFilterCount > 0 && <span className="rounded-full bg-primary px-1.5 text-[11px] leading-4 text-primary-foreground tabular-nums">{activeFilterCount}</span>}
+            </button>
           </div>
         )}
 
@@ -725,6 +769,37 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
           ) : (
             dynamicKpis && (
               <div className="mb-6">
+                {heroTotal > 0 && (
+                  <section aria-label="Operational health" className="app-hero mb-4 overflow-hidden rounded-[20px] p-4 text-white sm:p-5">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-[13px] font-medium text-white/85">Operational health</span>
+                      <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11.5px] font-semibold">On time {heroHealth.onTimeRate}%</span>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-end gap-x-3 gap-y-1">
+                      <span className="text-[40px] font-extrabold leading-none tracking-[-0.03em] tabular-nums">{heroTotal}</span>
+                      <span className="pb-1 text-[13.5px] text-white/85">items in your scope</span>
+                    </div>
+                    <div className="mt-3.5 flex h-2.5 overflow-hidden rounded-full bg-white/15" role="img" aria-label={`${heroOnTrack} open on track, ${heroHealth.overdue} overdue, ${heroDone} done`}>
+                      <span className="h-full bg-[#a5b4fc]" style={{ width: heroPct(heroOnTrack) }} />
+                      <span className="h-full bg-[#fb7185]" style={{ width: heroPct(heroHealth.overdue) }} />
+                      <span className="h-full bg-[#34d399]" style={{ width: heroPct(heroDone) }} />
+                    </div>
+                    <div className="mt-3 grid grid-cols-3 gap-2 text-left">
+                      <button type="button" onClick={() => openSlice("open", "Open / Active")} className="rounded-xl bg-white/10 px-3 py-2 hover:bg-white/15">
+                        <span className="flex items-center gap-1.5 text-[11.5px] text-white/80"><span aria-hidden className="h-2 w-2 rounded-full bg-[#a5b4fc]" />Open</span>
+                        <span className="block text-[18px] font-bold tabular-nums">{heroOnTrack}</span>
+                      </button>
+                      <button type="button" onClick={() => openSlice("overdue", "Overdue")} className="rounded-xl bg-white/10 px-3 py-2 hover:bg-white/15">
+                        <span className="flex items-center gap-1.5 text-[11.5px] text-white/80"><span aria-hidden className="h-2 w-2 rounded-full bg-[#fb7185]" />Overdue</span>
+                        <span className="block text-[18px] font-bold tabular-nums">{heroHealth.overdue}</span>
+                      </button>
+                      <div className="rounded-xl bg-white/10 px-3 py-2">
+                        <span className="flex items-center gap-1.5 text-[11.5px] text-white/80"><span aria-hidden className="h-2 w-2 rounded-full bg-[#34d399]" />Done</span>
+                        <span className="block text-[18px] font-bold tabular-nums">{heroDone}</span>
+                      </div>
+                    </div>
+                  </section>
+                )}
                 <DashboardEngine
                   metrics={filteredMetrics}
                   kpis={dynamicKpis}
@@ -754,6 +829,27 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
 
         </div>
         </main>
+        <BottomSheet
+          open={filtersOpen}
+          onOpenChange={setFiltersOpen}
+          title="Filters"
+          footer={
+            <AppButton variant="primary" className="h-12 w-full text-[15px] font-semibold" onClick={() => setFiltersOpen(false)}>
+              Show {(filteredMetrics || []).length} items
+            </AppButton>
+          }
+        >
+          <div className="flex flex-col gap-5 text-xs">
+            <div className="flex flex-col gap-2">
+              <span className="text-[12px] font-semibold text-muted">Narrow down</span>
+              <div className="flex flex-wrap items-center gap-2">{advancedFilterControls}</div>
+            </div>
+            <div className="flex flex-col gap-2">
+              <span className="text-[12px] font-semibold text-muted">Layout</span>
+              <div className="flex flex-wrap items-center gap-2">{layoutControls}</div>
+            </div>
+          </div>
+        </BottomSheet>
       </div>
       </Profiler>
     </ExperienceProvider>

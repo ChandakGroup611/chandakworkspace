@@ -63,15 +63,15 @@ export function ExecutiveKPIWidget({ metrics = [], analytics, kpis: globalKpis }
               key={c.slice}
               type="button"
               onClick={() => openSlice(c.slice, c.label)}
-              className={`text-left rounded-lg bg-surface/80 border border-border ${c.border} hover:bg-surface transition-all p-3 flex flex-col justify-between min-h-[88px] cursor-pointer`}
+              className={`text-left rounded-xl bg-surface border border-border ${c.border} hover:bg-surface hover:shadow-md transition-all p-3.5 flex flex-col justify-between min-h-[96px] cursor-pointer`}
             >
               <div className="flex items-center justify-between gap-2 w-full">
                 <span className="text-[11.5px] font-semibold leading-tight text-muted-foreground line-clamp-2 break-words">{c.label}</span>
-                <span className={`p-1 rounded-md shrink-0 ${c.tone}`}>
-                  <Icon className="h-3.5 w-3.5" />
+                <span className={`inline-flex h-8 w-8 items-center justify-center rounded-[10px] shrink-0 ${c.tone}`}>
+                  <Icon className="h-4 w-4" />
                 </span>
               </div>
-              <div className="text-xl sm:text-2xl font-semibold text-foreground tabular-nums mt-1">
+              <div className="text-[26px] sm:text-[28px] font-bold tracking-[-0.02em] text-foreground tabular-nums mt-1">
                 {typeof c.value === "number" ? <AnimatedCounter value={c.value} /> : c.value}
               </div>
             </button>
