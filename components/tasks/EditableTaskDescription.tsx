@@ -21,13 +21,16 @@ interface EditableTaskDescriptionProps {
   readOnly?: boolean;
   onUpdated?: (newDescription: string) => void;
   className?: string;
+  /** "inline" (task page header, 1 Dec 2026): the text sits under the title with no box or heading. */
+  variant?: "card" | "inline";
 }
 
 export function EditableTaskDescription({
   task,
   readOnly = false,
   onUpdated,
-  className = ""
+  className = "",
+  variant = "card"
 }: EditableTaskDescriptionProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [description, setDescription] = useState(task?.description || "");
@@ -130,6 +133,30 @@ export function EditableTaskDescription({
   }
 
   const hasDescription = Boolean(task?.description && task.description.trim().length > 0);
+
+  if (variant === "inline") {
+    return (
+      <div className={`w-full ${className}`}>
+        {hasDescription ? (
+          <SafeHtml
+            className="prose prose-sm w-full max-w-3xl whitespace-pre-wrap text-[14.5px] leading-relaxed text-subtle dark:prose-invert"
+            html={task.description!}
+          />
+        ) : (
+          <p className="text-[13.5px] italic text-muted">No description yet.</p>
+        )}
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => setIsEditing(true)}
+            className="mt-1 inline-flex items-center gap-1 text-[12.5px] font-medium text-accent-soft-text hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+          >
+            <Edit2 className="h-3 w-3" aria-hidden /> {hasDescription ? "Edit description" : "Add description"}
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className={`group relative w-full space-y-2 ${className}`}>

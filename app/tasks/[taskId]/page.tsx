@@ -7,7 +7,6 @@ import { EditableTaskDescription } from "@/components/tasks/EditableTaskDescript
 import { getTaskDetails, getTaskStatuses, getDepartments } from "@/lib/actions/tasks";
 import { notFound } from "next/navigation";
 import SafeHtml from "@/components/ui/SafeHtml";
-import { AppCard } from "@/components/ui/AppCard";
 import { StatusBadge } from "@/components/ui/data";
 
 interface TaskPageProps {
@@ -60,12 +59,46 @@ export default async function TaskDetailsPage({ params, searchParams }: TaskPage
   const effectiveReadOnly = isViewMode || isFrozen;
   const canEditTitle = !effectiveReadOnly && (isSuperAdmin || isTaskAssigneeOrOwner || isExecutor);
 
-  const descriptionCard = (
-    <AppCard className="space-y-4 border border-border bg-surface p-5 shadow-xs">
-      <EditableTaskDescription task={task} readOnly={effectiveReadOnly || !canEditTitle} />
+  // Task page header (1 Dec 2026): code, status, title and description sit in one card that the
+  // controller frames together with the actions, the key facts and the schedule bar.
+  const heroNav = (
+    <nav aria-label="Task navigation" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+      <TaskBackButton
+        fallbackHref={task.parent_task_id ? `/tasks/${task.parent_task_id}` : (task.sub_workspace_id ? `/workspaces/tasks?workspaceId=${task.sub_workspace_id}` : (task.workspace_id ? `/workspaces/tasks?workspaceId=${task.workspace_id}` : "/workspaces"))}
+        label={`Back to ${task.parent_task_id ? "parent task" : "task list"}`}
+        className="inline-flex items-center gap-1.5 font-medium text-accent-soft-text hover:underline"
+      />
+      <span aria-hidden className="text-muted">/</span>
+      <Link
+        href={`/workspaces?${new URLSearchParams({
+          ...((task.sub_workspace_id || task.workspace_id) ? { workspace: String(task.sub_workspace_id || task.workspace_id) } : {}),
+          restoreHierarchy: "true",
+          focus: String(task.id)
+        }).toString()}`}
+        className="font-medium text-muted transition-colors hover:text-foreground"
+      >
+        Execution hierarchy
+      </Link>
+    </nav>
+  );
 
+  const heroBody = (
+    <div className="flex flex-col gap-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="rounded-md bg-accent-soft px-2 py-0.5 font-mono text-[12px] font-semibold text-accent-soft-text">{task.task_code || "TASK"}</span>
+        <StatusBadge status={task.status?.name || task.status?.status_name || null} />
+        <span className="text-[12.5px] text-muted">
+          {task.workspace?.code ? `${task.workspace.code} · ` : ""}{task.workspace?.name || "No workspace"}
+        </span>
+      </div>
+      {effectiveReadOnly || !canEditTitle ? (
+        <h1 className="w-full whitespace-normal break-words text-[21px] font-bold leading-snug tracking-[-0.015em] text-heading sm:text-[26px]">{task.title || task.subject}</h1>
+      ) : (
+        <EditableTaskTitle task={task} asHeading={true} readOnly={effectiveReadOnly || !canEditTitle} />
+      )}
+      <EditableTaskDescription task={task} readOnly={effectiveReadOnly || !canEditTitle} variant="inline" />
       {typeof task.custom_fields?.progress_percentage === 'number' && (
-        <div className="flex items-center gap-3 border-t border-border pt-3">
+        <div className="flex items-center gap-3 pt-1">
           <span className="text-[12.5px] text-muted">Subtask progress</span>
           <div className="h-1.5 w-64 max-w-full overflow-hidden rounded-full bg-sunken" role="progressbar" aria-valuenow={task.custom_fields.progress_percentage} aria-valuemin={0} aria-valuemax={100} aria-label="Subtask progress">
             <div className="h-full rounded-full bg-success transition-all duration-500" style={{ width: `${task.custom_fields.progress_percentage}%` }}></div>
@@ -73,47 +106,11 @@ export default async function TaskDetailsPage({ params, searchParams }: TaskPage
           <span className="text-[12.5px] font-medium tabular-nums text-foreground">{task.custom_fields.progress_percentage}%</span>
         </div>
       )}
-    </AppCard>
+    </div>
   );
 
   return (
     <div className="space-y-5 pb-6 pt-2">
-      <header className="flex flex-col gap-3 border-b border-border pb-4">
-        <nav aria-label="Task navigation" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
-          <TaskBackButton
-            fallbackHref={task.parent_task_id ? `/tasks/${task.parent_task_id}` : (task.sub_workspace_id ? `/workspaces/tasks?workspaceId=${task.sub_workspace_id}` : (task.workspace_id ? `/workspaces/tasks?workspaceId=${task.workspace_id}` : "/workspaces"))}
-            label={`Back to ${task.parent_task_id ? "parent task" : "task list"}`}
-            className="inline-flex items-center gap-1.5 font-medium text-accent-soft-text hover:underline"
-          />
-          <span aria-hidden className="text-muted">/</span>
-          <Link
-            href={`/workspaces?${new URLSearchParams({
-              ...((task.sub_workspace_id || task.workspace_id) ? { workspace: String(task.sub_workspace_id || task.workspace_id) } : {}),
-              restoreHierarchy: "true",
-              focus: String(task.id)
-            }).toString()}`}
-            className="font-medium text-muted transition-colors hover:text-foreground"
-          >
-            Execution hierarchy
-          </Link>
-        </nav>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-[12.5px] font-medium text-accent-soft-text">{task.task_code || "TASK"}</span>
-          <StatusBadge status={task.status?.name || task.status?.status_name || null} />
-          <span className="text-[12.5px] text-muted">
-            {task.workspace?.code ? `${task.workspace.code} · ` : ""}{task.workspace?.name || "No workspace"}
-          </span>
-        </div>
-
-        <div>
-          {effectiveReadOnly || !canEditTitle ? (
-            <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading w-full whitespace-normal break-words leading-snug">{task.title || task.subject}</h1>
-          ) : (
-            <EditableTaskTitle task={task} asHeading={true} readOnly={effectiveReadOnly || !canEditTitle} />
-          )}
-        </div>
-      </header>
 
       <div className="space-y-5">
 
@@ -136,7 +133,8 @@ export default async function TaskDetailsPage({ params, searchParams }: TaskPage
             initialDepartments={departments}
             initialPriorities={priorities}
             readOnly={effectiveReadOnly}
-            leadSlot={descriptionCard}
+            heroNav={heroNav}
+            heroBody={heroBody}
           />
         </div>
       </div>

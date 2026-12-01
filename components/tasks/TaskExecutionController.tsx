@@ -138,7 +138,8 @@ export default function TaskExecutionController({
   initialDepartments,
   initialPriorities,
   readOnly = false,
-  leadSlot
+  heroNav,
+  heroBody
 }: {
   taskId: string;
   onUpdate?: () => void;
@@ -147,8 +148,9 @@ export default function TaskExecutionController({
   initialDepartments?: any[];
   initialPriorities?: any[];
   readOnly?: boolean;
-  /** shown at the top of the main column (the page passes the description) */
-  leadSlot?: React.ReactNode;
+  /** task page header (1 Dec 2026): breadcrumb, and code / status / title / description */
+  heroNav?: React.ReactNode;
+  heroBody?: React.ReactNode;
 }) {
   const { isLight: isLightMode } = useTheme();
 
@@ -162,8 +164,12 @@ export default function TaskExecutionController({
   const [isUpdatingPriority, setIsUpdatingPriority] = useState(false);
   const [loading, setLoading] = useState(!initialTask);
   const [activeTab, setActiveTab] = useState<"subtasks" | "tags" | "links" | "checklist" | "attachments" | "chat" | "timeline" | "time">(() => {
-    return (initialTask?.subtasks && initialTask.subtasks.length > 0) ? "subtasks" : "checklist";
+    // Activity opens first (approved 1 Dec 2026)
+    return "timeline";
   });
+
+  const [heroToday, setHeroToday] = useState<number | null>(null);
+  useEffect(() => { setHeroToday(Date.now()); }, []);
 
   // Subtask management
   const [subtasks, setSubtasks] = useState<any[]>(initialTask?.subtasks || []);
@@ -1127,6 +1133,121 @@ export default function TaskExecutionController({
 
 
 
+  // Key facts and schedule bar in the task header (approved 1 Dec 2026). "Today" is read in the
+  // browser after the page loads, so the server's time zone never changes what is shown.
+  const heroAssignee = task ? (Array.isArray(task.assignee) ? task.assignee[0] : task.assignee) : null;
+  const heroDepartment = task ? (departments.find((d: any) => d.id === task.department_id)?.name || task.department?.name || null) : null;
+  const heroSchedule = (() => {
+    if (!task?.start_date || !task?.end_date || heroToday === null) return null;
+    const DAY = 86400000;
+    const start = new Date(`${String(task.start_date).substring(0, 10)}T00:00:00`).getTime();
+    const end = new Date(`${String(task.end_date).substring(0, 10)}T00:00:00`).getTime();
+    const now = new Date(heroToday);
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    if (isNaN(start) || isNaN(end)) return null;
+    const total = Math.max(1, Math.round((end - start) / DAY) + 1);
+    const elapsed = Math.round((today - start) / DAY) + 1;
+    const late = Math.round((today - end) / DAY);
+    const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
+    if (isClosedTask) return { total, pct: 100, label: "Closed", tone: "done" as const };
+    if (late > 0) return { total, pct: 100, label: `${days(late)} overdue`, tone: "late" as const };
+    if (late === 0) return { total, pct: 100, label: "Due today", tone: "soon" as const };
+    if (elapsed < 1) return { total, pct: 0, label: `Starts in ${days(1 - elapsed)}`, tone: "ok" as const };
+    return { total, pct: Math.min(100, Math.max(4, (elapsed / total) * 100)), label: `${days(-late)} left`, tone: "ok" as const };
+  })();
+  const toneCell = heroSchedule?.tone === "late" ? "bg-danger-soft" : heroSchedule?.tone === "soon" ? "bg-warning-soft" : "bg-surface";
+  const toneText = heroSchedule?.tone === "late" ? "text-danger-text" : heroSchedule?.tone === "soon" ? "text-warning-text" : heroSchedule?.tone === "done" ? "text-success-text" : "text-foreground";
+  const toneBar = heroSchedule?.tone === "late" ? "bg-danger" : heroSchedule?.tone === "soon" ? "bg-warning" : heroSchedule?.tone === "done" ? "bg-success" : "bg-primary";
+  const factStrip = task ? (
+    <div className="grid grid-cols-2 gap-px border-t border-border bg-border sm:grid-cols-4 lg:grid-cols-[1.25fr_1fr_1fr_1fr_1.6fr] [&>div]:min-w-0">
+      <div className="flex flex-col gap-1.5 bg-surface px-4 py-3 sm:px-5">
+        <span className="text-[12px] text-muted">Assignee</span>
+        {heroAssignee ? (
+          <span className="flex min-w-0 items-center gap-2 text-[14px] font-semibold text-foreground">
+            {heroAssignee.profile_photo ? (
+              <img src={heroAssignee.profile_photo} alt="" className="h-6 w-6 shrink-0 rounded-full bg-sunken object-cover" />
+            ) : (
+              <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[10.5px] font-semibold text-accent-soft-text">{heroAssignee.full_name?.substring(0, 2).toUpperCase() || "U"}</span>
+            )}
+            <span className="truncate">{heroAssignee.full_name}</span>
+          </span>
+        ) : (
+          <span className="text-[14px] font-semibold text-muted">Unassigned</span>
+        )}
+      </div>
+      <div className="flex flex-col gap-1.5 bg-surface px-4 py-3 sm:px-5">
+        <span className="text-[12px] text-muted">Priority</span>
+        <div className="flex h-6 items-center">
+          {canEditPriority && prioritiesList.length > 0 ? (
+                      <select
+                        aria-label="Task Priority"
+                        disabled={isUpdatingPriority}
+                        value={task.priority_id || task.priority?.id || ""}
+                        onChange={async (e) => {
+                          const newPrioId = e.target.value;
+                          if (!newPrioId || newPrioId === (task.priority_id || task.priority?.id)) return;
+                          setIsUpdatingPriority(true);
+                          try {
+                            const { updateTask } = await import("@/lib/actions/tasks");
+                            const res = await updateTask(task.id, { priority_id: newPrioId });
+                            if (res && (res as any).error) {
+                              toast.error((res as any).error);
+                            } else {
+                              const matchingPrio = prioritiesList.find(p => p.id === newPrioId);
+                              setTask((prev: any) => ({
+                                ...prev,
+                                priority_id: newPrioId,
+                                priority: matchingPrio ? { ...prev.priority, id: matchingPrio.id, name: matchingPrio.name } : prev.priority
+                              }));
+                              toast.success("Task priority updated successfully.");
+                              if (onUpdate) onUpdate();
+                            }
+                          } catch (err: any) {
+                            toast.error(err.message || "Failed to update priority.");
+                          } finally {
+                            setIsUpdatingPriority(false);
+                          }
+                        }}
+                        className="-ml-1 h-8 w-full max-w-[11rem] cursor-pointer rounded-md border border-transparent bg-transparent px-1 text-[14px] font-semibold text-foreground outline-none hover:border-border focus:ring-2 focus:ring-ring"
+                      >
+                        {prioritiesList.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name || p.priority_name}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <PriorityIndicator priority={task.priority?.name || null} className="text-[14px] font-semibold" />
+                    )}
+        </div>
+      </div>
+      <div className="flex flex-col gap-1.5 bg-surface px-4 py-3 sm:px-5">
+        <span className="text-[12px] text-muted">Due</span>
+        <span className={`text-[14px] font-semibold ${heroSchedule?.tone === "late" ? "text-danger-text" : "text-foreground"}`}>{task.end_date ? formatDate(task.end_date) : <span className="text-muted">Not set</span>}</span>
+      </div>
+      <div className="flex flex-col gap-1.5 bg-surface px-4 py-3 sm:px-5">
+        <span className="text-[12px] text-muted">Department</span>
+        <span className={`truncate text-[14px] font-semibold ${heroDepartment ? "text-foreground" : "text-muted"}`}>{heroDepartment || "Not set"}</span>
+      </div>
+      <div className={`col-span-2 flex flex-col justify-center gap-2 px-4 py-3 sm:col-span-4 sm:px-5 lg:col-span-1 ${toneCell}`}>
+        {heroSchedule ? (
+          <>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] text-muted">Schedule · {heroSchedule.total} {heroSchedule.total === 1 ? "day" : "days"}</span>
+              <span className={`text-[12.5px] font-bold ${toneText}`}>{heroSchedule.label}</span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-foreground/10" role="img" aria-label={`Schedule: ${heroSchedule.label}`}>
+              <div className={`h-full rounded-full ${toneBar} transition-[width] duration-700`} style={{ width: `${heroSchedule.pct}%` }} />
+            </div>
+            <div className="flex justify-between text-[11.5px] text-muted"><span>Start {formatDate(task.start_date)}</span><span>Due {formatDate(task.end_date)}</span></div>
+          </>
+        ) : (
+          <span className="text-[12px] text-muted">{task.start_date && task.end_date ? "Schedule" : "Schedule · set a start and due date"}</span>
+        )}
+      </div>
+    </div>
+  ) : null;
+
   return (
     <ExperienceProvider mode="operational">
       <div className="space-y-6">
@@ -1175,8 +1296,12 @@ export default function TaskExecutionController({
 
         {/* Task actions (30 Nov 2026): the next step for the task sits at the top, beside Transfer;
             Delete is inside "More" and still asks to confirm. */}
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-end gap-2 empty:hidden max-sm:justify-stretch max-sm:[&>*]:flex-1">
+        <section aria-label="Task summary" className="overflow-hidden rounded-2xl border border-border bg-surface shadow-xs">
+          <div aria-hidden className="h-1 bg-gradient-to-r from-primary via-accent to-success" />
+          <div className="flex flex-col gap-4 px-4 pb-4 pt-4 sm:px-6 sm:pb-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+          {heroNav}
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2 empty:hidden max-sm:w-full max-sm:justify-stretch max-sm:[&>*]:flex-1">
                     {canTransferTask && (
                       <AppButton
                         variant="secondary"
@@ -1266,6 +1391,8 @@ export default function TaskExecutionController({
                       </AppButton>
                     )}
           </div>
+          </div>
+          {heroBody}
                   {/* Transfer Modal / Inline Panel */}
                   {isTransferModalOpen && (
                     <div className="mt-4 w-full rounded-md border border-border bg-sunken p-5 text-left">
@@ -1387,27 +1514,20 @@ export default function TaskExecutionController({
                       </div>
                     </div>
                   )}
-        </div>
+          </div>
+          {factStrip}
+        </section>
 
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="min-w-0">
-            {leadSlot && <div className="mb-4">{leadSlot}</div>}
-        {/* 4. Remarks and Updates Group - Dedicated Card with Background-Colored Header */}
-        <div>
+        <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-5">
+          <div className="contents lg:block lg:min-w-0">
+        {/* 4. Post an update: status, department and remark */}
+        <div className="order-1 lg:order-none">
           <AppCard className="overflow-hidden shadow-xs p-0 mb-4 border border-border">
-            <div className="flex items-center justify-between border-b border-border bg-surface px-5 py-3">
-              <div className="flex items-center gap-2.5">
-                <MessageSquare className="h-4 w-4 text-muted" aria-hidden />
-                <h3 className="text-[14px] font-semibold text-heading">Status and remarks</h3>
-              </div>
-            </div>
-
-            <div className="p-5 space-y-6">
-              {/* Interactive Lifecycle State Transition Panel (MOVED TO TOP) */}
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                <div className="space-y-1.5">
-                  <label htmlFor="tec-status" className="text-[13px] font-medium text-subtle">Status</label>
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-border bg-surface px-4 py-3 sm:px-5">
+              <h3 className="text-[15px] font-semibold text-heading">Post an update</h3>
+              <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center sm:gap-4">
+                <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+                  <label htmlFor="tec-status" className="text-[12px] text-muted">Status</label>
                   <select
                     id="tec-status"
                     value={pendingStatus || currentStatusCode || ""}
@@ -1420,7 +1540,7 @@ export default function TaskExecutionController({
                         setPendingStatus(newCode);
                       }
                     }}
-                    className={`h-9 w-full rounded-md border border-border bg-surface px-3 text-[13.5px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring ${(readOnly || !canEditCore) ? 'cursor-not-allowed opacity-60' : ''}`}
+                    className={`h-9 w-full sm:w-44 rounded-md border border-border bg-surface px-3 text-[13.5px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring ${(readOnly || !canEditCore) ? 'cursor-not-allowed opacity-60' : ''}`}
                   >
                     <option value="" disabled>Select status</option>
                     {statuses.map(st => (
@@ -1429,8 +1549,8 @@ export default function TaskExecutionController({
                   </select>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label htmlFor="tec-dept" className="text-[13px] font-medium text-subtle">Department</label>
+                <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+                  <label htmlFor="tec-dept" className="text-[12px] text-muted">Department</label>
                   <select
                     id="tec-dept"
                     value={pendingDepartment !== null ? pendingDepartment : (task.department_id || "")}
@@ -1443,7 +1563,7 @@ export default function TaskExecutionController({
                         setPendingDepartment(newDept);
                       }
                     }}
-                    className={`h-9 w-full rounded-md border border-border bg-surface px-3 text-[13.5px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring ${(readOnly || !canEditCore) ? 'cursor-not-allowed opacity-60' : ''}`}
+                    className={`h-9 w-full sm:w-44 rounded-md border border-border bg-surface px-3 text-[13.5px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring ${(readOnly || !canEditCore) ? 'cursor-not-allowed opacity-60' : ''}`}
                   >
                     <option value="">No department</option>
                     {departments.map(dept => (
@@ -1453,6 +1573,10 @@ export default function TaskExecutionController({
                 </div>
 
               </div>
+            </div>
+
+            <div className="p-4 sm:p-5 space-y-4">
+              {/* Interactive Lifecycle State Transition Panel (MOVED TO TOP) */}
 
               {pendingStatus && (
                 <div role="status" className="flex items-center justify-between gap-3 rounded-md border border-warning-border bg-warning-soft p-3 text-[13px] text-warning-text">
@@ -1526,9 +1650,9 @@ export default function TaskExecutionController({
                 </div>
               )}
 
-              <div className="space-y-3 rounded-md border border-border bg-surface p-4">
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1 text-[13px] font-medium text-subtle">
+              <div className="space-y-3">
+                <div className="sr-only">
+                  <span>
                     Remark <span className="font-normal text-muted">(optional)</span>
                   </span>
                 </div>
@@ -1653,28 +1777,22 @@ export default function TaskExecutionController({
         </div>
 
 
-        {/* 5. Utilities & Communication Group - Dedicated Card with 7 Tabs */}
-        <div>
+        {/* 5. Activity, subtasks, checklist, attachments, chat, time logs, tags, links */}
+        <div className="order-3 lg:order-none">
           <AppCard className="overflow-hidden shadow-xs p-0 mb-4 border border-border">
-            <div className="flex items-center justify-between border-b border-border bg-surface px-5 py-3">
-              <div className="flex items-center gap-2.5">
-                <ActivitySquare className="h-4 w-4 text-muted" aria-hidden />
-                <h3 className="text-[14px] font-semibold text-heading">Details and activity</h3>
-              </div>
-            </div>
 
             <div className="p-5">
               {/* Tabs */}
               <div role="tablist" aria-label="Task details" className="-mx-5 -mt-5 mb-2 flex flex-nowrap items-center gap-1 overflow-x-auto border-b border-border px-5 hide-scrollbar">
                 {[
+                  { id: 'timeline', label: 'Activity', icon: ActivitySquare },
                   { id: 'subtasks', label: 'Subtasks', icon: GitFork, count: subtasks.length },
-                  { id: 'tags', label: 'Tags', icon: Pin },
-                  { id: 'links', label: 'Links', icon: LinkIcon },
                   { id: 'checklist', label: 'Checklist', icon: CheckSquare, count: task.checklists !== undefined ? task.checklists.length : (task._meta?.checklistCount || 0) },
                   { id: 'attachments', label: 'Attachments', icon: Paperclip, count: task.attachments !== undefined ? task.attachments.length : (task._meta?.attachmentCount || 0) },
                   { id: 'chat', label: 'Chat', icon: MessageCircle },
-                  { id: 'timeline', label: 'Activity', icon: ActivitySquare },
-                  { id: 'time', label: 'Time logs', icon: Clock }
+                  { id: 'time', label: 'Time logs', icon: Clock },
+                  { id: 'tags', label: 'Tags', icon: Pin },
+                  { id: 'links', label: 'Links', icon: LinkIcon }
                 ].map(t => {
                   const isActive = activeTab === t.id;
                   return (
@@ -2019,117 +2137,217 @@ export default function TaskExecutionController({
           </AppCard>
         </div>
           </div>
-          <aside aria-label="Task details and people" className="order-first min-w-0 lg:order-none lg:sticky lg:top-4">
-        {/* Extended Metadata Section - Dedicated Card with Background Header */}
-        <div>
-          <AppCard className="overflow-hidden shadow-xs p-0 mb-4 lg:mb-0 border border-border">
-            <div className="flex items-center justify-between border-b border-border bg-surface px-5 py-3">
-              <div className="flex items-center gap-2.5">
-                <Clock className="h-4 w-4 text-muted" aria-hidden />
-                <h3 className="text-[14px] font-semibold text-heading">Details and people</h3>
-              </div>
-
-            </div>
-
-            <div className="p-5">
-              <div className="grid grid-cols-2 gap-x-4 gap-y-1 items-start [&>div]:min-h-0 [&>div]:min-w-0 [&>div]:rounded-none [&>div]:border-0 [&>div]:px-0 [&>div]:py-2 [&>div]:bg-transparent">
-
-                {/* 1. Creator */}
-                <div className="flex min-h-[72px] flex-col justify-center gap-1 rounded-md border border-border bg-surface px-3 py-2.5">
-                  <span className="flex items-center gap-1.5 text-[12.5px] text-muted">
-                    <User className="h-3.5 w-3.5" aria-hidden /> <span>Creator</span>
-                  </span>
-                  <div className="flex h-8 items-center text-[13.5px] text-foreground truncate">
-                    {task.creator?.full_name || task.created_by?.full_name || task.created_by_user?.full_name || "System"}
-                  </div>
-                </div>
-
-                {/* 2. Created At */}
-                <div className="flex min-h-[72px] flex-col justify-center gap-1 rounded-md border border-border bg-surface px-3 py-2.5">
-                  <span className="flex items-center gap-1.5 text-[12.5px] text-muted">
-                    <Calendar className="h-3.5 w-3.5" aria-hidden /> <span>Created at</span>
-                  </span>
-                  <div className="flex h-8 items-center text-[13.5px] text-foreground">
-                    {task.created_at ? formatDateTime(task.created_at) : "Unknown"}
-                  </div>
-                </div>
-
-                {/* 3. Last Status */}
-                <div className="flex min-h-[72px] flex-col justify-center gap-1 rounded-md border border-border bg-surface px-3 py-2.5">
-                  <span className="flex items-center gap-1.5 text-[12.5px] text-muted">
-                    <Tag className="h-3.5 w-3.5" aria-hidden /> <span>Last status</span>
-                  </span>
-                  <div className="flex h-8 items-center text-[13.5px] text-foreground">
-                    {task.status?.name || task.status?.status_name || "Open"}
-                  </div>
-                </div>
-
-                {/* 4. Last Updated */}
-                <div className="flex min-h-[72px] flex-col justify-center gap-1 rounded-md border border-border bg-surface px-3 py-2.5">
-                  <span className="flex items-center gap-1.5 text-[12.5px] text-muted">
-                    <Clock className="h-3.5 w-3.5" aria-hidden /> <span>Last updated</span>
-                  </span>
-                  <div className="flex h-8 items-center text-[13.5px] text-foreground">
-                    {task.updated_at ? formatDateTime(task.updated_at) : (task.created_at ? formatDateTime(task.created_at) : "Unknown")}
-                  </div>
-                </div>
-
-                {/* 5. Priority */}
-                <div className="flex min-h-[72px] flex-col justify-center gap-1 rounded-md border border-border bg-surface px-3 py-2.5">
-                  <span className="flex items-center gap-1.5 text-[12.5px] text-muted">
-                    <Flag className="h-3.5 w-3.5" aria-hidden /> <span>Priority</span>
-                  </span>
-                  <div className="flex h-8 items-center">
-                    {canEditPriority && prioritiesList.length > 0 ? (
-                      <select
-                        aria-label="Task Priority"
-                        disabled={isUpdatingPriority}
-                        value={task.priority_id || task.priority?.id || ""}
-                        onChange={async (e) => {
-                          const newPrioId = e.target.value;
-                          if (!newPrioId || newPrioId === (task.priority_id || task.priority?.id)) return;
-                          setIsUpdatingPriority(true);
-                          try {
-                            const { updateTask } = await import("@/lib/actions/tasks");
-                            const res = await updateTask(task.id, { priority_id: newPrioId });
-                            if (res && (res as any).error) {
-                              toast.error((res as any).error);
-                            } else {
-                              const matchingPrio = prioritiesList.find(p => p.id === newPrioId);
-                              setTask((prev: any) => ({
-                                ...prev,
-                                priority_id: newPrioId,
-                                priority: matchingPrio ? { ...prev.priority, id: matchingPrio.id, name: matchingPrio.name } : prev.priority
-                              }));
-                              toast.success("Task priority updated successfully.");
-                              if (onUpdate) onUpdate();
-                            }
-                          } catch (err: any) {
-                            toast.error(err.message || "Failed to update priority.");
-                          } finally {
-                            setIsUpdatingPriority(false);
-                          }
-                        }}
-                        className="h-8 w-full rounded-md border border-border bg-surface px-2 text-[13px] font-medium text-foreground outline-none focus:ring-2 focus:ring-ring cursor-pointer"
+          <aside aria-label="Task details and people" className="order-2 flex min-w-0 flex-col gap-4 lg:order-none lg:sticky lg:top-4">
+            <section aria-label="People" className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs">
+              <h3 className="mb-0.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">People</h3>
+              <div className="divide-y divide-border">
+                {/* 9 */}
+                <div className="flex min-h-[46px] items-center gap-2 py-2">
+                  <div className="contents">
+                    <span className="mr-auto flex shrink-0 items-center gap-1.5 text-[12.5px] text-muted [&>svg]:hidden">
+                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden /> <span>Primary assignee</span>
+                    </span>
+                    {canEditAssignees && (
+                      <AppButton
+                        variant="link"
+                        size="sm"
+                        onClick={() => openAssigneeModal('primary')}
+                        className="order-last text-[12.5px]"
                       >
-                        {prioritiesList.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name || p.priority_name}
-                          </option>
-                        ))}
-                      </select>
+                        Edit
+                      </AppButton>
+                    )}
+                  </div>
+                  <div className="flex h-8 min-w-0 items-center justify-end gap-2 overflow-hidden text-right">
+                    {pendingPrimaryAssignee ? (
+                      (() => {
+                        const pUser = stakeholders.find(s => s.id === pendingPrimaryAssignee);
+                        return (
+                          <div className="flex items-center gap-1.5 text-[13px] font-medium text-warning-text">
+                            <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-warning" aria-hidden />
+                            <span className="truncate">{pUser?.full_name || "New primary assignee"} · not saved yet</span>
+                          </div>
+                        );
+                      })()
+                    ) : task.assignee ? (
+                      (() => {
+                        const a = Array.isArray(task.assignee) ? task.assignee[0] : task.assignee;
+                        if (!a) return null;
+                        return (
+                          <>
+                            {a.profile_photo ? (
+                              <img src={a.profile_photo} alt="" className="h-6 w-6 rounded-full bg-sunken object-cover" />
+                            ) : (
+                              <div className="flex h-6 w-6 items-center justify-center rounded-full bg-accent-soft text-[11px] font-medium text-accent-soft-text">
+                                {a.full_name?.substring(0, 2).toUpperCase() || "U"}
+                              </div>
+                            )}
+                            <span className="truncate text-[13.5px] text-foreground">{a.full_name}</span>
+                          </>
+                        );
+                      })()
                     ) : (
-                      <PriorityIndicator priority={task.priority?.name || null} className="text-[13.5px]" />
+                      <span className="text-muted">Unassigned</span>
                     )}
                   </div>
                 </div>
+                {/* 10 */}
+                <div className="flex min-h-[46px] items-center gap-2 py-2">
+                  <div className="contents">
+                    <span className="mr-auto flex shrink-0 items-center gap-1.5 text-[12.5px] text-muted [&>svg]:hidden">
+                      <Users className="h-3.5 w-3.5" aria-hidden /> <span>Executors</span>
+                      <span className="rounded-full bg-sunken px-1.5 text-[11px] font-medium tabular-nums text-subtle">
+                        {pendingAssignees ? pendingAssignees.length : explicitExecutors.length}
+                      </span>
+                    </span>
+                    {canEditAssignees && (
+                      <AppButton
+                        variant="link"
+                        size="sm"
+                        onClick={() => openAssigneeModal('executors')}
+                        className="order-last text-[12.5px]"
+                      >
+                        Edit
+                      </AppButton>
+                    )}
+                  </div>
 
-                {/* 6. Duration */}
-                <div className="flex min-h-[72px] flex-col justify-center gap-1 rounded-md border border-border bg-surface px-3 py-2.5">
-                  <span className="flex items-center gap-1.5 text-[12.5px] text-muted">
+                  <div className="flex h-8 min-w-0 items-center justify-end overflow-hidden text-right text-[13.5px] text-foreground">
+                    {pendingAssignees ? (
+                      <div className="flex items-center gap-1.5 text-[13px] font-medium text-warning-text">
+                        <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-warning" aria-hidden />
+                        <span className="truncate">{pendingAssignees.length} {pendingAssignees.length === 1 ? "executor" : "executors"} · not saved yet</span>
+                      </div>
+                    ) : (
+                      <span className="block max-w-[12rem] truncate">
+                        {explicitExecutors.length > 0 ? explicitExecutors.map((p: any) => p.full_name).join(', ') : <span className="text-muted">None</span>}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {/* 11 */}
+                <div className="flex min-h-[46px] items-center gap-2 py-2">
+                  <div className="contents">
+                    <span className="mr-auto flex shrink-0 items-center gap-1.5 text-[12.5px] text-muted [&>svg]:hidden">
+                      <Eye className="h-3.5 w-3.5" aria-hidden /> <span>Watchers</span>
+                      <span className="rounded-full bg-sunken px-1.5 text-[11px] font-medium tabular-nums text-subtle">
+                        {pendingWatchers ? pendingWatchers.length : explicitWatchers.length}
+                      </span>
+                    </span>
+                    {canEditWatchers && (
+                      <AppButton
+                        variant="link"
+                        size="sm"
+                        onClick={() => openAssigneeModal('watchers')}
+                        className="order-last text-[12.5px]"
+                      >
+                        Edit
+                      </AppButton>
+                    )}
+                  </div>
+                  <div className="flex h-8 min-w-0 items-center justify-end overflow-hidden text-right text-[13.5px] text-foreground">
+                    {pendingWatchers ? (
+                      <div className="flex items-center gap-1.5 text-[13px] font-medium text-warning-text">
+                        <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-warning" aria-hidden />
+                        <span className="truncate">{pendingWatchers.length} {pendingWatchers.length === 1 ? "watcher" : "watchers"} · not saved yet</span>
+                      </div>
+                    ) : (
+                      <span className="block max-w-[12rem] truncate">
+                        {explicitWatchers.length > 0 ? explicitWatchers.map((p: any) => p.full_name).join(', ') : <span className="text-muted">None</span>}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {/* 1 */}
+                <div className="flex min-h-[46px] items-center gap-2 py-2">
+                  <span className="mr-auto flex shrink-0 items-center gap-1.5 text-[12.5px] text-muted [&>svg]:hidden">
+                    <User className="h-3.5 w-3.5" aria-hidden /> <span>Created by</span>
+                  </span>
+                  <div className="flex h-8 min-w-0 items-center justify-end truncate text-[13.5px] text-foreground">
+                    {task.creator?.full_name || task.created_by?.full_name || task.created_by_user?.full_name || "System"}
+                  </div>
+                </div>
+              </div>
+            </section>
+            <section aria-label="Schedule" className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs">
+              <h3 className="mb-0.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">Schedule</h3>
+              <div className="divide-y divide-border">
+                {/* 7 */}
+                <div className="flex min-h-[46px] items-center gap-2 py-2">
+                  <span className="mr-auto flex shrink-0 items-center gap-1.5 text-[12.5px] text-muted [&>svg]:hidden">
+                    <CalendarDays className="h-3.5 w-3.5" aria-hidden /> <span>Start date</span> <span className="text-danger-text" aria-hidden>*</span>
+                  </span>
+                  <div className="flex h-8 items-center justify-end">
+                    {canEditDates ? (
+                      <input
+                        type="date"
+                        className="h-8 w-[9.5rem] rounded-md border border-border bg-surface px-2.5 text-[13px] tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                        value={task.start_date ? String(task.start_date).substring(0, 10) : ""}
+                        onChange={(e) => {
+                          const newStartDate = e.target.value;
+                          if (newStartDate && task.start_date && task.end_date) {
+                            // Keep existing duration (in days) constant
+                            const days = Math.max(1, Math.round((new Date(task.end_date).getTime() - new Date(task.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1);
+                            const sDate = new Date(newStartDate);
+                            sDate.setUTCDate(sDate.getUTCDate() + (days - 1));
+                            const newEndDateStr = sDate.toISOString().split('T')[0];
+                            setPendingTaskUpdates(prev => ({
+                              ...prev,
+                              start_date: newStartDate,
+                              end_date: newEndDateStr
+                            }));
+                            setTask((prev: any) => ({
+                              ...prev,
+                              start_date: newStartDate,
+                              end_date: newEndDateStr
+                            }));
+                          } else {
+                            setPendingTaskUpdates(prev => ({ ...prev, start_date: newStartDate }));
+                            setTask((prev: any) => ({ ...prev, start_date: newStartDate }));
+                          }
+                        }}
+                      />
+                    ) : (
+                      <span className="text-[13.5px] text-foreground">
+                        {task.start_date ? formatDate(task.start_date) : <span className="text-muted">Not set</span>}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {/* 8 */}
+                <div className="flex min-h-[46px] items-center gap-2 py-2">
+                  <span className="mr-auto flex shrink-0 items-center gap-1.5 text-[12.5px] text-muted [&>svg]:hidden">
+                    <CalendarCheck className="h-3.5 w-3.5" aria-hidden /> <span>Due date</span> <span className="text-danger-text" aria-hidden>*</span>
+                  </span>
+                  <div className="flex h-8 items-center justify-end">
+                    {canEditDates ? (
+                      <input
+                        type="date"
+                        className="h-8 w-[9.5rem] rounded-md border border-border bg-surface px-2.5 text-[13px] tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                        value={task.end_date ? String(task.end_date).substring(0, 10) : ""}
+                        onChange={(e) => {
+                          const newEndDate = e.target.value;
+                          if (newEndDate && task.start_date && newEndDate < task.start_date) {
+                            toast.error("Due date cannot be earlier than start date");
+                            return;
+                          }
+                          setPendingTaskUpdates(prev => ({ ...prev, end_date: newEndDate }));
+                          setTask((prev: any) => ({ ...prev, end_date: newEndDate }));
+                        }}
+                      />
+                    ) : (
+                      <span className={`text-[13.5px] ${task.end_date && new Date(task.end_date) < new Date() ? "font-medium text-danger-text" : "text-foreground"}`}>
+                        {task.end_date ? formatDate(task.end_date) : <span className="text-muted">Not set</span>}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {/* 6 */}
+                <div className="flex min-h-[46px] items-center gap-2 py-2">
+                  <span className="mr-auto flex shrink-0 items-center gap-1.5 text-[12.5px] text-muted [&>svg]:hidden">
                     <Hourglass className="h-3.5 w-3.5" aria-hidden /> <span>Duration</span>
                   </span>
-                  <div className="flex h-8 items-center text-[13.5px] text-foreground">
+                  <div className="flex h-8 items-center justify-end whitespace-nowrap text-[13px] text-foreground">
                     {canEditDates ? (
                       <div className="flex items-center gap-1.5 text-xs">
                         <input
@@ -2164,202 +2382,40 @@ export default function TaskExecutionController({
                     )}
                   </div>
                 </div>
-
-                {/* 7. Start Date */}
-                <div className="flex min-h-[72px] flex-col justify-center gap-1 rounded-md border border-border bg-surface px-3 py-2.5">
-                  <span className="flex items-center gap-1.5 text-[12.5px] text-muted">
-                    <CalendarDays className="h-3.5 w-3.5" aria-hidden /> <span>Start date</span> <span className="text-danger-text" aria-hidden>*</span>
+              </div>
+            </section>
+            <section aria-label="Record" className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs">
+              <h3 className="mb-0.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">Record</h3>
+              <div className="divide-y divide-border">
+                {/* 2 */}
+                <div className="flex min-h-[46px] items-center gap-2 py-2">
+                  <span className="mr-auto flex shrink-0 items-center gap-1.5 text-[12.5px] text-muted [&>svg]:hidden">
+                    <Calendar className="h-3.5 w-3.5" aria-hidden /> <span>Created</span>
                   </span>
-                  <div className="flex h-8 items-center">
-                    {canEditDates ? (
-                      <input
-                        type="date"
-                        className="h-8 w-full rounded-md border border-border bg-surface px-2.5 text-[13px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                        value={task.start_date ? String(task.start_date).substring(0, 10) : ""}
-                        onChange={(e) => {
-                          const newStartDate = e.target.value;
-                          if (newStartDate && task.start_date && task.end_date) {
-                            // Keep existing duration (in days) constant
-                            const days = Math.max(1, Math.round((new Date(task.end_date).getTime() - new Date(task.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1);
-                            const sDate = new Date(newStartDate);
-                            sDate.setUTCDate(sDate.getUTCDate() + (days - 1));
-                            const newEndDateStr = sDate.toISOString().split('T')[0];
-                            setPendingTaskUpdates(prev => ({
-                              ...prev,
-                              start_date: newStartDate,
-                              end_date: newEndDateStr
-                            }));
-                            setTask((prev: any) => ({
-                              ...prev,
-                              start_date: newStartDate,
-                              end_date: newEndDateStr
-                            }));
-                          } else {
-                            setPendingTaskUpdates(prev => ({ ...prev, start_date: newStartDate }));
-                            setTask((prev: any) => ({ ...prev, start_date: newStartDate }));
-                          }
-                        }}
-                      />
-                    ) : (
-                      <span className="text-[13.5px] text-foreground">
-                        {task.start_date ? formatDate(task.start_date) : <span className="text-muted">Not set</span>}
-                      </span>
-                    )}
+                  <div className="flex h-8 items-center justify-end whitespace-nowrap text-[13px] text-foreground">
+                    {task.created_at ? formatDateTime(task.created_at) : "Unknown"}
                   </div>
                 </div>
-
-                {/* 8. Due Date */}
-                <div className="flex min-h-[72px] flex-col justify-center gap-1 rounded-md border border-border bg-surface px-3 py-2.5">
-                  <span className="flex items-center gap-1.5 text-[12.5px] text-muted">
-                    <CalendarCheck className="h-3.5 w-3.5" aria-hidden /> <span>Due date</span> <span className="text-danger-text" aria-hidden>*</span>
+                {/* 4 */}
+                <div className="flex min-h-[46px] items-center gap-2 py-2">
+                  <span className="mr-auto flex shrink-0 items-center gap-1.5 text-[12.5px] text-muted [&>svg]:hidden">
+                    <Clock className="h-3.5 w-3.5" aria-hidden /> <span>Last updated</span>
                   </span>
-                  <div className="flex h-8 items-center">
-                    {canEditDates ? (
-                      <input
-                        type="date"
-                        className="h-8 w-full rounded-md border border-border bg-surface px-2.5 text-[13px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                        value={task.end_date ? String(task.end_date).substring(0, 10) : ""}
-                        onChange={(e) => {
-                          const newEndDate = e.target.value;
-                          if (newEndDate && task.start_date && newEndDate < task.start_date) {
-                            toast.error("Due date cannot be earlier than start date");
-                            return;
-                          }
-                          setPendingTaskUpdates(prev => ({ ...prev, end_date: newEndDate }));
-                          setTask((prev: any) => ({ ...prev, end_date: newEndDate }));
-                        }}
-                      />
-                    ) : (
-                      <span className={`text-[13.5px] ${task.end_date && new Date(task.end_date) < new Date() ? "font-medium text-danger-text" : "text-foreground"}`}>
-                        {task.end_date ? formatDate(task.end_date) : <span className="text-muted">Not set</span>}
-                      </span>
-                    )}
+                  <div className="flex h-8 items-center justify-end whitespace-nowrap text-[13px] text-foreground">
+                    {task.updated_at ? formatDateTime(task.updated_at) : (task.created_at ? formatDateTime(task.created_at) : "Unknown")}
                   </div>
                 </div>
-
-                {/* 9. Primary Assignee */}
-                <div className="flex min-h-[72px] flex-col justify-center gap-1 rounded-md border border-border bg-surface px-3 py-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-1.5 text-[12.5px] text-muted">
-                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden /> <span>Primary assignee</span>
-                    </span>
-                    {canEditAssignees && (
-                      <AppButton
-                        variant="link"
-                        size="sm"
-                        onClick={() => openAssigneeModal('primary')}
-                        className="text-[12.5px]"
-                      >
-                        Edit
-                      </AppButton>
-                    )}
-                  </div>
-                  <div className="flex h-8 items-center gap-2 overflow-hidden">
-                    {pendingPrimaryAssignee ? (
-                      (() => {
-                        const pUser = stakeholders.find(s => s.id === pendingPrimaryAssignee);
-                        return (
-                          <div className="flex items-center gap-1.5 text-[13px] font-medium text-warning-text">
-                            <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-warning" aria-hidden />
-                            <span className="truncate">{pUser?.full_name || "New primary assignee"} · not saved yet</span>
-                          </div>
-                        );
-                      })()
-                    ) : task.assignee ? (
-                      (() => {
-                        const a = Array.isArray(task.assignee) ? task.assignee[0] : task.assignee;
-                        if (!a) return null;
-                        return (
-                          <>
-                            {a.profile_photo ? (
-                              <img src={a.profile_photo} alt="" className="h-6 w-6 rounded-full bg-sunken object-cover" />
-                            ) : (
-                              <div className="flex h-6 w-6 items-center justify-center rounded-full bg-accent-soft text-[11px] font-medium text-accent-soft-text">
-                                {a.full_name?.substring(0, 2).toUpperCase() || "U"}
-                              </div>
-                            )}
-                            <span className="truncate text-[13.5px] text-foreground">{a.full_name}</span>
-                          </>
-                        );
-                      })()
-                    ) : (
-                      <span className="text-muted">Unassigned</span>
-                    )}
-                  </div>
-                </div>
-
-                {/* 10. Executors */}
-                <div className="flex min-h-[72px] flex-col justify-center gap-1 rounded-md border border-border bg-surface px-3 py-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-1.5 text-[12.5px] text-muted">
-                      <Users className="h-3.5 w-3.5" aria-hidden /> <span>Executors</span>
-                      <span className="rounded-full bg-sunken px-1.5 text-[11px] font-medium tabular-nums text-subtle">
-                        {pendingAssignees ? pendingAssignees.length : explicitExecutors.length}
-                      </span>
-                    </span>
-                    {canEditAssignees && (
-                      <AppButton
-                        variant="link"
-                        size="sm"
-                        onClick={() => openAssigneeModal('executors')}
-                        className="text-[12.5px]"
-                      >
-                        Edit
-                      </AppButton>
-                    )}
-                  </div>
-
-                  <div className="flex h-8 items-center overflow-hidden text-[13.5px] text-foreground">
-                    {pendingAssignees ? (
-                      <div className="flex items-center gap-1.5 text-[13px] font-medium text-warning-text">
-                        <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-warning" aria-hidden />
-                        <span className="truncate">{pendingAssignees.length} {pendingAssignees.length === 1 ? "executor" : "executors"} · not saved yet</span>
-                      </div>
-                    ) : (
-                      <span className="block w-full truncate">
-                        {explicitExecutors.length > 0 ? explicitExecutors.map((p: any) => p.full_name).join(', ') : <span className="text-muted">None</span>}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* 11. Watchers (Team) */}
-                <div className="flex min-h-[72px] flex-col justify-center gap-1 rounded-md border border-border bg-surface px-3 py-2.5 sm:col-span-2 lg:col-span-2">
-                  <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-1.5 text-[12.5px] text-muted">
-                      <Eye className="h-3.5 w-3.5" aria-hidden /> <span>Watchers</span>
-                      <span className="rounded-full bg-sunken px-1.5 text-[11px] font-medium tabular-nums text-subtle">
-                        {pendingWatchers ? pendingWatchers.length : explicitWatchers.length}
-                      </span>
-                    </span>
-                    {canEditWatchers && (
-                      <AppButton
-                        variant="link"
-                        size="sm"
-                        onClick={() => openAssigneeModal('watchers')}
-                        className="text-[12.5px]"
-                      >
-                        Edit
-                      </AppButton>
-                    )}
-                  </div>
-                  <div className="flex h-8 items-center overflow-hidden text-[13.5px] text-foreground">
-                    {pendingWatchers ? (
-                      <div className="flex items-center gap-1.5 text-[13px] font-medium text-warning-text">
-                        <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-warning" aria-hidden />
-                        <span className="truncate">{pendingWatchers.length} {pendingWatchers.length === 1 ? "watcher" : "watchers"} · not saved yet</span>
-                      </div>
-                    ) : (
-                      <span className="block w-full truncate">
-                        {explicitWatchers.length > 0 ? explicitWatchers.map((p: any) => p.full_name).join(', ') : <span className="text-muted">None</span>}
-                      </span>
-                    )}
+                {/* 3 */}
+                <div className="flex min-h-[46px] items-center gap-2 py-2">
+                  <span className="mr-auto flex shrink-0 items-center gap-1.5 text-[12.5px] text-muted [&>svg]:hidden">
+                    <Tag className="h-3.5 w-3.5" aria-hidden /> <span>Previous status</span>
+                  </span>
+                  <div className="flex h-8 items-center justify-end whitespace-nowrap text-[13px] text-foreground">
+                    {task.status?.name || task.status?.status_name || "Open"}
                   </div>
                 </div>
               </div>
-            </div>
-          </AppCard>
-        </div>
+            </section>
           </aside>
         </div>
 
