@@ -1139,7 +1139,7 @@ export function AMCContractModal({
                       <input
                         type="file"
                         onChange={(e) => handleFileChange(entry.id, e.target.files?.[0] || null)}
-                        className="text-xs text-muted file:mr-2 file:h-7 file:rounded file:border-0 file:bg-sunken file:px-2.5 file:text-xs file:font-semibold file:text-foreground"
+                        className="w-full min-w-0 max-w-full text-xs text-muted file:mr-2 file:h-7 file:rounded file:border-0 file:bg-sunken file:px-2.5 file:text-xs file:font-semibold file:text-foreground"
                       />
                       {attachments.length > 2 && (
                         <AppButton
