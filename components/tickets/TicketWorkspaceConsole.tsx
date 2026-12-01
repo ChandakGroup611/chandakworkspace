@@ -367,6 +367,9 @@ export function TicketWorkspaceConsole({
     </div>
   ) : null;
   const heroAssignee = assigneesList.find((a: any) => a.id === ticket.assignee_id)?.full_name || ticket.assignee?.full_name || null;
+  // priority can arrive as text or as { priority_name, priority_color }: always show the name
+  const priorityName = (v: any): string | null => (typeof v === "string" ? v : v?.priority_name || v?.name || null);
+  const heroPriority = priorityName(ticket.priorityObj?.name) || priorityName(ticket.priorityObj) || priorityName(ticket.priority) || "Not set";
   const heroDept = departments?.find((d: any) => d.id === defaultDeptId)?.name || ticket.departmentObj?.name || null;
   const slaTone = slaStatus === "BREACHED" ? "late" : slaStatus === "MET" ? "done" : slaPercent < 25 ? "soon" : "ok";
   const slaText = slaTimeRemaining ? slaTimeRemaining.replace("SLA BREACHED", "Breached").replace("SLA MET", "Met").replace(" remaining", " left") : "Working out…";
@@ -389,7 +392,7 @@ export function TicketWorkspaceConsole({
       </div>
       <div className="flex flex-col gap-1.5 bg-surface px-4 py-3 sm:px-5">
         <span className="text-[12px] text-muted">Priority</span>
-        <span className="truncate text-[14px] font-semibold text-foreground">{ticket.priorityObj?.name || "Not set"}</span>
+        <span className="truncate text-[14px] font-semibold text-foreground">{heroPriority}</span>
       </div>
       <div className="flex flex-col gap-1.5 bg-surface px-4 py-3 sm:px-5">
         <span className="text-[12px] text-muted">Department</span>
@@ -467,7 +470,7 @@ export function TicketWorkspaceConsole({
                 </select>
               ) : (
                 <div className="flex h-9 items-center">
-                  <span className={`rounded-full px-2 py-0.5 text-[12px] font-semibold ${getPriorityColor()}`}>{ticket.priorityObj?.name || "Not set"}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[12px] font-semibold ${getPriorityColor()}`}>{heroPriority}</span>
                 </div>
               )}
             </div>
