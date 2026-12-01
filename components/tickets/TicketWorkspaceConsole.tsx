@@ -17,25 +17,6 @@ import { AppButton } from "@/components/ui/AppButton";
 import { formatDate, formatDateTime } from "@/components/ui/data";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 
-/** On phones a section folds to one row you tap to open; on laptops it is always open (1 Dec 2026). */
-function Fold({ title, card = false, children }: { title: string; card?: boolean; children: React.ReactNode }) {
-  const [open, setOpen] = React.useState(false);
-  return (
-    <div className={card ? "rounded-xl border border-border bg-surface shadow-xs max-lg:overflow-hidden lg:px-4 lg:py-3" : ""}>
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className={`flex min-h-12 w-full items-center justify-between gap-3 px-4 text-left text-[14px] font-semibold text-foreground lg:hidden ${card ? "" : "rounded-xl border border-border bg-surface shadow-xs"} ${open && !card ? "mb-3" : ""}`}
-      >
-        {title}
-        <ChevronDown className={`h-4 w-4 text-muted transition-transform ${open ? "" : "-rotate-90"}`} aria-hidden />
-      </button>
-      <div className={`${open ? "block" : "hidden"} lg:block ${card ? "max-lg:border-t max-lg:border-border max-lg:px-4 max-lg:py-2" : ""}`}>{children}</div>
-    </div>
-  );
-}
-
 export function TicketWorkspaceConsole({
   ticket,
   onUpdate,
@@ -355,7 +336,7 @@ export function TicketWorkspaceConsole({
   ] as const;
 
   // Ticket page layout (approved 1 Dec 2026, board 14)
-  const railRow = "flex min-h-[46px] items-center justify-between gap-3 py-2 text-[13.5px]";
+  const railRow = "flex min-h-[46px] items-center justify-between gap-2 py-2 text-[13.5px]";
   const railLabel = "shrink-0 text-[12.5px] text-muted";
   const railSelect = "h-8 w-[10.5rem] min-w-0 rounded-md border border-border bg-surface px-2 text-[13px] text-foreground outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-60";
   const headSelect = "h-9 w-full rounded-md border border-border bg-surface px-3 text-[13.5px] text-foreground outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-60 sm:w-40";
@@ -397,7 +378,14 @@ export function TicketWorkspaceConsole({
       </div>
       <div className="flex flex-col gap-1.5 bg-surface px-4 py-3 sm:px-5">
         <span className="text-[12px] text-muted">Assignee</span>
-        <span className={`truncate text-[14px] font-semibold ${heroAssignee ? "text-foreground" : "text-warning-text"}`}>{heroAssignee || "Unassigned"}</span>
+        {heroAssignee ? (
+          <span className="flex min-w-0 items-center gap-2 text-[14px] font-semibold text-foreground">
+            <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[10.5px] font-semibold text-accent-soft-text">{heroAssignee.substring(0, 2).toUpperCase()}</span>
+            <span className="truncate">{heroAssignee}</span>
+          </span>
+        ) : (
+          <span className="text-[14px] font-semibold text-muted">Unassigned</span>
+        )}
       </div>
       <div className="flex flex-col gap-1.5 bg-surface px-4 py-3 sm:px-5">
         <span className="text-[12px] text-muted">Priority</span>
@@ -512,7 +500,7 @@ export function TicketWorkspaceConsole({
               value={updateRemark}
               onChange={e => setUpdateRemark(e.target.value)}
               disabled={!canEditFields}
-              className="min-h-[80px] w-full resize-y rounded-md border border-border bg-surface p-3 text-[13.5px] text-foreground outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+              className="min-h-[120px] w-full resize-y rounded-[10px] border border-border bg-surface p-3.5 text-[14px] text-foreground outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
               placeholder={!canEditFields ? "This ticket is read-only for you." : "Add an update or note for this ticket…"}
             />
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -543,8 +531,8 @@ export function TicketWorkspaceConsole({
             </div>
           </div>
 
-          {/* Remarks history */}
-          <div className="border-t border-border pt-4">
+          {/* Remarks history: same box as on the task page */}
+          <div className="rounded-md border border-border bg-sunken p-3 text-foreground">
             <button
               type="button"
               onClick={() => setIsHistoryCollapsed(!isHistoryCollapsed)}
@@ -604,7 +592,7 @@ export function TicketWorkspaceConsole({
 
       {detailsSlot && (
         <div className="order-2 lg:order-none">
-          <Fold title="Ticket details">{detailsSlot}</Fold>
+          {detailsSlot}
         </div>
       )}
 
@@ -904,8 +892,8 @@ export function TicketWorkspaceConsole({
       </div>
       </div>
       <aside aria-label="Ticket people, schedule and classification" className="order-3 flex min-w-0 flex-col gap-4 lg:order-none lg:sticky lg:top-4">
-        <Fold title="People and schedule" card>
-          <h3 className="mb-0.5 hidden text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted lg:block">People</h3>
+        <section aria-label="People" className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs">
+          <h3 className="mb-0.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">People</h3>
           <div className="divide-y divide-border">
             <div className={railRow}><span className={railLabel}>Raised by</span><span className="truncate">{ticket.creator?.full_name || "System"}</span></div>
             <div className={railRow}><label htmlFor="tk-assignee" className={railLabel}>Executive</label>
@@ -931,7 +919,9 @@ export function TicketWorkspaceConsole({
               </select>
             </div>
           </div>
-          <h3 className="mb-0.5 mt-4 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">Schedule</h3>
+        </section>
+        <section aria-label="Schedule" className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs">
+          <h3 className="mb-0.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">Schedule</h3>
           <div className="divide-y divide-border">
             <div className={railRow}><span className={railLabel}>Raised on</span><span className="whitespace-nowrap text-[13px]">{ticket.created_at ? formatDateTime(ticket.created_at) : "—"}</span></div>
             <div className={railRow}><label htmlFor="tk-due" className={railLabel}>Due date</label>
@@ -951,9 +941,9 @@ export function TicketWorkspaceConsole({
             <div className={railRow}><span className={railLabel}>SLA</span><span className={`text-[13px] font-medium ${slaStatus === "BREACHED" ? "text-danger-text" : slaStatus === "MET" ? "text-success-text" : ""}`}>{slaTimeRemaining || "Working out…"}</span></div>
             <div className={railRow}><span className={railLabel}>Time logged</span><span className="text-[13px] tabular-nums">{Math.floor(timeLogged / 60)}h {timeLogged % 60}m</span></div>
           </div>
-        </Fold>
-        <Fold title="Classification" card>
-          <h3 className="mb-0.5 hidden text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted lg:block">Classification</h3>
+        </section>
+        <section aria-label="Classification" className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs">
+          <h3 className="mb-0.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">Classification</h3>
           <div className="divide-y divide-border">
             <div className={railRow}><label htmlFor="tk-dept" className={railLabel}>Department</label>
               <select id="tk-dept" value={pendingChanges.department_id !== undefined ? pendingChanges.department_id : defaultDeptId} onChange={(e) => handleFieldUpdate({ department_id: e.target.value })} disabled={isClassificationLocked} className={railSelect}>
@@ -984,7 +974,7 @@ export function TicketWorkspaceConsole({
             <div className={railRow}><span className={railLabel}>Impact</span><span className="text-[13px]">{ticket.custom_fields?.impact || "Moderate"}</span></div>
             <div className={railRow}><span className={railLabel}>Urgency</span><span className="text-[13px]">{ticket.custom_fields?.urgency || "Moderate"}</span></div>
           </div>
-        </Fold>
+        </section>
       </aside>
       </div>
     </div>
