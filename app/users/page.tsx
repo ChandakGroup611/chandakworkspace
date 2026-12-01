@@ -877,7 +877,7 @@ export default function UserMasterPage() {
       <div className="w-full flex flex-col gap-6">
         {/* Main Spanning List View */}
         <div className="w-full flex flex-col space-y-4">
-          <AppCard className={`flex-1 flex flex-col justify-start overflow-hidden ${"border-border"
+          <AppCard className={`flex-1 flex flex-col justify-start lg:overflow-hidden ${"border-border"
             }`}>
             {/* Unified Filter Box Header */}
             <div className="bg-surface/5 p-3 rounded-t-xl border-b border-border flex flex-col gap-3">
@@ -956,7 +956,7 @@ export default function UserMasterPage() {
                   </p>
                 </div>
               ) : (
-                <AppTableContainer className="rounded-none border-none max-h-[650px] overflow-auto">
+                <AppTableContainer className="rounded-none border-none overflow-auto lg:max-h-[650px]">
                   <AppTable cardsOnPhone>
                     <AppTableHeader>
                       <tr>

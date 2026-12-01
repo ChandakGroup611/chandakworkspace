@@ -43,7 +43,7 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
   timings.total = Date.now() - t0;
 
   return (
-    <div className="w-full h-full animate-in fade-in-50 duration-150" data-load-ms={JSON.stringify(timings)}>
+    <div className="w-full animate-in fade-in-50 duration-150 lg:h-full" data-load-ms={JSON.stringify(timings)}>
       <main>
         <TaskListViewClient initialTasks={tasks} userScope={userScope} currentUserId={user?.id || userScope?.userId || null} />
       </main>

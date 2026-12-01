@@ -508,7 +508,7 @@ export default function IAMGovernanceCockpit({
                 </form>
               </div>
             )}
-            <div className="flex-1 overflow-y-auto max-h-[560px] px-2 space-y-0.5 custom-scrollbar pb-3">
+            <div className="flex-1 px-2 space-y-0.5 custom-scrollbar pb-3 lg:max-h-[560px] lg:overflow-y-auto">
               {filteredRoles.map((role) => {
                 const isSelected = activeRoleID === role.id;
                 return (
@@ -688,7 +688,7 @@ export default function IAMGovernanceCockpit({
                   </div>
 
                 {/* Matrix Grid: Responsive 5-column Table */}
-                <div className="flex-1 overflow-y-auto p-3 max-h-[620px] custom-scrollbar">
+                <div className="flex-1 overflow-x-auto p-3 custom-scrollbar lg:max-h-[620px] lg:overflow-y-auto">
                   {gridModules.length > 0 ? (
                     <div className="overflow-x-auto">
                       <AppTable>
