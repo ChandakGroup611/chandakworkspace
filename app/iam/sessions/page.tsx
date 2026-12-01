@@ -78,7 +78,7 @@ export default function SessionManagement() {
         }
       />
 
-      <div className="mt-6 flex-1 min-h-0 flex flex-col h-[calc(100vh-200px)]">
+      <div className="mt-6 flex flex-col lg:min-h-0 lg:flex-1 lg:h-[calc(100vh-200px)]">
         <AppTableContainer className="flex-1 overflow-y-auto bg-surface/40 rounded-lg border border-border/30 shadow-sm">
           <AppTable>
             <AppTableHeader>

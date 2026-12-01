@@ -174,3 +174,15 @@ html:root {
   font-weight: 400;
   field-sizing: content;
 }
+
+/* Screen-height pages (PageContainer strict) on phones and tablets (1 Dec 2026): the parts that
+   share the leftover height grow with their content instead, so the page scrolls as a whole.
+   Pop-up boxes inside those pages keep their own scrolling. Laptops are unchanged. */
+@media (max-width: 1023px) {
+  [data-strict] > .flex-1,
+  [data-strict] .flex-col > .flex-1 { flex: 1 0 auto; }
+  [data-strict] > .min-h-0,
+  [data-strict] .flex-col > .min-h-0 { min-height: auto; }
+  [data-strict] .fixed .flex-col > .flex-1 { flex: 1 1 0%; }
+  [data-strict] .fixed .flex-col > .min-h-0 { min-height: 0; }
+}

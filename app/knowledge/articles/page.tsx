@@ -61,7 +61,7 @@ export default function KnowledgeBaseAuthoring() {
         }
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 mt-6 h-[calc(100vh-200px)]">
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 mt-6 lg:h-[calc(100vh-200px)]">
         {/* Left Sidebar: Article List */}
         <div className="lg:col-span-1 border border-border bg-surface rounded-lg flex flex-col overflow-hidden shadow-sm">
           <div className="p-4 border-b border-border bg-surface dark:bg-surface/[0.02]">

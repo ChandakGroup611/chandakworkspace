@@ -23,9 +23,13 @@ export function PageContainer({
       className={cn(
         "w-full mx-auto",
         !wide && "max-w-[1600px]",
-        strict ? "h-full max-h-full flex flex-col min-h-0 min-w-0 overflow-hidden" : "min-h-full flex flex-col",
+        // strict (screen-height layout with inner scroll areas) only from laptop width up: on phones
+        // and tablets the page scrolls as a whole (1 Dec 2026: lists were squeezed into tiny boxes
+        // that could not be scrolled). See [data-strict] in app/styles/app-feel.css.
+        strict ? "flex min-h-full min-w-0 flex-col lg:h-full lg:max-h-full lg:min-h-0 lg:overflow-hidden" : "min-h-full flex flex-col",
         className
       )}
+      data-strict={strict ? "" : undefined}
       {...props}
     >
       {children}
