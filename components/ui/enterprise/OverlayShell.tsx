@@ -64,7 +64,7 @@ export function OverlayShell({
             "fixed z-[var(--z-modal)] flex flex-col bg-elevated text-foreground shadow-lg outline-none",
             isDrawer
               ? "inset-y-0 right-0 h-full w-full border-l border-border data-[state=open]:animate-in data-[state=open]:slide-in-from-right data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right duration-200"
-              : "left-1/2 top-1/2 max-h-[calc(100dvh-48px)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-modal)] border border-border data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] duration-150",
+              : "app-sheet-sm left-1/2 top-1/2 max-h-[calc(100dvh-48px)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-modal)] border border-border data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] duration-150",
             widthClass,
             className
           )}

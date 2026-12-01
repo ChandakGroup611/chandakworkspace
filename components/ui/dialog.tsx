@@ -44,7 +44,7 @@ const DialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed left-1/2 top-1/2 z-[var(--z-modal)] grid w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4",
+        "app-sheet-sm fixed left-1/2 top-1/2 z-[var(--z-modal)] grid w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4",
         // never taller than the screen: long forms scroll inside the dialog on phones and short laptops
         "max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain",
         "rounded-[var(--radius-modal)] border border-border bg-elevated p-5 text-foreground shadow-lg sm:p-6",

@@ -24,9 +24,9 @@ import {
   ChevronsLeft, ShieldCheck, ChevronsRight, Workflow, UserCheck, Users, ChevronDown, BookOpen, LineChart,
   Trash2, LifeBuoy, Car, Wrench, Package, Calendar, Layers, PlusCircle, Clock, Settings2,
   FileText, CheckCircle2, RotateCcw, Building2, Send, HelpCircle, Key, FolderTree, X, Tag,
-  Video, StickyNote, Wallet, DoorOpen, Zap, Search, Bell, Award, PauseCircle,
+  Video, StickyNote, Wallet, DoorOpen, Zap, Search, Bell, Award, PauseCircle, ChevronRight,
 } from "lucide-react";
-import { usePermissions } from "@/hooks/usePermissions";
+import { usePermissions, useProfile } from "@/hooks/usePermissions";
 import { useFleetPermissions } from "@/hooks/useFleetPermissions";
 import type { FleetFunctionalModule } from "@/types/vehicleRbacTypes";
 import { useTheme } from "@/components/theme/ThemeProvider";
@@ -637,6 +637,75 @@ export default function Sidebar({ isOpenMobile, onCloseMobile }: { isOpenMobile?
       .filter(Boolean) as NavGroup[];
   }, [navGroups, activeModuleCode, canReadModule, hasAnyFleetAccess, isSuperAdmin, hasPermission, permsLoading, tickedDashboards]);
 
+  // Phone "More" page (approved 1 Dec 2026, board 13): the same permitted items as grouped cards
+  // with coloured icon tiles, like a phone app's settings screen.
+  const { data: profile } = useProfile();
+  const TILE_HUES = ["#4f46e5", "#db2777", "#059669", "#d97706", "#0284c7", "#7c3aed", "#e11d48", "#0d9488"];
+  let tileIndex = 0;
+  const renderMoreNav = () => (
+    <nav aria-label="Main navigation" className="flex flex-col gap-5">
+      {visibleNavTree.map((group) => (
+        <section key={group.label} aria-label={group.label}>
+          <h2 className="mb-2 px-1 text-[12px] font-semibold text-muted">{group.label}</h2>
+          <ul className="overflow-hidden rounded-2xl border border-border bg-surface shadow-[var(--elevation-sm)]">
+            {group.items.map((item, ii) => {
+              const Icon = item.icon;
+              const hue = TILE_HUES[tileIndex++ % TILE_HUES.length];
+              const active = isItemActive(item, pathname, searchParams);
+              const isOpen = expanded[item.href] ?? false;
+              return (
+                <li key={item.href} className={cn(ii > 0 && "border-t border-border")}>
+                  <div className="flex items-center">
+                    <Link
+                      href={item.href}
+                      prefetch={false}
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => onCloseMobile?.()}
+                      className="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 px-3.5 py-2"
+                    >
+                      <span aria-hidden className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px]" style={{ background: `color-mix(in srgb, ${hue} 14%, transparent)`, color: hue }}>
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <span className={cn("min-w-0 flex-1 truncate text-[14.5px]", active ? "font-semibold text-accent-soft-text" : "text-foreground")}>{item.label}</span>
+                      {item.badge && <span className="rounded-full bg-sunken px-2 text-[11px] font-medium leading-5 text-muted tabular-nums">{item.badge}</span>}
+                      {!item.subItems && <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden />}
+                    </Link>
+                    {item.subItems && (
+                      <button
+                        type="button"
+                        onClick={() => (isOpen ? setExpanded({}) : openOnly(item.href))}
+                        aria-expanded={isOpen}
+                        aria-label={`${isOpen ? "Hide" : "Show"} pages in ${item.label}`}
+                        className="mr-1.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-hover"
+                      >
+                        <ChevronDown className={cn("h-4 w-4 transition-transform", !isOpen && "-rotate-90")} aria-hidden />
+                      </button>
+                    )}
+                  </div>
+                  {item.subItems && isOpen && (
+                    <ul className="pb-1.5 pl-[58px] pr-3">
+                      {item.subItems.map((sub) => {
+                        const on = isSubActive(sub.href, pathname, searchParams);
+                        return (
+                          <li key={sub.href}>
+                            <Link href={sub.href} prefetch={false} aria-current={on ? "page" : undefined} onClick={() => onCloseMobile?.()}
+                              className={cn("flex min-h-10 items-center rounded-lg px-2 text-[13.5px]", on ? "bg-accent-soft font-semibold text-accent-soft-text" : "text-subtle hover:bg-surface-hover")}>
+                              {sub.label}
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </nav>
+  );
+
   const renderNav = (compact: boolean) => (
     <nav aria-label="Main navigation" className="flex-1 overflow-y-auto overflow-x-hidden px-2 pb-24 pt-1 md:pb-4">
       {visibleNavTree.map((group, gi) => (
@@ -735,23 +804,42 @@ export default function Sidebar({ isOpenMobile, onCloseMobile }: { isOpenMobile?
 
   return (
     <>
-      {/* Mobile drawer: real dialog (focus trap, Esc, aria-modal) */}
+      {/* Phones and tablets: the "More" page (1 Dec 2026). A real dialog (focus trap, Esc, aria-modal)
+          that slides up full-screen, with your profile, the modules as app tiles and every permitted
+          menu item in grouped cards. */}
       <Dialog.Root open={!!isOpenMobile} onOpenChange={(o) => { if (!o) onCloseMobile?.(); }}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-[var(--z-overlay)] bg-[var(--overlay)] md:hidden data-[state=open]:animate-in data-[state=open]:fade-in-0" />
-          <Dialog.Content className="fixed inset-y-0 left-0 z-[var(--z-modal)] flex w-[288px] max-w-[85vw] flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground shadow-lg outline-none md:hidden data-[state=open]:animate-in data-[state=open]:slide-in-from-left duration-200 pb-[env(safe-area-inset-bottom)]">
-            <Dialog.Title className="sr-only">Navigation</Dialog.Title>
-            <Dialog.Description className="sr-only">Chandak Workspace menu</Dialog.Description>
-            <div className="flex items-center justify-between border-b border-sidebar-border px-4 py-3">
-              <div className="h-8 w-32"><Logo compact={false} invert={darkRail} /></div>
-              <Dialog.Close aria-label="Close menu" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-foreground">
-                <X className="h-4 w-4" aria-hidden />
+          <Dialog.Content className="fixed inset-0 z-[var(--z-modal)] flex flex-col bg-background text-foreground outline-none md:hidden data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom data-[state=open]:duration-300 pt-[env(safe-area-inset-top)]">
+            <Dialog.Title className="sr-only">More</Dialog.Title>
+            <Dialog.Description className="sr-only">Your profile, modules and every page you can open</Dialog.Description>
+            <div className="flex h-14 shrink-0 items-center justify-between px-4">
+              <span className="text-[22px] font-extrabold tracking-[-0.02em] text-heading">More</span>
+              <Dialog.Close aria-label="Close" className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-surface text-muted shadow-[var(--elevation-sm)] hover:text-foreground">
+                <X className="h-5 w-5" aria-hidden />
               </Dialog.Close>
             </div>
-            <div className="border-b border-sidebar-border p-3">
-              <ModuleSwitcher onCloseMobile={onCloseMobile} />
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(24px+env(safe-area-inset-bottom))]">
+              <div className="flex flex-col gap-5">
+                <Link href="/profile" prefetch={false} onClick={() => onCloseMobile?.()} className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-3.5 shadow-[var(--elevation-sm)]">
+                  <span className="app-hero inline-flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[15px] text-[15px] font-bold text-white">
+                    {profile?.profile_photo ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={profile.profile_photo} alt="" className="h-full w-full object-cover" />
+                    ) : (profile?.full_name || "U").split(" ").map((w: string) => w[0]).slice(0, 2).join("").toUpperCase()}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] font-bold text-foreground">{profile?.full_name || "Your profile"}</span>
+                    <span className="block truncate text-[12.5px] text-muted">{profile?.email ? `${profile.email} · ` : ""}Profile and preferences</span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden />
+                </Link>
+                <section aria-label="Modules">
+                  <h2 className="mb-2 px-1 text-[12px] font-semibold text-muted">Modules</h2>
+                  <ModuleSwitcher variant="tiles" onCloseMobile={onCloseMobile} />
+                </section>
+                {renderMoreNav()}
+              </div>
             </div>
-            {renderNav(false)}
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>

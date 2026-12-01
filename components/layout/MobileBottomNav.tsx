@@ -11,8 +11,9 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, FolderKanban, Ticket, FileCheck2, Menu, PlusCircle, Car, Calendar, Wrench, Layers, FileText, CheckCircle2, LineChart, Video, Wallet, ShieldCheck, Database } from "lucide-react";
+import { LayoutDashboard, FolderKanban, Ticket, FileCheck2, Menu, Plus, FolderPlus, ChevronRight, PlusCircle, Car, Calendar, Wrench, Layers, FileText, CheckCircle2, LineChart, Video, Wallet, ShieldCheck, Database } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { BottomSheet } from "@/components/ui/BottomSheet";
 
 type Tab = { label: string; href: string; icon: React.ElementType; match: (p: string) => boolean };
 
@@ -21,7 +22,7 @@ const TABS: Record<string, Tab[]> = {
     { label: "Home", href: "/", icon: LayoutDashboard, match: (p) => p === "/" },
     { label: "Tasks", href: "/workspaces/tasks", icon: FolderKanban, match: (p) => p.startsWith("/workspaces") || p.startsWith("/tasks") },
     { label: "Tickets", href: "/tickets", icon: Ticket, match: (p) => p.startsWith("/tickets") || p.startsWith("/support") },
-    { label: "Requirements", href: "/requirements", icon: FileCheck2, match: (p) => p.startsWith("/requirements") },
+    // Requirements moved to More (1 Dec 2026) to make room for + in the middle
   ],
   vehicle: [
     { label: "Fleet", href: "/vehicle", icon: LayoutDashboard, match: (p) => p === "/vehicle" || p === "/vehicle/dashboard" },
@@ -68,8 +69,17 @@ function getBudgetTabs(projectId?: string | null): Tab[] {
   ];
 }
 
+// What + creates (1 Dec 2026): the same choices as "New item" on Home
+const CREATE = [
+  { label: "New task", href: "/workspaces/tasks?create=true", icon: FolderKanban, hue: "#4f46e5" },
+  { label: "New ticket", href: "/tickets?create=true", icon: Ticket, hue: "#db2777" },
+  { label: "New requirement", href: "/requirements?create=true", icon: FileCheck2, hue: "#059669" },
+  { label: "New workspace", href: "/workspaces?create=true", icon: FolderPlus, hue: "#d97706" },
+];
+
 export default function MobileBottomNav({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }) {
   const [mounted, setMounted] = React.useState(false);
+  const [createOpen, setCreateOpen] = React.useState(false);
   const pathname = usePathname() || "/";
 
   React.useEffect(() => {
@@ -104,30 +114,71 @@ export default function MobileBottomNav({ onOpenMobileMenu }: { onOpenMobileMenu
   const tabs = key === "budget" ? getBudgetTabs(budgetPid) : TABS[key];
 
   const item = "flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md py-1.5 text-[11px] transition-colors";
-
+  const showCreate = key === "task";
+  // On a task or requirement page, phones show that record's own action bar at the bottom instead (1 Dec 2026)
+  const segs = pathname.split("/");
+  const onRecord = segs.length === 3 && (segs[1] === "tasks" || (segs[1] === "requirements" && !["reports", "approvals", "grooming"].includes(segs[2])));
+  const renderTab = (t: Tab) => {
+    const on = t.match(pathname);
+    const Icon = t.icon;
+    return (
+      <Link key={t.href} href={t.href} prefetch={false} aria-current={on ? "page" : undefined} className={cn(item, on ? "font-semibold text-accent-soft-text" : "text-muted hover:text-foreground")}>
+        <span className={cn("inline-flex h-7 w-12 items-center justify-center rounded-full transition-colors", on && "bg-accent-soft")}>
+          <Icon className="h-5 w-5" aria-hidden />
+        </span>
+        <span className="max-w-[72px] truncate">{t.label}</span>
+      </Link>
+    );
+  };
+  const half = Math.ceil(tabs.length / 2);
   return (
+    <>
     <nav
       aria-label="Quick navigation"
-      className="fixed inset-x-0 bottom-0 z-[var(--z-mobile-nav)] border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+      className={cn("fixed inset-x-0 bottom-0 z-[var(--z-mobile-nav)] border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(16,24,40,0.06)] backdrop-blur-md md:hidden", onRecord && "max-sm:hidden")}
     >
       <div className="mx-auto flex h-16 max-w-lg items-stretch gap-1 px-2">
-        {tabs.map((t) => {
-          const on = t.match(pathname);
-          const Icon = t.icon;
-          return (
-            <Link key={t.href} href={t.href} prefetch={false} aria-current={on ? "page" : undefined} className={cn(item, on ? "font-semibold text-accent-soft-text" : "text-muted hover:text-foreground")}>
-              <span className={cn("inline-flex h-7 w-12 items-center justify-center rounded-full", on && "bg-accent-soft")}>
-                <Icon className="h-5 w-5" aria-hidden />
-              </span>
-              <span className="max-w-[72px] truncate">{t.label}</span>
-            </Link>
-          );
-        })}
+        {(showCreate ? tabs.slice(0, half) : tabs).map(renderTab)}
+        {showCreate && (
+          <div className="flex flex-1 items-start justify-center">
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              aria-label="Create new"
+              className="app-hero -mt-4 inline-flex h-14 w-14 items-center justify-center rounded-[18px] text-white"
+            >
+              <Plus className="h-7 w-7" aria-hidden />
+            </button>
+          </div>
+        )}
+        {showCreate && tabs.slice(half).map(renderTab)}
         <button type="button" onClick={onOpenMobileMenu} className={cn(item, "text-muted hover:text-foreground")}>
           <span className="inline-flex h-7 w-12 items-center justify-center"><Menu className="h-5 w-5" aria-hidden /></span>
-          <span>Menu</span>
+          <span>More</span>
         </button>
       </div>
     </nav>
+    {showCreate && (
+      <BottomSheet open={createOpen} onOpenChange={setCreateOpen} title="Create">
+        <div className="grid grid-cols-2 gap-3">
+          {CREATE.map((c) => {
+            const Icon = c.icon;
+            return (
+              <Link key={c.href} href={c.href} prefetch={false} onClick={() => setCreateOpen(false)}
+                className="flex flex-col items-start gap-3 rounded-2xl border border-border bg-surface p-4 shadow-[var(--elevation-sm)] active:scale-[0.98]">
+                <span aria-hidden className="inline-flex h-10 w-10 items-center justify-center rounded-xl" style={{ background: `color-mix(in srgb, ${c.hue} 14%, transparent)`, color: c.hue }}>
+                  <Icon className="h-5 w-5" />
+                </span>
+                <span className="text-[14px] font-semibold text-foreground">{c.label}</span>
+              </Link>
+            );
+          })}
+        </div>
+        <Link href="/masters?create=true" prefetch={false} onClick={() => setCreateOpen(false)} className="mt-3 flex min-h-12 items-center gap-3 rounded-2xl border border-border bg-surface px-4 text-[14px] text-foreground">
+          <Database className="h-4 w-4 text-muted" aria-hidden /> <span className="flex-1">Master configuration</span> <ChevronRight className="h-4 w-4 text-muted" aria-hidden />
+        </Link>
+      </BottomSheet>
+    )}
+    </>
   );
 }

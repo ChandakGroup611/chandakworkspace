@@ -530,7 +530,8 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
   );
   const activeFilterCount =
     (selectedDepartmentNames.length > 0 ? 1 : 0) + (globalWorkspaces.length > 0 ? 1 : 0) + (globalSubWorkspaces.length > 0 ? 1 : 0) +
-    (globalScopes.length > 0 ? 1 : 0) + (globalStatuses.length > 0 ? 1 : 0) + (globalUsers.length > 0 ? 1 : 0);
+    (globalScopes.length > 0 && globalScopes.length < SCOPE_OPTIONS.length ? 1 : 0) +
+    (globalStatuses.length > 0 && globalStatuses.length < STATUS_OPTIONS.length ? 1 : 0) + (globalUsers.length > 0 ? 1 : 0);
 
   // Hero tile on Home (1 Dec 2026): the same counts as the "Operational health" cards below
   const heroHealth = computeOperationalHealth(filteredMetrics || []);
@@ -772,29 +773,29 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
                 {heroTotal > 0 && (
                   <section aria-label="Operational health" className="app-hero mb-4 overflow-hidden rounded-[20px] p-4 text-white sm:p-5">
                     <div className="flex items-center justify-between gap-3">
-                      <span className="text-[13px] font-medium text-white/85">Operational health</span>
-                      <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11.5px] font-semibold">On time {heroHealth.onTimeRate}%</span>
+                      <span className="text-[13px] font-medium app-hero-muted">Operational health</span>
+                      <span className="rounded-full app-hero-box px-2.5 py-0.5 text-[11.5px] font-semibold">On time {heroHealth.onTimeRate}%</span>
                     </div>
                     <div className="mt-1.5 flex flex-wrap items-end gap-x-3 gap-y-1">
                       <span className="text-[40px] font-extrabold leading-none tracking-[-0.03em] tabular-nums">{heroTotal}</span>
-                      <span className="pb-1 text-[13.5px] text-white/85">items in your scope</span>
+                      <span className="pb-1 text-[13.5px] app-hero-muted">items in your scope</span>
                     </div>
-                    <div className="mt-3.5 flex h-2.5 overflow-hidden rounded-full bg-white/15" role="img" aria-label={`${heroOnTrack} open on track, ${heroHealth.overdue} overdue, ${heroDone} done`}>
+                    <div className="mt-3.5 flex h-2.5 overflow-hidden rounded-full app-hero-box" role="img" aria-label={`${heroOnTrack} open on track, ${heroHealth.overdue} overdue, ${heroDone} done`}>
                       <span className="h-full bg-[#a5b4fc]" style={{ width: heroPct(heroOnTrack) }} />
                       <span className="h-full bg-[#fb7185]" style={{ width: heroPct(heroHealth.overdue) }} />
                       <span className="h-full bg-[#34d399]" style={{ width: heroPct(heroDone) }} />
                     </div>
                     <div className="mt-3 grid grid-cols-3 gap-2 text-left">
-                      <button type="button" onClick={() => openSlice("open", "Open / Active")} className="rounded-xl bg-white/10 px-3 py-2 hover:bg-white/15">
-                        <span className="flex items-center gap-1.5 text-[11.5px] text-white/80"><span aria-hidden className="h-2 w-2 rounded-full bg-[#a5b4fc]" />Open</span>
+                      <button type="button" onClick={() => openSlice("open", "Open / Active")} className="rounded-xl app-hero-box px-3 py-2 hover:brightness-110">
+                        <span className="flex items-center gap-1.5 text-[11.5px] app-hero-muted"><span aria-hidden className="h-2 w-2 rounded-full bg-[#a5b4fc]" />Open</span>
                         <span className="block text-[18px] font-bold tabular-nums">{heroOnTrack}</span>
                       </button>
-                      <button type="button" onClick={() => openSlice("overdue", "Overdue")} className="rounded-xl bg-white/10 px-3 py-2 hover:bg-white/15">
-                        <span className="flex items-center gap-1.5 text-[11.5px] text-white/80"><span aria-hidden className="h-2 w-2 rounded-full bg-[#fb7185]" />Overdue</span>
+                      <button type="button" onClick={() => openSlice("overdue", "Overdue")} className="rounded-xl app-hero-box px-3 py-2 hover:brightness-110">
+                        <span className="flex items-center gap-1.5 text-[11.5px] app-hero-muted"><span aria-hidden className="h-2 w-2 rounded-full bg-[#fb7185]" />Overdue</span>
                         <span className="block text-[18px] font-bold tabular-nums">{heroHealth.overdue}</span>
                       </button>
-                      <div className="rounded-xl bg-white/10 px-3 py-2">
-                        <span className="flex items-center gap-1.5 text-[11.5px] text-white/80"><span aria-hidden className="h-2 w-2 rounded-full bg-[#34d399]" />Done</span>
+                      <div className="rounded-xl app-hero-box px-3 py-2">
+                        <span className="flex items-center gap-1.5 text-[11.5px] app-hero-muted"><span aria-hidden className="h-2 w-2 rounded-full bg-[#34d399]" />Done</span>
                         <span className="block text-[18px] font-bold tabular-nums">{heroDone}</span>
                       </div>
                     </div>

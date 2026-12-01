@@ -1301,7 +1301,7 @@ export default function TaskExecutionController({
           <div className="flex flex-col gap-4 px-4 pb-4 pt-4 sm:px-6 sm:pb-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
           {heroNav}
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2 empty:hidden max-sm:w-full max-sm:justify-stretch max-sm:[&>*]:flex-1">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2 empty:hidden max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-[var(--z-mobile-nav)] max-sm:m-0 max-sm:flex-nowrap max-sm:border-t max-sm:border-border max-sm:bg-surface/95 max-sm:px-3 max-sm:pt-2.5 max-sm:pb-[calc(10px+env(safe-area-inset-bottom))] max-sm:shadow-[0_-6px_24px_rgba(16,24,40,0.10)] max-sm:backdrop-blur-md max-sm:[&>*:last-child]:flex-1 max-sm:[&>*:last-child]:h-12 max-sm:[&>*:last-child]:text-[15px]">
                     {canTransferTask && (
                       <AppButton
                         variant="secondary"
@@ -1318,7 +1318,7 @@ export default function TaskExecutionController({
                         <summary aria-label="More task actions" className="list-none inline-flex h-8 cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-2.5 text-[13px] font-medium text-foreground hover:bg-surface-hover [&::-webkit-details-marker]:hidden">
                           More <ChevronDown className="h-3.5 w-3.5" aria-hidden />
                         </summary>
-                        <div className="absolute right-0 z-20 mt-1 w-44 rounded-md border border-border bg-elevated p-1 shadow-lg">
+                        <div className="absolute right-0 z-20 mt-1 w-44 rounded-md border border-border bg-elevated p-1 shadow-lg max-sm:bottom-full max-sm:left-0 max-sm:right-auto max-sm:mb-2 max-sm:mt-0">
                           <button
                             type="button"
                             onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); handleDeleteTask(); }}

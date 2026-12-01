@@ -16,9 +16,9 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import * as Popover from "@radix-ui/react-popover";
-import { Search, Moon, Sun, LogOut, User, Settings, Terminal, FileText, CheckSquare, Car, Menu, FolderPlus, Loader2, Sparkles, Video } from "lucide-react";
+import { Search, Moon, Sun, LogOut, User, Settings, Terminal, FileText, CheckSquare, Car, Menu, FolderPlus, Loader2, Sparkles, Video, ChevronLeft } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { globalSearch } from "@/lib/actions/search";
 import type { SearchResult } from "@/lib/repositories/search";
@@ -51,6 +51,10 @@ const initials = (name?: string | null) =>
 
 export default function Navbar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) {
   const router = useRouter();
+  const pathname = usePathname() || "/";
+  const segs = pathname.split("/");
+  // a task, ticket or requirement page: phones show a back arrow beside the logo (1 Dec 2026)
+  const onRecord = segs.length === 3 && ((segs[1] === "tasks") || (segs[1] === "tickets" && !["reports", "dashboard", "automations"].includes(segs[2])) || (segs[1] === "requirements" && !["reports", "approvals", "grooming"].includes(segs[2])));
   const supabase = useMemo(() => createClient(), []);
   const { isLight, toggleMode } = useTheme();
   const { data: profile } = useProfile();
@@ -129,11 +133,41 @@ export default function Navbar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => 
   return (
     <header className="app-topbar sticky top-0 z-[var(--z-header)] flex h-14 w-full shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-3 sm:px-4 md:px-6 transition-all duration-200">
       <div ref={boxRef} className="relative flex w-full max-w-md sm:max-w-lg md:max-w-xl lg:max-w-2xl flex-1 items-center gap-2 transition-[max-width,width] duration-200">
-        <button type="button" onClick={() => onOpenMobileMenu?.()} aria-label="Open menu" className={cn(iconBtn, "md:hidden")}>
+        {/* Phones (1 Dec 2026): the menu is "More" in the bottom bar; the bar shows the logo and a
+            search button that opens search across the full width, so nothing is squeezed. */}
+        <button type="button" onClick={() => onOpenMobileMenu?.()} aria-label="Open menu" className={cn(iconBtn, "hidden sm:inline-flex md:hidden")}>
           <Menu className="h-5 w-5" aria-hidden />
         </button>
+        {onRecord && (
+          <button
+            type="button"
+            onClick={() => (window.history.length > 1 ? router.back() : router.push(segs[1] === "tasks" ? "/workspaces/tasks" : `/${segs[1]}`))}
+            aria-label="Back"
+            className="-ml-1 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-accent-soft-text hover:bg-surface-hover sm:hidden"
+          >
+            <ChevronLeft className="h-6 w-6" aria-hidden />
+          </button>
+        )}
+        <Link href="/" prefetch={false} aria-label="Chandak Workspace home" className="flex h-9 items-center sm:hidden">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/Chandak_Group_Official_Logo.png" alt="Chandak Group" className="sidebar-logo h-7 w-auto max-w-[118px] object-contain" />
+        </Link>
+        <button
+          type="button"
+          onClick={() => { setSearchOpen(true); setTimeout(() => inputRef.current?.focus(), 0); }}
+          aria-label="Search"
+          className={cn(iconBtn, "ml-auto sm:hidden", searchOpen && "invisible")}
+        >
+          <Search className="h-5 w-5" aria-hidden />
+        </button>
 
-        <div className="relative w-full">
+        <div className={cn(
+          "relative w-full",
+          searchOpen
+            ? "max-sm:fixed max-sm:inset-x-0 max-sm:top-0 max-sm:z-[var(--z-popover)] max-sm:flex max-sm:h-14 max-sm:items-center max-sm:gap-2 max-sm:bg-surface max-sm:px-3 max-sm:pt-[env(safe-area-inset-top)] max-sm:shadow-md"
+            : "max-sm:hidden"
+        )}>
+          <div className="relative w-full">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
           <input
             ref={inputRef}
@@ -148,9 +182,14 @@ export default function Navbar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => 
             onFocus={() => setSearchOpen(true)}
             onKeyDown={onSearchKey}
             placeholder="Search tasks, tickets, vehicles…"
+            enterKeyHint="search"
             className="h-9 w-full rounded-md border border-border bg-sunken pl-9 pr-14 text-[13.5px] transition-all duration-200 focus:bg-surface focus:border-theme-btn-primary focus:ring-1 focus:ring-theme-btn-primary/20 focus:outline-none"
           />
           <kbd className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded border border-border bg-surface px-1.5 font-sans text-[11px] text-muted sm:block">Ctrl K</kbd>
+          </div>
+          <button type="button" onClick={() => { setSearchOpen(false); setQuery(""); inputRef.current?.blur(); }} className="shrink-0 px-1 text-[14px] font-medium text-accent-soft-text sm:hidden">
+            Cancel
+          </button>
         </div>
 
         {searchOpen && (

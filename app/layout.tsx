@@ -36,9 +36,16 @@ export const metadata = {
       { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
       { url: '/favicon-16x16.png', sizes: '16x16', type: 'image/png' },
     ],
-    apple: '/apple-touch-icon.png',
+    apple: [{ url: '/app-icon-apple-180.png', sizes: '180x180', type: 'image/png' }],
     shortcut: '/favicon.ico',
   },
+  // Opens full-screen from the iPhone home screen like an app (1 Dec 2026)
+  appleWebApp: {
+    capable: true,
+    title: 'Chandak',
+    statusBarStyle: 'default' as const,
+  },
+  applicationName: 'Chandak Workspace',
   openGraph: {
     title: 'Chandak Workspace',
     description: 'Tasks, tickets, requirements, AMC, fleet and design tracking for Chandak Group',

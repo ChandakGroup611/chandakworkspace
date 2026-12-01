@@ -73,7 +73,16 @@ function moduleFromPath(pathname: string) {
   return "TASK_WORKFLOW";
 }
 
-export default function ModuleSwitcher({ isCompact = false, onCloseMobile, className = "" }: { isCompact?: boolean; onCloseMobile?: () => void; className?: string }) {
+const SHORT_NAMES: Record<string, string> = {
+  TASK_WORKFLOW: "Workspace",
+  VEHICLE_DESK: "Fleet",
+  DESIGN_TRACKING: "Design",
+  DASHBOARDS: "Dashboards",
+  CHANDAK_MEET: "Meet",
+  ORG_BUDGET: "Budget",
+};
+
+export default function ModuleSwitcher({ isCompact = false, onCloseMobile, className = "", variant = "menu" }: { isCompact?: boolean; onCloseMobile?: () => void; className?: string; /** "tiles": app-style grid on the phone More page (1 Dec 2026) */ variant?: "menu" | "tiles" }) {
   const pathname = usePathname() || "/";
   const activeCode = moduleFromPath(pathname);
   const [data, setData] = useState<UserModulesResult | null>(null);
@@ -177,6 +186,42 @@ export default function ModuleSwitcher({ isCompact = false, onCloseMobile, class
       {canSwitch && <ChevronsUpDown className="h-4 w-4 shrink-0 text-sidebar-muted" aria-hidden />}
     </button>
   );
+
+  if (variant === "tiles") {
+    const shown = modules.length ? modules : [active];
+    return (
+      <div className={className}>
+        <ul className="grid grid-cols-4 gap-2.5">
+          {shown.map((m) => {
+            const Icon = ICONS[m.code] ?? Layers;
+            const current = m.code === activeCode;
+            return (
+              <li key={m.code}>
+                <button
+                  type="button"
+                  onClick={() => selectModule(m.code)}
+                  aria-current={current ? "true" : undefined}
+                  aria-label={current ? `${m.name} (current module)` : `Switch to ${m.name}`}
+                  className="flex w-full flex-col items-center gap-1.5 rounded-2xl text-center"
+                >
+                  <span className={cn(
+                    "flex h-[58px] w-full items-center justify-center rounded-2xl",
+                    current ? "app-hero text-white" : "border border-border bg-surface text-foreground shadow-[var(--elevation-sm)]"
+                  )}>
+                    {busy === m.code ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : <Icon className="h-[22px] w-[22px]" aria-hidden />}
+                  </span>
+                  <span className={cn("w-full truncate text-[11.5px]", current ? "font-bold text-foreground" : "font-medium text-subtle")}>{SHORT_NAMES[m.code] ?? m.name}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <a href="/select-module?choose=1" onClick={() => onCloseMobile?.()} className="mt-2 inline-flex min-h-10 items-center gap-1.5 px-1 text-[12.5px] font-medium text-accent-soft-text hover:underline">
+          Manage modules and the one that opens after login <ExternalLink className="h-3 w-3" aria-hidden />
+        </a>
+      </div>
+    );
+  }
 
   const inline = !!onCloseMobile && !isCompact;
   const list = (

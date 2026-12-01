@@ -164,6 +164,7 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/_next/") ||
     pathname === "/favicon.ico" ||
     pathname === "/robots.txt" ||
+    pathname === "/manifest.webmanifest" || // install as an app: phones fetch it without signing in (1 Dec 2026)
     /\.(?:svg|png|jpg|jpeg|gif|webp|woff|woff2|ico|css|js|txt|xml|map)$/i.test(pathname)
   ) {
     return NextResponse.next();

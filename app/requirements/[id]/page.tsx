@@ -2492,7 +2492,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
       </div> {/* End flex-1 scrollable area */}
 
       {/* GLOBAL STATIC FOOTERS */}
-      <div className="shrink-0 bg-background/95 border-t border-border shadow-sm z-30 empty:hidden px-6 md:px-8">
+      <div className="shrink-0 bg-background/95 border-t border-border shadow-sm z-30 empty:hidden px-6 md:px-8 max-sm:px-0 max-sm:pb-[env(safe-area-inset-bottom)] max-sm:shadow-[0_-6px_24px_rgba(16,24,40,0.10)] max-sm:[&>div]:flex-wrap max-sm:[&>div]:gap-2 max-sm:[&>div]:p-3 max-sm:[&>div>button]:flex-1 max-sm:[&>div>button:last-child]:basis-full max-sm:[&>div>button:last-child]:h-12">
         {activeTab === 'analysis' && (
           <div className="p-4 flex items-center justify-end gap-3">
             {((!isViewMode && (isEditable || canManageRequirements || isSuperAdmin)) || showApprovalControls) && (

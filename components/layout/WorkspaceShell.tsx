@@ -19,6 +19,7 @@ import DeploymentVersionBanner from "./DeploymentVersionBanner";
 import { ConfirmHost } from "@/components/ui/feedback/confirm";
 import { TableCardLabels } from "@/components/ui/TableCardLabels";
 import { ScreenFit } from "@/components/ui/ScreenFit";
+import { PullToRefresh } from "./PullToRefresh";
 import { SystemMessengerNotifier } from "@/components/messenger/SystemMessengerNotifier";
 import { cn } from "@/lib/utils";
 
@@ -139,6 +140,7 @@ export default function WorkspaceShell({ children }: { children: React.ReactNode
       <ConfirmHost />
       <TableCardLabels />
       <ScreenFit />
+      <PullToRefresh scrollRef={mainRef} />
     </div>
   );
 }

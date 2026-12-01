@@ -6,7 +6,7 @@
    ========================================================================== */
 
 /* Shape: one set of radii for every theme */
-:root {
+html:root {
   --radius-card: 16px;
   --radius-button: 10px;
   --radius-input: 10px;
@@ -26,7 +26,12 @@
     radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--accent-primary) 55%, #a855f7) 0%, transparent 55%),
     linear-gradient(135deg, color-mix(in srgb, var(--accent-primary) 80%, #000) 0%, color-mix(in srgb, var(--accent-secondary) 55%, #0b0b1a) 100%);
   box-shadow: 0 12px 30px color-mix(in srgb, var(--accent-primary) 30%, transparent);
+  color: #fff !important;
 }
+/* older pages remap white text and white tints to theme colours; inside the hero they stay white */
+.app-hero :is(span, div, button, b, strong) { color: inherit !important; }
+.app-hero .app-hero-muted { color: rgba(255, 255, 255, 0.82) !important; }
+.app-hero .app-hero-box { background: rgba(255, 255, 255, 0.13) !important; border: 0 !important; }
 
 @layer base {
   /* Buttons and tappable cards press in slightly when tapped or clicked */
@@ -80,4 +85,67 @@
   main#main-content h1 {
     letter-spacing: -0.015em;
   }
+}
+
+/* ==========================================================================
+   Bottom sheets on phones (approved 1 Dec 2026, board 13 "C")
+   Pop-up boxes slide up from the bottom of the screen, within thumb reach. On tablets and
+   laptops they stay centred as today. Covers the shared dialogs (.app-sheet-sm) and the
+   hand-built ones: a centred box on the dimmed overlay. Loading spinners and side panels
+   are not affected (they are not a surface box on the overlay).
+   ========================================================================== */
+@keyframes app-sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@media (max-width: 639px) {
+  .app-sheet-sm {
+    left: 0 !important;
+    right: 0 !important;
+    top: auto !important;
+    bottom: 0 !important;
+    translate: none !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: 90dvh !important;
+    border-radius: 22px 22px 0 0 !important;
+    border-bottom-width: 0 !important;
+    animation: app-sheet-up 280ms cubic-bezier(0.2, 0.8, 0.2, 1) !important;
+  }
+  .fixed.inset-0.items-center[class*="bg-[var(--overlay)]"]:has(> :is([class*="bg-elevated"], [class*="bg-surface"], .theme-card-structural)) {
+    align-items: flex-end !important;
+    justify-content: center !important;
+    padding: 0 !important;
+  }
+  .fixed.inset-0.items-center[class*="bg-[var(--overlay)]"] > :is([class*="bg-elevated"], [class*="bg-surface"], .theme-card-structural) {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    max-height: 90dvh;
+    overflow-y: auto;
+    border-radius: 22px 22px 0 0 !important;
+    border-bottom-width: 0 !important;
+    animation: app-sheet-up 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+
+/* ==========================================================================
+   Pull to refresh in the installed app (board 13 "G"): the indicator at the top
+   ========================================================================== */
+.app-ptr {
+  position: fixed;
+  left: 50%;
+  top: calc(env(safe-area-inset-top) + 8px);
+  z-index: var(--z-popover);
+  width: 40px;
+  height: 40px;
+  margin-left: -20px;
+  border-radius: 999px;
+  background: var(--bg-elevated, #fff);
+  box-shadow: var(--elevation-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-primary);
+  pointer-events: none;
 }
