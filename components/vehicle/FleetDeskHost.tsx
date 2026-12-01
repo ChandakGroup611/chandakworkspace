@@ -12880,7 +12880,7 @@ export default function FleetDeskHost({
                     </div>
                   </div>
                 ) : (
-                  <div className="divide-y divide-border/60 max-h-[420px] overflow-y-auto">
+                  <div className="divide-y divide-border/60 lg:max-h-[420px] lg:overflow-y-auto">
                     {filteredRenewalRadar.slice(0, 10).map((item) => {
                       const isExpired = item.daysRemaining < 0;
                       const isDue7d = item.daysRemaining >= 0 && item.daysRemaining <= 7;
@@ -13152,7 +13152,7 @@ export default function FleetDeskHost({
                     <span>No vehicle expense records found.</span>
                   </div>
                 ) : (
-                  <div className="max-h-[460px] overflow-y-auto">
+                  <div className="overflow-x-auto lg:max-h-[460px] lg:overflow-y-auto">
                     {/* Frozen / Sticky Table Column Header */}
                     <div className="sticky top-0 z-10 bg-sunken bg-surface border-b border-border px-3.5 py-2.5 hidden lg:grid grid-cols-12 gap-3 text-[11px] font-bold text-muted-foreground select-none shadow-2xs items-center">
                       <div className="col-span-3">Vehicle & driver</div>

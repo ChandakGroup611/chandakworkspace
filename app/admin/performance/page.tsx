@@ -82,10 +82,10 @@ export default function PerformanceCommandCenter() {
   const totalRowsReturned = metrics.reduce((acc, m) => acc + (m.rowsReturned || 0), 0);
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-8">
-      <div className="flex justify-between items-center">
+    <div className="p-4 sm:p-8 max-w-7xl mx-auto space-y-8 min-w-0">
+      <div className="flex flex-wrap justify-between items-center gap-3">
         <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading">Team performance</h1>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           <AppButton 
             onClick={toggleKillSwitch}
             className={`px-4 py-2 font-semibold rounded-lg transition-colors ${
@@ -102,7 +102,7 @@ export default function PerformanceCommandCenter() {
       {/* ENTERPRISE SCORE & GOVERNANCE */}
       {govMetrics && (
         <div className="bg-surface text-foreground rounded-lg p-6 shadow-lg border border-border">
-          <div className="flex justify-between items-center mb-6">
+          <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
             <div>
               <h2 className="text-xl font-semibold text-muted">Weighted enterprise health score</h2>
               <p className="text-sm text-muted">Aggregated via passive governance engine</p>

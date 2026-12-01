@@ -234,7 +234,7 @@ export default function AccessMatrixClient({ moduleRoles, users }: AccessMatrixC
                         )}
                       </AppTableCell>
                       <AppTableCell>
-                        <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto pr-1">
+                        <div className="flex flex-wrap gap-1 pr-1 lg:max-h-24 lg:overflow-y-auto">
                           {role.permissions.map((p) => (
                             <span
                               key={p}
