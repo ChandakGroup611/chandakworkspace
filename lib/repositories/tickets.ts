@@ -14,6 +14,11 @@ export async function getVisibleTickets(
   filters?: { searchQuery?: string, status_id?: string, priority_id?: string, scope_id?: string },
   options?: { limit?: number; offset?: number; page?: number }
 ) {
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!userId || !uuidRegex.test(userId)) {
+    return [];
+  }
+
   // Ticket managers (TICKETS_MANAGE) see all tickets, as before 19 Nov; others see their own / their team's.
   const canViewAll = (await hasPermission(userId, 'SUPER_ADMIN')) || (await hasPermission(userId, 'TICKETS_MANAGE'));
 
