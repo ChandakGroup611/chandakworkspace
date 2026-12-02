@@ -24,9 +24,10 @@ import {
   Plus
 } from 'lucide-react';
 import { RacmExplorerModal } from '../graphics/RacmExplorerModal';
+import { resolveAuditDepartmentId } from '../../utils/exportUtils';
 
 export const TestingWorkspace: React.FC = () => {
-  const { sampleTransactions, updateTestResult, bulkUpdateTestResults, createFinding, currentUser, setActiveTab, addToast } = useAudit();
+  const { sampleTransactions, departments, updateTestResult, bulkUpdateTestResults, createFinding, currentUser, setActiveTab, addToast } = useAudit();
   const [selectedItem, setSelectedItem] = useState<SampleTransactionItem | null>(null);
   const [testStatus, setTestStatus] = useState<'PASS' | 'FAIL_EXCEPTION' | 'INSUFFICIENT_EVIDENCE'>('PASS');
   const [exceptionNotes, setExceptionNotes] = useState('');
@@ -54,7 +55,7 @@ export const TestingWorkspace: React.FC = () => {
   const handlePromoteToFinding = (item: SampleTransactionItem) => {
     createFinding({
       title: `Testing Exception: ${item.partyName} (${item.referenceNumber})`,
-      departmentId: 'DEPT-SALES',
+      departmentId: resolveAuditDepartmentId(departments, 'sales', 'crm'),
       riskRating: 'HIGH',
       criteria: item.expectedResult || 'Compliance with approved SOP benchmark criteria and delegation of authority matrix.',
       condition: `Substantive sample test on ${item.transactionDate} for ${item.partyName} (Ref: ${item.referenceNumber}) failed. Observation: ${item.actualResult || exceptionNotes || 'Control exception noted during verification.'}`,

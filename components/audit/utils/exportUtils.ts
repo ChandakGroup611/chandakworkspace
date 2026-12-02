@@ -112,3 +112,26 @@ export const exportRacmMatrixToCSV = (matrix: any[]) => {
   }));
   downloadCSV('Chandak_RACM_Internal_Control_Matrix', exportData);
 };
+
+/**
+ * Resolves a real Supabase UUID for an Audit department from live department records
+ * by matching name/code hints, falling back to the first available department ID.
+ */
+export const resolveAuditDepartmentId = (
+  departments: Array<{ id: string; name?: string; code?: string }>,
+  ...hints: string[]
+): string => {
+  if (!departments || departments.length === 0) return '';
+  for (const hint of hints) {
+    const normalized = hint.trim().toLowerCase();
+    if (!normalized) continue;
+    const match = departments.find(
+      d =>
+        d.code?.toLowerCase() === normalized ||
+        d.name?.toLowerCase().includes(normalized) ||
+        d.id.toLowerCase() === normalized
+    );
+    if (match) return match.id;
+  }
+  return departments[0].id;
+};

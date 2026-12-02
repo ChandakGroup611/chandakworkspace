@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useAudit } from '../../context/AuditContext';
 import { RiskBadge } from '../common/Badge';
+import { useAuditSearchParamSync } from '../../hooks/useAuditSearchParamSync';
+
+const ADMIN_SECTIONS = ['ENTITIES', 'RBAC', 'AI_GOVERNANCE', 'SECURITY', 'RETENTION'] as const;
 import {
   Settings,
   ShieldCheck,
@@ -43,6 +46,7 @@ export const Administration: React.FC = () => {
   const canAdminSettings = hasAuditPermission('AUDIT_SETTINGS');
 
   const [activeTab, setActiveTab] = useState<'ENTITIES' | 'RBAC' | 'AI_GOVERNANCE' | 'SECURITY' | 'RETENTION'>('ENTITIES');
+  useAuditSearchParamSync('section', ADMIN_SECTIONS, setActiveTab);
   const [showAddDeptModal, setShowAddDeptModal] = useState(false);
   const [showAddProjModal, setShowAddProjModal] = useState(false);
 

@@ -28,7 +28,10 @@ import {
   List
 } from 'lucide-react';
 
-import { exportFindingsToCSV } from '../../utils/exportUtils';
+import { exportFindingsToCSV, resolveAuditDepartmentId } from '../../utils/exportUtils';
+import { useAuditSearchParamSync } from '../../hooks/useAuditSearchParamSync';
+
+const FINDINGS_VIEWS = ['REGISTER', 'FISHBONE_RCA', 'AGING_PYRAMID'] as const;
 
 export const FindingsManager: React.FC = () => {
   const {
@@ -42,6 +45,7 @@ export const FindingsManager: React.FC = () => {
   } = useAudit();
 
   const [activeFindingsView, setActiveFindingsView] = useState<'REGISTER' | 'FISHBONE_RCA' | 'AGING_PYRAMID'>('REGISTER');
+  useAuditSearchParamSync('view', FINDINGS_VIEWS, setActiveFindingsView);
   const [selectedFinding, setSelectedFinding] = useState<AuditFinding | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [responseInput, setResponseInput] = useState('');
@@ -50,7 +54,7 @@ export const FindingsManager: React.FC = () => {
 
   // 5-Part Finding Form State
   const [newTitle, setNewTitle] = useState('');
-  const [newDeptId, setNewDeptId] = useState('DEPT-SALES');
+  const [newDeptId, setNewDeptId] = useState(() => resolveAuditDepartmentId(departments, 'sales', 'crm'));
   const [newRating, setNewRating] = useState<RiskRating>('HIGH');
   const [newCriteria, setNewCriteria] = useState('');
   const [newCondition, setNewCondition] = useState('');
@@ -227,137 +231,137 @@ export const FindingsManager: React.FC = () => {
             </div>
           </div>
 
-      {/* Search, Filter Pills and AI Similarity Banner */}
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 20
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          {/* Search, Filter Pills and AI Similarity Banner */}
           <div style={{
             display: 'flex',
+            justifyContent: 'space-between',
             alignItems: 'center',
-            gap: 10,
-            background: 'var(--bg-surface-elevated)',
-            border: '1px solid var(--border-medium)',
-            borderRadius: 'var(--radius-sm)',
-            padding: '6px 12px',
-            width: 280
+            marginBottom: 20
           }}>
-            <Search size={16} color="var(--text-muted)" />
-            <input
-              type="text"
-              placeholder="Search findings by title or code..."
-              value={searchFilter}
-              onChange={e => setSearchFilter(e.target.value)}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                outline: 'none',
-                color: 'var(--text-primary)',
-                fontSize: '0.825rem',
-                width: '100%'
-              }}
-            />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                background: 'var(--bg-surface-elevated)',
+                border: '1px solid var(--border-medium)',
+                borderRadius: 'var(--radius-sm)',
+                padding: '6px 12px',
+                width: 280
+              }}>
+                <Search size={16} color="var(--text-muted)" />
+                <input
+                  type="text"
+                  placeholder="Search findings by title or code..."
+                  value={searchFilter}
+                  onChange={e => setSearchFilter(e.target.value)}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    outline: 'none',
+                    color: 'var(--text-primary)',
+                    fontSize: '0.825rem',
+                    width: '100%'
+                  }}
+                />
+              </div>
+
+              {/* Risk Rating Filter Pills */}
+              <div style={{ display: 'flex', gap: 6 }}>
+                {['ALL', 'CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].map(r => (
+                  <button
+                    key={r}
+                    onClick={() => setRatingFilter(r)}
+                    className={`filter-pill ${ratingFilter === r ? 'active' : ''}`}
+                    style={{ fontSize: '0.725rem' }}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: '0.775rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--accent-teal)' }}>
+                <Sparkles size={14} />
+                <span>AI Deduplication Similarity Engine:</span>
+              </div>
+              <span className="badge badge-pass">Active (Historical Similarity &lt;15% • Zero Duplicates)</span>
+            </div>
           </div>
 
-          {/* Risk Rating Filter Pills */}
-          <div style={{ display: 'flex', gap: 6 }}>
-            {['ALL', 'CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].map(r => (
-              <button
-                key={r}
-                onClick={() => setRatingFilter(r)}
-                className={`filter-pill ${ratingFilter === r ? 'active' : ''}`}
-                style={{ fontSize: '0.725rem' }}
-              >
-                {r}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: '0.775rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--accent-teal)' }}>
-            <Sparkles size={14} />
-            <span>AI Deduplication Similarity Engine:</span>
-          </div>
-          <span className="badge badge-pass">Active (Historical Similarity &lt;15% • Zero Duplicates)</span>
-        </div>
-      </div>
-
-      {/* Findings Table */}
-      <div className="cal-card">
-        <div className="cal-table-wrapper">
-          <table className="cal-table">
-            <thead>
-              <tr>
-                <th>Finding Code</th>
-                <th>Finding Title & Department</th>
-                <th>Risk Rating</th>
-                <th>Financial Exposure</th>
-                <th>Root Cause Summary</th>
-                <th>Status</th>
-                <th>Action Owner & Target</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredFindings.map(f => {
-                const dept = departments.find(d => d.id === f.departmentId);
-                return (
-                  <tr key={f.id}>
-                    <td>
-                      <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: 'var(--accent-gold)' }}>
-                        {f.findingCode}
-                      </span>
-                    </td>
-                    <td>
-                      <div style={{ fontWeight: 600, fontSize: '0.875rem' }}>{f.title}</div>
-                      <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-                        Dept: {dept?.name}
-                      </div>
-                    </td>
-                    <td>
-                      <RiskBadge rating={f.riskRating} />
-                    </td>
-                    <td>
-                      {f.financialExposureINR ? (
-                        <strong style={{ color: 'var(--risk-critical)', fontFamily: 'var(--font-mono)' }}>
-                          ₹{Math.round(f.financialExposureINR / 100000)} Lakhs
-                        </strong>
-                      ) : (
-                        <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Governance Gap</span>
-                      )}
-                    </td>
-                    <td style={{ fontSize: '0.75rem', maxWidth: 220, color: 'var(--text-secondary)' }}>
-                      {f.cause.substring(0, 90)}...
-                    </td>
-                    <td>
-                      <StatusBadge status={f.findingStatus} />
-                    </td>
-                    <td>
-                      <div style={{ fontSize: '0.8rem', fontWeight: 500 }}>{f.actionOwnerName || 'Unassigned'}</div>
-                      <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-                        Target: {f.targetClosureDate || 'TBD'}
-                      </div>
-                    </td>
-                    <td>
-                      <button
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => setSelectedFinding(f)}
-                      >
-                        Inspect 5-Part
-                      </button>
-                    </td>
+          {/* Findings Table */}
+          <div className="cal-card">
+            <div className="cal-table-wrapper">
+              <table className="cal-table">
+                <thead>
+                  <tr>
+                    <th>Finding Code</th>
+                    <th>Finding Title & Department</th>
+                    <th>Risk Rating</th>
+                    <th>Financial Exposure</th>
+                    <th>Root Cause Summary</th>
+                    <th>Status</th>
+                    <th>Action Owner & Target</th>
+                    <th>Actions</th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
-      </>
+                </thead>
+                <tbody>
+                  {filteredFindings.map(f => {
+                    const dept = departments.find(d => d.id === f.departmentId);
+                    return (
+                      <tr key={f.id}>
+                        <td>
+                          <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: 'var(--accent-gold)' }}>
+                            {f.findingCode}
+                          </span>
+                        </td>
+                        <td>
+                          <div style={{ fontWeight: 600, fontSize: '0.875rem' }}>{f.title}</div>
+                          <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                            Dept: {dept?.name}
+                          </div>
+                        </td>
+                        <td>
+                          <RiskBadge rating={f.riskRating} />
+                        </td>
+                        <td>
+                          {f.financialExposureINR ? (
+                            <strong style={{ color: 'var(--risk-critical)', fontFamily: 'var(--font-mono)' }}>
+                              ₹{Math.round(f.financialExposureINR / 100000)} Lakhs
+                            </strong>
+                          ) : (
+                            <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Governance Gap</span>
+                          )}
+                        </td>
+                        <td style={{ fontSize: '0.75rem', maxWidth: 220, color: 'var(--text-secondary)' }}>
+                          {f.cause.substring(0, 90)}...
+                        </td>
+                        <td>
+                          <StatusBadge status={f.findingStatus} />
+                        </td>
+                        <td>
+                          <div style={{ fontSize: '0.8rem', fontWeight: 500 }}>{f.actionOwnerName || 'Unassigned'}</div>
+                          <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                            Target: {f.targetClosureDate || 'TBD'}
+                          </div>
+                        </td>
+                        <td>
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => setSelectedFinding(f)}
+                          >
+                            Inspect 5-Part
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
       )}
 
       {/* 5-Part Finding Inspector & Management Response Modal */}

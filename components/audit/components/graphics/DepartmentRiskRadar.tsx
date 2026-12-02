@@ -35,6 +35,17 @@ export const DepartmentRiskRadar: React.FC = () => {
   const radius = 110;
   const numAxes = axes.length;
 
+  if (numAxes === 0) {
+    return (
+      <div className="cal-glass-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', minHeight: 260, gap: 10 }}>
+        <h3 style={{ fontSize: '1.05rem', margin: 0 }}>Departmental Risk Spider Radar</h3>
+        <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0 }}>
+          No departments available in current audit scope.
+        </p>
+      </div>
+    );
+  }
+
   // Compute coordinate on radar
   const getCoordinates = (value: number, index: number) => {
     const angle = (Math.PI * 2 / numAxes) * index - Math.PI / 2;

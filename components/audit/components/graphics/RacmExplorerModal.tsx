@@ -19,7 +19,7 @@ interface RacmExplorerModalProps {
 }
 
 export const RacmExplorerModal: React.FC<RacmExplorerModalProps> = ({ isOpen, onClose }) => {
-  const { racmMatrix, updateRacmItem, setActiveTab, addToast } = useAudit();
+  const { racmMatrix, departments, updateRacmItem, setActiveTab, addToast } = useAudit();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDept, setSelectedDept] = useState<string>('ALL');
   const [selectedEffectiveness, setSelectedEffectiveness] = useState<string>('ALL');
@@ -108,12 +108,11 @@ export const RacmExplorerModal: React.FC<RacmExplorerModalProps> = ({ isOpen, on
               style={{ fontSize: '0.8rem', height: 34 }}
             >
               <option value="ALL">All Departments</option>
-              <option value="DEPT-CIVIL">Civil Contracts & EPC</option>
-              <option value="DEPT-SALES">Sales & CRM</option>
-              <option value="DEPT-FIN">Treasury & RERA</option>
-              <option value="DEPT-ACC">Accounts Payable</option>
-              <option value="DEPT-HR">HR & Site Labor</option>
-              <option value="DEPT-IT">Information Technology</option>
+              {departments.map(dept => (
+                <option key={dept.id} value={dept.id}>
+                  {dept.name}
+                </option>
+              ))}
             </select>
 
             {/* Effectiveness Filter */}

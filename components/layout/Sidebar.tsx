@@ -339,12 +339,39 @@ const auditNavGroups: NavGroup[] = [
   {
     label: "Strategic governance",
     items: [
-      { label: "Executive cockpit", href: "/audit", icon: LayoutDashboard },
+      {
+        label: "Executive cockpit",
+        href: "/audit",
+        icon: LayoutDashboard,
+        subItems: [
+          { label: "Executive summary", href: "/audit?view=COCKPIT" },
+          { label: "Risk & entity treemap", href: "/audit?view=TREEMAP_TOPOLOGY" },
+          { label: "Site digital twin", href: "/audit?view=DIGITAL_TWIN" },
+          { label: "Materiality & sampling", href: "/audit?view=SAMPLING_MATERIALITY" },
+          { label: "Root cause fishbone", href: "/audit?view=ROOT_CAUSE_FISHBONE" },
+          { label: "Financial waterfall", href: "/audit?view=FINANCIAL_WATERFALL" },
+          { label: "RERA escrow flow", href: "/audit?view=RERA_ESCROW_FLOW" },
+          { label: "Resource burn Gantt", href: "/audit?view=RESOURCE_GANTT" },
+          { label: "Three lines of defense", href: "/audit?view=THREE_LINES_DEFENSE" },
+          { label: "Project hex matrix", href: "/audit?view=PROJECT_HEX_MATRIX" },
+          { label: "Issue aging pyramid", href: "/audit?view=ISSUE_AGING_PYRAMID" },
+          { label: "Audit committee pack", href: "/audit?view=BAC_BOARD_PACK" },
+        ],
+      },
       { label: "My work & requests", href: "/audit/my-work", icon: CheckCircle2 },
       { label: "Audit universe", href: "/audit/universe", icon: Layers },
       { label: "Annual audit plan", href: "/audit/plan", icon: Calendar },
       { label: "Audit engagements", href: "/audit/engagements", icon: FolderKanban },
-      { label: "AI program planner", href: "/audit/ai-planner", icon: Zap },
+      {
+        label: "AI program planner",
+        href: "/audit/ai-planner",
+        icon: Zap,
+        subItems: [
+          { label: "Universal scope engine", href: "/audit/ai-planner?mode=UNIVERSAL_SCOPE" },
+          { label: "SOP program planner", href: "/audit/ai-planner?mode=SOP_PLANNER" },
+          { label: "KRA scope audit", href: "/audit/ai-planner?mode=KRA_SCOPE" },
+        ],
+      },
     ],
   },
   {
@@ -353,7 +380,17 @@ const auditNavGroups: NavGroup[] = [
       { label: "Transaction sampling", href: "/audit/sampling", icon: Database },
       { label: "Audit workpapers", href: "/audit/testing", icon: FileCheck2 },
       { label: "Evidence vault", href: "/audit/evidence", icon: FolderTree },
-      { label: "Findings & CAPA", href: "/audit/findings", icon: ShieldAlert },
+      {
+        label: "Findings management",
+        href: "/audit/findings",
+        icon: ShieldAlert,
+        subItems: [
+          { label: "Findings register", href: "/audit/findings?view=REGISTER" },
+          { label: "Fishbone root cause", href: "/audit/findings?view=FISHBONE_RCA" },
+          { label: "Issue aging pyramid", href: "/audit/findings?view=AGING_PYRAMID" },
+        ],
+      },
+      { label: "CAPA action tracker", href: "/audit/capa", icon: Workflow },
       { label: "Audit reports", href: "/audit/reports", icon: FileText },
       { label: "Analytics & fraud", href: "/audit/analytics", icon: LineChart },
     ],
@@ -361,16 +398,43 @@ const auditNavGroups: NavGroup[] = [
   {
     label: "Real estate & compliance",
     items: [
-      { label: "Real estate projects", href: "/audit/real-estate", icon: Building2 },
-      { label: "RERA compliance", href: "/audit/rera", icon: ShieldCheck },
+      {
+        label: "Real estate audit hub",
+        href: "/audit/real-estate",
+        icon: Building2,
+        subItems: [
+          { label: "Contractor RA bills", href: "/audit/real-estate?tab=RA_BILLS" },
+          { label: "Material & steel recon", href: "/audit/real-estate?tab=MATERIAL_RECON" },
+          { label: "Cost-to-complete (CTC)", href: "/audit/real-estate?tab=COST_TO_COMPLETE" },
+          { label: "Land & JDA title", href: "/audit/real-estate?tab=LAND_JDA" },
+          { label: "Sales & discount integrity", href: "/audit/real-estate?tab=SALES_INTEGRITY" },
+          { label: "Real estate taxes (GST/TDS)", href: "/audit/real-estate?tab=TAX_TDR_COMPLIANCE" },
+          { label: "Labor camp & HSE", href: "/audit/real-estate?tab=LABOR_HSE_AUDIT" },
+          { label: "Customer milestones", href: "/audit/real-estate?tab=CUSTOMER_DEMANDS" },
+          { label: "Commercial leasing & CAM", href: "/audit/real-estate?tab=COMMERCIAL_LEASING" },
+          { label: "Handover & society CAM", href: "/audit/real-estate?tab=HANDOVER_CAM" },
+        ],
+      },
+      { label: "MahaRERA compliance", href: "/audit/rera", icon: ShieldCheck },
       { label: "SOP repository", href: "/audit/sops", icon: BookOpen },
-      { label: "Controls library", href: "/audit/controls", icon: ShieldCheck },
+      { label: "Controls library (RCM)", href: "/audit/controls", icon: ShieldCheck },
     ],
   },
   {
     label: "Governance & settings",
     items: [
-      { label: "Audit governance", href: "/audit/admin", icon: Settings2 },
+      {
+        label: "Audit governance",
+        href: "/audit/admin",
+        icon: Settings2,
+        subItems: [
+          { label: "Entities & projects", href: "/audit/admin?section=ENTITIES" },
+          { label: "Field-level RBAC", href: "/audit/admin?section=RBAC" },
+          { label: "AI model governance", href: "/audit/admin?section=AI_GOVERNANCE" },
+          { label: "Cryptographic ledger", href: "/audit/admin?section=SECURITY" },
+          { label: "Retention policies", href: "/audit/admin?section=RETENTION" },
+        ],
+      },
       { label: "Access & roles", href: "/audit/settings/rbac", icon: Key },
     ],
   },
@@ -477,6 +541,7 @@ function isItemActive(item: NavItem, pathname: string, searchParams: URLSearchPa
 
   switch (item.href) {
     case "/": return pathname === "/";
+    case "/audit": return pathname === "/audit";
     case "/meet": return pathname === "/meet";
     case "/design/matrix": return ["/design", "/design/matrix", "/design/dashboard"].includes(pathname);
     case "/vehicle": return pathname === "/vehicle" || pathname === "/vehicle/dashboard";
@@ -494,6 +559,24 @@ function isSubActive(href: string, pathname: string, sp: URLSearchParams | null)
   if (href.startsWith("/meet/admin?")) {
     const want = new URLSearchParams(href.split("?")[1]).get("section");
     return pathname === "/meet/admin" && (sp?.get("section") || "policies") === want;
+  }
+  if (href.startsWith("/audit") && href.includes("?")) {
+    const [subBase, subQuery] = href.split("?");
+    if (pathname !== subBase) return false;
+    const want = new URLSearchParams(subQuery);
+    const defaults: Record<string, Record<string, string>> = {
+      "/audit": { view: "COCKPIT" },
+      "/audit/ai-planner": { mode: "UNIVERSAL_SCOPE" },
+      "/audit/findings": { view: "REGISTER" },
+      "/audit/real-estate": { tab: "RA_BILLS" },
+      "/audit/admin": { section: "ENTITIES" },
+    };
+    let allMatch = true;
+    want.forEach((val, key) => {
+      const actual = sp?.get(key) || defaults[subBase]?.[key] || "";
+      if (actual !== val) allMatch = false;
+    });
+    return allMatch;
   }
   if (href === "/amc") return pathname === "/amc";
   if (href === "/amc/register") return pathname.startsWith("/amc/register") || pathname.startsWith("/amc/contracts") || pathname.startsWith("/amc/subscriptions");

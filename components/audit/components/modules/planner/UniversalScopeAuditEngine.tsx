@@ -59,7 +59,7 @@ export const UniversalScopeAuditEngine: React.FC = () => {
 
   // Custom Checkpoint Modal
   const [showAddCheckpointModal, setShowAddCheckpointModal] = useState(false);
-  const [newCheckpointDeptId, setNewCheckpointDeptId] = useState('DEPT-PROJ');
+  const [newCheckpointDeptId, setNewCheckpointDeptId] = useState(() => allAvailableDepts[0]?.id || '');
   const [newCheckpointTitle, setNewCheckpointTitle] = useState('');
   const [newCheckpointCategory, setNewCheckpointCategory] = useState('Commercial Governance');
   const [newCheckpointObjective, setNewCheckpointObjective] = useState('');
@@ -568,10 +568,10 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
                 </button>
                 <button
                   className="btn btn-secondary"
-                  onClick={() => setActiveScopeDeptIds(['DEPT-SALES', 'DEPT-CRM', 'DEPT-CONT', 'DEPT-PROJ'])}
+                  onClick={() => setActiveScopeDeptIds(allAvailableDepts.slice(0, 4).map(d => d.id))}
                   style={{ fontSize: '0.75rem' }}
                 >
-                  Core Commercial (4)
+                  Core Areas ({Math.min(4, allAvailableDepts.length)})
                 </button>
                 <button
                   className="btn btn-secondary"

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAudit } from '../../../context/AuditContext';
 import { CostToCompleteAudit } from '../../../types';
+import { resolveAuditDepartmentId } from '../../../utils/exportUtils';
 import { RiskBadge } from '../../common/Badge';
 import {
   TrendingUp,
@@ -19,6 +20,7 @@ export const CostToCompleteAuditView: React.FC = () => {
   const {
     costToCompletes,
     projects,
+    departments,
     selectedProjectId,
     updateCostToComplete,
     createFinding,
@@ -44,7 +46,7 @@ export const CostToCompleteAuditView: React.FC = () => {
     const proj = projects.find(p => p.id === audit.projectId);
     createFinding({
       title: `Critical Budget Overrun & Unapproved Variations: ${audit.packageCategory} at ${proj?.name || 'Project'}`,
-      departmentId: 'DEPT-ACC',
+      departmentId: resolveAuditDepartmentId(departments, 'finance', 'account', 'acc'),
       projectId: audit.projectId,
       riskRating: audit.riskRating,
       criteria: 'ICAI Technical Guide on Internal Audit of Construction Enterprises & Chandak Standard Works Contract Clause 18 (Variations) & Clause 22 (Price Firmness): No budget augmentation or scope variation order may be executed without prior written sanction from the Project Steering Committee / Managing Director. Firm price contracts explicitly preclude wholesale price indexation escalations.',

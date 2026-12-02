@@ -44,7 +44,7 @@ Report Number: ${reportData.reportNumber}
 Status: ${reportData.isLockedFinal ? 'IMMUTABLE / SIGNED' : 'DRAFT FOR COMMITTEE REVIEW'}
 Version: ${reportData.version}
 Date Issued: ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
-Signatory: ${reportData.signedByHead || 'Vikram Chandak, Chief Audit Executive'}
+Signatory: ${reportData.signedByHead || currentUser.name || 'Chief Audit Executive'}
 
 EXECUTIVE SUMMARY:
 ------------------------------------------------------------------------
@@ -462,7 +462,7 @@ CONFIDENTIAL — STRICTLY FOR CHANDAK GROUP BOARD OF DIRECTORS ONLY
           <div style={{ textAlign: 'right' }}>
             <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Authorized Signatory:</div>
             <div style={{ fontWeight: 700, marginTop: 16, color: 'var(--accent-gold)' }}>
-              {reportData.signedByHead || 'Vikram Chandak, FCA, CIA'}
+              {reportData.signedByHead || currentUser.name || 'Chief Audit Executive'}
             </div>
             <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
               Chief Audit Executive (CAE) — Chandak Group

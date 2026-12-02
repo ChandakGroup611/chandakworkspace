@@ -3,6 +3,10 @@ import { useAudit } from '../../context/AuditContext';
 import { RiskBadge } from '../common/Badge';
 import { UserKRARecord, UserKRAItem } from '../../types';
 import { UniversalScopeAuditEngine } from './planner/UniversalScopeAuditEngine';
+import { resolveAuditDepartmentId } from '../../utils/exportUtils';
+import { useAuditSearchParamSync } from '../../hooks/useAuditSearchParamSync';
+
+const PLANNER_MODES = ['UNIVERSAL_SCOPE', 'SOP_PLANNER', 'KRA_SCOPE'] as const;
 import {
   Sparkles,
   BookOpen,
@@ -50,9 +54,11 @@ export const AIAuditPlanner: React.FC = () => {
 
   const [activePlannerMode, setActivePlannerMode] = useState<'UNIVERSAL_SCOPE' | 'SOP_PLANNER' | 'KRA_SCOPE'>('UNIVERSAL_SCOPE');
 
+  useAuditSearchParamSync('mode', PLANNER_MODES, setActivePlannerMode);
+
   // SOP Planner State
-  const [selectedDeptId, setSelectedDeptId] = useState('DEPT-SALES');
-  const [selectedProjectId, setSelectedProjectId] = useState('PRJ-34P');
+  const [selectedDeptId, setSelectedDeptId] = useState(() => resolveAuditDepartmentId(departments, 'sales', 'crm'));
+  const [selectedProjectId, setSelectedProjectId] = useState(() => projects[0]?.id || '');
   const [isGenerating, setIsGenerating] = useState(false);
   const [planGenerated, setPlanGenerated] = useState(true);
   const [showPromptInspector, setShowPromptInspector] = useState(false);
@@ -60,13 +66,13 @@ export const AIAuditPlanner: React.FC = () => {
   const [retrievalTopK, setRetrievalTopK] = useState(5);
 
   // KRA Scoping Workbench State
-  const [selectedKraUserId, setSelectedKraUserId] = useState<string>(userKras[0]?.userId || 'USR-005');
+  const [selectedKraUserId, setSelectedKraUserId] = useState<string>(() => userKras[0]?.userId || allUsers[0]?.id || '');
   const [showUploadKraModal, setShowUploadKraModal] = useState<boolean>(false);
   const [isFinalizingScope, setIsFinalizingScope] = useState<boolean>(false);
   const [newScopeInput, setNewScopeInput] = useState<string>('');
 
   // Upload KRA Modal Form State
-  const [kraModalUserId, setKraModalUserId] = useState<string>(allUsers[4]?.id || 'USR-005');
+  const [kraModalUserId, setKraModalUserId] = useState<string>(() => allUsers[0]?.id || userKras[0]?.userId || '');
   const [kraModalDocName, setKraModalDocName] = useState<string>('KRA_Executive_FY27_OCR.pdf');
   const [kraModalOcrText, setKraModalOcrText] = useState<string>('');
   const [kraModalConfidence, setKraModalConfidence] = useState<number>(99.1);
@@ -182,7 +188,7 @@ NAME: Ar. Farhan Contractor | DESIGNATION: Head of Design & Site QS | DEPT: Desi
       userId: kraModalUserId,
       userName: userObj?.name || 'Department Officer',
       userRole: userObj?.title || 'Executive',
-      departmentId: userObj?.departmentId || 'DEPT-SALES',
+      departmentId: userObj?.departmentId || resolveAuditDepartmentId(departments, 'sales', 'crm'),
       financialYear: 'FY 2026-27',
       uploadedDocumentName: kraModalDocName,
       ocrConfidenceScore: kraModalConfidence,

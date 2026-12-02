@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAudit } from '../../../context/AuditContext';
 import { LaborCampAndHseAudit } from '../../../types';
+import { resolveAuditDepartmentId } from '../../../utils/exportUtils';
 import {
   Users,
   HardHat,
@@ -18,6 +19,7 @@ export const LaborCampHseAuditView: React.FC = () => {
   const {
     laborAudits,
     projects,
+    departments,
     selectedProjectId,
     issueGhostWorkerDebitNote,
     updateLaborAudit,
@@ -30,7 +32,7 @@ export const LaborCampHseAuditView: React.FC = () => {
   const [debitAmount, setDebitAmount] = useState<number>(0);
   const [debitReason, setDebitReason] = useState<string>('');
 
-  const filteredLabor = laborAudits.filter(l => 
+  const filteredLabor = laborAudits.filter(l =>
     selectedProjectId === 'ALL' || l.projectId === selectedProjectId
   );
 
@@ -60,7 +62,7 @@ export const LaborCampHseAuditView: React.FC = () => {
     const proj = projects.find(p => p.id === labor.projectId);
     createFinding({
       title: `Sub-Contractor Ghost Worker Leakage & Lapsed CAR/WC Insurance: ${labor.contractorName} at ${proj?.name || 'Project'}`,
-      departmentId: 'DEPT-ACC',
+      departmentId: resolveAuditDepartmentId(departments, 'finance', 'account', 'hr'),
       projectId: labor.projectId,
       riskRating: !labor.carInsuranceValid ? 'CRITICAL' : 'HIGH',
       criteria: 'Workmen Compensation Act 1923, Building & Other Construction Workers (BOCW) Act 1996, and Chandak General Conditions of Contract (GCC) Clause 12: Contractors are strictly remunerated solely for workers physically present on site as evidenced by electronic turnstile biometric punch records. Continuous Contractor All Risk (CAR) and Workmen Compensation (WC) insurance policies are mandatory conditions precedent to carrying out site activities.',
@@ -259,13 +261,12 @@ export const LaborCampHseAuditView: React.FC = () => {
                   </td>
 
                   <td>
-                    <span className={`badge ${
-                      labor.auditConclusion === 'WORK_STOPPAGE_HSE'
+                    <span className={`badge ${labor.auditConclusion === 'WORK_STOPPAGE_HSE'
                         ? 'badge-red'
                         : labor.auditConclusion === 'GHOST_WORKER_DEBIT_ISSUED'
-                        ? 'badge-yellow'
-                        : 'badge-green'
-                    }`} style={{ fontSize: '0.7rem' }}>
+                          ? 'badge-yellow'
+                          : 'badge-green'
+                      }`} style={{ fontSize: '0.7rem' }}>
                       {labor.auditConclusion.replace(/_/g, ' ')}
                     </span>
                   </td>

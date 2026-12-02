@@ -1,6 +1,7 @@
 import React from 'react';
 import { useAudit } from '../../../context/AuditContext';
 import { CustomerMilestoneDemandAudit } from '../../../types';
+import { resolveAuditDepartmentId } from '../../../utils/exportUtils';
 import {
   CalendarCheck,
   AlertTriangle,
@@ -17,6 +18,7 @@ export const CustomerMilestonesAuditView: React.FC = () => {
   const {
     milestoneDemands,
     projects,
+    departments,
     selectedProjectId,
     createFinding,
     setActiveTab,
@@ -38,7 +40,7 @@ export const CustomerMilestonesAuditView: React.FC = () => {
     const proj = projects.find(p => p.id === demand.projectId);
     createFinding({
       title: `MahaRERA Section 13 Premature Milestone Demand Notice: ${demand.milestoneName} at ${proj?.name || 'Project'}`,
-      departmentId: 'DEPT-SALES',
+      departmentId: resolveAuditDepartmentId(departments, 'sales', 'crm'),
       projectId: demand.projectId,
       riskRating: 'CRITICAL',
       criteria: 'Real Estate (Regulation and Development) Act 2016 Section 13 & MahaRERA Circular 33/2021: Developers are strictly barred from demanding stage-wise milestone payments prior to receiving written, signed certification from the registered project Architect confirming actual completion of the structural milestone.',

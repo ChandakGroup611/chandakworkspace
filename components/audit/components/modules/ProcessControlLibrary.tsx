@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useAudit } from '../../context/AuditContext';
 import { ControlItem, ControlType, ControlNature, RiskRating } from '../../types';
 import { RiskBadge } from '../common/Badge';
+import { resolveAuditDepartmentId } from '../../utils/exportUtils';
 import {
   Layers,
   Search,
@@ -34,12 +35,9 @@ export const ProcessControlLibrary: React.FC = () => {
   const [showExportModal, setShowExportModal] = useState(false);
 
   // Tree expansion state (deptId -> expanded boolean)
-  const [expandedDepts, setExpandedDepts] = useState<Record<string, boolean>>({
-    'DEPT-SALES': true,
-    'DEPT-CRM': true,
-    'DEPT-PROCURE': true,
-    'DEPT-ACCOUNTS': true
-  });
+  const [expandedDepts, setExpandedDepts] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(departments.map(d => [d.id, true]))
+  );
 
   // Local state for interactive control effectiveness mutations
   const [controlEffectivenessMap, setControlEffectivenessMap] = useState<Record<string, string>>({});
@@ -47,7 +45,7 @@ export const ProcessControlLibrary: React.FC = () => {
   // New Control Form state
   const [newTitle, setNewTitle] = useState('');
   const [newCode, setNewCode] = useState('');
-  const [newDeptId, setNewDeptId] = useState('DEPT-SALES');
+  const [newDeptId, setNewDeptId] = useState(() => resolveAuditDepartmentId(departments, 'sales', 'crm'));
   const [newProcessName, setNewProcessName] = useState('Procurement & Vendor Selection');
   const [newType, setNewType] = useState<ControlType>('PREVENTIVE');
   const [newNature, setNewNature] = useState<ControlNature>('AUTOMATED');

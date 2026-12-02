@@ -84,6 +84,7 @@ const SHORT_NAMES: Record<string, string> = {
   DASHBOARDS: "Dashboards",
   CHANDAK_MEET: "Meet",
   ORG_BUDGET: "Budget",
+  AUDIT_LENS: "Audit",
 };
 
 export default function ModuleSwitcher({ isCompact = false, onCloseMobile, className = "", variant = "menu" }: { isCompact?: boolean; onCloseMobile?: () => void; className?: string; /** "tiles": app-style grid on the phone More page (1 Dec 2026) */ variant?: "menu" | "tiles" }) {

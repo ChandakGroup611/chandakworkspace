@@ -1,5 +1,21 @@
 import React, { useState, useMemo } from 'react';
 import { useAudit } from '../../context/AuditContext';
+import { useAuditSearchParamSync } from '../../hooks/useAuditSearchParamSync';
+
+const COCKPIT_VIEWS = [
+  'COCKPIT',
+  'TREEMAP_TOPOLOGY',
+  'DIGITAL_TWIN',
+  'SAMPLING_MATERIALITY',
+  'ROOT_CAUSE_FISHBONE',
+  'FINANCIAL_WATERFALL',
+  'RERA_ESCROW_FLOW',
+  'RESOURCE_GANTT',
+  'THREE_LINES_DEFENSE',
+  'PROJECT_HEX_MATRIX',
+  'ISSUE_AGING_PYRAMID',
+  'BAC_BOARD_PACK',
+] as const;
 import { RiskBadge, StatusBadge } from '../common/Badge';
 import { RiskMatrix5x5 } from '../common/RiskMatrix5x5';
 import { ExecutiveRiskDial } from '../graphics/ExecutiveRiskDial';
@@ -55,6 +71,7 @@ export const ExecutiveDashboard: React.FC = () => {
   const {
     departments,
     projects,
+    allUsers,
     findings,
     correctiveActions,
     engagements,
@@ -81,6 +98,8 @@ export const ExecutiveDashboard: React.FC = () => {
     | 'ISSUE_AGING_PYRAMID'
     | 'BAC_BOARD_PACK'
   >('COCKPIT');
+
+  useAuditSearchParamSync('view', COCKPIT_VIEWS, setActiveGraphicView);
 
   // Filter States
   const [dateRange, setDateRange] = useState<'FY26-27' | 'Q1' | 'Q2' | 'Q3' | 'Q4' | 'TTM'>('FY26-27');
@@ -183,14 +202,37 @@ export const ExecutiveDashboard: React.FC = () => {
     return Array.from(set);
   }, [findings]);
 
-  // Auditor resource workload data
-  const auditorWorkload = [
-    { name: 'CA Anand Verma', role: 'Audit Director', mandaysBooked: 24, mandaysTotal: 26, activeEngagements: 4, utilization: 92 },
-    { name: 'CA Priya Sundaram', role: 'Sr. Audit Lead', mandaysBooked: 22, mandaysTotal: 24, activeEngagements: 3, utilization: 91 },
-    { name: 'Rohit Kulkarni', role: 'Lead Civil Engineer', mandaysBooked: 19, mandaysTotal: 22, activeEngagements: 3, utilization: 86 },
-    { name: 'Neha Singhania', role: 'RERA Compliance Specialist', mandaysBooked: 18, mandaysTotal: 20, activeEngagements: 2, utilization: 90 },
-    { name: 'Vikram Joshi', role: 'IT & Forensic Auditor', mandaysBooked: 16, mandaysTotal: 22, activeEngagements: 2, utilization: 73 }
-  ];
+  // Live auditor resource workload derived from portal users and audit engagements
+  const auditorWorkload = (() => {
+    const capacityMandays = 24;
+    const sources: Array<{ name: string; role: string }> =
+      allUsers.length > 0
+        ? allUsers.slice(0, 6).map(u => ({
+            name: u.name,
+            role: u.title || u.role.replace(/_/g, ' ')
+          }))
+        : Array.from(new Set(engagements.map(e => e.leadAuditor).filter(Boolean))).map(name => ({
+            name,
+            role: 'Audit Lead'
+          }));
+
+    return sources.map(person => {
+      const assigned = engagements.filter(
+        e => e.leadAuditor && e.leadAuditor.toLowerCase().includes(person.name.toLowerCase())
+      );
+      const activeEngagements = assigned.length;
+      const mandaysBooked = Math.min(capacityMandays, activeEngagements * 6);
+      const utilization = Math.min(100, Math.round((mandaysBooked / capacityMandays) * 100));
+      return {
+        name: person.name,
+        role: person.role,
+        mandaysBooked,
+        mandaysTotal: capacityMandays,
+        activeEngagements,
+        utilization
+      };
+    });
+  })();
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -215,7 +257,7 @@ export const ExecutiveDashboard: React.FC = () => {
             Internal Audit & Risk Intelligence Cockpit
           </h2>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.825rem', marginTop: 4 }}>
-            Continuous oversight across 11 operating entities, 5 residential developments, and MahaRERA Escrow compliance
+            Continuous oversight across {departments.length} operating entities, {projects.length} developments, and MahaRERA Escrow compliance
           </p>
         </div>
 

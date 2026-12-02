@@ -270,7 +270,9 @@ export default function AuditWorkspaceShell({
       initialTab={initialTab}
       portalThemeMode={isLight ? "light" : "dark"}
     >
-      <AuditInnerShell />
+      <React.Suspense fallback={null}>
+        <AuditInnerShell />
+      </React.Suspense>
     </AuditProvider>
   );
 }

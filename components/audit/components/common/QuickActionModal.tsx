@@ -13,6 +13,7 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { RiskRating } from '../../types';
+import { resolveAuditDepartmentId } from '../../utils/exportUtils';
 
 interface QuickActionModalProps {
   isOpen: boolean;
@@ -40,8 +41,8 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({ isOpen, onCl
   const [findingTitle, setFindingTitle] = useState('');
   const [findingCondition, setFindingCondition] = useState('');
   const [findingSeverity, setFindingSeverity] = useState<RiskRating>('HIGH');
-  const [findingProjectId, setFindingProjectId] = useState(projects[0]?.id || 'PROJ-CH-01');
-  const [findingDeptId, setFindingDeptId] = useState(departments[0]?.id || 'DEPT-QS-BILLING');
+  const [findingProjectId, setFindingProjectId] = useState(projects[0]?.id || '');
+  const [findingDeptId, setFindingDeptId] = useState(() => resolveAuditDepartmentId(departments, 'qs', 'billing', 'contract', 'civil'));
   const [findingFinancialRisk, setFindingFinancialRisk] = useState('4500000');
 
   // Debit Note State
@@ -107,7 +108,7 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({ isOpen, onCl
 
     createEvidenceRequest({
       title: evidenceTitle,
-      departmentId: 'DEPT-QS-BILLING',
+      departmentId: resolveAuditDepartmentId(departments, evidenceDept, 'qs', 'billing', 'contract'),
       description: `Immediate audit evidence request for internal audit compliance verification.`,
       dueDate: evidenceDueDate,
       status: 'REQUESTED'

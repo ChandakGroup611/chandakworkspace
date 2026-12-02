@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAudit } from '../../../context/AuditContext';
 import { RealEstateTaxAudit } from '../../../types';
+import { resolveAuditDepartmentId } from '../../../utils/exportUtils';
 import {
   FileText,
   AlertTriangle,
@@ -17,6 +18,7 @@ export const RealEstateTaxAuditView: React.FC = () => {
   const {
     realEstateTaxes,
     projects,
+    departments,
     selectedProjectId,
     updateRealEstateTax,
     createFinding,
@@ -26,7 +28,7 @@ export const RealEstateTaxAuditView: React.FC = () => {
 
   const [selectedTaxForModal, setSelectedTaxForModal] = useState<RealEstateTaxAudit | null>(null);
 
-  const filteredTaxes = realEstateTaxes.filter(t => 
+  const filteredTaxes = realEstateTaxes.filter(t =>
     selectedProjectId === 'ALL' || t.projectId === selectedProjectId
   );
 
@@ -41,7 +43,7 @@ export const RealEstateTaxAuditView: React.FC = () => {
     const proj = projects.find(p => p.id === tax.projectId);
     createFinding({
       title: `Statutory Real Estate Withholding & Tax Deficit: ${tax.taxCategory.replace(/_/g, ' ')} at ${proj?.name || 'Project'}`,
-      departmentId: 'DEPT-ACC',
+      departmentId: resolveAuditDepartmentId(departments, 'finance', 'account', 'tax'),
       projectId: tax.projectId,
       riskRating: tax.auditStatus === 'DEMAND_NOTICE_RISK' ? 'CRITICAL' : 'HIGH',
       criteria: 'Income Tax Act 1961 Section 194-IA / 194-IC & Central Goods and Services Tax Act 2017 Notification 4/2019-CT(R) and Rule 42/43: Real estate developers must ensure 100% reconciliation of buyer TDS challans (Form 16B) with 26AS, timely reverse charge GST deposit on Development Rights (TDR) prior to OC, and mandatory proportionate ITC reversal for residential units.',
@@ -233,13 +235,12 @@ export const RealEstateTaxAuditView: React.FC = () => {
                   </td>
 
                   <td>
-                    <span className={`badge ${
-                      tax.auditStatus === 'DEMAND_NOTICE_RISK'
+                    <span className={`badge ${tax.auditStatus === 'DEMAND_NOTICE_RISK'
                         ? 'badge-red'
                         : tax.auditStatus === 'SHORTFALL_IDENTIFIED'
-                        ? 'badge-yellow'
-                        : 'badge-green'
-                    }`} style={{ fontSize: '0.7rem' }}>
+                          ? 'badge-yellow'
+                          : 'badge-green'
+                      }`} style={{ fontSize: '0.7rem' }}>
                       {tax.auditStatus.replace(/_/g, ' ')}
                     </span>
                   </td>

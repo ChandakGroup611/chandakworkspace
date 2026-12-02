@@ -3,34 +3,55 @@ import { useAudit } from '../../context/AuditContext';
 import { ShieldCheck, CheckCircle2, AlertTriangle, ArrowRight, FileCheck, Landmark, Coins, Scale, Building } from 'lucide-react';
 
 export const MahaReraThreeWayEscrowReconciler: React.FC = () => {
-  const { projects, selectedProjectId, setActiveTab } = useAudit();
-  const [activeProject, setActiveProject] = useState<string>('PROJ-34PARK');
+  const { projects, reraRecords, form3Simulations, setActiveTab } = useAudit();
+  const [activeProject, setActiveProject] = useState<string>(() => projects[0]?.id || '');
 
-  // Simulated project parameters
   const project = projects.find(p => p.id === activeProject) || projects[0];
 
-  const totalSalesRealizedCr = 320.0;
-  const mandatoryEscrowDeposit70Cr = totalSalesRealizedCr * 0.7; // ₹224.0 Cr
-  const actualEscrowDepositCr = 224.0;
+  if (!project) {
+    return (
+      <div className="cal-glass-card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 220, gap: 10 }}>
+        <ShieldCheck size={24} color="var(--accent-gold)" />
+        <h3 style={{ fontSize: '1.1rem', margin: 0 }}>Form 1 + Form 2 + Form 3 Escrow Withdrawal Reconciler</h3>
+        <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0 }}>
+          No MahaRERA projects available in current audit scope.
+        </p>
+      </div>
+    );
+  }
+
+  const rera = reraRecords.find(r => r.projectId === project.id);
+  const form3 = form3Simulations.find(f => f.projectId === project.id);
+
+  const projectEstCr = project.projectValueCr || 0;
+  const totalSalesRealizedCr = form3?.cumulativeSalesCollectionsCr ?? rera?.totalCollectionsCr ?? 0;
+  const mandatoryEscrowDeposit70Cr = Number((totalSalesRealizedCr * 0.7).toFixed(2));
+  const actualEscrowDepositCr = rera?.designatedAccountDepositCr ?? mandatoryEscrowDeposit70Cr;
 
   // Form 1 Architect inputs
-  const form1PercentCompletion = 62.5; // 62.5% physical progress
-  const form1Architect = 'Hafeez Contractor Architects';
-  const form1Date = '15-Sep-2026';
+  const form2EstimatedCostCr = form3?.totalProjectCostEstimatedCr ?? projectEstCr;
+  const form2IncurredCostCr = form3
+    ? (form3.totalLandCostIncurredCr + form3.actualConstructionCostIncurredCr + form3.machineryAndConsultantCostCr + form3.interestDuringConstructionCr)
+    : Number((form2EstimatedCostCr * (rera?.depositPercent ? Math.min(100, rera.depositPercent) / 100 : 0)).toFixed(2));
+  const form1PercentCompletion = form2EstimatedCostCr > 0
+    ? Number(Math.min(100, (form2IncurredCostCr / form2EstimatedCostCr) * 100).toFixed(1))
+    : 0;
+  const form1Architect = rera?.architectCertDate ? 'Certified (Form 1 Filed)' : 'Pending Architect Form 1';
+  const form1Date = rera?.architectCertDate || 'Not Filed';
 
   // Form 2 Engineer inputs
-  const form2EstimatedCostCr = 280.0;
-  const form2IncurredCostCr = 175.0; // (175/280) = 62.5% cost incurred
-  const form2Engineer = 'Sterling Engineering Consultants';
-  const form2Date = '18-Sep-2026';
+  const form2Engineer = rera?.engineerCertDate ? 'Certified (Form 2 Filed)' : 'Pending Engineer Form 2';
 
   // Form 3 CA Certificate inputs
   const form3EligibleWithdrawalCr = Math.min(
     actualEscrowDepositCr * (form1PercentCompletion / 100),
     form2IncurredCostCr
-  ); // ₹140.0 Cr
-  const actualWithdrawalToDateCr = 136.5;
-  const surplusSafeBufferCr = form3EligibleWithdrawalCr - actualWithdrawalToDateCr; // ₹3.5 Cr
+  );
+  const actualWithdrawalToDateCr = form3?.actualCumulativeWithdrawnCr ?? 0;
+  const surplusSafeBufferCr = form3EligibleWithdrawalCr - actualWithdrawalToDateCr;
+  const actualEscrowRatio = totalSalesRealizedCr > 0
+    ? ((actualEscrowDepositCr / totalSalesRealizedCr) * 100).toFixed(1)
+    : '0.0';
 
   const isCompliant = actualEscrowDepositCr >= mandatoryEscrowDeposit70Cr && actualWithdrawalToDateCr <= form3EligibleWithdrawalCr;
 
@@ -65,16 +86,19 @@ export const MahaReraThreeWayEscrowReconciler: React.FC = () => {
 
         {/* Project Selector */}
         <select
-          value={activeProject}
+          value={project.id}
           onChange={e => setActiveProject(e.target.value)}
           className="form-select"
           style={{ fontSize: '0.8rem', padding: '6px 12px' }}
         >
-          {projects.map(p => (
-            <option key={p.id} value={p.id}>
-              🏢 {p.name} • {p.location} (₹{p.projectValueCr} Cr)
-            </option>
-          ))}
+          {projects.map(p => {
+            const valCr = p.projectValueCr || 0;
+            return (
+              <option key={p.id} value={p.id}>
+                🏢 {p.name} • {p.location} (₹{valCr} Cr)
+              </option>
+            );
+          })}
         </select>
       </div>
 
@@ -159,7 +183,7 @@ export const MahaReraThreeWayEscrowReconciler: React.FC = () => {
           }}>
             <span>Engineer: <strong>{form2Engineer}</strong></span>
             <span>Est Total Cost: <strong>₹{form2EstimatedCostCr.toFixed(1)} Cr</strong></span>
-            <span>Cost Progress: <strong>{((form2IncurredCostCr / form2EstimatedCostCr) * 100).toFixed(1)}%</strong></span>
+            <span>Cost Progress: <strong>{form2EstimatedCostCr > 0 ? ((form2IncurredCostCr / form2EstimatedCostCr) * 100).toFixed(1) : '0.0'}%</strong></span>
           </div>
         </div>
 
@@ -197,16 +221,18 @@ export const MahaReraThreeWayEscrowReconciler: React.FC = () => {
             gap: 2
           }}>
             <span>Actual Withdrawn: <strong>₹{actualWithdrawalToDateCr.toFixed(1)} Cr</strong></span>
-            <span>Unutilized Cushion: <strong style={{ color: 'var(--status-pass)' }}>₹{surplusSafeBufferCr.toFixed(1)} Cr Safe</strong></span>
-            <span>Escrow Sweep Rate: <strong>70.0% Exact</strong></span>
+            <span>Unutilized Cushion: <strong style={{ color: surplusSafeBufferCr >= 0 ? 'var(--status-pass)' : 'var(--risk-critical)' }}>₹{surplusSafeBufferCr.toFixed(1)} Cr {surplusSafeBufferCr >= 0 ? 'Safe' : 'Overdrawn'}</strong></span>
+            <span>Escrow Sweep Rate: <strong>{actualEscrowRatio}%</strong></span>
           </div>
         </div>
       </div>
 
       {/* Bottom Cross-Verification Result Banner */}
       <div style={{
-        background: 'linear-gradient(90deg, rgba(16, 185, 129, 0.15) 0%, rgba(13, 148, 136, 0.1) 100%)',
-        border: '1px solid rgba(16, 185, 129, 0.4)',
+        background: isCompliant
+          ? 'linear-gradient(90deg, rgba(16, 185, 129, 0.15) 0%, rgba(13, 148, 136, 0.1) 100%)'
+          : 'linear-gradient(90deg, rgba(225, 29, 72, 0.15) 0%, rgba(244, 63, 94, 0.08) 100%)',
+        border: isCompliant ? '1px solid rgba(16, 185, 129, 0.4)' : '1px solid rgba(225, 29, 72, 0.4)',
         borderRadius: 'var(--radius-sm)',
         padding: '12px 18px',
         display: 'flex',
@@ -216,13 +242,15 @@ export const MahaReraThreeWayEscrowReconciler: React.FC = () => {
         gap: 12
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <CheckCircle2 size={20} color="var(--status-pass)" />
+          {isCompliant ? <CheckCircle2 size={20} color="var(--status-pass)" /> : <AlertTriangle size={20} color="var(--risk-critical)" />}
           <div>
             <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-              MahaRERA 3-Way Reconciliation Passed with Zero Negative Variance
+              {isCompliant
+                ? `MahaRERA 3-Way Reconciliation Balanced for ${project.name}`
+                : `Escrow Variance Detected for ${project.name}`}
             </div>
             <div style={{ fontSize: '0.725rem', color: 'var(--text-secondary)' }}>
-              Bank Designated Escrow Account (#AXIS-RERA-3482) is fully balanced. No excess drawdown detected.
+              {project.reraNumber || 'MahaRERA Registration'} • {rera?.quarter || 'Live Audit Telemetry'} • Deposit ₹{actualEscrowDepositCr.toFixed(2)} Cr vs 70% Mandate ₹{mandatoryEscrowDeposit70Cr.toFixed(2)} Cr
             </div>
           </div>
         </div>

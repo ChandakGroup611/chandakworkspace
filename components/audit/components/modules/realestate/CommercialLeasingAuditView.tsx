@@ -1,6 +1,7 @@
 import React from 'react';
 import { useAudit } from '../../../context/AuditContext';
 import { CommercialLeaseCamAudit } from '../../../types';
+import { resolveAuditDepartmentId } from '../../../utils/exportUtils';
 import {
   Building2,
   Store,
@@ -16,6 +17,7 @@ import {
 export const CommercialLeasingAuditView: React.FC = () => {
   const {
     commercialLeases,
+    departments,
     createFinding,
     setActiveTab,
     addToast
@@ -29,7 +31,7 @@ export const CommercialLeasingAuditView: React.FC = () => {
   const handleEscalateToFinding = (lease: CommercialLeaseCamAudit) => {
     createFinding({
       title: `Retail Tenant Turnover Under-Reporting & Revenue Share Deficit: ${lease.tenantName} (${lease.assetName})`,
-      departmentId: 'DEPT-SALES',
+      departmentId: resolveAuditDepartmentId(departments, 'sales', 'leasing', 'crm'),
       riskRating: 'HIGH',
       criteria: 'Chandak Commercial Lease Agreement Clause 7.2 (Revenue Share Audit & POS API Integration): Tenants operating under revenue-share or hybrid MG models are obligated to furnish true, certified monthly gross sales returns reconciled with GSTR-1 filings. Landlord reserves absolute right to inspect POS terminals and audit GSTR-1 portal records.',
       condition: `Substantive audit of GSTR-1 and POS cash register settlement batches for ${lease.tenantName} at ${lease.assetName} established actual monthly gross sales of ₹${(lease.auditedTenantPosSalesINR / 100000).toFixed(2)} Lakhs, against reported tenant turnover of ₹${(lease.tenantReportedMonthlySalesINR / 100000).toFixed(2)} Lakhs (Under-reporting variance of ₹${(lease.salesUnderReportingVarianceINR / 100000).toFixed(2)} Lakhs). Unbilled additional turnover rent of ₹${(lease.additionalRevShareRecoverableINR / 100000).toFixed(2)} Lakhs is outstanding for recovery.`,

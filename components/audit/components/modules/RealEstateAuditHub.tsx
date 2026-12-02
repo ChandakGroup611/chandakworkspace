@@ -15,7 +15,22 @@ import { LaborCampHseAuditView } from './realestate/LaborCampHseAuditView';
 import { CustomerMilestonesAuditView } from './realestate/CustomerMilestonesAuditView';
 import { CommercialLeasingAuditView } from './realestate/CommercialLeasingAuditView';
 import { Form3SimulatorModal } from './realestate/Form3SimulatorModal';
-import { exportContractorBillsToCSV } from '../../utils/exportUtils';
+import { exportContractorBillsToCSV, resolveAuditDepartmentId } from '../../utils/exportUtils';
+import { useAuditSearchParamSync } from '../../hooks/useAuditSearchParamSync';
+
+const REAL_ESTATE_SUB_TABS = [
+  'RA_BILLS',
+  'MATERIAL_RECON',
+  'COST_TO_COMPLETE',
+  'LAND_JDA',
+  'SALES_INTEGRITY',
+  'TAX_TDR_COMPLIANCE',
+  'LABOR_HSE_AUDIT',
+  'CUSTOMER_DEMANDS',
+  'COMMERCIAL_LEASING',
+  'HANDOVER_CAM',
+  'RERA_ESCROW',
+] as const;
 import {
   HardHat,
   Building,
@@ -55,6 +70,7 @@ export const RealEstateAuditHub: React.FC = () => {
     milestoneDemands,
     commercialLeases,
     projects,
+    departments,
     selectedProjectId,
     createFinding,
     setActiveTab,
@@ -75,6 +91,8 @@ export const RealEstateAuditHub: React.FC = () => {
     | 'HANDOVER_CAM'
     | 'RERA_ESCROW'
   >('RA_BILLS');
+
+  useAuditSearchParamSync('tab', REAL_ESTATE_SUB_TABS, setActiveSubTab);
 
   const [isForm3SimulatorOpen, setIsForm3SimulatorOpen] = useState(false);
 
@@ -119,7 +137,7 @@ export const RealEstateAuditHub: React.FC = () => {
     const proj = projects.find(p => p.id === bill.projectId);
     createFinding({
       title: `Contractor RA Bill Discrepancy & JMR Overbilling: ${bill.contractorName} (${bill.billNumber})`,
-      departmentId: 'DEPT-ACC',
+      departmentId: resolveAuditDepartmentId(departments, 'finance', 'account', 'qs', 'civil'),
       projectId: bill.projectId,
       riskRating: 'HIGH',
       criteria: 'ICAI Technical Guide on Internal Audit of Construction Enterprises & Chandak Standard Works Contract Clause 14: Contractor RA bills must strictly match joint physical laser measurement records (JMR), approved BOQ line-item rates, and mandatory statutory remittances (PF/ESIC electronic challans).',
@@ -138,7 +156,7 @@ export const RealEstateAuditHub: React.FC = () => {
     const proj = projects.find(p => p.id === recon.projectId);
     createFinding({
       title: `Excessive Material Wastage & Scrap Leakage: ${recon.materialType} at ${proj?.name || 'Project'}`,
-      departmentId: 'DEPT-ACC',
+      departmentId: resolveAuditDepartmentId(departments, 'finance', 'account', 'proc', 'civil'),
       projectId: recon.projectId,
       riskRating: 'HIGH',
       criteria: `IS 1786 / IS 456 & Chandak SOP-PROC-04: Allowable structural consumption variance must not exceed ${recon.allowableTolerancePercent}% of theoretical Bar Bending Schedule (BBS) / Mix Design. Any excess consumption beyond tolerance is contractually recoverable from the civil contractor.`,
@@ -606,10 +624,10 @@ export const RealEstateAuditHub: React.FC = () => {
                           fontWeight: 700,
                           background:
                             bill.auditConclusion === 'VERIFIED_CLEAR' ? 'var(--risk-low-subtle)' :
-                            bill.auditConclusion === 'HELD_RECOVERY_DEBIT_NOTE' ? 'var(--risk-critical-subtle)' : 'var(--risk-high-subtle)',
+                              bill.auditConclusion === 'HELD_RECOVERY_DEBIT_NOTE' ? 'var(--risk-critical-subtle)' : 'var(--risk-high-subtle)',
                           color:
                             bill.auditConclusion === 'VERIFIED_CLEAR' ? '#34D399' :
-                            bill.auditConclusion === 'HELD_RECOVERY_DEBIT_NOTE' ? '#FB7185' : '#FBBF24'
+                              bill.auditConclusion === 'HELD_RECOVERY_DEBIT_NOTE' ? '#FB7185' : '#FBBF24'
                         }}>
                           {bill.auditConclusion.replace(/_/g, ' ')}
                         </span>
@@ -776,10 +794,10 @@ export const RealEstateAuditHub: React.FC = () => {
                           fontWeight: 700,
                           background:
                             recon.auditStatus === 'PASS_WITHIN_TOLERANCE' ? 'var(--risk-low-subtle)' :
-                            recon.auditStatus === 'DEBIT_NOTE_EXECUTED' ? 'rgba(16, 185, 129, 0.15)' : 'var(--risk-critical-subtle)',
+                              recon.auditStatus === 'DEBIT_NOTE_EXECUTED' ? 'rgba(16, 185, 129, 0.15)' : 'var(--risk-critical-subtle)',
                           color:
                             recon.auditStatus === 'PASS_WITHIN_TOLERANCE' ? '#34D399' :
-                            recon.auditStatus === 'DEBIT_NOTE_EXECUTED' ? '#10B981' : '#FB7185'
+                              recon.auditStatus === 'DEBIT_NOTE_EXECUTED' ? '#10B981' : '#FB7185'
                         }}>
                           {recon.auditStatus.replace(/_/g, ' ')}
                         </span>
@@ -1050,10 +1068,10 @@ export const RealEstateAuditHub: React.FC = () => {
                           borderRadius: 4,
                           background:
                             sale.cancellationStatus === 'ACTIVE_BOOKING' ? 'var(--risk-low-subtle)' :
-                            sale.cancellationStatus === 'CANCELLED_EMD_FORFEITED' ? 'rgba(56, 189, 248, 0.15)' : 'var(--risk-critical-subtle)',
+                              sale.cancellationStatus === 'CANCELLED_EMD_FORFEITED' ? 'rgba(56, 189, 248, 0.15)' : 'var(--risk-critical-subtle)',
                           color:
                             sale.cancellationStatus === 'ACTIVE_BOOKING' ? '#34D399' :
-                            sale.cancellationStatus === 'CANCELLED_EMD_FORFEITED' ? '#38BDF8' : '#FB7185'
+                              sale.cancellationStatus === 'CANCELLED_EMD_FORFEITED' ? '#38BDF8' : '#FB7185'
                         }}>
                           {sale.cancellationStatus.replace(/_/g, ' ')}
                         </span>

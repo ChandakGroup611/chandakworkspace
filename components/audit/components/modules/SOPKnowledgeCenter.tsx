@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAudit } from '../../context/AuditContext';
 import { SOPDocument, SOPClause } from '../../types';
+import { resolveAuditDepartmentId } from '../../utils/exportUtils';
 import {
   BookOpen,
   Search,
@@ -53,7 +54,7 @@ export const SOPKnowledgeCenter: React.FC = () => {
   const handleLoadSampleOcr = (type: 'SALES' | 'RA_BILLS' | 'LAND') => {
     if (type === 'SALES') {
       setTitle('Real Estate Sales, Booking Agreements & Price Concessions SOP');
-      setDeptId('DEPT-SALES');
+      setDeptId(resolveAuditDepartmentId(departments, 'sales', 'crm'));
       setVersion('3.4');
       setOwner('Suresh Mehta (Chief Sales Officer)');
       setOcrFileName('SOP_SALES_BOOKING_OCR_SCAN_2026.pdf');
@@ -64,7 +65,7 @@ CLAUSE 7.2.4: Channel partner brokerage invoices are releaseable only upon verif
 CLAUSE 7.3.1: In event of customer cancellation, 10% Earnest Money Deposit must be forfeited before token refund.`);
     } else if (type === 'RA_BILLS') {
       setTitle('Contractor RA Bill Verification, JMR Laser Measurement & Rebar Yield SOP');
-      setDeptId('DEPT-ACC');
+      setDeptId(resolveAuditDepartmentId(departments, 'finance', 'account', 'acc'));
       setVersion('4.1');
       setOwner('Kavita Rao (GM - Accounts Payable)');
       setOcrFileName('SOP_CIV_RA_BILL_JMR_OCR_2026.pdf');
@@ -75,7 +76,7 @@ CLAUSE 5.1.1: 5% of gross bill must be deducted as Retention Money until Defect 
 CLAUSE 5.3.2: No contractor payment voucher may be disbursed without electronic challan receipts (ECR) for PF and ESIC.`);
     } else {
       setTitle('Land Due Diligence, 30-Year Title Search & JDA Entitlement SOP');
-      setDeptId('DEPT-LEG');
+      setDeptId(resolveAuditDepartmentId(departments, 'legal', 'compliance', 'rera'));
       setVersion('2.8');
       setOwner('Adv. Manisha Trivedi (Legal Head)');
       setOcrFileName('SOP_LAND_DUE_DILIGENCE_OCR_2026.pdf');

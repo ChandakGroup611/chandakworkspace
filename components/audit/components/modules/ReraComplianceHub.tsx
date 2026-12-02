@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useAudit } from '../../context/AuditContext';
 import { ReraComplianceRecord } from '../../types';
 import { MahaReraThreeWayEscrowReconciler } from '../graphics/MahaReraThreeWayEscrowReconciler';
-import { exportReraEscrowToCSV } from '../../utils/exportUtils';
+import { exportReraEscrowToCSV, resolveAuditDepartmentId } from '../../utils/exportUtils';
 import {
   ShieldCheck,
   AlertTriangle,
@@ -25,6 +25,7 @@ export const ReraComplianceHub: React.FC = () => {
   const {
     reraRecords,
     projects,
+    departments,
     updateReraRecord,
     createFinding,
     setActiveTab,
@@ -49,7 +50,7 @@ export const ReraComplianceHub: React.FC = () => {
     const project = projects.find(p => p.id === record.projectId);
     createFinding({
       title: `RERA Section 4(2)(l)(D) Non-Compliance: Escrow Deficiency in ${project?.name || 'Project'}`,
-      departmentId: 'DEPT-FIN',
+      departmentId: resolveAuditDepartmentId(departments, 'finance', 'treasury', 'account'),
       projectId: record.projectId,
       riskRating: 'CRITICAL',
       criteria: 'RERA Section 4(2)(l)(D) and MahaRERA Circular No. 3/2017: 70% of all customer collections must be deposited into the designated scheduled bank account for land & construction costs.',

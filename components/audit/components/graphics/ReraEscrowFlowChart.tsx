@@ -37,31 +37,47 @@ export const ReraEscrowFlowChart: React.FC = () => {
 
   const escrowStates: ProjectEscrowState[] = projects.map(p => {
     const rera = reraRecords.find(r => r.projectId === p.id);
-    const collections = p.projectValueCr * 0.4;
+    const estCr = p.projectValueCr || 0;
+    const collections = rera?.totalCollectionsCr ?? estCr * 0.4;
     const required = collections * 0.7;
+    const actualDeposit = rera?.designatedAccountDepositCr ?? required;
     return {
       projectId: p.id,
       projectName: p.name,
       location: p.location,
       totalCollectionsCr: collections,
       requiredEscrowCr: required,
-      actualEscrowDepositCr: required,
-      depositPercent: 70.0,
+      actualEscrowDepositCr: actualDeposit,
+      depositPercent: collections > 0 ? Number(((actualDeposit / collections) * 100).toFixed(1)) : 0,
       eligibleWithdrawalsCr: required * 0.8,
       actualWithdrawalsCr: required * 0.75,
-      surplusDeficitCr: 0,
-      architectCertValid: rera ? Boolean(rera.architectCertDate) : true,
-      engineerCertValid: rera ? Boolean(rera.engineerCertDate) : true,
-      caCertValid: rera ? Boolean(rera.caCertDate) : true,
+      surplusDeficitCr: actualDeposit - required,
+      architectCertValid: rera ? Boolean(rera.architectCertDate) : false,
+      engineerCertValid: rera ? Boolean(rera.engineerCertDate) : false,
+      caCertValid: rera ? Boolean(rera.caCertDate) : false,
       status: p.reraAccountStatus === 'COMPLIANT' ? 'COMPLIANT' : 'DEFICIENCY'
     };
   });
 
   const currentProject = escrowStates.find(p => p.projectId === selectedProjectId) || escrowStates[0];
 
+  if (!currentProject) {
+    return (
+      <div className="cal-glass-card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 220, gap: 10 }}>
+        <ShieldCheck size={24} color="var(--accent-gold)" />
+        <h3 style={{ fontSize: '1.1rem', margin: 0 }}>RERA Escrow Flow &amp; CA Certificate Verifier</h3>
+        <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0 }}>
+          No active MahaRERA projects found in current audit scope.
+        </p>
+      </div>
+    );
+  }
+
   const totalCollectionsAllCr = escrowStates.reduce((s, p) => s + p.totalCollectionsCr, 0);
   const totalEscrowDepositsCr = escrowStates.reduce((s, p) => s + p.actualEscrowDepositCr, 0);
-  const overallEscrowPercent = ((totalEscrowDepositsCr / totalCollectionsAllCr) * 100).toFixed(1);
+  const overallEscrowPercent = totalCollectionsAllCr > 0
+    ? ((totalEscrowDepositsCr / totalCollectionsAllCr) * 100).toFixed(1)
+    : '0.0';
 
   return (
     <div className="cal-glass-card" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>

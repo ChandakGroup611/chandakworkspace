@@ -1,51 +1,166 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useAudit } from '../../../context/AuditContext';
 import { MahaReraForm3Calculation } from '../../../types';
+import { resolveAuditDepartmentId } from '../../../utils/exportUtils';
 import {
   Calculator,
   ShieldCheck,
   AlertTriangle,
   AlertOctagon,
-  FileCheck2,
-  Coins,
   Building,
-  Scale,
   Printer,
-  Sparkles,
-  CheckCircle2
+  Save,
 } from 'lucide-react';
 
+const buildFallbackForm3Simulation = (
+  project?: {
+    id: string;
+    name: string;
+    reraNumber?: string;
+    projectValueCr?: number;
+  }
+): MahaReraForm3Calculation => {
+  const estTotalCr = Number((project?.projectValueCr || 0).toFixed(2));
+  const estConstCr = Number((estTotalCr * 0.65).toFixed(2));
+  const now = new Date();
+  const quarter = `Q${Math.floor(now.getMonth() / 3) + 1} FY${String(now.getFullYear()).slice(-2)}-${String(now.getFullYear() + 1).slice(-2)}`;
+
+  return {
+    projectId: project?.id || '',
+    projectName: project?.name || 'No Project Selected',
+    reraRegistrationNumber: project?.reraNumber || 'Pending MahaRERA Registration',
+    asOfQuarter: quarter,
+    acquisitionCostCr: 0,
+    stampDutyRegistrationCr: 0,
+    legalLiaisonApprovalsCr: 0,
+    totalLandCostEstimatedCr: Number((estTotalCr * 0.35).toFixed(2)),
+    totalLandCostIncurredCr: 0,
+    estimatedConstructionCostCr: estConstCr,
+    actualConstructionCostIncurredCr: 0,
+    machineryAndConsultantCostCr: 0,
+    interestDuringConstructionCr: 0,
+    totalDevelopmentCostEstimatedCr: estConstCr,
+    totalDevelopmentCostIncurredCr: 0,
+    totalProjectCostEstimatedCr: estTotalCr,
+    totalProjectCostIncurredCr: 0,
+    proportionOfIncurredToEstimatedPercent: 0,
+    cumulativeSalesCollectionsCr: 0,
+    statutory70PercentEscrowShareCr: 0,
+    eligibleCumulativeWithdrawalCr: 0,
+    actualCumulativeWithdrawnCr: 0,
+    balanceInDesignatedEscrowCr: 0,
+    overdrawnEscrowExcessCr: 0,
+    caComplianceStatus: 'CERTIFIED_CLEAR',
+    seniorCaAuditObservations: '',
+  };
+};
+
 export const Form3SimulatorModal: React.FC<{ isOpen: boolean; onClose: () => void }> = ({ isOpen, onClose }) => {
-  const { form3Simulations, projects, addToast, createFinding, setActiveTab } = useAudit();
+  const {
+    form3Simulations,
+    projects,
+    departments,
+    addForm3Simulation,
+    updateForm3Simulation,
+    addToast,
+    createFinding,
+    setActiveTab,
+  } = useAudit();
+
+  const availableModels = useMemo<MahaReraForm3Calculation[]>(() => {
+    const map = new Map<string, MahaReraForm3Calculation>();
+    for (const sim of form3Simulations) {
+      map.set(sim.projectId, sim);
+    }
+    for (const proj of projects) {
+      if (!map.has(proj.id)) {
+        map.set(proj.id, buildFallbackForm3Simulation(proj));
+      }
+    }
+    return Array.from(map.values());
+  }, [form3Simulations, projects]);
 
   const [selectedProjectId, setSelectedProjectId] = useState<string>(
-    form3Simulations[0]?.projectId || 'PRJ-NOS'
+    () => form3Simulations[0]?.projectId || projects[0]?.id || ''
   );
 
-  const currentSimulation = form3Simulations.find(f => f.projectId === selectedProjectId) || form3Simulations[0];
+  const currentSimulation = useMemo(() => {
+    const matched =
+      availableModels.find(f => f.projectId === selectedProjectId) || availableModels[0];
+    return matched || buildFallbackForm3Simulation();
+  }, [availableModels, selectedProjectId]);
+
+  const hasPersistedSimulation = form3Simulations.some(
+    f => f.projectId === currentSimulation.projectId
+  );
 
   // Dynamic Simulator State
-  const [actualConstCost, setActualConstCost] = useState<number>(currentSimulation.actualConstructionCostIncurredCr);
-  const [collections, setCollections] = useState<number>(currentSimulation.cumulativeSalesCollectionsCr);
-  const [withdrawn, setWithdrawn] = useState<number>(currentSimulation.actualCumulativeWithdrawnCr);
-  const [showCertificateView, setShowCertificateView] = useState<boolean>(false);
+  const [actualConstCost, setActualConstCost] = useState<number>(
+    currentSimulation.actualConstructionCostIncurredCr
+  );
+  const [collections, setCollections] = useState<number>(
+    currentSimulation.cumulativeSalesCollectionsCr
+  );
+  const [withdrawn, setWithdrawn] = useState<number>(
+    currentSimulation.actualCumulativeWithdrawnCr
+  );
 
-  // Recalculations
+  useEffect(() => {
+    setActualConstCost(currentSimulation.actualConstructionCostIncurredCr);
+    setCollections(currentSimulation.cumulativeSalesCollectionsCr);
+    setWithdrawn(currentSimulation.actualCumulativeWithdrawnCr);
+    if (!selectedProjectId && currentSimulation.projectId) {
+      setSelectedProjectId(currentSimulation.projectId);
+    }
+  }, [currentSimulation, selectedProjectId]);
+
+  // Recalculations (divide-by-zero safe)
   const totalLandIncurred = currentSimulation.totalLandCostIncurredCr;
-  const totalDevIncurred = actualConstCost + currentSimulation.machineryAndConsultantCostCr + currentSimulation.interestDuringConstructionCr;
+  const totalDevIncurred =
+    actualConstCost +
+    currentSimulation.machineryAndConsultantCostCr +
+    currentSimulation.interestDuringConstructionCr;
   const totalProjectIncurred = totalLandIncurred + totalDevIncurred;
-  const proportionPercent = Number(((totalProjectIncurred / currentSimulation.totalProjectCostEstimatedCr) * 100).toFixed(2));
+  const proportionPercent =
+    currentSimulation.totalProjectCostEstimatedCr > 0
+      ? Number(
+          Math.min(
+            100,
+            (totalProjectIncurred / currentSimulation.totalProjectCostEstimatedCr) * 100
+          ).toFixed(2)
+        )
+      : 0;
 
-  const statutory70PercentEscrowShare = Number((collections * 0.70).toFixed(2));
-  const eligibleCumulativeWithdrawal = Number((statutory70PercentEscrowShare * (proportionPercent / 100)).toFixed(2));
+  const statutory70PercentEscrowShare = Number((collections * 0.7).toFixed(2));
+  const eligibleCumulativeWithdrawal = Number(
+    (statutory70PercentEscrowShare * (proportionPercent / 100)).toFixed(2)
+  );
   const overdrawnExcess = Number(Math.max(0, withdrawn - eligibleCumulativeWithdrawal).toFixed(2));
   const isOverdrawn = overdrawnExcess > 0;
+
+  const handleSaveSimulation = () => {
+    if (!currentSimulation.projectId) {
+      addToast('No Project Selected', 'Create or select a project before saving Form 3 certification data.', 'WARNING');
+      return;
+    }
+    const payload: MahaReraForm3Calculation = {
+      ...currentSimulation,
+      actualConstructionCostIncurredCr: actualConstCost,
+      cumulativeSalesCollectionsCr: collections,
+      actualCumulativeWithdrawnCr: withdrawn,
+    };
+    if (hasPersistedSimulation) {
+      updateForm3Simulation(currentSimulation.projectId, payload);
+    } else {
+      addForm3Simulation(payload);
+    }
+  };
 
   const handleEscalateOverdrawnToFinding = () => {
     createFinding({
       title: `Critical MahaRERA Section 4(2)(l)(D) Escrow Overdraw Violation: ${currentSimulation.projectName}`,
-      departmentId: 'DEPT-ACC',
-      projectId: currentSimulation.projectId,
+      departmentId: resolveAuditDepartmentId(departments, 'finance', 'account', 'acc'),
+      projectId: currentSimulation.projectId || undefined,
       riskRating: 'CRITICAL',
       criteria: 'Real Estate (Regulation and Development) Act 2016 Section 4(2)(l)(D) & MahaRERA Form 3 (CA Certificate): Amounts withdrawn from the designated 70% Escrow Account shall be in direct proportion to the percentage of completion of the project, certified by an Engineer (Form 2), Architect (Form 1), and a Chartered Accountant in Practice (Form 3). Any withdrawal exceeding the proportion of costs incurred constitutes an illegal diversion of project funds.',
       condition: `Form 3 statutory simulation for ${currentSimulation.projectName} revealed cumulative collections of ₹${collections.toFixed(2)} Cr with total costs incurred of ₹${totalProjectIncurred.toFixed(2)} Cr (Proportion: ${proportionPercent}% of estimated cost). The maximum statutory eligible withdrawal is ₹${eligibleCumulativeWithdrawal.toFixed(2)} Cr, whereas actual cumulative withdrawals stand at ₹${withdrawn.toFixed(2)} Cr — resulting in an unauthorized escrow overdrawn excess of ₹${overdrawnExcess.toFixed(2)} Crores.`,
@@ -135,10 +250,10 @@ export const Form3SimulatorModal: React.FC<{ isOpen: boolean; onClose: () => voi
             <Building size={16} color="var(--accent-gold)" />
             <span style={{ fontSize: '0.825rem', fontWeight: 600 }}>Select Project Model:</span>
             <select
-              value={selectedProjectId}
+              value={selectedProjectId || currentSimulation.projectId}
               onChange={e => {
                 setSelectedProjectId(e.target.value);
-                const sim = form3Simulations.find(f => f.projectId === e.target.value);
+                const sim = availableModels.find(f => f.projectId === e.target.value);
                 if (sim) {
                   setActualConstCost(sim.actualConstructionCostIncurredCr);
                   setCollections(sim.cumulativeSalesCollectionsCr);
@@ -154,11 +269,15 @@ export const Form3SimulatorModal: React.FC<{ isOpen: boolean; onClose: () => voi
                 fontSize: '0.8rem'
               }}
             >
-              {form3Simulations.map(sim => (
-                <option key={sim.projectId} value={sim.projectId}>
-                  {sim.projectName} ({sim.reraRegistrationNumber})
-                </option>
-              ))}
+              {availableModels.length === 0 ? (
+                <option value="">No active projects in scope</option>
+              ) : (
+                availableModels.map(sim => (
+                  <option key={sim.projectId} value={sim.projectId}>
+                    {sim.projectName} ({sim.reraRegistrationNumber})
+                  </option>
+                ))
+              )}
             </select>
           </div>
 
@@ -334,7 +453,7 @@ export const Form3SimulatorModal: React.FC<{ isOpen: boolean; onClose: () => voi
             Quarter: {currentSimulation.asOfQuarter}
           </div>
 
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             {isOverdrawn && (
               <button
                 className="btn btn-primary"
@@ -343,6 +462,12 @@ export const Form3SimulatorModal: React.FC<{ isOpen: boolean; onClose: () => voi
                 <AlertOctagon size={14} /> Escalate to 5-Part Finding
               </button>
             )}
+            <button
+              className="btn btn-secondary"
+              onClick={handleSaveSimulation}
+            >
+              <Save size={14} /> {hasPersistedSimulation ? 'Update Simulation' : 'Save Simulation'}
+            </button>
             <button
               className="btn btn-secondary"
               onClick={() => {

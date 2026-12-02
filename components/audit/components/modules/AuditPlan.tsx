@@ -20,9 +20,10 @@ import {
 } from 'lucide-react';
 import { RbapCapacityPlannerModal } from '../graphics/RbapCapacityPlannerModal';
 import { AuditorResourceBurnGantt } from '../graphics/AuditorResourceBurnGantt';
+import { resolveAuditDepartmentId } from '../../utils/exportUtils';
 
 export const AuditPlan: React.FC = () => {
-  const { engagements, departments, createEngagement, setActiveTab, setSelectedEngagementId, addToast } = useAudit();
+  const { engagements, departments, allUsers, createEngagement, setActiveTab, setSelectedEngagementId, addToast } = useAudit();
   const [selectedQuarter, setSelectedQuarter] = useState<string>('ALL');
   const [viewMode, setViewMode] = useState<'CALENDAR' | 'GANTT'>('CALENDAR');
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -31,14 +32,14 @@ export const AuditPlan: React.FC = () => {
 
   // New Engagement Form State
   const [newTitle, setNewTitle] = useState('');
-  const [newDeptId, setNewDeptId] = useState('DEPT-SALES');
+  const [newDeptId, setNewDeptId] = useState(() => resolveAuditDepartmentId(departments, 'sales', 'crm'));
   const [newQuarter, setNewQuarter] = useState<'Q1' | 'Q2' | 'Q3' | 'Q4'>('Q3');
   const [newMateriality, setNewMateriality] = useState(0.25);
-  const [newLeadAuditor, setNewLeadAuditor] = useState('Rajesh Shenoy');
+  const [newLeadAuditor, setNewLeadAuditor] = useState(() => allUsers[0]?.name || 'Audit Lead');
 
   // Ad-hoc investigation state
   const [invTitle, setInvTitle] = useState('');
-  const [invDept, setInvDept] = useState('DEPT-SALES');
+  const [invDept, setInvDept] = useState(() => resolveAuditDepartmentId(departments, 'sales', 'crm'));
   const [invJustification, setInvJustification] = useState('');
 
   const quarters = ['Q1', 'Q2', 'Q3', 'Q4'];

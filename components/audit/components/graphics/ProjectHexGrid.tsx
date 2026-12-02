@@ -57,6 +57,18 @@ export const ProjectHexGrid: React.FC = () => {
 
   const activeProject = projectMatrices.find(p => p.id === activeProjectId) || projectMatrices[0];
 
+  if (!activeProject) {
+    return (
+      <div className="cal-glass-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', minHeight: 220, gap: 10 }}>
+        <HardHat size={24} color="var(--accent-gold)" />
+        <h3 style={{ fontSize: '1.05rem', margin: 0 }}>Project Site Risk Matrix</h3>
+        <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0 }}>
+          No active real estate projects found in scope.
+        </p>
+      </div>
+    );
+  }
+
   const getRiskBadgeColor = (level: ProjectMatrixItem['riskLevel']) => {
     switch (level) {
       case 'CRITICAL': return { bg: 'var(--risk-critical-subtle)', text: '#FB7185' };
