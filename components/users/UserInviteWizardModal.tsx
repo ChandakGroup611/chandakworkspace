@@ -23,7 +23,8 @@ import {
   MessageSquare,
   AlertCircle,
   Sparkles,
-  Lock
+  Lock,
+  ShieldCheck
 } from "lucide-react";
 
 export interface UserInviteWizardModalProps {
@@ -37,6 +38,7 @@ export interface UserInviteWizardModalProps {
   moduleRoles: Array<{ module_code: string; role_code: string; name: string; description?: string; permissions: string[] }>;
   designProjects?: Array<{ id: string; code: string; name: string }>;
   designTowers?: Array<{ id: string; project_id: string; tower_name: string }>;
+  auditProjects?: Array<{ id: string; code: string; name: string }>;
   isCallerSuperAdmin: boolean;
 }
 
@@ -75,6 +77,13 @@ const MODULE_DEFINITIONS = [
     desc: "Project budgets, towers, cost heads, workings, approvals & actuals", 
     icon: Landmark, 
     defaultRole: "VIEWER" 
+  },
+  {
+    code: "AUDIT_LENS",
+    name: "Chandak Audit Lens",
+    desc: "Internal audit plans, fieldwork testing, evidence vault, CAPA & compliance",
+    icon: ShieldCheck,
+    defaultRole: "STANDARD"
   }
 ];
 
@@ -98,10 +107,13 @@ export function UserInviteWizardModal({
   moduleRoles,
   designProjects = [],
   designTowers = [],
+  auditProjects = [],
   isCallerSuperAdmin
 }: UserInviteWizardModalProps) {
   const [designProjectIds, setDesignProjectIds] = useState<string[]>([]);
   const [designSubProjectIds, setDesignSubProjectIds] = useState<string[]>([]);
+  const [auditDepartmentIds, setAuditDepartmentIds] = useState<string[]>([]);
+  const [auditProjectIds, setAuditProjectIds] = useState<string[]>([]);
   // Wizard State
   const [step, setStep] = useState<number>(1);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -124,7 +136,8 @@ export function UserInviteWizardModal({
     VEHICLE_DESK: { enabled: false, role_code: "REQUESTER", scopeType: "all" },
     DESIGN_TRACKING: { enabled: false, role_code: "VIEWER", scopeType: "all" },
     CHANDAK_MEET: { enabled: true, role_code: "STANDARD", scopeType: "all" },
-    ORG_BUDGET: { enabled: false, role_code: "VIEWER", scopeType: "all" }
+    ORG_BUDGET: { enabled: false, role_code: "VIEWER", scopeType: "all" },
+    AUDIT_LENS: { enabled: false, role_code: "STANDARD", scopeType: "all" }
   });
 
   // Step 4: Dashboards
@@ -185,6 +198,17 @@ export function UserInviteWizardModal({
         setErrorMsg("Please select at least one module for the user.");
         return false;
       }
+      const auditCfg = moduleConfigs["AUDIT_LENS"];
+      if (auditCfg?.enabled && auditCfg.scopeType !== "all") {
+        if ((auditCfg.scopeType === "departments" || auditCfg.scopeType === "departments_projects") && auditDepartmentIds.length === 0) {
+          setErrorMsg("Select at least one department for Chandak Audit Lens scope.");
+          return false;
+        }
+        if ((auditCfg.scopeType === "projects" || auditCfg.scopeType === "departments_projects") && auditProjectIds.length === 0) {
+          setErrorMsg("Select at least one project for Chandak Audit Lens scope.");
+          return false;
+        }
+      }
       return true;
     }
     return true;
@@ -229,6 +253,16 @@ export function UserInviteWizardModal({
           scope:
             modCode === "DESIGN_TRACKING" && cfg.scopeType === "projects"
               ? { type: "projects", project_ids: designProjectIds, sub_project_ids: designSubProjectIds }
+              : modCode === "AUDIT_LENS" && cfg.scopeType !== "all"
+              ? {
+                  type: cfg.scopeType,
+                  ...(cfg.scopeType === "departments" || cfg.scopeType === "departments_projects"
+                    ? { department_ids: auditDepartmentIds }
+                    : {}),
+                  ...(cfg.scopeType === "projects" || cfg.scopeType === "departments_projects"
+                    ? { project_ids: auditProjectIds }
+                    : {})
+                }
               : { type: cfg.scopeType || "all" }
         }));
 
@@ -594,6 +628,12 @@ export function UserInviteWizardModal({
                                 <option value="all">ALL (Unrestricted)</option>
                                 {mod.code === "DESIGN_TRACKING" ? (
                                   <option value="projects">SPECIFIC (Projects &amp; Sub-projects)</option>
+                                ) : mod.code === "AUDIT_LENS" ? (
+                                  <>
+                                    <option value="departments">SPECIFIC (Departments)</option>
+                                    <option value="projects">SPECIFIC (Projects)</option>
+                                    <option value="departments_projects">SPECIFIC (Departments &amp; Projects)</option>
+                                  </>
                                 ) : (
                                   <option value="departments">SPECIFIC (Department / Scoped)</option>
                                 )}
@@ -606,6 +646,59 @@ export function UserInviteWizardModal({
                       <p className="text-[11px] text-muted-foreground ml-6 mt-1">
                         {mod.desc}
                       </p>
+
+                      {cfg.enabled && mod.code === "AUDIT_LENS" && cfg.scopeType !== "all" && (
+                        <div className="ml-6 mt-2.5 p-2.5 rounded-lg border border-border bg-surface space-y-2 text-[11px]">
+                          {(cfg.scopeType === "departments" || cfg.scopeType === "departments_projects") && (
+                            <div className="space-y-1.5">
+                              <div className="font-semibold text-foreground">Assign Departments</div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {departments.map((d) => {
+                                  const checked = auditDepartmentIds.includes(d.id);
+                                  return (
+                                    <label key={d.id} className={`inline-flex items-center gap-1.5 px-2 py-1 rounded border cursor-pointer ${checked ? "border-primary bg-primary/10 text-primary font-semibold" : "border-border"}`}>
+                                      <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        onChange={() => {
+                                          setAuditDepartmentIds((prev) =>
+                                            checked ? prev.filter((x) => x !== d.id) : [...prev, d.id]
+                                          );
+                                        }}
+                                      />
+                                      <span>{d.name}</span>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+                          {(cfg.scopeType === "projects" || cfg.scopeType === "departments_projects") && (
+                            <div className="space-y-1.5">
+                              <div className="font-semibold text-foreground">Assign Projects</div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {(auditProjects.length > 0 ? auditProjects : designProjects).map((p) => {
+                                  const checked = auditProjectIds.includes(p.id);
+                                  return (
+                                    <label key={p.id} className={`inline-flex items-center gap-1.5 px-2 py-1 rounded border cursor-pointer ${checked ? "border-primary bg-primary/10 text-primary font-semibold" : "border-border"}`}>
+                                      <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        onChange={() => {
+                                          setAuditProjectIds((prev) =>
+                                            checked ? prev.filter((x) => x !== p.id) : [...prev, p.id]
+                                          );
+                                        }}
+                                      />
+                                      <span>{p.name}</span>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       {cfg.enabled && mod.code === "DESIGN_TRACKING" && cfg.scopeType === "projects" && (
                         <div className="ml-6 mt-2.5 p-2.5 rounded-lg border border-border bg-surface space-y-2 text-[11px]">

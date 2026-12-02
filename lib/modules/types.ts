@@ -9,6 +9,7 @@ export type ScopeType =
   | "all"
   | "projects"
   | "departments"
+  | "departments_projects"
   | "workspaces"
   | "vehicles"
   | "companies";

@@ -17,7 +17,8 @@ import {
   MessageSquare,
   AlertCircle,
   Save,
-  Loader2
+  Loader2,
+  ShieldCheck
 } from "lucide-react";
 
 export interface UserModuleAccessModalProps {
@@ -30,8 +31,10 @@ export interface UserModuleAccessModalProps {
     email: string;
   } | null;
   moduleRoles: Array<{ module_code: string; role_code: string; name: string; description?: string; permissions: string[] }>;
+  departments?: Array<{ id: string; name: string }>;
   designProjects?: Array<{ id: string; code: string; name: string }>;
   designTowers?: Array<{ id: string; project_id: string; tower_name: string }>;
+  auditProjects?: Array<{ id: string; code: string; name: string }>;
   isCallerSuperAdmin: boolean;
 }
 
@@ -70,6 +73,13 @@ const MODULE_DEFINITIONS = [
     desc: "Project budgets, towers, cost heads, workings, approvals & actuals", 
     icon: Landmark, 
     defaultRole: "VIEWER" 
+  },
+  {
+    code: "AUDIT_LENS",
+    name: "Chandak Audit Lens",
+    desc: "Internal audit plans, fieldwork testing, evidence vault, CAPA & compliance",
+    icon: ShieldCheck,
+    defaultRole: "STANDARD"
   }
 ];
 
@@ -79,12 +89,16 @@ export function UserModuleAccessModal({
   onSuccess,
   user,
   moduleRoles,
+  departments = [],
   designProjects = [],
   designTowers = [],
+  auditProjects = [],
   isCallerSuperAdmin
 }: UserModuleAccessModalProps) {
   const [designProjectIds, setDesignProjectIds] = useState<string[]>([]);
   const [designSubProjectIds, setDesignSubProjectIds] = useState<string[]>([]);
+  const [auditDepartmentIds, setAuditDepartmentIds] = useState<string[]>([]);
+  const [auditProjectIds, setAuditProjectIds] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -120,6 +134,10 @@ export function UserModuleAccessModal({
         }
 
         let defaultFound = "TASK_WORKFLOW";
+        let loadedDesignProjectIds: string[] = [];
+        let loadedDesignSubProjectIds: string[] = [];
+        let loadedAuditDepartmentIds: string[] = [];
+        let loadedAuditProjectIds: string[] = [];
 
         for (const r of rows) {
           if (r.module_code === "DASHBOARDS") {
@@ -139,10 +157,22 @@ export function UserModuleAccessModal({
               role_code: resolvedRole,
               scopeType: (r.scope as any)?.type || "all"
             };
+            if (r.module_code === "DESIGN_TRACKING" && r.scope) {
+              loadedDesignProjectIds = Array.isArray((r.scope as any).project_ids) ? (r.scope as any).project_ids : [];
+              loadedDesignSubProjectIds = Array.isArray((r.scope as any).sub_project_ids) ? (r.scope as any).sub_project_ids : [];
+            }
+            if (r.module_code === "AUDIT_LENS" && r.scope) {
+              loadedAuditDepartmentIds = Array.isArray((r.scope as any).department_ids) ? (r.scope as any).department_ids : [];
+              loadedAuditProjectIds = Array.isArray((r.scope as any).project_ids) ? (r.scope as any).project_ids.map(String) : [];
+            }
             if (r.is_default) defaultFound = r.module_code;
           }
         }
 
+        setDesignProjectIds(loadedDesignProjectIds);
+        setDesignSubProjectIds(loadedDesignSubProjectIds);
+        setAuditDepartmentIds(loadedAuditDepartmentIds);
+        setAuditProjectIds(loadedAuditProjectIds);
         setModuleConfigs(newModConfigs);
         setDashboardConfigs(newDashConfigs);
         setDefaultModule(defaultFound);
@@ -168,6 +198,17 @@ export function UserModuleAccessModal({
 
   const handleSave = async () => {
     if (!user) return;
+    const auditCfg = moduleConfigs["AUDIT_LENS"];
+    if (auditCfg?.enabled && auditCfg.scopeType !== "all") {
+      if ((auditCfg.scopeType === "departments" || auditCfg.scopeType === "departments_projects") && auditDepartmentIds.length === 0) {
+        setErrorMsg("Select at least one department for Chandak Audit Lens scope.");
+        return;
+      }
+      if ((auditCfg.scopeType === "projects" || auditCfg.scopeType === "departments_projects") && auditProjectIds.length === 0) {
+        setErrorMsg("Select at least one project for Chandak Audit Lens scope.");
+        return;
+      }
+    }
     setIsSaving(true);
     setErrorMsg(null);
 
@@ -180,6 +221,16 @@ export function UserModuleAccessModal({
           scope:
             modCode === "DESIGN_TRACKING" && cfg.scopeType === "projects"
               ? { type: "projects", project_ids: designProjectIds, sub_project_ids: designSubProjectIds }
+              : modCode === "AUDIT_LENS" && cfg.scopeType !== "all"
+              ? {
+                  type: cfg.scopeType,
+                  ...(cfg.scopeType === "departments" || cfg.scopeType === "departments_projects"
+                    ? { department_ids: auditDepartmentIds }
+                    : {}),
+                  ...(cfg.scopeType === "projects" || cfg.scopeType === "departments_projects"
+                    ? { project_ids: auditProjectIds }
+                    : {})
+                }
               : { type: cfg.scopeType || "all" },
           is_default: modCode === defaultModule
         }));
@@ -336,6 +387,12 @@ export function UserModuleAccessModal({
                                   <option value="all">ALL (Unrestricted)</option>
                                   {mod.code === "DESIGN_TRACKING" ? (
                                     <option value="projects">SPECIFIC (Projects &amp; Sub-projects)</option>
+                                  ) : mod.code === "AUDIT_LENS" ? (
+                                    <>
+                                      <option value="departments">SPECIFIC (Departments)</option>
+                                      <option value="projects">SPECIFIC (Projects)</option>
+                                      <option value="departments_projects">SPECIFIC (Departments &amp; Projects)</option>
+                                    </>
                                   ) : (
                                     <option value="departments">SPECIFIC (Department / Scoped)</option>
                                   )}
@@ -348,6 +405,59 @@ export function UserModuleAccessModal({
                         <p className="text-[11px] text-muted-foreground ml-6 mt-1">
                           {mod.desc}
                         </p>
+
+                        {cfg.enabled && mod.code === "AUDIT_LENS" && cfg.scopeType !== "all" && (
+                          <div className="ml-6 mt-2.5 p-2.5 rounded-lg border border-border bg-surface space-y-2 text-[11px]">
+                            {(cfg.scopeType === "departments" || cfg.scopeType === "departments_projects") && (
+                              <div className="space-y-1.5">
+                                <div className="font-semibold text-foreground">Assign Departments</div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {departments.map((d) => {
+                                    const checked = auditDepartmentIds.includes(d.id);
+                                    return (
+                                      <label key={d.id} className={`inline-flex items-center gap-1.5 px-2 py-1 rounded border cursor-pointer ${checked ? "border-primary bg-primary/10 text-primary font-semibold" : "border-border"}`}>
+                                        <input
+                                          type="checkbox"
+                                          checked={checked}
+                                          onChange={() => {
+                                            setAuditDepartmentIds((prev) =>
+                                              checked ? prev.filter((x) => x !== d.id) : [...prev, d.id]
+                                            );
+                                          }}
+                                        />
+                                        <span>{d.name}</span>
+                                      </label>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+                            {(cfg.scopeType === "projects" || cfg.scopeType === "departments_projects") && (
+                              <div className="space-y-1.5">
+                                <div className="font-semibold text-foreground">Assign Projects</div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {(auditProjects.length > 0 ? auditProjects : designProjects).map((p) => {
+                                    const checked = auditProjectIds.includes(p.id);
+                                    return (
+                                      <label key={p.id} className={`inline-flex items-center gap-1.5 px-2 py-1 rounded border cursor-pointer ${checked ? "border-primary bg-primary/10 text-primary font-semibold" : "border-border"}`}>
+                                        <input
+                                          type="checkbox"
+                                          checked={checked}
+                                          onChange={() => {
+                                            setAuditProjectIds((prev) =>
+                                              checked ? prev.filter((x) => x !== p.id) : [...prev, p.id]
+                                            );
+                                          }}
+                                        />
+                                        <span>{p.name}</span>
+                                      </label>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                         {cfg.enabled && mod.code === "DESIGN_TRACKING" && cfg.scopeType === "projects" && (
                           <div className="ml-6 mt-2.5 p-2.5 rounded-lg border border-border bg-surface space-y-2 text-[11px]">

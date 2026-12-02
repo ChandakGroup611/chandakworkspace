@@ -33,7 +33,8 @@ import {
   CheckCircle2,
   Video,
   Landmark,
-  MessageSquare
+  MessageSquare,
+  ShieldCheck
 } from "lucide-react";
 
 import { PRESET_AVATARS, getInitialsAvatarUrl } from "@/lib/utils/preset-avatars";
@@ -75,6 +76,12 @@ const getModuleMeta = (code: string) => {
         icon: Landmark,
         badgeBg: "bg-success-soft text-success-text border-success-border",
         description: "Project budgets, towers, cost heads, workings, approvals, actuals and financial reports."
+      };
+    case "AUDIT_LENS":
+      return {
+        icon: ShieldCheck,
+        badgeBg: "bg-accent-soft text-accent-soft-text border-border-active",
+        description: "Enterprise internal audit, RBI/RERA compliance, fieldwork testing, CAPA governance & AI assurance."
       };
     default:
       return {
@@ -442,6 +449,8 @@ export default function UserFormPage() {
                 { id: "mod-3", code: "DESIGN_TRACKING", name: "Design Tracking", description: "Architectural & structural drawing registers, consultant reviews, revisions & site GFC." },
                 { id: "mod-4", code: "DASHBOARDS", name: "Dashboards", description: "Department budget & expense dashboards on live IN4 data." },
                 { id: "mod-5", code: "CHANDAK_MEET", name: "Chandak Meet", description: "Meetings, agendas, points with automated carry-forward, decisions & action items." },
+                { id: "mod-6", code: "ORG_BUDGET", name: "Organization Budget", description: "Project budgets, towers, cost heads, workings, approvals, actuals and financial reports." },
+                { id: "mod-7", code: "AUDIT_LENS", name: "Chandak Audit Lens", description: "Enterprise internal audit, RBI/RERA compliance, fieldwork testing, CAPA governance & AI assurance." },
               ]).map((mod) => {
                 const isChecked = selectedModuleCodes.includes(mod.code);
                 const isDefault = defaultModuleCode === mod.code;

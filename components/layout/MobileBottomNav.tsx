@@ -54,6 +54,12 @@ const TABS: Record<string, Tab[]> = {
     { label: "Tasks", href: "/meet/tasks", icon: CheckCircle2, match: (p) => p.startsWith("/meet/tasks") || p.startsWith("/meet/points") },
     { label: "Calendar", href: "/meet/calendar", icon: Calendar, match: (p) => p.startsWith("/meet/calendar") },
   ],
+  audit: [
+    { label: "Cockpit", href: "/audit", icon: LayoutDashboard, match: (p) => p === "/audit" || p === "/audit/my-work" },
+    { label: "Audits", href: "/audit/engagements", icon: FolderKanban, match: (p) => p.startsWith("/audit/engagements") || p.startsWith("/audit/plan") || p.startsWith("/audit/universe") },
+    { label: "Evidence", href: "/audit/evidence", icon: FileCheck2, match: (p) => p.startsWith("/audit/evidence") || p.startsWith("/audit/testing") || p.startsWith("/audit/sampling") },
+    { label: "Findings", href: "/audit/findings", icon: ShieldCheck, match: (p) => p.startsWith("/audit/findings") || p.startsWith("/audit/capa") || p.startsWith("/audit/reports") },
+  ],
 };
 
 function getBudgetTabs(projectId?: string | null): Tab[] {
@@ -87,13 +93,14 @@ export default function MobileBottomNav({ onOpenMobileMenu }: { onOpenMobileMenu
   }, []);
 
   if (!mounted) return null;
-  let key = pathname.startsWith("/budget") ? "budget" : pathname.startsWith("/meet") ? "meet" : pathname.startsWith("/vehicle") ? "vehicle" : pathname.startsWith("/design") ? "design" : pathname.startsWith("/dashboards") ? "dashboards" : pathname.startsWith("/amc") ? "amc" : "task";
+  let key = pathname.startsWith("/budget") ? "budget" : pathname.startsWith("/meet") ? "meet" : pathname.startsWith("/audit") ? "audit" : pathname.startsWith("/vehicle") ? "vehicle" : pathname.startsWith("/design") ? "design" : pathname.startsWith("/dashboards") ? "dashboards" : pathname.startsWith("/amc") ? "amc" : "task";
   if (pathname.startsWith("/settings") || pathname === "/profile") {
     if (typeof document !== "undefined") {
       const m = document.cookie.match(/(?:^|; )active_module=([^;]*)/);
       const mod = m ? decodeURIComponent(m[1]) : "";
       if (mod === "CHANDAK_MEET") key = "meet";
       else if (mod === "ORG_BUDGET") key = "budget";
+      else if (mod === "AUDIT_LENS") key = "audit";
       else if (mod === "VEHICLE_DESK") key = "vehicle";
       else if (mod === "DESIGN_TRACKING") key = "design";
       else if (mod === "DASHBOARDS") key = "dashboards";

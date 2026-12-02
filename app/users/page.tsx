@@ -61,7 +61,8 @@ import {
   LineChart,
   Video,
   Landmark,
-  MessageSquare
+  MessageSquare,
+  ShieldCheck
 } from "lucide-react";
 
 // Initial premium fallback/mock user datasets to guarantee absolute rich presentation
@@ -107,6 +108,13 @@ const OPERATIONAL_MODULES = [
     desc: "Project budgets, towers, cost heads, workings, approvals, actuals and financial reports.",
     icon: Landmark,
     color: "text-success-text bg-success-soft border-success-border"
+  },
+  {
+    code: "AUDIT_LENS",
+    name: "Chandak Audit Lens",
+    desc: "Enterprise internal audit, RBI/RERA compliance, fieldwork testing, CAPA governance & AI assurance.",
+    icon: ShieldCheck,
+    color: "text-accent-soft-text bg-accent-soft border-border-active"
   }
 ];
 
@@ -200,6 +208,7 @@ export default function UserMasterPage() {
   const [moduleRoles, setModuleRoles] = useState<any[]>([]);
   const [designProjects, setDesignProjects] = useState<Array<{ id: string; code: string; name: string }>>([]);
   const [designTowers, setDesignTowers] = useState<Array<{ id: string; project_id: string; tower_name: string }>>([]);
+  const [auditProjects, setAuditProjects] = useState<Array<{ id: string; code: string; name: string }>>([]);
 
   // Invite Modal States
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
@@ -456,6 +465,7 @@ export default function UserMasterPage() {
       setModuleRoles(data.moduleRoles || []);
       setDesignProjects(data.designProjects || []);
       setDesignTowers(data.designTowers || []);
+      setAuditProjects(data.auditProjects || data.designProjects || []);
 
       let assetsData = data.assets || [];
       setAvailableAssets(assetsData);
@@ -842,6 +852,7 @@ export default function UserMasterPage() {
         moduleRoles={moduleRoles}
         designProjects={designProjects}
         designTowers={designTowers}
+        auditProjects={auditProjects}
         isCallerSuperAdmin={Boolean(isSuperAdmin || serverIsSuperAdmin)}
       />
 
@@ -1279,8 +1290,10 @@ export default function UserMasterPage() {
           }}
           user={moduleModalUser}
           moduleRoles={moduleRoles}
+          departments={departments}
           designProjects={designProjects}
           designTowers={designTowers}
+          auditProjects={auditProjects}
           isCallerSuperAdmin={Boolean(isSuperAdmin || serverIsSuperAdmin)}
         />
       </div>

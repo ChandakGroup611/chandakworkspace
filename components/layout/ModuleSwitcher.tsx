@@ -18,7 +18,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 import * as Popover from "@radix-ui/react-popover";
-import { FolderKanban, Car, Compass, Layers, LineChart, Video, Wallet, ChevronsUpDown, Check, Star, Loader2, ExternalLink } from "lucide-react";
+import { FolderKanban, Car, Compass, Layers, LineChart, Video, Wallet, ShieldCheck, ChevronsUpDown, Check, Star, Loader2, ExternalLink } from "lucide-react";
 import type { UserModulesResult } from "@/lib/actions/module-switcher";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +29,7 @@ const ICONS: Record<string, React.ElementType> = {
   DASHBOARDS: LineChart,
   CHANDAK_MEET: Video,
   ORG_BUDGET: Wallet,
+  AUDIT_LENS: ShieldCheck,
 };
 const FALLBACK_NAMES: Record<string, string> = {
   TASK_WORKFLOW: "Task Workflow",
@@ -37,6 +38,7 @@ const FALLBACK_NAMES: Record<string, string> = {
   DASHBOARDS: "Dashboards",
   CHANDAK_MEET: "Chandak Meet",
   ORG_BUDGET: "Organization Budget",
+  AUDIT_LENS: "Chandak Audit Lens",
 };
 const FALLBACK_ROUTES: Record<string, string> = {
   TASK_WORKFLOW: "/",
@@ -45,6 +47,7 @@ const FALLBACK_ROUTES: Record<string, string> = {
   DASHBOARDS: "/dashboards",
   CHANDAK_MEET: "/meet",
   ORG_BUDGET: "/budget",
+  AUDIT_LENS: "/audit",
 };
 const CORE = new Set(Object.keys(ICONS));
 
@@ -64,6 +67,7 @@ function moduleFromPath(pathname: string) {
   if (pathname.startsWith("/dashboards")) return "DASHBOARDS";
   if (pathname.startsWith("/meet")) return "CHANDAK_MEET";
   if (pathname.startsWith("/budget")) return "ORG_BUDGET";
+  if (pathname.startsWith("/audit")) return "AUDIT_LENS";
   if (pathname.startsWith("/settings") || pathname === "/profile") {
     if (typeof document !== "undefined") {
       const m = document.cookie.match(/(?:^|; )active_module=([^;]*)/);

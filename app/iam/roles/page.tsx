@@ -12,7 +12,7 @@ import { fetchRoles, fetchPermissions, fetchRolePermissions, createRole, updateR
 import { toast } from "react-toastify";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 
-const OWN_ACCESS_MODULES = new Set(["DASHBOARDS", "FLEET & VEHICLES", "VEHICLE DESK", "CHANDAK MEET", "DESIGN TRACKING", "ORGANIZATION BUDGET"]);
+const OWN_ACCESS_MODULES = new Set(["DASHBOARDS", "FLEET & VEHICLES", "VEHICLE DESK", "CHANDAK MEET", "DESIGN TRACKING", "ORGANIZATION BUDGET", "CHANDAK AUDIT LENS", "AUDIT LENS"]);
 
 export default function IAMRoleBuilder() {
   const [roles, setRoles] = useState<any[]>([]);

@@ -497,7 +497,7 @@ export async function fetchUsersDashboardData() {
   };
   
   // Parallelize ALL network requests (Users list + metadata lists) to eliminate waterfall latency
-  const [users, [deptRes, desigRes, roleRes, astRes, modRes, modRolesRes, dProjRes, dTowerRes]] = await Promise.all([
+  const [users, [deptRes, desigRes, roleRes, astRes, modRes, modRolesRes, dProjRes, dTowerRes, aProjRes]] = await Promise.all([
     getVisibleUsers(user.id, isSuperAdmin),
     Promise.all([
       supabaseAdmin.from("departments").select("id, code, name").eq("is_deleted", false),
@@ -507,9 +507,20 @@ export async function fetchUsersDashboardData() {
       supabaseAdmin.from("modules_master").select("id, code, name, description, icon, display_order").eq("is_active", true).order("display_order", { ascending: true }),
       supabaseAdmin.from("module_roles").select("module_code, role_code, name, description, permissions").order("role_code", { ascending: true }),
       supabaseAdmin.from("design_projects").select("id, code, name").order("name", { ascending: true }),
-      supabaseAdmin.from("design_towers").select("id, project_id, tower_name").order("tower_name", { ascending: true })
+      supabaseAdmin.from("design_towers").select("id, project_id, tower_name").order("tower_name", { ascending: true }),
+      supabaseAdmin.from("audit_projects").select("id, code, name").order("name", { ascending: true })
     ])
   ]);
+
+  const mergedAuditProjectsMap = new Map<string, { id: string; code: string; name: string }>();
+  for (const p of (aProjRes.data || [])) {
+    mergedAuditProjectsMap.set(p.id, { id: p.id, code: p.code || p.id, name: p.name });
+  }
+  for (const p of (dProjRes.data || [])) {
+    if (!mergedAuditProjectsMap.has(p.id)) {
+      mergedAuditProjectsMap.set(p.id, { id: p.id, code: p.code || p.id, name: p.name });
+    }
+  }
 
   return {
     users: users || [],
@@ -523,7 +534,8 @@ export async function fetchUsersDashboardData() {
     modules: modRes.data || [],
     moduleRoles: modRolesRes.data || [],
     designProjects: dProjRes.data || [],
-    designTowers: dTowerRes.data || []
+    designTowers: dTowerRes.data || [],
+    auditProjects: Array.from(mergedAuditProjectsMap.values())
   };
 }
 
@@ -841,6 +853,7 @@ export async function inviteUserAction(
         else if (code === "DESIGN_TRACKING") roleCode = "VIEWER";
         else if (code === "CHANDAK_MEET") roleCode = "STANDARD";
         else if (code === "ORG_BUDGET") roleCode = "VIEWER";
+        else if (code === "AUDIT_LENS") roleCode = "STANDARD";
         else if (code === "TASK_WORKFLOW") roleCode = "MEMBER";
         return { module_code: code, role_code: roleCode, scope: { type: "all" } };
       });

@@ -81,7 +81,7 @@ export async function GET(request: NextRequest) {
       canDelete: canManageUsers || await hasPermission(user.id, "USERS_DELETE"),
     };
 
-    const [users, [deptRes, desigRes, roleRes, astRes, modRes, modRolesRes]] = await Promise.all([
+    const [users, [deptRes, desigRes, roleRes, astRes, modRes, modRolesRes, dProjRes, dTowerRes, aProjRes]] = await Promise.all([
       getVisibleUsers(user.id, isSuperAdmin),
       Promise.all([
         supabaseAdmin.from("departments").select("id, code, name").eq("is_deleted", false),
@@ -89,9 +89,22 @@ export async function GET(request: NextRequest) {
         supabaseAdmin.from("roles").select("id, code, name").eq("is_deleted", false),
         supabaseAdmin.from("assets").select("id, code, name, asset_tag, assigned_user_id").eq("is_deleted", false),
         supabaseAdmin.from("modules_master").select("id, code, name, description, icon, display_order").eq("is_active", true).order("display_order", { ascending: true }),
-        supabaseAdmin.from("module_roles").select("module_code, role_code, name, description, permissions").order("role_code", { ascending: true })
+        supabaseAdmin.from("module_roles").select("module_code, role_code, name, description, permissions").order("role_code", { ascending: true }),
+        supabaseAdmin.from("design_projects").select("id, code, name").order("name", { ascending: true }),
+        supabaseAdmin.from("design_towers").select("id, project_id, tower_name").order("tower_name", { ascending: true }),
+        supabaseAdmin.from("audit_projects").select("id, code, name").order("name", { ascending: true })
       ])
     ]);
+
+    const auditProjectsMap = new Map<string, { id: string; code: string; name: string }>();
+    for (const p of (aProjRes.data || [])) {
+      auditProjectsMap.set(p.id, { id: p.id, code: p.code || p.id, name: p.name });
+    }
+    for (const p of (dProjRes.data || [])) {
+      if (!auditProjectsMap.has(p.id)) {
+        auditProjectsMap.set(p.id, { id: p.id, code: p.code || p.id, name: p.name });
+      }
+    }
 
     return NextResponse.json({
       users: users || [],
@@ -107,7 +120,10 @@ export async function GET(request: NextRequest) {
       roles: roleRes.data || [],
       assets: astRes.data || [],
       modules: modRes.data || [],
-      moduleRoles: modRolesRes.data || []
+      moduleRoles: modRolesRes.data || [],
+      designProjects: dProjRes.data || [],
+      designTowers: dTowerRes.data || [],
+      auditProjects: Array.from(auditProjectsMap.values())
     }, {
       status: 200,
       headers: {

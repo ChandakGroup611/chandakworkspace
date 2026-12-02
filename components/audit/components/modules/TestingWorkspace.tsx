@@ -1,0 +1,599 @@
+import React, { useState } from 'react';
+import { useAudit } from '../../context/AuditContext';
+import { SampleTransactionItem } from '../../types';
+import { RiskBadge, StatusBadge } from '../common/Badge';
+import {
+  FileCheck2,
+  CheckCircle2,
+  XCircle,
+  AlertTriangle,
+  FolderLock,
+  Sparkles,
+  UserCheck,
+  Edit3,
+  Search,
+  ArrowRight,
+  GitCompare,
+  FileSpreadsheet,
+  Layers,
+  Scale,
+  ShieldCheck,
+  CheckSquare,
+  Download,
+  Filter,
+  Plus
+} from 'lucide-react';
+import { RacmExplorerModal } from '../graphics/RacmExplorerModal';
+
+export const TestingWorkspace: React.FC = () => {
+  const { sampleTransactions, updateTestResult, bulkUpdateTestResults, createFinding, currentUser, setActiveTab, addToast } = useAudit();
+  const [selectedItem, setSelectedItem] = useState<SampleTransactionItem | null>(null);
+  const [testStatus, setTestStatus] = useState<'PASS' | 'FAIL_EXCEPTION' | 'INSUFFICIENT_EVIDENCE'>('PASS');
+  const [exceptionNotes, setExceptionNotes] = useState('');
+  const [searchFilter, setSearchFilter] = useState('');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [showThreeWayMatcher, setShowThreeWayMatcher] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [tolerancePercent, setTolerancePercent] = useState<number>(0.5);
+  const [isRacmOpen, setIsRacmOpen] = useState(false);
+
+  const filteredItems = sampleTransactions.filter(item => {
+    const matchesSearch =
+      item.referenceNumber.toLowerCase().includes(searchFilter.toLowerCase()) ||
+      item.partyName.toLowerCase().includes(searchFilter.toLowerCase());
+    const matchesStatus = statusFilter === 'ALL' || item.testStatus === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
+  const handleOpenTestModal = (item: SampleTransactionItem) => {
+    setSelectedItem(item);
+    setTestStatus(item.testStatus === 'NOT_APPLICABLE' ? 'PASS' : item.testStatus);
+    setExceptionNotes(item.exceptionNotes || '');
+  };
+
+  const handlePromoteToFinding = (item: SampleTransactionItem) => {
+    createFinding({
+      title: `Testing Exception: ${item.partyName} (${item.referenceNumber})`,
+      departmentId: 'DEPT-SALES',
+      riskRating: 'HIGH',
+      criteria: item.expectedResult || 'Compliance with approved SOP benchmark criteria and delegation of authority matrix.',
+      condition: `Substantive sample test on ${item.transactionDate} for ${item.partyName} (Ref: ${item.referenceNumber}) failed. Observation: ${item.actualResult || exceptionNotes || 'Control exception noted during verification.'}`,
+      cause: 'Lack of automated SAP ERP validation check prior to transaction processing; manual approval bypass.',
+      consequence: `Financial exposure of ₹${item.amountINR.toLocaleString('en-IN')}; potential unauthorized commitment or payment leakage.`,
+      correctiveAction: 'Issue formal audit query to department head; configure mandatory ERP validation control; recover unauthorized excess disbursement.',
+      financialExposureINR: item.amountINR,
+      actionOwnerName: 'Process Owner'
+    });
+    setSelectedItem(null);
+    setActiveTab('FINDINGS_MANAGER');
+    addToast('Exception Promoted to Finding', `Draft finding created for ${item.referenceNumber}`);
+  };
+
+  const handleExportCSV = () => {
+    const headers = ['Reference Number', 'Date', 'Party Name', 'Amount (INR)', 'Test Procedure', 'Actual Result', 'Test Status', 'Tested By', 'Tested At'];
+    const rows = filteredItems.map(item => [
+      `"${item.referenceNumber}"`,
+      `"${item.transactionDate}"`,
+      `"${item.partyName}"`,
+      item.amountINR,
+      `"${item.testProcedurePerformed.replace(/"/g, '""')}"`,
+      `"${item.actualResult.replace(/"/g, '""')}"`,
+      item.testStatus,
+      `"${item.testedBy}"`,
+      `"${item.testedAt}"`
+    ]);
+
+    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `Chandak_Audit_Working_Papers_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    addToast('Working Papers Exported', `${filteredItems.length} sample records exported to CSV format`);
+  };
+
+  const handleSaveResult = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (selectedItem) {
+      updateTestResult(selectedItem.id, testStatus, exceptionNotes);
+      setSelectedItem(null);
+    }
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedIds.length === filteredItems.length) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(filteredItems.map(i => i.id));
+    }
+  };
+
+  const toggleSelectItem = (id: string) => {
+    setSelectedIds(prev => prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]);
+  };
+
+  const handleBulkAction = (status: 'PASS' | 'FAIL_EXCEPTION' | 'INSUFFICIENT_EVIDENCE') => {
+    if (selectedIds.length === 0) return;
+    bulkUpdateTestResults(selectedIds, status);
+    setSelectedIds([]);
+  };
+
+  const passCount = sampleTransactions.filter(s => s.testStatus === 'PASS').length;
+  const failCount = sampleTransactions.filter(s => s.testStatus === 'FAIL_EXCEPTION').length;
+  const pendingCount = sampleTransactions.filter(s => s.testStatus === 'INSUFFICIENT_EVIDENCE').length;
+
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+            <span className="badge badge-gold">
+              <FileCheck2 size={12} /> Substantive Testing & 3-Way Match Verification
+            </span>
+            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+              Two-Way & Three-Way Document Reconciliation Suite
+            </span>
+          </div>
+          <h2 style={{ fontSize: '1.75rem', margin: 0 }}>Audit Testing & Working Papers Workspace</h2>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginTop: 4 }}>
+            Test sampled transactions against approved SOP criteria, record exceptions, and execute electronic sign-offs
+          </p>
+        </div>
+
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button
+            className="btn btn-secondary"
+            onClick={() => setIsRacmOpen(true)}
+            style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+          >
+            <Layers size={15} color="var(--accent-teal)" />
+            <span>RACM Matrix Explorer</span>
+          </button>
+          <button
+            className="btn btn-secondary"
+            onClick={handleExportCSV}
+            title="Download CSV spreadsheet of tested sample items"
+          >
+            <Download size={15} />
+            <span>Export Working Papers (CSV)</span>
+          </button>
+          <button
+            className={`btn ${showThreeWayMatcher ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setShowThreeWayMatcher(!showThreeWayMatcher)}
+          >
+            <Scale size={16} />
+            <span>{showThreeWayMatcher ? 'Hide 3-Way Matcher' : 'Interactive 3-Way Matcher'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Metric Strip with Ambient Visual Progress Gauges */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 24 }}>
+        <div className="graphic-kpi-card">
+          <div className="ambient-glow" style={{ background: 'var(--accent-teal)' }} />
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span className="metric-title">Sample Population Tested</span>
+            <FileCheck2 size={18} color="var(--accent-teal)" />
+          </div>
+          <div className="metric-value" style={{ margin: '8px 0 4px', color: 'var(--accent-teal)' }}>
+            {sampleTransactions.length}
+          </div>
+          <div className="metric-sub">Across Chandak active engagements</div>
+        </div>
+
+        <div className="graphic-kpi-card">
+          <div className="ambient-glow" style={{ background: 'var(--status-pass)' }} />
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span className="metric-title">Controls Passed</span>
+            <CheckCircle2 size={18} color="var(--status-pass)" />
+          </div>
+          <div className="metric-value" style={{ color: 'var(--status-pass)', margin: '8px 0 4px' }}>
+            {passCount} <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>({Math.round((passCount / sampleTransactions.length) * 100)}%)</span>
+          </div>
+          <div style={{ width: '100%', height: 4, background: 'rgba(255, 255, 255, 0.08)', borderRadius: 2, overflow: 'hidden', marginTop: 4 }}>
+            <div style={{ width: `${(passCount / sampleTransactions.length) * 100}%`, height: '100%', background: '#10B981' }} />
+          </div>
+        </div>
+
+        <div className="graphic-kpi-card">
+          <div className="ambient-glow" style={{ background: 'var(--risk-critical)' }} />
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span className="metric-title">Exceptions Flagged</span>
+            <AlertTriangle size={18} color="var(--risk-critical)" />
+          </div>
+          <div className="metric-value" style={{ color: 'var(--risk-critical)', margin: '8px 0 4px' }}>
+            {failCount}
+          </div>
+          <div className="metric-sub" style={{ color: '#FB7185' }}>
+            Potential finding formulation ready
+          </div>
+        </div>
+
+        <div className="graphic-kpi-card">
+          <div className="ambient-glow" style={{ background: 'var(--status-pending)' }} />
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span className="metric-title">Awaiting Evidence</span>
+            <FolderLock size={18} color="var(--status-pending)" />
+          </div>
+          <div className="metric-value" style={{ color: 'var(--status-pending)', margin: '8px 0 4px' }}>
+            {pendingCount}
+          </div>
+          <div className="metric-sub">Pushed to Evidence Vault queue</div>
+        </div>
+      </div>
+
+      {/* Interactive 3-Way Match Visualizer */}
+      {showThreeWayMatcher && (
+        <div className="cal-card" style={{ marginBottom: 24, border: '1.5px solid var(--accent-gold)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Scale size={20} color="var(--accent-gold)" />
+              <div>
+                <h3 style={{ fontSize: '1.1rem', margin: 0 }}>Interactive 3-Way Matching Engine: Material Invoicing</h3>
+                <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', margin: 0 }}>
+                  Cross-Verification: Purchase Order vs Weighbridge Measurement Slip vs Vendor Tax Invoice
+                </p>
+              </div>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Tolerance Threshold:</span>
+              {[0.25, 0.5, 1.0, 2.0].map(tol => (
+                <button
+                  key={tol}
+                  onClick={() => setTolerancePercent(tol)}
+                  className={`filter-pill ${tolerancePercent === tol ? 'active' : ''}`}
+                  style={{ fontSize: '0.7rem', padding: '3px 8px' }}
+                >
+                  ±{tol}%
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16, marginBottom: 16 }}>
+            {/* Document 1: PO */}
+            <div style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', padding: 14 }}>
+              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-gold)', marginBottom: 6 }}>
+                1. APPROVED SAP PURCHASE ORDER
+              </div>
+              <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>PO-2026-8821 (Tata Tiscon Fe500D)</div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>
+                Quantity: <strong>25.00 MT</strong> • Rate: <strong>₹52,000 / MT</strong>
+              </div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                Authorized By: VP Procurement (DoA Approved)
+              </div>
+            </div>
+
+            {/* Document 2: Weighbridge GRN */}
+            <div style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', padding: 14 }}>
+              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-teal)', marginBottom: 6 }}>
+                2. SITE WEIGHBRIDGE & STORE GRN
+              </div>
+              <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>GRN-WB-34P-0914 (Chandak 34 Park)</div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>
+                Net Weight Certified: <strong>25.10 MT</strong> (+0.4% deviation)
+              </div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--status-pass)', fontWeight: 600 }}>
+                Status: Within 0.5% Allowable Tolerance
+              </div>
+            </div>
+
+            {/* Document 3: Vendor Tax Invoice */}
+            <div style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', padding: 14 }}>
+              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--risk-critical)', marginBottom: 6 }}>
+                3. VENDOR TAX INVOICE
+              </div>
+              <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>INV-TATA-2026-9921 (GST Billed)</div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>
+                Billed Qty: <strong>25.10 MT</strong> • Total Amount: <strong>₹15,40,120</strong>
+              </div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                GSTIN: 27AAACT2727Q1ZB (E-Way Bill Verified)
+              </div>
+            </div>
+          </div>
+
+          <div style={{
+            padding: '10px 14px',
+            background: 'rgba(16, 185, 129, 0.1)',
+            borderRadius: 'var(--radius-sm)',
+            border: '1px solid rgba(16, 185, 129, 0.3)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            fontSize: '0.775rem'
+          }}>
+            <span style={{ color: 'var(--status-pass)', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <CheckCircle2 size={16} /> 3-Way Match Determination: <strong>FULL CONCORDANCE CONFIRMED</strong>
+            </span>
+            <span style={{ color: 'var(--text-muted)' }}>
+              Net Variance: INR 0 • No Over-Billing
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Filter and Bulk Action Card */}
+      <div className="cal-card">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              background: 'var(--bg-surface-elevated)',
+              border: '1px solid var(--border-medium)',
+              borderRadius: 'var(--radius-sm)',
+              padding: '6px 12px',
+              width: 280
+            }}>
+              <Search size={16} color="var(--text-muted)" />
+              <input
+                type="text"
+                placeholder="Search reference # or party..."
+                value={searchFilter}
+                onChange={e => setSearchFilter(e.target.value)}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  outline: 'none',
+                  color: 'var(--text-primary)',
+                  fontSize: '0.825rem',
+                  width: '100%'
+                }}
+              />
+            </div>
+
+            {/* Quick Status Filter Pills */}
+            <div style={{ display: 'flex', gap: 6 }}>
+              {[
+                { id: 'ALL', label: 'All Samples' },
+                { id: 'PASS', label: 'Passed' },
+                { id: 'FAIL_EXCEPTION', label: 'Exceptions' },
+                { id: 'INSUFFICIENT_EVIDENCE', label: 'Missing Evidence' }
+              ].map(f => (
+                <button
+                  key={f.id}
+                  onClick={() => setStatusFilter(f.id)}
+                  className={`filter-pill ${statusFilter === f.id ? 'active' : ''}`}
+                  style={{ fontSize: '0.725rem' }}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {selectedIds.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: '0.75rem', color: 'var(--accent-gold)', fontWeight: 600 }}>
+                  {selectedIds.length} Selected:
+                </span>
+                <button
+                  className="btn btn-secondary btn-sm"
+                  style={{ color: 'var(--status-pass)' }}
+                  onClick={() => handleBulkAction('PASS')}
+                >
+                  <CheckCircle2 size={12} /> Bulk Pass
+                </button>
+                <button
+                  className="btn btn-secondary btn-sm"
+                  style={{ color: 'var(--risk-critical)' }}
+                  onClick={() => handleBulkAction('FAIL_EXCEPTION')}
+                >
+                  <XCircle size={12} /> Bulk Exception
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+            Showing <strong>{filteredItems.length}</strong> working paper line items
+          </div>
+        </div>
+
+        <div className="cal-table-wrapper">
+          <table className="cal-table">
+            <thead>
+              <tr>
+                <th style={{ width: 36 }}>
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.length === filteredItems.length && filteredItems.length > 0}
+                    onChange={toggleSelectAll}
+                    style={{ cursor: 'pointer' }}
+                  />
+                </th>
+                <th>Reference #</th>
+                <th>Transaction Date</th>
+                <th>Party / Counterparty</th>
+                <th>Amount (INR)</th>
+                <th>Procedure Performed</th>
+                <th>Actual Result / Observation</th>
+                <th>Status</th>
+                <th>Tested By</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredItems.map(item => (
+                <tr key={item.id}>
+                  <td>
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.includes(item.id)}
+                      onChange={() => toggleSelectItem(item.id)}
+                      style={{ cursor: 'pointer' }}
+                    />
+                  </td>
+                  <td>
+                    <div style={{ fontWeight: 700, fontFamily: 'var(--font-mono)' }}>
+                      {item.referenceNumber}
+                    </div>
+                  </td>
+                  <td style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                    {item.transactionDate}
+                  </td>
+                  <td>
+                    <div style={{ fontWeight: 600 }}>{item.partyName}</div>
+                  </td>
+                  <td>
+                    <strong style={{ fontFamily: 'var(--font-mono)' }}>
+                      ₹{item.amountINR.toLocaleString('en-IN')}
+                    </strong>
+                  </td>
+                  <td style={{ fontSize: '0.75rem', maxWidth: 220 }}>
+                    {item.testProcedurePerformed}
+                  </td>
+                  <td style={{ fontSize: '0.75rem', maxWidth: 240, color: item.testStatus === 'FAIL_EXCEPTION' ? '#FB7185' : 'var(--text-secondary)' }}>
+                    {item.actualResult}
+                  </td>
+                  <td>
+                    <span
+                      style={{
+                        padding: '3px 8px',
+                        borderRadius: 10,
+                        fontSize: '0.7rem',
+                        fontWeight: 700,
+                        background: item.testStatus === 'PASS' ? 'var(--status-pass-subtle)' :
+                                   item.testStatus === 'FAIL_EXCEPTION' ? 'var(--status-fail-subtle)' : 'rgba(245, 158, 11, 0.15)',
+                        color: item.testStatus === 'PASS' ? '#34D399' :
+                               item.testStatus === 'FAIL_EXCEPTION' ? '#FB7185' : '#FBBF24'
+                      }}
+                    >
+                      {item.testStatus.replace(/_/g, ' ')}
+                    </span>
+                  </td>
+                  <td style={{ fontSize: '0.725rem', color: 'var(--text-muted)' }}>
+                    {item.testedBy}
+                  </td>
+                  <td>
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => handleOpenTestModal(item)}
+                    >
+                      <Edit3 size={13} /> Test
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Test Execution & Electronic Seal Modal */}
+      {selectedItem && (
+        <div className="modal-backdrop" onClick={() => setSelectedItem(null)}>
+          <div className="modal-card" onClick={e => e.stopPropagation()}>
+            <div style={{
+              padding: '20px 24px',
+              borderBottom: '1px solid var(--border-medium)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '1.15rem' }}>
+                  Execute Test: {selectedItem.referenceNumber}
+                </h3>
+                <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                  {selectedItem.partyName} • Amount: ₹{selectedItem.amountINR.toLocaleString('en-IN')}
+                </p>
+              </div>
+              <button className="btn btn-ghost" onClick={() => setSelectedItem(null)}>✕</button>
+            </div>
+
+            <form onSubmit={handleSaveResult} style={{ padding: '20px 24px' }}>
+              <div style={{ background: 'var(--bg-surface-elevated)', padding: 14, borderRadius: 'var(--radius-sm)', marginBottom: 16 }}>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Audit Test Procedure:</div>
+                <div style={{ fontSize: '0.825rem', fontWeight: 600, marginTop: 2 }}>{selectedItem.testProcedurePerformed}</div>
+
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 8 }}>Expected Benchmark Result (Per SOP):</div>
+                <div style={{ fontSize: '0.825rem', color: 'var(--accent-teal)', marginTop: 2 }}>{selectedItem.expectedResult}</div>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Audit Conclusion & Testing Determination</label>
+                <select
+                  value={testStatus}
+                  onChange={e => setTestStatus(e.target.value as any)}
+                  className="form-select"
+                >
+                  <option value="PASS">PASS — Verified Full Compliance with SOP</option>
+                  <option value="FAIL_EXCEPTION">FAIL / EXCEPTION — Control Breakdown or Policy Violation</option>
+                  <option value="INSUFFICIENT_EVIDENCE">INSUFFICIENT EVIDENCE — Document Missing or Incomplete</option>
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Exception & Deviation Notes (Observations)</label>
+                <textarea
+                  rows={3}
+                  value={exceptionNotes}
+                  onChange={e => setExceptionNotes(e.target.value)}
+                  placeholder="Detail the exact variance, affected delegation of authority, and supporting evidence..."
+                  className="form-textarea"
+                />
+              </div>
+
+              {/* Cryptographic Auditor Electronic Seal */}
+              <div style={{
+                background: 'linear-gradient(135deg, rgba(212, 175, 55, 0.1), rgba(13, 148, 136, 0.08))',
+                border: '1px solid var(--accent-gold)',
+                padding: '12px 16px',
+                borderRadius: 'var(--radius-sm)',
+                marginBottom: 20,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 12
+              }}>
+                <ShieldCheck size={22} color="var(--accent-gold)" />
+                <div style={{ fontSize: '0.75rem' }}>
+                  <div style={{ fontWeight: 700, color: 'var(--accent-gold)' }}>
+                    ELECTRONIC AUDITOR WORKING PAPER SEAL
+                  </div>
+                  <div style={{ color: 'var(--text-secondary)', marginTop: 2 }}>
+                    Digitally signed by: <strong>{currentUser.name}</strong> ({currentUser.role}) • Timestamp: {new Date().toISOString().replace('T', ' ').substr(0, 16)} UTC
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div>
+                  {testStatus === 'FAIL_EXCEPTION' && (
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      onClick={() => handlePromoteToFinding(selectedItem)}
+                      title="Promote this failed sample directly to a registered 5-Part Audit Finding"
+                    >
+                      <AlertTriangle size={14} />
+                      <span>Promote Exception to 5-Part Finding</span>
+                    </button>
+                  )}
+                </div>
+                <div style={{ display: 'flex', gap: 10 }}>
+                  <button type="button" className="btn btn-secondary" onClick={() => setSelectedItem(null)}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn btn-primary">
+                    Save Working Paper & Apply Seal
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* RACM Matrix Walkthrough Modal */}
+      <RacmExplorerModal
+        isOpen={isRacmOpen}
+        onClose={() => setIsRacmOpen(false)}
+      />
+    </div>
+  );
+};

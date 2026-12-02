@@ -335,6 +335,47 @@ const meetNavGroups: NavGroup[] = [
   }
 ];
 
+const auditNavGroups: NavGroup[] = [
+  {
+    label: "Strategic governance",
+    items: [
+      { label: "Executive cockpit", href: "/audit", icon: LayoutDashboard },
+      { label: "My work & requests", href: "/audit/my-work", icon: CheckCircle2 },
+      { label: "Audit universe", href: "/audit/universe", icon: Layers },
+      { label: "Annual audit plan", href: "/audit/plan", icon: Calendar },
+      { label: "Audit engagements", href: "/audit/engagements", icon: FolderKanban },
+      { label: "AI program planner", href: "/audit/ai-planner", icon: Zap },
+    ],
+  },
+  {
+    label: "Fieldwork execution",
+    items: [
+      { label: "Transaction sampling", href: "/audit/sampling", icon: Database },
+      { label: "Audit workpapers", href: "/audit/testing", icon: FileCheck2 },
+      { label: "Evidence vault", href: "/audit/evidence", icon: FolderTree },
+      { label: "Findings & CAPA", href: "/audit/findings", icon: ShieldAlert },
+      { label: "Audit reports", href: "/audit/reports", icon: FileText },
+      { label: "Analytics & fraud", href: "/audit/analytics", icon: LineChart },
+    ],
+  },
+  {
+    label: "Real estate & compliance",
+    items: [
+      { label: "Real estate projects", href: "/audit/real-estate", icon: Building2 },
+      { label: "RERA compliance", href: "/audit/rera", icon: ShieldCheck },
+      { label: "SOP repository", href: "/audit/sops", icon: BookOpen },
+      { label: "Controls library", href: "/audit/controls", icon: ShieldCheck },
+    ],
+  },
+  {
+    label: "Governance & settings",
+    items: [
+      { label: "Audit governance", href: "/audit/admin", icon: Settings2 },
+      { label: "Access & roles", href: "/audit/settings/rbac", icon: Key },
+    ],
+  },
+];
+
 function getActiveBudgetProject(pathname: string): string | null {
   const m = pathname.match(/^\/budget\/(\d+)/);
   if (m) return m[1];
@@ -490,6 +531,7 @@ function useModuleContext(pathname: string) {
       return { code: "ORG_BUDGET", groups: getBudgetNavGroups(pId), home: "/budget" };
     }
     if (pathname.startsWith("/meet")) return { code: "CHANDAK_MEET", groups: meetNavGroups, home: "/meet" };
+    if (pathname.startsWith("/audit")) return { code: "AUDIT_LENS", groups: auditNavGroups, home: "/audit" };
     if (pathname.startsWith("/vehicle")) return { code: "VEHICLE_DESK", groups: vehicleNavGroups, home: "/vehicle" };
     if (pathname.startsWith("/design")) return { code: "DESIGN_TRACKING", groups: designNavGroups, home: "/design" };
     if (pathname.startsWith("/dashboards")) return { code: "DASHBOARDS", groups: dashboardsNavGroups, home: "/dashboards" };
@@ -498,6 +540,7 @@ function useModuleContext(pathname: string) {
     if (pathname.startsWith("/settings") || pathname === "/profile") {
       const activeCookie = getActiveModuleCookie();
       if (activeCookie === "CHANDAK_MEET") return { code: "CHANDAK_MEET", groups: meetNavGroups, home: "/meet" };
+      if (activeCookie === "AUDIT_LENS") return { code: "AUDIT_LENS", groups: auditNavGroups, home: "/audit" };
       if (activeCookie === "ORG_BUDGET") {
         const pId = getActiveBudgetProject(pathname);
         return { code: "ORG_BUDGET", groups: getBudgetNavGroups(pId), home: "/budget" };

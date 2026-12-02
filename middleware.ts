@@ -12,6 +12,7 @@ const API_METHOD_CONTRACT: Record<string, string[]> = {
   "/api/version": ["GET", "HEAD"],
   "/api/health": ["GET", "HEAD"],
   "/api/amc": ["POST", "DELETE"],
+  "/api/audit/upload": ["GET", "POST", "HEAD"],
   "/api/auth/permissions": ["GET", "HEAD"],
   "/api/build-info": ["GET", "HEAD"],
   "/api/compliance": ["GET", "POST", "HEAD"],
@@ -260,7 +261,7 @@ export async function middleware(request: NextRequest) {
   }
 
   const activeModule = request.cookies.get("active_module")?.value;
-  const hasActiveModule = Boolean(activeModule && ["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING", "DASHBOARDS", "CHANDAK_MEET", "ORG_BUDGET"].includes(activeModule));
+  const hasActiveModule = Boolean(activeModule && ["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING", "DASHBOARDS", "CHANDAK_MEET", "ORG_BUDGET", "AUDIT_LENS"].includes(activeModule));
   const moduleChosen = request.cookies.get(MODULE_CHOSEN_COOKIE)?.value === "1" || hasActiveModule;
 
   // If user is authenticated and trying to access login/register, redirect to active module or workspaces
@@ -274,6 +275,7 @@ export async function middleware(request: NextRequest) {
     else if (activeModule === "DASHBOARDS") defaultDest = "/dashboards";
     else if (activeModule === "CHANDAK_MEET") defaultDest = "/meet";
     else if (activeModule === "ORG_BUDGET") defaultDest = "/budget";
+    else if (activeModule === "AUDIT_LENS") defaultDest = "/audit";
 
     // No module opened yet in this browser session: let the selection screen apply the default-module rule
     const target = !moduleChosen

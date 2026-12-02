@@ -75,6 +75,17 @@ const DEFAULT_MODULES = [
     display_order: 6,
     is_active: true,
     is_default: false,
+  },
+  {
+    id: "mod-audit",
+    code: "AUDIT_LENS",
+    name: "Chandak Audit Lens",
+    description: "Enterprise internal audit, RBI/RERA compliance, fieldwork testing, CAPA governance, and AI-assisted assurance",
+    icon: "ShieldCheck",
+    route_path: "/audit",
+    display_order: 7,
+    is_active: true,
+    is_default: false,
   }
 ];
 
@@ -188,7 +199,7 @@ export async function GET(request: NextRequest) {
 
     const allActive = fetchedModules && fetchedModules.length > 0 ? fetchedModules : DEFAULT_MODULES;
 
-    const ALLOWED_CORE_MODULE_CODES = new Set(["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING", "DASHBOARDS", "CHANDAK_MEET", "ORG_BUDGET"]);
+    const ALLOWED_CORE_MODULE_CODES = new Set(["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING", "DASHBOARDS", "CHANDAK_MEET", "ORG_BUDGET", "AUDIT_LENS"]);
 
     // Strict Authorization: Non-admins only see modules they are explicitly assigned
     let allowedModules = allActive

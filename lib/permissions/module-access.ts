@@ -12,10 +12,11 @@ export type ModuleCode =
   | "CHANDAK_MEET"
   | "ORG_BUDGET"
   | "DASHBOARDS"
-  | "AMC";
+  | "AMC"
+  | "AUDIT_LENS";
 
 export interface ModuleScope {
-  type: "all" | "projects" | "departments" | "workspaces" | "vehicles" | "companies";
+  type: "all" | "projects" | "departments" | "departments_projects" | "workspaces" | "vehicles" | "companies";
   project_ids?: (string | number)[];
   sub_project_ids?: string[];
   department_ids?: string[];
@@ -312,8 +313,21 @@ export async function can(
   }
 
   if (scope.type === "departments" && record.department_id) {
-    const allowedDepts = scope.department_ids || [];
-    return allowedDepts.includes(record.department_id);
+    const allowedDepts = (scope.department_ids || []).map(String);
+    if (allowedDepts.length === 0) return true;
+    return allowedDepts.includes(String(record.department_id));
+  }
+
+  if (scope.type === "departments_projects") {
+    const allowedDepts = (scope.department_ids || []).map(String);
+    const allowedProjects = (scope.project_ids || []).map(String);
+    if (record.department_id && allowedDepts.length > 0 && !allowedDepts.includes(String(record.department_id))) {
+      return false;
+    }
+    if (record.project_id !== undefined && record.project_id !== null && allowedProjects.length > 0 && !allowedProjects.includes(String(record.project_id))) {
+      return false;
+    }
+    return true;
   }
 
   if (scope.type === "workspaces" && record.workspace_id) {

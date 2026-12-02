@@ -67,6 +67,7 @@ const MODULE_ICONS: Record<string, any> = {
   ORG_BUDGET: Wallet,
   DASHBOARDS: LineChart,
   AMC: ShieldCheck,
+  AUDIT_LENS: ShieldCheck,
 };
 
 export default function ModuleRbacManager({

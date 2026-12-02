@@ -181,12 +181,13 @@ export default function SelectModulePage() {
           DASHBOARDS: "/dashboards",
           CHANDAK_MEET: "/meet",
           ORG_BUDGET: "/budget",
+          AUDIT_LENS: "/audit",
         };
         destination = fallbackRoutes[targetCode] || "/";
       }
 
       if (nextParam && nextParam !== "/" && !nextParam.includes("/login")) {
-        if (targetCode === "TASK_WORKFLOW" && !nextParam.startsWith("/vehicle") && !nextParam.startsWith("/design") && !nextParam.startsWith("/dashboards") && !nextParam.startsWith("/meet") && !nextParam.startsWith("/budget")) {
+        if (targetCode === "TASK_WORKFLOW" && !nextParam.startsWith("/vehicle") && !nextParam.startsWith("/design") && !nextParam.startsWith("/dashboards") && !nextParam.startsWith("/meet") && !nextParam.startsWith("/budget") && !nextParam.startsWith("/audit")) {
           destination = nextParam;
         } else if (targetCode === "VEHICLE_DESK" && nextParam.startsWith("/vehicle")) {
           destination = nextParam;
@@ -197,6 +198,8 @@ export default function SelectModulePage() {
         } else if (targetCode === "CHANDAK_MEET" && nextParam.startsWith("/meet")) {
           destination = nextParam;
         } else if (targetCode === "ORG_BUDGET" && nextParam.startsWith("/budget")) {
+          destination = nextParam;
+        } else if (targetCode === "AUDIT_LENS" && nextParam.startsWith("/audit")) {
           destination = nextParam;
         }
       }
@@ -212,6 +215,8 @@ export default function SelectModulePage() {
         DESIGN_TRACKING: "/design/matrix",
         DASHBOARDS: "/dashboards",
         CHANDAK_MEET: "/meet",
+        ORG_BUDGET: "/budget",
+        AUDIT_LENS: "/audit",
       };
       document.cookie = `active_module=${targetCode}; path=/; max-age=2592000; SameSite=Lax`;
       window.location.href = fallbackRoutes[targetCode] || "/";
@@ -220,6 +225,13 @@ export default function SelectModulePage() {
 
   const getModuleMeta = (code: string) => {
     switch (code) {
+      case "AUDIT_LENS":
+        return {
+          icon: ShieldCheck,
+          badge: "Internal audit & assurance",
+          launchLabel: "Open Chandak Audit Lens",
+          features: ["Audit universe, annual plan & fieldwork testing", "Evidence vault, CAPA tracking & report studio", "RBI / RERA compliance & SOP repository"],
+        };
       case "ORG_BUDGET":
         return {
           icon: Wallet,
@@ -271,7 +283,7 @@ export default function SelectModulePage() {
   const selectedMeta = getModuleMeta(selectedModuleCode);
 
   const sortedModules = (data?.modules || []).slice().sort((a, b) => {
-    const order: Record<string, number> = { TASK_WORKFLOW: 1, VEHICLE_DESK: 2, DESIGN_TRACKING: 3, DASHBOARDS: 4, CHANDAK_MEET: 5 };
+    const order: Record<string, number> = { TASK_WORKFLOW: 1, VEHICLE_DESK: 2, DESIGN_TRACKING: 3, DASHBOARDS: 4, CHANDAK_MEET: 5, ORG_BUDGET: 6, AUDIT_LENS: 7 };
     return (order[a.code] || 99) - (order[b.code] || 99);
   });
 

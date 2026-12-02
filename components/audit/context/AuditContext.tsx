@@ -1,0 +1,1193 @@
+"use client";
+
+// Chandak Audit Lens — Live Supabase Audit State, Portal RBAC & Workspace Context
+import React, { createContext, useContext, useState, useCallback, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import type { AuditPermission } from "@/lib/permissions/modules/audit";
+import {
+  saveAuditProjectAction,
+  saveAuditSopAction,
+  createAuditEngagementAction,
+  advanceAuditStageAction,
+  updateAuditTestResultAction,
+  createAuditFindingAction,
+  submitAuditManagementResponseAction,
+  updateAuditFindingStatusAction,
+  updateAuditCapaProgressAction,
+  verifyAuditCapaClosureAction,
+  createEvidenceRequestAction,
+  updateEvidenceStatusAction,
+  saveAuditReportAction,
+  lockFinalAuditReportAction,
+  saveAuditRbacPolicyAction,
+} from "@/lib/actions/audit";
+import {
+  RoleType,
+  UserProfile,
+  Department,
+  RealEstateProject,
+  ReraComplianceRecord,
+  CopilotMessage,
+  SOPDocument,
+  ControlItem,
+  AuditEngagement,
+  EngagementStage,
+  EvidenceRequest,
+  EvidenceStatus,
+  SampleTransactionItem,
+  AuditFinding,
+  CorrectiveAction,
+  ActionStatus,
+  ContinuousAnomalyItem,
+  SystemAuditLog,
+  AuditReportData,
+  ContractorRABill,
+  MaterialReconciliation,
+  LandTitleAndJdaAudit,
+  SalesIntegrityAudit,
+  HandoverCamAudit,
+  UserKRARecord,
+  CostToCompleteAudit,
+  RealEstateTaxAudit,
+  LaborCampAndHseAudit,
+  CustomerMilestoneDemandAudit,
+  CommercialLeaseCamAudit,
+  MahaReraForm3Calculation,
+  DepartmentAuditScopeItem,
+  FYAuditReportDraft,
+  RBAPScheduleItem,
+  RACMControlMatrixItem,
+  AuditCommitteeKAM,
+  RootCauseAnalysisItem,
+} from "../types";
+import {
+  INITIAL_RBAP_SCHEDULE,
+  INITIAL_RACM_MATRIX,
+  INITIAL_AUDIT_COMMITTEE_KAMS,
+  INITIAL_ROOT_CAUSE_ANALYSIS,
+} from "../data/internalAuditData";
+import { INITIAL_FY_DRAFT_REPORT } from "../data/fyAuditScopeData";
+
+export type NavigationTab =
+  | "EXECUTIVE_DASHBOARD"
+  | "MY_WORK"
+  | "AUDIT_UNIVERSE"
+  | "REAL_ESTATE_HUB"
+  | "RERA_COMPLIANCE"
+  | "AUDIT_PLAN"
+  | "ENGAGEMENTS"
+  | "AI_PLANNER"
+  | "SAMPLING_ENGINE"
+  | "TESTING_WORKSPACE"
+  | "EVIDENCE_VAULT"
+  | "FINDINGS_MANAGER"
+  | "REPORT_STUDIO"
+  | "CORRECTIVE_ACTIONS"
+  | "CONTINUOUS_ANALYTICS"
+  | "SOP_KNOWLEDGE_CENTER"
+  | "PROCESS_CONTROL_LIBRARY"
+  | "ADMINISTRATION";
+
+export const TAB_TO_SECTION: Record<NavigationTab, string> = {
+  EXECUTIVE_DASHBOARD: "",
+  MY_WORK: "my-work",
+  AUDIT_UNIVERSE: "universe",
+  AUDIT_PLAN: "plan",
+  ENGAGEMENTS: "engagements",
+  AI_PLANNER: "ai-planner",
+  SAMPLING_ENGINE: "sampling",
+  TESTING_WORKSPACE: "testing",
+  EVIDENCE_VAULT: "evidence",
+  FINDINGS_MANAGER: "findings",
+  REPORT_STUDIO: "reports",
+  CORRECTIVE_ACTIONS: "capa",
+  CONTINUOUS_ANALYTICS: "analytics",
+  SOP_KNOWLEDGE_CENTER: "sops",
+  PROCESS_CONTROL_LIBRARY: "controls",
+  REAL_ESTATE_HUB: "real-estate",
+  RERA_COMPLIANCE: "rera",
+  ADMINISTRATION: "admin",
+};
+
+export interface NotificationItem {
+  id: string;
+  title: string;
+  message: string;
+  type: "CRITICAL" | "WARNING" | "INFO";
+  timestamp: string;
+  isRead: boolean;
+  linkTab?: NavigationTab;
+}
+
+export interface ToastNotification {
+  id: string;
+  title: string;
+  message: string;
+  type: "SUCCESS" | "WARNING" | "ERROR" | "INFO";
+  timestamp: string;
+}
+
+export interface AuditBootstrapPayload {
+  auth: {
+    userId: string;
+    email?: string;
+    fullName: string;
+    roleCode: string;
+    roleName: string;
+    isSuperAdmin: boolean;
+    isAuditAdmin: boolean;
+    permissions: string[];
+    moduleRole?: {
+      scope?: {
+        type?: string;
+        department_ids?: string[];
+        project_ids?: (string | number)[];
+      };
+    } | null;
+  };
+  departments: Array<{
+    id: string;
+    code: string;
+    name: string;
+    headName?: string;
+    headEmail?: string;
+    description?: string;
+  }>;
+  projects: RealEstateProject[];
+  users: Array<{
+    id: string;
+    name: string;
+    email: string;
+    departmentId?: string | null;
+    userCode?: string | null;
+  }>;
+  sops: SOPDocument[];
+  controls: ControlItem[];
+  engagements: AuditEngagement[];
+  checklistItems: SampleTransactionItem[];
+  findings: AuditFinding[];
+  correctiveActions: CorrectiveAction[];
+  evidenceRequests: EvidenceRequest[];
+  reports: AuditReportData[];
+  auditLogs: SystemAuditLog[];
+  kraEntries: any[];
+  rbacPolicies: any[];
+  moduleAccessRows: any[];
+  moduleRoles: any[];
+}
+
+interface AuditContextType {
+  currentUser: UserProfile;
+  authContext: AuditBootstrapPayload["auth"];
+  hasAuditPermission: (perm: AuditPermission) => boolean;
+  switchUserRole: (userId: string) => void;
+  allUsers: UserProfile[];
+  rbacPolicies: any[];
+  saveRbacPolicy: (roleCode: string, updates: Record<string, boolean>) => Promise<void>;
+  moduleAccessRows: any[];
+  moduleRoles: any[];
+
+  activeTab: NavigationTab;
+  setActiveTab: (tab: NavigationTab) => void;
+  selectedProjectId: string;
+  setSelectedProjectId: (id: string) => void;
+  selectedDepartmentId: string;
+  setSelectedDepartmentId: (id: string) => void;
+  theme: "light" | "dark";
+  toggleTheme: () => void;
+  isSidebarCollapsed: boolean;
+  setIsSidebarCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
+  isMobileSidebarOpen: boolean;
+  setIsMobileSidebarOpen: React.Dispatch<React.SetStateAction<boolean>>;
+
+  selectedEngagementId: string;
+  setSelectedEngagementId: (id: string) => void;
+
+  isCommandPaletteOpen: boolean;
+  setIsCommandPaletteOpen: (open: boolean) => void;
+  isQuickActionOpen: boolean;
+  setIsQuickActionOpen: (open: boolean) => void;
+  isSystemHealthOpen: boolean;
+  setIsSystemHealthOpen: (open: boolean) => void;
+  isFormulaInspectorOpen: boolean;
+  setIsFormulaInspectorOpen: (open: boolean) => void;
+  formulaInspectorDefault: "RERA_FORM3" | "RA_BILL_NET" | "STATISTICAL_SAMPLING" | "GST_RULE42" | "STEEL_BBS_YIELD";
+  setFormulaInspectorDefault: (formula: "RERA_FORM3" | "RA_BILL_NET" | "STATISTICAL_SAMPLING" | "GST_RULE42" | "STEEL_BBS_YIELD") => void;
+  openFormulaInspector: (formula?: "RERA_FORM3" | "RA_BILL_NET" | "STATISTICAL_SAMPLING" | "GST_RULE42" | "STEEL_BBS_YIELD") => void;
+
+  toasts: ToastNotification[];
+  addToast: (title: string, message: string, type?: ToastNotification["type"]) => void;
+  removeToast: (id: string) => void;
+
+  departments: Department[];
+  addDepartment: (dept: Omit<Department, "id">) => void;
+
+  projects: RealEstateProject[];
+  addProject: (proj: Omit<RealEstateProject, "id">) => void;
+
+  reraRecords: ReraComplianceRecord[];
+  updateReraRecord: (id: string, updates: Partial<ReraComplianceRecord>) => void;
+
+  contractorBills: ContractorRABill[];
+  addContractorBill: (bill: Omit<ContractorRABill, "id">) => void;
+  updateContractorBill: (id: string, updates: Partial<ContractorRABill>) => void;
+  issueBillDebitNote: (billId: string, debitAmount: number, reason: string) => void;
+
+  materialReconciliations: MaterialReconciliation[];
+  updateMaterialReconciliation: (id: string, updates: Partial<MaterialReconciliation>) => void;
+
+  landJdaAudits: LandTitleAndJdaAudit[];
+  updateLandAudit: (id: string, updates: Partial<LandTitleAndJdaAudit>) => void;
+
+  salesAudits: SalesIntegrityAudit[];
+  updateSalesAudit: (id: string, updates: Partial<SalesIntegrityAudit>) => void;
+
+  handoverAudits: HandoverCamAudit[];
+  updateHandoverAudit: (id: string, updates: Partial<HandoverCamAudit>) => void;
+
+  costToCompletes: CostToCompleteAudit[];
+  updateCostToComplete: (id: string, updates: Partial<CostToCompleteAudit>) => void;
+
+  realEstateTaxes: RealEstateTaxAudit[];
+  updateRealEstateTax: (id: string, updates: Partial<RealEstateTaxAudit>) => void;
+
+  laborAudits: LaborCampAndHseAudit[];
+  addLaborAudit: (labor: Omit<LaborCampAndHseAudit, "id">) => void;
+  updateLaborAudit: (id: string, updates: Partial<LaborCampAndHseAudit>) => void;
+  issueGhostWorkerDebitNote: (laborId: string, debitAmount: number, reason: string) => void;
+
+  milestoneDemands: CustomerMilestoneDemandAudit[];
+  updateMilestoneDemand: (id: string, updates: Partial<CustomerMilestoneDemandAudit>) => void;
+
+  commercialLeases: CommercialLeaseCamAudit[];
+  updateCommercialLease: (id: string, updates: Partial<CommercialLeaseCamAudit>) => void;
+
+  form3Simulations: MahaReraForm3Calculation[];
+  addForm3Simulation: (sim: MahaReraForm3Calculation) => void;
+  updateForm3Simulation: (projectId: string, updates: Partial<MahaReraForm3Calculation>) => void;
+
+  scopeItems: DepartmentAuditScopeItem[];
+  addScopeItem: (item: Omit<DepartmentAuditScopeItem, "id">) => void;
+  updateScopeItem: (id: string, updates: Partial<DepartmentAuditScopeItem>) => void;
+  draftReport: FYAuditReportDraft;
+  updateDraftReport: (updates: Partial<FYAuditReportDraft>) => void;
+  finalizeAuditReport: (signedBy: string) => void;
+
+  userKras: UserKRARecord[];
+  addUserKraRecord: (record: Omit<UserKRARecord, "id">) => void;
+  updateUserKraRecord: (id: string, updates: Partial<UserKRARecord>) => void;
+  finalizeUserScope: (kraRecordId: string, finalizedScope: string[]) => void;
+
+  isCopilotOpen: boolean;
+  setIsCopilotOpen: (open: boolean) => void;
+  copilotMessages: CopilotMessage[];
+  sendCopilotMessage: (text: string) => void;
+  clearCopilotMessages: () => void;
+
+  sops: SOPDocument[];
+  addSOP: (sop: Omit<SOPDocument, "id">) => void;
+  updateSOP: (id: string, updates: Partial<SOPDocument>) => void;
+
+  controls: ControlItem[];
+  addControl: (ctrl: Omit<ControlItem, "id">) => void;
+  updateControl: (id: string, updates: Partial<ControlItem>) => void;
+
+  engagements: AuditEngagement[];
+  advanceEngagementStage: (id: string, nextStage: EngagementStage) => void;
+  createEngagement: (eng: Partial<AuditEngagement>) => void;
+
+  evidenceRequests: EvidenceRequest[];
+  submitEvidenceFile: (id: string, fileName: string, fileSizeBytes: number, file?: File) => void;
+  updateEvidenceStatus: (id: string, status: EvidenceStatus, notes?: string) => void;
+  createEvidenceRequest: (req: Partial<EvidenceRequest>) => void;
+
+  sampleTransactions: SampleTransactionItem[];
+  updateTestResult: (
+    id: string,
+    status: "PASS" | "FAIL_EXCEPTION" | "INSUFFICIENT_EVIDENCE",
+    notes?: string
+  ) => void;
+  bulkUpdateTestResults: (
+    ids: string[],
+    status: "PASS" | "FAIL_EXCEPTION" | "INSUFFICIENT_EVIDENCE"
+  ) => void;
+
+  findings: AuditFinding[];
+  createFinding: (f: Partial<AuditFinding>) => void;
+  submitManagementResponse: (id: string, response: string) => void;
+  updateFindingStatus: (id: string, status: AuditFinding["findingStatus"]) => void;
+
+  correctiveActions: CorrectiveAction[];
+  updateActionProgress: (id: string, progress: number, status: ActionStatus) => void;
+  verifyActionClosure: (id: string, conclusion: string) => void;
+
+  anomalies: ContinuousAnomalyItem[];
+  updateAnomalyStatus: (id: string, status: ContinuousAnomalyItem["status"]) => void;
+
+  auditLogs: SystemAuditLog[];
+  logAction: (
+    action: SystemAuditLog["action"],
+    resourceType: SystemAuditLog["resourceType"],
+    resourceId: string,
+    resourceTitle: string,
+    previousValue?: string,
+    newValue?: string
+  ) => void;
+
+  reportData: AuditReportData;
+  updateReportData: (data: Partial<AuditReportData>) => void;
+  lockFinalReport: () => void;
+
+  rbapSchedules: RBAPScheduleItem[];
+  updateRbapSchedule: (id: string, updates: Partial<RBAPScheduleItem>) => void;
+  racmMatrix: RACMControlMatrixItem[];
+  updateRacmItem: (id: string, updates: Partial<RACMControlMatrixItem>) => void;
+  auditCommitteeKams: AuditCommitteeKAM[];
+  updateAuditCommitteeKam: (id: string, updates: Partial<AuditCommitteeKAM>) => void;
+  rootCauseItems: RootCauseAnalysisItem[];
+
+  notifications: NotificationItem[];
+  markNotificationRead: (id: string) => void;
+  markAllNotificationsRead: () => void;
+  unreadCount: number;
+}
+
+const AuditContext = createContext<AuditContextType | undefined>(undefined);
+
+const EMPTY_REPORT_DATA: AuditReportData = {
+  id: "",
+  engagementId: "",
+  reportNumber: "CAL/IAD/DRAFT",
+  title: "Internal Audit Assurance Report",
+  version: "v1.0-DRAFT",
+  classification: "STRICTLY_CONFIDENTIAL",
+  overallOpinion: "SATISFACTORY",
+  executiveSummary: "",
+  positiveObservations: [],
+  keyRisksIdentified: [],
+  totalFindingsSummary: { critical: 0, high: 0, medium: 0, low: 0 },
+  distributionList: ["Board Audit Committee", "Chief Audit Executive"],
+  isLockedFinal: false,
+};
+
+function mapPortalRoleToUiRole(roleCode: string, isSuperAdmin: boolean): RoleType {
+  if (isSuperAdmin || roleCode === "AUDIT_ADMIN") return "HEAD_AUDIT";
+  if (roleCode === "LEAD_AUDITOR") return "LEAD_AUDITOR";
+  if (roleCode === "AUDITOR") return "AUDITOR";
+  if (roleCode === "AUDITEE" || roleCode === "STANDARD") return "PROCESS_OWNER";
+  return "READ_ONLY";
+}
+
+function makeFallbackHash(input: string) {
+  let hash = 0;
+  for (let i = 0; i < input.length; i++) {
+    hash = (hash << 5) - hash + input.charCodeAt(i);
+    hash |= 0;
+  }
+  return `sha256_${Math.abs(hash).toString(16).padStart(16, "0")}`;
+}
+
+export const AuditProvider: React.FC<{
+  initialBootstrap: AuditBootstrapPayload;
+  initialTab?: NavigationTab;
+  portalThemeMode?: "light" | "dark";
+  children: React.ReactNode;
+}> = ({ initialBootstrap, initialTab = "EXECUTIVE_DASHBOARD", portalThemeMode = "light", children }) => {
+  const router = useRouter();
+  const auth = initialBootstrap.auth;
+
+  const hasAuditPermission = useCallback(
+    (perm: AuditPermission) => {
+      if (auth.isSuperAdmin || auth.isAuditAdmin) return true;
+      return auth.permissions.includes(perm);
+    },
+    [auth]
+  );
+
+  const [engagements, setEngagements] = useState<AuditEngagement[]>(initialBootstrap.engagements);
+  const [controls, setControls] = useState<ControlItem[]>(initialBootstrap.controls);
+  const [findings, setFindings] = useState<AuditFinding[]>(initialBootstrap.findings);
+  const [sops, setSops] = useState<SOPDocument[]>(initialBootstrap.sops);
+  const [projects, setProjects] = useState<RealEstateProject[]>(initialBootstrap.projects);
+  const [sampleTransactions, setSampleTransactions] = useState<SampleTransactionItem[]>(initialBootstrap.checklistItems);
+  const [evidenceRequests, setEvidenceRequests] = useState<EvidenceRequest[]>(initialBootstrap.evidenceRequests);
+  const [correctiveActions, setCorrectiveActions] = useState<CorrectiveAction[]>(initialBootstrap.correctiveActions);
+  const [auditLogs, setAuditLogs] = useState<SystemAuditLog[]>(initialBootstrap.auditLogs);
+  const [rbacPolicies, setRbacPolicies] = useState<any[]>(initialBootstrap.rbacPolicies);
+  const [reportData, setReportData] = useState<AuditReportData>(
+    initialBootstrap.reports[0] || {
+      ...EMPTY_REPORT_DATA,
+      engagementId: initialBootstrap.engagements[0]?.id || "",
+    }
+  );
+
+  const initialDepartments: Department[] = initialBootstrap.departments.map((d) => {
+    const deptControls = controls.filter((c) => c.departmentId === d.id).length;
+    const deptFindings = findings.filter((f) => f.departmentId === d.id && f.findingStatus !== "FINALIZED").length;
+    const deptEngs = engagements.filter((e) => e.departmentId === d.id && e.currentStage !== "CLOSED").length;
+    return {
+      id: d.id,
+      code: d.code,
+      name: d.name,
+      headName: d.headName || "Department Head",
+      headEmail: d.headEmail || "",
+      description: d.description || `${d.name} control & audit domain`,
+      totalControls: deptControls,
+      openFindingsCount: deptFindings,
+      inherentRisk: deptFindings > 2 ? "CRITICAL" : deptFindings > 0 ? "HIGH" : "MEDIUM",
+      residualRisk: deptFindings > 1 ? "HIGH" : "LOW",
+      activeEngagementsCount: deptEngs,
+      processesCount: Math.max(1, Math.ceil(deptControls / 3)),
+    };
+  });
+
+  const [departments, setDepartments] = useState<Department[]>(initialDepartments);
+
+  const allUsers: UserProfile[] = initialBootstrap.users.map((u) => {
+    const uma = initialBootstrap.moduleAccessRows.find((r) => r.user_id === u.id);
+    const scope = uma?.scope || { type: "all" };
+    return {
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      role: mapPortalRoleToUiRole(uma?.role_code || "STANDARD", u.id === auth.userId && auth.isSuperAdmin),
+      departmentId: u.departmentId || undefined,
+      title: uma?.role_code ? `${uma.role_code} (Chandak Audit Lens)` : "Enterprise Member",
+      avatar: (u.name || "U").slice(0, 2).toUpperCase(),
+      permittedDepartments: Array.isArray(scope.department_ids) && scope.department_ids.length > 0 ? scope.department_ids : ["ALL"],
+      permittedProjects: Array.isArray(scope.project_ids) && scope.project_ids.length > 0 ? scope.project_ids.map(String) : ["ALL"],
+    };
+  });
+
+  const currentScope = auth.moduleRole?.scope;
+  const currentUser: UserProfile = {
+    id: auth.userId,
+    name: auth.fullName,
+    email: auth.email || "",
+    role: mapPortalRoleToUiRole(auth.roleCode, auth.isSuperAdmin),
+    title: auth.roleName || auth.roleCode,
+    avatar: auth.fullName.slice(0, 2).toUpperCase(),
+    permittedDepartments:
+      currentScope?.department_ids && currentScope.department_ids.length > 0
+        ? currentScope.department_ids
+        : ["ALL"],
+    permittedProjects:
+      currentScope?.project_ids && currentScope.project_ids.length > 0
+        ? currentScope.project_ids.map(String)
+        : ["ALL"],
+  };
+
+  const [activeTab, setActiveTabState] = useState<NavigationTab>(initialTab);
+  useEffect(() => {
+    setActiveTabState(initialTab);
+  }, [initialTab]);
+
+  const setActiveTab = useCallback(
+    (tab: NavigationTab) => {
+      setActiveTabState(tab);
+      const slug = TAB_TO_SECTION[tab];
+      router.push(slug ? `/audit/${slug}` : "/audit");
+    },
+    [router]
+  );
+
+  const [selectedProjectId, setSelectedProjectId] = useState<string>("ALL");
+  const [selectedDepartmentId, setSelectedDepartmentId] = useState<string>("ALL");
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
+  const [isQuickActionOpen, setIsQuickActionOpen] = useState<boolean>(false);
+  const [isSystemHealthOpen, setIsSystemHealthOpen] = useState<boolean>(false);
+  const [isFormulaInspectorOpen, setIsFormulaInspectorOpen] = useState<boolean>(false);
+  const [formulaInspectorDefault, setFormulaInspectorDefault] = useState<
+    "RERA_FORM3" | "RA_BILL_NET" | "STATISTICAL_SAMPLING" | "GST_RULE42" | "STEEL_BBS_YIELD"
+  >("RERA_FORM3");
+
+  const openFormulaInspector = (
+    formula: "RERA_FORM3" | "RA_BILL_NET" | "STATISTICAL_SAMPLING" | "GST_RULE42" | "STEEL_BBS_YIELD" = "RERA_FORM3"
+  ) => {
+    setFormulaInspectorDefault(formula);
+    setIsFormulaInspectorOpen(true);
+  };
+
+  const [theme, setTheme] = useState<"light" | "dark">(portalThemeMode);
+  useEffect(() => {
+    setTheme(portalThemeMode);
+  }, [portalThemeMode]);
+
+  const toggleTheme = () => {
+    setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+  };
+
+  const [selectedEngagementId, setSelectedEngagementId] = useState<string>(engagements[0]?.id || "");
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [toasts, setToasts] = useState<ToastNotification[]>([]);
+
+  // Remaining specialized workspace states (live-empty until persisted tables or created in session)
+  const [reraRecords, setReraRecords] = useState<ReraComplianceRecord[]>([]);
+  const [anomalies, setAnomalies] = useState<ContinuousAnomalyItem[]>([]);
+  const [contractorBills, setContractorBills] = useState<ContractorRABill[]>([]);
+  const [materialReconciliations, setMaterialReconciliations] = useState<MaterialReconciliation[]>([]);
+  const [landJdaAudits, setLandJdaAudits] = useState<LandTitleAndJdaAudit[]>([]);
+  const [salesAudits, setSalesAudits] = useState<SalesIntegrityAudit[]>([]);
+  const [handoverAudits, setHandoverAudits] = useState<HandoverCamAudit[]>([]);
+  const [costToCompletes, setCostToCompletes] = useState<CostToCompleteAudit[]>([]);
+  const [realEstateTaxes, setRealEstateTaxes] = useState<RealEstateTaxAudit[]>([]);
+  const [laborAudits, setLaborAudits] = useState<LaborCampAndHseAudit[]>([]);
+  const [milestoneDemands, setMilestoneDemands] = useState<CustomerMilestoneDemandAudit[]>([]);
+  const [commercialLeases, setCommercialLeases] = useState<CommercialLeaseCamAudit[]>([]);
+  const [form3Simulations, setForm3Simulations] = useState<MahaReraForm3Calculation[]>([]);
+  const [scopeItems, setScopeItems] = useState<DepartmentAuditScopeItem[]>([]);
+  const [draftReport, setDraftReport] = useState<FYAuditReportDraft>(INITIAL_FY_DRAFT_REPORT);
+  const [userKras, setUserKras] = useState<UserKRARecord[]>(
+    initialBootstrap.kraEntries.map((k: any) => ({
+      id: k.id,
+      userId: k.user_id || auth.userId,
+      userName: k.user_name || auth.fullName,
+      userRole: k.user_role || auth.roleName,
+      departmentId: k.department_id || "",
+      financialYear: k.financial_year || "FY2026-27",
+      kras: Array.isArray(k.kras) ? k.kras : [],
+      finalizedScope: Array.isArray(k.finalized_scope) ? k.finalized_scope : [],
+      auditorAssigned: k.auditor_assigned || auth.fullName,
+      status: k.status || "DRAFT_UPLOADED",
+      lastUpdated: String(k.updated_at || k.created_at || "").slice(0, 10),
+    }))
+  );
+
+  const [rbapSchedules, setRbapSchedules] = useState<RBAPScheduleItem[]>(INITIAL_RBAP_SCHEDULE);
+  const [racmMatrix, setRacmMatrix] = useState<RACMControlMatrixItem[]>(INITIAL_RACM_MATRIX);
+  const [auditCommitteeKams, setAuditCommitteeKams] = useState<AuditCommitteeKAM[]>(INITIAL_AUDIT_COMMITTEE_KAMS);
+  const [rootCauseItems] = useState<RootCauseAnalysisItem[]>(INITIAL_ROOT_CAUSE_ANALYSIS);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [isCopilotOpen, setIsCopilotOpen] = useState(false);
+  const [copilotMessages, setCopilotMessages] = useState<CopilotMessage[]>([
+    {
+      id: "MSG-INIT",
+      sender: "COPILOT",
+      text: `Signed in as ${auth.fullName} (${auth.roleName}). Ask about live findings, open CAPAs, RERA Form-3, or engagement progress.`,
+      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    },
+  ]);
+
+  const addToast = useCallback((title: string, message: string, type: ToastNotification["type"] = "SUCCESS") => {
+    const id = `TST-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [{ id, title, message, type, timestamp: "Just now" }, ...prev.slice(0, 4)]);
+    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 4500);
+  }, []);
+
+  const removeToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const switchUserRole = useCallback(() => {
+    addToast(
+      "Enterprise Portal RBAC",
+      "Role switching is governed by IAM. Configure module roles under Access & Roles.",
+      "INFO"
+    );
+  }, [addToast]);
+
+  const logAction = useCallback(
+    (
+      action: SystemAuditLog["action"],
+      resourceType: SystemAuditLog["resourceType"],
+      resourceId: string,
+      resourceTitle: string,
+      previousValue?: string,
+      newValue?: string
+    ) => {
+      const entry: SystemAuditLog = {
+        id: `LOG-${Date.now()}`,
+        timestamp: new Date().toISOString().replace("T", " ").slice(0, 19),
+        actorUserId: currentUser.id,
+        actorName: currentUser.name,
+        actorRole: currentUser.role,
+        action,
+        resourceType,
+        resourceId,
+        resourceTitle,
+        previousValue,
+        newValue,
+        ipAddress: "portal",
+        sha256Signature: makeFallbackHash(`${currentUser.id}:${action}:${resourceId}:${Date.now()}`),
+      };
+      setAuditLogs((prev) => [entry, ...prev]);
+    },
+    [currentUser]
+  );
+
+  // Domain mutations backed by live Supabase Server Actions
+  const addDepartment = (dept: Omit<Department, "id">) => {
+    const id = `DEPT-${Date.now().toString().slice(-4)}`;
+    setDepartments((prev) => [...prev, { ...dept, id }]);
+    addToast("Department Scoped", `${dept.name} added to working audit universe`, "INFO");
+  };
+
+  const addProject = (proj: Omit<RealEstateProject, "id">) => {
+    if (!hasAuditPermission("AUDIT_PLAN_MANAGE")) {
+      addToast("Permission Denied", "AUDIT_PLAN_MANAGE permission required.", "ERROR");
+      return;
+    }
+    const tempId = `PRJ-${Date.now().toString().slice(-4)}`;
+    setProjects((prev) => [...prev, { ...proj, id: tempId }]);
+    void saveAuditProjectAction({
+      name: proj.name,
+      code: proj.code,
+      location: proj.location,
+      entityName: proj.entityName,
+      reraNumber: proj.reraNumber,
+      projectValueCr: proj.projectValueCr,
+      status: proj.status,
+      launchYear: proj.launchYear,
+      riskRating: proj.riskRating,
+    }).then((res) => {
+      if (!res.success) {
+        addToast("Save Failed", res.error || "Could not save project.", "ERROR");
+      } else if (res.data) {
+        setProjects((prev) => prev.map((p) => (p.id === tempId ? { ...p, id: res.data.id } : p)));
+        addToast("Project Saved", `${proj.name} persisted to Supabase.`, "SUCCESS");
+      }
+    });
+  };
+
+  const addSOP = (sop: Omit<SOPDocument, "id">) => {
+    if (!hasAuditPermission("AUDIT_SOP_MANAGE")) {
+      addToast("Permission Denied", "AUDIT_SOP_MANAGE permission required.", "ERROR");
+      return;
+    }
+    const tempId = `SOP-${Date.now()}`;
+    setSops((prev) => [{ ...sop, id: tempId }, ...prev]);
+    void saveAuditSopAction({
+      code: sop.code,
+      title: sop.title,
+      departmentId: sop.departmentId,
+      version: sop.version,
+      status: sop.status,
+      effectiveDate: sop.effectiveDate,
+      expiryDate: sop.expiryDate,
+      ownerName: sop.ownerName,
+      approverName: sop.approverName,
+      fileName: sop.fileName,
+      fileUrl: sop.fileUrl,
+      storagePath: sop.storagePath,
+      fileSizeBytes: sop.fileSizeBytes,
+      summary: sop.summary,
+      tags: sop.tags,
+      clauses: sop.clauses,
+    }).then((res) => {
+      if (!res.success) {
+        setSops((prev) => prev.filter((s) => s.id !== tempId));
+        addToast("Save Failed", res.error || "Could not save SOP.", "ERROR");
+      } else if (res.data) {
+        setSops((prev) => prev.map((s) => (s.id === tempId ? { ...s, id: res.data.id } : s)));
+        addToast("SOP Saved", `${sop.title} stored in Supabase.`, "SUCCESS");
+      }
+    });
+  };
+
+  const updateSOP = (id: string, updates: Partial<SOPDocument>) => {
+    setSops((prev) => prev.map((s) => (s.id === id ? { ...s, ...updates } : s)));
+    addToast("SOP Updated", "SOP metadata updated.", "INFO");
+  };
+
+  const addControl = (ctrl: Omit<ControlItem, "id">) => {
+    setControls((prev) => [{ ...ctrl, id: `CTL-${Date.now()}` }, ...prev]);
+    addToast("Control Added", `${ctrl.title} added to controls library.`, "SUCCESS");
+  };
+
+  const updateControl = (id: string, updates: Partial<ControlItem>) => {
+    setControls((prev) => prev.map((c) => (c.id === id ? { ...c, ...updates } : c)));
+  };
+
+  const createEngagement = (eng: Partial<AuditEngagement>) => {
+    if (!hasAuditPermission("AUDIT_ENGAGEMENTS_MANAGE")) {
+      addToast("Permission Denied", "AUDIT_ENGAGEMENTS_MANAGE permission required.", "ERROR");
+      return;
+    }
+    const tempId = `ENG-${Date.now()}`;
+    const newEng: AuditEngagement = {
+      id: tempId,
+      engagementCode: eng.engagementCode || `AUD-2026-${Date.now().toString().slice(-3)}`,
+      title: eng.title || "Untitled Audit Engagement",
+      departmentId: eng.departmentId || departments[0]?.id || "",
+      projectId: eng.projectId,
+      financialYear: eng.financialYear || "FY2026-27",
+      quarter: eng.quarter || "Q3",
+      currentStage: "PROPOSED",
+      stageProgressPercent: 5,
+      leadAuditor: eng.leadAuditor || currentUser.name,
+      auditManager: currentUser.name,
+      headApprover: "Chief Audit Executive",
+      plannedStartDate: eng.plannedStartDate || new Date().toISOString().slice(0, 10),
+      plannedEndDate: eng.plannedEndDate || "2026-12-31",
+      objectives: eng.objectives || ["Evaluate design & operating effectiveness of key controls."],
+      scope: eng.scope || ["In-scope transactions and compliance records."],
+      scopeExclusions: eng.scopeExclusions || [],
+      materialityThresholdCr: eng.materialityThresholdCr || 0.5,
+      overallRiskRating: eng.overallRiskRating || "HIGH",
+      aiSuggestedScope: Boolean(eng.aiSuggestedScope),
+      aiScopingRationale: eng.aiScopingRationale,
+    };
+    setEngagements((prev) => [newEng, ...prev]);
+    void createAuditEngagementAction(newEng).then((res) => {
+      if (!res.success) {
+        setEngagements((prev) => prev.filter((e) => e.id !== tempId));
+        addToast("Create Failed", res.error || "Could not create engagement.", "ERROR");
+      } else if (res.data) {
+        setEngagements((prev) => prev.map((e) => (e.id === tempId ? { ...e, id: res.data.id } : e)));
+        setSelectedEngagementId(res.data.id);
+        addToast("Engagement Created", `${newEng.title} persisted to Supabase.`, "SUCCESS");
+      }
+    });
+  };
+
+  const advanceEngagementStage = (id: string, nextStage: EngagementStage) => {
+    if (!hasAuditPermission("AUDIT_ENGAGEMENTS_MANAGE")) {
+      addToast("Permission Denied", "AUDIT_ENGAGEMENTS_MANAGE permission required.", "ERROR");
+      return;
+    }
+    const stageOrder: EngagementStage[] = [
+      "PROPOSED",
+      "RISK_ASSESSMENT",
+      "PLANNING",
+      "SCOPE_APPROVAL",
+      "FIELDWORK",
+      "EVIDENCE_COLLECTION",
+      "TESTING",
+      "DRAFT_FINDINGS",
+      "INTERNAL_REVIEW",
+      "MANAGEMENT_DISCUSSION",
+      "MANAGEMENT_RESPONSE",
+      "DRAFT_REPORT_APPROVAL",
+      "FINAL_REPORT_ISSUED",
+      "ACTION_MONITORING",
+      "CLOSED",
+    ];
+    const idx = stageOrder.indexOf(nextStage);
+    const progress = idx >= 0 ? Math.min(100, Math.round(((idx + 1) / stageOrder.length) * 100)) : 50;
+    setEngagements((prev) =>
+      prev.map((e) => (e.id === id ? { ...e, currentStage: nextStage, stageProgressPercent: progress } : e))
+    );
+    void advanceAuditStageAction(id, nextStage, progress).then((res) => {
+      if (!res.success) addToast("Stage Update Failed", res.error || "Failed to advance stage.", "ERROR");
+      else addToast("Stage Advanced", `Engagement moved to ${nextStage.replace(/_/g, " ")}.`, "SUCCESS");
+    });
+  };
+
+  const createEvidenceRequest = (req: Partial<EvidenceRequest>) => {
+    if (!hasAuditPermission("AUDIT_EVIDENCE_UPLOAD")) {
+      addToast("Permission Denied", "AUDIT_EVIDENCE_UPLOAD permission required.", "ERROR");
+      return;
+    }
+    const tempId = `EV-${Date.now()}`;
+    const newReq: EvidenceRequest = {
+      id: tempId,
+      requestCode: `EVR-${Date.now().toString().slice(-4)}`,
+      engagementId: req.engagementId || selectedEngagementId,
+      departmentId: req.departmentId || departments[0]?.id || "",
+      title: req.title || "Evidence Request",
+      description: req.description || "",
+      requestedBy: currentUser.name,
+      assignedOwner: req.assignedOwner || "Process Owner",
+      assignedOwnerEmail: req.assignedOwnerEmail || "",
+      dueDate: req.dueDate || new Date().toISOString().slice(0, 10),
+      status: "REQUESTED",
+      urgency: req.urgency || "NORMAL",
+      commentsCount: 0,
+    };
+    setEvidenceRequests((prev) => [newReq, ...prev]);
+    void createEvidenceRequestAction(newReq).then((res) => {
+      if (!res.success) {
+        setEvidenceRequests((prev) => prev.filter((r) => r.id !== tempId));
+        addToast("Create Failed", res.error || "Could not create evidence request.", "ERROR");
+      } else if (res.data) {
+        setEvidenceRequests((prev) => prev.map((r) => (r.id === tempId ? { ...r, id: res.data.id, requestCode: res.data.request_code } : r)));
+        addToast("Evidence Demand Issued", newReq.title, "SUCCESS");
+      }
+    });
+  };
+
+  const submitEvidenceFile = (id: string, fileName: string, fileSizeBytes: number, file?: File) => {
+    if (!hasAuditPermission("AUDIT_EVIDENCE_UPLOAD")) {
+      addToast("Permission Denied", "AUDIT_EVIDENCE_UPLOAD permission required.", "ERROR");
+      return;
+    }
+    if (!file) {
+      addToast("Select File", "Choose a file from disk to upload to the evidence vault.", "WARNING");
+      return;
+    }
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("bucket", "evidence-vault");
+    formData.append("evidenceRequestId", id);
+
+    void fetch("/api/audit/upload", { method: "POST", body: formData })
+      .then(async (r) => {
+        const json = await r.json();
+        if (!r.ok || !json.success) {
+          addToast("Upload Failed", json.error || "Could not upload evidence.", "ERROR");
+          return;
+        }
+        setEvidenceRequests((prev) =>
+          prev.map((ev) =>
+            ev.id === id
+              ? {
+                  ...ev,
+                  status: "SUBMITTED",
+                  submittedFileName: json.fileName || fileName,
+                  fileUrl: json.fileUrl,
+                  storagePath: json.storagePath,
+                  fileSizeBytes: json.fileSizeBytes || fileSizeBytes,
+                  sha256Hash: json.sha256Hash,
+                  submittedAt: new Date().toISOString().replace("T", " ").slice(0, 16),
+                }
+              : ev
+          )
+        );
+        addToast("Evidence Uploaded", `${fileName} hashed & stored in Supabase Storage.`, "SUCCESS");
+      })
+      .catch((err) => {
+        addToast("Upload Error", err?.message || "Network error uploading file.", "ERROR");
+      });
+  };
+
+  const updateEvidenceStatus = (id: string, status: EvidenceStatus, notes?: string) => {
+    setEvidenceRequests((prev) =>
+      prev.map((r) => (r.id === id ? { ...r, status, auditReviewNotes: notes ?? r.auditReviewNotes } : r))
+    );
+    void updateEvidenceStatusAction(id, status, notes).then((res) => {
+      if (!res.success) addToast("Update Failed", res.error || "Could not update evidence status.", "ERROR");
+      else addToast("Evidence Updated", `Marked as ${status.replace(/_/g, " ")}.`, "SUCCESS");
+    });
+  };
+
+  const updateTestResult = (
+    id: string,
+    status: "PASS" | "FAIL_EXCEPTION" | "INSUFFICIENT_EVIDENCE",
+    notes?: string
+  ) => {
+    setSampleTransactions((prev) =>
+      prev.map((t) =>
+        t.id === id
+          ? {
+              ...t,
+              testStatus: status,
+              exceptionNotes: notes ?? t.exceptionNotes,
+              testedBy: currentUser.name,
+              testedAt: new Date().toISOString().slice(0, 10),
+            }
+          : t
+      )
+    );
+    void updateAuditTestResultAction(id, status, notes).then((res) => {
+      if (!res.success) addToast("Test Update Failed", res.error || "Failed to update workpaper.", "ERROR");
+    });
+  };
+
+  const bulkUpdateTestResults = (
+    ids: string[],
+    status: "PASS" | "FAIL_EXCEPTION" | "INSUFFICIENT_EVIDENCE"
+  ) => {
+    ids.forEach((id) => updateTestResult(id, status));
+  };
+
+  const createFinding = (f: Partial<AuditFinding>) => {
+    if (!hasAuditPermission("AUDIT_FINDINGS_MANAGE")) {
+      addToast("Permission Denied", "AUDIT_FINDINGS_MANAGE permission required.", "ERROR");
+      return;
+    }
+    const tempId = `FND-${Date.now()}`;
+    const newFinding: AuditFinding = {
+      id: tempId,
+      findingCode: `FND-AUD-${Date.now().toString().slice(-4)}`,
+      engagementId: f.engagementId || selectedEngagementId,
+      departmentId: f.departmentId || departments[0]?.id || "",
+      projectId: f.projectId,
+      title: f.title || "Untitled Audit Observation",
+      riskRating: f.riskRating || "HIGH",
+      criteria: f.criteria || "",
+      condition: f.condition || "",
+      cause: f.cause || "",
+      consequence: f.consequence || "",
+      correctiveAction: f.correctiveAction || "",
+      affectedPopulationText: f.affectedPopulationText || "",
+      sampleExceptionsCount: f.sampleExceptionsCount || 1,
+      financialExposureINR: f.financialExposureINR || 0,
+      actionOwnerName: f.actionOwnerName || "",
+      targetClosureDate: f.targetClosureDate || "",
+      findingStatus: "DRAFT",
+      isAiGeneratedProposal: Boolean(f.isAiGeneratedProposal),
+      aiSimilarityChecked: true,
+    };
+    setFindings((prev) => [newFinding, ...prev]);
+    void createAuditFindingAction(newFinding).then((res) => {
+      if (!res.success) {
+        setFindings((prev) => prev.filter((item) => item.id !== tempId));
+        addToast("Save Failed", res.error || "Could not create finding.", "ERROR");
+      } else if (res.data) {
+        setFindings((prev) => prev.map((item) => (item.id === tempId ? { ...item, id: res.data.id, findingCode: res.data.finding_code } : item)));
+        addToast("Finding Created", `${newFinding.title} persisted to Supabase.`, "SUCCESS");
+      }
+    });
+  };
+
+  const submitManagementResponse = (id: string, response: string) => {
+    setFindings((prev) =>
+      prev.map((f) =>
+        f.id === id
+          ? {
+              ...f,
+              managementResponse: response,
+              managementResponseBy: currentUser.name,
+              managementResponseDate: new Date().toISOString().slice(0, 10),
+              findingStatus: "AGREED",
+            }
+          : f
+      )
+    );
+    void submitAuditManagementResponseAction(id, response).then((res) => {
+      if (!res.success) addToast("Response Failed", res.error || "Could not submit response.", "ERROR");
+      else addToast("Response Recorded", "Management response synced to Supabase.", "SUCCESS");
+    });
+  };
+
+  const updateFindingStatus = (id: string, status: AuditFinding["findingStatus"]) => {
+    setFindings((prev) => prev.map((f) => (f.id === id ? { ...f, findingStatus: status } : f)));
+    void updateAuditFindingStatusAction(id, status).then((res) => {
+      if (!res.success) addToast("Status Update Failed", res.error || "Failed to update status.", "ERROR");
+    });
+  };
+
+  const updateActionProgress = (id: string, progress: number, status: ActionStatus) => {
+    setCorrectiveActions((prev) => prev.map((a) => (a.id === id ? { ...a, progressPercent: progress, status } : a)));
+    void updateAuditCapaProgressAction(id, progress, status).then((res) => {
+      if (!res.success) addToast("CAPA Update Failed", res.error || "Failed to update progress.", "ERROR");
+      else addToast("CAPA Updated", `Progress set to ${progress}%.`, "SUCCESS");
+    });
+  };
+
+  const verifyActionClosure = (id: string, conclusion: string) => {
+    setCorrectiveActions((prev) =>
+      prev.map((a) =>
+        a.id === id
+          ? {
+              ...a,
+              status: "CLOSED",
+              progressPercent: 100,
+              validationConclusion: conclusion,
+              validatedBy: currentUser.name,
+              validatedAt: new Date().toISOString().slice(0, 10),
+            }
+          : a
+      )
+    );
+    void verifyAuditCapaClosureAction(id, conclusion).then((res) => {
+      if (!res.success) addToast("Closure Failed", res.error || "Could not close CAPA.", "ERROR");
+      else addToast("CAPA Verified & Closed", conclusion, "SUCCESS");
+    });
+  };
+
+  const updateReportData = (data: Partial<AuditReportData>) => {
+    const updated = { ...reportData, ...data };
+    setReportData(updated);
+    void saveAuditReportAction({
+      id: updated.id || undefined,
+      engagementId: updated.engagementId,
+      title: updated.title,
+      executiveSummary: updated.executiveSummary,
+      overallOpinion: updated.overallOpinion,
+      classification: updated.classification,
+      reportData: updated,
+    }).then((res) => {
+      if (res.success && res.data?.id) setReportData((prev) => ({ ...prev, id: res.data.id }));
+    });
+  };
+
+  const lockFinalReport = () => {
+    if (!hasAuditPermission("AUDIT_REPORT_APPROVE")) {
+      addToast("Permission Denied", "AUDIT_REPORT_APPROVE permission required to sign off.", "ERROR");
+      return;
+    }
+    if (!reportData.id) {
+      addToast("Save Draft First", "Save the audit report before locking final sign-off.", "WARNING");
+      return;
+    }
+    setReportData((prev) => ({
+      ...prev,
+      isLockedFinal: true,
+      issuedDate: new Date().toISOString().slice(0, 10),
+      signedByHead: currentUser.name,
+    }));
+    void lockFinalAuditReportAction(reportData.id).then((res) => {
+      if (!res.success) addToast("Lock Failed", res.error || "Could not lock final report.", "ERROR");
+      else addToast("Final Report Locked", "Signed and frozen with cryptographic audit trail.", "SUCCESS");
+    });
+  };
+
+  const saveRbacPolicy = async (roleCode: string, updates: Record<string, boolean>) => {
+    setRbacPolicies((prev) => prev.map((p) => (p.role_code === roleCode ? { ...p, ...updates } : p)));
+    const res = await saveAuditRbacPolicyAction(roleCode, updates);
+    if (!res.success) addToast("Policy Update Failed", res.error || "Could not update policy.", "ERROR");
+    else addToast("Policy Saved", `Updated field-level policy for ${roleCode}.`, "SUCCESS");
+  };
+
+  // Copilot + Non-persisted auxiliary helpers (preserved cleanly for full UI compatibility)
+  const sendCopilotMessage = (text: string) => {
+    const now = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const openF = findings.filter((f) => f.findingStatus !== "FINALIZED").length;
+    const openCapas = correctiveActions.filter((c) => c.status !== "CLOSED").length;
+    setCopilotMessages((prev) => [
+      ...prev,
+      { id: `USR-${Date.now()}`, sender: "USER", text, timestamp: now },
+      {
+        id: `AI-${Date.now() + 1}`,
+        sender: "COPILOT",
+        text: `Live telemetry across Chandak Audit Lens: ${engagements.length} engagement(s), ${openF} active finding(s), ${openCapas} open CAPA(s), and ${evidenceRequests.length} evidence vault demand(s).`,
+        timestamp: now,
+      },
+    ]);
+  };
+
+  return (
+    <AuditContext.Provider
+      value={{
+        currentUser,
+        authContext: auth,
+        hasAuditPermission,
+        switchUserRole,
+        allUsers,
+        rbacPolicies,
+        saveRbacPolicy,
+        moduleAccessRows: initialBootstrap.moduleAccessRows,
+        moduleRoles: initialBootstrap.moduleRoles,
+        activeTab,
+        setActiveTab,
+        selectedProjectId,
+        setSelectedProjectId,
+        selectedDepartmentId,
+        setSelectedDepartmentId,
+        theme,
+        toggleTheme,
+        isSidebarCollapsed,
+        setIsSidebarCollapsed,
+        isMobileSidebarOpen,
+        setIsMobileSidebarOpen,
+        selectedEngagementId,
+        setSelectedEngagementId,
+        isCommandPaletteOpen,
+        setIsCommandPaletteOpen,
+        isQuickActionOpen,
+        setIsQuickActionOpen,
+        isSystemHealthOpen,
+        setIsSystemHealthOpen,
+        isFormulaInspectorOpen,
+        setIsFormulaInspectorOpen,
+        formulaInspectorDefault,
+        setFormulaInspectorDefault,
+        openFormulaInspector,
+        toasts,
+        addToast,
+        removeToast,
+        departments,
+        addDepartment,
+        projects,
+        addProject,
+        reraRecords,
+        updateReraRecord: (id, u) => setReraRecords((p) => p.map((r) => (r.id === id ? { ...r, ...u } : r))),
+        contractorBills,
+        addContractorBill: (b) => setContractorBills((p) => [{ ...b, id: `RAB-${Date.now()}` }, ...p]),
+        updateContractorBill: (id, u) => setContractorBills((p) => p.map((b) => (b.id === id ? { ...b, ...u } : b))),
+        issueBillDebitNote: (id, amt) => setContractorBills((p) => p.map((b) => (b.id === id ? { ...b, varianceRecoveredINR: amt } : b))),
+        materialReconciliations,
+        updateMaterialReconciliation: (id, u) => setMaterialReconciliations((p) => p.map((m) => (m.id === id ? { ...m, ...u } : m))),
+        landJdaAudits,
+        updateLandAudit: (id, u) => setLandJdaAudits((p) => p.map((l) => (l.id === id ? { ...l, ...u } : l))),
+        salesAudits,
+        updateSalesAudit: (id, u) => setSalesAudits((p) => p.map((s) => (s.id === id ? { ...s, ...u } : s))),
+        handoverAudits,
+        updateHandoverAudit: (id, u) => setHandoverAudits((p) => p.map((h) => (h.id === id ? { ...h, ...u } : h))),
+        costToCompletes,
+        updateCostToComplete: (id, u) => setCostToCompletes((p) => p.map((c) => (c.id === id ? { ...c, ...u } : c))),
+        realEstateTaxes,
+        updateRealEstateTax: (id, u) => setRealEstateTaxes((p) => p.map((t) => (t.id === id ? { ...t, ...u } : t))),
+        laborAudits,
+        addLaborAudit: (l) => setLaborAudits((p) => [{ ...l, id: `LAB-${Date.now()}` }, ...p]),
+        updateLaborAudit: (id, u) => setLaborAudits((p) => p.map((l) => (l.id === id ? { ...l, ...u } : l))),
+        issueGhostWorkerDebitNote: (id, amt) => setLaborAudits((p) => p.map((l) => (l.id === id ? { ...l, penaltyAssessedINR: amt } : l))),
+        milestoneDemands,
+        updateMilestoneDemand: (id, u) => setMilestoneDemands((p) => p.map((m) => (m.id === id ? { ...m, ...u } : m))),
+        commercialLeases,
+        updateCommercialLease: (id, u) => setCommercialLeases((p) => p.map((c) => (c.id === id ? { ...c, ...u } : c))),
+        form3Simulations,
+        addForm3Simulation: (s) => setForm3Simulations((p) => [s, ...p]),
+        updateForm3Simulation: (pid, u) => setForm3Simulations((p) => p.map((f) => (f.projectId === pid ? { ...f, ...u } : f))),
+        scopeItems,
+        addScopeItem: (i) => setScopeItems((p) => [{ ...i, id: `SCP-${Date.now()}` }, ...p]),
+        updateScopeItem: (id, u) => setScopeItems((p) => p.map((s) => (s.id === id ? { ...s, ...u } : s))),
+        draftReport,
+        updateDraftReport: (u) => setDraftReport((p) => ({ ...p, ...u })),
+        finalizeAuditReport: (signedBy) => setDraftReport((p) => ({ ...p, isLockedFinal: true, signedByCAE: signedBy })),
+        userKras,
+        addUserKraRecord: (r) => setUserKras((p) => [{ ...r, id: `KRA-${Date.now()}` }, ...p]),
+        updateUserKraRecord: (id, u) => setUserKras((p) => p.map((k) => (k.id === id ? { ...k, ...u } : k))),
+        finalizeUserScope: (id, sc) => setUserKras((p) => p.map((k) => (k.id === id ? { ...k, finalizedScope: sc, status: "SCOPE_FINALIZED" } : k))),
+        isCopilotOpen,
+        setIsCopilotOpen,
+        copilotMessages,
+        sendCopilotMessage,
+        clearCopilotMessages: () => setCopilotMessages([]),
+        sops,
+        addSOP,
+        updateSOP,
+        controls,
+        addControl,
+        updateControl,
+        engagements,
+        advanceEngagementStage,
+        createEngagement,
+        evidenceRequests,
+        submitEvidenceFile,
+        updateEvidenceStatus,
+        createEvidenceRequest,
+        sampleTransactions,
+        updateTestResult,
+        bulkUpdateTestResults,
+        findings,
+        createFinding,
+        submitManagementResponse,
+        updateFindingStatus,
+        correctiveActions,
+        updateActionProgress,
+        verifyActionClosure,
+        anomalies,
+        updateAnomalyStatus: (id, status) => setAnomalies((p) => p.map((a) => (a.id === id ? { ...a, status } : a))),
+        auditLogs,
+        logAction,
+        reportData,
+        updateReportData,
+        lockFinalReport,
+        rbapSchedules,
+        updateRbapSchedule: (id, u) => setRbapSchedules((p) => p.map((r) => (r.id === id ? { ...r, ...u } : r))),
+        racmMatrix,
+        updateRacmItem: (id, u) => setRacmMatrix((p) => p.map((r) => (r.id === id ? { ...r, ...u } : r))),
+        auditCommitteeKams,
+        updateAuditCommitteeKam: (id, u) => setAuditCommitteeKams((p) => p.map((k) => (k.id === id ? { ...k, ...u } : k))),
+        rootCauseItems,
+        notifications,
+        markNotificationRead: (id) => setNotifications((p) => p.map((n) => (n.id === id ? { ...n, isRead: true } : n))),
+        markAllNotificationsRead: () => setNotifications((p) => p.map((n) => ({ ...n, isRead: true }))),
+        unreadCount: notifications.filter((n) => !n.isRead).length,
+      }}
+    >
+      {children}
+    </AuditContext.Provider>
+  );
+};
+
+export const useAudit = () => {
+  const ctx = useContext(AuditContext);
+  if (!ctx) {
+    throw new Error("useAudit must be used within AuditProvider");
+  }
+  return ctx;
+};
