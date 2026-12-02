@@ -22,6 +22,22 @@ import {
   saveAuditRbacPolicyAction,
 } from "@/lib/actions/audit";
 import {
+  saveAuditControlAction,
+  updateAuditControlAction,
+  appendAuditSopClauseAction,
+  saveAuditKraRecordAction,
+  saveAuditReraRecordAction,
+  saveAuditForm3SimulationAction,
+  saveAuditContractorBillAction,
+  saveAuditMaterialReconciliationAction,
+  updateAuditAnomalyStatusAction,
+  saveAuditRealEstateSubledgerAction,
+  saveAuditScopeItemAction,
+  saveAuditFrameworkRecordAction,
+  type RealEstateSubledgerDomain,
+  type FrameworkRecordType,
+} from "@/lib/actions/audit-phase2";
+import {
   RoleType,
   UserProfile,
   Department,
@@ -174,6 +190,25 @@ export interface AuditBootstrapPayload {
   rbacPolicies: any[];
   moduleAccessRows: any[];
   moduleRoles: any[];
+  reraRecords?: ReraComplianceRecord[];
+  form3Simulations?: MahaReraForm3Calculation[];
+  contractorBills?: ContractorRABill[];
+  materialReconciliations?: MaterialReconciliation[];
+  anomalies?: ContinuousAnomalyItem[];
+  landJdaAudits?: LandTitleAndJdaAudit[];
+  salesAudits?: SalesIntegrityAudit[];
+  handoverAudits?: HandoverCamAudit[];
+  costToCompletes?: CostToCompleteAudit[];
+  realEstateTaxes?: RealEstateTaxAudit[];
+  laborAudits?: LaborCampAndHseAudit[];
+  milestoneDemands?: CustomerMilestoneDemandAudit[];
+  commercialLeases?: CommercialLeaseCamAudit[];
+  scopeItems?: DepartmentAuditScopeItem[];
+  rbapSchedules?: RBAPScheduleItem[];
+  racmMatrix?: RACMControlMatrixItem[];
+  auditCommitteeKams?: AuditCommitteeKAM[];
+  rootCauseItems?: RootCauseAnalysisItem[];
+  draftReport?: FYAuditReportDraft | null;
 }
 
 interface AuditContextType {
@@ -522,22 +557,22 @@ export const AuditProvider: React.FC<{
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
 
-  // Remaining specialized workspace states (live-empty until persisted tables or created in session)
-  const [reraRecords, setReraRecords] = useState<ReraComplianceRecord[]>([]);
-  const [anomalies, setAnomalies] = useState<ContinuousAnomalyItem[]>([]);
-  const [contractorBills, setContractorBills] = useState<ContractorRABill[]>([]);
-  const [materialReconciliations, setMaterialReconciliations] = useState<MaterialReconciliation[]>([]);
-  const [landJdaAudits, setLandJdaAudits] = useState<LandTitleAndJdaAudit[]>([]);
-  const [salesAudits, setSalesAudits] = useState<SalesIntegrityAudit[]>([]);
-  const [handoverAudits, setHandoverAudits] = useState<HandoverCamAudit[]>([]);
-  const [costToCompletes, setCostToCompletes] = useState<CostToCompleteAudit[]>([]);
-  const [realEstateTaxes, setRealEstateTaxes] = useState<RealEstateTaxAudit[]>([]);
-  const [laborAudits, setLaborAudits] = useState<LaborCampAndHseAudit[]>([]);
-  const [milestoneDemands, setMilestoneDemands] = useState<CustomerMilestoneDemandAudit[]>([]);
-  const [commercialLeases, setCommercialLeases] = useState<CommercialLeaseCamAudit[]>([]);
-  const [form3Simulations, setForm3Simulations] = useState<MahaReraForm3Calculation[]>([]);
-  const [scopeItems, setScopeItems] = useState<DepartmentAuditScopeItem[]>([]);
-  const [draftReport, setDraftReport] = useState<FYAuditReportDraft>(INITIAL_FY_DRAFT_REPORT);
+  // Persisted Phase 2 specialized workspace states (loaded from Supabase bootstrap)
+  const [reraRecords, setReraRecords] = useState<ReraComplianceRecord[]>(initialBootstrap.reraRecords || []);
+  const [anomalies, setAnomalies] = useState<ContinuousAnomalyItem[]>(initialBootstrap.anomalies || []);
+  const [contractorBills, setContractorBills] = useState<ContractorRABill[]>(initialBootstrap.contractorBills || []);
+  const [materialReconciliations, setMaterialReconciliations] = useState<MaterialReconciliation[]>(initialBootstrap.materialReconciliations || []);
+  const [landJdaAudits, setLandJdaAudits] = useState<LandTitleAndJdaAudit[]>(initialBootstrap.landJdaAudits || []);
+  const [salesAudits, setSalesAudits] = useState<SalesIntegrityAudit[]>(initialBootstrap.salesAudits || []);
+  const [handoverAudits, setHandoverAudits] = useState<HandoverCamAudit[]>(initialBootstrap.handoverAudits || []);
+  const [costToCompletes, setCostToCompletes] = useState<CostToCompleteAudit[]>(initialBootstrap.costToCompletes || []);
+  const [realEstateTaxes, setRealEstateTaxes] = useState<RealEstateTaxAudit[]>(initialBootstrap.realEstateTaxes || []);
+  const [laborAudits, setLaborAudits] = useState<LaborCampAndHseAudit[]>(initialBootstrap.laborAudits || []);
+  const [milestoneDemands, setMilestoneDemands] = useState<CustomerMilestoneDemandAudit[]>(initialBootstrap.milestoneDemands || []);
+  const [commercialLeases, setCommercialLeases] = useState<CommercialLeaseCamAudit[]>(initialBootstrap.commercialLeases || []);
+  const [form3Simulations, setForm3Simulations] = useState<MahaReraForm3Calculation[]>(initialBootstrap.form3Simulations || []);
+  const [scopeItems, setScopeItems] = useState<DepartmentAuditScopeItem[]>(initialBootstrap.scopeItems || []);
+  const [draftReport, setDraftReport] = useState<FYAuditReportDraft>(initialBootstrap.draftReport || INITIAL_FY_DRAFT_REPORT);
   const [userKras, setUserKras] = useState<UserKRARecord[]>(
     initialBootstrap.kraEntries.map((k: any) => ({
       id: k.id,
@@ -546,6 +581,8 @@ export const AuditProvider: React.FC<{
       userRole: k.user_role || auth.roleName,
       departmentId: k.department_id || "",
       financialYear: k.financial_year || "FY2026-27",
+      uploadedDocumentName: k.uploaded_document_name || undefined,
+      ocrConfidenceScore: k.ocr_confidence_score ? Number(k.ocr_confidence_score) : undefined,
       kras: Array.isArray(k.kras) ? k.kras : [],
       finalizedScope: Array.isArray(k.finalized_scope) ? k.finalized_scope : [],
       auditorAssigned: k.auditor_assigned || auth.fullName,
@@ -554,10 +591,26 @@ export const AuditProvider: React.FC<{
     }))
   );
 
-  const [rbapSchedules, setRbapSchedules] = useState<RBAPScheduleItem[]>(INITIAL_RBAP_SCHEDULE);
-  const [racmMatrix, setRacmMatrix] = useState<RACMControlMatrixItem[]>(INITIAL_RACM_MATRIX);
-  const [auditCommitteeKams, setAuditCommitteeKams] = useState<AuditCommitteeKAM[]>(INITIAL_AUDIT_COMMITTEE_KAMS);
-  const [rootCauseItems] = useState<RootCauseAnalysisItem[]>(INITIAL_ROOT_CAUSE_ANALYSIS);
+  const [rbapSchedules, setRbapSchedules] = useState<RBAPScheduleItem[]>(
+    initialBootstrap.rbapSchedules && initialBootstrap.rbapSchedules.length > 0
+      ? initialBootstrap.rbapSchedules
+      : INITIAL_RBAP_SCHEDULE
+  );
+  const [racmMatrix, setRacmMatrix] = useState<RACMControlMatrixItem[]>(
+    initialBootstrap.racmMatrix && initialBootstrap.racmMatrix.length > 0
+      ? initialBootstrap.racmMatrix
+      : INITIAL_RACM_MATRIX
+  );
+  const [auditCommitteeKams, setAuditCommitteeKams] = useState<AuditCommitteeKAM[]>(
+    initialBootstrap.auditCommitteeKams && initialBootstrap.auditCommitteeKams.length > 0
+      ? initialBootstrap.auditCommitteeKams
+      : INITIAL_AUDIT_COMMITTEE_KAMS
+  );
+  const [rootCauseItems] = useState<RootCauseAnalysisItem[]>(
+    initialBootstrap.rootCauseItems && initialBootstrap.rootCauseItems.length > 0
+      ? initialBootstrap.rootCauseItems
+      : INITIAL_ROOT_CAUSE_ANALYSIS
+  );
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [isCopilotOpen, setIsCopilotOpen] = useState(false);
   const [copilotMessages, setCopilotMessages] = useState<CopilotMessage[]>([
@@ -686,17 +739,93 @@ export const AuditProvider: React.FC<{
   };
 
   const updateSOP = (id: string, updates: Partial<SOPDocument>) => {
+    const existing = sops.find((s) => s.id === id);
     setSops((prev) => prev.map((s) => (s.id === id ? { ...s, ...updates } : s)));
-    addToast("SOP Updated", "SOP metadata updated.", "INFO");
+    if (updates.clauses && existing && updates.clauses.length > existing.clauses.length) {
+      const added = updates.clauses[updates.clauses.length - 1];
+      void appendAuditSopClauseAction(id, added).then((res) => {
+        if (!res.success) addToast("Clause Save Failed", res.error || "Could not persist clause.", "ERROR");
+        else addToast("Clause Appended", `${added.clauseNumber} stored in Supabase.`, "SUCCESS");
+      });
+    } else {
+      addToast("SOP Updated", "SOP metadata updated.", "INFO");
+    }
   };
 
   const addControl = (ctrl: Omit<ControlItem, "id">) => {
-    setControls((prev) => [{ ...ctrl, id: `CTL-${Date.now()}` }, ...prev]);
-    addToast("Control Added", `${ctrl.title} added to controls library.`, "SUCCESS");
+    if (!hasAuditPermission("AUDIT_PLAN_MANAGE")) {
+      addToast("Permission Denied", "AUDIT_PLAN_MANAGE permission required.", "ERROR");
+      return;
+    }
+    const tempId = `CTL-${Date.now()}`;
+    setControls((prev) => [{ ...ctrl, id: tempId }, ...prev]);
+    void saveAuditControlAction(ctrl).then((res) => {
+      if (!res.success) {
+        setControls((prev) => prev.filter((c) => c.id !== tempId));
+        addToast("Control Save Failed", res.error || "Could not save control.", "ERROR");
+      } else if (res.data) {
+        setControls((prev) => prev.map((c) => (c.id === tempId ? { ...c, id: res.data.id } : c)));
+        addToast("Control Added", `${ctrl.title} persisted to Supabase.`, "SUCCESS");
+      }
+    });
   };
 
   const updateControl = (id: string, updates: Partial<ControlItem>) => {
     setControls((prev) => prev.map((c) => (c.id === id ? { ...c, ...updates } : c)));
+    void updateAuditControlAction(id, {
+      historicalEffectiveness: updates.historicalEffectiveness,
+      residualRisk: updates.residualRisk,
+      testProcedure: updates.testProcedure,
+    }).then((res) => {
+      if (!res.success) addToast("Control Update Failed", res.error || "Could not update control.", "ERROR");
+    });
+  };
+
+  // Shared Phase 2 persistence helpers (avoid duplicated state + DB mutation boilerplate)
+  const updateSubledger = <T extends { id: string }>(
+    setter: React.Dispatch<React.SetStateAction<T[]>>,
+    domainType: RealEstateSubledgerDomain,
+    id: string,
+    updates: Partial<T>
+  ) => {
+    let updatedItem: T | null = null;
+    setter((prev) =>
+      prev.map((item) => {
+        if (item.id === id) {
+          updatedItem = { ...item, ...updates };
+          return updatedItem;
+        }
+        return item;
+      })
+    );
+    if (updatedItem) {
+      void saveAuditRealEstateSubledgerAction(domainType, updatedItem).then((res) => {
+        if (!res.success) addToast("Save Failed", res.error || "Could not update record.", "ERROR");
+      });
+    }
+  };
+
+  const updateFrameworkItem = <T extends { id: string }>(
+    setter: React.Dispatch<React.SetStateAction<T[]>>,
+    frameworkType: FrameworkRecordType,
+    id: string,
+    updates: Partial<T>
+  ) => {
+    let updatedItem: T | null = null;
+    setter((prev) =>
+      prev.map((item) => {
+        if (item.id === id) {
+          updatedItem = { ...item, ...updates };
+          return updatedItem;
+        }
+        return item;
+      })
+    );
+    if (updatedItem) {
+      void saveAuditFrameworkRecordAction(frameworkType, updatedItem).then((res) => {
+        if (!res.success) addToast("Framework Save Failed", res.error || "Could not update record.", "ERROR");
+      });
+    }
   };
 
   const createEngagement = (eng: Partial<AuditEngagement>) => {
@@ -1093,44 +1222,244 @@ export const AuditProvider: React.FC<{
         projects,
         addProject,
         reraRecords,
-        updateReraRecord: (id, u) => setReraRecords((p) => p.map((r) => (r.id === id ? { ...r, ...u } : r))),
+        updateReraRecord: (id, u) => {
+          let nextRec: ReraComplianceRecord | null = null;
+          setReraRecords((p) =>
+            p.map((r) => {
+              if (r.id === id) {
+                nextRec = { ...r, ...u };
+                return nextRec;
+              }
+              return r;
+            })
+          );
+          if (nextRec) {
+            void saveAuditReraRecordAction(nextRec).then((res) => {
+              if (!res.success) addToast("RERA Save Failed", res.error || "Failed to save RERA status.", "ERROR");
+            });
+          }
+        },
         contractorBills,
-        addContractorBill: (b) => setContractorBills((p) => [{ ...b, id: `RAB-${Date.now()}` }, ...p]),
-        updateContractorBill: (id, u) => setContractorBills((p) => p.map((b) => (b.id === id ? { ...b, ...u } : b))),
-        issueBillDebitNote: (id, amt) => setContractorBills((p) => p.map((b) => (b.id === id ? { ...b, varianceRecoveredINR: amt } : b))),
+        addContractorBill: (b) => {
+          const tempId = `RAB-${Date.now()}`;
+          const item = { ...b, id: tempId };
+          setContractorBills((p) => [item, ...p]);
+          void saveAuditContractorBillAction({ ...b }).then((res) => {
+            if (!res.success) addToast("RA Bill Save Failed", res.error || "Could not create bill.", "ERROR");
+            else if (res.data) setContractorBills((p) => p.map((x) => (x.id === tempId ? { ...x, id: res.data.id } : x)));
+          });
+        },
+        updateContractorBill: (id, u) => {
+          let nextBill: ContractorRABill | null = null;
+          setContractorBills((p) =>
+            p.map((b) => {
+              if (b.id === id) {
+                nextBill = { ...b, ...u };
+                return nextBill;
+              }
+              return b;
+            })
+          );
+          if (nextBill) {
+            void saveAuditContractorBillAction(nextBill).then((res) => {
+              if (!res.success) addToast("RA Bill Update Failed", res.error || "Failed to save bill.", "ERROR");
+            });
+          }
+        },
+        issueBillDebitNote: (id, amt, reason) => {
+          const dnRef = `DN-${Date.now().toString().slice(-5)}`;
+          let nextBill: ContractorRABill | null = null;
+          setContractorBills((p) =>
+            p.map((b) => {
+              if (b.id === id) {
+                nextBill = {
+                  ...b,
+                  debitNoteIssuedINR: amt,
+                  debitNoteRef: dnRef,
+                  auditConclusion: "HELD_RECOVERY_DEBIT_NOTE",
+                  seniorAuditorNotes: reason,
+                };
+                return nextBill;
+              }
+              return b;
+            })
+          );
+          if (nextBill) {
+            void saveAuditContractorBillAction(nextBill).then((res) => {
+              if (!res.success) addToast("Debit Note Failed", res.error || "Failed to issue debit note.", "ERROR");
+              else addToast("Debit Note Persisted", `${dnRef} saved to Supabase.`, "SUCCESS");
+            });
+          }
+        },
         materialReconciliations,
-        updateMaterialReconciliation: (id, u) => setMaterialReconciliations((p) => p.map((m) => (m.id === id ? { ...m, ...u } : m))),
+        updateMaterialReconciliation: (id, u) => {
+          let nextRecon: MaterialReconciliation | null = null;
+          setMaterialReconciliations((p) =>
+            p.map((m) => {
+              if (m.id === id) {
+                nextRecon = { ...m, ...u };
+                return nextRecon;
+              }
+              return m;
+            })
+          );
+          if (nextRecon) {
+            void saveAuditMaterialReconciliationAction(nextRecon).then((res) => {
+              if (!res.success) addToast("Reconciliation Failed", res.error || "Failed to save.", "ERROR");
+            });
+          }
+        },
         landJdaAudits,
-        updateLandAudit: (id, u) => setLandJdaAudits((p) => p.map((l) => (l.id === id ? { ...l, ...u } : l))),
+        updateLandAudit: (id, u) => updateSubledger(setLandJdaAudits, "LAND_JDA", id, u),
         salesAudits,
-        updateSalesAudit: (id, u) => setSalesAudits((p) => p.map((s) => (s.id === id ? { ...s, ...u } : s))),
+        updateSalesAudit: (id, u) => updateSubledger(setSalesAudits, "SALES_INTEGRITY", id, u),
         handoverAudits,
-        updateHandoverAudit: (id, u) => setHandoverAudits((p) => p.map((h) => (h.id === id ? { ...h, ...u } : h))),
+        updateHandoverAudit: (id, u) => updateSubledger(setHandoverAudits, "HANDOVER_CAM", id, u),
         costToCompletes,
-        updateCostToComplete: (id, u) => setCostToCompletes((p) => p.map((c) => (c.id === id ? { ...c, ...u } : c))),
+        updateCostToComplete: (id, u) => updateSubledger(setCostToCompletes, "COST_TO_COMPLETE", id, u),
         realEstateTaxes,
-        updateRealEstateTax: (id, u) => setRealEstateTaxes((p) => p.map((t) => (t.id === id ? { ...t, ...u } : t))),
+        updateRealEstateTax: (id, u) => updateSubledger(setRealEstateTaxes, "REAL_ESTATE_TAX", id, u),
         laborAudits,
-        addLaborAudit: (l) => setLaborAudits((p) => [{ ...l, id: `LAB-${Date.now()}` }, ...p]),
-        updateLaborAudit: (id, u) => setLaborAudits((p) => p.map((l) => (l.id === id ? { ...l, ...u } : l))),
-        issueGhostWorkerDebitNote: (id, amt) => setLaborAudits((p) => p.map((l) => (l.id === id ? { ...l, penaltyAssessedINR: amt } : l))),
+        addLaborAudit: (l) => {
+          const tempId = `LAB-${Date.now()}`;
+          const item = { ...l, id: tempId };
+          setLaborAudits((p) => [item, ...p]);
+          void saveAuditRealEstateSubledgerAction("LABOR_HSE", item).then((res) => {
+            if (!res.success) addToast("Labor Audit Save Failed", res.error || "Could not create.", "ERROR");
+            else if (res.data) setLaborAudits((p) => p.map((x) => (x.id === tempId ? { ...x, id: res.data.id } : x)));
+          });
+        },
+        updateLaborAudit: (id, u) => updateSubledger(setLaborAudits, "LABOR_HSE", id, u),
+        issueGhostWorkerDebitNote: (id, amt, reason) =>
+          updateSubledger(setLaborAudits, "LABOR_HSE", id, {
+            auditConclusion: "GHOST_WORKER_DEBIT_ISSUED",
+            uncollectedSafetyFinesINR: amt,
+            seniorAuditorNotes: reason,
+          } as Partial<LaborCampAndHseAudit>),
         milestoneDemands,
-        updateMilestoneDemand: (id, u) => setMilestoneDemands((p) => p.map((m) => (m.id === id ? { ...m, ...u } : m))),
+        updateMilestoneDemand: (id, u) => updateSubledger(setMilestoneDemands, "MILESTONE_DEMAND", id, u),
         commercialLeases,
-        updateCommercialLease: (id, u) => setCommercialLeases((p) => p.map((c) => (c.id === id ? { ...c, ...u } : c))),
+        updateCommercialLease: (id, u) => updateSubledger(setCommercialLeases, "COMMERCIAL_LEASE", id, u),
         form3Simulations,
-        addForm3Simulation: (s) => setForm3Simulations((p) => [s, ...p]),
-        updateForm3Simulation: (pid, u) => setForm3Simulations((p) => p.map((f) => (f.projectId === pid ? { ...f, ...u } : f))),
+        addForm3Simulation: (s) => {
+          setForm3Simulations((p) => [s, ...p.filter((x) => x.projectId !== s.projectId)]);
+          void saveAuditForm3SimulationAction(s).then((res) => {
+            if (!res.success) addToast("Form-3 Save Failed", res.error || "Could not persist simulation.", "ERROR");
+          });
+        },
+        updateForm3Simulation: (pid, u) => {
+          let nextSim: MahaReraForm3Calculation | null = null;
+          setForm3Simulations((p) =>
+            p.map((f) => {
+              if (f.projectId === pid) {
+                nextSim = { ...f, ...u };
+                return nextSim;
+              }
+              return f;
+            })
+          );
+          if (nextSim) {
+            void saveAuditForm3SimulationAction(nextSim).then((res) => {
+              if (!res.success) addToast("Form-3 Update Failed", res.error || "Could not save Form-3.", "ERROR");
+            });
+          }
+        },
         scopeItems,
-        addScopeItem: (i) => setScopeItems((p) => [{ ...i, id: `SCP-${Date.now()}` }, ...p]),
-        updateScopeItem: (id, u) => setScopeItems((p) => p.map((s) => (s.id === id ? { ...s, ...u } : s))),
+        addScopeItem: (i) => {
+          const tempId = `SCP-${Date.now()}`;
+          const item = { ...i, id: tempId };
+          setScopeItems((p) => [item, ...p]);
+          void saveAuditScopeItemAction(item).then((res) => {
+            if (!res.success) addToast("Scope Item Save Failed", res.error || "Could not save checkpoint.", "ERROR");
+            else if (res.data) setScopeItems((p) => p.map((x) => (x.id === tempId ? { ...x, id: res.data.id } : x)));
+          });
+        },
+        updateScopeItem: (id, u) => {
+          let nextItem: DepartmentAuditScopeItem | null = null;
+          setScopeItems((p) =>
+            p.map((s) => {
+              if (s.id === id) {
+                nextItem = { ...s, ...u };
+                return nextItem;
+              }
+              return s;
+            })
+          );
+          if (nextItem) {
+            void saveAuditScopeItemAction(nextItem).then((res) => {
+              if (!res.success) addToast("Scope Update Failed", res.error || "Failed to update checkpoint.", "ERROR");
+            });
+          }
+        },
         draftReport,
-        updateDraftReport: (u) => setDraftReport((p) => ({ ...p, ...u })),
-        finalizeAuditReport: (signedBy) => setDraftReport((p) => ({ ...p, isLockedFinal: true, signedByCAE: signedBy })),
+        updateDraftReport: (u) => {
+          const nextDraft = { ...draftReport, ...u };
+          setDraftReport(nextDraft);
+          void saveAuditFrameworkRecordAction("FY_DRAFT_REPORT", nextDraft).then((res) => {
+            if (!res.success) addToast("Draft Report Save Failed", res.error || "Could not save draft.", "ERROR");
+          });
+        },
+        finalizeAuditReport: (signedBy) => {
+          if (!hasAuditPermission("AUDIT_REPORT_APPROVE")) {
+            addToast("Permission Denied", "AUDIT_REPORT_APPROVE permission required to finalize.", "ERROR");
+            return;
+          }
+          const nextDraft: FYAuditReportDraft = {
+            ...draftReport,
+            status: "FINAL_LOCKED",
+            finalSignedBy: signedBy,
+            finalSignedDate: new Date().toISOString().slice(0, 10),
+          };
+          setDraftReport(nextDraft);
+          void saveAuditFrameworkRecordAction("FY_DRAFT_REPORT", nextDraft).then((res) => {
+            if (!res.success) addToast("Final Sign-Off Failed", res.error || "Could not lock draft report.", "ERROR");
+            else addToast("Consolidated Audit Report Locked", "Signed and frozen in Supabase.", "SUCCESS");
+          });
+        },
         userKras,
-        addUserKraRecord: (r) => setUserKras((p) => [{ ...r, id: `KRA-${Date.now()}` }, ...p]),
-        updateUserKraRecord: (id, u) => setUserKras((p) => p.map((k) => (k.id === id ? { ...k, ...u } : k))),
-        finalizeUserScope: (id, sc) => setUserKras((p) => p.map((k) => (k.id === id ? { ...k, finalizedScope: sc, status: "SCOPE_FINALIZED" } : k))),
+        addUserKraRecord: (r) => {
+          const tempId = `KRA-${Date.now()}`;
+          const item = { ...r, id: tempId };
+          setUserKras((p) => [item, ...p]);
+          void saveAuditKraRecordAction(r).then((res) => {
+            if (!res.success) addToast("KRA Save Failed", res.error || "Could not persist KRA.", "ERROR");
+            else if (res.data) setUserKras((p) => p.map((x) => (x.id === tempId ? { ...x, id: res.data.id } : x)));
+          });
+        },
+        updateUserKraRecord: (id, u) => {
+          let nextKra: UserKRARecord | null = null;
+          setUserKras((p) =>
+            p.map((k) => {
+              if (k.id === id) {
+                nextKra = { ...k, ...u };
+                return nextKra;
+              }
+              return k;
+            })
+          );
+          if (nextKra) {
+            void saveAuditKraRecordAction(nextKra).then((res) => {
+              if (!res.success) addToast("KRA Update Failed", res.error || "Failed to update KRA.", "ERROR");
+            });
+          }
+        },
+        finalizeUserScope: (id, sc) => {
+          let nextKra: UserKRARecord | null = null;
+          setUserKras((p) =>
+            p.map((k) => {
+              if (k.id === id) {
+                nextKra = { ...k, finalizedScope: sc, status: "SCOPE_FINALIZED" };
+                return nextKra;
+              }
+              return k;
+            })
+          );
+          if (nextKra) {
+            void saveAuditKraRecordAction(nextKra).then((res) => {
+              if (!res.success) addToast("Scope Finalize Failed", res.error || "Failed to persist scope.", "ERROR");
+            });
+          }
+        },
         isCopilotOpen,
         setIsCopilotOpen,
         copilotMessages,
@@ -1160,18 +1489,23 @@ export const AuditProvider: React.FC<{
         updateActionProgress,
         verifyActionClosure,
         anomalies,
-        updateAnomalyStatus: (id, status) => setAnomalies((p) => p.map((a) => (a.id === id ? { ...a, status } : a))),
+        updateAnomalyStatus: (id, status) => {
+          setAnomalies((p) => p.map((a) => (a.id === id ? { ...a, status } : a)));
+          void updateAuditAnomalyStatusAction(id, status).then((res) => {
+            if (!res.success) addToast("Anomaly Update Failed", res.error || "Could not persist anomaly status.", "ERROR");
+          });
+        },
         auditLogs,
         logAction,
         reportData,
         updateReportData,
         lockFinalReport,
         rbapSchedules,
-        updateRbapSchedule: (id, u) => setRbapSchedules((p) => p.map((r) => (r.id === id ? { ...r, ...u } : r))),
+        updateRbapSchedule: (id, u) => updateFrameworkItem(setRbapSchedules, "RBAP_SCHEDULE", id, u),
         racmMatrix,
-        updateRacmItem: (id, u) => setRacmMatrix((p) => p.map((r) => (r.id === id ? { ...r, ...u } : r))),
+        updateRacmItem: (id, u) => updateFrameworkItem(setRacmMatrix, "RACM_MATRIX", id, u),
         auditCommitteeKams,
-        updateAuditCommitteeKam: (id, u) => setAuditCommitteeKams((p) => p.map((k) => (k.id === id ? { ...k, ...u } : k))),
+        updateAuditCommitteeKam: (id, u) => updateFrameworkItem(setAuditCommitteeKams, "COMMITTEE_KAM", id, u),
         rootCauseItems,
         notifications,
         markNotificationRead: (id) => setNotifications((p) => p.map((n) => (n.id === id ? { ...n, isRead: true } : n))),

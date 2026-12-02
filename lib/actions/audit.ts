@@ -88,6 +88,14 @@ export async function fetchAuditBootstrapAction() {
     policiesRes,
     umaRes,
     rolesRes,
+    reraRes,
+    form3Res,
+    billsRes,
+    reconRes,
+    anomaliesRes,
+    subledgerRes,
+    scopeItemsRes,
+    frameworkRes,
   ] = await Promise.all([
     supabaseAdmin.from("departments").select("id, code, name, is_deleted").eq("is_deleted", false).order("name"),
     supabaseAdmin.from("audit_projects").select("*").eq("is_deleted", false).order("name"),
@@ -112,6 +120,14 @@ export async function fetchAuditBootstrapAction() {
     supabaseAdmin.from("audit_rbac_policies").select("*").order("role_code"),
     supabaseAdmin.from("user_module_access").select("id, user_id, role_code, scope, granted_at").eq("module_code", "AUDIT_LENS"),
     supabaseAdmin.from("module_roles").select("role_code, name, description, permissions").eq("module_code", "AUDIT_LENS"),
+    supabaseAdmin.from("audit_rera_records").select("*").order("updated_at", { ascending: false }),
+    supabaseAdmin.from("audit_form3_simulations").select("*").order("updated_at", { ascending: false }),
+    supabaseAdmin.from("audit_contractor_bills").select("*").order("created_at", { ascending: false }),
+    supabaseAdmin.from("audit_material_reconciliations").select("*").order("created_at", { ascending: false }),
+    supabaseAdmin.from("audit_anomalies").select("*").order("created_at", { ascending: false }),
+    supabaseAdmin.from("audit_real_estate_subledgers").select("*").order("created_at", { ascending: false }),
+    supabaseAdmin.from("audit_scope_items").select("*").order("item_number", { ascending: true }),
+    supabaseAdmin.from("audit_framework_records").select("*").order("created_at", { ascending: false }),
   ]);
 
   const departments = (deptRes.data || [])
@@ -410,6 +426,18 @@ export async function fetchAuditBootstrapAction() {
     sha256Signature: l.sha256_signature || "",
   }));
 
+  const subledgers = (subledgerRes.data || []).filter((r: any) =>
+    isRecordInScope(scope, { department_id: r.department_id, project_id: r.project_id }, bypassScope)
+  );
+  const subledgerByDomain = (domain: string) =>
+    subledgers.filter((r: any) => r.domain_type === domain).map((r: any) => ({ ...(r.payload || {}), id: r.id }));
+
+  const frameworkRows = (frameworkRes.data || []).filter((f: any) =>
+    isRecordInScope(scope, { department_id: f.department_id, project_id: f.project_id }, bypassScope)
+  );
+  const frameworkByType = (t: string) =>
+    frameworkRows.filter((f: any) => f.framework_type === t).map((f: any) => ({ ...(f.payload || {}), id: f.id }));
+
   return {
     auth,
     departments,
@@ -430,10 +458,55 @@ export async function fetchAuditBootstrapAction() {
     evidenceRequests,
     reports,
     auditLogs,
-    kraEntries: kraRes.data || [],
+    kraEntries: (kraRes.data || []).filter((k: any) =>
+      isRecordInScope(scope, { department_id: k.department_id }, bypassScope)
+    ),
     rbacPolicies: policiesRes.data || [],
     moduleAccessRows: umaRes.data || [],
     moduleRoles: rolesRes.data || [],
+    reraRecords: (reraRes.data || [])
+      .filter((r: any) => isRecordInScope(scope, { project_id: r.project_id }, bypassScope))
+      .map((r: any) => ({
+        id: r.id,
+        projectId: r.project_id,
+        quarter: r.quarter,
+        totalCollectionsCr: Number(r.total_collections_cr || 0),
+        designatedAccountDepositCr: Number(r.designated_account_deposit_cr || 0),
+        depositPercent: Number(r.deposit_percent || 0),
+        architectCertDate: r.architect_cert_date || "",
+        engineerCertDate: r.engineer_cert_date || "",
+        caCertDate: r.ca_cert_date || "",
+        status: r.status || "UNDER_AUDIT",
+        remarks: r.remarks || "",
+      })),
+    form3Simulations: (form3Res.data || [])
+      .filter((s: any) => isRecordInScope(scope, { project_id: s.project_id }, bypassScope))
+      .map((s: any) => s.payload),
+    contractorBills: (billsRes.data || [])
+      .filter((b: any) => isRecordInScope(scope, { project_id: b.project_id }, bypassScope))
+      .map((b: any) => ({ ...(b.payload || {}), id: b.id })),
+    materialReconciliations: (reconRes.data || [])
+      .filter((m: any) => isRecordInScope(scope, { project_id: m.project_id }, bypassScope))
+      .map((m: any) => ({ ...(m.payload || {}), id: m.id })),
+    anomalies: (anomaliesRes.data || [])
+      .filter((a: any) => isRecordInScope(scope, { department_id: a.department_id, project_id: a.project_id }, bypassScope))
+      .map((a: any) => ({ ...(a.payload || {}), id: a.id })),
+    landJdaAudits: subledgerByDomain("LAND_JDA"),
+    salesAudits: subledgerByDomain("SALES_INTEGRITY"),
+    handoverAudits: subledgerByDomain("HANDOVER_CAM"),
+    costToCompletes: subledgerByDomain("COST_TO_COMPLETE"),
+    realEstateTaxes: subledgerByDomain("REAL_ESTATE_TAX"),
+    laborAudits: subledgerByDomain("LABOR_HSE"),
+    milestoneDemands: subledgerByDomain("MILESTONE_DEMAND"),
+    commercialLeases: subledgerByDomain("COMMERCIAL_LEASE"),
+    scopeItems: (scopeItemsRes.data || [])
+      .filter((s: any) => isRecordInScope(scope, { department_id: s.department_id }, bypassScope))
+      .map((s: any) => ({ ...(s.payload || {}), id: s.id })),
+    rbapSchedules: frameworkByType("RBAP_SCHEDULE"),
+    racmMatrix: frameworkByType("RACM_MATRIX"),
+    auditCommitteeKams: frameworkByType("COMMITTEE_KAM"),
+    rootCauseItems: frameworkByType("ROOT_CAUSE"),
+    draftReport: frameworkByType("FY_DRAFT_REPORT")[0] || null,
   };
 }
 

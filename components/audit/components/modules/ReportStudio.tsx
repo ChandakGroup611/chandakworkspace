@@ -18,11 +18,12 @@ import {
 } from 'lucide-react';
 
 export const ReportStudio: React.FC = () => {
-  const { reportData, lockFinalReport, findings, currentUser, addToast } = useAudit();
+  const { reportData, lockFinalReport, findings, currentUser, hasAuditPermission, addToast } = useAudit();
   const [reportViewMode, setReportViewMode] = useState<'BOARD_DECK' | 'FORMAL_DOC' | 'VERSION_DIFF'>('FORMAL_DOC');
   const [showWatermark, setShowWatermark] = useState(true);
+  const [archivedReportUrl, setArchivedReportUrl] = useState<string | null>(null);
 
-  const canSignFinalReport = currentUser.role === 'HEAD_AUDIT' || currentUser.role === 'SUPER_ADMIN';
+  const canSignFinalReport = hasAuditPermission('AUDIT_REPORT_APPROVE');
 
   const handlePrint = () => {
     addToast('Print Ready', 'Generating print preview layout...', 'INFO');
@@ -84,7 +85,18 @@ CONFIDENTIAL — STRICTLY FOR CHANDAK GROUP BOARD OF DIRECTORS ONLY
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
 
-    addToast('Dossier Downloaded', `Executive Board Dossier for ${reportData.reportNumber} downloaded.`, 'SUCCESS');
+    // Archive copy into audit-reports Supabase Storage bucket for persistent View / Download
+    const fd = new FormData();
+    fd.append('file', new File([blob], `Chandak_Board_Dossier_${reportData.reportNumber.replace(/[^\w.-]/g, '_')}.txt`, { type: 'text/plain' }));
+    fd.append('bucket', 'audit-reports');
+    void fetch('/api/audit/upload', { method: 'POST', body: fd })
+      .then((r) => r.json())
+      .then((json) => {
+        if (json?.success && json.fileUrl) setArchivedReportUrl(json.fileUrl);
+      })
+      .catch(() => {});
+
+    addToast('Dossier Downloaded', `Executive Board Dossier for ${reportData.reportNumber} downloaded & archived.`, 'SUCCESS');
   };
 
   return (
@@ -105,10 +117,20 @@ CONFIDENTIAL — STRICTLY FOR CHANDAK GROUP BOARD OF DIRECTORS ONLY
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: 10 }}>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button className="btn btn-secondary" onClick={handleDownloadBoardDossier}>
             <Download size={16} /> Board Dossier (.txt)
           </button>
+          {archivedReportUrl && (
+            <>
+              <a href={archivedReportUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">
+                <Eye size={16} /> View Archived
+              </a>
+              <a href={`${archivedReportUrl}&download=1`} className="btn btn-secondary">
+                <Download size={16} /> Download Archived
+              </a>
+            </>
+          )}
           <button className="btn btn-secondary" onClick={handlePrint}>
             <Printer size={16} /> Print / Export PDF
           </button>
