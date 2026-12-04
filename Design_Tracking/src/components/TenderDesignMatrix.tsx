@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useEffect } from "react";
+import Link from "next/link";
 import { createPortal } from "react-dom";
 import { toast } from "react-toastify";
 import { DesignMasterStore, MasterStoreState } from "../services/designMasterStore";
@@ -745,16 +746,15 @@ export const TenderDesignMatrix: React.FC = () => {
               <span>Audit trail ({storeState.auditLogs?.length || 0})</span>
             </button>
 
-            {/* RBAC Policies Button */}
-            <button
-              type="button"
-              onClick={() => setIsRbacModalOpen(true)}
-              className="h-9 px-3 rounded-lg border border-border bg-surface hover:bg-sunken text-foreground text-xs font-semibold inline-flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer"
-              title="Configure Role-Based and Project-Wise CRUD permissions"
+            {/* RBAC Policies Link */}
+            <Link
+              href="/design/rbac"
+              className="h-9 px-3 rounded-lg border border-border bg-surface hover:bg-sunken text-foreground text-xs font-semibold inline-flex items-center gap-1.5 transition-all shadow-2xs"
+              title="Configure Role-Based and Project-Wise permissions"
             >
               <ShieldCheck className="h-3.5 w-3.5 text-info-text" />
               <span>RBAC policies</span>
-            </button>
+            </Link>
 
             {/* Batch Fill */}
             <button
@@ -1534,31 +1534,11 @@ export const TenderDesignMatrix: React.FC = () => {
                 </div>
               </div>
 
-              {/* Zero-Packages Warning and Auto-Load helper */}
+              {/* Zero-Packages Warning */}
               {storeState.packages.length === 0 && (
-                <div className="p-3 rounded-lg bg-info-soft border border-info-border text-info-text text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Info className="h-4 w-4 shrink-0 text-info-text" />
-                    <span>No Sub-Packages loaded. Load the standard template to populate all standard packages.</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      DesignMasterStore.loadEyReferenceTemplate();
-                      setTimeout(() => {
-                        const updatedState = DesignMasterStore.getState();
-                        const directTowers = updatedState.towers.filter(t => t.projectId === batchProjectId).map(t => t.id);
-                        const childSubProjects = updatedState.projects.filter(p => p.parentProjectId === batchProjectId);
-                        const childTowers = childSubProjects.flatMap(sp => updatedState.towers.filter(t => t.projectId === sp.id).map(t => t.id));
-                        const allTwrIds = [...directTowers, ...childTowers];
-                        if (allTwrIds.length > 0) setBatchSelectedTowers(allTwrIds);
-                      }, 50);
-                    }}
-                    className="px-2.5 py-1 rounded-lg bg-surface border border-border-active hover:bg-surface-hover text-foreground font-semibold text-[11px] shadow-xs cursor-pointer flex items-center gap-1 shrink-0"
-                  >
-                    <Zap className="h-3 w-3" />
-                    <span>Load standard template</span>
-                  </button>
+                <div className="p-3 rounded-lg bg-info-soft border border-info-border text-info-text text-xs flex items-center gap-2">
+                  <Info className="h-4 w-4 shrink-0 text-info-text" />
+                  <span>No Sub-Packages loaded yet. Add sub-packages under Masters Setup to fill this project matrix.</span>
                 </div>
               )}
 

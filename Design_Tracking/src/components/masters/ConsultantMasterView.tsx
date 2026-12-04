@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useEffect, useCallback, memo } from "react";
+import Link from "next/link";
 import { toast } from "react-toastify";
 import { 
   DesignMasterStore 
@@ -485,7 +486,14 @@ export const ConsultantMasterView: React.FC<ConsultantMasterViewProps> = () => {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Link
+                href="/design/consultant-performance"
+                className="px-3 py-1.5 rounded-lg border border-border bg-surface hover:bg-sunken text-foreground text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs transition-all shrink-0 whitespace-nowrap"
+              >
+                <Star className="h-3.5 w-3.5 text-primary" />
+                <span>View live scorecard</span>
+              </Link>
               <button
                 type="button"
                 onClick={() => setIsImportModalOpen(true)}
@@ -552,6 +560,8 @@ export const ConsultantMasterView: React.FC<ConsultantMasterViewProps> = () => {
                   type="text"
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
+                  placeholder="Search consultants by firm, contact, package..."
+                  aria-label="Search consultants"
                   className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-border bg-background text-foreground focus:outline-hidden focus:ring-1 focus:ring-ring"
                 />
                 {searchQuery && (
@@ -711,7 +721,7 @@ export const ConsultantMasterView: React.FC<ConsultantMasterViewProps> = () => {
                       <div className="space-y-1 text-xs text-muted-foreground">
                         <div className="flex items-center gap-1.5 truncate">
                           <Mail className="h-3 w-3 shrink-0 text-muted-foreground" />
-                          <span className="truncate">{c.email}</span>
+                          <span className="truncate">{c.email || "—"}</span>
                         </div>
                         {c.phone && (
                           <div className="flex items-center gap-1.5">

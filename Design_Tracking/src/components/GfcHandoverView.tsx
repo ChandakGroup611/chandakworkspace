@@ -1,24 +1,24 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo } from "react";
+import Link from "next/link";
 import { toast } from "react-toastify";
 import { GfcRelease } from "../types";
-import { 
-  ShieldCheck, 
-  Download, 
-  Printer, 
-  Building2, 
-  UserCheck, 
-  Calendar, 
-  Search, 
+import {
+  ShieldCheck,
+  Printer,
+  Building2,
+  Search,
   X,
   FileSpreadsheet,
-  CheckCircle2,
-  Layers
+  ExternalLink,
+  Send,
+  QrCode,
 } from "lucide-react";
 import { DesignMultiSelectDropdown } from "./DesignMultiSelectDropdown";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { designDate } from "../utils/designDate";
+import { fetchLiveGfcHandoverAction } from "@/lib/actions/dmac-drawings";
 
 interface GfcHandoverViewProps {
   releases: GfcRelease[];
@@ -26,8 +26,26 @@ interface GfcHandoverViewProps {
 }
 
 export const GfcHandoverView: React.FC<GfcHandoverViewProps> = ({
-  releases
+  releases: propReleases
 }) => {
+  const [liveReleases, setLiveReleases] = useState<GfcRelease[] | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchLiveGfcHandoverAction()
+      .then((res) => {
+        if (active && res.success) {
+          setLiveReleases(res.releases);
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [propReleases.length]);
+
+  const releases = useMemo(() => {
+    if (liveReleases && liveReleases.length > 0) return liveReleases;
+    return propReleases;
+  }, [liveReleases, propReleases]);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedContractors, setSelectedContractors] = useState<string[]>([]);
   const [selectedRevisions, setSelectedRevisions] = useState<string[]>([]);
@@ -109,7 +127,14 @@ export const GfcHandoverView: React.FC<GfcHandoverViewProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/design/transmittals"
+            className="h-8 px-3 rounded-lg bg-theme-btn-primary text-theme-btn-primary-text text-xs font-semibold inline-flex items-center gap-1.5 transition-opacity hover:opacity-90"
+          >
+            <Send className="h-3.5 w-3.5" />
+            <span>Issue Transmittal</span>
+          </Link>
           <button
             type="button"
             onClick={handleExportCsv}
@@ -300,20 +325,44 @@ export const GfcHandoverView: React.FC<GfcHandoverViewProps> = ({
                       </div>
                     </td>
                     <td className="p-3.5 font-mono text-muted-foreground whitespace-nowrap min-w-[130px]">
-                      {designDate(rel.handoverDate)}
+                      {rel.handoverDate ? designDate(rel.handoverDate) : "—"}
                     </td>
                     <td className="p-3.5 text-center font-mono font-semibold text-foreground whitespace-nowrap min-w-[120px]">
-                      {rel.physicalCopiesIssued} Sets
+                      {rel.physicalCopiesIssued > 0 ? `${rel.physicalCopiesIssued} Sets` : "Pending dispatch"}
                     </td>
-                    <td className="p-3.5 text-right whitespace-nowrap min-w-[140px]">
-                      <button
-                        type="button"
-                        onClick={() => toast.info(`Downloading Verified GFC Digital Certificate for ${rel.drawingCode}`)}
-                        className="h-7 px-2.5 rounded-lg border border-success-border bg-success-soft text-success-text font-semibold text-xs inline-flex items-center gap-1 hover:bg-success-soft transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        <Download className="h-3.5 w-3.5 shrink-0" />
-                        <span>GFC pass</span>
-                      </button>
+                    <td className="p-3.5 text-right whitespace-nowrap min-w-[160px]">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        {!rel.isDispatched && (
+                          <Link
+                            href="/design/transmittals"
+                            className="h-7 px-2.5 rounded-lg border border-border bg-surface hover:bg-sunken text-foreground font-semibold text-xs inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <Send className="h-3 w-3 text-primary shrink-0" />
+                            <span>Dispatch</span>
+                          </Link>
+                        )}
+                        {rel.qrCodeToken ? (
+                          <a
+                            href={`/verify-drawing/${encodeURIComponent(rel.qrCodeToken)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="h-7 px-2.5 rounded-lg border border-success-border bg-success-soft text-success-text font-semibold text-xs inline-flex items-center gap-1 hover:opacity-90 transition-opacity whitespace-nowrap"
+                          >
+                            <QrCode className="h-3.5 w-3.5 shrink-0" />
+                            <span>GFC pass</span>
+                            <ExternalLink className="h-3 w-3 shrink-0" />
+                          </a>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => toast.info(`No QR verification token generated yet for ${rel.drawingCode}. Open Approvals to issue GFC.`)}
+                            className="h-7 px-2.5 rounded-lg border border-border bg-sunken text-muted-foreground font-semibold text-xs inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                          >
+                            <QrCode className="h-3.5 w-3.5 shrink-0" />
+                            <span>Pending QR</span>
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))

@@ -42,14 +42,29 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
   const [selectedCell, setSelectedCell] = useState<BuildingSectionCell | null>(null);
   const [activeTab, setActiveTab] = useState<"DASHBOARD" | "WORKFLOW_GUIDE">("DASHBOARD");
 
-  // Dynamic Project & Tower Selection
-  const projects = useMemo(() => DesignMasterStore.getUserAccessibleProjects(), []);
+  // Dynamic Project & Tower Selection (subscribed to async hydration)
+  const [storeState, setStoreState] = useState(() => DesignMasterStore.getState());
+  useEffect(() => {
+    const unsub = DesignMasterStore.subscribe(() => setStoreState({ ...DesignMasterStore.getState() }));
+    return unsub;
+  }, []);
+
+  const projects = useMemo(
+    () => DesignMasterStore.getUserAccessibleProjects(),
+    [storeState.projects, storeState.userAccessList]
+  );
   const [selectedProjectId, setSelectedProjectId] = useState<string>(projects[0]?.id || "");
+
+  useEffect(() => {
+    if (!selectedProjectId && projects.length > 0) {
+      setSelectedProjectId(projects[0].id);
+    }
+  }, [projects, selectedProjectId]);
 
   const towers = useMemo(() => {
     if (!selectedProjectId) return [];
     return DesignMasterStore.getUserAccessibleTowers(undefined, selectedProjectId);
-  }, [selectedProjectId]);
+  }, [selectedProjectId, storeState.towers]);
   const [selectedTowerId, setSelectedTowerId] = useState<string>("");
 
   useEffect(() => {
@@ -61,9 +76,12 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
   // Live database data fetched from Supabase
   const [serverMatrixData, setServerMatrixData] = useState<BuildingSectionMatrixResult | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [cellDetailRevisions, setCellDetailRevisions] = useState<any[]>([]);
+  const [cellDetailLoading, setCellDetailLoading] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
+    setServerMatrixData(null);
     if (selectedProjectId) {
       fetchBuildingSectionMatrixAction(selectedProjectId, selectedTowerId || undefined)
         .then(res => {
@@ -75,6 +93,31 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
     }
     return () => { isMounted = false; };
   }, [selectedProjectId, selectedTowerId, reloadKey]);
+
+  useEffect(() => {
+    let live = true;
+    if (!selectedCell || String(selectedCell.drawingId || "").startsWith("cell-")) {
+      setCellDetailRevisions([]);
+      setCellDetailLoading(false);
+      return;
+    }
+    setCellDetailLoading(true);
+    fetchDrawingDetailAction(selectedCell.drawingId)
+      .then((res) => {
+        if (live && res.success && res.data) {
+          setCellDetailRevisions(res.data.revisions || []);
+        } else if (live) {
+          setCellDetailRevisions([]);
+        }
+      })
+      .catch(() => {
+        if (live) setCellDetailRevisions([]);
+      })
+      .finally(() => {
+        if (live) setCellDetailLoading(false);
+      });
+    return () => { live = false; };
+  }, [selectedCell]);
 
   // In-Browser PDF Vector Markup State
   const [isMarkupViewerOpen, setIsMarkupViewerOpen] = useState(false);
@@ -857,75 +900,113 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
                 <span>Engineering lane</span>
               </div>
 
-              <div className="space-y-4 relative before:absolute before:left-1/2 before:top-2 before:bottom-2 before:w-0.5 before:bg-border before:-translate-x-1/2">
-                {/* R0 Submission */}
-                <div className="flex items-center justify-between w-full">
-                  <div className="w-[45%] p-3 rounded-lg bg-info-soft border border-info-border text-xs space-y-1">
-                    <div className="font-semibold text-foreground">R0 submitted</div>
-                    <div className="text-[11px] text-muted-foreground">Design team uploaded CAD + PDF sets</div>
-                    <div className="text-[11px] font-mono text-primary">07 Oct 2026</div>
-                  </div>
-                  <span className="w-3 h-3 rounded-full bg-info ring-4 ring-background z-10" />
-                  <div className="w-[45%]" />
+              {cellDetailLoading ? (
+                <p className="text-xs text-muted-foreground py-4 text-center">Loading revision history…</p>
+              ) : cellDetailRevisions.length === 0 ? (
+                <div className="p-3 rounded-lg bg-sunken border border-border text-xs text-muted-foreground">
+                  {String(selectedCell.drawingId || "").startsWith("cell-")
+                    ? "Planned slot — no drawing sheet submitted for this floor & discipline yet."
+                    : `Status: ${selectedCell.currentStatus} · ${selectedCell.daysInCurrentState} working day(s) in current stage.`}
                 </div>
+              ) : (
+                <div className="space-y-4 relative before:absolute before:left-1/2 before:top-2 before:bottom-2 before:w-0.5 before:bg-border before:-translate-x-1/2">
+                  {cellDetailRevisions.map((rev: any) => {
+                    const decidedStep = Array.isArray(rev.dmac_review_steps)
+                      ? rev.dmac_review_steps.find((s: any) => s.decision_code)
+                      : null;
+                    const isApproved = decidedStep?.decision_code === "A" || decidedStep?.decision_code === "B" || rev.is_gfc;
+                    const isReturned = decidedStep?.decision_code === "C" || decidedStep?.decision_code === "D";
+                    return (
+                      <React.Fragment key={rev.id}>
+                        <div className="flex items-center justify-between w-full">
+                          <div className="w-[45%] p-3 rounded-lg bg-info-soft border border-info-border text-xs space-y-1">
+                            <div className="font-semibold text-foreground">R{rev.rev_no} submitted</div>
+                            <div className="text-[11px] text-muted-foreground">
+                              {rev.submitted_by_name || "Design team"}
+                              {rev.change_summary ? ` · ${rev.change_summary}` : ""}
+                            </div>
+                            <div className="text-[11px] font-mono text-primary">
+                              {rev.submitted_at ? formatDate(rev.submitted_at) : "Recorded"}
+                            </div>
+                          </div>
+                          <span className="w-3 h-3 rounded-full bg-info ring-4 ring-background z-10" />
+                          <div className="w-[45%]" />
+                        </div>
 
-                {/* Review Return */}
-                {selectedCell.currentStatus === "RETURNED" && (
-                  <div className="flex items-center justify-between w-full">
-                    <div className="w-[45%]" />
-                    <span className="w-3 h-3 rounded-full bg-warning ring-4 ring-background z-10" />
-                    <div className="w-[45%] p-3 rounded-lg bg-warning-soft border border-warning-border text-xs space-y-1">
-                      <div className="font-semibold text-warning-text">Returned (Code C)</div>
-                      <div className="text-[11px] text-muted-foreground">3 coordination comments logged</div>
-                      <div className="text-[11px] font-mono text-muted-foreground">Review took 3 working days</div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Approved */}
-                {(selectedCell.currentStatus === "APPROVED" || selectedCell.currentStatus === "GFC") && (
-                  <div className="flex items-center justify-between w-full">
-                    <div className="w-[45%]" />
-                    <span className="w-3 h-3 rounded-full bg-success ring-4 ring-background z-10" />
-                    <div className="w-[45%] p-3 rounded-lg bg-success-soft border border-success-border text-xs space-y-1">
-                      <div className="font-semibold text-success-text">Approved (Code A)</div>
-                      <div className="text-[11px] text-muted-foreground">All structural comments closed</div>
-                      <div className="text-[11px] font-mono text-muted-foreground">Review took 2 working days</div>
-                    </div>
-                  </div>
-                )}
-              </div>
+                        {decidedStep && (
+                          <div className="flex items-center justify-between w-full">
+                            <div className="w-[45%]" />
+                            <span
+                              className={`w-3 h-3 rounded-full ring-4 ring-background z-10 ${
+                                isReturned ? "bg-warning" : isApproved ? "bg-success" : "bg-muted"
+                              }`}
+                            />
+                            <div
+                              className={`w-[45%] p-3 rounded-lg border text-xs space-y-1 ${
+                                isReturned
+                                  ? "bg-warning-soft border-warning-border"
+                                  : "bg-success-soft border-success-border"
+                              }`}
+                            >
+                              <div className={`font-semibold ${isReturned ? "text-warning-text" : "text-success-text"}`}>
+                                Code {decidedStep.decision_code}{rev.is_gfc ? " · GFC" : ""}
+                              </div>
+                              {decidedStep.remarks && (
+                                <div className="text-[11px] text-muted-foreground">{decidedStep.remarks}</div>
+                              )}
+                              <div className="text-[11px] font-mono text-muted-foreground">
+                                {decidedStep.decided_at ? formatDate(decidedStep.decided_at) : "Recorded"}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Actions Bar */}
-            <div className="pt-4 border-t border-border flex items-center justify-end gap-2">
-              <AppButton
-                variant="outline"
-                size="sm"
-                onClick={() => handleOpenMarkupStudio(selectedCell)}
-                disabled={isLoadingDrawingDetail}
-              >
-                <PenTool className="w-4 h-4 mr-1.5 text-primary" />
-                {isLoadingDrawingDetail ? "Loading Studio..." : "Canvas Markup Studio"}
-              </AppButton>
-              <AppButton
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  if (onOpenReviewModal) onOpenReviewModal(selectedCell.drawingId);
-                }}
-              >
-                <Eye className="w-4 h-4 mr-1.5" /> Stage-gate modal
-              </AppButton>
-              {selectedCell.currentStatus === "RETURNED" && (
+            <div className="pt-4 border-t border-border flex flex-wrap items-center justify-end gap-2">
+              {!String(selectedCell.drawingId || "").startsWith("cell-") && (
+                <AppButton
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleOpenMarkupStudio(selectedCell)}
+                  disabled={isLoadingDrawingDetail}
+                >
+                  <PenTool className="w-4 h-4 mr-1.5 text-primary" />
+                  {isLoadingDrawingDetail ? "Loading Studio..." : "Canvas Markup Studio"}
+                </AppButton>
+              )}
+              {!String(selectedCell.drawingId || "").startsWith("cell-") ? (
+                <AppButton
+                  variant={selectedCell.currentStatus === "RETURNED" ? "primary" : "outline"}
+                  size="sm"
+                  onClick={() => {
+                    if (onOpenReviewModal) onOpenReviewModal(selectedCell.drawingId);
+                  }}
+                >
+                  {selectedCell.currentStatus === "RETURNED" ? (
+                    <>
+                      <RotateCcw className="w-4 h-4 mr-1.5" /> Resubmit / Review
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="w-4 h-4 mr-1.5" /> Stage-gate modal
+                    </>
+                  )}
+                </AppButton>
+              ) : (
                 <AppButton
                   variant="primary"
                   size="sm"
                   onClick={() => {
-                    if (onOpenUploadModal) onOpenUploadModal(selectedCell.drawingId);
+                    if (onOpenUploadModal) onOpenUploadModal();
                   }}
                 >
-                  <RotateCcw className="w-4 h-4 mr-1.5" /> Resubmit revision
+                  <Layers className="w-4 h-4 mr-1.5" /> Upload R0 sheet
                 </AppButton>
               )}
             </div>

@@ -30,20 +30,47 @@ export const DesignReportsAnalytics: React.FC<DesignReportsAnalyticsProps> = ({
   drawings,
   consultants
 }) => {
-  const [timeRange, setTimeRange] = useState("ALL");
+  const [timeRange, setTimeRange] = useState<"ALL" | "LAST_30D" | "LAST_90D">("ALL");
+
+  const filteredDrawings = useMemo(() => {
+    if (timeRange === "ALL") return drawings;
+    const days = timeRange === "LAST_30D" ? 30 : 90;
+    const cutoff = Date.now() - days * 86400000;
+    return drawings.filter((d) => {
+      const rawDate = d.submittedDate || d.approvedDate;
+      if (!rawDate) return false;
+      const ms = new Date(rawDate).getTime();
+      return Number.isFinite(ms) && ms >= cutoff;
+    });
+  }, [drawings, timeRange]);
 
   // Summary Metrics
-  const totalDrawings = drawings.length;
-  const approvedGfc = drawings.filter(d => d.status === "Approved (GFC)" || d.status === "Site Handed Over").length;
-  const underReview = drawings.filter(d => d.status === "Under Review").length;
-  const revisionRequested = drawings.filter(d => d.status === "Revision Requested").length;
+  const totalDrawings = filteredDrawings.length;
+  const approvedGfc = filteredDrawings.filter(d => d.status === "Approved (GFC)" || d.status === "Site Handed Over").length;
+  const underReview = filteredDrawings.filter(d => d.status === "Under Review").length;
+  const revisionRequested = filteredDrawings.filter(d => d.status === "Revision Requested").length;
+
+  const avgTatDays = useMemo(() => {
+    const durations: number[] = [];
+    for (const d of filteredDrawings) {
+      if (!d.submittedDate || !d.approvedDate) continue;
+      const start = new Date(d.submittedDate).getTime();
+      const end = new Date(d.approvedDate).getTime();
+      if (Number.isFinite(start) && Number.isFinite(end) && end >= start) {
+        durations.push((end - start) / 86400000);
+      }
+    }
+    if (durations.length === 0) return null;
+    const avg = durations.reduce((a, b) => a + b, 0) / durations.length;
+    return Math.round(avg * 10) / 10;
+  }, [filteredDrawings]);
 
   const gfcApprovalRate = totalDrawings > 0 ? Math.round((approvedGfc / totalDrawings) * 100) : 0;
 
   // Breakdown by discipline
   const disciplineCounts = useMemo(() => {
     const map: Record<string, { total: number; gfc: number; pending: number }> = {};
-    drawings.forEach(d => {
+    filteredDrawings.forEach(d => {
       if (!map[d.discipline]) map[d.discipline] = { total: 0, gfc: 0, pending: 0 };
       map[d.discipline].total += 1;
       if (d.status === "Approved (GFC)" || d.status === "Site Handed Over") {
@@ -53,12 +80,12 @@ export const DesignReportsAnalytics: React.FC<DesignReportsAnalyticsProps> = ({
       }
     });
     return map;
-  }, [drawings]);
+  }, [filteredDrawings]);
 
   // Breakdown by project
   const projectBreakdown = useMemo(() => {
     const map: Record<string, { total: number; gfc: number; review: number }> = {};
-    drawings.forEach(d => {
+    filteredDrawings.forEach(d => {
       if (!map[d.project]) map[d.project] = { total: 0, gfc: 0, review: 0 };
       map[d.project].total += 1;
       if (d.status === "Approved (GFC)" || d.status === "Site Handed Over") {
@@ -68,7 +95,7 @@ export const DesignReportsAnalytics: React.FC<DesignReportsAnalyticsProps> = ({
       }
     });
     return map;
-  }, [drawings]);
+  }, [filteredDrawings]);
 
   return (
     <div className="space-y-4 animate-in fade-in duration-150">
@@ -86,14 +113,14 @@ export const DesignReportsAnalytics: React.FC<DesignReportsAnalyticsProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          {["ALL", "LAST_30D", "LAST_90D"].map(range => (
+          {(["ALL", "LAST_30D", "LAST_90D"] as const).map(range => (
             <button
               key={range}
               type="button"
               onClick={() => setTimeRange(range)}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 timeRange === range
-                  ? "bg-success text-white shadow-sm"
+                  ? "bg-theme-btn-primary text-theme-btn-primary-text shadow-sm"
                   : "bg-surface border border-border text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -140,7 +167,9 @@ export const DesignReportsAnalytics: React.FC<DesignReportsAnalyticsProps> = ({
           </div>
           <div className="mt-3">
             <h3 className="text-2xl sm:text-3xl font-semibold text-warning-text">{underReview}</h3>
-            <span className="text-[11px] text-muted-foreground">Average TAT: 3.2 days</span>
+            <span className="text-[11px] text-muted-foreground">
+              {revisionRequested} revision req. · Avg TAT: {avgTatDays !== null ? `${avgTatDays}d` : "—"}
+            </span>
           </div>
         </div>
 
@@ -253,7 +282,11 @@ export const DesignReportsAnalytics: React.FC<DesignReportsAnalyticsProps> = ({
                   </td>
                 </tr>
               ) : (
-                consultants.map((c) => (
+                consultants.map((c) => {
+                  const liveSubmitted = filteredDrawings.filter(
+                    (d) => (d.consultant || "").trim().toLowerCase() === c.name.trim().toLowerCase()
+                  ).length;
+                  return (
                   <tr key={c.id} className="hover:bg-sunken">
                     <td className="p-3 font-semibold text-foreground whitespace-nowrap min-w-[200px]">{c.name}</td>
                     <td className="p-3 whitespace-nowrap min-w-[130px]">
@@ -262,7 +295,9 @@ export const DesignReportsAnalytics: React.FC<DesignReportsAnalyticsProps> = ({
                       </span>
                     </td>
                     <td className="p-3 text-muted-foreground whitespace-nowrap min-w-[160px]">{c.leadContact}</td>
-                    <td className="p-3 text-center font-mono font-semibold text-foreground whitespace-nowrap min-w-[120px]">{c.totalDrawingsSubmitted}</td>
+                    <td className="p-3 text-center font-mono font-semibold text-foreground whitespace-nowrap min-w-[120px]">
+                      {liveSubmitted > 0 ? liveSubmitted : c.totalDrawingsSubmitted}
+                    </td>
                     <td className="p-3 text-center font-mono text-foreground whitespace-nowrap min-w-[120px]">{c.averageTatDays} days</td>
                     <td className="p-3 text-center whitespace-nowrap min-w-[120px]">
                       <span className="inline-flex items-center gap-1 font-semibold text-warning-text text-xs whitespace-nowrap">
@@ -271,7 +306,8 @@ export const DesignReportsAnalytics: React.FC<DesignReportsAnalyticsProps> = ({
                       </span>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>

@@ -262,19 +262,6 @@ export const MasterBulkImportModal: React.FC<MasterBulkImportModalProps> = ({
                     </button>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const outcome = await DesignMasterStore.loadEyTenderMasterData();
-                    toast.success(`Import complete! Loaded ${outcome.projects} Projects, ${outcome.towers} Towers, ${outcome.packages} Sub-Packages, ${outcome.consultants} Consultants, ${outcome.matrixEntries} Matrix Entries.`);
-                    if (onImportComplete) onImportComplete();
-                    handleClose();
-                  }}
-                  className="w-full px-3.5 py-2 rounded-lg bg-warning hover:bg-warning text-white text-xs font-semibold inline-flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span>1-Click load Chandak tender tracker (r2)</span>
-                </button>
               </div>
             </div>
 

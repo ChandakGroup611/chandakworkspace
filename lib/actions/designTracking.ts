@@ -663,7 +663,7 @@ export async function saveLookAheadAction(lookAhead: LookAheadEntry): Promise<{
       lead_discipline: (lookAhead as any).leadDiscipline || null,
       consultant_responsible: (lookAhead as any).consultantResponsible || lookAhead.contractorOrConsultant || null,
       is_critical_path: (lookAhead as any).isCriticalPath !== undefined ? !!(lookAhead as any).isCriticalPath : (lookAhead.priority === "CRITICAL"),
-      remarks: (lookAhead as any).remarks || null,
+      remarks: (lookAhead as any).remarks || (lookAhead.isExpedited ? "[EXPEDITED]" : null),
       updated_at: new Date().toISOString()
     };
 

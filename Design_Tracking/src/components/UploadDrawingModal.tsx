@@ -24,6 +24,17 @@ import { toast } from "react-toastify";
 import { fetchDmacSetupAction, defineBuildingFloorsAction, submitNewDrawingAction, submitDrawingRevisionAction, scheduleRecurringFloorDrawingsAction, fetchPendingScheduledDrawingsAction, type DmacSetup, type PendingScheduledDrawingItem } from "@/lib/actions/dmac-drawings";
 import { designDate } from "../utils/designDate";
 
+export interface UploadDrawingPrefill {
+  projectId?: string;
+  projectName?: string;
+  packageName?: string;
+  subPackage?: string;
+  consultant?: string;
+  referenceNumber?: string;
+  title?: string;
+  drawingId?: string;
+}
+
 interface UploadDrawingModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -38,6 +49,8 @@ interface UploadDrawingModalProps {
   onEdit?: () => void;
   /** View / edit mode: open the attached source file. */
   onOpenFile?: (drawing: DrawingItem) => void;
+  /** Optional initial values when launching upload from Expected Deliverables or Matrix. */
+  initialPrefill?: UploadDrawingPrefill | null;
 }
 
 function formatBytes(bytes: number): string {
@@ -81,19 +94,28 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
   recordMode = "create",
   onDrawingUpdated,
   onEdit,
-  onOpenFile
+  onOpenFile,
+  initialPrefill = null
 }) => {
-  const projects = DesignMasterStore.getUserAccessibleProjects();
+  const [masterState, setMasterState] = useState(() => DesignMasterStore.getState());
+  useEffect(() => {
+    const unsub = DesignMasterStore.subscribe(() => setMasterState({ ...DesignMasterStore.getState() }));
+    return unsub;
+  }, []);
+  const projects = React.useMemo(
+    () => DesignMasterStore.getUserAccessibleProjects(),
+    [masterState.projects, masterState.userAccessList]
+  );
   const d = recordMode === "create" ? null : drawing;
   const isCreate = recordMode === "create";
   const [code, setCode] = useState(d?.code || "");
-  const [referenceNumber, setReferenceNumber] = useState(d?.referenceNumber || "");
-  const [title, setTitle] = useState(d?.title || "");
+  const [referenceNumber, setReferenceNumber] = useState(d?.referenceNumber || initialPrefill?.referenceNumber || "");
+  const [title, setTitle] = useState(d?.title || initialPrefill?.title || "");
   const [discipline, setDiscipline] = useState<DesignDiscipline>((d?.discipline as DesignDiscipline) || "Architectural");
-  const [project, setProject] = useState(d?.project || projects[0]?.name || "");
+  const [project, setProject] = useState(d?.project || initialPrefill?.projectName || projects[0]?.name || "");
   const [revision, setRevision] = useState(d?.revision || "R0");
-  const [consultant, setConsultant] = useState(d?.consultant || "");
-  const [subPackage, setSubPackage] = useState(d?.subPackage || "");
+  const [consultant, setConsultant] = useState(d?.consultant || initialPrefill?.consultant || "");
+  const [subPackage, setSubPackage] = useState(d?.subPackage || initialPrefill?.subPackage || "");
   const [drawingType, setDrawingType] = useState(d?.drawingType || "");
   const [drawingDate, setDrawingDate] = useState(d?.drawingDate || "");
   const [description, setDescription] = useState(d?.description || "");
@@ -102,7 +124,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
 
   // Review-loop fields (create only): where the sheet sits and when it is due
-  const [projectId, setProjectId] = useState(projects[0]?.id || "");
+  const [projectId, setProjectId] = useState(initialPrefill?.projectId || projects[0]?.id || "");
   const [setup, setSetup] = useState<DmacSetup | null>(null);
   const [setupError, setSetupError] = useState<string | null>(null);
   const [buildingId, setBuildingId] = useState("");
@@ -117,6 +139,30 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
   const [uploadTargetMode, setUploadTargetMode] = useState<"NEW_DRAWING" | "EXISTING_SCHEDULED">("NEW_DRAWING");
   const [pendingDrawings, setPendingDrawings] = useState<PendingScheduledDrawingItem[]>([]);
   const [selectedPendingDrawingId, setSelectedPendingDrawingId] = useState<string>("");
+
+  // Sync defaults when projects finish hydrating or when launched with prefill
+  useEffect(() => {
+    if (!isOpen || !isCreate) return;
+    if (initialPrefill) {
+      const matchedProj = projects.find(
+        (p) => p.id === initialPrefill.projectId || (initialPrefill.projectName && p.name === initialPrefill.projectName)
+      );
+      if (matchedProj) {
+        setProjectId(matchedProj.id);
+        setProject(matchedProj.name);
+      } else if (initialPrefill.projectId) {
+        setProjectId(initialPrefill.projectId);
+      }
+      if (initialPrefill.title) setTitle(initialPrefill.title);
+      if (initialPrefill.referenceNumber) setReferenceNumber(initialPrefill.referenceNumber);
+      if (initialPrefill.subPackage) setSubPackage(initialPrefill.subPackage);
+      if (initialPrefill.consultant) setConsultant(initialPrefill.consultant);
+      if (initialPrefill.packageName) setDiscipline(initialPrefill.packageName as DesignDiscipline);
+    } else if (!projectId && projects[0]) {
+      setProjectId(projects[0].id);
+      setProject(projects[0].name);
+    }
+  }, [isOpen, isCreate, initialPrefill, projects, projectId]);
 
   const effectiveSetupProjectId = isCreate
     ? projectId
@@ -140,19 +186,19 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
         return res.data.buildings.some((b) => b.id === cur) ? cur : firstTower?.id || "";
       });
       setFloorIds([]);
-      const targetDiscName = isCreate ? discipline : (d?.discipline || discipline);
+      const targetDiscName = isCreate ? (initialPrefill?.packageName || discipline) : (d?.discipline || discipline);
       const discKey = normalizeCategoryKey(targetDiscName);
       const match = res.data.departments.find(
         (dep) => normalizeCategoryKey(dep.name) === discKey || normalizeCategoryKey(dep.code) === discKey
       );
       setDepartmentId((cur) =>
-        isCreate && res.data.departments.some((x) => x.id === cur)
+        isCreate && !initialPrefill?.packageName && res.data.departments.some((x) => x.id === cur)
           ? cur
           : match?.id || res.data.departments[0]?.id || ""
       );
     });
     return () => { live = false; };
-  }, [isOpen, isCreate, effectiveSetupProjectId, d?.towerName, d?.discipline]);
+  }, [isOpen, isCreate, effectiveSetupProjectId, d?.towerName, d?.discipline, initialPrefill?.packageName]);
 
   useEffect(() => {
     if (!isCreate || !projectId || uploadTargetMode !== "EXISTING_SCHEDULED") return;
@@ -173,7 +219,6 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
     return () => { live = false; };
   }, [isCreate, projectId, buildingId, departmentId, uploadTargetMode]);
 
-  const masterState = DesignMasterStore.getState();
   const activeProjObj = projects.find((p) => p.id === effectiveSetupProjectId || p.name === project);
   const masterTowersForProject = DesignMasterStore.getUserAccessibleTowers(null, effectiveSetupProjectId);
   const buildingOptions = React.useMemo(() => {

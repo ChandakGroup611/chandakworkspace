@@ -11,7 +11,7 @@
 
 import { createHash } from "crypto";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
-import { requireDesign, safeStorageSegment } from "@/lib/permissions/design-guard";
+import { getAllowedDmacProjectIds, requireDesign, safeStorageSegment } from "@/lib/permissions/design-guard";
 import { notifyDrawingEvent } from "@/lib/dmac/notify";
 import { initiateDrawingCoordinationOnApproval, syncTrackerOnRevisionResubmitted } from "@/lib/actions/drawing-coordination";
 import { autoMatchDrawingToExpectedDeliverable } from "@/lib/actions/design-cockpit";
@@ -1338,5 +1338,188 @@ export async function addCommentThreadReplyAction(params: { commentId: string; m
     return { success: true as const, reply: data };
   } catch (err) {
     return fail(err, "Failed to post thread reply");
+  }
+}
+
+export interface LiveRevisionLogItem {
+  id: string;
+  drawingId: string;
+  drawingCode: string;
+  drawingTitle: string;
+  project: string;
+  discipline: string;
+  revision: string;
+  revNo: number;
+  previousRevision?: string;
+  changeSummary: string;
+  reviewCode?: string;
+  reviewRemarks?: string;
+  consultant: string;
+  submittedBy?: string;
+  submittedDate: string;
+  certifiedGfcDate?: string;
+  fileSizeBytes: number;
+  isGfc: boolean;
+  isSuperseded: boolean;
+}
+
+export async function fetchAllRevisionLogsAction(): Promise<{
+  success: boolean;
+  revisions: LiveRevisionLogItem[];
+  error?: string;
+}> {
+  try {
+    const user = await requireDesign("any");
+    const allowedDmacProjIds = await getAllowedDmacProjectIds(user.id);
+
+    const { data, error } = await supabaseAdmin
+      .from("dmac_drawing_revisions")
+      .select(`
+        id, drawing_id, rev_no, submitted_by_name, submitted_at, change_summary, is_superseded, is_gfc, gfc_released_at,
+        dmac_drawings!inner (
+          id, project_id, drawing_number, title, consultant_name, deleted_at,
+          dmac_projects ( name ),
+          dmac_departments ( name )
+        ),
+        dmac_revision_files ( file_size_bytes ),
+        dmac_review_steps ( decision_code, remarks, decided_at )
+      `)
+      .is("dmac_drawings.deleted_at", null)
+      .order("submitted_at", { ascending: false })
+      .limit(500);
+    if (error) throw error;
+
+    const revisions: LiveRevisionLogItem[] = [];
+    for (const r of (data || []) as any[]) {
+      const drw = Array.isArray(r.dmac_drawings) ? r.dmac_drawings[0] : r.dmac_drawings;
+      if (!drw) continue;
+      if (allowedDmacProjIds && !allowedDmacProjIds.has(drw.project_id)) continue;
+
+      const projObj = Array.isArray(drw.dmac_projects) ? drw.dmac_projects[0] : drw.dmac_projects;
+      const deptObj = Array.isArray(drw.dmac_departments) ? drw.dmac_departments[0] : drw.dmac_departments;
+      const steps = Array.isArray(r.dmac_review_steps) ? r.dmac_review_steps : [];
+      const decided = steps
+        .filter((s: any) => s.decision_code)
+        .sort((a: any, b: any) => String(b.decided_at || "").localeCompare(String(a.decided_at || "")))[0];
+      const files = Array.isArray(r.dmac_revision_files) ? r.dmac_revision_files : [];
+      const totalBytes = files.reduce((acc: number, f: any) => acc + Number(f.file_size_bytes || 0), 0);
+
+      revisions.push({
+        id: r.id,
+        drawingId: drw.id,
+        drawingCode: drw.drawing_number,
+        drawingTitle: drw.title || drw.drawing_number,
+        project: projObj?.name || "Project",
+        discipline: deptObj?.name || "General",
+        revision: `R${r.rev_no}`,
+        revNo: Number(r.rev_no || 0),
+        previousRevision: Number(r.rev_no || 0) > 0 ? `R${Number(r.rev_no) - 1}` : undefined,
+        changeSummary: r.change_summary || (Number(r.rev_no) === 0 ? "Initial R0 submission" : `Revision R${r.rev_no} submitted`),
+        reviewCode: decided?.decision_code || undefined,
+        reviewRemarks: decided?.remarks || undefined,
+        consultant: drw.consultant_name || "—",
+        submittedBy: r.submitted_by_name || undefined,
+        submittedDate: r.submitted_at || "",
+        certifiedGfcDate: r.gfc_released_at || undefined,
+        fileSizeBytes: totalBytes,
+        isGfc: Boolean(r.is_gfc),
+        isSuperseded: Boolean(r.is_superseded),
+      });
+    }
+
+    return { success: true, revisions };
+  } catch (err) {
+    return { success: false, revisions: [], error: fail(err, "Failed to load revision logs").error };
+  }
+}
+
+export interface LiveGfcHandoverRow {
+  id: string;
+  drawingId: string;
+  drawingCode: string;
+  drawingTitle: string;
+  revisionNumber: string;
+  siteEngineerName: string;
+  contractorFirm: string;
+  handoverDate: string;
+  physicalCopiesIssued: number;
+  qrCodeToken?: string | null;
+  transmittalNumber?: string | null;
+  transmittalStatus?: string | null;
+  isDispatched: boolean;
+}
+
+export async function fetchLiveGfcHandoverAction(): Promise<{
+  success: boolean;
+  releases: LiveGfcHandoverRow[];
+  error?: string;
+}> {
+  try {
+    const user = await requireDesign("any");
+    const allowedDmacProjIds = await getAllowedDmacProjectIds(user.id);
+
+    const { data: gfcRevs, error } = await supabaseAdmin
+      .from("dmac_drawing_revisions")
+      .select(`
+        id, drawing_id, rev_no, is_gfc, is_superseded, gfc_released_at, qr_code_token,
+        dmac_drawings!inner ( id, project_id, drawing_number, title, consultant_name, deleted_at, current_status )
+      `)
+      .eq("is_gfc", true)
+      .is("dmac_drawings.deleted_at", null)
+      .order("gfc_released_at", { ascending: false })
+      .limit(300);
+    if (error) throw error;
+
+    const revIds = (gfcRevs || []).map((r: any) => r.id);
+    const transmittalByRev = new Map<string, any>();
+
+    if (revIds.length > 0) {
+      const { data: items } = await supabaseAdmin
+        .from("dmac_transmittal_items")
+        .select(`
+          revision_id,
+          dmac_transmittals (
+            id, transmittal_number, status, recipient_name, recipient_email, copies_count, issued_at, acknowledged_at
+          )
+        `)
+        .in("revision_id", revIds);
+
+      for (const it of (items || []) as any[]) {
+        const trm = Array.isArray(it.dmac_transmittals) ? it.dmac_transmittals[0] : it.dmac_transmittals;
+        if (!trm || trm.status === "CANCELLED") continue;
+        const existing = transmittalByRev.get(it.revision_id);
+        if (!existing || String(trm.issued_at || "") > String(existing.issued_at || "")) {
+          transmittalByRev.set(it.revision_id, trm);
+        }
+      }
+    }
+
+    const releases: LiveGfcHandoverRow[] = [];
+    for (const r of (gfcRevs || []) as any[]) {
+      const drw = Array.isArray(r.dmac_drawings) ? r.dmac_drawings[0] : r.dmac_drawings;
+      if (!drw) continue;
+      if (allowedDmacProjIds && !allowedDmacProjIds.has(drw.project_id)) continue;
+
+      const trm = transmittalByRev.get(r.id);
+      releases.push({
+        id: trm?.transmittal_number || `GFC-${drw.drawing_number}-R${r.rev_no}`,
+        drawingId: drw.id,
+        drawingCode: drw.drawing_number,
+        drawingTitle: drw.title || drw.drawing_number,
+        revisionNumber: `R${r.rev_no}`,
+        siteEngineerName: trm?.recipient_name || trm?.recipient_email || "Pending site dispatch",
+        contractorFirm: trm ? (trm.status === "ACKNOWLEDGED" ? "Acknowledged by Site" : "Issued via Transmittal") : "Not dispatched yet",
+        handoverDate: trm?.issued_at || r.gfc_released_at || "",
+        physicalCopiesIssued: trm ? Number(trm.copies_count || 1) : 0,
+        qrCodeToken: r.qr_code_token || null,
+        transmittalNumber: trm?.transmittal_number || null,
+        transmittalStatus: trm?.status || null,
+        isDispatched: Boolean(trm),
+      });
+    }
+
+    return { success: true, releases };
+  } catch (err) {
+    return { success: false, releases: [], error: fail(err, "Failed to load GFC handover data").error };
   }
 }

@@ -1,11 +1,13 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   ArrowLeft,
   CalendarClock,
   CheckCircle2,
   Clock,
+  ExternalLink,
   RefreshCw,
   Search,
   Send,
@@ -76,7 +78,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
   const [nextCreationCode, setNextCreationCode] = useState("MONTHLY");
   const [nextCreationCustomDate, setNextCreationCustomDate] = useState("");
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<DrawingTrackerRow[] | null> => {
     setLoading(true);
     setError("");
     const [trRes, mRes] = await Promise.all([
@@ -86,7 +88,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
     setLoading(false);
     if (!trRes.success) {
       setError(trRes.error || "Could not load Drawing Register Tracker.");
-      return;
+      return null;
     }
     const list = trRes.trackers || [];
     setTrackers(list);
@@ -99,6 +101,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
       const updated = list.find((x) => x.id === selected.id) || null;
       setSelected(updated);
     }
+    return list;
   }, [selected?.id]);
 
   useEffect(() => {
@@ -143,8 +146,12 @@ export const DrawingCoordinationTracker: React.FC = () => {
     if (!res.success) return toast.error(res.error || "Action failed.");
     toast.success(okMsg);
     setRemarks("");
-    await load();
-    if (selected) await loadDetail(selected);
+    const selectedId = selected?.id;
+    const freshList = await load();
+    if (selectedId) {
+      const freshSelected = freshList?.find((x) => x.id === selectedId) || selected;
+      if (freshSelected) await loadDetail(freshSelected);
+    }
   };
 
   if (selected) {
@@ -558,14 +565,29 @@ export const DrawingCoordinationTracker: React.FC = () => {
             ))}
           </select>
         </div>
-        <button
-          type="button"
-          onClick={() => load()}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface hover:bg-sunken font-semibold cursor-pointer"
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
-          <span>Refresh</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/design/drawings"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface hover:bg-sunken font-semibold text-foreground"
+          >
+            <ExternalLink className="h-3.5 w-3.5 text-primary" />
+            <span>Register</span>
+          </Link>
+          <Link
+            href="/design/masters"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface hover:bg-sunken font-semibold text-foreground"
+          >
+            <span>Coordination masters</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => load()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface hover:bg-sunken font-semibold cursor-pointer"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
       {error && (

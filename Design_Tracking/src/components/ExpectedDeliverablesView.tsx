@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Edit2, Link2, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { Check, Edit2, ExternalLink, Link2, Plus, RefreshCw, Search, Trash2, Upload } from "lucide-react";
+import type { UploadDrawingPrefill } from "./UploadDrawingModal";
 import { toast } from "react-toastify";
 import {
   deleteExpectedDeliverableAction,
@@ -15,7 +17,15 @@ import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 
 const inputCls = "w-full text-xs rounded-lg bg-surface border border-border px-2.5 py-2 text-foreground";
 
-export const ExpectedDeliverablesView: React.FC = () => {
+interface ExpectedDeliverablesViewProps {
+  onOpenUploadModal?: (prefill: UploadDrawingPrefill) => void;
+  onOpenReviewModal?: (drawingId: string) => void;
+}
+
+export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> = ({
+  onOpenUploadModal,
+  onOpenReviewModal,
+}) => {
   const [askConfirm, confirmDialog] = useConfirmDialog();
   const [deliverables, setDeliverables] = useState<ExpectedDeliverableRow[]>([]);
   const [unmatched, setUnmatched] = useState<UnmatchedDrawingRow[]>([]);
@@ -159,7 +169,14 @@ export const ExpectedDeliverablesView: React.FC = () => {
             />
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/design/tracker"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface hover:bg-sunken font-semibold text-foreground"
+          >
+            <ExternalLink className="h-3.5 w-3.5 text-primary" />
+            <span>Open Tracker</span>
+          </Link>
           <button
             type="button"
             onClick={() => load()}
@@ -319,12 +336,52 @@ export const ExpectedDeliverablesView: React.FC = () => {
                     </td>
                     <td className="py-2.5 px-3">
                       {d.matchedDrawingId ? (
-                        <div>
-                          <span className="font-mono font-semibold text-primary">{d.matchedDrawingNumber} (R{d.matchedRevNo ?? 0})</span>
+                        <div className="space-y-0.5">
+                          {onOpenReviewModal ? (
+                            <button
+                              type="button"
+                              onClick={() => onOpenReviewModal(d.matchedDrawingId!)}
+                              className="font-mono font-semibold text-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
+                              title="Open drawing review & approval"
+                            >
+                              <span>{d.matchedDrawingNumber} (R{d.matchedRevNo ?? 0})</span>
+                              <ExternalLink className="h-3 w-3" />
+                            </button>
+                          ) : (
+                            <Link
+                              href="/design/drawings"
+                              className="font-mono font-semibold text-primary hover:underline inline-flex items-center gap-1"
+                            >
+                              <span>{d.matchedDrawingNumber} (R{d.matchedRevNo ?? 0})</span>
+                              <ExternalLink className="h-3 w-3" />
+                            </Link>
+                          )}
                           <div className="text-[11px] text-muted-foreground">{d.matchedDrawingStatus}</div>
                         </div>
                       ) : (
-                        <span className="text-warning-text font-semibold">Pending Submission</span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-warning-text font-semibold">Pending Submission</span>
+                          {onOpenUploadModal && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onOpenUploadModal({
+                                  projectId: d.projectId,
+                                  projectName: d.projectName,
+                                  packageName: d.packageName,
+                                  subPackage: d.subPackageName || undefined,
+                                  consultant: d.consultantName || undefined,
+                                  referenceNumber: d.expectedDrawingRef || undefined,
+                                  title: d.title,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-primary/40 bg-accent-soft text-primary text-[11px] font-semibold hover:opacity-90 cursor-pointer"
+                              title="Upload drawing prefilled with this deliverable"
+                            >
+                              <Upload className="h-3 w-3" /> Upload
+                            </button>
+                          )}
+                        </div>
                       )}
                     </td>
                     <td className="py-2.5 px-3 text-right space-x-1">

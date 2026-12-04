@@ -34,6 +34,10 @@ import {
 import dynamic from "next/dynamic";
 import { useFlashHighlight } from "@/components/ui/record";
 import { AppTableSkeleton } from "@/components/ui/AppSkeleton";
+import { toast } from "react-toastify";
+import { fetchDrawingDetailAction } from "@/lib/actions/dmac-drawings";
+import type { UploadDrawingPrefill } from "../../Design_Tracking/src/components/UploadDrawingModal";
+import type { DrawingCommentItem } from "../../Design_Tracking/src/components/DrawingMarkupViewer";
 
 const BuildingSectionMatrix = dynamic(() => import("../../Design_Tracking/src/components/BuildingSectionMatrix").then(m => m.BuildingSectionMatrix), {
   ssr: false,
@@ -63,17 +67,9 @@ const TenderDesignMatrix = dynamic(() => import("../../Design_Tracking/src/compo
   ssr: false,
   loading: () => <AppTableSkeleton rows={8} />
 });
-const LookAheadDashboard = dynamic(() => import("../../Design_Tracking/src/components/LookAheadDashboard").then(m => m.LookAheadDashboard), {
-  ssr: false,
-  loading: () => <AppTableSkeleton rows={6} />
-});
 const LiaisoningTracker = dynamic(() => import("../../Design_Tracking/src/components/LiaisoningTracker").then(m => m.LiaisoningTracker), {
   ssr: false,
   loading: () => <AppTableSkeleton rows={8} />
-});
-const DesignStagesRoadmap = dynamic(() => import("../../Design_Tracking/src/components/DesignStagesRoadmap").then(m => m.DesignStagesRoadmap), {
-  ssr: false,
-  loading: () => <AppTableSkeleton rows={6} />
 });
 const DrawingRegister = dynamic(() => import("../../Design_Tracking/src/components/DrawingRegister").then(m => m.DrawingRegister), {
   ssr: false,
@@ -88,10 +84,6 @@ const RevisionHistoryLogs = dynamic(() => import("../../Design_Tracking/src/comp
   loading: () => <AppTableSkeleton rows={8} />
 });
 const GfcHandoverView = dynamic(() => import("../../Design_Tracking/src/components/GfcHandoverView").then(m => m.GfcHandoverView), {
-  ssr: false,
-  loading: () => <AppTableSkeleton rows={8} />
-});
-const TransmittalManager = dynamic(() => import("../../Design_Tracking/src/components/TransmittalManager").then(m => m.TransmittalManager), {
   ssr: false,
   loading: () => <AppTableSkeleton rows={8} />
 });
@@ -122,7 +114,7 @@ const DesignRfiTracker = dynamic(() => import("../../Design_Tracking/src/compone
   ssr: false,
   loading: () => <AppTableSkeleton rows={8} />
 });
-const ConsultantDirectory = dynamic(() => import("../../Design_Tracking/src/components/ConsultantDirectory").then(m => m.ConsultantDirectory), {
+const ConsultantMasterView = dynamic(() => import("../../Design_Tracking/src/components/masters/ConsultantMasterView").then(m => m.ConsultantMasterView), {
   ssr: false,
   loading: () => <AppTableSkeleton rows={8} />
 });
@@ -134,6 +126,9 @@ const UploadDrawingModal = dynamic(() => import("../../Design_Tracking/src/compo
   ssr: false
 });
 const ReviewApprovalModal = dynamic(() => import("../../Design_Tracking/src/components/ReviewApprovalModal").then(m => m.ReviewApprovalModal), {
+  ssr: false
+});
+const DrawingMarkupViewer = dynamic(() => import("../../Design_Tracking/src/components/DrawingMarkupViewer").then(m => m.DrawingMarkupViewer), {
   ssr: false
 });
 const MastersSetupView = dynamic(() => import("../../Design_Tracking/src/components/MastersSetupView").then(m => m.MastersSetupView), {
@@ -261,9 +256,7 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
       APPROVAL_CHAINS: "/design/approval-chains",
       NOTIFICATIONS: "/design/notifications",
       CONSULTANT_PERFORMANCE: "/design/consultant-performance",
-      LOOK_AHEAD: "/design/look-ahead",
       LIAISONING: "/design/liaisoning",
-      STAGES: "/design/stages",
       DRAWINGS: "/design/drawings",
       APPROVALS: "/design/approvals",
       REVISIONS: "/design/revisions",
@@ -318,7 +311,76 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
   }, [storeState.drawings, accessibleProjects, isRestrictedProjectScope]);
 
   const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [uploadPrefill, setUploadPrefill] = useState<UploadDrawingPrefill | null>(null);
   const [selectedDrawingForReview, setSelectedDrawingForReview] = useState<DrawingItem | null>(null);
+  const [markupViewerState, setMarkupViewerState] = useState<{
+    isOpen: boolean;
+    drawing: any;
+    revisions: any[];
+    comments: DrawingCommentItem[];
+  } | null>(null);
+
+  const isCurrentUserDesignAdmin = useMemo(() => {
+    if (currentUser?.isAdmin) return true;
+    const roleUpper = String(currentUser?.roleCode || "").toUpperCase();
+    if (roleUpper === "DESIGN_ADMIN" || roleUpper === "SUPER_ADMIN") return true;
+    const access = (storeState.userAccessList || []).find((u) => u.userId === currentUser?.id);
+    return access?.designRole === "DESIGN_ADMIN" || access?.designRole === "SUPER_ADMIN";
+  }, [currentUser?.id, currentUser?.isAdmin, currentUser?.roleCode, storeState.userAccessList]);
+
+  const handleOpenUploadWithPrefill = (prefill?: UploadDrawingPrefill | null) => {
+    setUploadPrefill(prefill || null);
+    setIsUploadOpen(true);
+  };
+
+  const handleOpenReviewByRef = (drawingRef: string) => {
+    const found = accessibleDrawings.find(d => d.id === drawingRef || d.code === drawingRef);
+    if (found) {
+      setSelectedDrawingForReview(found);
+    } else {
+      toast.info("Refreshing drawing list before opening review…");
+      void DesignMasterStore.refreshDrawings();
+    }
+  };
+
+  const handleOpenMarkupStudio = async (drawingRef: {
+    id: string;
+    code?: string;
+    drawingNumber?: string;
+    title: string;
+    discipline: string;
+    project?: string;
+    revision?: string;
+    status?: string;
+  }) => {
+    const lookupKey = drawingRef.id || drawingRef.code || drawingRef.drawingNumber || "";
+    try {
+      const res = await fetchDrawingDetailAction(lookupKey);
+      if (!res.success) {
+        toast.error(res.error || "Could not load drawing detail for Markup Studio.");
+        return;
+      }
+      const dInfo = res.data.drawing;
+      setMarkupViewerState({
+        isOpen: true,
+        drawing: {
+          id: dInfo.drawing_id || drawingRef.id,
+          drawingNumber: dInfo.drawing_number || drawingRef.code || drawingRef.drawingNumber || "",
+          title: dInfo.title || drawingRef.title,
+          discipline: dInfo.department_name || drawingRef.discipline,
+          project: dInfo.project_name || drawingRef.project,
+          currentStatus: dInfo.current_status || drawingRef.status,
+          currentHolder: dInfo.current_holder,
+          latestRevNo: dInfo.latest_rev_no ?? 0,
+        },
+        revisions: res.data.revisions || [],
+        comments: res.data.comments || [],
+      });
+      return;
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to open Markup Studio.");
+    }
+  };
 
   const handleConsultantAdded = (newC: Omit<ConsultantPartner, "id">) => {
     DesignMasterStore.addConsultant(newC);
@@ -352,14 +414,6 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
   const overallDeliveryRate = totalPossiblePackageCells > 0 
     ? Math.min(100, Math.round((totalReceivedPackages / totalPossiblePackageCells) * 100))
     : 0;
-
-  const count30 = useMemo(() => {
-    return storeState.lookAheads.filter(i => accessibleProjectIds.has(i.projectId) && i.timeframe === "30_DAYS").length;
-  }, [storeState.lookAheads, accessibleProjectIds]);
-
-  const count60 = useMemo(() => {
-    return storeState.lookAheads.filter(i => accessibleProjectIds.has(i.projectId) && i.timeframe === "60_DAYS").length;
-  }, [storeState.lookAheads, accessibleProjectIds]);
 
   // Derived GFC releases from accessible drawings
   const gfcReleases = useMemo<GfcRelease[]>(() => {
@@ -410,8 +464,12 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
       {isUploadOpen && (
         <UploadDrawingModal
           isOpen={isUploadOpen}
-          onClose={() => setIsUploadOpen(false)}
+          onClose={() => {
+            setIsUploadOpen(false);
+            setUploadPrefill(null);
+          }}
           onDrawingUploaded={handleDrawingUploaded}
+          initialPrefill={uploadPrefill}
         />
       )}
 
@@ -422,6 +480,26 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
           isOpen={!!selectedDrawingForReview}
           onClose={() => setSelectedDrawingForReview(null)}
           onReviewRecorded={handleReviewRecorded}
+          onOpenMarkupStudio={(drw) => {
+            setSelectedDrawingForReview(null);
+            void handleOpenMarkupStudio(drw);
+          }}
+        />
+      )}
+
+      {/* Shared In-Browser Vector Markup Studio & Revision Compare */}
+      {markupViewerState?.isOpen && markupViewerState.drawing && (
+        <DrawingMarkupViewer
+          key={markupViewerState.drawing.id}
+          isOpen={markupViewerState.isOpen}
+          onClose={() => setMarkupViewerState(null)}
+          drawing={markupViewerState.drawing}
+          revisions={markupViewerState.revisions}
+          initialComments={markupViewerState.comments}
+          onDecisionCommitted={() => {
+            setMarkupViewerState(null);
+            void DesignMasterStore.refreshDrawings();
+          }}
         />
       )}
 
@@ -511,12 +589,9 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
             <DmsFolderRepository currentUser={currentUser} />
           )}
 
-          {/* Dedicated DMS & Drawing Approval Page */}
+          {/* Dedicated DMS Folder & Document Approval Page */}
           {activeTab === "DMS_APPROVALS" && (
-            <DmsApprovalsPage
-              drawings={accessibleDrawings}
-              onOpenReviewModal={(drawing) => setSelectedDrawingForReview(drawing)}
-            />
+            <DmsApprovalsPage />
           )}
 
           {/* Drawing Register Tracker & Design Coordination */}
@@ -526,7 +601,10 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
 
           {/* Expected Drawing Deliverables Register */}
           {activeTab === "EXPECTED" && (
-            <ExpectedDeliverablesView />
+            <ExpectedDeliverablesView
+              onOpenUploadModal={(prefill) => handleOpenUploadWithPrefill(prefill)}
+              onOpenReviewModal={(drawingId) => handleOpenReviewByRef(drawingId)}
+            />
           )}
 
           {/* Design Management Cockpit */}
@@ -563,19 +641,9 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
             <TenderDesignMatrix />
           )}
 
-          {/* Tab 2: 30 / 60 Day Look Ahead */}
-          {activeTab === "LOOK_AHEAD" && (
-            <LookAheadDashboard />
-          )}
-
           {/* Tab 3: Liaisoning Tracker */}
           {activeTab === "LIAISONING" && (
             <LiaisoningTracker />
-          )}
-
-          {/* Tab 4: Design Stages Roadmap */}
-          {activeTab === "STAGES" && (
-            <DesignStagesRoadmap />
           )}
 
           {/* Tab 5: Drawing Sheet Register */}
@@ -583,7 +651,9 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
             <DrawingRegister 
               drawings={accessibleDrawings}
               onOpenReviewModal={(drawing) => setSelectedDrawingForReview(drawing)}
-              onOpenUploadModal={() => setIsUploadOpen(true)}
+              onOpenUploadModal={() => handleOpenUploadWithPrefill(null)}
+              onOpenMarkupStudio={(drawing) => void handleOpenMarkupStudio(drawing)}
+              canDelete={isCurrentUserDesignAdmin}
               highlightId={newDrawingId}
             />
           )}
@@ -593,6 +663,7 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
             <ApprovalsReviewQueue 
               drawings={accessibleDrawings}
               onOpenReviewModal={(drawing) => setSelectedDrawingForReview(drawing)}
+              onOpenMarkupStudio={(drawing) => void handleOpenMarkupStudio(drawing)}
             />
           )}
 
@@ -600,6 +671,7 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
           {activeTab === "REVISIONS" && (
             <RevisionHistoryLogs 
               drawings={accessibleDrawings}
+              onOpenMarkupStudio={(drawing) => void handleOpenMarkupStudio(drawing)}
             />
           )}
 
@@ -608,9 +680,9 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
             <GfcHandoverView releases={gfcReleases} />
           )}
 
-          {/* Tab 9: Transmittals & GFC Dispatch Slips */}
+          {/* Tab 9: Live Drawing Transmittals */}
           {activeTab === "TRANSMITTALS" && (
-            <TransmittalsTabShell />
+            <LiveTransmittalHandoverView />
           )}
 
           {/* Tab 10: RFI & Site Query Tracker */}
@@ -620,14 +692,7 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
 
           {/* Tab 11: Consultant Directory / Dictionary */}
           {activeTab === "CONSULTANTS" && (
-            <ConsultantDirectory 
-              consultants={storeState.consultants} 
-              onAddConsultant={handleConsultantAdded}
-              onUpdateConsultant={handleConsultantUpdated}
-              onDeleteConsultant={handleConsultantDeleted}
-              availableProjects={accessibleProjects.map(p => p.name)}
-              availableWorkPackages={storeState.packages.map(p => p.packageName)}
-            />
+            <ConsultantMasterView />
           )}
 
           {/* Tab 12: Package Master Direct View */}
@@ -648,11 +713,6 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
           {/* Direct Sub-Project Master View */}
           {activeTab === "SUB_PROJECTS" && (
             <MastersSetupView initialSubTab="SUB_PROJECTS" />
-          )}
-
-          {/* Direct Category Master View */}
-          {activeTab === "CATEGORIES" && (
-            <MastersSetupView initialSubTab="CATEGORIES" />
           )}
 
           {/* Direct Statutory Authorities View */}
@@ -689,39 +749,6 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
           )}
         </>
       )}
-    </div>
-  );
-}
-
-function TransmittalsTabShell() {
-  const [mode, setMode] = useState<"LIVE" | "LEGACY">("LIVE");
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setMode("LIVE")}
-          className={`px-3 py-2 min-h-10 rounded-md text-sm font-medium border ${
-            mode === "LIVE"
-              ? "bg-theme-btn-primary text-theme-btn-primary-text border-transparent"
-              : "border-border bg-surface hover:bg-elevated"
-          }`}
-        >
-          Live Drawing Transmittals
-        </button>
-        <button
-          type="button"
-          onClick={() => setMode("LEGACY")}
-          className={`px-3 py-2 min-h-10 rounded-md text-sm font-medium border ${
-            mode === "LEGACY"
-              ? "bg-theme-btn-primary text-theme-btn-primary-text border-transparent"
-              : "border-border bg-surface hover:bg-elevated"
-          }`}
-        >
-          Dispatch Slips Register
-        </button>
-      </div>
-      {mode === "LIVE" ? <LiveTransmittalHandoverView /> : <TransmittalManager />}
     </div>
   );
 }

@@ -72,6 +72,10 @@ export interface GfcRelease {
   contractorFirm: string;
   handoverDate: string;
   physicalCopiesIssued: number;
+  qrCodeToken?: string | null;
+  transmittalNumber?: string | null;
+  transmittalStatus?: string | null;
+  isDispatched?: boolean;
 }
 
 export interface ConsultantPartner {

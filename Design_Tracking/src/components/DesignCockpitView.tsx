@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { BarChart3, RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { ArrowUpRight, BarChart3, RefreshCw } from "lucide-react";
 import { fetchDesignCockpitAction, type DesignCockpitData } from "@/lib/actions/design-cockpit";
 import { designDate } from "../utils/designDate";
 
@@ -67,21 +68,28 @@ export const DesignCockpitView: React.FC = () => {
       {data && (
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
           {[
-            ["Expected Drawings", data.kpis.totalExpected, "text-foreground"],
-            ["Submitted Drawings", data.kpis.totalSubmitted, "text-primary"],
-            ["Pending Submissions", data.kpis.pendingSubmissions, "text-warning-text"],
-            ["Approved Drawings", data.kpis.approvedDrawings, "text-success-text"],
-            ["Under Coordination", data.kpis.underCoordination, "text-info-text"],
-            ["Returned for Revision", data.kpis.returnedForRevision, "text-danger-text"],
-            ["Completed Coordination", data.kpis.completedCoordination, "text-success-text"],
-            ["Overdue Drawings", data.kpis.overdueDrawings, "text-danger-text"],
-            ["SLA Breaches", data.kpis.slaBreaches, "text-danger-text"],
-            ["Upcoming (7d)", data.kpis.upcomingSubmissions, "text-primary"],
-          ].map(([label, val, cls]) => (
-            <div key={String(label)} className="bg-surface border border-border rounded-lg p-3">
-              <div className="text-xs text-muted-foreground">{label}</div>
+            ["Expected Drawings", data.kpis.totalExpected, "text-foreground", "/design/expected"],
+            ["Submitted Drawings", data.kpis.totalSubmitted, "text-primary", "/design/drawings"],
+            ["Pending Submissions", data.kpis.pendingSubmissions, "text-warning-text", "/design/expected"],
+            ["Approved Drawings", data.kpis.approvedDrawings, "text-success-text", "/design/approvals"],
+            ["Under Coordination", data.kpis.underCoordination, "text-info-text", "/design/tracker"],
+            ["Returned for Revision", data.kpis.returnedForRevision, "text-danger-text", "/design/approvals"],
+            ["Completed Coordination", data.kpis.completedCoordination, "text-success-text", "/design/tracker"],
+            ["Overdue Drawings", data.kpis.overdueDrawings, "text-danger-text", "/design/drawings"],
+            ["SLA Breaches", data.kpis.slaBreaches, "text-danger-text", "/design/sla-calendar"],
+            ["Upcoming (7d)", data.kpis.upcomingSubmissions, "text-primary", "/design/expected"],
+          ].map(([label, val, cls, href]) => (
+            <Link
+              key={String(label)}
+              href={String(href)}
+              className="bg-surface border border-border rounded-lg p-3 hover:border-primary/50 hover:bg-surface-hover transition-colors group"
+            >
+              <div className="flex items-center justify-between gap-1 text-xs text-muted-foreground">
+                <span>{label}</span>
+                <ArrowUpRight className="h-3 w-3 opacity-50 group-hover:opacity-100 group-hover:text-primary shrink-0" />
+              </div>
               <div className={`text-xl font-bold ${cls}`}>{val}</div>
-            </div>
+            </Link>
           ))}
         </div>
       )}
@@ -92,7 +100,12 @@ export const DesignCockpitView: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* 1. Expected vs Actual & 2. Package Progress */}
           <div className="bg-surface border border-border rounded-xl p-4 space-y-2.5">
-            <div className="font-semibold text-sm flex items-center gap-2"><BarChart3 className="h-4 w-4 text-primary" /> Expected vs Actual &amp; Package Progress</div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="font-semibold text-sm flex items-center gap-2"><BarChart3 className="h-4 w-4 text-primary" /> Expected vs Actual &amp; Package Progress</div>
+              <Link href="/design/expected" className="text-[11px] font-semibold text-primary hover:underline inline-flex items-center gap-0.5">
+                Schedule <ArrowUpRight className="h-3 w-3" />
+              </Link>
+            </div>
             {data.charts.expectedVsActual.length === 0 ? <p className="text-muted-foreground">No package data.</p> : (
               <div className="space-y-2">
                 {data.charts.expectedVsActual.map((p) => {
@@ -128,7 +141,12 @@ export const DesignCockpitView: React.FC = () => {
 
           {/* 4. Consultant Submission Performance */}
           <div className="bg-surface border border-border rounded-xl p-4 space-y-2.5">
-            <div className="font-semibold text-sm">Consultant Submission Performance</div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="font-semibold text-sm">Consultant Submission Performance</div>
+              <Link href="/design/consultant-performance" className="text-[11px] font-semibold text-primary hover:underline inline-flex items-center gap-0.5">
+                Scorecard <ArrowUpRight className="h-3 w-3" />
+              </Link>
+            </div>
             <div className="max-h-52 overflow-y-auto">
               <table className="w-full text-left border-collapse">
                 <thead className="text-xs text-muted-foreground uppercase border-b border-border">
@@ -176,7 +194,12 @@ export const DesignCockpitView: React.FC = () => {
 
           {/* 7. Pending by Responsible Dept & 8. SLA Breach Trends */}
           <div className="bg-surface border border-border rounded-xl p-4 space-y-3">
-            <div className="font-semibold text-sm">Pending by Department &amp; SLA Trends</div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="font-semibold text-sm">Pending by Department &amp; SLA Trends</div>
+              <Link href="/design/sla-calendar" className="text-[11px] font-semibold text-primary hover:underline inline-flex items-center gap-0.5">
+                SLA Calendar <ArrowUpRight className="h-3 w-3" />
+              </Link>
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <div className="text-[11px] font-semibold text-muted-foreground">Pending Workload</div>

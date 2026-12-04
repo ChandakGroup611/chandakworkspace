@@ -13,9 +13,7 @@ export type ActiveTabType =
   | "APPROVAL_CHAINS"
   | "NOTIFICATIONS"
   | "CONSULTANT_PERFORMANCE"
-  | "LOOK_AHEAD" 
-  | "LIAISONING" 
-  | "STAGES" 
+  | "LIAISONING"
   | "DRAWINGS" 
   | "APPROVALS" 
   | "REVISIONS" 
@@ -60,9 +58,7 @@ export const DESIGN_ROUTE_TABS: Record<string, ActiveTabType> = {
   intelligence: "INTELLIGENCE",
   transmittals: "TRANSMITTALS", dispatch: "TRANSMITTALS",
   rfis: "RFIS", queries: "RFIS",
-  "look-ahead": "LOOK_AHEAD", forecast: "LOOK_AHEAD",
   liaisoning: "LIAISONING", clearances: "LIAISONING",
-  stages: "STAGES", roadmap: "STAGES",
   approvals: "APPROVALS", reviews: "APPROVALS",
   revisions: "REVISIONS", history: "REVISIONS",
   drawings: "DRAWINGS", register: "DRAWINGS",
@@ -85,9 +81,7 @@ export const SCREEN_TITLE: Record<ActiveTabType, string> = {
   APPROVAL_CHAINS: "Approval chains and delegation",
   NOTIFICATIONS: "Design notifications",
   CONSULTANT_PERFORMANCE: "Consultant scorecard",
-  LOOK_AHEAD: "Look-ahead forecast",
   LIAISONING: "Statutory liaisoning",
-  STAGES: "Design stages roadmap",
   DRAWINGS: "Drawing register",
   APPROVALS: "Design approvals",
   REVISIONS: "Revision history",

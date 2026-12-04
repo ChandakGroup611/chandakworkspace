@@ -769,14 +769,16 @@ export async function fetchDesignNotificationsAction(filter: "ALL" | "UNREAD" = 
     const items: DesignNotificationItem[] = [];
 
     for (const q of qRes.data || []) {
+      const payload = q.payload && typeof q.payload === "object" ? q.payload : {};
       const mod = String(q.module || "").toLowerCase();
-      const url = String(q.link_url || q.action_url || "");
-      const title = String(q.title || q.subject || "Design Update");
-      const msg = String(q.message || q.body || "");
+      const url = String(q.redirect_url || q.link_url || q.action_url || "");
+      const title = String(payload.title || q.title || q.subject || "Design Update");
+      const msg = String(payload.message || q.message || q.body || "");
+      const eventType = String(q.action_type || q.event || q.event_type || "DESIGN_EVENT");
       const isDesign =
         mod.includes("design") ||
         url.startsWith("/design") ||
-        /drawing|sla|transmittal|gfc|tender/i.test(title + " " + msg);
+        /drawing|sla|transmittal|gfc|tender/i.test(`${title} ${msg} ${eventType}`);
       if (!isDesign) continue;
 
       items.push({
@@ -784,7 +786,7 @@ export async function fetchDesignNotificationsAction(filter: "ALL" | "UNREAD" = 
         source: "QUEUE",
         title,
         message: msg,
-        eventType: q.event || q.event_type || "DESIGN_EVENT",
+        eventType,
         linkUrl: url || "/design/tracker",
         isRead: Boolean(q.is_read),
         createdAt: q.created_at,
@@ -866,7 +868,11 @@ export async function markDesignNotificationsReadAction(ids?: Array<{ id: string
     const dIds = ids.filter((x) => x.source === "DMAC").map((x) => x.id);
 
     if (qIds.length > 0) {
-      await supabaseAdmin.from("notification_queue").update({ is_read: true }).in("id", qIds);
+      await supabaseAdmin
+        .from("notification_queue")
+        .update({ is_read: true })
+        .in("id", qIds)
+        .or(`target_user_id.eq.${user.id},recipient_id.eq.${user.id}`);
     }
     if (dIds.length > 0) {
       await supabaseAdmin.from("dmac_notifications").update({ is_read: true }).in("id", dIds).eq("user_id", user.id);

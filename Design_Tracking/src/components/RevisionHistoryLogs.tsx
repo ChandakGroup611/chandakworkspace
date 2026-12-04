@@ -36,13 +36,17 @@ import { DesignMultiSelectDropdown } from "./DesignMultiSelectDropdown";
 import { formatDate } from "@/components/ui/data";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { designDate } from "../utils/designDate";
+import { fetchAllRevisionLogsAction, type LiveRevisionLogItem } from "@/lib/actions/dmac-drawings";
+import { PenTool } from "lucide-react";
 
 interface RevisionHistoryProps {
   drawings: DrawingItem[];
+  onOpenMarkupStudio?: (drawing: { id: string; code: string; title: string; discipline: string; project?: string }) => void;
 }
 
 interface RevisionLogEntry {
   id: string;
+  drawingId: string;
   drawingCode: string;
   drawingTitle: string;
   project: string;
@@ -50,16 +54,28 @@ interface RevisionLogEntry {
   revision: string;
   previousRevision?: string;
   changeSummary: string;
+  reviewCode?: string;
+  reviewRemarks?: string;
   consultant: string;
   submittedDate: string;
   certifiedGfcDate?: string;
   fileSize: string;
 }
 
+function formatSize(bytes: number): string {
+  if (!bytes || bytes <= 0) return "—";
+  const k = 1024;
+  const sizes = ["B", "KB", "MB", "GB"];
+  const i = Math.min(sizes.length - 1, Math.floor(Math.log(bytes) / Math.log(k)));
+  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
+}
+
 export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
-  drawings
+  drawings,
+  onOpenMarkupStudio,
 }) => {
-  const [activeTab, setActiveTab] = useState<"AUDIT_TRAIL" | "DRAWING_REVISIONS">("AUDIT_TRAIL");
+  const [activeTab, setActiveTab] = useState<"AUDIT_TRAIL" | "DRAWING_REVISIONS">("DRAWING_REVISIONS");
+  const [liveRevisions, setLiveRevisions] = useState<LiveRevisionLogItem[] | null>(null);
 
   // State for Live Master Store Audit Logs
   const [auditLogs, setAuditLogs] = useState<MatrixAuditLog[]>([]);
@@ -96,17 +112,45 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
     return DesignMasterStore.getState().projects || [];
   }, [auditLogs]);
 
-  // Drawing revision logs
-  const revisionLogs = useMemo<RevisionLogEntry[]>(() => {
-    const logs: RevisionLogEntry[] = [];
+  // Load real DMAC revision logs from Supabase
+  useEffect(() => {
+    let active = true;
+    fetchAllRevisionLogsAction().then((res) => {
+      if (active && res.success) {
+        setLiveRevisions(res.revisions);
+      }
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [drawings.length]);
 
-    // Only what was recorded (1 Dec 2026). This list used to add two invented older revisions for
-    // every drawing at R2 or later (fixed text, dates and file sizes) and filled missing summaries
-    // and sizes with sample text.
+  // Drawing revision logs (prefer real multi-revision DB history; fall back to current register snapshot)
+  const revisionLogs = useMemo<RevisionLogEntry[]>(() => {
+    if (liveRevisions && liveRevisions.length > 0) {
+      return liveRevisions.map((r) => ({
+        id: r.id,
+        drawingId: r.drawingId,
+        drawingCode: r.drawingCode,
+        drawingTitle: r.drawingTitle,
+        project: r.project,
+        discipline: r.discipline,
+        revision: r.revision,
+        previousRevision: r.previousRevision,
+        changeSummary: r.changeSummary,
+        reviewCode: r.reviewCode,
+        reviewRemarks: r.reviewRemarks,
+        consultant: r.consultant,
+        submittedDate: r.submittedDate,
+        certifiedGfcDate: r.certifiedGfcDate,
+        fileSize: formatSize(r.fileSizeBytes),
+      }));
+    }
+
+    const logs: RevisionLogEntry[] = [];
     drawings.forEach((d) => {
       const n = /^R(\d+)$/i.exec(String(d.revision || ""));
       logs.push({
         id: `${d.id}-current`,
+        drawingId: d.id,
         drawingCode: d.code,
         drawingTitle: d.title,
         project: d.project,
@@ -122,7 +166,7 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
     });
 
     return logs;
-  }, [drawings]);
+  }, [liveRevisions, drawings]);
 
   // Filtered Master Audit Logs
   const filteredAuditLogs = useMemo(() => {
@@ -785,21 +829,54 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
                         <p className="text-xs text-foreground font-medium leading-snug">
                           {entry.changeSummary}
                         </p>
-                        {entry.certifiedGfcDate && (
-                          <span className="text-[11px] text-success-text font-semibold inline-flex items-center gap-1 mt-1 whitespace-nowrap">
-                            <CheckCircle2 className="h-3 w-3 shrink-0" />
-                            <span>Certified GFC on {designDate(entry.certifiedGfcDate)}</span>
-                          </span>
-                        )}
+                        <div className="flex flex-wrap items-center gap-2 mt-1">
+                          {entry.reviewCode && (
+                            <span className="px-1.5 py-0.5 rounded bg-sunken border border-border font-mono text-[10px] font-semibold text-foreground">
+                              Code {entry.reviewCode}
+                            </span>
+                          )}
+                          {entry.reviewRemarks && (
+                            <span className="text-[11px] text-muted-foreground truncate max-w-[240px]" title={entry.reviewRemarks}>
+                              {entry.reviewRemarks}
+                            </span>
+                          )}
+                          {entry.certifiedGfcDate && (
+                            <span className="text-[11px] text-success-text font-semibold inline-flex items-center gap-1 whitespace-nowrap">
+                              <CheckCircle2 className="h-3 w-3 shrink-0" />
+                              <span>Certified GFC on {designDate(entry.certifiedGfcDate)}</span>
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="p-3.5 font-medium text-foreground whitespace-nowrap min-w-[180px]">
                         {entry.consultant}
                       </td>
                       <td className="p-3.5 font-mono text-[11px] text-muted-foreground whitespace-nowrap min-w-[140px]">
-                        {designDate(entry.submittedDate)}
+                        {entry.submittedDate ? designDate(entry.submittedDate) : "—"}
                       </td>
-                      <td className="p-3.5 text-right font-mono text-[11px] text-muted-foreground whitespace-nowrap min-w-[110px]">
-                        {entry.fileSize}
+                      <td className="p-3.5 text-right font-mono text-[11px] text-muted-foreground whitespace-nowrap min-w-[150px]">
+                        <div className="inline-flex items-center justify-end gap-2">
+                          <span>{entry.fileSize}</span>
+                          {onOpenMarkupStudio && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onOpenMarkupStudio({
+                                  id: entry.drawingId,
+                                  code: entry.drawingCode,
+                                  title: entry.drawingTitle,
+                                  discipline: entry.discipline,
+                                  project: entry.project,
+                                })
+                              }
+                              className="h-7 px-2 rounded-lg border border-border bg-surface hover:bg-sunken text-foreground text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                              title="Open Markup Studio & Compare Revisions"
+                            >
+                              <PenTool className="h-3 w-3 text-primary" />
+                              <span>Compare</span>
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))

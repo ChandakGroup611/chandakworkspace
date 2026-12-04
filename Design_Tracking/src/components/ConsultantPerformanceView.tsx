@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Award, RefreshCw, Search } from "lucide-react";
+import Link from "next/link";
+import { Award, RefreshCw, Search, Users } from "lucide-react";
 import {
   fetchConsultantPerformanceAction,
   type ConsultantScorecardRow,
@@ -82,6 +83,13 @@ export function ConsultantPerformanceView() {
               </option>
             ))}
           </select>
+          <Link
+            href="/design/consultants"
+            className="inline-flex items-center gap-1.5 px-3 py-2 min-h-11 rounded-md border border-border bg-surface hover:bg-sunken text-sm font-medium"
+          >
+            <Users className="w-4 h-4 text-primary" />
+            <span>Directory</span>
+          </Link>
         </div>
 
         <button

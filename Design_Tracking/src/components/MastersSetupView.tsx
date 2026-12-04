@@ -322,18 +322,6 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
             <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
               <button
                 type="button"
-                onClick={async () => {
-                  const res = await DesignMasterStore.loadEyTenderMasterData();
-                  toast.success(`Loaded Chandak Tender Tracker: ${res.projects} Projects, ${res.towers} Towers, ${res.packages} Sub-Packages, ${res.matrixEntries} Matrix Entries.`);
-                }}
-                className="px-3.5 py-1.5 rounded-lg border border-warning-border bg-warning-soft hover:bg-warning-soft text-warning-text text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs cursor-pointer transition-all shrink-0 whitespace-nowrap"
-                title="Reload the full Chandak Tender Design Tracker R2 master dataset"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-warning-text" />
-                <span>Load Chandak master data (r2)</span>
-              </button>
-              <button
-                type="button"
                 onClick={() => {
                   const target = activeSubTab === "TEMPLATES" || activeSubTab === "RBAC" 
                     ? "ALL" 

@@ -226,9 +226,7 @@ const designNavGroups: NavGroup[] = [
       { label: "Expected deliverables", href: "/design/expected", icon: Calendar, permission: "DESIGN_PROJECTS_VIEW" },
       { label: "Building section matrix", href: "/design/building-matrix", icon: Building2, permission: ["DESIGN_PROJECTS_VIEW", "MATRIX_EDIT"] },
       { label: "Tender design matrix", href: "/design/matrix", icon: Layers, permission: ["DESIGN_PROJECTS_VIEW", "MATRIX_EDIT"] },
-      { label: "Look-ahead forecast", href: "/design/look-ahead", icon: Clock, permission: "DESIGN_PROJECTS_VIEW" },
       { label: "Statutory liaisoning", href: "/design/liaisoning", icon: ShieldCheck, permission: "DESIGN_PROJECTS_VIEW" },
-      { label: "Design stages roadmap", href: "/design/stages", icon: Calendar, permission: "DESIGN_PROJECTS_VIEW" },
     ]
   },
   {

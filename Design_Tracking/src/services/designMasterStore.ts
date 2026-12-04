@@ -668,18 +668,18 @@ export class DesignMasterStore {
       state.lookAheads = dbData.lookAheads.map((la: any) => ({
         id: la.id,
         projectId: la.project_id,
-        towerId: la.tower_id || undefined,
-        packageId: la.package_id || undefined,
-        deliverableDescription: la.deliverable_description,
-        milestoneType: la.milestone_type || "Consultant Submission",
-        plannedDate: la.planned_date,
-        forecastDate: la.forecast_date || undefined,
-        actualDate: la.actual_date || undefined,
-        status: la.status || "On Track",
-        leadDiscipline: la.lead_discipline || undefined,
-        consultantResponsible: la.consultant_responsible || undefined,
-        isCriticalPath: !!la.is_critical_path,
-        remarks: la.remarks || undefined
+        towerId: la.tower_id || "",
+        deliverableDescription: la.deliverable_description || "",
+        timeframe:
+          la.milestone_type === "60_DAYS" || la.milestone_type === "90_DAYS" || la.milestone_type === "30_DAYS"
+            ? la.milestone_type
+            : "30_DAYS",
+        targetDate: la.planned_date || la.forecast_date || "",
+        priority: la.is_critical_path ? "CRITICAL" : "HIGH",
+        isExpedited: la.status === "EXPEDITED" || String(la.remarks || "").includes("[EXPEDITED]"),
+        contractorOrConsultant: la.consultant_responsible || undefined,
+        status: la.status || "PENDING",
+        createdAt: la.created_at || undefined,
       }));
       hasChanges = true;
     }
@@ -2006,7 +2006,7 @@ export class DesignMasterStore {
     const state = this.getState();
     const id = `subpkg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const deliverableTitle = pkg.subPackageName || pkg.packageName;
-    const parentPkg = pkg.packageName || pkg.disciplineName || "Architectural";
+    const parentPkg = pkg.disciplineName || pkg.packageName || "Architectural";
     const code = pkg.subPackageCode || pkg.packageCode || `PKG-${(state.packages.length + 1).toString().padStart(2, "0")}`;
 
     const newSubPkg: SubPackageMaster = {
@@ -3887,14 +3887,24 @@ export class DesignMasterStore {
     }
   }
 
-  public static deleteDrawing(id: string): void {
+  public static async deleteDrawing(id: string): Promise<{ success: boolean; error?: string }> {
     const state = this.getState();
     state.drawings = (state.drawings || []).filter(d => d.id !== id);
     this.notify();
-    deleteDrawingAction(id)
-      .then(res => { if (!res.success) console.error("Drawing not removed:", res.error); })
-      .catch(err => console.error("Failed to sync Drawing delete to database:", err))
-      .finally(() => { void this.refreshDrawings(); });
+    try {
+      const res = await deleteDrawingAction(id);
+      if (!res.success) {
+        console.error("Drawing not removed:", res.error);
+        await this.refreshDrawings();
+        return { success: false, error: res.error || "Could not remove drawing." };
+      }
+      await this.refreshDrawings();
+      return { success: true };
+    } catch (err: any) {
+      console.error("Failed to sync Drawing delete to database:", err);
+      await this.refreshDrawings();
+      return { success: false, error: err?.message || "Failed to delete drawing." };
+    }
   }
 
   // ============================================================================
@@ -4029,54 +4039,6 @@ export class DesignMasterStore {
     this.state = this.buildBlankState();
     this.saveToStorage(true);
     this.notify();
-  }
-
-  /**
-   * Loads/Restores the complete Chandak Tender Design Tracker master dataset
-   */
-  public static async loadEyTenderMasterData(): Promise<{
-    projects: number;
-    towers: number;
-    packages: number;
-    consultants: number;
-    matrixEntries: number;
-    lookAheads: number;
-    authorities: number;
-  }> {
-    const {
-      CHANDAK_EY_PROJECTS, CHANDAK_EY_TOWERS, CHANDAK_EY_DISCIPLINES, CHANDAK_EY_PACKAGES, CHANDAK_EY_CONSULTANTS,
-      CHANDAK_EY_MATRIX_ENTRIES, CHANDAK_EY_LOOK_AHEADS, CHANDAK_EY_AUTHORITIES, CHANDAK_EY_CLEARANCES,
-    } = await import("../data/eyTenderData");
-    const state = this.getState();
-    state.projects = [...CHANDAK_EY_PROJECTS];
-    state.towers = [...CHANDAK_EY_TOWERS];
-    state.disciplines = [...CHANDAK_EY_DISCIPLINES];
-    state.packages = [...CHANDAK_EY_PACKAGES];
-    state.consultants = [...CHANDAK_EY_CONSULTANTS];
-    state.packageStatuses = { ...CHANDAK_EY_MATRIX_ENTRIES };
-    state.lookAheads = [...CHANDAK_EY_LOOK_AHEADS];
-    state.authorities = [...CHANDAK_EY_AUTHORITIES];
-    state.statutoryClearances = { ...CHANDAK_EY_CLEARANCES };
-
-    this.saveToStorage(true);
-    this.notify();
-
-    return {
-      projects: state.projects.length,
-      towers: state.towers.length,
-      packages: state.packages.length,
-      consultants: state.consultants.length,
-      matrixEntries: Object.keys(state.packageStatuses).length,
-      lookAheads: state.lookAheads.length,
-      authorities: state.authorities.length
-    };
-  }
-
-  /**
-   * Reload / Populate with the EY Tender Reference Template extracted from the Excel file
-   */
-  public static loadEyReferenceTemplate(): void {
-    this.loadEyTenderMasterData();
   }
 
   /**

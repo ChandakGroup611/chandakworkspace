@@ -23,7 +23,7 @@ import { AppCard, AppCardContent, AppCardHeader, AppCardTitle } from "@/componen
 interface DataEntryFormsModalProps {
   isOpen: boolean;
   onClose: () => void;
-  defaultTab?: "PACKAGE" | "LOOK_AHEAD" | "LIAISON";
+  defaultTab?: "PACKAGE" | "LIAISON";
 }
 
 export const DataEntryFormsModal: React.FC<DataEntryFormsModalProps> = ({
@@ -32,7 +32,7 @@ export const DataEntryFormsModal: React.FC<DataEntryFormsModalProps> = ({
   defaultTab = "PACKAGE"
 }) => {
   const [storeState, setStoreState] = useState<MasterStoreState>(DesignMasterStore.getState());
-  const [activeTab, setActiveTab] = useState<"PACKAGE" | "LOOK_AHEAD" | "LIAISON">(defaultTab);
+  const [activeTab, setActiveTab] = useState<"PACKAGE" | "LIAISON">(defaultTab);
 
   useEffect(() => {
     setActiveTab(defaultTab);
@@ -57,14 +57,6 @@ export const DataEntryFormsModal: React.FC<DataEntryFormsModalProps> = ({
   const [pkgRemarks, setPkgRemarks] = useState("");
   const [pkgError, setPkgError] = useState("");
 
-  // Form 2: Look-Ahead Milestone Entry
-  const [laProjectId, setLaProjectId] = useState("");
-  const [laTowerId, setLaTowerId] = useState("");
-  const [laDescription, setLaDescription] = useState("");
-  const [laTimeframe, setLaTimeframe] = useState<"30_DAYS" | "60_DAYS">("30_DAYS");
-  const [laTargetDate, setLaTargetDate] = useState("");
-  const [laPriority, setLaPriority] = useState<"CRITICAL" | "HIGH" | "NORMAL">("CRITICAL");
-
   // Form 3: Statutory Liaisoning Entry
   const [liaisonProjectId, setLiaisonProjectId] = useState("");
   const [liaisonTowerId, setLiaisonTowerId] = useState("");
@@ -82,7 +74,6 @@ export const DataEntryFormsModal: React.FC<DataEntryFormsModalProps> = ({
     if (accessibleProjects.length > 0 && !pkgProjectId) {
       const p = accessibleProjects[0].id;
       setPkgProjectId(p);
-      setLaProjectId(p);
       setLiaisonProjectId(p);
     }
   }, [accessibleProjects, pkgProjectId]);
@@ -108,7 +99,6 @@ export const DataEntryFormsModal: React.FC<DataEntryFormsModalProps> = ({
   };
 
   const pkgAvailableTowers = useMemo(() => getAvailableTowersWithSubProjects(pkgProjectId), [pkgProjectId, storeState.towers, storeState.projects]);
-  const laAvailableTowers = useMemo(() => getAvailableTowersWithSubProjects(laProjectId), [laProjectId, storeState.towers, storeState.projects]);
   const liaisonAvailableTowers = useMemo(() => getAvailableTowersWithSubProjects(liaisonProjectId), [liaisonProjectId, storeState.towers, storeState.projects]);
 
   if (!isOpen) return null;
@@ -153,30 +143,6 @@ export const DataEntryFormsModal: React.FC<DataEntryFormsModalProps> = ({
     onClose();
   };
 
-  const handleSaveLookAhead = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!laProjectId || !laTowerId || !laDescription.trim()) {
-      toast.error("Please fill in Project, Tower Wing, and Deliverable Description.");
-      return;
-    }
-
-    const selTower = storeState.towers.find(t => t.id === laTowerId);
-    const effectiveProjectId = selTower ? selTower.projectId : laProjectId;
-
-    DesignMasterStore.addLookAhead({
-      projectId: effectiveProjectId,
-      towerId: laTowerId,
-      deliverableDescription: laDescription.trim(),
-      timeframe: laTimeframe,
-      targetDate: laTargetDate || (laTimeframe === "30_DAYS" ? "30 Days Window" : "60 Days Window"),
-      priority: laPriority,
-      status: "PENDING"
-    });
-
-    toast.success("Look-Ahead execution milestone logged successfully!");
-    onClose();
-  };
-
   const handleSaveLiaison = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!liaisonProjectId || !liaisonTowerId || !liaisonAuthorityId) {
@@ -202,7 +168,6 @@ export const DataEntryFormsModal: React.FC<DataEntryFormsModalProps> = ({
 
   const handleCurrentSave = () => {
     if (activeTab === "PACKAGE") handleSavePackageStatus();
-    else if (activeTab === "LOOK_AHEAD") handleSaveLookAhead();
     else handleSaveLiaison();
   };
 
@@ -213,11 +178,6 @@ export const DataEntryFormsModal: React.FC<DataEntryFormsModalProps> = ({
       setPkgStatus("Received");
       setPkgRemarks("");
       setPkgError("");
-    } else if (activeTab === "LOOK_AHEAD") {
-      setLaTowerId("");
-      setLaDescription("");
-      setLaTimeframe("30_DAYS");
-      setLaPriority("CRITICAL");
     } else {
       setLiaisonTowerId("");
       setLiaisonAuthorityId("");
@@ -226,29 +186,21 @@ export const DataEntryFormsModal: React.FC<DataEntryFormsModalProps> = ({
     }
   };
 
-  const title = activeTab === "PACKAGE" 
-    ? "Record Tender Package Status" 
-    : activeTab === "LOOK_AHEAD" 
-    ? "Log Look-Ahead Milestone" 
+  const title = activeTab === "PACKAGE"
+    ? "Record Tender Package Status"
     : "Update Statutory Authority Onboarding";
 
-  const badge = activeTab === "PACKAGE" 
-    ? "Tender Matrix Transaction" 
-    : activeTab === "LOOK_AHEAD" 
-    ? "Look-Ahead Milestone" 
+  const badge = activeTab === "PACKAGE"
+    ? "Tender Matrix Transaction"
     : "Liaisoning Clearance";
 
-  const Icon = activeTab === "PACKAGE" ? Layers : activeTab === "LOOK_AHEAD" ? Clock : ShieldCheck;
-  const iconBg = activeTab === "PACKAGE" 
-    ? "bg-info-soft text-info-text border-info-border" 
-    : activeTab === "LOOK_AHEAD" 
-    ? "bg-warning-soft text-warning-text border-warning-border" 
+  const Icon = activeTab === "PACKAGE" ? Layers : ShieldCheck;
+  const iconBg = activeTab === "PACKAGE"
+    ? "bg-info-soft text-info-text border-info-border"
     : "bg-surface text-accent-soft-text border-border";
 
-  const saveLabel = activeTab === "PACKAGE" 
-    ? "Record Status & Log Audit" 
-    : activeTab === "LOOK_AHEAD" 
-    ? "Add Milestone" 
+  const saveLabel = activeTab === "PACKAGE"
+    ? "Record Status & Log Audit"
     : "Update Authority";
 
   return (
@@ -258,10 +210,10 @@ export const DataEntryFormsModal: React.FC<DataEntryFormsModalProps> = ({
       category="Design Tracking"
       icon={Icon}
       iconBg={iconBg}
-      description="Record execution packages, look-ahead milestones, and statutory clearances directly attached to the sidebar."
+      description="Record execution packages and statutory clearances directly into the Design Tracking desk."
       breadcrumbs={[
         { label: "Design Tracking", onClick: onClose },
-        { label: activeTab === "PACKAGE" ? "Tender Status" : activeTab === "LOOK_AHEAD" ? "Look-Ahead" : "Authority NOC" }
+        { label: activeTab === "PACKAGE" ? "Tender Status" : "Authority NOC" }
       ]}
       onBack={onClose}
       backLabel="Back to Design Tracking"
@@ -271,7 +223,7 @@ export const DataEntryFormsModal: React.FC<DataEntryFormsModalProps> = ({
       saveIcon={Save}
     >
       {/* Tab Selector Banner */}
-      <div className="p-1.5 rounded-lg bg-sunken border border-border flex items-center gap-1.5 text-xs max-w-2xl">
+      <div className="p-1.5 rounded-lg bg-sunken border border-border flex items-center gap-1.5 text-xs max-w-xl">
         <button
           type="button"
           onClick={() => setActiveTab("PACKAGE")}
@@ -283,18 +235,6 @@ export const DataEntryFormsModal: React.FC<DataEntryFormsModalProps> = ({
         >
           <Layers className="h-4 w-4 text-info-text" />
           <span>Tender status entry</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("LOOK_AHEAD")}
-          className={`flex-1 py-2 rounded-lg font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 ${
-            activeTab === "LOOK_AHEAD" 
-              ? "bg-surface text-foreground shadow-xs border border-border" 
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <Clock className="h-4 w-4 text-warning-text" />
-          <span>30/60 Day Look-Ahead</span>
         </button>
         <button
           type="button"
@@ -481,115 +421,7 @@ export const DataEntryFormsModal: React.FC<DataEntryFormsModalProps> = ({
         </div>
       )}
 
-      {/* Form 2: Look-Ahead Milestone */}
-      {activeTab === "LOOK_AHEAD" && (
-        <div className="space-y-6 max-w-4xl">
-          <AppCard className="border-border shadow-xs">
-            <AppCardHeader className="bg-surface/50 border-b border-border pb-3">
-              <AppCardTitle className="text-sm font-semibold flex items-center gap-2">
-                <Building2 className="h-4 w-4 text-warning-text" />
-                <span>Project target & wing selection</span>
-              </AppCardTitle>
-            </AppCardHeader>
-            <AppCardContent className="p-5 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-foreground">Project *</label>
-                  <select
-                    required
-                    value={laProjectId}
-                    onChange={e => {
-                      setLaProjectId(e.target.value);
-                      setLaTowerId("");
-                    }}
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-background text-foreground font-semibold focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
-                  >
-                    <option value="">Select project</option>
-                    {accessibleProjects.map((p: ProjectMaster) => (
-                      <option key={p.id} value={p.id}>{p.isSubProject ? `${p.name} (Sub-Project)` : `${p.name}`}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold text-foreground">Tower / wing *</label>
-                    {laProjectId && laAvailableTowers.length === 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const newTwr = DesignMasterStore.addTower({
-                            projectId: laProjectId,
-                            towerName: "Wing A",
-                            towerType: "Sale"
-                          });
-                          setLaTowerId(newTwr.id);
-                        }}
-                        className="h-5 px-2 rounded-md bg-success-soft hover:bg-success-soft text-success-text border border-success-border text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
-                      >
-                        <Plus className="h-3 w-3" />
-                        <span>Quick add wing a</span>
-                      </button>
-                    )}
-                  </div>
-                  <select
-                    required
-                    value={laTowerId}
-                    onChange={e => setLaTowerId(e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-background text-foreground font-semibold focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
-                  >
-                    <option value="">{laAvailableTowers.length === 0 ? "No Wings (Click + Quick Add above)" : "Select Wing"}</option>
-                    {laAvailableTowers.map(t => (
-                      <option key={t.id} value={t.id}>{t.displayLabel}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground">Deliverable milestone description *</label>
-                <textarea
-                  required
-                  rows={3}
-                  value={laDescription}
-                  onChange={e => setLaDescription(e.target.value)}
-                  placeholder="e.g. Issue Level 4 Podium Reinforcement Detailing to GCC Contractor"
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-background text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary resize-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-foreground">Timeframe window *</label>
-                  <select
-                    value={laTimeframe}
-                    onChange={e => setLaTimeframe(e.target.value as any)}
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-background text-foreground font-semibold focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
-                  >
-                    <option value="30_DAYS">In 30 days (immediate action)</option>
-                    <option value="60_DAYS">⏳ In 60 days (mid-term forecast)</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-foreground">Priority level</label>
-                  <select
-                    value={laPriority}
-                    onChange={e => setLaPriority(e.target.value as any)}
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-background text-foreground font-semibold focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
-                  >
-                    <option value="CRITICAL">Critical (High Urgency)</option>
-                    <option value="HIGH">High priority</option>
-                    <option value="NORMAL">Normal schedule</option>
-                  </select>
-                </div>
-              </div>
-            </AppCardContent>
-          </AppCard>
-        </div>
-      )}
-
-      {/* Form 3: Statutory Authority NOC */}
+      {/* Form 2: Statutory Authority NOC */}
       {activeTab === "LIAISON" && (
         <div className="space-y-6 max-w-4xl">
           <AppCard className="border-border shadow-xs">

@@ -20,8 +20,10 @@ import {
   Compass,
   Maximize2,
   Sparkles,
-  Trash2
+  Trash2,
+  PenTool
 } from "lucide-react";
+import { toast } from "react-toastify";
 import { DesignMasterStore } from "../services/designMasterStore";
 import { DesignMultiSelectDropdown, DropdownOption } from "./DesignMultiSelectDropdown";
 import { WorkingDocumentLayout } from "./DesignTransactionLayout";
@@ -40,6 +42,8 @@ interface DrawingRegisterProps {
   drawings: DrawingItem[];
   onOpenReviewModal: (drawing: DrawingItem) => void;
   onOpenUploadModal: () => void;
+  onOpenMarkupStudio?: (drawing: DrawingItem) => void;
+  canDelete?: boolean;
   /** Record standard: row to highlight after it was just registered. */
   highlightId?: string | null;
 }
@@ -48,6 +52,8 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
   drawings,
   onOpenReviewModal,
   onOpenUploadModal,
+  onOpenMarkupStudio,
+  canDelete = false,
   highlightId = null
 }) => {
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -748,6 +754,17 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                           <Maximize2 className="h-3 w-3 shrink-0" />
                           <span>Blueprint</span>
                         </button>
+                        {onOpenMarkupStudio && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenMarkupStudio(item)}
+                            className="h-7 px-2 rounded-lg border border-border bg-surface hover:bg-sunken text-foreground font-semibold text-xs inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                            title="Markup Studio & Revision Compare"
+                          >
+                            <PenTool className="h-3 w-3 text-primary shrink-0" />
+                            <span>Markup</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => onOpenReviewModal(item)}
@@ -757,18 +774,22 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                           <ShieldCheck className="h-3 w-3 shrink-0" />
                           <span>Review</span>
                         </button>
-                        <button aria-label="Delete drawing"
-                          type="button"
-                          onClick={async () => {
-                            if (await confirmAction(`Delete drawing ${item.code} from the register?`)) {
-                              DesignMasterStore.deleteDrawing(item.id);
-                            }
-                          }}
-                          className="h-7 w-7 rounded-lg hover:bg-danger-soft text-muted-foreground hover:text-danger-text inline-flex items-center justify-center transition-colors cursor-pointer"
-                          title="Delete drawing"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        {canDelete && (
+                          <button aria-label="Delete drawing"
+                            type="button"
+                            onClick={async () => {
+                              if (await confirmAction(`Delete drawing ${item.code} from the register?`)) {
+                                const res = await DesignMasterStore.deleteDrawing(item.id);
+                                if (res.success) toast.success(`Deleted ${item.code}.`);
+                                else toast.error(res.error || "Could not delete drawing.");
+                              }
+                            }}
+                            className="h-7 w-7 rounded-lg hover:bg-danger-soft text-muted-foreground hover:text-danger-text inline-flex items-center justify-center transition-colors cursor-pointer"
+                            title="Delete drawing"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -834,6 +855,18 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                 <Printer className="h-3.5 w-3.5" />
                 <span>Print blueprint</span>
               </AppButton>
+              {onOpenMarkupStudio && (
+                <AppButton
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onOpenMarkupStudio(previewDrawing)}
+                  className="text-xs h-9 font-semibold gap-1.5"
+                >
+                  <PenTool className="h-3.5 w-3.5 text-primary" />
+                  <span>Markup Studio &amp; Compare</span>
+                </AppButton>
+              )}
               <AppButton
                 type="button"
                 variant="primary"

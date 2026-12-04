@@ -17,6 +17,7 @@ import {
   Download, 
   Stamp, 
   MessageSquare,
+  PenTool,
   X
 } from "lucide-react";
 import { DesignMultiSelectDropdown, DropdownOption } from "./DesignMultiSelectDropdown";
@@ -26,11 +27,13 @@ import { designDate } from "../utils/designDate";
 interface ApprovalsReviewQueueProps {
   drawings: DrawingItem[];
   onOpenReviewModal: (drawing: DrawingItem) => void;
+  onOpenMarkupStudio?: (drawing: DrawingItem) => void;
 }
 
 export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
   drawings,
   onOpenReviewModal,
+  onOpenMarkupStudio,
 }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStatusFilters, setSelectedStatusFilters] = useState<string[]>([]);
@@ -46,7 +49,12 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
 
   const filteredDrawings = useMemo(() => {
     return drawings.filter(d => {
-      if (selectedStatusFilters.length > 0 && !selectedStatusFilters.includes(d.status)) return false;
+      if (selectedStatusFilters.length > 0) {
+        const matches = selectedStatusFilters.some(
+          (f) => f === d.status || (f === "Approved (GFC)" && d.status === "Site Handed Over")
+        );
+        if (!matches) return false;
+      }
       if (selectedDisciplineFilters.length > 0 && !selectedDisciplineFilters.includes(d.discipline)) return false;
       if (selectedProjectFilters.length > 0 && !selectedProjectFilters.includes(d.project)) return false;
       if (searchQuery.trim()) {
@@ -63,8 +71,9 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
   }, [drawings, selectedStatusFilters, selectedDisciplineFilters, selectedProjectFilters, searchQuery]);
 
   const underReviewCount = drawings.filter(d => d.status === "Under Review").length;
-  const revisionReqCount = drawings.filter(d => d.status === "Revision Requested").length;
-  const approvedGfcCount = drawings.filter(d => d.status === "Approved (GFC)").length;
+  const revisionReqCount = drawings.filter(d => d.status === "Revision Requested" || d.status === "Not Submitted").length;
+  const readyForGfcCount = drawings.filter(d => d.status === "Approved").length;
+  const completedGfcCount = drawings.filter(d => d.status === "Approved (GFC)" || d.status === "Site Handed Over").length;
 
   // Dropdown options
   const statusOptions = useMemo<DropdownOption[]>(() => {
@@ -74,24 +83,31 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
         label: "Under Review",
         count: underReviewCount,
         colorDot: "var(--warning)",
-        subtitle: "Pending engineering sign-off"
+        subtitle: "Pending Approve / Reject decision"
       },
       {
         value: "Revision Requested",
         label: "Revision Requested",
-        count: revisionReqCount,
+        count: drawings.filter(d => d.status === "Revision Requested").length,
         colorDot: "var(--danger)",
-        subtitle: "Awaiting consultant updates"
+        subtitle: "Returned for next revision"
+      },
+      {
+        value: "Approved",
+        label: "Approved (Pending GFC)",
+        count: readyForGfcCount,
+        colorDot: "var(--info)",
+        subtitle: "Ready for Final GFC Release"
       },
       {
         value: "Approved (GFC)",
         label: "Approved (GFC)",
-        count: approvedGfcCount,
+        count: completedGfcCount,
         colorDot: "var(--success)",
-        subtitle: "Signed & certified"
+        subtitle: "Approval cycle complete"
       }
     ];
-  }, [underReviewCount, revisionReqCount, approvedGfcCount]);
+  }, [drawings, underReviewCount, readyForGfcCount, completedGfcCount]);
 
   const disciplineOptions = useMemo<DropdownOption[]>(() => {
     return disciplines.map(d => {
@@ -288,40 +304,75 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
         )}
       </div>
 
-      {/* Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="p-4 rounded-lg bg-surface border border-border flex items-center justify-between shadow-2xs">
+      {/* Stage Metric / Quick-Filter Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <button
+          type="button"
+          onClick={() => setSelectedStatusFilters(selectedStatusFilters.includes("Under Review") ? [] : ["Under Review"])}
+          className={`p-4 rounded-lg bg-surface border text-left flex items-center justify-between shadow-2xs cursor-pointer transition-colors ${
+            selectedStatusFilters.includes("Under Review") ? "border-warning-border ring-1 ring-warning/40" : "border-border hover:border-warning-border"
+          }`}
+        >
           <div>
-            <span className="text-xs font-semibold text-warning-text">Under review</span>
+            <span className="text-xs font-semibold text-warning-text">1. Pending review</span>
             <div className="text-2xl font-semibold text-foreground mt-0.5">{underReviewCount}</div>
-            <span className="text-[11px] text-muted-foreground">Pending lead sign-off</span>
+            <span className="text-[11px] text-muted-foreground">Approve / Resubmit / Reject</span>
           </div>
-          <div className="h-9 w-9 rounded-lg bg-warning-soft text-warning-text flex items-center justify-center border border-warning-border">
+          <div className="h-9 w-9 rounded-lg bg-warning-soft text-warning-text flex items-center justify-center border border-warning-border shrink-0">
             <Clock className="h-4 w-4" />
           </div>
-        </div>
+        </button>
 
-        <div className="p-4 rounded-lg bg-surface border border-border flex items-center justify-between shadow-2xs">
+        <button
+          type="button"
+          onClick={() => setSelectedStatusFilters(selectedStatusFilters.includes("Revision Requested") ? [] : ["Revision Requested"])}
+          className={`p-4 rounded-lg bg-surface border text-left flex items-center justify-between shadow-2xs cursor-pointer transition-colors ${
+            selectedStatusFilters.includes("Revision Requested") ? "border-danger-border ring-1 ring-danger/40" : "border-border hover:border-danger-border"
+          }`}
+        >
           <div>
-            <span className="text-xs font-semibold text-danger-text">Revisions requested</span>
+            <span className="text-xs font-semibold text-danger-text">2. Returned / Resubmit</span>
             <div className="text-2xl font-semibold text-foreground mt-0.5">{revisionReqCount}</div>
-            <span className="text-[11px] text-muted-foreground">Returned with comments</span>
+            <span className="text-[11px] text-muted-foreground">Awaiting revised sheet</span>
           </div>
-          <div className="h-9 w-9 rounded-lg bg-danger-soft text-danger-text flex items-center justify-center border border-danger-border">
+          <div className="h-9 w-9 rounded-lg bg-danger-soft text-danger-text flex items-center justify-center border border-danger-border shrink-0">
             <AlertCircle className="h-4 w-4" />
           </div>
-        </div>
+        </button>
 
-        <div className="p-4 rounded-lg bg-surface border border-border flex items-center justify-between shadow-2xs">
+        <button
+          type="button"
+          onClick={() => setSelectedStatusFilters(selectedStatusFilters.includes("Approved") ? [] : ["Approved"])}
+          className={`p-4 rounded-lg bg-surface border text-left flex items-center justify-between shadow-2xs cursor-pointer transition-colors ${
+            selectedStatusFilters.includes("Approved") ? "border-info-border ring-1 ring-info/40" : "border-border hover:border-info-border"
+          }`}
+        >
           <div>
-            <span className="text-xs font-semibold text-success-text">GFC certified</span>
-            <div className="text-2xl font-semibold text-foreground mt-0.5">{approvedGfcCount}</div>
-            <span className="text-[11px] text-muted-foreground">Stamped for site release</span>
+            <span className="text-xs font-semibold text-info-text">3. Ready for Final GFC</span>
+            <div className="text-2xl font-semibold text-foreground mt-0.5">{readyForGfcCount}</div>
+            <span className="text-[11px] text-muted-foreground">Approved, issue final GFC</span>
           </div>
-          <div className="h-9 w-9 rounded-lg bg-success-soft text-success-text flex items-center justify-center border border-success-border">
+          <div className="h-9 w-9 rounded-lg bg-info-soft text-info-text flex items-center justify-center border border-info-border shrink-0">
+            <ShieldCheck className="h-4 w-4" />
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSelectedStatusFilters(selectedStatusFilters.includes("Approved (GFC)") ? [] : ["Approved (GFC)"])}
+          className={`p-4 rounded-lg bg-surface border text-left flex items-center justify-between shadow-2xs cursor-pointer transition-colors ${
+            selectedStatusFilters.includes("Approved (GFC)") ? "border-success-border ring-1 ring-success/40" : "border-border hover:border-success-border"
+          }`}
+        >
+          <div>
+            <span className="text-xs font-semibold text-success-text">4. GFC Completed</span>
+            <div className="text-2xl font-semibold text-foreground mt-0.5">{completedGfcCount}</div>
+            <span className="text-[11px] text-muted-foreground">Approval ended &amp; QR live</span>
+          </div>
+          <div className="h-9 w-9 rounded-lg bg-success-soft text-success-text flex items-center justify-center border border-success-border shrink-0">
             <CheckCircle2 className="h-4 w-4" />
           </div>
-        </div>
+        </button>
       </div>
 
       {/* Review Queue Cards */}
@@ -348,13 +399,15 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
                     Rev {drawing.revision}
                   </span>
                   <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
-                    drawing.status === "Approved (GFC)" 
+                    drawing.status === "Approved (GFC)" || drawing.status === "Site Handed Over"
                       ? "bg-success-soft text-success-text border-success-border"
+                      : drawing.status === "Approved"
+                      ? "bg-info-soft text-info-text border-info-border"
                       : drawing.status === "Under Review"
                       ? "bg-warning-soft text-warning-text border-warning-border"
                       : "bg-danger-soft text-danger-text border-danger-border"
                   }`}>
-                    {drawing.status}
+                    {drawing.status === "Approved" ? "Approved (Pending GFC)" : drawing.status}
                   </span>
                 </div>
 
@@ -384,16 +437,40 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center gap-2 shrink-0 self-end md:self-center">
+              <div className="flex flex-wrap items-center gap-2 shrink-0 self-end md:self-center">
+                {onOpenMarkupStudio && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenMarkupStudio(drawing)}
+                    className="h-8 px-3 rounded-lg border border-border bg-surface hover:bg-sunken text-foreground text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer"
+                    title="Open interactive Vector Markup Studio & Compare"
+                  >
+                    <PenTool className="h-3.5 w-3.5 text-primary" />
+                    <span>Markup &amp; Compare</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => onOpenReviewModal(drawing)}
-                  className="h-8 px-3.5 rounded-lg bg-success hover:bg-success text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
+                  className={`h-8 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-all shadow-sm cursor-pointer ${
+                    drawing.status === "Approved"
+                      ? "bg-primary text-primary-foreground hover:opacity-90"
+                      : drawing.status === "Approved (GFC)" || drawing.status === "Site Handed Over"
+                      ? "border border-success-border bg-success-soft text-success-text hover:opacity-90"
+                      : "bg-success text-white hover:opacity-90"
+                  }`}
                 >
                   <Eye className="h-3.5 w-3.5" />
-                  <span>Review & certify</span>
+                  <span>
+                    {drawing.status === "Under Review"
+                      ? "Review (Approve / Reject)"
+                      : drawing.status === "Approved"
+                      ? "Finalize GFC Approval"
+                      : drawing.status === "Approved (GFC)" || drawing.status === "Site Handed Over"
+                      ? "View Final Certificate"
+                      : "Resubmit Next Revision"}
+                  </span>
                 </button>
-
               </div>
             </div>
           ))

@@ -1528,6 +1528,74 @@ export const DesignRbacGovernance: React.FC = () => {
               <span>Simulate user as ticket creator</span>
             </label>
           </div>
+
+          {(() => {
+            const simUser = mergedUsers.find((u) => u.id === simUserId);
+            const acc = simUser?.designAccess;
+            const role = acc?.designRole || (simUser?.hasModuleAccess ? "STANDARD" : "NONE");
+            const isAdmin = role === "DESIGN_ADMIN" || role === "SUPER_ADMIN";
+            const projAllowed =
+              !simUser?.hasModuleAccess
+                ? false
+                : isAdmin || !acc || acc.projectAccessType !== "SPECIFIC"
+                ? true
+                : simProjectId === "ALL" || (acc.assignedProjectIds || []).includes(simProjectId);
+            const simPol =
+              policyRecords.find((p) => p.roleCode === role && p.projectId === simProjectId && p.module === simModule) ||
+              policyRecords.find((p) => p.roleCode === role && p.projectId === "ALL" && p.module === simModule);
+            const scopeMode = acc?.ticketAccessScope || simPol?.ticketAccessScope || "ALL";
+            const ownershipAllowed =
+              scopeMode === "ALL" ||
+              scopeMode === "PROJECT_ONLY" ||
+              scopeMode === "DEPARTMENT_ONLY" ||
+              (scopeMode === "ASSIGNED_ONLY" && simIsAssignee) ||
+              (scopeMode === "CREATED_ONLY" && simIsCreator);
+
+            const caps = [
+              { label: "Module Access", ok: Boolean(simUser?.hasModuleAccess) },
+              { label: "Project Scope", ok: projAllowed },
+              { label: "Record / Ticket Ownership", ok: ownershipAllowed },
+              { label: "Matrix Edit", ok: Boolean(isAdmin || acc?.canMatrixEdit) },
+              { label: "Drawings Upload", ok: Boolean(isAdmin || acc?.canDrawingsUpload) },
+              { label: "GFC Approval", ok: Boolean(isAdmin || acc?.canDrawingsApproveGfc) },
+              { label: "Create Transmittals", ok: Boolean(isAdmin || acc?.canTransmittalsCreate) },
+              { label: "Manage RFIs", ok: Boolean(isAdmin || acc?.canRfisManage) },
+              { label: "Manage Masters", ok: Boolean(isAdmin || acc?.canMastersManage) },
+            ];
+
+            return (
+              <div className="pt-4 border-t border-border space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-foreground">
+                    Effective Result for {simUser?.fullName || "Selected User"} · Role:{" "}
+                    <span className="font-mono text-primary">{role}</span>
+                  </span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full font-semibold border ${
+                      simUser?.hasModuleAccess && projAllowed && ownershipAllowed
+                        ? "bg-success-soft text-success-text border-success-border"
+                        : "bg-danger-soft text-danger-text border-danger-border"
+                    }`}
+                  >
+                    {simUser?.hasModuleAccess && projAllowed && ownershipAllowed ? "ACCESS GRANTED" : "ACCESS RESTRICTED"}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {caps.map((c) => (
+                    <div
+                      key={c.label}
+                      className={`p-2 rounded-lg border flex items-center justify-between ${
+                        c.ok ? "bg-success-soft/50 border-success-border text-success-text" : "bg-sunken border-border text-muted"
+                      }`}
+                    >
+                      <span className="font-medium">{c.label}</span>
+                      <span className="font-mono font-semibold">{c.ok ? "ALLOW" : "DENY"}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
 
