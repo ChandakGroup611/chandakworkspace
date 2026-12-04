@@ -184,6 +184,17 @@ export async function getUserAllowedModules(targetUserId?: string): Promise<User
         if (code) assignedModuleCodes.add(code);
         if (row.is_default) defaultModuleCode = code;
       }
+      if (umaRes.error) {
+        const { data: dashUma } = await supabaseAdmin
+          .from("user_module_access")
+          .select("module_code")
+          .eq("user_id", userId)
+          .eq("module_code", "DASHBOARDS")
+          .limit(1);
+        if (Array.isArray(dashUma) && dashUma.length > 0) {
+          assignedModuleCodes.add("DASHBOARDS");
+        }
+      }
     }
 
     // Filter modules based on strict user assignments (Super Admins without explicit subset see all active modules)
