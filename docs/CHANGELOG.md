@@ -24,6 +24,8 @@ All changes to the Chandak Workspace application will be documented in this file
 
 ## Changes
 
+* **Date:** 2026-12-04 | **Release:** Enterprise RBAC Isolation, Design DMS Security/QA/Multi-Upload, Navigation & Date Consistency: Strict SuperAdmin & module entitlement isolation (API + Edge middleware + SSR layouts + UI nav), closed-by-default DMS folder permissions + inheritance + QA pending-vs-completed lifecycle, optional Document Number + `<size> | <N Pages>` + 1-record-per-file multi-upload, unified highlighted Back buttons + list filter/page/scroll preservation + dashboard routing, virtualized/single-branch list performance optimization, and IST date normalization & schedule save UX across Tasks, Tickets, Requirements, and Workspaces | **Commits:** `8e565622`, `7b6097cd` | **Status:** Ready for Deployment [approved]
+
 * **Date:** 2026-12-02 | **Release:** Chandak Audit Lens (`AUDIT_LENS`) Enterprise Integration (Phases 1 & 2): 21 live RLS-enabled `audit_*` Supabase tables + 3 storage buckets (`sop-originals`, `evidence-vault`, `audit-reports`), `/audit` (18 sections) + `/audit/settings/rbac` + `/api/audit/upload` (View/Download + SHA-256), `AUDIT_LENS` module manifest & multi-scope RBAC (`all`, `departments`, `projects`, `departments_projects`) across Invite Wizard & User Access modals | **Commit:** `023978a4` | **Status:** Ready for Deployment [approved]
 
 * **Date:** 2026-11-28 | **Release:** DMS Enterprise Stabilization (Phases 1–3 & 6): RLS USING(true) policy removal, is_private enforcement, value_json Share Settings, Split PDF Set (pdf-lib), bulk QC RPC & CSV RBAC fixes, URL deep-linking & Back/Forward, move-lock & target doc-type guards, SQL folder pagination (>1,000 docs), and optimized fn_dms_search [approved]
