@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DrawingItem } from "../types";
 import {
   ShieldCheck,
@@ -59,6 +59,8 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
 
   // Review form
   const [code, setCode] = useState<ReviewCode | null>(null);
+  const [codeError, setCodeError] = useState(false);
+  const codePickerRef = useRef<HTMLDivElement>(null);
   const [remarks, setRemarks] = useState("");
   const [newComments, setNewComments] = useState<{ text: string; severity: Severity; category: Category }[]>([]);
 
@@ -80,6 +82,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
 
   useEffect(() => {
     setCode(null);
+    setCodeError(false);
     setRemarks("");
     setNewComments([]);
     setFile(null);
@@ -104,7 +107,11 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
   };
 
   const handleRecordDecision = async () => {
-    if (!code) return toast.info("Pick a review code.");
+    if (!code) {
+      setCodeError(true);
+      codePickerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return toast.info("Pick a review code (A–D) before recording your decision.");
+    }
     if (code !== "A" && !remarks.trim()) return toast.info(`Remarks are required for code ${code}.`);
     const filled = newComments.filter((c) => c.text.trim());
     if ((code === "C" || code === "D") && filled.length === 0 && openOnCurrent.length === 0) {
@@ -225,20 +232,49 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                   <AppCardTitle className="text-sm font-semibold">Review decision on R{current?.rev_no}</AppCardTitle>
                 </AppCardHeader>
                 <AppCardContent className="p-5 space-y-5">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {CODES.map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => setCode(c.id)}
-                        className={`p-4 rounded-lg border text-left transition-all cursor-pointer ${
-                          code === c.id ? `${c.tone} ring-2 ring-primary font-semibold` : "border-border bg-background text-muted-foreground hover:bg-surface-hover hover:text-foreground"
-                        }`}
-                      >
-                        <div className="text-sm font-semibold">{c.label}</div>
-                        <div className="text-xs opacity-80 mt-1 font-normal">{c.desc}</div>
-                      </button>
-                    ))}
+                  <div
+                    ref={codePickerRef}
+                    className={`space-y-2.5 rounded-lg transition-colors ${
+                      codeError && !code ? "p-3 border border-danger-border bg-danger-soft/30 ring-2 ring-danger/40" : ""
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-xs font-semibold text-foreground">
+                        Review code <span className="text-danger-text">*</span>
+                        <span className="ml-1.5 font-normal text-muted-foreground">(Select one decision A–D)</span>
+                      </label>
+                      {codeError && !code && (
+                        <span className="text-[11px] font-semibold text-danger-text flex items-center gap-1">
+                          <AlertCircle className="h-3.5 w-3.5" /> Select a review code to continue
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {CODES.map((c) => {
+                        const selected = code === c.id;
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => {
+                              setCode(c.id);
+                              setCodeError(false);
+                            }}
+                            className={`p-4 rounded-lg border text-left transition-all cursor-pointer ${
+                              selected
+                                ? `${c.tone} ring-2 ring-primary font-semibold`
+                                : "border-border bg-background text-muted-foreground hover:bg-surface-hover hover:text-foreground"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-semibold">{c.label}</span>
+                              {selected && <CheckCircle2 className="h-4 w-4 shrink-0" />}
+                            </div>
+                            <div className="text-xs opacity-80 mt-1 font-normal">{c.desc}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
                   <div className="space-y-1.5">
