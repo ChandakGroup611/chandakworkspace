@@ -575,19 +575,61 @@ export async function fetchDrawingDetailAction(drawingRef: string) {
     const d = await resolveDrawing(drawingRef);
     await requireDesign("any", [scopeOf(d)]);
 
-    const [{ data: drawing, error: dErr }, { data: revisions, error: rErr }] = await Promise.all([
+    const [{ data: drawing, error: dErr }, { data: metaRow }, { data: revisions, error: rErr }] = await Promise.all([
       supabaseAdmin.from("v_dmac_drawings_live_status").select("*").eq("drawing_id", d.id).single(),
+      supabaseAdmin
+        .from("dmac_drawings")
+        .select(`
+          consultant_name, sub_package, reference_number, drawing_date, drawing_type, created_at,
+          dmac_projects ( code, name ),
+          dmac_buildings ( code, name )
+        `)
+        .eq("id", d.id)
+        .maybeSingle(),
       supabaseAdmin
         .from("dmac_drawing_revisions")
         .select(`id, rev_no, submitted_by, submitted_by_name, submitted_at, change_summary, is_superseded, is_gfc,
           gfc_released_at, qr_code_token, imported_from_legacy,
-          dmac_revision_files (id, file_role, file_name, file_size_bytes, checksum_sha256, converted_view_path),
+          dmac_revision_files (id, file_role, file_name, file_size_bytes, mime_type, checksum_sha256, converted_view_path),
           dmac_review_steps (id, step_order, reviewer_id, role_type, decision_code, remarks, decided_at)`)
         .eq("drawing_id", d.id)
         .order("rev_no", { ascending: true }),
     ]);
     if (dErr) throw dErr;
     if (rErr) throw rErr;
+
+    const floorIds: string[] = Array.isArray((drawing as any)?.floor_ids) ? (drawing as any).floor_ids : [];
+    const personIds = [drawing?.design_owner_id, drawing?.engineering_reviewer_id].filter((x): x is string => Boolean(x));
+
+    const [floorsRes, peopleRes] = await Promise.all([
+      floorIds.length > 0
+        ? supabaseAdmin.from("dmac_floors").select("id, code, name, floor_order").in("id", floorIds).order("floor_order", { ascending: true })
+        : Promise.resolve({ data: [] as any[] }),
+      personIds.length > 0
+        ? supabaseAdmin.from("user_master").select("id, full_name, email").in("id", personIds)
+        : Promise.resolve({ data: [] as any[] }),
+    ]);
+
+    const peopleMap = new Map((peopleRes.data || []).map((p: any) => [p.id, p.full_name || p.email || ""]));
+    const projObj = Array.isArray((metaRow as any)?.dmac_projects) ? (metaRow as any).dmac_projects[0] : (metaRow as any)?.dmac_projects;
+    const bldObj = Array.isArray((metaRow as any)?.dmac_buildings) ? (metaRow as any).dmac_buildings[0] : (metaRow as any)?.dmac_buildings;
+
+    const enrichedDrawing = {
+      ...drawing,
+      consultant_name: (metaRow as any)?.consultant_name || null,
+      sub_package: (metaRow as any)?.sub_package || null,
+      reference_number: (metaRow as any)?.reference_number || null,
+      drawing_date: (metaRow as any)?.drawing_date || null,
+      drawing_type: (metaRow as any)?.drawing_type || null,
+      created_at: (metaRow as any)?.created_at || null,
+      project_code: projObj?.code || null,
+      project_name: projObj?.name || null,
+      building_code: bldObj?.code || null,
+      building_name: bldObj?.name || null,
+      floors: floorsRes.data || [],
+      design_owner_name: drawing?.design_owner_id ? peopleMap.get(drawing.design_owner_id) || null : null,
+      reviewer_name: drawing?.engineering_reviewer_id ? peopleMap.get(drawing.engineering_reviewer_id) || null : null,
+    };
 
     const revisionIds = (revisions || []).map((r: any) => r.id);
     let comments: any[] = [];
@@ -604,7 +646,7 @@ export async function fetchDrawingDetailAction(drawingRef: string) {
     }
 
     // The storage key never leaves the server; files open through /api/proxy-attachment/<file id>
-    return { success: true as const, data: { drawing, revisions: revisions || [], comments } };
+    return { success: true as const, data: { drawing: enrichedDrawing, revisions: revisions || [], comments } };
   } catch (err) {
     return fail(err, "Failed to fetch drawing details");
   }

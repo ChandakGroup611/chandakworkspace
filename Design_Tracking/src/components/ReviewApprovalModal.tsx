@@ -13,10 +13,18 @@ import {
   QrCode,
   History,
   Loader2,
+  Eye,
+  Download,
+  ExternalLink,
+  Layers,
+  Building2,
+  UserCheck,
+  Calendar,
 } from "lucide-react";
 import { toast } from "react-toastify";
 import { TransactionFormLayout } from "./DesignTransactionLayout";
 import { AppCard, AppCardContent, AppCardHeader, AppCardTitle } from "@/components/ui/AppCard";
+import { designDate } from "../utils/designDate";
 import {
   fetchDrawingDetailAction,
   reviewDrawingRevisionAction,
@@ -51,11 +59,20 @@ const STATUS_LABEL: Record<string, string> = {
   GFC: "Released for construction (GFC)",
 };
 
+function formatBytes(bytes?: number | null): string {
+  if (!bytes || bytes <= 0) return "";
+  const k = 1024;
+  const sizes = ["B", "KB", "MB", "GB"];
+  const i = Math.min(sizes.length - 1, Math.floor(Math.log(bytes) / Math.log(k)));
+  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
+}
+
 export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawing, isOpen, onClose, onReviewRecorded }) => {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [detail, setDetail] = useState<any>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [showSheetPreview, setShowSheetPreview] = useState(true);
 
   // Review form
   const [code, setCode] = useState<ReviewCode | null>(null);
@@ -93,8 +110,23 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
   }, [load]);
 
   const status: string = detail?.drawing?.current_status || "";
+  const dInfo: any = detail?.drawing || {};
   const revisions: any[] = useMemo(() => detail?.revisions || [], [detail]);
-  const current = revisions.find((r) => !r.is_superseded);
+  const current = revisions.find((r) => !r.is_superseded) || revisions[revisions.length - 1];
+  const revFiles: any[] = useMemo(() => current?.dmac_revision_files || [], [current]);
+  const previewableFile = useMemo(() => {
+    const isPdfOrImg = (f: any) => {
+      const n = String(f?.file_name || "").toLowerCase();
+      const m = String(f?.mime_type || "").toLowerCase();
+      return m === "application/pdf" || m.startsWith("image/") || /\.(pdf|png|jpe?g|webp|gif)$/i.test(n);
+    };
+    return revFiles.find((f) => f.file_role === "PRIMARY_PDF" && isPdfOrImg(f)) || revFiles.find(isPdfOrImg) || null;
+  }, [revFiles]);
+  const isImagePreview = Boolean(
+    previewableFile &&
+      (/\.(png|jpe?g|webp|gif)$/i.test(String(previewableFile.file_name || "")) ||
+        String(previewableFile.mime_type || "").startsWith("image/"))
+  );
   const comments: any[] = detail?.comments || [];
   const openOnCurrent = comments.filter((c) => current && c.revision_id === current.id && c.status === "OPEN");
 
@@ -185,7 +217,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
       saveIcon={status === "RETURNED" || status === "NOT_SUBMITTED" ? Upload : status === "APPROVED" ? QrCode : ShieldCheck}
       isSubmitting={submitting}
     >
-      <div className="space-y-6 max-w-4xl">
+      <div className="space-y-6 max-w-7xl mx-auto w-full">
         {loading ? (
           <div className="flex items-center gap-2 text-xs text-muted-foreground p-6">
             <Loader2 className="h-4 w-4 animate-spin" /> Loading the review record…
@@ -196,40 +228,263 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
           </div>
         ) : (
           <>
+            {/* Complete Drawing Details & Attached Sheets Card */}
             <AppCard className="border-border shadow-xs">
               <AppCardHeader className="bg-surface/50 border-b border-border pb-3">
-                <AppCardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <FileText className="h-4 w-4 text-primary" />
-                  <span>{detail.drawing.drawing_number} · {detail.drawing.title}</span>
-                </AppCardTitle>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="px-2 py-0.5 rounded bg-accent-soft text-primary font-mono text-xs font-semibold">
+                        {dInfo.drawing_number || drawing.code}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-sunken border border-border font-mono text-xs font-semibold text-foreground">
+                        {dInfo.display_rev || drawing.revision || "R0"}
+                      </span>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                          status === "APPROVED" || status === "GFC"
+                            ? "bg-success-soft text-success-text border-success-border"
+                            : status === "RETURNED"
+                            ? "bg-danger-soft text-danger-text border-danger-border"
+                            : "bg-warning-soft text-warning-text border-warning-border"
+                        }`}
+                      >
+                        {STATUS_LABEL[status] || status || drawing.status}
+                      </span>
+                      {dInfo.is_overdue && (
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-danger-soft text-danger-text border border-danger-border">
+                          Overdue ({dInfo.days_in_current_state}d)
+                        </span>
+                      )}
+                    </div>
+                    <AppCardTitle className="text-base font-semibold text-foreground break-words">
+                      {dInfo.title || drawing.title}
+                    </AppCardTitle>
+                  </div>
+
+                  {previewableFile && (
+                    <button
+                      type="button"
+                      onClick={() => setShowSheetPreview((v) => !v)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface hover:bg-sunken text-xs font-semibold text-foreground cursor-pointer shrink-0"
+                    >
+                      <Eye className="h-3.5 w-3.5 text-primary" />
+                      <span>{showSheetPreview ? "Hide Sheet Preview" : "Show Sheet Preview"}</span>
+                    </button>
+                  )}
+                </div>
               </AppCardHeader>
-              <AppCardContent className="p-5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                <Fact label="Status" value={STATUS_LABEL[status] || status} />
-                <Fact label="Current revision" value={detail.drawing.display_rev} />
-                <Fact label="With" value={detail.drawing.current_holder === "ENGINEERING" ? "Engineering" : detail.drawing.current_holder === "DESIGN" ? "Design" : "Nobody"} />
-                <Fact
-                  label="Working days in this state"
-                  value={`${detail.drawing.days_in_current_state ?? 0}${detail.drawing.is_overdue ? " (overdue)" : ""}`}
-                />
-                {current?.dmac_revision_files?.map((f: any) => (
-                  <a
-                    key={f.id}
-                    href={`/api/proxy-attachment/${f.id}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="col-span-2 p-3 rounded-lg border border-border hover:bg-surface-hover text-primary font-semibold truncate"
-                  >
-                    {f.file_role === "CAD_DWG" ? "CAD: " : "Sheet: "}
-                    {f.file_name}
-                  </a>
-                ))}
+
+              <AppCardContent className="p-5 space-y-4 text-xs">
+                {/* Project, Building, Floors & Discipline Classification */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <Fact
+                    label="Target Project"
+                    icon={<Building2 className="h-3.5 w-3.5 text-primary" />}
+                    value={`${dInfo.project_name || drawing.project}${dInfo.project_code ? ` (${dInfo.project_code})` : ""}`}
+                  />
+                  <Fact
+                    label="Building / Tower (Sub-project)"
+                    icon={<Layers className="h-3.5 w-3.5 text-primary" />}
+                    value={
+                      dInfo.building_name || drawing.towerName
+                        ? `${dInfo.building_name || drawing.towerName}${dInfo.building_code && dInfo.building_code !== "GEN" ? ` (${dInfo.building_code})` : ""}`
+                        : "General / site-wide"
+                    }
+                  />
+                  <Fact
+                    label="Package / Engineering Discipline"
+                    value={`${dInfo.department_name || drawing.discipline}${dInfo.department_code ? ` (${dInfo.department_code})` : ""}`}
+                  />
+                  <Fact
+                    label="Sub-package"
+                    value={dInfo.sub_package || drawing.subPackage || "–"}
+                  />
+                  <Fact
+                    label="Consultant / Firm Author"
+                    icon={<UserCheck className="h-3.5 w-3.5 text-primary" />}
+                    value={dInfo.consultant_name || drawing.consultant || "–"}
+                  />
+                  <Fact
+                    label="Reference Number"
+                    value={<span className="font-mono">{dInfo.reference_number || drawing.referenceNumber || "–"}</span>}
+                  />
+                  <Fact
+                    label="Drawing Type"
+                    value={dInfo.drawing_type || drawing.drawingType || "–"}
+                  />
+                  <Fact
+                    label="Current Holder & SLA"
+                    value={`${
+                      dInfo.current_holder === "ENGINEERING"
+                        ? "Engineering"
+                        : dInfo.current_holder === "DESIGN"
+                        ? "Design"
+                        : "Closed / None"
+                    } · ${dInfo.days_in_current_state ?? 0} working day(s)`}
+                  />
+                </div>
+
+                {/* Dates, Submitter & Floors Covered */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <Fact
+                    label="Drawing Date"
+                    icon={<Calendar className="h-3.5 w-3.5 text-muted-foreground" />}
+                    value={dInfo.drawing_date ? designDate(dInfo.drawing_date) : drawing.drawingDate ? designDate(drawing.drawingDate) : "–"}
+                  />
+                  <Fact
+                    label="Planned Submission"
+                    value={dInfo.planned_submission_date ? designDate(dInfo.planned_submission_date) : "–"}
+                  />
+                  <Fact
+                    label="Planned Approval"
+                    value={dInfo.planned_approval_date ? designDate(dInfo.planned_approval_date) : "–"}
+                  />
+                  <Fact
+                    label="Submitted By"
+                    value={
+                      current?.submitted_by_name
+                        ? `${current.submitted_by_name}${current.submitted_at ? ` · ${designDate(current.submitted_at)}` : ""}`
+                        : dInfo.design_owner_name || "–"
+                    }
+                  />
+                </div>
+
+                {/* Floors Covered */}
+                {Array.isArray(dInfo.floors) && dInfo.floors.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span className="text-[11px] font-semibold text-muted-foreground mr-1">Floors Covered:</span>
+                    {dInfo.floors.map((fl: any) => (
+                      <span
+                        key={fl.id}
+                        className="px-2 py-0.5 rounded bg-sunken border border-border font-mono text-[11px] font-semibold text-foreground"
+                        title={fl.name}
+                      >
+                        {fl.code}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {/* Submission Change Summary / Markup Notes */}
+                {(current?.change_summary || drawing.description) && (
+                  <div className="p-3 rounded-lg bg-sunken/50 border border-border space-y-1">
+                    <span className="text-[11px] font-semibold text-muted-foreground block">
+                      Submission Summary & Notes ({dInfo.display_rev || `R${current?.rev_no ?? 0}`})
+                    </span>
+                    <p className="text-xs text-foreground whitespace-pre-wrap">
+                      {current?.change_summary || drawing.description}
+                    </p>
+                  </div>
+                )}
+
+                {/* Attached Files with explicit View & Download (Zero Blind Uploads) */}
+                {revFiles.length > 0 && (
+                  <div className="pt-2 border-t border-border space-y-2">
+                    <span className="text-[11px] font-semibold text-muted-foreground block">
+                      Attached Drawing Files ({dInfo.display_rev || `R${current?.rev_no ?? 0}`})
+                    </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {revFiles.map((f: any) => {
+                        const sizeStr = formatBytes(f.file_size_bytes);
+                        return (
+                          <div
+                            key={f.id}
+                            className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg border border-border bg-surface"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className="px-1.5 py-0.5 rounded bg-accent-soft text-primary text-[10px] font-semibold uppercase shrink-0">
+                                  {f.file_role === "CAD_DWG" ? "CAD" : "Sheet"}
+                                </span>
+                                <span className="font-semibold text-foreground truncate" title={f.file_name}>
+                                  {f.file_name}
+                                </span>
+                              </div>
+                              {sizeStr && (
+                                <span className="text-[11px] font-mono text-muted-foreground">{sizeStr}</span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <a
+                                href={`/api/proxy-attachment/${f.id}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-border bg-background hover:bg-sunken text-[11px] font-semibold text-foreground"
+                              >
+                                <Eye className="h-3 w-3 text-primary" /> View
+                              </a>
+                              <a
+                                href={`/api/proxy-attachment/${f.id}?download=1`}
+                                download={f.file_name}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-primary text-primary-foreground hover:opacity-90 text-[11px] font-semibold"
+                              >
+                                <Download className="h-3 w-3" /> Download
+                              </a>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </AppCardContent>
             </AppCard>
 
+            {/* Split Workspace: Inline Sheet Preview (left) + Approval Decision & History (right) */}
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+              {previewableFile && showSheetPreview && (
+                <div className="xl:col-span-6 space-y-4">
+                  <AppCard className="border-border shadow-xs overflow-hidden">
+                    <AppCardHeader className="bg-surface/50 border-b border-border py-2.5 px-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <AppCardTitle className="text-xs font-semibold flex items-center gap-2 min-w-0">
+                          <FileText className="h-4 w-4 text-primary shrink-0" />
+                          <span className="truncate">{previewableFile.file_name}</span>
+                        </AppCardTitle>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <a
+                            href={`/api/proxy-attachment/${previewableFile.id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-border bg-surface hover:bg-sunken text-[11px] font-semibold text-foreground"
+                          >
+                            <ExternalLink className="h-3 w-3" /> Open Full Tab
+                          </a>
+                          <a
+                            href={`/api/proxy-attachment/${previewableFile.id}?download=1`}
+                            download={previewableFile.file_name}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-border bg-surface hover:bg-sunken text-[11px] font-semibold text-foreground"
+                          >
+                            <Download className="h-3 w-3" /> Download
+                          </a>
+                        </div>
+                      </div>
+                    </AppCardHeader>
+                    <div className="bg-sunken/30 h-[400px] sm:h-[500px] xl:h-[680px] w-full flex items-center justify-center">
+                      {isImagePreview ? (
+                        <img
+                          src={`/api/proxy-attachment/${previewableFile.id}`}
+                          alt={previewableFile.file_name}
+                          className="w-full h-full object-contain"
+                        />
+                      ) : (
+                        <iframe
+                          src={`/api/proxy-attachment/${previewableFile.id}`}
+                          title={previewableFile.file_name}
+                          className="w-full h-full border-0"
+                        />
+                      )}
+                    </div>
+                  </AppCard>
+                </div>
+              )}
+
+              <div className={previewableFile && showSheetPreview ? "xl:col-span-6 space-y-6" : "xl:col-span-12 space-y-6"}>
             {status === "UNDER_REVIEW" && (
               <AppCard className="border-border shadow-xs">
                 <AppCardHeader className="bg-surface/50 border-b border-border pb-3">
-                  <AppCardTitle className="text-sm font-semibold">Review decision on R{current?.rev_no}</AppCardTitle>
+                  <AppCardTitle className="text-sm font-semibold">Approval &amp; review decision (R{current?.rev_no})</AppCardTitle>
                 </AppCardHeader>
                 <AppCardContent className="p-5 space-y-5">
                   <div
@@ -470,6 +725,8 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                 })}
               </AppCardContent>
             </AppCard>
+              </div>
+            </div>
           </>
         )}
       </div>
@@ -477,11 +734,14 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
   );
 };
 
-function Fact({ label, value }: { label: string; value: React.ReactNode }) {
+function Fact({ label, value, icon }: { label: string; value: React.ReactNode; icon?: React.ReactNode }) {
   return (
-    <div className="p-3 rounded-lg bg-muted/20 border border-border space-y-1">
-      <span className="text-muted-foreground text-[11px] block">{label}</span>
-      <span className="font-semibold text-foreground">{value}</span>
+    <div className="p-3 rounded-lg bg-muted/20 border border-border space-y-1 min-w-0">
+      <span className="text-muted-foreground text-[11px] flex items-center gap-1.5">
+        {icon}
+        <span className="truncate">{label}</span>
+      </span>
+      <div className="font-semibold text-foreground break-words">{value}</div>
     </div>
   );
 }
