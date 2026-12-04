@@ -1066,7 +1066,16 @@ export async function reviewDrawingRevisionAction(params: {
     commentText: string;
     markupGeometry?: unknown;
   }[];
-}): Promise<ActionResult<{ status: string; holder: string; openComments: number; pendingSteps?: number; nextStage?: number }>> {
+}): Promise<ActionResult<{
+  status: string;
+  holder: string;
+  openComments: number;
+  pendingSteps?: number;
+  nextStage?: number;
+  taskSyncStatus?: "SYNCED" | "FAILED";
+  taskId?: string;
+  taskSyncError?: string;
+}>> {
   try {
     const d = await resolveDrawing(params.drawingId);
 
@@ -1108,7 +1117,16 @@ export async function reviewDrawingRevisionAction(params: {
       p_allow_own_submission: await isSuperAdmin(user.id),
     });
     if (error) throw error;
-    const outcome = data as { status: string; holder: string; openComments: number; pendingSteps?: number; nextStage?: number };
+    const outcome: {
+      status: string;
+      holder: string;
+      openComments: number;
+      pendingSteps?: number;
+      nextStage?: number;
+      taskSyncStatus?: "SYNCED" | "FAILED";
+      taskId?: string;
+      taskSyncError?: string;
+    } = data as any;
     if (outcome.status === "UNDER_REVIEW") {
       // An approval chain stage is not finished yet: nothing else happens until the last reviewer decides
       return { success: true, data: outcome };
@@ -1120,7 +1138,10 @@ export async function reviewDrawingRevisionAction(params: {
         drawingId: d.id,
         actorId: user.id,
         actorEmail: user.email || null,
-      }).catch((e) => ({ taskSyncStatus: "FAILED" as const, error: e?.message }));
+      }).catch((e) => ({ taskSyncStatus: "FAILED" as const, taskId: undefined, error: e?.message }));
+      outcome.taskSyncStatus = coord.taskSyncStatus;
+      if (coord.taskId) outcome.taskId = coord.taskId;
+      if (coord.error) outcome.taskSyncError = coord.error;
       if (coord.taskSyncStatus === "FAILED") console.error("[dmac] coordination not started after approval:", coord.error);
     }
     await notifyDrawingEvent(outcome.status === "APPROVED" ? "Drawing Approved" : "Drawing Returned", d.id, user.id, {

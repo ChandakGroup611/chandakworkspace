@@ -178,6 +178,72 @@ async function appendAudit(params: {
   });
 }
 
+async function resolveWorkspaceAndAssignee(preferredUserIds: (string | null | undefined)[]): Promise<{
+  workspaceId: string;
+  assigneeId: string | null;
+}> {
+  const candidates = Array.from(new Set(preferredUserIds.filter((x): x is string => Boolean(x && UUID_RE.test(x)))));
+
+  for (const uid of candidates) {
+    const { data: memberships } = await supabaseAdmin
+      .from("workspace_members")
+      .select("workspace_id, workspaces!inner(id, is_deleted, is_active, is_test)")
+      .eq("user_id", uid)
+      .eq("is_deleted", false)
+      .eq("workspaces.is_deleted", false);
+
+    const active = (memberships || []).filter((m: any) => {
+      const ws = Array.isArray(m.workspaces) ? m.workspaces[0] : m.workspaces;
+      return ws && ws.is_deleted === false && ws.is_active !== false;
+    });
+    if (active.length > 0) {
+      const nonTest = active.find((m: any) => {
+        const ws = Array.isArray(m.workspaces) ? m.workspaces[0] : m.workspaces;
+        return ws && !ws.is_test;
+      });
+      const chosen = nonTest || active[0];
+      return { workspaceId: chosen.workspace_id, assigneeId: uid };
+    }
+  }
+
+  // No candidate user is an active member of any active workspace: pick an active non-test workspace
+  // and resolve an active member of that workspace (or null assignee) so DB assignment trigger succeeds.
+  const { data: allActiveWs } = await supabaseAdmin
+    .from("workspaces")
+    .select("id, workspace_name, workspace_owner_id, is_test")
+    .eq("is_deleted", false)
+    .eq("is_active", true)
+    .order("is_test", { ascending: true })
+    .order("created_at", { ascending: true })
+    .limit(20);
+
+  const preferredWs =
+    (allActiveWs || []).find((w: any) => !w.is_test && /design|engineering/i.test(String(w.workspace_name || ""))) ||
+    (allActiveWs || []).find((w: any) => !w.is_test) ||
+    (allActiveWs || [])[0];
+
+  if (!preferredWs?.id) throw new Error("No active workspace found for Task Management.");
+
+  const { data: wsMembers } = await supabaseAdmin
+    .from("workspace_members")
+    .select("user_id")
+    .eq("workspace_id", preferredWs.id)
+    .eq("is_deleted", false)
+    .eq("is_active", true)
+    .limit(10);
+
+  const validMemberIds = new Set((wsMembers || []).map((m: any) => m.user_id).filter(Boolean));
+  const fallbackAssignee =
+    candidates.find((uid) => validMemberIds.has(uid)) ||
+    (preferredWs.workspace_owner_id && validMemberIds.has(preferredWs.workspace_owner_id)
+      ? preferredWs.workspace_owner_id
+      : null) ||
+    (wsMembers || [])[0]?.user_id ||
+    null;
+
+  return { workspaceId: preferredWs.id, assigneeId: fallbackAssignee };
+}
+
 async function createLinkedDrawingTask(params: {
   trackerId: string;
   drawingId: string;
@@ -198,31 +264,11 @@ async function createLinkedDrawingTask(params: {
   previousTaskId?: string | null;
   dueDateIso: string;
 }): Promise<{ taskId: string; createdAt: string }> {
-  const targetAssignee = params.assigneeId || params.actorId;
-  let wsId: string | null = null;
-  if (targetAssignee) {
-    const { data: memberWs } = await supabaseAdmin
-      .from("workspace_members")
-      .select("workspace_id, workspaces!inner(id, is_deleted)")
-      .eq("user_id", targetAssignee)
-      .eq("is_deleted", false)
-      .eq("workspaces.is_deleted", false)
-      .limit(1)
-      .maybeSingle();
-    if (memberWs?.workspace_id) wsId = memberWs.workspace_id;
-  }
-  if (!wsId) {
-    const { data: ws } = await supabaseAdmin
-      .from("workspaces")
-      .select("id")
-      .eq("is_deleted", false)
-      .order("created_at")
-      .limit(1)
-      .maybeSingle();
-    wsId = ws?.id || null;
-  }
-  if (!wsId) throw new Error("No active workspace found for Task Management.");
-
+  const { workspaceId: wsId, assigneeId: validAssigneeId } = await resolveWorkspaceAndAssignee([
+    params.assigneeId,
+    params.actorId,
+  ]);
+  const ownerId = validAssigneeId || params.assigneeId || params.actorId;
   const ws = { id: wsId };
 
   const statusId = await resolveTaskStatusId(params.coordinationStatusCode);
@@ -253,8 +299,8 @@ async function createLinkedDrawingTask(params: {
       start_date: nowIso,
       end_date: params.dueDateIso,
       created_by: params.actorId,
-      owner_id: params.assigneeId || params.actorId,
-      assigned_to: params.assigneeId || params.actorId,
+      owner_id: ownerId,
+      assigned_to: validAssigneeId,
       custom_fields: {
         drawing_id: params.drawingId,
         drawing_number: params.drawingNumber,
@@ -298,7 +344,7 @@ export async function initiateDrawingCoordinationOnApproval(params: {
   receivingDepartmentId?: string | null;
   nextCheckCode?: string;
   nextCreationCode?: string;
-}): Promise<{ trackerId?: string; taskSyncStatus: "SYNCED" | "FAILED"; error?: string }> {
+}): Promise<{ trackerId?: string; taskId?: string; taskSyncStatus: "SYNCED" | "FAILED"; error?: string }> {
   try {
     const { data: dr } = await supabaseAdmin
       .from("dmac_drawings")
@@ -388,7 +434,7 @@ export async function initiateDrawingCoordinationOnApproval(params: {
 
       if (existing.active_task_id) {
         await syncTaskStatusFromCoordination(existing.active_task_id, restartStatus);
-        return { trackerId: existing.id, taskSyncStatus: "SYNCED" };
+        return { trackerId: existing.id, taskId: existing.active_task_id, taskSyncStatus: "SYNCED" };
       }
     }
 
@@ -487,7 +533,7 @@ export async function initiateDrawingCoordinationOnApproval(params: {
         next_check_date: computedCheckAt,
       }).catch(() => {});
 
-      return { trackerId: tracker.id, taskSyncStatus: "SYNCED" };
+      return { trackerId: tracker.id, taskId: createdTask.taskId, taskSyncStatus: "SYNCED" };
     } catch (taskErr: any) {
       await supabaseAdmin
         .from("drawing_coordination_tracker")

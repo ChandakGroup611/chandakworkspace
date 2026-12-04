@@ -160,9 +160,19 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
     setSubmitting(false);
     if (!res.success) return toast.error(res.error);
     const waiting = res.data?.status === "UNDER_REVIEW" && (res.data?.pendingSteps || 0) > 0;
+    const taskSynced = res.data?.status === "APPROVED" && res.data?.taskSyncStatus === "SYNCED";
+    const taskFailed = res.data?.status === "APPROVED" && res.data?.taskSyncStatus === "FAILED";
+    if (taskFailed) {
+      toast.warning(`Code ${code} recorded on R${current?.rev_no ?? ""}, but task generation failed: ${res.data?.taskSyncError || "Retry from Drawing Coordination Tracker."}`);
+      onReviewRecorded();
+      onClose();
+      return;
+    }
     await done(
       waiting
         ? `Code ${code} recorded on R${current?.rev_no ?? ""}. Waiting for ${res.data!.pendingSteps} more reviewer(s) (stage ${res.data!.nextStage}).`
+        : taskSynced
+        ? `Code ${code} recorded on R${current?.rev_no ?? ""}. Design Tracking task generated.`
         : `Code ${code} recorded on R${current?.rev_no ?? ""}.`
     );
   };
