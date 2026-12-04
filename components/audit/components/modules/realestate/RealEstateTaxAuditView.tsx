@@ -22,9 +22,12 @@ export const RealEstateTaxAuditView: React.FC = () => {
     selectedProjectId,
     updateRealEstateTax,
     createFinding,
+    hasAuditPermission,
     setActiveTab,
     addToast
   } = useAudit();
+
+  const canManageFindings = hasAuditPermission('AUDIT_FINDINGS_MANAGE');
 
   const [selectedTaxForModal, setSelectedTaxForModal] = useState<RealEstateTaxAudit | null>(null);
 
@@ -39,9 +42,9 @@ export const RealEstateTaxAuditView: React.FC = () => {
   const totalPenalInterestLakhs = filteredTaxes.reduce((acc, t) => acc + t.penalInterestExposureINR, 0) / 100000;
   const highRiskTaxItemsCount = filteredTaxes.filter(t => t.auditStatus === 'DEMAND_NOTICE_RISK' || t.auditStatus === 'SHORTFALL_IDENTIFIED').length;
 
-  const handleEscalateToFinding = (tax: RealEstateTaxAudit) => {
+  const handleEscalateToFinding = async (tax: RealEstateTaxAudit) => {
     const proj = projects.find(p => p.id === tax.projectId);
-    createFinding({
+    const ok = await createFinding({
       title: `Statutory Real Estate Withholding & Tax Deficit: ${tax.taxCategory.replace(/_/g, ' ')} at ${proj?.name || 'Project'}`,
       departmentId: resolveAuditDepartmentId(departments, 'finance', 'account', 'tax'),
       projectId: tax.projectId,
@@ -54,8 +57,7 @@ export const RealEstateTaxAuditView: React.FC = () => {
       financialExposureINR: tax.varianceShortfallINR + tax.penalInterestExposureINR,
       actionOwnerName: 'Chief Financial Officer (CFO) & Head of Taxation'
     });
-    setActiveTab('FINDINGS_MANAGER');
-    addToast('Tax Finding Raised', 'Statutory tax shortfall registered under 5-Part Finding', 'SUCCESS');
+    if (ok) setActiveTab('FINDINGS_MANAGER');
   };
 
   const getTaxCategoryLabel = (cat: RealEstateTaxAudit['taxCategory']) => {
@@ -260,7 +262,7 @@ export const RealEstateTaxAuditView: React.FC = () => {
                       >
                         Notes
                       </button>
-                      {isShortfall && (
+                      {isShortfall && canManageFindings && (
                         <button
                           className="btn btn-primary"
                           style={{ padding: '4px 8px', fontSize: '0.7rem' }}

@@ -28,6 +28,7 @@ import { sanitizeErrorMessage, cn } from "@/lib/utils";
 import { LazyQuill } from "@/components/ui/LazyQuill";
 import { EnterpriseUploader } from "@/components/ui/EnterpriseUploader";
 import ChandakLoader from "@/components/ui/ChandakLoader";
+import { BACK_BUTTON_CLASS, getSafeReturnTo, markReturningBack } from "@/lib/navigation/list-state";
 import { RequirementPrintModal } from "@/components/requirements/RequirementPrintModal";
 import { IntakeRecordForm, requirementToFormData, scopeCodeOf } from "@/components/tickets/TicketRecordForm";
 
@@ -738,13 +739,18 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
       <div className="flex-1 overflow-y-auto pb-12">
       <div className="mb-5 flex shrink-0 flex-col gap-3 border-b border-border pb-4">
         {(() => {
+          const returnTo = getSafeReturnTo(searchParams);
           const fromParam = searchParams.get('from');
-          const backTarget = fromParam === 'reports'
+          const backTarget = returnTo
+            ? returnTo
+            : fromParam === 'reports'
             ? '/requirements/reports'
             : fromParam === 'approvals'
             ? '/requirements/approvals'
             : '/requirements';
-          const backLabel = fromParam === 'reports'
+          const backLabel = returnTo
+            ? 'Back'
+            : fromParam === 'reports'
             ? 'Back to Reports'
             : fromParam === 'approvals'
             ? 'Back to Approvals'
@@ -753,8 +759,11 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
           return (
             <button
               type="button"
-              onClick={() => router.push(backTarget)}
-              className="inline-flex w-fit items-center gap-1.5 text-[13px] font-medium text-accent-soft-text hover:underline"
+              onClick={() => {
+                markReturningBack(backTarget);
+                router.push(backTarget);
+              }}
+              className={BACK_BUTTON_CLASS}
             >
               <ArrowLeft className="h-4 w-4" aria-hidden /> {backLabel}
             </button>

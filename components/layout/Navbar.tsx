@@ -250,8 +250,8 @@ export default function Navbar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => 
 
         <Popover.Root>
           <Popover.Trigger asChild>
-            <button type="button" aria-label="Account menu" className="flex items-center gap-2.5 rounded-md py-1 pl-1 pr-1 hover:bg-surface-hover lg:pr-2">
-              <span className="inline-flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-accent-soft text-[12px] font-semibold text-accent-soft-text">
+            <button type="button" aria-label="Account menu" className="flex shrink-0 items-center gap-2.5 rounded-md py-1 pl-1 pr-1 hover:bg-surface-hover lg:pr-2">
+              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent-soft text-[12px] font-semibold text-accent-soft-text">
                 {profile?.profile_photo ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={profile.profile_photo} alt="" className="h-full w-full object-cover" />

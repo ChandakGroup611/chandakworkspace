@@ -29,23 +29,32 @@ import {
 } from 'lucide-react';
 
 import { exportFindingsToCSV, resolveAuditDepartmentId } from '../../utils/exportUtils';
-import { useAuditSearchParamSync } from '../../hooks/useAuditSearchParamSync';
+import { useAuditSearchParamSync, useAuditUrlSubTab } from '../../hooks/useAuditSearchParamSync';
+import { decideAuditExceptionAction, releaseAuditFindingWithCapaAction } from '@/lib/actions/audit-auto';
 
 const FINDINGS_VIEWS = ['REGISTER', 'FISHBONE_RCA', 'AGING_PYRAMID'] as const;
 
 export const FindingsManager: React.FC = () => {
   const {
     findings,
+    setFindings,
+    auditExceptions,
+    setAuditExceptions,
+    setCorrectiveActions,
     createFinding,
     submitManagementResponse,
     updateFindingStatus,
+    hasAuditPermission,
     departments,
     currentUser,
     addToast
   } = useAudit();
+  const canManageFindings = hasAuditPermission('AUDIT_FINDINGS_MANAGE');
+  const canSubmitMgmtResponse = hasAuditPermission('AUDIT_CAPA_RESPOND') || canManageFindings;
 
   const [activeFindingsView, setActiveFindingsView] = useState<'REGISTER' | 'FISHBONE_RCA' | 'AGING_PYRAMID'>('REGISTER');
-  useAuditSearchParamSync('view', FINDINGS_VIEWS, setActiveFindingsView);
+  useAuditSearchParamSync('view', FINDINGS_VIEWS, setActiveFindingsView, 'REGISTER');
+  const selectFindingsView = useAuditUrlSubTab('view', 'REGISTER', setActiveFindingsView);
   const [selectedFinding, setSelectedFinding] = useState<AuditFinding | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [responseInput, setResponseInput] = useState('');
@@ -93,9 +102,9 @@ export const FindingsManager: React.FC = () => {
     addToast('Findings Dossier Exported', `${filteredFindings.length} findings exported to CSV format`, 'SUCCESS');
   };
 
-  const handleCreateSubmit = (e: React.FormEvent) => {
+  const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    createFinding({
+    const ok = await createFinding({
       title: newTitle,
       departmentId: newDeptId,
       riskRating: newRating,
@@ -105,10 +114,12 @@ export const FindingsManager: React.FC = () => {
       consequence: newConsequence,
       correctiveAction: newAction,
       financialExposureINR: Number(newExposure),
+      exposureCategory: newExposureCategory,
       actionOwnerName: newOwner,
       targetClosureDate: newTargetDate,
       isAiGeneratedProposal: false
     });
+    if (!ok) return;
     setShowCreateModal(false);
     setNewTitle('');
     setNewCriteria('');
@@ -129,9 +140,9 @@ export const FindingsManager: React.FC = () => {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
+      <div className="flex flex-wrap justify-between items-start gap-4 mb-6">
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
             <span className="badge badge-critical">
               <AlertOctagon size={12} /> Standard 5-Part Finding Architecture
             </span>
@@ -144,7 +155,7 @@ export const FindingsManager: React.FC = () => {
             Formulate evidence-backed audit findings, enforce duplicate prevention, and record formal management responses
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
+        <div className="flex flex-wrap gap-2">
           <button
             className="btn btn-secondary"
             onClick={handleExportFindingsCSV}
@@ -153,32 +164,34 @@ export const FindingsManager: React.FC = () => {
             <Download size={15} />
             <span>Export Findings (CSV)</span>
           </button>
-          <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>
-            <Plus size={16} /> Draft 5-Part Finding
-          </button>
+          {canManageFindings && (
+            <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>
+              <Plus size={16} /> Draft 5-Part Finding
+            </button>
+          )}
         </div>
       </div>
 
       {/* Graphic View Mode Switcher */}
       <div style={{ marginBottom: 16 }}>
-        <div className="graphic-tab-bar" style={{ display: 'inline-flex' }}>
+        <div className="graphic-tab-bar" style={{ display: 'inline-flex', flexWrap: 'wrap' }}>
           <button
             className={`graphic-tab-btn ${activeFindingsView === 'REGISTER' ? 'active' : ''}`}
-            onClick={() => setActiveFindingsView('REGISTER')}
+            onClick={() => selectFindingsView('REGISTER')}
           >
             <List size={14} />
             <span>5-Part Findings Registry</span>
           </button>
           <button
             className={`graphic-tab-btn ${activeFindingsView === 'FISHBONE_RCA' ? 'active' : ''}`}
-            onClick={() => setActiveFindingsView('FISHBONE_RCA')}
+            onClick={() => selectFindingsView('FISHBONE_RCA')}
           >
             <GitBranch size={14} />
             <span>Ishikawa 5-Whys Fishbone Studio</span>
           </button>
           <button
             className={`graphic-tab-btn ${activeFindingsView === 'AGING_PYRAMID' ? 'active' : ''}`}
-            onClick={() => setActiveFindingsView('AGING_PYRAMID')}
+            onClick={() => selectFindingsView('AGING_PYRAMID')}
           >
             <Clock size={14} />
             <span>Issue Aging & Escalation Pyramid</span>
@@ -460,6 +473,139 @@ export const FindingsManager: React.FC = () => {
                 </div>
               </div>
 
+              {/* Automated Exceptions & Human Release Gate */}
+              {(() => {
+                const linkedExcs = auditExceptions.filter((e) => e.findingId === selectedFinding.id);
+                return (
+                  <div style={{ marginTop: 20, borderTop: '1px solid var(--border-subtle)', paddingTop: 16 }}>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                      <h4 style={{ fontSize: '0.95rem', margin: 0 }}>
+                        Automated Exception Records ({linkedExcs.length})
+                      </h4>
+                      {selectedFinding.findingStatus === 'DRAFT' && canManageFindings && (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={async () => {
+                            const res = await releaseAuditFindingWithCapaAction({
+                              findingId: selectedFinding.id,
+                              actionOwnerName: selectedFinding.actionOwnerName,
+                              actionOwnerEmail: selectedFinding.actionOwnerEmail,
+                              targetDate: selectedFinding.targetClosureDate,
+                            });
+                            if (!res.success) {
+                              addToast('Release Failed', res.error || 'Could not release finding.', 'ERROR');
+                              return;
+                            }
+                            setFindings((prev) =>
+                              prev.map((f) => (f.id === selectedFinding.id ? { ...f, findingStatus: 'MGMT_COMMUNICATED' } : f))
+                            );
+                            setSelectedFinding((prev) => (prev ? { ...prev, findingStatus: 'MGMT_COMMUNICATED' } : null));
+                            const capaRow = res.capa as Record<string, any> | null;
+                            if (capaRow) {
+                              setCorrectiveActions((prev) => [
+                                {
+                                  id: String(capaRow.id),
+                                  actionCode: String(capaRow.action_code || ''),
+                                  findingId: String(capaRow.finding_id || selectedFinding.id),
+                                  findingTitle: String(capaRow.finding_title || selectedFinding.title),
+                                  departmentId: String(capaRow.department_id || ''),
+                                  projectId: capaRow.project_id ? String(capaRow.project_id) : undefined,
+                                  description: String(capaRow.description || ''),
+                                  assignedOwner: String(capaRow.assigned_owner || ''),
+                                  assignedOwnerEmail: String(capaRow.assigned_owner_email || ''),
+                                  auditorReviewer: String(capaRow.auditor_reviewer || ''),
+                                  priority: (capaRow.priority || 'HIGH') as RiskRating,
+                                  targetDate: String(capaRow.target_date || ''),
+                                  status: 'OPEN',
+                                  progressPercent: Number(capaRow.progress_percent || 0),
+                                  escalationLevel: 'NONE',
+                                },
+                                ...prev,
+                              ]);
+                            }
+                            addToast('Finding Released', 'Finding issued to management and linked CAPA created.', 'SUCCESS');
+                          }}
+                        >
+                          Release Finding &amp; Create CAPA
+                        </button>
+                      )}
+                    </div>
+
+                    {linkedExcs.length > 0 && (
+                      <div className="overflow-x-auto">
+                        <table className="cal-table" style={{ width: '100%', fontSize: '0.76rem' }}>
+                          <thead>
+                            <tr>
+                              <th>Record Key</th>
+                              <th>Party / Head</th>
+                              <th>Amount (INR)</th>
+                              <th>State</th>
+                              <th>AI Proposal</th>
+                              <th>Auditor Decision</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {linkedExcs.slice(0, 50).map((exc) => (
+                              <tr key={exc.id}>
+                                <td><code>{exc.recordKey}</code></td>
+                                <td>{exc.partyName || exc.company || '—'}</td>
+                                <td>₹{exc.amountInr.toLocaleString('en-IN')}</td>
+                                <td>
+                                  <span className={`badge ${exc.state === 'CLEARED' ? 'badge-pass' : 'badge-critical'}`}>
+                                    {exc.state}
+                                  </span>
+                                </td>
+                                <td>
+                                  <div><strong>{exc.aiTriage || 'PENDING'}</strong></div>
+                                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{exc.aiReason || '—'}</div>
+                                </td>
+                                <td>
+                                  {canManageFindings ? (
+                                    <div className="flex gap-1">
+                                      <button
+                                        type="button"
+                                        className={`btn btn-sm ${exc.auditorDecision === 'CONFIRMED' ? 'btn-primary' : 'btn-secondary'}`}
+                                        onClick={async () => {
+                                          const r = await decideAuditExceptionAction(exc.id, 'CONFIRMED');
+                                          if (r.success) {
+                                            setAuditExceptions((prev) =>
+                                              prev.map((x) => (x.id === exc.id ? { ...x, auditorDecision: 'CONFIRMED' } : x))
+                                            );
+                                          }
+                                        }}
+                                      >
+                                        Confirm
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className={`btn btn-sm ${exc.auditorDecision === 'DISMISSED' ? 'btn-primary' : 'btn-secondary'}`}
+                                        onClick={async () => {
+                                          const r = await decideAuditExceptionAction(exc.id, 'DISMISSED');
+                                          if (r.success) {
+                                            setAuditExceptions((prev) =>
+                                              prev.map((x) => (x.id === exc.id ? { ...x, auditorDecision: 'DISMISSED' } : x))
+                                            );
+                                          }
+                                        }}
+                                      >
+                                        Dismiss
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <span>{exc.auditorDecision || 'Pending'}</span>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               {/* Management Response Section */}
               <div style={{ marginTop: 24, borderTop: '1px solid var(--border-subtle)', paddingTop: 16 }}>
                 <h4 style={{ fontSize: '0.95rem', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -481,7 +627,7 @@ export const FindingsManager: React.FC = () => {
                       Submitted by: <strong>{selectedFinding.managementResponseBy}</strong> on {selectedFinding.managementResponseDate}
                     </div>
                   </div>
-                ) : (
+                ) : canSubmitMgmtResponse ? (
                   <form onSubmit={handleResponseSubmit}>
                     <div className="form-group">
                       <textarea
@@ -498,6 +644,10 @@ export const FindingsManager: React.FC = () => {
                       </button>
                     </div>
                   </form>
+                ) : (
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                    Pending formal management response from department owner.
+                  </div>
                 )}
               </div>
             </div>

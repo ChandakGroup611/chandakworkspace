@@ -5,6 +5,7 @@ import React, { createContext, useContext, useState, useCallback, useEffect } fr
 import { useRouter } from "next/navigation";
 import type { AuditPermission } from "@/lib/permissions/modules/audit";
 import {
+  fetchAuditBootstrapAction,
   saveAuditProjectAction,
   saveAuditSopAction,
   createAuditEngagementAction,
@@ -75,6 +76,10 @@ import {
   RACMControlMatrixItem,
   AuditCommitteeKAM,
   RootCauseAnalysisItem,
+  AuditControlTest,
+  AuditTestRun,
+  AuditExceptionRecord,
+  AuditReraAccountItem,
 } from "../types";
 import {
   INITIAL_RBAP_SCHEDULE,
@@ -100,6 +105,7 @@ export type NavigationTab =
   | "REPORT_STUDIO"
   | "CORRECTIVE_ACTIONS"
   | "CONTINUOUS_ANALYTICS"
+  | "LIVE_DATA_FEEDS"
   | "SOP_KNOWLEDGE_CENTER"
   | "PROCESS_CONTROL_LIBRARY"
   | "ADMINISTRATION";
@@ -118,6 +124,7 @@ export const TAB_TO_SECTION: Record<NavigationTab, string> = {
   REPORT_STUDIO: "reports",
   CORRECTIVE_ACTIONS: "capa",
   CONTINUOUS_ANALYTICS: "analytics",
+  LIVE_DATA_FEEDS: "data-feeds",
   SOP_KNOWLEDGE_CENTER: "sops",
   PROCESS_CONTROL_LIBRARY: "controls",
   REAL_ESTATE_HUB: "real-estate",
@@ -209,6 +216,10 @@ export interface AuditBootstrapPayload {
   auditCommitteeKams?: AuditCommitteeKAM[];
   rootCauseItems?: RootCauseAnalysisItem[];
   draftReport?: FYAuditReportDraft | null;
+  controlTests?: AuditControlTest[];
+  testRuns?: AuditTestRun[];
+  auditExceptions?: AuditExceptionRecord[];
+  reraAccounts?: AuditReraAccountItem[];
 }
 
 interface AuditContextType {
@@ -320,8 +331,9 @@ interface AuditContextType {
   clearCopilotMessages: () => void;
 
   sops: SOPDocument[];
-  addSOP: (sop: Omit<SOPDocument, "id">) => void;
+  addSOP: (sop: Omit<SOPDocument, "id">) => Promise<SOPDocument | null>;
   updateSOP: (id: string, updates: Partial<SOPDocument>) => void;
+  refreshAuditData: () => Promise<void>;
 
   controls: ControlItem[];
   addControl: (ctrl: Omit<ControlItem, "id">) => void;
@@ -332,11 +344,12 @@ interface AuditContextType {
   createEngagement: (eng: Partial<AuditEngagement>) => void;
 
   evidenceRequests: EvidenceRequest[];
-  submitEvidenceFile: (id: string, fileName: string, fileSizeBytes: number, file?: File) => void;
+  submitEvidenceFile: (id: string, fileName: string, fileSizeBytes: number, file?: File) => Promise<boolean>;
   updateEvidenceStatus: (id: string, status: EvidenceStatus, notes?: string) => void;
   createEvidenceRequest: (req: Partial<EvidenceRequest>) => void;
 
   sampleTransactions: SampleTransactionItem[];
+  setSampleTransactions: React.Dispatch<React.SetStateAction<SampleTransactionItem[]>>;
   updateTestResult: (
     id: string,
     status: "PASS" | "FAIL_EXCEPTION" | "INSUFFICIENT_EVIDENCE",
@@ -348,7 +361,7 @@ interface AuditContextType {
   ) => void;
 
   findings: AuditFinding[];
-  createFinding: (f: Partial<AuditFinding>) => void;
+  createFinding: (f: Partial<AuditFinding>) => Promise<boolean>;
   submitManagementResponse: (id: string, response: string) => void;
   updateFindingStatus: (id: string, status: AuditFinding["findingStatus"]) => void;
 
@@ -381,6 +394,18 @@ interface AuditContextType {
   updateAuditCommitteeKam: (id: string, updates: Partial<AuditCommitteeKAM>) => void;
   rootCauseItems: RootCauseAnalysisItem[];
 
+  controlTests: AuditControlTest[];
+  setControlTests: React.Dispatch<React.SetStateAction<AuditControlTest[]>>;
+  testRuns: AuditTestRun[];
+  setTestRuns: React.Dispatch<React.SetStateAction<AuditTestRun[]>>;
+  auditExceptions: AuditExceptionRecord[];
+  setAuditExceptions: React.Dispatch<React.SetStateAction<AuditExceptionRecord[]>>;
+  reraAccounts: AuditReraAccountItem[];
+  setReraAccounts: React.Dispatch<React.SetStateAction<AuditReraAccountItem[]>>;
+  setFindings: React.Dispatch<React.SetStateAction<AuditFinding[]>>;
+  setCorrectiveActions: React.Dispatch<React.SetStateAction<CorrectiveAction[]>>;
+  setSops: React.Dispatch<React.SetStateAction<SOPDocument[]>>;
+
   notifications: NotificationItem[];
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
@@ -407,9 +432,9 @@ const EMPTY_REPORT_DATA: AuditReportData = {
 
 function mapPortalRoleToUiRole(roleCode: string, isSuperAdmin: boolean): RoleType {
   if (isSuperAdmin || roleCode === "AUDIT_ADMIN") return "HEAD_AUDIT";
-  if (roleCode === "LEAD_AUDITOR") return "LEAD_AUDITOR";
-  if (roleCode === "AUDITOR") return "AUDITOR";
-  if (roleCode === "AUDITEE" || roleCode === "STANDARD") return "PROCESS_OWNER";
+  if (roleCode === "AUDIT_LEAD" || roleCode === "LEAD_AUDITOR") return "LEAD_AUDITOR";
+  if (roleCode === "STANDARD" || roleCode === "AUDITOR") return "AUDITOR";
+  if (roleCode === "AUDITEE") return "PROCESS_OWNER";
   return "READ_ONLY";
 }
 
@@ -611,6 +636,10 @@ export const AuditProvider: React.FC<{
       ? initialBootstrap.rootCauseItems
       : INITIAL_ROOT_CAUSE_ANALYSIS
   );
+  const [controlTests, setControlTests] = useState<AuditControlTest[]>(initialBootstrap.controlTests || []);
+  const [testRuns, setTestRuns] = useState<AuditTestRun[]>(initialBootstrap.testRuns || []);
+  const [auditExceptions, setAuditExceptions] = useState<AuditExceptionRecord[]>(initialBootstrap.auditExceptions || []);
+  const [reraAccounts, setReraAccounts] = useState<AuditReraAccountItem[]>(initialBootstrap.reraAccounts || []);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [isCopilotOpen, setIsCopilotOpen] = useState(false);
   const [copilotMessages, setCopilotMessages] = useState<CopilotMessage[]>([
@@ -703,14 +732,34 @@ export const AuditProvider: React.FC<{
     });
   };
 
-  const addSOP = (sop: Omit<SOPDocument, "id">) => {
+  const refreshAuditData = useCallback(async () => {
+    try {
+      const fresh = await fetchAuditBootstrapAction();
+      setSops(fresh.sops);
+      setControls(fresh.controls);
+      setFindings(fresh.findings);
+      setCorrectiveActions(fresh.correctiveActions);
+      setEvidenceRequests(fresh.evidenceRequests);
+      setEngagements(fresh.engagements);
+      setAuditLogs(fresh.auditLogs);
+      if (fresh.controlTests) setControlTests(fresh.controlTests);
+      if (fresh.testRuns) setTestRuns(fresh.testRuns);
+      if (fresh.auditExceptions) setAuditExceptions(fresh.auditExceptions);
+      if (fresh.reraAccounts) setReraAccounts(fresh.reraAccounts);
+      router.refresh();
+    } catch (err) {
+      console.error("Failed refreshing Audit Lens state:", err);
+    }
+  }, [router]);
+
+  const addSOP = async (sop: Omit<SOPDocument, "id">): Promise<SOPDocument | null> => {
     if (!hasAuditPermission("AUDIT_SOP_MANAGE")) {
       addToast("Permission Denied", "AUDIT_SOP_MANAGE permission required.", "ERROR");
-      return;
+      return null;
     }
     const tempId = `SOP-${Date.now()}`;
     setSops((prev) => [{ ...sop, id: tempId }, ...prev]);
-    void saveAuditSopAction({
+    const res = await saveAuditSopAction({
       code: sop.code,
       title: sop.title,
       departmentId: sop.departmentId,
@@ -727,15 +776,30 @@ export const AuditProvider: React.FC<{
       summary: sop.summary,
       tags: sop.tags,
       clauses: sop.clauses,
-    }).then((res) => {
-      if (!res.success) {
-        setSops((prev) => prev.filter((s) => s.id !== tempId));
-        addToast("Save Failed", res.error || "Could not save SOP.", "ERROR");
-      } else if (res.data) {
-        setSops((prev) => prev.map((s) => (s.id === tempId ? { ...s, id: res.data.id } : s)));
-        addToast("SOP Saved", `${sop.title} stored in Supabase.`, "SUCCESS");
-      }
     });
+    if (!res.success) {
+      setSops((prev) => prev.filter((s) => s.id !== tempId));
+      addToast("Save Failed", res.error || "Could not save SOP.", "ERROR");
+      return null;
+    }
+    if (res.data) {
+      const mappedClauses = Array.isArray((res as any).clauses) && (res as any).clauses.length > 0
+        ? (res as any).clauses.map((c: any) => ({
+            id: c.id,
+            clauseNumber: c.clause_number,
+            title: c.title,
+            content: c.content,
+            mandatoryRequirement: Boolean(c.mandatory_requirement),
+            delegationOfAuthority: c.delegation_of_authority || undefined,
+            metadata: c.metadata || {},
+          }))
+        : sop.clauses;
+      const savedDoc: SOPDocument = { ...sop, id: res.data.id, clauses: mappedClauses };
+      setSops((prev) => prev.map((s) => (s.id === tempId ? savedDoc : s)));
+      addToast("SOP Saved", `${sop.title} stored in Supabase.`, "SUCCESS");
+      return savedDoc;
+    }
+    return null;
   };
 
   const updateSOP = (id: string, updates: Partial<SOPDocument>) => {
@@ -936,57 +1000,77 @@ export const AuditProvider: React.FC<{
     });
   };
 
-  const submitEvidenceFile = (id: string, fileName: string, fileSizeBytes: number, file?: File) => {
+  const submitEvidenceFile = async (id: string, fileName: string, fileSizeBytes: number, file?: File): Promise<boolean> => {
     if (!hasAuditPermission("AUDIT_EVIDENCE_UPLOAD")) {
       addToast("Permission Denied", "AUDIT_EVIDENCE_UPLOAD permission required.", "ERROR");
-      return;
+      return false;
     }
     if (!file) {
       addToast("Select File", "Choose a file from disk to upload to the evidence vault.", "WARNING");
-      return;
+      return false;
     }
     const formData = new FormData();
     formData.append("file", file);
     formData.append("bucket", "evidence-vault");
-    formData.append("evidenceRequestId", id);
+    formData.append("entityId", id);
 
-    void fetch("/api/audit/upload", { method: "POST", body: formData })
-      .then(async (r) => {
-        const json = await r.json();
-        if (!r.ok || !json.success) {
-          addToast("Upload Failed", json.error || "Could not upload evidence.", "ERROR");
-          return;
-        }
-        setEvidenceRequests((prev) =>
-          prev.map((ev) =>
-            ev.id === id
-              ? {
-                  ...ev,
-                  status: "SUBMITTED",
-                  submittedFileName: json.fileName || fileName,
-                  fileUrl: json.fileUrl,
-                  storagePath: json.storagePath,
-                  fileSizeBytes: json.fileSizeBytes || fileSizeBytes,
-                  sha256Hash: json.sha256Hash,
-                  submittedAt: new Date().toISOString().replace("T", " ").slice(0, 16),
-                }
-              : ev
-          )
-        );
-        addToast("Evidence Uploaded", `${fileName} hashed & stored in Supabase Storage.`, "SUCCESS");
-      })
-      .catch((err) => {
-        addToast("Upload Error", err?.message || "Network error uploading file.", "ERROR");
-      });
+    try {
+      const r = await fetch("/api/audit/upload", { method: "POST", body: formData });
+      const raw = await r.text();
+      let json: any = null;
+      try {
+        json = raw ? JSON.parse(raw) : null;
+      } catch {
+        json = null;
+      }
+      if (!r.ok || !json?.success) {
+        addToast("Upload Failed", json?.error || `Could not upload evidence (HTTP ${r.status}).`, "ERROR");
+        return false;
+      }
+      const resolvedUrl = json.viewUrl || json.fileUrl || "";
+      setEvidenceRequests((prev) =>
+        prev.map((ev) =>
+          ev.id === id
+            ? {
+                ...ev,
+                status: "SUBMITTED",
+                submittedFileName: json.fileName || fileName,
+                fileUrl: resolvedUrl,
+                storagePath: json.storagePath,
+                mimeType: json.mimeType || file.type,
+                fileSizeBytes: json.fileSizeBytes || fileSizeBytes,
+                sha256Hash: json.sha256Hash,
+                submittedAt: new Date().toISOString().replace("T", " ").slice(0, 16),
+              }
+            : ev
+        )
+      );
+      addToast("Evidence Uploaded", `${fileName} hashed & stored in Supabase Storage.`, "SUCCESS");
+      return true;
+    } catch (err: any) {
+      addToast("Upload Error", err?.message || "Network error uploading file.", "ERROR");
+      return false;
+    }
   };
 
   const updateEvidenceStatus = (id: string, status: EvidenceStatus, notes?: string) => {
+    if (!hasAuditPermission("AUDIT_FIELDWORK")) {
+      addToast("Permission Denied", "AUDIT_FIELDWORK permission required to verify or reject evidence.", "ERROR");
+      return;
+    }
+    const prevSnapshot = evidenceRequests.find((r) => r.id === id);
     setEvidenceRequests((prev) =>
       prev.map((r) => (r.id === id ? { ...r, status, auditReviewNotes: notes ?? r.auditReviewNotes } : r))
     );
     void updateEvidenceStatusAction(id, status, notes).then((res) => {
-      if (!res.success) addToast("Update Failed", res.error || "Could not update evidence status.", "ERROR");
-      else addToast("Evidence Updated", `Marked as ${status.replace(/_/g, " ")}.`, "SUCCESS");
+      if (!res.success) {
+        if (prevSnapshot) {
+          setEvidenceRequests((prev) => prev.map((r) => (r.id === id ? prevSnapshot : r)));
+        }
+        addToast("Update Failed", res.error || "Could not update evidence status.", "ERROR");
+      } else {
+        addToast("Evidence Updated", `Marked as ${status.replace(/_/g, " ")}.`, "SUCCESS");
+      }
     });
   };
 
@@ -995,12 +1079,18 @@ export const AuditProvider: React.FC<{
     status: "PASS" | "FAIL_EXCEPTION" | "INSUFFICIENT_EVIDENCE",
     notes?: string
   ) => {
+    if (!hasAuditPermission("AUDIT_FIELDWORK")) {
+      addToast("Permission Denied", "AUDIT_FIELDWORK permission required to record test results.", "ERROR");
+      return;
+    }
+    const prevSnapshot = sampleTransactions.find((t) => t.id === id);
     setSampleTransactions((prev) =>
       prev.map((t) =>
         t.id === id
           ? {
               ...t,
               testStatus: status,
+              actualResult: notes !== undefined ? notes : t.actualResult,
               exceptionNotes: notes ?? t.exceptionNotes,
               testedBy: currentUser.name,
               testedAt: new Date().toISOString().slice(0, 10),
@@ -1009,7 +1099,12 @@ export const AuditProvider: React.FC<{
       )
     );
     void updateAuditTestResultAction(id, status, notes).then((res) => {
-      if (!res.success) addToast("Test Update Failed", res.error || "Failed to update workpaper.", "ERROR");
+      if (!res.success) {
+        if (prevSnapshot) {
+          setSampleTransactions((prev) => prev.map((t) => (t.id === id ? prevSnapshot : t)));
+        }
+        addToast("Test Update Failed", res.error || "Failed to update workpaper.", "ERROR");
+      }
     });
   };
 
@@ -1017,13 +1112,17 @@ export const AuditProvider: React.FC<{
     ids: string[],
     status: "PASS" | "FAIL_EXCEPTION" | "INSUFFICIENT_EVIDENCE"
   ) => {
+    if (!hasAuditPermission("AUDIT_FIELDWORK")) {
+      addToast("Permission Denied", "AUDIT_FIELDWORK permission required.", "ERROR");
+      return;
+    }
     ids.forEach((id) => updateTestResult(id, status));
   };
 
-  const createFinding = (f: Partial<AuditFinding>) => {
+  const createFinding = async (f: Partial<AuditFinding>): Promise<boolean> => {
     if (!hasAuditPermission("AUDIT_FINDINGS_MANAGE")) {
       addToast("Permission Denied", "AUDIT_FINDINGS_MANAGE permission required.", "ERROR");
-      return;
+      return false;
     }
     const tempId = `FND-${Date.now()}`;
     const newFinding: AuditFinding = {
@@ -1042,6 +1141,7 @@ export const AuditProvider: React.FC<{
       affectedPopulationText: f.affectedPopulationText || "",
       sampleExceptionsCount: f.sampleExceptionsCount || 1,
       financialExposureINR: f.financialExposureINR || 0,
+      exposureCategory: f.exposureCategory,
       actionOwnerName: f.actionOwnerName || "",
       targetClosureDate: f.targetClosureDate || "",
       findingStatus: "DRAFT",
@@ -1049,18 +1149,25 @@ export const AuditProvider: React.FC<{
       aiSimilarityChecked: true,
     };
     setFindings((prev) => [newFinding, ...prev]);
-    void createAuditFindingAction(newFinding).then((res) => {
-      if (!res.success) {
-        setFindings((prev) => prev.filter((item) => item.id !== tempId));
-        addToast("Save Failed", res.error || "Could not create finding.", "ERROR");
-      } else if (res.data) {
-        setFindings((prev) => prev.map((item) => (item.id === tempId ? { ...item, id: res.data.id, findingCode: res.data.finding_code } : item)));
-        addToast("Finding Created", `${newFinding.title} persisted to Supabase.`, "SUCCESS");
-      }
-    });
+    const res = await createAuditFindingAction(newFinding);
+    if (!res.success) {
+      setFindings((prev) => prev.filter((item) => item.id !== tempId));
+      addToast("Save Failed", res.error || "Could not create finding.", "ERROR");
+      return false;
+    }
+    if (res.data) {
+      setFindings((prev) => prev.map((item) => (item.id === tempId ? { ...item, id: res.data.id, findingCode: res.data.finding_code } : item)));
+      addToast("Finding Created", `${newFinding.title} persisted to Supabase.`, "SUCCESS");
+    }
+    return true;
   };
 
   const submitManagementResponse = (id: string, response: string) => {
+    if (!hasAuditPermission("AUDIT_CAPA_RESPOND") && !hasAuditPermission("AUDIT_FINDINGS_MANAGE")) {
+      addToast("Permission Denied", "AUDIT_CAPA_RESPOND permission required.", "ERROR");
+      return;
+    }
+    const prevSnapshot = findings.find((f) => f.id === id);
     setFindings((prev) =>
       prev.map((f) =>
         f.id === id
@@ -1075,27 +1182,53 @@ export const AuditProvider: React.FC<{
       )
     );
     void submitAuditManagementResponseAction(id, response).then((res) => {
-      if (!res.success) addToast("Response Failed", res.error || "Could not submit response.", "ERROR");
-      else addToast("Response Recorded", "Management response synced to Supabase.", "SUCCESS");
+      if (!res.success) {
+        if (prevSnapshot) setFindings((prev) => prev.map((f) => (f.id === id ? prevSnapshot : f)));
+        addToast("Response Failed", res.error || "Could not submit response.", "ERROR");
+      } else {
+        addToast("Response Recorded", "Management response synced to Supabase.", "SUCCESS");
+      }
     });
   };
 
   const updateFindingStatus = (id: string, status: AuditFinding["findingStatus"]) => {
+    if (!hasAuditPermission("AUDIT_FINDINGS_MANAGE")) {
+      addToast("Permission Denied", "AUDIT_FINDINGS_MANAGE permission required.", "ERROR");
+      return;
+    }
+    const prevSnapshot = findings.find((f) => f.id === id);
     setFindings((prev) => prev.map((f) => (f.id === id ? { ...f, findingStatus: status } : f)));
     void updateAuditFindingStatusAction(id, status).then((res) => {
-      if (!res.success) addToast("Status Update Failed", res.error || "Failed to update status.", "ERROR");
+      if (!res.success) {
+        if (prevSnapshot) setFindings((prev) => prev.map((f) => (f.id === id ? prevSnapshot : f)));
+        addToast("Status Update Failed", res.error || "Failed to update status.", "ERROR");
+      }
     });
   };
 
   const updateActionProgress = (id: string, progress: number, status: ActionStatus) => {
+    if (!hasAuditPermission("AUDIT_CAPA_RESPOND") && !hasAuditPermission("AUDIT_CAPA_MANAGE")) {
+      addToast("Permission Denied", "AUDIT_CAPA_RESPOND permission required.", "ERROR");
+      return;
+    }
+    const prevSnapshot = correctiveActions.find((a) => a.id === id);
     setCorrectiveActions((prev) => prev.map((a) => (a.id === id ? { ...a, progressPercent: progress, status } : a)));
     void updateAuditCapaProgressAction(id, progress, status).then((res) => {
-      if (!res.success) addToast("CAPA Update Failed", res.error || "Failed to update progress.", "ERROR");
-      else addToast("CAPA Updated", `Progress set to ${progress}%.`, "SUCCESS");
+      if (!res.success) {
+        if (prevSnapshot) setCorrectiveActions((prev) => prev.map((a) => (a.id === id ? prevSnapshot : a)));
+        addToast("CAPA Update Failed", res.error || "Failed to update progress.", "ERROR");
+      } else {
+        addToast("CAPA Updated", `Progress set to ${progress}%.`, "SUCCESS");
+      }
     });
   };
 
   const verifyActionClosure = (id: string, conclusion: string) => {
+    if (!hasAuditPermission("AUDIT_CAPA_MANAGE")) {
+      addToast("Permission Denied", "AUDIT_CAPA_MANAGE permission required to close CAPA.", "ERROR");
+      return;
+    }
+    const prevSnapshot = correctiveActions.find((a) => a.id === id);
     setCorrectiveActions((prev) =>
       prev.map((a) =>
         a.id === id
@@ -1111,8 +1244,12 @@ export const AuditProvider: React.FC<{
       )
     );
     void verifyAuditCapaClosureAction(id, conclusion).then((res) => {
-      if (!res.success) addToast("Closure Failed", res.error || "Could not close CAPA.", "ERROR");
-      else addToast("CAPA Verified & Closed", conclusion, "SUCCESS");
+      if (!res.success) {
+        if (prevSnapshot) setCorrectiveActions((prev) => prev.map((a) => (a.id === id ? prevSnapshot : a)));
+        addToast("Closure Failed", res.error || "Could not close CAPA.", "ERROR");
+      } else {
+        addToast("CAPA Verified & Closed", conclusion, "SUCCESS");
+      }
     });
   };
 
@@ -1154,10 +1291,15 @@ export const AuditProvider: React.FC<{
   };
 
   const saveRbacPolicy = async (roleCode: string, updates: Record<string, boolean>) => {
+    const prevPolicies = rbacPolicies;
     setRbacPolicies((prev) => prev.map((p) => (p.role_code === roleCode ? { ...p, ...updates } : p)));
     const res = await saveAuditRbacPolicyAction(roleCode, updates);
-    if (!res.success) addToast("Policy Update Failed", res.error || "Could not update policy.", "ERROR");
-    else addToast("Policy Saved", `Updated field-level policy for ${roleCode}.`, "SUCCESS");
+    if (!res.success) {
+      setRbacPolicies(prevPolicies);
+      addToast("Policy Update Failed", res.error || "Could not update policy.", "ERROR");
+    } else {
+      addToast("Policy Saved", `Updated field-level policy for ${roleCode}.`, "SUCCESS");
+    }
   };
 
   // Copilot + Non-persisted auxiliary helpers (preserved cleanly for full UI compatibility)
@@ -1404,6 +1546,7 @@ export const AuditProvider: React.FC<{
             addToast("Permission Denied", "AUDIT_REPORT_APPROVE permission required to finalize.", "ERROR");
             return;
           }
+          const prevDraft = draftReport;
           const nextDraft: FYAuditReportDraft = {
             ...draftReport,
             status: "FINAL_LOCKED",
@@ -1412,8 +1555,14 @@ export const AuditProvider: React.FC<{
           };
           setDraftReport(nextDraft);
           void saveAuditFrameworkRecordAction("FY_DRAFT_REPORT", nextDraft).then((res) => {
-            if (!res.success) addToast("Final Sign-Off Failed", res.error || "Could not lock draft report.", "ERROR");
-            else addToast("Consolidated Audit Report Locked", "Signed and frozen in Supabase.", "SUCCESS");
+            if (!res.success) {
+              setDraftReport(prevDraft);
+              addToast("Final Sign-Off Failed", res.error || "Could not lock draft report.", "ERROR");
+            } else {
+              const seal = res.data?.payload?.sha256Seal;
+              if (seal) setDraftReport((prev) => ({ ...prev, sha256Seal: seal }));
+              addToast("Consolidated Audit Report Locked", "Signed and frozen in Supabase.", "SUCCESS");
+            }
           });
         },
         userKras,
@@ -1468,6 +1617,7 @@ export const AuditProvider: React.FC<{
         sops,
         addSOP,
         updateSOP,
+        refreshAuditData,
         controls,
         addControl,
         updateControl,
@@ -1479,6 +1629,7 @@ export const AuditProvider: React.FC<{
         updateEvidenceStatus,
         createEvidenceRequest,
         sampleTransactions,
+        setSampleTransactions,
         updateTestResult,
         bulkUpdateTestResults,
         findings,
@@ -1507,6 +1658,17 @@ export const AuditProvider: React.FC<{
         auditCommitteeKams,
         updateAuditCommitteeKam: (id, u) => updateFrameworkItem(setAuditCommitteeKams, "COMMITTEE_KAM", id, u),
         rootCauseItems,
+        controlTests,
+        setControlTests,
+        testRuns,
+        setTestRuns,
+        auditExceptions,
+        setAuditExceptions,
+        reraAccounts,
+        setReraAccounts,
+        setFindings,
+        setCorrectiveActions,
+        setSops,
         notifications,
         markNotificationRead: (id) => setNotifications((p) => p.map((n) => (n.id === id ? { ...n, isRead: true } : n))),
         markAllNotificationsRead: () => setNotifications((p) => p.map((n) => ({ ...n, isRead: true }))),

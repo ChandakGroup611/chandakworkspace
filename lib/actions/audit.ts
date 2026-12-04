@@ -96,6 +96,10 @@ export async function fetchAuditBootstrapAction() {
     subledgerRes,
     scopeItemsRes,
     frameworkRes,
+    controlTestsRes,
+    testRunsRes,
+    exceptionsRes,
+    reraAccountsRes,
   ] = await Promise.all([
     supabaseAdmin.from("departments").select("id, code, name, is_deleted").eq("is_deleted", false).order("name"),
     supabaseAdmin.from("audit_projects").select("*").eq("is_deleted", false).order("name"),
@@ -128,6 +132,10 @@ export async function fetchAuditBootstrapAction() {
     supabaseAdmin.from("audit_real_estate_subledgers").select("*").order("created_at", { ascending: false }),
     supabaseAdmin.from("audit_scope_items").select("*").order("item_number", { ascending: true }),
     supabaseAdmin.from("audit_framework_records").select("*").order("created_at", { ascending: false }),
+    supabaseAdmin.from("audit_control_tests").select("*").order("created_at", { ascending: false }),
+    supabaseAdmin.from("audit_test_runs").select("*").order("started_at", { ascending: false }).limit(100),
+    supabaseAdmin.from("audit_exceptions").select("*").order("updated_at", { ascending: false }).limit(300),
+    supabaseAdmin.from("audit_rera_accounts").select("*").order("bank_account_name"),
   ]);
 
   const departments = (deptRes.data || [])
@@ -199,6 +207,7 @@ export async function fetchAuditBootstrapAction() {
       content: c.content,
       mandatoryRequirement: Boolean(c.mandatory_requirement),
       delegationOfAuthority: c.delegation_of_authority || undefined,
+      metadata: c.metadata || {},
     });
     clausesBySop.set(c.sop_id, list);
   }
@@ -507,6 +516,82 @@ export async function fetchAuditBootstrapAction() {
     auditCommitteeKams: frameworkByType("COMMITTEE_KAM"),
     rootCauseItems: frameworkByType("ROOT_CAUSE"),
     draftReport: frameworkByType("FY_DRAFT_REPORT")[0] || null,
+    controlTests: (controlTestsRes.data || [])
+      .filter((t: any) => isRecordInScope(scope, { department_id: t.department_id, project_id: t.project_id }, bypassScope))
+      .map((t: any) => ({
+        id: t.id,
+        controlId: t.control_id,
+        departmentId: t.department_id || undefined,
+        projectId: t.project_id || undefined,
+        ruleKey: t.rule_key,
+        params: t.params || {},
+        source: t.source || "IN4",
+        frequency: t.frequency || "DAILY",
+        lookback: t.lookback || "FY_TO_DATE",
+        status: t.status || "DRAFT",
+        version: Number(t.version || 1),
+        sopClauseId: t.sop_clause_id || undefined,
+        sopVersion: t.sop_version || undefined,
+        toleranceCount: Number(t.tolerance_count || 0),
+        materialityInr: Number(t.materiality_inr || 0),
+        aiSuggested: Boolean(t.ai_suggested),
+        approvedByName: t.approved_by_name || undefined,
+        approvedAt: t.approved_at || undefined,
+        nextRunAt: t.next_run_at || undefined,
+        lastRunAt: t.last_run_at || undefined,
+      })),
+    testRuns: (testRunsRes.data || [])
+      .filter((r: any) => isRecordInScope(scope, { department_id: r.department_id, project_id: r.project_id }, bypassScope))
+      .map((r: any) => ({
+        id: r.id,
+        testId: r.test_id,
+        ruleKey: r.rule_key,
+        ruleVersion: r.rule_version,
+        periodFrom: r.period_from,
+        periodTo: r.period_to,
+        populationCount: Number(r.population_count || 0),
+        exceptionCount: Number(r.exception_count || 0),
+        exceptionAmountInr: Number(r.exception_amount_inr || 0),
+        status: r.status || "DONE",
+        error: r.error || undefined,
+        startedAt: r.started_at,
+        finishedAt: r.finished_at || undefined,
+        triggeredBy: r.triggered_by || "CRON",
+      })),
+    auditExceptions: (exceptionsRes.data || [])
+      .filter((e: any) => isRecordInScope(scope, { department_id: e.department_id, project_id: e.project_id }, bypassScope))
+      .map((e: any) => ({
+        id: e.id,
+        runId: e.run_id,
+        testId: e.test_id,
+        recordKey: e.record_key,
+        record: e.record || {},
+        amountInr: Number(e.amount_inr || 0),
+        partyName: e.party_name || "",
+        project: e.project || "",
+        company: e.company || "",
+        txnDate: e.txn_date || undefined,
+        state: e.state || "OPEN",
+        aiTriage: e.ai_triage || null,
+        aiReason: e.ai_reason || undefined,
+        aiCitations: Array.isArray(e.ai_citations) ? e.ai_citations : [],
+        auditorDecision: e.auditor_decision || null,
+        findingId: e.finding_id || undefined,
+      })),
+    reraAccounts: (reraAccountsRes.data || [])
+      .filter((a: any) => isRecordInScope(scope, { project_id: a.project_id }, bypassScope))
+      .map((a: any) => ({
+        id: a.id,
+        bankAccountId: Number(a.bank_account_id),
+        bankAccountName: a.bank_account_name || "",
+        projectId: a.project_id || undefined,
+        projectName: a.project_name || undefined,
+        accountRole: (a.account_role === "SEPARATE" ? "SEPARATE" : "TRANSACTION") as "TRANSACTION" | "SEPARATE",
+        allowedVendorTypes: Array.isArray(a.allowed_vendor_types) ? a.allowed_vendor_types.map(Number) : [1, 2, 3, 4, 10, 11, 13],
+        confirmedBy: a.confirmed_by || undefined,
+        confirmedAt: a.confirmed_at || undefined,
+        isActive: a.is_active !== false,
+      })),
   };
 }
 
@@ -574,7 +659,7 @@ export async function saveAuditSopAction(input: {
   fileSizeBytes?: number;
   summary?: string;
   tags?: string[];
-  clauses?: Array<{ clauseNumber: string; title: string; content: string; mandatoryRequirement?: boolean; delegationOfAuthority?: string }>;
+  clauses?: Array<{ clauseNumber: string; title: string; content: string; mandatoryRequirement?: boolean; delegationOfAuthority?: string; metadata?: Record<string, unknown> }>;
 }) {
   const auth = await requireAudit("AUDIT_SOP_MANAGE", { department_id: input.departmentId || null });
   const { data, error } = await supabaseAdmin
@@ -604,17 +689,23 @@ export async function saveAuditSopAction(input: {
     .single();
   if (error) return { success: false, error: error.message };
 
+  let savedClauses: any[] = [];
   if (input.clauses && input.clauses.length > 0) {
-    await supabaseAdmin.from("audit_sop_clauses").insert(
-      input.clauses.map((c) => ({
-        sop_id: data.id,
-        clause_number: c.clauseNumber,
-        title: c.title,
-        content: c.content,
-        mandatory_requirement: Boolean(c.mandatoryRequirement),
-        delegation_of_authority: c.delegationOfAuthority || null,
-      }))
-    );
+    const { data: cData } = await supabaseAdmin
+      .from("audit_sop_clauses")
+      .insert(
+        input.clauses.map((c) => ({
+          sop_id: data.id,
+          clause_number: c.clauseNumber,
+          title: c.title,
+          content: c.content,
+          mandatory_requirement: Boolean(c.mandatoryRequirement),
+          delegation_of_authority: c.delegationOfAuthority || null,
+          metadata: c.metadata || {},
+        }))
+      )
+      .select();
+    savedClauses = cData || [];
   }
 
   await writeAuditTrail({
@@ -627,7 +718,7 @@ export async function saveAuditSopAction(input: {
     entityTitle: data.title,
   });
 
-  return { success: true, data };
+  return { success: true, data, clauses: savedClauses };
 }
 
 export async function createAuditEngagementAction(input: {
@@ -792,6 +883,7 @@ export async function createAuditFindingAction(input: {
   consequence?: string;
   correctiveAction?: string;
   financialExposureINR?: number;
+  exposureCategory?: string;
   actionOwnerName?: string;
   targetClosureDate?: string;
   isAiGeneratedProposal?: boolean;
@@ -817,6 +909,7 @@ export async function createAuditFindingAction(input: {
       consequence: input.consequence || "",
       corrective_action: input.correctiveAction || "",
       financial_exposure_inr: Number(input.financialExposureINR || 0),
+      exposure_category: input.exposureCategory || null,
       action_owner_name: input.actionOwnerName || "",
       target_closure_date: input.targetClosureDate || null,
       finding_status: "DRAFT",
@@ -1047,7 +1140,8 @@ export async function updateEvidenceStatusAction(id: string, status: string, not
     .maybeSingle();
   if (!existing) return { success: false, error: "Evidence request not found." };
 
-  const auth = await requireAudit("AUDIT_EVIDENCE_UPLOAD", {
+  const requiredPerm = status === "SUBMITTED" ? "AUDIT_EVIDENCE_UPLOAD" : "AUDIT_FIELDWORK";
+  const auth = await requireAudit(requiredPerm, {
     department_id: existing.department_id,
     project_id: existing.project_id,
   });

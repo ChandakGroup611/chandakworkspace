@@ -24,10 +24,12 @@ import {
 } from "lucide-react";
 import { deleteTicket } from "@/lib/actions/tickets";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useIsDesktop } from "@/hooks/useMediaQuery";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { usePermissions } from "@/hooks/usePermissions";
 import { fetchTicketDashboardData } from "@/lib/actions/tickets";
 import { PageContainer } from "@/components/layout/PageContainer";
+import { appendReturnTo, currentBrowserUrl } from "@/lib/navigation/list-state";
 import { PageHeader } from "@/components/layout/PageHeader";
 import {
   AppTable,
@@ -104,6 +106,9 @@ function TicketsPageContent() {
   const [dueFrom, setDueFrom] = useState("");
   const [dueTo, setDueTo] = useState("");
   const [dateError, setDateError] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const TICKETS_PAGE_SIZE = 50;
+  const isDesktop = useIsDesktop();
 
   const isTicketsFilterHydratedRef = useRef(false);
   useEffect(() => {
@@ -125,11 +130,41 @@ function TicketsPageContent() {
           if (typeof p.createdTo === "string") setCreatedTo(p.createdTo);
           if (typeof p.dueFrom === "string") setDueFrom(p.dueFrom);
           if (typeof p.dueTo === "string") setDueTo(p.dueTo);
+          if (typeof p.currentPage === "number" && p.currentPage >= 1) setCurrentPage(p.currentPage);
         }
       }
     } catch { /* ignore */ }
     isTicketsFilterHydratedRef.current = true;
   }, []);
+
+  const prevTicketsFilterSigRef = useRef<string | null>(null);
+  const ticketsFilterSig = useMemo(
+    () =>
+      JSON.stringify({
+        searchQuery,
+        selectedScopes,
+        selectedStatuses,
+        selectedPriorities,
+        selectedDepartments,
+        selectedAssignees,
+        selectedCategories,
+        selectedCard,
+        dateMode,
+        createdFrom,
+        createdTo,
+        dueFrom,
+        dueTo,
+      }),
+    [searchQuery, selectedScopes, selectedStatuses, selectedPriorities, selectedDepartments, selectedAssignees, selectedCategories, selectedCard, dateMode, createdFrom, createdTo, dueFrom, dueTo]
+  );
+
+  useEffect(() => {
+    if (!isTicketsFilterHydratedRef.current) return;
+    if (prevTicketsFilterSigRef.current !== null && prevTicketsFilterSigRef.current !== ticketsFilterSig) {
+      setCurrentPage(1);
+    }
+    prevTicketsFilterSigRef.current = ticketsFilterSig;
+  }, [ticketsFilterSig]);
 
   useEffect(() => {
     if (!isTicketsFilterHydratedRef.current) return;
@@ -150,10 +185,11 @@ function TicketsPageContent() {
           createdTo,
           dueFrom,
           dueTo,
+          currentPage,
         })
       );
     } catch { /* ignore */ }
-  }, [searchQuery, selectedScopes, selectedStatuses, selectedPriorities, selectedDepartments, selectedAssignees, selectedCategories, selectedCard, dateMode, createdFrom, createdTo, dueFrom, dueTo]);
+  }, [searchQuery, selectedScopes, selectedStatuses, selectedPriorities, selectedDepartments, selectedAssignees, selectedCategories, selectedCard, dateMode, createdFrom, createdTo, dueFrom, dueTo, currentPage]);
 
   const [showWizard, setShowWizard] = useState(false);
   // Record standard: the ticket just raised is highlighted in the list.
@@ -266,7 +302,7 @@ function TicketsPageContent() {
   }, []);
 
   const handleTicketClick = (ticket: any) => {
-    router.push(`/tickets/${ticket.dbId}`);
+    router.push(appendReturnTo(`/tickets/${ticket.dbId}`, currentBrowserUrl()));
   };
 
   const isSuperAdminUser = roleCode === "SUPER_ADMIN" || hasPermission("SUPER_ADMIN");
@@ -487,6 +523,7 @@ function TicketsPageContent() {
     setCreatedTo("");
     setDueFrom("");
     setDueTo("");
+    setCurrentPage(1);
     setDateError(null);
     try {
       window.sessionStorage.removeItem("chandak_tickets_list_filter_state_v1");
@@ -543,7 +580,7 @@ function TicketsPageContent() {
         }
       />
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+      <div className="flex flex-col gap-3">
         {/* Interactive KPI Summary Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           <button
@@ -847,7 +884,7 @@ function TicketsPageContent() {
         )}
 
         {/* Tickets Table / List Area */}
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-w-0 flex-1">
           {loading && tickets.length === 0 ? (
             <div className="theme-card-structural flex h-64 items-center justify-center">
               <ChandakLoader size="md" title="Loading tickets…" />
@@ -871,11 +908,19 @@ function TicketsPageContent() {
                 }
               />
             </div>
-          ) : (
+          ) : (() => {
+            const totalTicketPages = Math.max(1, Math.ceil(filteredTickets.length / TICKETS_PAGE_SIZE));
+            const safeTicketPage = Math.min(currentPage, totalTicketPages);
+            const pagedTickets = filteredTickets.slice(
+              (safeTicketPage - 1) * TICKETS_PAGE_SIZE,
+              safeTicketPage * TICKETS_PAGE_SIZE
+            );
+            return (
             <>
-              {/* Mobile cards view (< 1024px) */}
-              <ul className="space-y-2 lg:hidden">
-                {filteredTickets.map((ticket) => {
+              {!isDesktop ? (
+              /* Mobile cards view (< 1024px) */
+              <ul className="space-y-2">
+                {pagedTickets.map((ticket) => {
                   const overdue = isOverdue(ticket);
                   return (
                     <li key={ticket.dbId}>
@@ -955,9 +1000,9 @@ function TicketsPageContent() {
                   );
                 })}
               </ul>
-
-              {/* Desktop Table View (>= 1024px) */}
-              <div className="hidden lg:block">
+              ) : (
+              /* Desktop Table View (>= 1024px) */
+              <div>
                 <AppTableContainer>
                   <AppTable>
                     <AppTableHeader>
@@ -975,7 +1020,7 @@ function TicketsPageContent() {
                       </AppTableRow>
                     </AppTableHeader>
                     <AppTableBody>
-                      {filteredTickets.map((ticket) => {
+                      {pagedTickets.map((ticket) => {
                         const overdue = isOverdue(ticket);
                         return (
                           <AppTableRow key={ticket.dbId} data-record-id={ticket.id} data-highlight={createdCode === ticket.id || undefined} onClick={() => handleTicketClick(ticket)} className="cursor-pointer hover:bg-surface-hover">
@@ -1032,7 +1077,7 @@ function TicketsPageContent() {
                                   type="button"
                                   aria-label={`View ${ticket.id}`}
                                   title="View"
-                                  onClick={() => router.push(`/tickets/${ticket.dbId}?mode=view`)}
+                                  onClick={() => router.push(appendReturnTo(`/tickets/${ticket.dbId}?mode=view`, currentBrowserUrl()))}
                                   className={ROW_ICON_BTN}
                                 >
                                   <Eye className="h-4 w-4" aria-hidden />
@@ -1042,7 +1087,7 @@ function TicketsPageContent() {
                                     type="button"
                                     aria-label={`Edit ${ticket.id}`}
                                     title="Edit"
-                                    onClick={() => router.push(`/tickets/${ticket.dbId}?mode=edit`)}
+                                    onClick={() => router.push(appendReturnTo(`/tickets/${ticket.dbId}?mode=edit`, currentBrowserUrl()))}
                                     className={ROW_ICON_BTN}
                                   >
                                     <Edit2 className="h-4 w-4" aria-hidden />
@@ -1072,8 +1117,38 @@ function TicketsPageContent() {
                   </AppTable>
                 </AppTableContainer>
               </div>
+              )}
+              {totalTicketPages > 1 && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border bg-surface px-3 py-2 text-xs text-muted">
+                  <span className="tabular-nums">
+                    Showing {(safeTicketPage - 1) * TICKETS_PAGE_SIZE + 1}–{Math.min(safeTicketPage * TICKETS_PAGE_SIZE, filteredTickets.length)} of {filteredTickets.length} tickets
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <AppButton
+                      variant="secondary"
+                      size="sm"
+                      disabled={safeTicketPage <= 1}
+                      onClick={() => setCurrentPage(Math.max(1, safeTicketPage - 1))}
+                    >
+                      Previous
+                    </AppButton>
+                    <span className="font-medium text-foreground tabular-nums">
+                      Page {safeTicketPage} / {totalTicketPages}
+                    </span>
+                    <AppButton
+                      variant="secondary"
+                      size="sm"
+                      disabled={safeTicketPage >= totalTicketPages}
+                      onClick={() => setCurrentPage(Math.min(totalTicketPages, safeTicketPage + 1))}
+                    >
+                      Next
+                    </AppButton>
+                  </div>
+                </div>
+              )}
             </>
-          )}
+            );
+          })()}
         </div>
       </div>
 

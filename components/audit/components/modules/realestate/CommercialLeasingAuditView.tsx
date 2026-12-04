@@ -19,17 +19,20 @@ export const CommercialLeasingAuditView: React.FC = () => {
     commercialLeases,
     departments,
     createFinding,
+    hasAuditPermission,
     setActiveTab,
     addToast
   } = useAudit();
+
+  const canManageFindings = hasAuditPermission('AUDIT_FINDINGS_MANAGE');
 
   // Macro KPIs
   const totalLeasedAreaSqFt = commercialLeases.reduce((acc, cl) => acc + cl.leasedCarpetSqFt, 0);
   const totalUnderReportedSalesLakhs = commercialLeases.reduce((acc, cl) => acc + cl.salesUnderReportingVarianceINR, 0) / 100000;
   const totalRecoverableTurnoverRentLakhs = commercialLeases.reduce((acc, cl) => acc + cl.additionalRevShareRecoverableINR, 0) / 100000;
 
-  const handleEscalateToFinding = (lease: CommercialLeaseCamAudit) => {
-    createFinding({
+  const handleEscalateToFinding = async (lease: CommercialLeaseCamAudit) => {
+    const ok = await createFinding({
       title: `Retail Tenant Turnover Under-Reporting & Revenue Share Deficit: ${lease.tenantName} (${lease.assetName})`,
       departmentId: resolveAuditDepartmentId(departments, 'sales', 'leasing', 'crm'),
       riskRating: 'HIGH',
@@ -41,8 +44,7 @@ export const CommercialLeasingAuditView: React.FC = () => {
       financialExposureINR: lease.additionalRevShareRecoverableINR * 12, // Annualized
       actionOwnerName: 'Head of Commercial Leasing & Retail Asset Operations'
     });
-    setActiveTab('FINDINGS_MANAGER');
-    addToast('Leasing Finding Raised', 'Tenant revenue share deficit escalated to 5-Part Finding', 'SUCCESS');
+    if (ok) setActiveTab('FINDINGS_MANAGER');
   };
 
   return (
@@ -208,7 +210,7 @@ export const CommercialLeasingAuditView: React.FC = () => {
 
                   <td>
                     <div style={{ display: 'flex', gap: 6 }}>
-                      {isUnderReported && (
+                      {isUnderReported && canManageFindings && (
                         <button
                           className="btn btn-primary"
                           style={{ padding: '4px 8px', fontSize: '0.7rem' }}

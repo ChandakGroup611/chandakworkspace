@@ -738,6 +738,8 @@
   font-weight: 500;
   padding: 7px 14px;
   min-height: 40px;
+  min-width: 0;
+  max-width: 100%;
   border-radius: var(--radius-sm);
   outline: none;
   cursor: pointer;

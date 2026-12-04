@@ -23,9 +23,13 @@ import {
   DashboardSliceKey,
   getDaysUntilDue,
   getRecordHref,
+  getRequiredPermissionForRecord,
   isItemResolved,
   matchesDashboardSlice,
 } from "@/lib/dashboard/metric-filters";
+import { usePermissions } from "@/hooks/usePermissions";
+import { currentBrowserUrl } from "@/lib/navigation/list-state";
+import { toast } from "react-toastify";
 
 const SLICE_LABELS: Record<DashboardSliceKey, string> = {
   all: "All Deliverables",
@@ -51,6 +55,7 @@ interface DashboardDetailsFilterState {
 export default function DashboardDetailsClient({ initialMetrics }: { initialMetrics: any[] }) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { hasPermission, hasAnyPermission } = usePermissions();
 
   const urlSlice = (searchParams.get("slice") as DashboardSliceKey) || "all";
   const urlModule = searchParams.get("module") || "";
@@ -360,11 +365,19 @@ export default function DashboardDetailsClient({ initialMetrics }: { initialMetr
               {filtered.map((m, idx) => {
                 const diff = getDaysUntilDue(m.dueDate);
                 const resolved = isItemResolved(m);
-                const href = getRecordHref(m);
+                const href = getRecordHref(m, currentBrowserUrl());
+                const reqPerm = getRequiredPermissionForRecord(m);
+                const canOpen = !reqPerm ? true : Array.isArray(reqPerm) ? hasAnyPermission(reqPerm) : hasPermission(reqPerm);
                 return (
                   <AppTableRow
                     key={`${m.module}-${m.id}-${idx}`}
-                    onClick={() => router.push(href)}
+                    onClick={() => {
+                      if (!canOpen) {
+                        toast.info(`You do not have permission to view ${m.module || "this transaction"}.`);
+                        return;
+                      }
+                      router.push(href);
+                    }}
                     className="cursor-pointer hover:bg-surface-hover/60 transition-colors"
                   >
                     <AppTableCell className="font-mono text-xs font-semibold text-primary whitespace-nowrap">

@@ -64,7 +64,7 @@ export default async function VehicleModulePage({ params }: PageProps) {
   const hasVehicleAccess = allowed.modules.some(m => m.code === "VEHICLE_DESK");
 
   if (!hasVehicleAccess) {
-    redirect("/select-module");
+    redirect("/no-access?module=VEHICLE_DESK");
   }
 
   const resolvedParams = await params;

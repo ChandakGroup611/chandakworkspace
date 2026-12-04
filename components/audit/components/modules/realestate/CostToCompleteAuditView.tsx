@@ -24,9 +24,13 @@ export const CostToCompleteAuditView: React.FC = () => {
     selectedProjectId,
     updateCostToComplete,
     createFinding,
+    hasAuditPermission,
     setActiveTab,
     addToast
   } = useAudit();
+
+  const canRealEstate = hasAuditPermission('AUDIT_REAL_ESTATE');
+  const canManageFindings = hasAuditPermission('AUDIT_FINDINGS_MANAGE');
 
   const [selectedAuditForDetail, setSelectedAuditForDetail] = useState<CostToCompleteAudit | null>(null);
 
@@ -42,9 +46,9 @@ export const CostToCompleteAuditView: React.FC = () => {
   const totalUnapprovedVariationsLakhs = filteredAudits.reduce((acc, c) => acc + c.unapprovedVariationClaimsINR, 0) / 100000;
   const totalPendingEscalationsLakhs = filteredAudits.reduce((acc, c) => acc + c.escalationClaimsPendingINR, 0) / 100000;
 
-  const handleEscalateToFinding = (audit: CostToCompleteAudit) => {
+  const handleEscalateToFinding = async (audit: CostToCompleteAudit) => {
     const proj = projects.find(p => p.id === audit.projectId);
-    createFinding({
+    const ok = await createFinding({
       title: `Critical Budget Overrun & Unapproved Variations: ${audit.packageCategory} at ${proj?.name || 'Project'}`,
       departmentId: resolveAuditDepartmentId(departments, 'finance', 'account', 'acc'),
       projectId: audit.projectId,
@@ -57,8 +61,7 @@ export const CostToCompleteAuditView: React.FC = () => {
       financialExposureINR: Math.abs(audit.varianceAtCompletionINR) + audit.unapprovedVariationClaimsINR,
       actionOwnerName: 'Chief Project Officer (CPO) & Head of Contracts'
     });
-    setActiveTab('FINDINGS_MANAGER');
-    addToast('Audit Finding Created', 'Cost-to-Complete overrun escalated to 5-Part Finding', 'SUCCESS');
+    if (ok) setActiveTab('FINDINGS_MANAGER');
   };
 
   const handleUpdateStatus = (id: string, action: CostToCompleteAudit['seniorAuditorAction']) => {
@@ -286,7 +289,7 @@ export const CostToCompleteAuditView: React.FC = () => {
                       >
                         Auditor Notes
                       </button>
-                      {audit.riskRating === 'CRITICAL' || audit.riskRating === 'HIGH' ? (
+                      {(audit.riskRating === 'CRITICAL' || audit.riskRating === 'HIGH') && canManageFindings ? (
                         <button
                           className="btn btn-primary"
                           style={{ padding: '4px 8px', fontSize: '0.7rem' }}
@@ -306,28 +309,8 @@ export const CostToCompleteAuditView: React.FC = () => {
 
       {/* Auditor Detail Modal */}
       {selectedAuditForDetail && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: 'rgba(0, 0, 0, 0.75)',
-          backdropFilter: 'blur(4px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1000
-        }}>
-          <div style={{
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border-medium)',
-            borderRadius: 'var(--radius-md)',
-            width: 620,
-            maxWidth: '92vw',
-            padding: '24px',
-            boxShadow: 'var(--shadow-lg)'
-          }}>
+        <div className="modal-backdrop">
+          <div className="modal-card" style={{ width: 620, maxWidth: '92vw', padding: '24px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
               <div>
                 <span className="badge badge-gold" style={{ marginBottom: 4, display: 'inline-block' }}>
@@ -362,11 +345,7 @@ export const CostToCompleteAuditView: React.FC = () => {
                 </p>
               </div>
 
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(2, 1fr)',
-                gap: 12
-              }}>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div style={{ background: 'var(--bg-surface-elevated)', padding: '10px', borderRadius: 'var(--radius-sm)' }}>
                   <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Cost Performance Index (CPI)</div>
                   <div style={{ fontSize: '1.1rem', fontWeight: 700, color: selectedAuditForDetail.costPerformanceIndex < 1.0 ? '#FB7185' : '#10B981' }}>
@@ -388,9 +367,10 @@ export const CostToCompleteAuditView: React.FC = () => {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <label style={{ fontSize: '0.75rem', fontWeight: 600 }}>Senior Audit Directive:</label>
-                <div style={{ display: 'flex', gap: 8 }}>
+              {canRealEstate && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <label style={{ fontSize: '0.75rem', fontWeight: 600 }}>Senior Audit Directive:</label>
+                  <div className="flex flex-wrap gap-2">
                   <button
                     className={`btn ${selectedAuditForDetail.seniorAuditorAction === 'BUDGET_FREEZE_RECOMMENDED' ? 'btn-primary' : 'btn-secondary'}`}
                     style={{ flex: 1, fontSize: '0.75rem' }}
@@ -421,8 +401,9 @@ export const CostToCompleteAuditView: React.FC = () => {
                   >
                     Clear On Track
                   </button>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           </div>
         </div>

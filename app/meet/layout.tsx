@@ -19,7 +19,7 @@ export default async function MeetLayout({
   const hasAccess = isAdmin || modules.some((m) => m.code === "CHANDAK_MEET");
 
   if (!hasAccess) {
-    redirect("/select-module");
+    redirect("/no-access?module=CHANDAK_MEET");
   }
 
   return (

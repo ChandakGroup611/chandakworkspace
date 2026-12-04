@@ -26,8 +26,8 @@ export const MyWork: React.FC = () => {
     evidenceRequests,
     findings,
     correctiveActions,
-    sampleTransactions,
     reportData,
+    hasAuditPermission,
     setActiveTab,
     setSelectedEngagementId,
     addToast,
@@ -38,21 +38,38 @@ export const MyWork: React.FC = () => {
   const [loggedHours, setLoggedHours] = useState(38);
   const budgetedHours = 50;
 
-  const isAuditTeam = ['HEAD_AUDIT', 'AUDIT_MGR', 'LEAD_AUDITOR', 'AUDITOR', 'SUPER_ADMIN'].includes(currentUser.role);
-  const isDeptUser = ['DEPT_HEAD', 'PROCESS_OWNER', 'EVIDENCE_CONTRIB'].includes(currentUser.role);
+  const canFieldwork = hasAuditPermission('AUDIT_FIELDWORK');
+  const canManageFindings = hasAuditPermission('AUDIT_FINDINGS_MANAGE');
+  const canManageCapa = hasAuditPermission('AUDIT_CAPA_MANAGE');
+  const canRespondCapa = hasAuditPermission('AUDIT_CAPA_RESPOND');
+  const canUploadEvidence = hasAuditPermission('AUDIT_EVIDENCE_UPLOAD');
+  const isAuditTeam = canFieldwork || canManageFindings || canManageCapa;
+  const isDeptUser = !isAuditTeam && (canUploadEvidence || canRespondCapa);
 
-  // Filter tasks based on role
-  const pendingEvidence = evidenceRequests.filter(e =>
+  const baseEvidence = evidenceRequests.filter(e =>
     isDeptUser ? ['REQUESTED', 'OVERDUE'].includes(e.status) : ['SUBMITTED', 'UNDER_REVIEW'].includes(e.status)
   );
-
-  const pendingFindings = findings.filter(f =>
+  const baseFindings = findings.filter(f =>
     isDeptUser ? !f.managementResponse : f.findingStatus === 'DRAFT' || f.findingStatus === 'QUALITY_REVIEW'
   );
-
-  const pendingActions = correctiveActions.filter(a =>
+  const baseActions = correctiveActions.filter(a =>
     isDeptUser ? a.status === 'IN_PROGRESS' || a.status === 'OVERDUE' : a.status === 'PENDING_VALIDATION'
   );
+
+  const urgentTotalCount =
+    baseEvidence.filter(e => e.status === 'OVERDUE' || e.urgency === 'HIGH').length +
+    baseFindings.filter(f => f.riskRating === 'CRITICAL' || f.riskRating === 'HIGH').length +
+    baseActions.filter(a => a.status === 'OVERDUE' || a.priority === 'HIGH').length;
+
+  const pendingEvidence = urgencyFilter === 'CRITICAL'
+    ? baseEvidence.filter(e => e.status === 'OVERDUE' || e.urgency === 'HIGH')
+    : baseEvidence;
+  const pendingFindings = urgencyFilter === 'CRITICAL'
+    ? baseFindings.filter(f => f.riskRating === 'CRITICAL' || f.riskRating === 'HIGH')
+    : baseFindings;
+  const pendingActions = urgencyFilter === 'CRITICAL'
+    ? baseActions.filter(a => a.status === 'OVERDUE' || a.priority === 'HIGH')
+    : baseActions;
 
   // Quick Batch Actions
   const handleBatchApproveEvidence = () => {
@@ -83,10 +100,11 @@ export const MyWork: React.FC = () => {
         flexWrap: 'wrap',
         gap: 20
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16, minWidth: 0 }}>
           <div style={{
             width: 54,
             height: 54,
+            flexShrink: 0,
             borderRadius: '50%',
             background: 'linear-gradient(135deg, var(--accent-gold), #B8860B)',
             color: '#080D1A',
@@ -99,8 +117,8 @@ export const MyWork: React.FC = () => {
           }}>
             {currentUser.avatar}
           </div>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
               <h2 style={{ fontSize: '1.4rem', margin: 0, fontWeight: 700 }}>
                 Welcome back, {currentUser.name}
               </h2>
@@ -122,16 +140,8 @@ export const MyWork: React.FC = () => {
         </div>
 
         {/* Time-Tracking Progress Widget */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 24,
-          background: 'var(--bg-surface-overlay)',
-          padding: '12px 18px',
-          borderRadius: 'var(--radius-md)',
-          border: '1px solid var(--border-subtle)'
-        }}>
-          <div>
+        <div className="flex flex-wrap items-center gap-4 bg-[var(--bg-surface-overlay)] px-4 py-3 rounded-lg border border-[var(--border-subtle)] max-w-full">
+          <div className="min-w-[140px]">
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', marginBottom: 4 }}>
               <span style={{ color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
                 <Timer size={12} /> Audit Engagement Hours:
@@ -139,13 +149,15 @@ export const MyWork: React.FC = () => {
               <strong style={{ color: 'var(--accent-gold)' }}>{loggedHours} / {budgetedHours} hrs</strong>
             </div>
             <div style={{ width: 140, height: 6, background: 'var(--bg-surface)', borderRadius: 3, overflow: 'hidden' }}>
-              <div style={{ width: `${(loggedHours / budgetedHours) * 100}%`, height: '100%', background: 'linear-gradient(90deg, var(--accent-gold), var(--accent-teal))' }} />
+              <div style={{ width: `${Math.min(100, (loggedHours / budgetedHours) * 100)}%`, height: '100%', background: 'linear-gradient(90deg, var(--accent-gold), var(--accent-teal))' }} />
             </div>
           </div>
 
-          <button className="btn btn-secondary btn-sm" onClick={handleLogHours} title="Log +4 hours">
-            <Plus size={12} /> Log Time
-          </button>
+          {isAuditTeam && (
+            <button className="btn btn-secondary btn-sm" onClick={handleLogHours} title="Log +4 hours">
+              <Plus size={12} /> Log Time
+            </button>
+          )}
 
           <div style={{ borderLeft: '1px solid var(--border-medium)', paddingLeft: 18, textAlign: 'right' }}>
             <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Actionable Items</div>
@@ -157,27 +169,20 @@ export const MyWork: React.FC = () => {
       </div>
 
       {/* Batch Processing & Quick Filter Toolbar */}
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 20,
-        gap: 16,
-        flexWrap: 'wrap'
-      }}>
-        <div style={{ display: 'flex', gap: 8 }}>
+      <div className="flex justify-between items-center mb-5 gap-4 flex-wrap">
+        <div className="flex flex-wrap gap-2">
           <button
             className={`filter-pill ${urgencyFilter === 'ALL' ? 'active' : ''}`}
             onClick={() => setUrgencyFilter('ALL')}
           >
-            All Actionable Tasks ({pendingEvidence.length + pendingFindings.length + pendingActions.length})
+            All Actionable Tasks ({baseEvidence.length + baseFindings.length + baseActions.length})
           </button>
           <button
             className={`filter-pill ${urgencyFilter === 'CRITICAL' ? 'active' : ''}`}
             onClick={() => setUrgencyFilter('CRITICAL')}
           >
             <Flame size={14} style={{ display: 'inline', marginRight: 4, color: 'var(--risk-critical)' }} />
-            High Urgency / Overdue (2)
+            High Urgency / Overdue ({urgentTotalCount})
           </button>
           <button
             className={`filter-pill ${urgencyFilter === 'PENDING_ME' ? 'active' : ''}`}
@@ -187,20 +192,22 @@ export const MyWork: React.FC = () => {
           </button>
         </div>
 
-        <div style={{ display: 'flex', gap: 10 }}>
-          {isAuditTeam && pendingEvidence.length > 0 && (
-            <button className="btn btn-secondary btn-sm" onClick={handleBatchApproveEvidence}>
-              <CheckCheck size={14} /> Batch Approve Evidence ({pendingEvidence.length})
+        {isAuditTeam && (
+          <div className="flex flex-wrap gap-2">
+            {pendingEvidence.length > 0 && (
+              <button className="btn btn-secondary btn-sm" onClick={handleBatchApproveEvidence}>
+                <CheckCheck size={14} /> Batch Approve Evidence ({pendingEvidence.length})
+              </button>
+            )}
+            <button className="btn btn-secondary btn-sm" onClick={handleBatchRemediationNudge}>
+              <Clock size={14} /> Nudge Action Owners
             </button>
-          )}
-          <button className="btn btn-secondary btn-sm" onClick={handleBatchRemediationNudge}>
-            <Clock size={14} /> Nudge Action Owners
-          </button>
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Grid of Work Queues */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 24 }}>
+      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
         {/* Queue 1: Evidence Requests */}
         <div className="cal-card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>

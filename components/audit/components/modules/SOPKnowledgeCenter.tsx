@@ -1,7 +1,14 @@
 import React, { useState } from 'react';
+import { createClient } from '@/utils/supabase/client';
 import { useAudit } from '../../context/AuditContext';
 import { SOPDocument, SOPClause } from '../../types';
 import { resolveAuditDepartmentId } from '../../utils/exportUtils';
+import {
+  extractSopClausesAction,
+  confirmSopClauseParametersAction,
+  runAutomativeSopAnalysisAction,
+  type AutomativeRuleRunSummary,
+} from '@/lib/actions/audit-auto';
 import {
   BookOpen,
   Search,
@@ -26,7 +33,7 @@ import {
 } from 'lucide-react';
 
 export const SOPKnowledgeCenter: React.FC = () => {
-  const { sops, departments, addSOP, updateSOP, setActiveTab, hasAuditPermission, addToast } = useAudit();
+  const { sops, setSops, departments, addSOP, updateSOP, refreshAuditData, setActiveTab, hasAuditPermission, addToast } = useAudit();
   const canManageSop = hasAuditPermission('AUDIT_SOP_MANAGE');
   const [selectedSopId, setSelectedSopId] = useState<string>(sops[0]?.id || '');
   const [searchQuery, setSearchQuery] = useState('');
@@ -35,11 +42,34 @@ export const SOPKnowledgeCenter: React.FC = () => {
   const [showAddClauseModal, setShowAddClauseModal] = useState(false);
   const [filterMandatoryOnly, setFilterMandatoryOnly] = useState(false);
   const [selectedBoundingBox, setSelectedBoundingBox] = useState<number | null>(null);
+  const [analyzingSop, setAnalyzingSop] = useState(false);
+  const [automativeReport, setAutomativeReport] = useState<{
+    sopId: string;
+    sopCode: string;
+    sopTitle: string;
+    sopPeriod: string;
+    aiProvider: 'ai' | 'deterministic';
+    totalRulesExecuted: number;
+    totalPopulation: number;
+    totalExceptions: number;
+    totalExposureInr: number;
+    results: AutomativeRuleRunSummary[];
+  } | null>(null);
 
   // New SOP Form state
+  const getTodayIso = () => new Date().toISOString().substring(0, 10);
+  const getOneYearLaterIso = (fromIso: string) => {
+    const d = new Date(`${fromIso}T00:00:00Z`);
+    if (Number.isNaN(d.getTime())) return '2028-12-31';
+    d.setUTCFullYear(d.getUTCFullYear() + 1);
+    return d.toISOString().substring(0, 10);
+  };
+
   const [title, setTitle] = useState('');
   const [deptId, setDeptId] = useState(departments[0]?.id || '');
   const [version, setVersion] = useState('3.2');
+  const [effectiveDate, setEffectiveDate] = useState<string>(getTodayIso);
+  const [expiryDate, setExpiryDate] = useState<string>(() => getOneYearLaterIso(getTodayIso()));
   const [summary, setSummary] = useState('');
   const [owner, setOwner] = useState('');
   const [sopFile, setSopFile] = useState<File | null>(null);
@@ -106,116 +136,198 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
     return matchesSearch && matchesMandatory;
   }) || [];
 
+  const uploadSopFile = async (file: File) => {
+    const signRes = await fetch('/api/audit/upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'sign',
+        bucket: 'sop-originals',
+        fileName: file.name,
+        fileSizeBytes: file.size,
+        mimeType: file.type,
+      }),
+    });
+
+    const rawText = await signRes.text();
+    let signJson: any = null;
+    try {
+      signJson = rawText ? JSON.parse(rawText) : null;
+    } catch {
+      throw new Error(`Upload authorization failed (HTTP ${signRes.status})`);
+    }
+
+    if (!signRes.ok || !signJson?.success || !signJson?.token || !signJson?.storagePath) {
+      throw new Error(signJson?.error || `Could not prepare SOP upload (HTTP ${signRes.status})`);
+    }
+
+    const supabase = createClient();
+    const { error: storageError } = await supabase.storage
+      .from('sop-originals')
+      .uploadToSignedUrl(signJson.storagePath, signJson.token, file, {
+        contentType: signJson.mimeType || file.type || undefined,
+      });
+
+    if (storageError) {
+      throw new Error(storageError.message || 'Direct storage upload failed.');
+    }
+
+    return {
+      viewUrl: String(signJson.viewUrl || ''),
+      storagePath: String(signJson.storagePath || ''),
+      fileSizeBytes: Number(signJson.fileSizeBytes || file.size),
+      fileName: String(signJson.fileName || file.name),
+    };
+  };
+
+  const handleRunAutomativeAnalysis = async (sopId: string) => {
+    if (!canManageSop) {
+      addToast('Permission Denied', 'AUDIT_SOP_MANAGE permission required.', 'ERROR');
+      return;
+    }
+    setAnalyzingSop(true);
+    try {
+      const res = await runAutomativeSopAnalysisAction(sopId);
+      if (!res.success || !res.results) {
+        addToast('Automative Analysis Failed', res.error || 'Could not execute AI analysis on this SOP.', 'ERROR');
+        return;
+      }
+      setAutomativeReport({
+        sopId: res.sopId || sopId,
+        sopCode: res.sopCode || 'SOP',
+        sopTitle: res.sopTitle || '',
+        sopPeriod: res.sopPeriod || '',
+        aiProvider: res.aiProvider || 'deterministic',
+        totalRulesExecuted: Number(res.totalRulesExecuted || 0),
+        totalPopulation: Number(res.totalPopulation || 0),
+        totalExceptions: Number(res.totalExceptions || 0),
+        totalExposureInr: Number(res.totalExposureInr || 0),
+        results: res.results,
+      });
+      await refreshAuditData();
+      addToast(
+        'Automative AI Analysis Complete',
+        `${res.totalRulesExecuted} rules analyzed ${res.totalPopulation} records · ${res.totalExceptions} exceptions (₹${Number(res.totalExposureInr || 0).toLocaleString('en-IN')}).`,
+        Number(res.totalExceptions || 0) > 0 ? 'WARNING' : 'SUCCESS'
+      );
+    } catch (err: any) {
+      addToast('Automative Analysis Error', err?.message || 'Unexpected error during AI analysis.', 'ERROR');
+    } finally {
+      setAnalyzingSop(false);
+    }
+  };
+
   const handleUploadSubmit = async (e: React.FormEvent, generatePlanImmediately: boolean = false) => {
     e.preventDefault();
     if (!canManageSop) {
       addToast('Permission Denied', 'AUDIT_SOP_MANAGE permission required.', 'ERROR');
       return;
     }
-    const resolvedDeptId = deptId || departments[0]?.id || '';
-    const generatedClauses: SOPClause[] = ocrText ? [
-      {
-        id: `CLS-${Date.now()}-1`,
-        clauseNumber: 'Clause 4.1.2',
-        title: 'Authorization & Delegation of Authority Limit',
-        content: ocrText.slice(0, 200) || 'Strict adherence to company authorization and approval limits is mandatory before transactional commit.',
-        mandatoryRequirement: true,
-        delegationOfAuthority: 'Managing Director Approval required above threshold'
-      },
-      {
-        id: `CLS-${Date.now()}-2`,
-        clauseNumber: 'Clause 7.2.4',
-        title: 'Statutory Verification & Maker-Checker Protocol',
-        content: ocrText.slice(200, 450) || 'No officer shall initiate and approve the same transaction or procurement order without independent maker-checker clearance.',
-        mandatoryRequirement: true
-      }
-    ] : [
-      {
-        id: `CLS-${Date.now()}-1`,
-        clauseNumber: 'Clause 1.1',
-        title: 'Mandatory Governance & Authorization Benchmark',
-        content: 'Strict adherence to company authorization and approval limits is mandatory before transactional commit.',
-        mandatoryRequirement: true,
-        delegationOfAuthority: 'Managing Director Approval required above ₹50 Lakhs'
-      },
-      {
-        id: `CLS-${Date.now()}-2`,
-        clauseNumber: 'Clause 1.2',
-        title: 'Maker-Checker Segregation of Duties',
-        content: 'No officer shall initiate and approve the same transaction or procurement order.',
-        mandatoryRequirement: true
-      }
-    ];
-
-    let uploadedUrl = '';
-    let uploadedStoragePath = '';
-    let uploadedSize = sopFile?.size || 0;
-    let resolvedFileName = ocrFileName || sopFile?.name || `${title.replace(/\s+/g, '_')}_v${version}.pdf`;
-
-    if (sopFile) {
-      setUploadingSop(true);
-      try {
-        const fd = new FormData();
-        fd.append('file', sopFile);
-        fd.append('bucket', 'sop-originals');
-        const res = await fetch('/api/audit/upload', { method: 'POST', body: fd });
-        const json = await res.json();
-        if (!res.ok || !json.success) {
-          addToast('SOP File Upload Failed', json.error || 'Could not upload file to Storage.', 'ERROR');
-          setUploadingSop(false);
-          return;
-        }
-        uploadedUrl = json.fileUrl || '';
-        uploadedStoragePath = json.storagePath || '';
-        uploadedSize = json.fileSizeBytes || sopFile.size;
-        resolvedFileName = json.fileName || sopFile.name;
-      } catch (err: any) {
-        addToast('Upload Error', err?.message || 'Failed uploading SOP document.', 'ERROR');
-        setUploadingSop(false);
-        return;
-      } finally {
-        setUploadingSop(false);
-      }
+    if (!title.trim()) {
+      addToast('Missing Title', 'Please enter the SOP document title.', 'ERROR');
+      return;
+    }
+    if (!effectiveDate || !expiryDate) {
+      addToast('Missing SOP Period', 'Please select both Start Date and End Date for this SOP.', 'ERROR');
+      return;
+    }
+    if (expiryDate < effectiveDate) {
+      addToast('Invalid SOP Period', 'End Date must be on or after the Start Date.', 'ERROR');
+      return;
+    }
+    if (!summary.trim() && !ocrText.trim()) {
+      addToast('Missing Summary', 'Please enter an executive policy summary or OCR text.', 'ERROR');
+      return;
     }
 
-    addSOP({
-      code: `SOP-${Date.now().toString().slice(-4)}`,
-      title,
-      departmentId: resolvedDeptId,
-      version,
-      status: 'ACTIVE',
-      effectiveDate: new Date().toISOString().substring(0, 10),
-      expiryDate: '2028-12-31',
-      ownerName: owner || 'Department Head',
-      approverName: 'Board of Directors / MD',
-      fileName: resolvedFileName,
-      fileUrl: uploadedUrl,
-      storagePath: uploadedStoragePath,
-      fileSizeBytes: uploadedSize,
-      ocrProcessed: true,
-      confidenceScore: ocrConfidence,
-      tags: ['Operational SOP', 'Compliance', 'RERA Benchmark', 'OCR Ingested'],
-      summary,
-      lastRevisedBy: 'Internal Audit Leadership',
-      clauses: generatedClauses
-    });
+    setUploadingSop(true);
+    try {
+      const resolvedDeptId = deptId || departments[0]?.id || '';
+      const resolvedSummary = summary.trim() || ocrText.trim().slice(0, 280);
 
-    setShowUploadModal(false);
-    setTitle('');
-    setSummary('');
-    setOcrText('');
-    setOcrFileName('');
-    setSopFile(null);
-    if (stagedSopUrl) {
-      URL.revokeObjectURL(stagedSopUrl);
-      setStagedSopUrl(null);
-    }
+      let uploadedUrl = '';
+      let uploadedStoragePath = '';
+      let uploadedSize = sopFile?.size || 0;
+      let resolvedFileName = ocrFileName || sopFile?.name || `${title.trim().replace(/\s+/g, '_')}_v${version}.pdf`;
 
-    if (generatePlanImmediately) {
-      setActiveTab('AI_PLANNER');
-      addToast('AI Plan Ingestion Complete', 'OCR SOP indexed and forwarded directly to AI Audit Scoper', 'SUCCESS');
-    } else {
-      addToast('SOP Ingested', `${title} persisted to Supabase.`, 'SUCCESS');
+      if (sopFile) {
+        const uploaded = await uploadSopFile(sopFile);
+        uploadedUrl = uploaded.viewUrl;
+        uploadedStoragePath = uploaded.storagePath;
+        uploadedSize = uploaded.fileSizeBytes;
+        resolvedFileName = uploaded.fileName;
+      }
+
+      const extracted = await extractSopClausesAction({
+        title: title.trim(),
+        text: ocrText || resolvedSummary || title.trim(),
+      });
+      const generatedClauses: SOPClause[] = extracted.clauses.map((c, idx) => ({
+        id: `CLS-${Date.now()}-${idx + 1}`,
+        clauseNumber: c.clauseNumber,
+        title: c.title,
+        content: c.content,
+        mandatoryRequirement: c.mandatoryRequirement,
+        delegationOfAuthority: c.delegationOfAuthority,
+        metadata: {
+          parameters: c.proposedParameters || {},
+          confirmed: false,
+          sopVersion: version,
+        },
+      }));
+
+      const savedDoc = await addSOP({
+        code: `SOP-${Date.now().toString().slice(-4)}`,
+        title: title.trim(),
+        departmentId: resolvedDeptId,
+        version,
+        status: 'ACTIVE',
+        effectiveDate,
+        expiryDate,
+        ownerName: owner || 'Department Head',
+        approverName: 'Board of Directors / MD',
+        fileName: resolvedFileName,
+        fileUrl: uploadedUrl,
+        storagePath: uploadedStoragePath,
+        fileSizeBytes: uploadedSize,
+        ocrProcessed: true,
+        confidenceScore: ocrConfidence,
+        tags: ['Operational SOP', 'Compliance', 'RERA Benchmark', 'OCR Ingested'],
+        summary: resolvedSummary,
+        lastRevisedBy: 'Internal Audit Leadership',
+        clauses: generatedClauses
+      });
+
+      const resetStart = getTodayIso();
+      setShowUploadModal(false);
+      setTitle('');
+      setEffectiveDate(resetStart);
+      setExpiryDate(getOneYearLaterIso(resetStart));
+      setSummary('');
+      setOcrText('');
+      setOcrFileName('');
+      setSopFile(null);
+      if (stagedSopUrl) {
+        URL.revokeObjectURL(stagedSopUrl);
+        setStagedSopUrl(null);
+      }
+
+      if (savedDoc?.id) {
+        setSelectedSopId(savedDoc.id);
+      }
+
+      if (generatePlanImmediately && savedDoc?.id) {
+        await handleRunAutomativeAnalysis(savedDoc.id);
+      } else if (generatePlanImmediately) {
+        setActiveTab('AI_PLANNER');
+        addToast('SOP Saved', 'Forwarded to AI Audit Scoper.', 'INFO');
+      } else {
+        addToast('SOP Ingested', `${title.trim()} (${effectiveDate} → ${expiryDate}) saved to Supabase.`, 'SUCCESS');
+      }
+    } catch (err: any) {
+      addToast('SOP File Upload Failed', err?.message || 'Failed uploading SOP document.', 'ERROR');
+    } finally {
+      setUploadingSop(false);
     }
   };
 
@@ -252,10 +364,10 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
   return (
     <div>
       {/* Header Banner */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-            <span className="badge badge-gold">
+      <div className="flex flex-col xl:flex-row xl:items-start xl:justify-between gap-4 mb-6">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2 mb-1">
+            <span className="badge badge-gold whitespace-nowrap">
               <BookOpen size={12} /> Retrieval-Augmented Generation (RAG) Corpus
             </span>
             <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
@@ -269,9 +381,23 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
             Enterprise library of authoritative Standard Operating Procedures, Delegation of Authority (DoA) matrices, and policy clauses
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <div className="flex flex-wrap gap-2">
+          {canManageSop && activeSop && (
+            <button
+              type="button"
+              className="btn btn-primary min-h-11 sm:min-h-0"
+              disabled={analyzingSop}
+              onClick={() => handleRunAutomativeAnalysis(activeSop.id)}
+              style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+            >
+              <Cpu size={16} />
+              <span>{analyzingSop ? 'Running Automative Analysis...' : 'Run Automative AI Analysis'}</span>
+            </button>
+          )}
+
           <button
-            className="btn btn-secondary"
+            type="button"
+            className="btn btn-secondary min-h-11 sm:min-h-0"
             onClick={() => {
               setActiveTab('AI_PLANNER');
               addToast('AI Planner Ready', `Loaded ${activeSop?.title} into Audit Scoper`, 'INFO');
@@ -279,11 +405,12 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
             style={{ display: 'flex', alignItems: 'center', gap: 6, borderColor: 'var(--accent-teal)' }}
           >
             <Sparkles size={16} color="var(--accent-teal)" />
-            <span>Generate Plan from SOP</span>
+            <span>Open AI Audit Scoper</span>
           </button>
 
           <button
-            className="btn btn-secondary"
+            type="button"
+            className="btn btn-secondary min-h-11 sm:min-h-0"
             onClick={() => setActiveTab('AI_PLANNER')}
             style={{ display: 'flex', alignItems: 'center', gap: 6, borderColor: 'var(--accent-gold)' }}
           >
@@ -293,11 +420,11 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
 
           {canManageSop && (
             <>
-              <button className="btn btn-secondary" onClick={() => setShowAddClauseModal(true)}>
+              <button type="button" className="btn btn-secondary min-h-11 sm:min-h-0" onClick={() => setShowAddClauseModal(true)}>
                 <Plus size={16} /> Append Clause
               </button>
               
-              <button className="btn btn-primary" onClick={() => setShowUploadModal(true)}>
+              <button type="button" className="btn btn-primary min-h-11 sm:min-h-0" onClick={() => setShowUploadModal(true)}>
                 <Upload size={16} /> Ingest OCR SOP Document
               </button>
             </>
@@ -306,9 +433,10 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
       </div>
 
       {/* Mode Switcher Tabs */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-        <div style={{ display: 'flex', gap: 8 }}>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div className="flex flex-wrap gap-2">
           <button
+            type="button"
             className={`filter-pill ${viewMode === 'CLAUSES' ? 'active' : ''}`}
             onClick={() => setViewMode('CLAUSES')}
           >
@@ -316,6 +444,7 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
             Authoritative Clauses ({activeSop?.clauses.length || 0})
           </button>
           <button
+            type="button"
             className={`filter-pill ${viewMode === 'DIFF' ? 'active' : ''}`}
             onClick={() => setViewMode('DIFF')}
           >
@@ -323,6 +452,7 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
             Side-by-Side Version Diff (v{activeSop?.version} vs v2.0)
           </button>
           <button
+            type="button"
             className={`filter-pill ${viewMode === 'OCR_BOUNDING' ? 'active' : ''}`}
             onClick={() => setViewMode('OCR_BOUNDING')}
           >
@@ -331,7 +461,7 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
           </button>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div className="flex items-center gap-3">
           <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.775rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
             <input
               type="checkbox"
@@ -345,7 +475,7 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
       </div>
 
       {/* Main Grid: Left SOP Document List & Right Active Inspector */}
-      <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: 24 }}>
+      <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-6">
         {/* Left: Approved SOP Master Documents List */}
         <div className="cal-card" style={{ padding: 14, height: 'fit-content' }}>
           <div style={{ fontSize: '0.775rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 12, padding: '0 6px', letterSpacing: '0.05em' }}>
@@ -381,7 +511,7 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
                     {doc.title}
                   </div>
                   <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 4 }}>
-                    {dept?.name} • Effective: {doc.effectiveDate}
+                    {dept?.name} • Period: {doc.effectiveDate || '—'} → {doc.expiryDate || '—'}
                   </div>
                   <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
                     {doc.tags.map(t => (
@@ -412,7 +542,11 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
                     </div>
                     <h3 style={{ fontSize: '1.25rem', margin: 0, fontWeight: 700 }}>{activeSop.title}</h3>
                     <div style={{ fontSize: '0.775rem', color: 'var(--text-secondary)', marginTop: 4, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
-                      <span>Process Owner: <strong>{activeSop.ownerName}</strong> • Signatory: <strong>{activeSop.approverName}</strong> • File: <strong>{activeSop.fileName}</strong></span>
+                      <span>
+                        Process Owner: <strong>{activeSop.ownerName}</strong> • Signatory: <strong>{activeSop.approverName}</strong> • Period:{' '}
+                        <strong>{activeSop.effectiveDate || '—'} → {activeSop.expiryDate || '—'}</strong> • File:{' '}
+                        <strong>{activeSop.fileName}</strong>
+                      </span>
                       {(activeSop.fileUrl || activeSop.storagePath) && (
                         <>
                           <a
@@ -424,7 +558,7 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
                             <Eye size={13} /> View Document
                           </a>
                           <a
-                            href={`${activeSop.fileUrl || `/api/audit/upload?bucket=sop-originals&path=${encodeURIComponent(activeSop.storagePath || '')}`}&download=1`}
+                            href={`${activeSop.fileUrl || `/api/audit/upload?bucket=sop-originals&path=${encodeURIComponent(activeSop.storagePath || '')}`}&download=${encodeURIComponent(activeSop.fileName || 'sop-document')}`}
                             className="btn btn-secondary btn-sm"
                           >
                             <Download size={13} /> Download
@@ -446,6 +580,91 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
                   {activeSop.summary}
                 </p>
               </div>
+
+              {automativeReport && automativeReport.sopId === activeSop.id && (
+                <div className="cal-card" style={{ borderColor: 'var(--accent-teal)' }}>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div>
+                      <span className="badge badge-pass" style={{ marginRight: 8 }}>
+                        AUTOMATIVE AI ANALYSIS ({automativeReport.aiProvider.toUpperCase()})
+                      </span>
+                      <strong style={{ fontSize: '0.95rem' }}>{automativeReport.sopCode}</strong>
+                      <span style={{ marginLeft: 8, fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                        Zero manual parameters · Period {automativeReport.sopPeriod}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setActiveTab('FINDINGS_MANAGER')}>
+                        View Findings
+                      </button>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setActiveTab('CONTINUOUS_ANALYTICS')}>
+                        View Analytics
+                      </button>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setActiveTab('PROCESS_CONTROL_LIBRARY')}>
+                        Inspect Controls
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
+                    <div style={{ padding: 10, borderRadius: 'var(--radius-sm)', background: 'var(--bg-surface-elevated)' }}>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>AI Rules Executed</div>
+                      <div style={{ fontSize: '1.25rem', fontWeight: 700 }}>{automativeReport.totalRulesExecuted}</div>
+                    </div>
+                    <div style={{ padding: 10, borderRadius: 'var(--radius-sm)', background: 'var(--bg-surface-elevated)' }}>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Records Screened</div>
+                      <div style={{ fontSize: '1.25rem', fontWeight: 700 }}>{automativeReport.totalPopulation.toLocaleString('en-IN')}</div>
+                    </div>
+                    <div style={{ padding: 10, borderRadius: 'var(--radius-sm)', background: 'var(--bg-surface-elevated)' }}>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Exceptions Flagged</div>
+                      <div style={{ fontSize: '1.25rem', fontWeight: 700, color: automativeReport.totalExceptions > 0 ? 'var(--risk-high)' : 'var(--status-pass)' }}>
+                        {automativeReport.totalExceptions.toLocaleString('en-IN')}
+                      </div>
+                    </div>
+                    <div style={{ padding: 10, borderRadius: 'var(--radius-sm)', background: 'var(--bg-surface-elevated)' }}>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Quantified Exposure</div>
+                      <div style={{ fontSize: '1.25rem', fontWeight: 700 }}>₹{automativeReport.totalExposureInr.toLocaleString('en-IN')}</div>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {automativeReport.results.map((r) => (
+                      <div
+                        key={r.ruleKey}
+                        style={{
+                          padding: '10px 12px',
+                          borderRadius: 'var(--radius-sm)',
+                          background: 'var(--bg-surface-elevated)',
+                          border: '1px solid var(--border-subtle)',
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 8,
+                        }}
+                      >
+                        <div style={{ minWidth: 220, flex: 1 }}>
+                          <div style={{ fontSize: '0.8rem', fontWeight: 700 }}>
+                            {r.ruleKey} · <span style={{ color: 'var(--accent-gold)' }}>{r.clauseNumber}</span>
+                          </div>
+                          <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>{r.rationale}</div>
+                          {r.error && (
+                            <div style={{ fontSize: '0.72rem', color: 'var(--risk-critical-text)', marginTop: 2 }}>{r.error}</div>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                            {r.exceptionCount}/{r.populationCount} failed · ₹{r.exceptionAmountInr.toLocaleString('en-IN')}
+                          </span>
+                          <span className={`badge ${r.status === 'PASS' ? 'badge-pass' : 'badge-fail'}`}>
+                            {r.status}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* VIEW MODE 1: CLAUSES LIST & SEMANTIC SEARCH */}
               {viewMode === 'CLAUSES' && (
@@ -532,6 +751,51 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
                             <ShieldCheck size={14} /> Delegation of Authority (DoA) Threshold: {clause.delegationOfAuthority}
                           </div>
                         )}
+                        <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                          <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                            {clause.metadata?.parameters && Object.keys(clause.metadata.parameters).length > 0 ? (
+                              <span>
+                                Rule Params: <code>{JSON.stringify(clause.metadata.parameters)}</code>
+                              </span>
+                            ) : (
+                              <span>No numeric rule parameters attached</span>
+                            )}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            {clause.metadata?.confirmed ? (
+                              <span className="badge badge-pass" style={{ fontSize: '0.68rem' }}>
+                                Confirmed ({clause.metadata.sopVersion || activeSop.version})
+                              </span>
+                            ) : canManageSop && !clause.id.startsWith('CLS-') ? (
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={async () => {
+                                  const res = await confirmSopClauseParametersAction(clause.id, clause.metadata?.parameters || {});
+                                  if (!res.success) {
+                                    addToast('Confirmation Failed', res.error || 'Could not confirm clause parameters.', 'ERROR');
+                                    return;
+                                  }
+                                  setSops((prev) =>
+                                    prev.map((s) =>
+                                      s.id !== activeSop.id
+                                        ? s
+                                        : {
+                                            ...s,
+                                            clauses: s.clauses.map((cl) =>
+                                              cl.id === clause.id ? { ...cl, metadata: res.metadata } : cl
+                                            ),
+                                          }
+                                    )
+                                  );
+                                  addToast('Parameters Confirmed', `${clause.clauseNumber} parameters locked for automated tests.`, 'SUCCESS');
+                                }}
+                              >
+                                <CheckCircle size={12} /> Confirm Parameters
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -849,10 +1113,10 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
                   Upload enterprise policy document for automated OCR, semantic parsing & RAG indexing
                 </p>
               </div>
-              <button className="btn btn-ghost" onClick={() => setShowUploadModal(false)}>✕</button>
+              <button type="button" className="btn btn-ghost" onClick={() => setShowUploadModal(false)}>✕</button>
             </div>
 
-            <form onSubmit={handleUploadSubmit} style={{ padding: '20px 24px' }}>
+            <form onSubmit={e => handleUploadSubmit(e, false)} style={{ padding: '20px 24px' }}>
               <div className="form-group">
                 <label className="form-label">SOP Document Title</label>
                 <input
@@ -865,7 +1129,7 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="form-group">
                   <label className="form-label">Enterprise Department</label>
                   <select
@@ -886,6 +1150,37 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
                     required
                     value={version}
                     onChange={e => setVersion(e.target.value)}
+                    className="form-input"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="form-group">
+                  <label className="form-label">SOP Period Start Date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={effectiveDate}
+                    onChange={e => {
+                      const val = e.target.value;
+                      setEffectiveDate(val);
+                      if (val && expiryDate && expiryDate < val) {
+                        setExpiryDate(getOneYearLaterIso(val));
+                      }
+                    }}
+                    className="form-input"
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">SOP Period End Date *</label>
+                  <input
+                    type="date"
+                    required
+                    min={effectiveDate || undefined}
+                    value={expiryDate}
+                    onChange={e => setExpiryDate(e.target.value)}
                     className="form-input"
                   />
                 </div>
@@ -1005,24 +1300,25 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
-                <button type="button" className="btn btn-secondary" onClick={() => setShowUploadModal(false)}>
+                <button type="button" className="btn btn-secondary min-h-11 sm:min-h-0" disabled={uploadingSop} onClick={() => setShowUploadModal(false)}>
                   Cancel
                 </button>
                 <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={e => handleUploadSubmit(e, false)}
+                  type="submit"
+                  className="btn btn-secondary min-h-11 sm:min-h-0"
+                  disabled={uploadingSop}
                 >
-                  Upload & Index SOP
+                  {uploadingSop ? 'Uploading & Indexing...' : 'Upload & Index SOP'}
                 </button>
                 <button
                   type="button"
-                  className="btn btn-primary"
+                  className="btn btn-primary min-h-11 sm:min-h-0"
+                  disabled={uploadingSop || analyzingSop}
                   onClick={e => handleUploadSubmit(e, true)}
                   style={{ display: 'flex', alignItems: 'center', gap: 6 }}
                 >
                   <Sparkles size={15} />
-                  <span>Upload & Generate AI Audit Plan</span>
+                  <span>{uploadingSop || analyzingSop ? 'Uploading & Analyzing...' : 'Upload & Run Automative Analysis'}</span>
                 </button>
               </div>
             </form>

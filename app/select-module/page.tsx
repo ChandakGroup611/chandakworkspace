@@ -86,27 +86,10 @@ export default function SelectModulePage() {
         }
       }
 
-      // 3. Absolute resilience: guarantee TASK_WORKFLOW fallback
+      // 3. No assigned modules: enforce zero-access boundary cleanly
       if (!modulesData || !modulesData.modules || modulesData.modules.length === 0) {
-        modulesData = {
-          modules: [
-            {
-              id: "mod-task",
-              code: "TASK_WORKFLOW",
-              name: "Task & Workspace Management",
-              description: "Core Operations, Workspace, Tasks & Ticketing",
-              icon: "FolderKanban",
-              route_path: "/",
-              display_order: 1,
-              is_active: true,
-              is_default: true,
-            }
-          ],
-          defaultModule: null,
-          hasExplicitDefault: false,
-          activeModuleCode: "TASK_WORKFLOW",
-          isAdmin: false,
-        };
+        router.replace("/no-access");
+        return;
       }
 
       const mods = modulesData.modules || [];

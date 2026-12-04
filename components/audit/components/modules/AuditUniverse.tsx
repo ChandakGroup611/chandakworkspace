@@ -25,14 +25,14 @@ export const AuditUniverse: React.FC = () => {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
+      <div className="flex flex-wrap justify-between items-start gap-4 mb-6">
         <div>
           <h2 style={{ fontSize: '1.75rem', marginBottom: 4 }}>Audit Universe & Risk Scoring Engine</h2>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
             Multi-dimensional risk assessment across Chandak departments, real estate projects, and statutory legal entities
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
+        <div className="flex flex-wrap gap-2">
           <button
             className={`btn ${selectedEntity === 'DEPARTMENTS' ? 'btn-primary' : 'btn-secondary'}`}
             onClick={() => setSelectedEntity('DEPARTMENTS')}
@@ -169,7 +169,7 @@ export const AuditUniverse: React.FC = () => {
         <ReraComplianceHub />
       ) : (
         /* Real Estate Projects Grid */
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: 20 }}>
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
           {projects.map(proj => (
             <div key={proj.id} className="cal-card">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>

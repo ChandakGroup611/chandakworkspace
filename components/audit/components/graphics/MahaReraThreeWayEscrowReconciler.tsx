@@ -103,12 +103,7 @@ export const MahaReraThreeWayEscrowReconciler: React.FC = () => {
       </div>
 
       {/* 3-Way Triangular Flow Graphic */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(3, 1fr)',
-        gap: 14,
-        position: 'relative'
-      }}>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 relative">
         {/* Card 1: Form 1 Architect */}
         <div style={{
           background: 'rgba(13, 148, 136, 0.08)',

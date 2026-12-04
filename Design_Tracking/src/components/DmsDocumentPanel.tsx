@@ -33,6 +33,7 @@ import {
 } from "@/lib/actions/dms-extras";
 import { DmsDocumentTags } from "./DmsMastersView";
 import { DmsDocumentShares, DmsShareDialog } from "./DmsShares";
+import { formatSizeWithPages } from "@/lib/dms/format";
 
 export function formatBytes(n: number) {
   if (!n) return "0 B";
@@ -788,7 +789,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
             <dl className="space-y-1.5">
               {[
                 ["Type", doc.docTypeName],
-                ["File", `${doc.originalFileName} · ${formatBytes(doc.fileSizeBytes)}`],
+                ["File", `${doc.originalFileName} · ${formatSizeWithPages(doc.fileSizeBytes, doc.pageCount)}`],
                 ["Added by", doc.createdByName || ""],
                 ["Added", when(doc.createdAt)],
                 ["Last changed", when(doc.updatedAt)],
@@ -854,7 +855,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
                     </a>
                     {r.download && (
                       <a href={`/api/proxy-attachment/${v.id}?download=1`} className="inline-flex items-center gap-1 text-primary">
-                        <Download className="h-3 w-3" /> {formatBytes(v.fileSizeBytes)}
+                        <Download className="h-3 w-3" /> {formatSizeWithPages(v.fileSizeBytes, v.pageCount)}
                       </a>
                     )}
                   </div>

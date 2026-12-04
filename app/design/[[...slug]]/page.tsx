@@ -31,7 +31,7 @@ export default async function DesignModulePage({ params }: PageProps) {
   const hasDesignAccess = allowed.modules.some(m => m.code === "DESIGN_TRACKING");
 
   if (!hasDesignAccess) {
-    redirect("/select-module");
+    redirect("/no-access?module=DESIGN_TRACKING");
   }
 
   const resolvedParams = await params;

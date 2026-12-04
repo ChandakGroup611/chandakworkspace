@@ -27,6 +27,8 @@ import { fetchTasksByWorkspace, fetchAllTasks, fetchWorkspaces, fetchPriorities 
 import { createClient } from "@/utils/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useIsDesktop } from "@/hooks/useMediaQuery";
+import { BACK_BUTTON_CLASS } from "@/lib/navigation/list-state";
 import ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
 import { ExperienceProvider } from "@/components/theme/ExperienceProvider";
@@ -1468,11 +1470,15 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
     doc.save("Workspace_Tasks_Export.pdf");
   };
 
+  const isDesktop = useIsDesktop();
+  const [mobileVisibleCount, setMobileVisibleCount] = useState(50);
+
   const virtualizer = useVirtualizer({
     count: filtered.length,
     getScrollElement: () => parentRef.current,
     estimateSize: () => 64,
-    overscan: 5,
+    measureElement: (el) => el.getBoundingClientRect().height,
+    overscan: 6,
   });
 
   if (permsLoading) {
@@ -1506,7 +1512,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                 const wsTarget = selectedWorkspaceId ? `?workspace=${selectedWorkspaceId}&restoreHierarchy=true` : '?restoreHierarchy=true';
                 router.push(`/workspaces${wsTarget}`);
               }}
-              className="inline-flex items-center gap-1.5 text-[13px] font-medium text-accent-soft-text hover:underline"
+              className={BACK_BUTTON_CLASS}
               title="Return to the workspace hierarchy at the current level"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden />
@@ -2039,15 +2045,16 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
         )}
 
       {viewMode === "list" ? (
-        <>
-          {/* Mobile / Tablet Card View (<1024px) */}
-          <div className="block lg:hidden space-y-3">
+        !isDesktop ? (
+          /* Mobile / Tablet Card View (<1024px) */
+          <div className="space-y-3">
             {filtered.length === 0 ? (
               <div className="theme-card-structural">
                 <EmptyState kind="no-results" compact title="No tasks match these filters" description="Clear filters or switch the scope to Entire organisation." />
               </div>
             ) : (
-              filtered.map((task) => {
+              <>
+              {filtered.slice(0, mobileVisibleCount).map((task) => {
                 const isSelected = selectedTaskIds.has(task.id);
                 const subName = getSubWorkspaceName(task);
                 const wsName = (task.workspace?.name || task.workspace?.code || '—').split(' - ')[0];
@@ -2185,12 +2192,24 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                     </div>
                   </div>
                 );
-              })
+              })}
+              {filtered.length > mobileVisibleCount && (
+                <div className="flex justify-center pt-1">
+                  <AppButton
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setMobileVisibleCount((c) => c + 50)}
+                  >
+                    Show more ({filtered.length - mobileVisibleCount} remaining)
+                  </AppButton>
+                </div>
+              )}
+              </>
             )}
           </div>
-
-          {/* Desktop Table View (>=1024px) */}
-          <div className="hidden lg:block">
+        ) : (
+          /* Desktop Table View (>=1024px) */
+          <div>
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
               <div ref={parentRef} className="relative h-[calc(100dvh-220px)] min-h-[420px] overflow-auto rounded-[10px] border border-border bg-surface shadow-sm">
                 <AppTable className="w-full min-w-max border-separate border-spacing-0 table-fixed">
@@ -2235,6 +2254,8 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                     return (
                       <AppTableRow 
                         key={task.id} 
+                        ref={virtualizer.measureElement}
+                        data-index={virtualRow.index}
                         data-state={selectedTaskIds.has(task.id) ? "selected" : undefined}
                         onClick={() => router.push(`/tasks/${task.id}`)}
                         className="cursor-pointer"
@@ -2582,7 +2603,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
           </div>
         </DndContext>
       </div>
-    </>
+        )
   ) : viewMode === "board" ? (
     <div className="h-[calc(100vh-200px)]">
       <TaskBoardView 

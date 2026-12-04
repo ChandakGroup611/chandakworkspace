@@ -1,10 +1,10 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { updateSession } from "@/utils/supabase/middleware";
 import { roleNeedsTwoFactor, TWO_FACTOR_PATH } from "@/lib/auth/two-factor";
-import { MODULE_CHOSEN_COOKIE } from "@/lib/module-gate";
+import { MODULE_CHOSEN_COOKIE, moduleOfPath } from "@/lib/module-gate";
 
 // Pages that never go through the module gate (sign-in flow, onboarding, public share links, shared user settings).
-const GATE_EXEMPT = /^\/(select-module|login|register|auth\/|api\/|profile|settings|share\/|verify-drawing\/|offline|_next\/)/;
+const GATE_EXEMPT = /^\/(select-module|no-access|login|register|auth\/|api\/|profile|settings|share\/|verify-drawing\/|offline|_next\/)/;
 // Pages for people without an account: links shared outside the company check the recipient themselves.
 const NO_LOGIN_PAGES = /^\/share\/[^/]+\/?$/;
 
@@ -193,19 +193,38 @@ export async function middleware(request: NextRequest) {
   const isAuthCallback = pathname.startsWith("/auth/");
   const isServerAction = Boolean(request.headers.get("next-action"));
 
-  // Immediate access revocation for deactivated or soft-deleted users
+  // Immediate access revocation for deactivated or soft-deleted users + module entitlement check on document loads
+  let userModuleEntitlement: { isSuperAdmin: boolean; assignedModules: Set<string> } | null = null;
+  const shouldCheckModuleGate =
+    Boolean(user) &&
+    method === "GET" &&
+    !request.headers.get("rsc") &&
+    !request.headers.get("next-action") &&
+    !request.headers.get("next-router-prefetch") &&
+    !request.nextUrl.searchParams.has("_rsc") &&
+    (request.headers.get("accept") || "").includes("text/html") &&
+    !isApiRoute &&
+    !isAuthCallback &&
+    !GATE_EXEMPT.test(pathname + "/");
+
   if (user && !isAuthPage && !isAuthCallback && !NO_LOGIN_PAGES.test(pathname)) {
     const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const srKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (supaUrl && srKey) {
       try {
         const srHeaders = { apikey: srKey, Authorization: `Bearer ${srKey}` };
-        const [res, accessRes] = await Promise.all([
-          fetch(`${supaUrl}/rest/v1/user_master?id=eq.${encodeURIComponent(user.id)}&select=is_active,is_deleted&limit=1`, { headers: srHeaders, cache: "no-store" }),
+        const [res, accessRes, umaRes, legacyModRes] = await Promise.all([
+          fetch(`${supaUrl}/rest/v1/user_master?id=eq.${encodeURIComponent(user.id)}&select=is_active,is_deleted,role:roles(code)&limit=1`, { headers: srHeaders, cache: "no-store" }),
           // Two-step sign-in only matters until the session reaches aal2
           aal === "aal2"
             ? Promise.resolve(null)
             : fetch(`${supaUrl}/rest/v1/design_user_access?user_id=eq.${encodeURIComponent(user.id)}&select=design_role&limit=1`, { headers: srHeaders, cache: "no-store" }),
+          shouldCheckModuleGate
+            ? fetch(`${supaUrl}/rest/v1/user_module_access?user_id=eq.${encodeURIComponent(user.id)}&select=module_code`, { headers: srHeaders, cache: "no-store" })
+            : Promise.resolve(null),
+          shouldCheckModuleGate
+            ? fetch(`${supaUrl}/rest/v1/user_modules?user_id=eq.${encodeURIComponent(user.id)}&select=module:modules_master(code)`, { headers: srHeaders, cache: "no-store" })
+            : Promise.resolve(null),
         ]);
         if (res.ok) {
           const rows = await res.json();
@@ -238,9 +257,30 @@ export async function middleware(request: NextRequest) {
             supabaseResponse.cookies.getAll().forEach((cookie) => resp.cookies.set(cookie.name, cookie.value, cookie));
             return resp;
           }
+          if (shouldCheckModuleGate) {
+            const roleObj = Array.isArray(record.role) ? record.role[0] : record.role;
+            const roleCode = String(roleObj?.code || "").toUpperCase();
+            const isSuperAdmin = roleCode === "SUPER_ADMIN" || roleCode === "ROLE_SUPER_ADMIN";
+            const assigned = new Set<string>();
+            const umaRows = umaRes && umaRes.ok ? await umaRes.json().catch(() => []) : [];
+            if (Array.isArray(umaRows) && umaRows.length > 0) {
+              for (const r of umaRows) {
+                if (r?.module_code) assigned.add(String(r.module_code));
+              }
+            } else {
+              const legRows = legacyModRes && legacyModRes.ok ? await legacyModRes.json().catch(() => []) : [];
+              if (Array.isArray(legRows)) {
+                for (const r of legRows) {
+                  const mod = Array.isArray(r?.module) ? r.module[0] : r?.module;
+                  if (mod?.code) assigned.add(String(mod.code));
+                }
+              }
+            }
+            userModuleEntitlement = { isSuperAdmin, assignedModules: assigned };
+          }
         }
       } catch {
-        // Do not fail open on transient error? Keep non-blocking if DB unreachable; backend guards also check is_active.
+        // Non-blocking in Edge middleware; SSR/layout guards also enforce strict fail-closed access.
       }
     }
   }
@@ -261,7 +301,7 @@ export async function middleware(request: NextRequest) {
   }
 
   const activeModule = request.cookies.get("active_module")?.value;
-  const hasActiveModule = Boolean(activeModule && ["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING", "DASHBOARDS", "CHANDAK_MEET", "ORG_BUDGET", "AUDIT_LENS"].includes(activeModule));
+  const hasActiveModule = Boolean(activeModule && ["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING", "DASHBOARDS", "CHANDAK_MEET", "ORG_BUDGET", "AUDIT_LENS", "AMC"].includes(activeModule));
   const moduleChosen = request.cookies.get(MODULE_CHOSEN_COOKIE)?.value === "1" || hasActiveModule;
 
   // If user is authenticated and trying to access login/register, redirect to active module or workspaces
@@ -313,6 +353,29 @@ export async function middleware(request: NextRequest) {
       response.cookies.set(cookie.name, cookie.value, cookie);
     });
     return response;
+  }
+
+  // Enforce strict module entitlement on direct URL access after module gate
+  if (shouldCheckModuleGate && userModuleEntitlement && !/^\/dashboards\/[^/]+\/(api|static|healthz)(\/|$)/.test(pathname)) {
+    const targetModule = moduleOfPath(pathname);
+    if (targetModule) {
+      const { isSuperAdmin, assignedModules } = userModuleEntitlement;
+      const hasRestrictedSuper = isSuperAdmin && assignedModules.size > 0;
+      const allowed = isSuperAdmin
+        ? (!hasRestrictedSuper || assignedModules.has(targetModule) || (targetModule === "AMC" && assignedModules.has("TASK_WORKFLOW")))
+        : (assignedModules.has(targetModule) || (targetModule === "AMC" && assignedModules.has("TASK_WORKFLOW")));
+
+      if (!allowed) {
+        const denyUrl = request.nextUrl.clone();
+        denyUrl.pathname = "/no-access";
+        denyUrl.search = `?module=${encodeURIComponent(targetModule)}`;
+        const response = NextResponse.redirect(denyUrl);
+        supabaseResponse.cookies.getAll().forEach((cookie) => {
+          response.cookies.set(cookie.name, cookie.value, cookie);
+        });
+        return response;
+      }
+    }
   }
 
   // Dashboard engine static files (versioned CSS/JS, chart library) may be cached by the browser

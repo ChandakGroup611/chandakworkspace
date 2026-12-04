@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useAudit } from '../../context/AuditContext';
-import { useAuditSearchParamSync } from '../../hooks/useAuditSearchParamSync';
+import { useAuditSearchParamSync, useAuditUrlSubTab } from '../../hooks/useAuditSearchParamSync';
 
 const COCKPIT_VIEWS = [
   'COCKPIT',
@@ -76,6 +76,10 @@ export const ExecutiveDashboard: React.FC = () => {
     correctiveActions,
     engagements,
     anomalies,
+    controls,
+    controlTests,
+    testRuns,
+    auditExceptions,
     selectedProjectId,
     setSelectedProjectId,
     setActiveTab,
@@ -99,7 +103,8 @@ export const ExecutiveDashboard: React.FC = () => {
     | 'BAC_BOARD_PACK'
   >('COCKPIT');
 
-  useAuditSearchParamSync('view', COCKPIT_VIEWS, setActiveGraphicView);
+  useAuditSearchParamSync('view', COCKPIT_VIEWS, setActiveGraphicView, 'COCKPIT');
+  const selectGraphicView = useAuditUrlSubTab('view', 'COCKPIT', setActiveGraphicView);
 
   // Filter States
   const [dateRange, setDateRange] = useState<'FY26-27' | 'Q1' | 'Q2' | 'Q3' | 'Q4' | 'TTM'>('FY26-27');
@@ -233,6 +238,20 @@ export const ExecutiveDashboard: React.FC = () => {
       };
     });
   })();
+
+  const controlEffectivenessStats = useMemo(() => {
+    const effective = controls.filter((c) => c.historicalEffectiveness === 'EFFECTIVE').length;
+    const partial = controls.filter((c) => c.historicalEffectiveness === 'PARTIALLY_EFFECTIVE').length;
+    const ineffective = controls.filter((c) => c.historicalEffectiveness === 'INEFFECTIVE').length;
+    const notTested = Math.max(0, controls.length - effective - partial - ineffective);
+    const tested = effective + partial + ineffective;
+    const effectivePct = tested > 0 ? Math.round((effective / tested) * 100) : 0;
+    const openAutoExcs = auditExceptions.filter((e) => e.state === 'OPEN');
+    const autoExposureInr = openAutoExcs.reduce((acc, e) => acc + Number(e.amountInr || 0), 0);
+    const approvedTestsCount = controlTests.filter((t) => t.status === 'APPROVED').length;
+    const recentDoneRuns = testRuns.filter((r) => r.status === 'DONE').length;
+    return { effective, partial, ineffective, notTested, tested, effectivePct, openAutoExcsCount: openAutoExcs.length, autoExposureInr, approvedTestsCount, recentDoneRuns };
+  }, [controls, controlTests, testRuns, auditExceptions]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -426,7 +445,7 @@ export const ExecutiveDashboard: React.FC = () => {
         <div className="graphic-tab-bar" style={{ flexWrap: 'wrap', gap: 4 }}>
           <button
             className={`graphic-tab-btn ${activeGraphicView === 'COCKPIT' ? 'active' : ''}`}
-            onClick={() => setActiveGraphicView('COCKPIT')}
+            onClick={() => selectGraphicView('COCKPIT')}
           >
             <Compass size={13} />
             <span>Master Cockpit</span>
@@ -434,7 +453,7 @@ export const ExecutiveDashboard: React.FC = () => {
 
           <button
             className={`graphic-tab-btn ${activeGraphicView === 'TREEMAP_TOPOLOGY' ? 'active' : ''}`}
-            onClick={() => setActiveGraphicView('TREEMAP_TOPOLOGY')}
+            onClick={() => selectGraphicView('TREEMAP_TOPOLOGY')}
           >
             <Layers size={13} />
             <span>Risk Treemap</span>
@@ -442,15 +461,23 @@ export const ExecutiveDashboard: React.FC = () => {
 
           <button
             className={`graphic-tab-btn ${activeGraphicView === 'DIGITAL_TWIN' ? 'active' : ''}`}
-            onClick={() => setActiveGraphicView('DIGITAL_TWIN')}
+            onClick={() => selectGraphicView('DIGITAL_TWIN')}
           >
             <HardHat size={13} />
             <span>Site Defect Heatmap</span>
           </button>
 
           <button
+            className={`graphic-tab-btn ${activeGraphicView === 'PROJECT_HEX_MATRIX' ? 'active' : ''}`}
+            onClick={() => selectGraphicView('PROJECT_HEX_MATRIX')}
+          >
+            <Layers size={13} />
+            <span>Project Hex Matrix</span>
+          </button>
+
+          <button
             className={`graphic-tab-btn ${activeGraphicView === 'FINANCIAL_WATERFALL' ? 'active' : ''}`}
-            onClick={() => setActiveGraphicView('FINANCIAL_WATERFALL')}
+            onClick={() => selectGraphicView('FINANCIAL_WATERFALL')}
           >
             <Coins size={13} />
             <span>Leakage Waterfall</span>
@@ -458,7 +485,7 @@ export const ExecutiveDashboard: React.FC = () => {
 
           <button
             className={`graphic-tab-btn ${activeGraphicView === 'SAMPLING_MATERIALITY' ? 'active' : ''}`}
-            onClick={() => setActiveGraphicView('SAMPLING_MATERIALITY')}
+            onClick={() => selectGraphicView('SAMPLING_MATERIALITY')}
           >
             <Scale size={13} />
             <span>Sampling Curve</span>
@@ -466,15 +493,23 @@ export const ExecutiveDashboard: React.FC = () => {
 
           <button
             className={`graphic-tab-btn ${activeGraphicView === 'ROOT_CAUSE_FISHBONE' ? 'active' : ''}`}
-            onClick={() => setActiveGraphicView('ROOT_CAUSE_FISHBONE')}
+            onClick={() => selectGraphicView('ROOT_CAUSE_FISHBONE')}
           >
             <GitBranch size={13} />
             <span>5-Whys Fishbone</span>
           </button>
 
           <button
+            className={`graphic-tab-btn ${activeGraphicView === 'ISSUE_AGING_PYRAMID' ? 'active' : ''}`}
+            onClick={() => selectGraphicView('ISSUE_AGING_PYRAMID')}
+          >
+            <Clock size={13} />
+            <span>Issue Aging Pyramid</span>
+          </button>
+
+          <button
             className={`graphic-tab-btn ${activeGraphicView === 'RERA_ESCROW_FLOW' ? 'active' : ''}`}
-            onClick={() => setActiveGraphicView('RERA_ESCROW_FLOW')}
+            onClick={() => selectGraphicView('RERA_ESCROW_FLOW')}
           >
             <ShieldCheck size={13} />
             <span>RERA 3-Way Escrow</span>
@@ -482,7 +517,7 @@ export const ExecutiveDashboard: React.FC = () => {
 
           <button
             className={`graphic-tab-btn ${activeGraphicView === 'RESOURCE_GANTT' ? 'active' : ''}`}
-            onClick={() => setActiveGraphicView('RESOURCE_GANTT')}
+            onClick={() => selectGraphicView('RESOURCE_GANTT')}
           >
             <CalendarCheck size={13} />
             <span>Resource Gantt</span>
@@ -490,7 +525,7 @@ export const ExecutiveDashboard: React.FC = () => {
 
           <button
             className={`graphic-tab-btn ${activeGraphicView === 'THREE_LINES_DEFENSE' ? 'active' : ''}`}
-            onClick={() => setActiveGraphicView('THREE_LINES_DEFENSE')}
+            onClick={() => selectGraphicView('THREE_LINES_DEFENSE')}
           >
             <ShieldAlert size={13} />
             <span>3 Lines Defense</span>
@@ -498,7 +533,7 @@ export const ExecutiveDashboard: React.FC = () => {
 
           <button
             className={`graphic-tab-btn ${activeGraphicView === 'BAC_BOARD_PACK' ? 'active' : ''}`}
-            onClick={() => setActiveGraphicView('BAC_BOARD_PACK')}
+            onClick={() => selectGraphicView('BAC_BOARD_PACK')}
           >
             <FileText size={13} />
             <span>BAC Board Pack</span>
@@ -559,6 +594,10 @@ export const ExecutiveDashboard: React.FC = () => {
             <RiskMatrix5x5 />
           </div>
         </div>
+      ) : activeGraphicView === 'PROJECT_HEX_MATRIX' ? (
+        <ProjectHexGrid />
+      ) : activeGraphicView === 'ISSUE_AGING_PYRAMID' ? (
+        <IssueAgingPyramid />
       ) : activeGraphicView === 'BAC_BOARD_PACK' ? (
         <AuditCommitteePackView />
       ) : (
@@ -679,6 +718,28 @@ export const ExecutiveDashboard: React.FC = () => {
               <div className="kpi-footer">
                 <span>{inProgressActions.length} Actions Active</span>
                 <span style={{ color: 'var(--status-pass)', fontWeight: 600 }}>{closedActions.length} Closed</span>
+              </div>
+            </div>
+
+            {/* KPI 6: Automated Controls & Live Exception Telemetry */}
+            <div
+              className="kpi-card-enterprise"
+              onClick={() => setActiveTab('PROCESS_CONTROL_LIBRARY')}
+            >
+              <div className="kpi-header">
+                <span>Automated Controls Health</span>
+                <RefreshCw size={16} color={controlEffectivenessStats.ineffective > 0 ? 'var(--risk-critical)' : 'var(--status-pass)'} />
+              </div>
+              <div className="kpi-value" style={{ color: controlEffectivenessStats.ineffective > 0 ? 'var(--risk-high)' : 'var(--status-pass)' }}>
+                {controlEffectivenessStats.tested > 0 ? `${controlEffectivenessStats.effectivePct}% Pass` : `${controlEffectivenessStats.approvedTestsCount} Active`}
+              </div>
+              <div className="kpi-footer">
+                <span>
+                  {controlEffectivenessStats.effective} Eff · {controlEffectivenessStats.partial} Part · {controlEffectivenessStats.ineffective} Ineff
+                </span>
+                <span style={{ color: 'var(--accent-gold)', fontWeight: 600 }}>
+                  ₹{Math.round(controlEffectivenessStats.autoExposureInr / 100000).toLocaleString('en-IN')} L Live Exc ({controlEffectivenessStats.recentDoneRuns} runs)
+                </span>
               </div>
             </div>
           </div>

@@ -77,6 +77,65 @@ export interface Department {
   processesCount: number;
 }
 
+export interface AuditControlTest {
+  id: string;
+  controlId: string;
+  departmentId?: string;
+  projectId?: string;
+  ruleKey: string;
+  params: Record<string, unknown>;
+  source: "IN4" | "SFDC" | "IN4+SFDC";
+  frequency: "DAILY" | "WEEKLY" | "MONTHLY" | "QUARTERLY";
+  lookback: string;
+  status: "DRAFT" | "APPROVED" | "PAUSED";
+  version: number;
+  sopClauseId?: string;
+  sopVersion?: string;
+  toleranceCount: number;
+  materialityInr: number;
+  aiSuggested: boolean;
+  approvedByName?: string;
+  approvedAt?: string;
+  nextRunAt?: string;
+  lastRunAt?: string;
+}
+
+export interface AuditTestRun {
+  id: string;
+  testId: string;
+  ruleKey: string;
+  ruleVersion: string;
+  periodFrom: string;
+  periodTo: string;
+  populationCount: number;
+  exceptionCount: number;
+  exceptionAmountInr: number;
+  status: "RUNNING" | "DONE" | "FAILED";
+  error?: string;
+  startedAt: string;
+  finishedAt?: string;
+  triggeredBy: string;
+}
+
+export interface AuditExceptionRecord {
+  id: string;
+  runId: string;
+  testId: string;
+  recordKey: string;
+  record: Record<string, unknown>;
+  amountInr: number;
+  partyName: string;
+  project: string;
+  company: string;
+  txnDate?: string;
+  state: "OPEN" | "CLEARED";
+  aiTriage?: "LIKELY_BREACH" | "EXPLAINED" | "DATA_ISSUE" | null;
+  aiReason?: string;
+  aiCitations: string[];
+  auditorDecision?: "CONFIRMED" | "DISMISSED" | null;
+  findingId?: string;
+}
+
 export interface RealEstateProject {
   id: string;
   name: string;
@@ -129,6 +188,13 @@ export interface SOPClause {
   content: string;
   mandatoryRequirement: boolean;
   delegationOfAuthority?: string;
+  metadata?: {
+    parameters?: Record<string, unknown>;
+    confirmed?: boolean;
+    confirmedBy?: string;
+    confirmedAt?: string;
+    sopVersion?: string;
+  };
 }
 
 export interface SOPDocument {
@@ -924,6 +990,19 @@ export interface RootCauseAnalysisItem {
   why4: string;
   why5: string;
   preventiveSolution: string;
+}
+
+export interface AuditReraAccountItem {
+  id: string;
+  bankAccountId: number;
+  bankAccountName: string;
+  projectId?: string;
+  projectName?: string;
+  accountRole: "TRANSACTION" | "SEPARATE";
+  allowedVendorTypes: number[];
+  confirmedBy?: string;
+  confirmedAt?: string;
+  isActive: boolean;
 }
 
 

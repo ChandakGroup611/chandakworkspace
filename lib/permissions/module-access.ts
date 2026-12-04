@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase/service_role";
+import { MODULE_REGISTRY } from "@/lib/modules/registry.generated";
 
 // ============================================================================
 // Chandak Workspace — Module-Wise RBAC Authorization Engine
@@ -113,6 +114,95 @@ export async function getModuleRoleRegistry(): Promise<Map<string, ModuleRoleDef
   return map;
 }
 
+// Build dynamic permission -> module ownership lookup from all registered module manifests
+const PERMISSION_OWNER_CACHE: Map<string, ModuleCode[]> = (() => {
+  const map = new Map<string, ModuleCode[]>();
+  for (const manifest of Object.values(MODULE_REGISTRY)) {
+    const code = manifest.code as ModuleCode;
+    for (const p of manifest.permissions || []) {
+      const prev = map.get(p.code) || [];
+      if (!prev.includes(code)) map.set(p.code, [...prev, code]);
+    }
+  }
+  // AMC permissions are also accessible within TASK_WORKFLOW when explicitly granted by a Task role
+  const amcView = map.get("AMC_VIEW") || ["AMC"];
+  if (!amcView.includes("TASK_WORKFLOW")) map.set("AMC_VIEW", [...amcView, "TASK_WORKFLOW"]);
+  const amcManage = map.get("AMC_MANAGE") || ["AMC"];
+  if (!amcManage.includes("TASK_WORKFLOW")) map.set("AMC_MANAGE", [...amcManage, "TASK_WORKFLOW"]);
+  return map;
+})();
+
+const PREFIX_MODULE_OWNERS: Array<[string, ModuleCode[]]> = [
+  ["VEHICLES_", ["VEHICLE_DESK"]],
+  ["DRIVERS_", ["VEHICLE_DESK"]],
+  ["TRIPS_", ["VEHICLE_DESK"]],
+  ["MAINTENANCE_", ["VEHICLE_DESK"]],
+  ["PARTS_", ["VEHICLE_DESK"]],
+  ["FLEET_", ["VEHICLE_DESK"]],
+  ["DESIGN_", ["DESIGN_TRACKING"]],
+  ["DRAWINGS_", ["DESIGN_TRACKING"]],
+  ["MATRIX_", ["DESIGN_TRACKING"]],
+  ["TRANSMITTALS_", ["DESIGN_TRACKING"]],
+  ["RFIS_", ["DESIGN_TRACKING"]],
+  ["DMS_", ["DESIGN_TRACKING"]],
+  ["MEETINGS_", ["CHANDAK_MEET"]],
+  ["SESSIONS_", ["CHANDAK_MEET"]],
+  ["AGENDA_", ["CHANDAK_MEET"]],
+  ["MOM_", ["CHANDAK_MEET"]],
+  ["ACTION_ITEMS_", ["CHANDAK_MEET"]],
+  ["MEET_", ["CHANDAK_MEET"]],
+  ["BUDGET_", ["ORG_BUDGET"]],
+  ["COST_HEADS_", ["ORG_BUDGET"]],
+  ["INCURRED_", ["ORG_BUDGET"]],
+  ["DASH_", ["DASHBOARDS"]],
+  ["AUDIT_", ["AUDIT_LENS"]],
+  ["AMC_", ["AMC", "TASK_WORKFLOW"]],
+  ["WORKSPACES_", ["TASK_WORKFLOW"]],
+  ["ENROLLED_WORKSPACES_", ["TASK_WORKFLOW"]],
+  ["TASKS_", ["TASK_WORKFLOW"]],
+  ["SPRINTS_", ["TASK_WORKFLOW"]],
+  ["TICKETS_", ["TASK_WORKFLOW"]],
+  ["REQUIREMENTS_", ["TASK_WORKFLOW"]],
+  ["SLA_", ["TASK_WORKFLOW"]],
+  ["SUPPORT_PORTAL_", ["TASK_WORKFLOW"]],
+  ["DATA_MIGRATION_", ["TASK_WORKFLOW"]],
+  ["REPORTS_", ["TASK_WORKFLOW"]],
+  ["TRASH_", ["TASK_WORKFLOW"]],
+  ["LEARNING_", ["TASK_WORKFLOW"]],
+  ["USERS_", ["TASK_WORKFLOW"]],
+  ["IAM_", ["TASK_WORKFLOW"]],
+  ["ROLES_", ["TASK_WORKFLOW"]],
+  ["MASTERS_", ["TASK_WORKFLOW"]],
+  ["SYSTEM_MASTERS_", ["TASK_WORKFLOW"]],
+  ["COMPANIES_", ["TASK_WORKFLOW"]],
+  ["SETTINGS_", ["TASK_WORKFLOW"]],
+];
+
+export function getModuleOwnersForPermission(permissionCode: string): ModuleCode[] {
+  const upper = String(permissionCode || "").toUpperCase();
+  const direct = PERMISSION_OWNER_CACHE.get(upper);
+  if (direct && direct.length > 0) return direct;
+  for (const [prefix, owners] of PREFIX_MODULE_OWNERS) {
+    if (upper.startsWith(prefix)) return owners;
+  }
+  return [];
+}
+
+export function isPermissionAllowedForModules(
+  permissionCode: string,
+  assignedModules: Set<string>,
+  isSuperAdmin: boolean
+): boolean {
+  if (isSuperAdmin) return true;
+  const upper = String(permissionCode || "").toUpperCase();
+  if (upper === "SUPER_ADMIN" || upper === "SUPER_ADMIN_ACCESS" || upper === "ALL_ACCESS") {
+    return false;
+  }
+  const owners = getModuleOwnersForPermission(upper);
+  if (owners.length === 0) return false;
+  return owners.some((mod) => assignedModules.has(mod));
+}
+
 /**
  * Invalidate the module access cache for a specific user, or for all users.
  */
@@ -137,7 +227,7 @@ async function loadUserModuleContext(userId: string): Promise<UserContextCache> 
   }
 
   // Pre-load roles registry and fetch user data in parallel
-  const [roleRegistry, userRes, secondaryRolesRes, accessRes] = await Promise.all([
+  const [roleRegistry, userRes, secondaryRolesRes, accessRes, legacyAccessRes] = await Promise.all([
     getModuleRoleRegistry(),
     supabaseAdmin
       .from("user_master")
@@ -151,6 +241,10 @@ async function loadUserModuleContext(userId: string): Promise<UserContextCache> 
     supabaseAdmin
       .from("user_module_access")
       .select("module_code, role_code, dashboard_key, scope, is_default")
+      .eq("user_id", userId),
+    supabaseAdmin
+      .from("user_modules")
+      .select("module_id, is_default, module:modules_master(code)")
       .eq("user_id", userId)
   ]);
 
@@ -166,7 +260,7 @@ async function loadUserModuleContext(userId: string): Promise<UserContextCache> 
     return emptyContext;
   }
 
-  // Determine Super Admin status
+  // Determine Super Admin status strictly from SUPER_ADMIN / ROLE_SUPER_ADMIN
   const roleCodes: string[] = [];
   const primaryCode = (userRes.data?.roles as any)?.code;
   if (primaryCode) roleCodes.push(String(primaryCode).toUpperCase());
@@ -179,16 +273,16 @@ async function loadUserModuleContext(userId: string): Promise<UserContextCache> 
   }
 
   const isSuperAdmin = roleCodes.some(c =>
-    ["SUPER_ADMIN", "ROLE_SUPER_ADMIN", "ADMIN", "ROLE_ADMIN"].includes(c)
+    ["SUPER_ADMIN", "ROLE_SUPER_ADMIN"].includes(c)
   );
 
-  // Build module map
+  // Build module map from authoritative user_module_access; fallback to user_modules only if user_module_access is empty
   const moduleMap = new Map<string, UserModuleRole>();
 
-  if (accessRes.data) {
+  if (accessRes.data && accessRes.data.length > 0) {
     for (const row of accessRes.data) {
       // Dual-read role resolution: if role is PARTICIPANT, check PARTICIPANT or alias STANDARD
-      let roleKey = `${row.module_code}:${row.role_code}`;
+      const roleKey = `${row.module_code}:${row.role_code}`;
       let roleDef = roleRegistry.get(roleKey);
 
       if (!roleDef) {
@@ -227,6 +321,28 @@ async function loadUserModuleContext(userId: string): Promise<UserContextCache> 
         moduleMap.set(row.module_code, roleObj);
       }
     }
+  } else if (legacyAccessRes.data && legacyAccessRes.data.length > 0) {
+    for (const row of legacyAccessRes.data) {
+      const modCode = ((row.module as any)?.code || "") as ModuleCode;
+      if (!modCode) continue;
+      const defaultRoleCode = "STANDARD";
+      const reverseEntry = Object.entries(CANONICAL_ROLE_ALIASES[modCode] || {}).find(
+        ([_, std]) => std === "STANDARD"
+      );
+      const roleDef =
+        roleRegistry.get(`${modCode}:${defaultRoleCode}`) ||
+        (reverseEntry ? roleRegistry.get(`${modCode}:${reverseEntry[0]}`) : undefined) ||
+        roleRegistry.get(`${modCode}:VIEWER`);
+      moduleMap.set(modCode, {
+        module_code: modCode,
+        role_code: roleDef?.role_code || defaultRoleCode,
+        role_name: roleDef?.name || "Standard",
+        permissions: roleDef?.permissions || [],
+        scope: { type: "all" },
+        is_default: Boolean(row.is_default),
+        dashboard_key: null,
+      });
+    }
   }
 
   const userContext: UserContextCache = {
@@ -238,6 +354,26 @@ async function loadUserModuleContext(userId: string): Promise<UserContextCache> 
 
   userAccessCache.set(userId, userContext);
   return userContext;
+}
+
+export async function getUserModuleEntitlements(userId: string): Promise<{
+  isSuperAdmin: boolean;
+  assignedModules: Set<ModuleCode>;
+  moduleRoles: UserModuleRole[];
+}> {
+  if (!userId) {
+    return { isSuperAdmin: false, assignedModules: new Set(), moduleRoles: [] };
+  }
+  const ctx = await loadUserModuleContext(userId);
+  const assignedModules = new Set<ModuleCode>();
+  for (const mr of ctx.modules.values()) {
+    assignedModules.add(mr.module_code);
+  }
+  return {
+    isSuperAdmin: ctx.isSuperAdmin,
+    assignedModules,
+    moduleRoles: Array.from(ctx.modules.values()),
+  };
 }
 
 /**

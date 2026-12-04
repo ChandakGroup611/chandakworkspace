@@ -1,14 +1,20 @@
 import { supabaseAdmin } from "@/lib/supabase/service_role";
+import {
+  getModuleOwnersForPermission,
+  getUserModuleEntitlements,
+  isPermissionAllowedForModules,
+  type ModuleCode,
+} from "./module-access";
 
 // =========================================================================
 // BACKEND AUTHORIZATION LAYER
 // 
 // This layer is the single source of truth for visibility and action gating.
-// It completely replaces complex DB-level RLS policies.
+// Enforces module isolation alongside granular role & CRUD permissions.
 // =========================================================================
 
-const permissionCache = new Map<string, { perms: Set<string>, role: string, expiresAt: number }>();
-const CACHE_TTL_MS = 60000; // 1 minute cache for lightweight performance
+const permissionCache = new Map<string, { perms: Set<string>, role: string, assignedModules: Set<ModuleCode>, expiresAt: number }>();
+const CACHE_TTL_MS = 10000; // Short cache synchronized closely with module-access cache
 
 export function invalidatePermissionCache(userId?: string) {
   if (userId) permissionCache.delete(userId);
@@ -16,15 +22,15 @@ export function invalidatePermissionCache(userId?: string) {
 }
 
 /**
- * Internal helper to fetch and cache user permissions.
+ * Internal helper to fetch and cache user permissions scoped strictly by assigned modules.
  */
-async function getUserContext(userId: string): Promise<{ perms: Set<string>, role: string }> {
+async function getUserContext(userId: string): Promise<{ perms: Set<string>, role: string, assignedModules: Set<ModuleCode> }> {
   const cached = permissionCache.get(userId);
   if (cached && cached.expiresAt > Date.now()) {
-    return { perms: cached.perms, role: cached.role };
+    return { perms: cached.perms, role: cached.role, assignedModules: cached.assignedModules };
   }
 
-  const [roleRes, permRes, secondaryRolesRes] = await Promise.all([
+  const [roleRes, permRes, secondaryRolesRes, entitlements] = await Promise.all([
     supabaseAdmin
       .from("user_master")
       .select("role:roles(code), role_id, email, is_active, is_deleted")
@@ -37,11 +43,12 @@ async function getUserContext(userId: string): Promise<{ perms: Set<string>, rol
     supabaseAdmin
       .from("user_roles")
       .select("role:roles(code)")
-      .eq("user_id", userId)
+      .eq("user_id", userId),
+    getUserModuleEntitlements(userId),
   ]);
 
   if (!roleRes.data || roleRes.data.is_deleted === true || roleRes.data.is_active === false) {
-    return { perms: new Set<string>(), role: "DEACTIVATED" };
+    return { perms: new Set<string>(), role: "DEACTIVATED", assignedModules: new Set() };
   }
 
   let dbRoleCode = Array.isArray(roleRes.data?.role)
@@ -59,7 +66,7 @@ async function getUserContext(userId: string): Promise<{ perms: Set<string>, rol
     }
   }
 
-  // Also check secondary roles for SUPER_ADMIN
+  // Also check secondary roles strictly for SUPER_ADMIN / ROLE_SUPER_ADMIN
   const allRoleCodes: string[] = [];
   if (dbRoleCode) allRoleCodes.push(dbRoleCode);
   if (secondaryRolesRes.data) {
@@ -69,21 +76,38 @@ async function getUserContext(userId: string): Promise<{ perms: Set<string>, rol
     }
   }
 
-  const rawPerms = permRes.data?.map(r => r.permission_code) || [];
+  const snapshotPerms = permRes.data?.map(r => r.permission_code) || [];
 
   const isSuper = allRoleCodes.some(c => {
     const upper = c.toUpperCase();
-    return upper === 'SUPER_ADMIN' || upper === 'ROLE_SUPER_ADMIN';
-  }) || rawPerms.includes('SUPER_ADMIN') || rawPerms.includes('SUPER_ADMIN_ACCESS');
+    return upper === "SUPER_ADMIN" || upper === "ROLE_SUPER_ADMIN";
+  }) || snapshotPerms.includes("SUPER_ADMIN") || snapshotPerms.includes("SUPER_ADMIN_ACCESS") || entitlements.isSuperAdmin;
 
   if (isSuper) {
-    dbRoleCode = 'SUPER_ADMIN';
+    dbRoleCode = "SUPER_ADMIN";
+  }
+
+  // Restrict snapshot permissions strictly to modules actually assigned to this user (unless Super Admin)
+  const assignedModules = entitlements.assignedModules;
+  const scopedRawPerms = new Set<string>();
+  for (const p of snapshotPerms) {
+    if (isPermissionAllowedForModules(p, assignedModules, isSuper)) {
+      scopedRawPerms.add(p);
+    }
+  }
+  // Include granular permissions granted through user_module_access -> module_roles
+  for (const mr of entitlements.moduleRoles) {
+    for (const p of mr.permissions || []) {
+      if (isPermissionAllowedForModules(p, assignedModules, isSuper)) {
+        scopedRawPerms.add(p);
+      }
+    }
   }
 
   // Expand permissions: UPDATE implies VIEW & EDIT, EDIT implies VIEW & UPDATE, DELETE implies VIEW, CREATE implies VIEW
   // NOTE: UPDATE does NOT imply CREATE, DELETE does NOT imply CREATE.
-  const expanded = new Set<string>(rawPerms);
-  for (const p of rawPerms) {
+  const expanded = new Set<string>(scopedRawPerms);
+  for (const p of scopedRawPerms) {
     if (p.endsWith("_MANAGE")) {
       const base = p.replace("_MANAGE", "");
       expanded.add(`${base}_VIEW`);
@@ -91,7 +115,7 @@ async function getUserContext(userId: string): Promise<{ perms: Set<string>, rol
       expanded.add(`${base}_UPDATE`);
       expanded.add(`${base}_EDIT`);
       expanded.add(`${base}_DELETE`);
-      if (base === "SYSTEM_MASTERS") {
+      if (base === "SYSTEM_MASTERS" && isPermissionAllowedForModules("MASTERS_MANAGE", assignedModules, isSuper)) {
         expanded.add("MASTERS_VIEW");
         expanded.add("MASTERS_CREATE");
         expanded.add("MASTERS_UPDATE");
@@ -99,7 +123,7 @@ async function getUserContext(userId: string): Promise<{ perms: Set<string>, rol
         expanded.add("MASTERS_DELETE");
         expanded.add("MASTERS_MANAGE");
       }
-      if (base === "MASTERS") {
+      if (base === "MASTERS" && isPermissionAllowedForModules("SYSTEM_MASTERS_MANAGE", assignedModules, isSuper)) {
         expanded.add("SYSTEM_MASTERS_VIEW");
         expanded.add("SYSTEM_MASTERS_CREATE");
         expanded.add("SYSTEM_MASTERS_UPDATE");
@@ -120,9 +144,9 @@ async function getUserContext(userId: string): Promise<{ perms: Set<string>, rol
   }
 
   const role = dbRoleCode || "USER";
-  permissionCache.set(userId, { perms: expanded, role, expiresAt: Date.now() + CACHE_TTL_MS });
+  permissionCache.set(userId, { perms: expanded, role, assignedModules, expiresAt: Date.now() + CACHE_TTL_MS });
 
-  return { perms: expanded, role };
+  return { perms: expanded, role, assignedModules };
 }
 
 /**
@@ -157,16 +181,20 @@ export async function hasPermission(userId: string, permissionCode: string): Pro
 
   if (ctx.perms.has(permissionCode)) return true;
 
-  // Module roles (user_module_access, TASK_WORKFLOW) also grant rights, exactly as before 19 Nov, so that no
-  // user loses access they had. Exception kept from WP1: TASKS_UPDATE is NOT widened to TASKS_UPDATE_CORE
-  // (that made every member an editor of every task).
+  // Module roles (user_module_access) grant rights only within their assigned owning modules.
+  // Exception kept from WP1: TASKS_UPDATE is NOT widened to TASKS_UPDATE_CORE.
   try {
     const { can } = await import("@/lib/permissions/module-access");
     let checkCode = permissionCode;
     if (permissionCode === "AMC_EDIT" || permissionCode === "AMC_UPDATE" || permissionCode === "AMC_CREATE" || permissionCode === "AMC_DELETE") checkCode = "AMC_MANAGE";
     if (permissionCode === "REQUIREMENTS_MANAGE") checkCode = "REQUIREMENTS_APPROVE";
-    if (permissionCode !== "TASKS_UPDATE" && (await can(userId, "TASK_WORKFLOW", checkCode))) {
-      return true;
+    if (permissionCode !== "TASKS_UPDATE") {
+      const owners = getModuleOwnersForPermission(checkCode);
+      for (const ownerMod of owners) {
+        if (await can(userId, ownerMod, checkCode)) {
+          return true;
+        }
+      }
     }
   } catch { }
 
@@ -180,6 +208,7 @@ export async function canAccessTicket(userId: string, ticketId: string): Promise
   if (process.env.BREAK_GLASS_MODE === 'true') return true;
   const ctx = await getUserContext(userId);
   if (ctx.role === "SUPER_ADMIN" || ctx.role === "ROLE_SUPER_ADMIN" || ctx.perms.has("SUPER_ADMIN")) return true;
+  if (!ctx.assignedModules.has("TASK_WORKFLOW")) return false;
 
   const { data } = await supabaseAdmin
     .from("tickets")
@@ -210,6 +239,7 @@ export async function canAccessTask(userId: string, taskId: string): Promise<boo
   if (process.env.BREAK_GLASS_MODE === 'true') return true;
   const ctx = await getUserContext(userId);
   if (ctx.role === "SUPER_ADMIN" || ctx.role === "ROLE_SUPER_ADMIN" || ctx.perms.has("SUPER_ADMIN") || ctx.perms.has("TASKS_MANAGE")) return true;
+  if (!ctx.assignedModules.has("TASK_WORKFLOW")) return false;
 
   const { data } = await supabaseAdmin
     .from("tasks")
@@ -251,6 +281,7 @@ export async function canAccessWorkspace(userId: string, workspaceId: string): P
   ) {
     return true;
   }
+  if (!ctx.assignedModules.has("TASK_WORKFLOW")) return false;
 
   try {
     const { can } = await import("@/lib/permissions/module-access");
@@ -295,6 +326,7 @@ export async function canManageWorkspace(userId: string, workspaceId: string): P
   ) {
     return true;
   }
+  if (!ctx.assignedModules.has("TASK_WORKFLOW")) return false;
 
   try {
     const { can } = await import("@/lib/permissions/module-access");

@@ -22,6 +22,7 @@ import {
 export const UniversalScopeAuditEngine: React.FC = () => {
   const {
     scopeItems,
+    departments,
     addScopeItem,
     updateScopeItem,
     draftReport,
@@ -30,8 +31,12 @@ export const UniversalScopeAuditEngine: React.FC = () => {
     createFinding,
     updateReportData,
     currentUser,
+    hasAuditPermission,
     addToast
   } = useAudit();
+
+  const canManagePlan = hasAuditPermission('AUDIT_PLAN_MANAGE');
+  const canApproveReport = hasAuditPermission('AUDIT_REPORT_APPROVE');
 
   // Workflow Stages
   const [activeStage, setActiveStage] = useState<'AREAS_SCOPE' | 'CHECKLIST_SAMPLING' | 'FIELDWORK_GAPS' | 'DRAFT_REVIEW' | 'FINAL_REPORT'>('AREAS_SCOPE');
@@ -52,8 +57,11 @@ export const UniversalScopeAuditEngine: React.FC = () => {
         map.set(item.departmentId, item.departmentName);
       }
     });
+    if (map.size === 0) {
+      departments.forEach(d => map.set(d.id, d.name));
+    }
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
-  }, [scopeItems]);
+  }, [scopeItems, departments]);
 
   const [activeScopeDeptIds, setActiveScopeDeptIds] = useState<string[]>(allAvailableDepts.map(d => d.id));
 
@@ -263,7 +271,7 @@ export const UniversalScopeAuditEngine: React.FC = () => {
         };
       });
 
-    const newOpinion = gaps.length > 5 ? 'NEEDS_IMPROVEMENT' : gaps.length > 10 ? 'UNSATISFACTORY' : 'SATISFACTORY';
+    const newOpinion = gaps.length > 10 ? 'UNSATISFACTORY' : gaps.length > 5 ? 'NEEDS_IMPROVEMENT' : 'SATISFACTORY';
 
     updateDraftReport({
       title: `${auditTitle} (${financialYear})`,
@@ -294,6 +302,10 @@ export const UniversalScopeAuditEngine: React.FC = () => {
 
   // Final Sign-Off & System Integration
   const handleExecuteFinalSignOff = () => {
+    if (!canApproveReport) {
+      addToast('Permission Denied', 'AUDIT_REPORT_APPROVE permission required to sign off.', 'ERROR');
+      return;
+    }
     finalizeAuditReport(signOffName);
 
     // Sync findings into system's findings list so FindingsManager & ReportStudio see them!
@@ -548,7 +560,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
       {activeStage === 'AREAS_SCOPE' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div className="cal-card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+            <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
               <div>
                 <h3 style={{ margin: 0, fontSize: '1.1rem', display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Layers size={18} color="var(--accent-gold)" /> Define Audit Scope Areas
@@ -558,7 +570,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
                 </p>
               </div>
 
-              <div style={{ display: 'flex', gap: 8 }}>
+              <div className="flex flex-wrap gap-2">
                 <button
                   className="btn btn-secondary"
                   onClick={() => setActiveScopeDeptIds(allAvailableDepts.map(d => d.id))}
@@ -746,7 +758,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
           </div>
 
           {/* Checklist Table */}
-          <div className="cal-card" style={{ padding: 0, overflow: 'hidden' }}>
+          <div className="cal-card cal-table-wrapper" style={{ padding: 0 }}>
             <table className="cal-table">
               <thead>
                 <tr>
@@ -1100,7 +1112,8 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
 
             {/* Findings Digest */}
             <h4 style={{ margin: '20px 0 10px', fontSize: '0.95rem' }}>Observations & Remediation Summary</h4>
-            <table className="cal-table">
+            <div className="cal-table-wrapper">
+              <table className="cal-table">
               <thead>
                 <tr>
                   <th style={{ width: 40 }}>#</th>
@@ -1131,7 +1144,8 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
                   </tr>
                 ))}
               </tbody>
-            </table>
+              </table>
+            </div>
           </div>
         </div>
       )}

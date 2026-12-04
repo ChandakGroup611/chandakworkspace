@@ -43,6 +43,7 @@ export interface DmsFolderPermissionItem {
   canDownload: boolean;
   canDelete: boolean;
   canManage: boolean;
+  canQc?: boolean;
 }
 
 export interface DmsFolderRenamePattern {
@@ -59,6 +60,10 @@ export interface DmsFolderNode {
   depth: number;
   approvalRequired: boolean;
   inheritPermissions: boolean;
+  qaAssigneeId?: string | null;
+  qaAssigneeName?: string;
+  qaStatus?: "NOT_REQUIRED" | "PENDING" | "COMPLETED";
+  pendingQcCount?: number;
   renamePattern?: DmsFolderRenamePattern | null;
   documentCount?: number;
   /** false when the folder is shown only because something inside it is visible */
@@ -78,6 +83,7 @@ export interface DmsDocumentSummary {
   currentVersionNo: number;
   approvalStatus: "PENDING" | "APPROVED" | "REJECTED";
   fileSizeBytes: number;
+  pageCount?: number | null;
   mimeType: string;
   /** kept for older callers; files are always served through /api/proxy-attachment */
   storageKey: string;
@@ -117,6 +123,7 @@ export interface DmsVersionItem {
   versionNo: number;
   fileName: string;
   fileSizeBytes: number;
+  pageCount?: number | null;
   mimeType: string;
   changeNote: string | null;
   uploadedByName: string;
@@ -196,11 +203,29 @@ async function storeDmsBuffer(
   return { storageKey: `storage:dms-documents:${path}`, path, checksum, mimeType: safeMime, size: buffer.length, fileName };
 }
 
-async function storeDmsFile(file: File, workspaceId: string, folderId: string, documentKey: string) {
+async function extractServerPageCount(buffer: Buffer, fileName: string, mimeType: string, clientPageCount?: unknown): Promise<number | null> {
+  const isPdf = fileName.toLowerCase().endsWith(".pdf") || mimeType.toLowerCase() === "application/pdf";
+  if (isPdf) {
+    try {
+      const pdf = await PDFDocument.load(buffer, { ignoreEncryption: true });
+      const pages = pdf.getPageCount();
+      if (Number.isFinite(pages) && pages > 0) return pages;
+    } catch {
+      // Fallback to optional client-extracted count if server PDF parsing fails
+    }
+  }
+  const n = Number(clientPageCount);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+async function storeDmsFile(file: File, workspaceId: string, folderId: string, documentKey: string, clientPageCount?: unknown) {
   if (!file || typeof file.arrayBuffer !== "function" || file.size === 0) throw new Error("Choose a file to upload.");
   if (file.size > MAX_FILE_BYTES) throw new Error("Files must be 28 MB or smaller.");
   const buffer = Buffer.from(await file.arrayBuffer());
-  return storeDmsBuffer(buffer, file.name, file.type || "application/octet-stream", workspaceId, folderId, documentKey);
+  const mime = file.type || "application/octet-stream";
+  const pageCount = await extractServerPageCount(buffer, file.name, mime, clientPageCount);
+  const stored = await storeDmsBuffer(buffer, file.name, mime, workspaceId, folderId, documentKey);
+  return { ...stored, pageCount };
 }
 
 async function removeStoredFiles(keys: string[]) {
@@ -216,8 +241,17 @@ async function removeStoredFiles(keys: string[]) {
   }
 }
 
-function toNode(f: any, counts: Map<string, number>, rights?: DmsRights, canOpen = true): DmsFolderNode {
+function toNode(
+  f: any,
+  counts: Map<string, number>,
+  rights?: DmsRights,
+  canOpen = true,
+  pendingQcCounts?: Map<string, number>,
+  names?: Map<string, string>
+): DmsFolderNode {
   const path = String(f.path || "");
+  const pendingQcCount = canOpen ? (pendingQcCounts?.get(f.id) || 0) : 0;
+  const fallbackQa = !f.approval_required ? "NOT_REQUIRED" : pendingQcCount > 0 ? "PENDING" : (f.qa_status || "PENDING");
   return {
     id: f.id,
     workspaceId: f.workspace_id,
@@ -227,6 +261,10 @@ function toNode(f: any, counts: Map<string, number>, rights?: DmsRights, canOpen
     depth: Math.max(0, path.split(".").length - 1),
     approvalRequired: !!f.approval_required,
     inheritPermissions: f.inherit_permissions !== false,
+    qaAssigneeId: f.qa_assignee_id || null,
+    qaAssigneeName: f.qa_assignee_id ? names?.get(f.qa_assignee_id) || undefined : undefined,
+    qaStatus: fallbackQa,
+    pendingQcCount,
     renamePattern: (f.rename_pattern as DmsFolderRenamePattern | null) || null,
     documentCount: counts.get(f.id) || 0,
     canOpen,
@@ -236,6 +274,17 @@ function toNode(f: any, counts: Map<string, number>, rights?: DmsRights, canOpen
 }
 
 // ---------- folders ----------
+
+export async function resolveDefaultDmsWorkspaceAction(): Promise<{ success: boolean; workspaceId?: string; error?: string }> {
+  try {
+    await dmsActor();
+    const wsId = await resolveWorkspaceId();
+    if (!wsId) return { success: false, error: "DMS workspace not initialized." };
+    return { success: true, workspaceId: wsId };
+  } catch (err: any) {
+    return { success: false, error: dmsError(err, "Could not resolve DMS workspace.") };
+  }
+}
 
 export async function fetchFolderTreeAction(workspaceId?: string): Promise<{
   success: boolean;
@@ -250,19 +299,26 @@ export async function fetchFolderTreeAction(workspaceId?: string): Promise<{
     const [{ data: folders, error }, { data: rightsRows, error: rErr }, { data: docRows }] = await Promise.all([
       supabaseAdmin
         .from("dms_folders")
-        .select("id, workspace_id, parent_id, name, path, approval_required, inherit_permissions, rename_pattern")
+        .select("id, workspace_id, parent_id, name, path, approval_required, inherit_permissions, rename_pattern, qa_assignee_id, qa_status")
         .eq("workspace_id", wsId)
         .is("deleted_at", null)
         .order("path", { ascending: true }),
       supabaseAdmin.rpc("fn_dms_folder_rights_all", { p_user: actor.id, p_workspace: wsId, p_base: actor.base }),
-      supabaseAdmin.from("dms_documents").select("folder_id").eq("workspace_id", wsId).is("deleted_at", null),
+      supabaseAdmin.from("dms_documents").select("folder_id, approval_status").eq("workspace_id", wsId).is("deleted_at", null),
     ]);
     if (error) throw error;
     if (rErr) throw rErr;
 
     const rights = new Map<string, DmsRights>(((rightsRows as any[]) || []).map((r) => [r.folder_id, r.rights]));
     const counts = new Map<string, number>();
-    for (const d of docRows || []) counts.set(d.folder_id, (counts.get(d.folder_id) || 0) + 1);
+    const pendingQcCounts = new Map<string, number>();
+    for (const d of docRows || []) {
+      counts.set(d.folder_id, (counts.get(d.folder_id) || 0) + 1);
+      if (d.approval_status === "PENDING") {
+        pendingQcCounts.set(d.folder_id, (pendingQcCounts.get(d.folder_id) || 0) + 1);
+      }
+    }
+    const qaNames = await namesFor((folders || []).map((f: any) => f.qa_assignee_id));
 
     // Show folders the person can open, plus the parents needed to reach them
     const byId = new Map((folders || []).map((f: any) => [f.id, f]));
@@ -280,8 +336,9 @@ export async function fetchFolderTreeAction(workspaceId?: string): Promise<{
     for (const f of folders || []) {
       if (!shown.has(f.id)) continue;
       const r = rights.get(f.id);
-      // Document counts only for folders the person can open
-      nodes.set(f.id, toNode(f, r?.view ? counts : new Map(), r, !!r?.view));
+      const canOpen = !!r?.view;
+      // Document counts and QA counts only for folders the person can open
+      nodes.set(f.id, toNode(f, canOpen ? counts : new Map(), r, canOpen, canOpen ? pendingQcCounts : new Map(), qaNames));
     }
     const tree: DmsFolderNode[] = [];
     for (const node of nodes.values()) {
@@ -300,6 +357,7 @@ export async function createFolderAction(params: {
   parentId?: string;
   name: string;
   approvalRequired?: boolean;
+  qaAssigneeId?: string | null;
   replicateFromFolderId?: string;
 }): Promise<{ success: boolean; folder?: DmsFolderNode; error?: string }> {
   try {
@@ -358,6 +416,7 @@ export async function createFolderAction(params: {
       p_name: params.name,
       p_approval_required: sourceSettings ? !!sourceSettings.approval_required : (params.approvalRequired ?? true),
       p_inherit_permissions: shareSettings.inheritByDefault,
+      p_qa_assignee: isUuid(params.qaAssigneeId) ? params.qaAssigneeId : null,
     });
     if (error) throw error;
     if (sourceSettings && (sourceSettings.auto_index_pattern || sourceSettings.rename_pattern)) {
@@ -371,7 +430,7 @@ export async function createFolderAction(params: {
     }
     const { data: f } = await supabaseAdmin
       .from("dms_folders")
-      .select("id, workspace_id, parent_id, name, path, approval_required, inherit_permissions, rename_pattern")
+      .select("id, workspace_id, parent_id, name, path, approval_required, inherit_permissions, rename_pattern, qa_assignee_id, qa_status")
       .eq("id", id)
       .single();
     return { success: true, folder: toNode(f, new Map(), await folderRights(actor, id as string)) };
@@ -384,6 +443,7 @@ export async function updateFolderAction(params: {
   folderId: string;
   name?: string;
   approvalRequired?: boolean;
+  qaAssigneeId?: string | null;
   renamePattern?: DmsFolderRenamePattern | null;
 }): Promise<Result> {
   try {
@@ -397,6 +457,23 @@ export async function updateFolderAction(params: {
         p_approval_required: params.approvalRequired ?? null,
       });
       if (error) throw error;
+      if (params.approvalRequired !== undefined) {
+        const nextQaStatus = params.approvalRequired ? "PENDING" : "NOT_REQUIRED";
+        await supabaseAdmin
+          .from("dms_folders")
+          .update({ qa_status: nextQaStatus, updated_at: new Date().toISOString() })
+          .eq("id", params.folderId);
+      }
+    }
+    if (params.qaAssigneeId !== undefined) {
+      const fr = await folderRights(actor, params.folderId);
+      if (!fr.admin && !fr.manage) return { success: false, error: "You cannot assign QA reviewers for this folder." };
+      const nextAssignee = isUuid(params.qaAssigneeId) ? params.qaAssigneeId : null;
+      const { error: qaErr } = await supabaseAdmin
+        .from("dms_folders")
+        .update({ qa_assignee_id: nextAssignee, updated_at: new Date().toISOString() })
+        .eq("id", params.folderId);
+      if (qaErr) throw qaErr;
     }
     if (params.renamePattern !== undefined) {
       const fr = await folderRights(actor, params.folderId);
@@ -547,7 +624,7 @@ export async function fetchDocumentDetailAction(documentId: string): Promise<
     const [{ data: versions }, { data: qc }, { data: values }, { data: activity }, { data: folder }, hidden] = await Promise.all([
       supabaseAdmin
         .from("dms_document_versions")
-        .select("id, version_no, file_name, file_size_bytes, mime_type, change_note, uploaded_by, created_at")
+        .select("id, version_no, file_name, file_size_bytes, page_count, mime_type, change_note, uploaded_by, created_at")
         .eq("document_id", documentId)
         .order("version_no", { ascending: false }),
       supabaseAdmin.from("dms_qc_approvals").select("version_no, status, decision_comment, decided_by").eq("document_id", documentId),
@@ -586,6 +663,7 @@ export async function fetchDocumentDetailAction(documentId: string): Promise<
           versionNo: v.version_no,
           fileName: v.file_name,
           fileSizeBytes: Number(v.file_size_bytes || 0),
+          pageCount: v.page_count != null ? Number(v.page_count) : null,
           mimeType: v.mime_type,
           changeNote: v.change_note,
           uploadedByName: names.get(v.uploaded_by) || "",
@@ -833,6 +911,7 @@ export async function addDmsDocumentAction(formData: FormData): Promise<Result<{
             p_ocr_text: String(formData.get("ocrText") || "") || null,
             p_field_values: fieldValues,
             p_master_record_ids: masterRecordIds,
+            p_page_count: copied.length,
           });
           if (cErr) throw cErr;
 
@@ -884,7 +963,7 @@ export async function addDmsDocumentAction(formData: FormData): Promise<Result<{
         };
       }
       const combinedNote = `Changed: ${whatChanged} | Remark: ${remark}`;
-      const stored = await storeDmsFile(file as File, folder!.workspace_id, folderId, existingDoc.id);
+      const stored = await storeDmsFile(file as File, folder!.workspace_id, folderId, existingDoc.id, formData.get("pageCount"));
       storedKey = stored.storageKey;
       const { data: versionNo, error: vErr } = await supabaseAdmin.rpc("fn_dms_add_version", {
         p_actor: actor.id,
@@ -897,6 +976,7 @@ export async function addDmsDocumentAction(formData: FormData): Promise<Result<{
         p_mime: stored.mimeType,
         p_change_note: combinedNote,
         p_ocr_text: String(formData.get("ocrText") || "") || null,
+        p_page_count: stored.pageCount,
       });
       if (vErr) throw vErr;
       storedKey = null;
@@ -911,7 +991,7 @@ export async function addDmsDocumentAction(formData: FormData): Promise<Result<{
       return { success: true, documentId: existingDoc.id, approvalStatus: doc?.approval_status || "PENDING", versionNo: Number(versionNo), isNewVersion: true };
     }
 
-    const stored = await storeDmsFile(file as File, folder!.workspace_id, folderId, `new-${Date.now()}`);
+    const stored = await storeDmsFile(file as File, folder!.workspace_id, folderId, `new-${Date.now()}`, formData.get("pageCount"));
     storedKey = stored.storageKey;
 
     const { data: documentId, error } = await supabaseAdmin.rpc("fn_dms_create_document", {
@@ -928,6 +1008,7 @@ export async function addDmsDocumentAction(formData: FormData): Promise<Result<{
       p_ocr_text: String(formData.get("ocrText") || "") || null,
       p_field_values: fieldValues,
       p_master_record_ids: masterRecordIds,
+      p_page_count: stored.pageCount,
     });
     if (error) throw error;
     storedKey = null;
@@ -1008,7 +1089,7 @@ export async function uploadDocumentVersionAction(formData: FormData): Promise<R
     if (!rights.edit && !rights.upload) return { success: false, error: "You cannot add a version to this document." };
 
     const { data: doc } = await supabaseAdmin.from("dms_documents").select("workspace_id, folder_id, current_version_no").eq("id", documentId).single();
-    const stored = await storeDmsFile(formData.get("file") as File, doc!.workspace_id, doc!.folder_id, documentId);
+    const stored = await storeDmsFile(formData.get("file") as File, doc!.workspace_id, doc!.folder_id, documentId, formData.get("pageCount"));
     storedKey = stored.storageKey;
     const { data: versionNo, error } = await supabaseAdmin.rpc("fn_dms_add_version", {
       p_actor: actor.id,
@@ -1021,6 +1102,7 @@ export async function uploadDocumentVersionAction(formData: FormData): Promise<R
       p_mime: stored.mimeType,
       p_change_note: changeNote,
       p_ocr_text: null,
+      p_page_count: stored.pageCount,
     });
     if (error) throw error;
     storedKey = null;
@@ -1218,8 +1300,8 @@ export async function purgeDocumentAction(documentId: string, reason: string): P
 export async function fetchQcQueueAction(workspaceId?: string): Promise<Result<{ items: DmsQcItem[] }>> {
   try {
     const actor = await dmsActor();
-    if (!actor.base.qc) return { success: true, items: [] };
     const wsId = await resolveWorkspaceId(workspaceId);
+    if (!wsId) return { success: true, items: [] };
     const { data: rows, error } = await supabaseAdmin
       .from("dms_documents")
       .select("id, title, folder_id, current_version_no, workspace_id, dms_folders!dms_documents_folder_id_fkey ( name )")
@@ -1346,6 +1428,7 @@ export async function fetchFolderPermissionsAction(folderId: string): Promise<{
         canDownload: !!p.can_download,
         canDelete: !!p.can_delete,
         canManage: !!p.can_manage,
+        canQc: !!p.can_qc,
       })),
     };
   } catch (err: any) {
@@ -1369,6 +1452,7 @@ export async function saveFolderPermissionsAction(params: {
     canDownload: boolean;
     canDelete: boolean;
     canManage: boolean;
+    canQc?: boolean;
   }>;
 }): Promise<{ success: boolean; error?: string }> {
   try {
@@ -1400,6 +1484,7 @@ export async function saveFolderPermissionsAction(params: {
       can_download: !!p.canDownload,
       can_delete: !!p.canDelete,
       can_manage: !!p.canManage,
+      can_qc: !!p.canQc,
     }));
     const { error } = await supabaseAdmin.rpc("fn_dms_set_folder_permissions", {
       p_actor: actor.id,

@@ -1,6 +1,7 @@
 import React from "react";
 import { notFound } from "next/navigation";
 import { fetchAuditBootstrapAction } from "@/lib/actions/audit";
+import { requireAudit } from "@/lib/permissions/modules/audit";
 import AuditWorkspaceShell from "@/components/audit/AuditWorkspaceShell";
 import { AuditAccessDenied } from "@/components/audit/AuditAccessDenied";
 import type { NavigationTab } from "@/components/audit/context/AuditContext";
@@ -20,6 +21,7 @@ const SLUG_TO_TAB: Record<string, NavigationTab> = {
   reports: "REPORT_STUDIO",
   capa: "CORRECTIVE_ACTIONS",
   analytics: "CONTINUOUS_ANALYTICS",
+  "data-feeds": "LIVE_DATA_FEEDS",
   sops: "SOP_KNOWLEDGE_CENTER",
   controls: "PROCESS_CONTROL_LIBRARY",
   "real-estate": "REAL_ESTATE_HUB",
@@ -42,6 +44,9 @@ export default async function AuditSectionPage({
   if (!tab) notFound();
 
   try {
+    if (tab === "ADMINISTRATION") {
+      await requireAudit("AUDIT_SETTINGS");
+    }
     const bootstrap = await fetchAuditBootstrapAction();
     return <AuditWorkspaceShell initialBootstrap={bootstrap} initialTab={tab} />;
   } catch (err: any) {

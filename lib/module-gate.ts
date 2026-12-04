@@ -24,6 +24,7 @@ export const MODULE_HOME: Record<string, string> = {
   CHANDAK_MEET: "/meet",
   ORG_BUDGET: "/budget",
   AUDIT_LENS: "/audit",
+  AMC: "/amc",
 };
 
 /** Module that owns a path, or null if the path is shared across modules (e.g. /settings, /profile). */
@@ -34,7 +35,22 @@ export function moduleOfPath(path: string): string | null {
   if (path.startsWith("/meet")) return "CHANDAK_MEET";
   if (path.startsWith("/budget")) return "ORG_BUDGET";
   if (path.startsWith("/audit")) return "AUDIT_LENS";
-  if (path.startsWith("/settings") || path.startsWith("/profile")) return null;
+  if (path.startsWith("/amc")) return "AMC";
+  if (
+    path.startsWith("/settings") ||
+    path.startsWith("/profile") ||
+    path.startsWith("/select-module") ||
+    path.startsWith("/no-access") ||
+    path.startsWith("/change-password") ||
+    path.startsWith("/login") ||
+    path.startsWith("/register") ||
+    path.startsWith("/auth/") ||
+    path.startsWith("/share/") ||
+    path.startsWith("/verify-drawing") ||
+    path.startsWith("/offline")
+  ) {
+    return null;
+  }
   return "TASK_WORKFLOW";
 }
 

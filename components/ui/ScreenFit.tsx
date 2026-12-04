@@ -236,9 +236,9 @@ export function ScreenFit() {
         el.toggleAttribute("data-fit-more", el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
         return;
       }
-      // the page scrolled: check what came into view once scrolling stops
+      // Only run remaining initial passes on scroll stop without resetting runsLeft on every list scroll gesture.
       window.clearTimeout(scrollTimer);
-      scrollTimer = window.setTimeout(() => schedule(true), 400);
+      scrollTimer = window.setTimeout(() => schedule(false), 600);
     };
     const onTap = () => schedule(true);
     // a page opened in a background tab is fitted when it is first shown

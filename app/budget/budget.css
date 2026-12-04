@@ -387,7 +387,8 @@
 .budget-app .areas a { display: inline-flex; align-items: center; padding: 8px 14px; font-size: 14px; font-weight: 500; color: var(--muted); text-decoration: none; white-space: nowrap; border-bottom: 2px solid transparent; margin-bottom: -9px; }
 .budget-app .areas a:hover { color: var(--ink); }
 .budget-app .areas a[aria-current=page] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
-.budget-app .back-link { margin-left: auto; font-size: 13px; text-decoration: none; white-space: nowrap; }
+.budget-app .back-link { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--accent); background: var(--b-accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; transition: opacity 120ms ease; }
+.budget-app .back-link:hover { opacity: 0.88; }
 
 .budget-app .stepper { display: flex; align-items: center; gap: 4px; margin: 0 0 0 auto; padding: 0; list-style: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .budget-app .stepper li { display: inline-flex; align-items: center; gap: 5px; }

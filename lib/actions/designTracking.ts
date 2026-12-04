@@ -1389,7 +1389,7 @@ export async function fetchDesignWorkspaceUsersAction(): Promise<{
 
     const mergedUsers: DesignWorkspaceUser[] = usersData.map(u => {
       const role = u.role_id ? roleMap.get(u.role_id) : undefined;
-      const isGlobalAdmin = role?.code === "SUPER_ADMIN" || role?.code === "ROLE_ADMIN" || (u as any).platform_role === "SUPER_ADMIN";
+      const isGlobalAdmin = role?.code === "SUPER_ADMIN" || role?.code === "ROLE_SUPER_ADMIN";
       const hasModule = isGlobalAdmin || usersWithModuleAccess.has(u.id);
       const access = accessMap.get(u.id) || null;
       const uma = umaMap.get(u.id);

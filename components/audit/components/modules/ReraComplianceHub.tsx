@@ -3,6 +3,7 @@ import { useAudit } from '../../context/AuditContext';
 import { ReraComplianceRecord } from '../../types';
 import { MahaReraThreeWayEscrowReconciler } from '../graphics/MahaReraThreeWayEscrowReconciler';
 import { exportReraEscrowToCSV, resolveAuditDepartmentId } from '../../utils/exportUtils';
+import { seedAuditReraAccountsAction, confirmAuditReraAccountAction } from '@/lib/actions/audit-auto';
 import {
   ShieldCheck,
   AlertTriangle,
@@ -18,23 +19,73 @@ import {
   Download,
   Filter,
   Sigma,
-  Calculator
+  Calculator,
+  Database,
+  Loader2
 } from 'lucide-react';
 
 export const ReraComplianceHub: React.FC = () => {
   const {
     reraRecords,
+    reraAccounts,
+    setReraAccounts,
     projects,
     departments,
     updateReraRecord,
     createFinding,
     setActiveTab,
+    hasAuditPermission,
     addToast,
     openFormulaInspector
   } = useAudit();
 
+  const canManageRera = hasAuditPermission('AUDIT_REAL_ESTATE');
+  const canManageFindings = hasAuditPermission('AUDIT_FINDINGS_MANAGE');
+
   const [selectedRecord, setSelectedRecord] = useState<ReraComplianceRecord | null>(reraRecords[0] || null);
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
+  const [seedingAccounts, setSeedingAccounts] = useState(false);
+  const [confirmingAccountId, setConfirmingAccountId] = useState<string | null>(null);
+  const [acctProjectEdits, setAcctProjectEdits] = useState<Record<string, string>>({});
+  const [acctRoleEdits, setAcctRoleEdits] = useState<Record<string, 'TRANSACTION' | 'SEPARATE'>>({});
+
+  const handleSeedReraAccounts = async () => {
+    setSeedingAccounts(true);
+    try {
+      const res = await seedAuditReraAccountsAction();
+      if (!res.success) {
+        addToast('RERA Account Seed Failed', res.error || 'Could not query IN4 RERA accounts.', 'ERROR');
+      } else {
+        if (Array.isArray(res.accounts)) setReraAccounts(res.accounts);
+        addToast('RERA Accounts Synced', `${res.count || 0} candidate accounts checked from IN4.`, 'SUCCESS');
+      }
+    } finally {
+      setSeedingAccounts(false);
+    }
+  };
+
+  const handleConfirmReraAccount = async (acctId: string, defaultProjectName: string, defaultRole: 'TRANSACTION' | 'SEPARATE', allowedTypes: number[]) => {
+    setConfirmingAccountId(acctId);
+    try {
+      const chosenProject = (acctProjectEdits[acctId] ?? defaultProjectName ?? '').trim();
+      const matchedProj = projects.find((p) => p.name.toLowerCase() === chosenProject.toLowerCase());
+      const res = await confirmAuditReraAccountAction({
+        id: acctId,
+        projectId: matchedProj?.id,
+        projectName: chosenProject,
+        accountRole: acctRoleEdits[acctId] ?? defaultRole,
+        allowedVendorTypes: allowedTypes,
+      });
+      if (!res.success) {
+        addToast('Confirmation Failed', res.error || 'Could not confirm RERA account.', 'ERROR');
+      } else if (res.account) {
+        setReraAccounts((prev) => prev.map((a) => (a.id === acctId ? res.account! : a)));
+        addToast('RERA Account Confirmed', 'Automated RERA rules P1-P3 will enforce this mapping.', 'SUCCESS');
+      }
+    } finally {
+      setConfirmingAccountId(null);
+    }
+  };
 
   const filteredRecords = reraRecords.filter(r => {
     if (filterStatus === 'ALL') return true;
@@ -121,7 +172,7 @@ export const ReraComplianceHub: React.FC = () => {
       <MahaReraThreeWayEscrowReconciler />
 
       {/* KPI Metric Strip */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }}>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="metric-box">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span className="metric-title">Customer Collections</span>
@@ -164,21 +215,16 @@ export const ReraComplianceHub: React.FC = () => {
       </div>
 
       {/* Main Grid: Projects List & Deep-Dive Inspection Panel */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 20 }}>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Left: Projects RERA Table */}
         <div className="cal-card">
-          <div style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: 16
-          }}>
+          <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
             <h3 style={{ fontSize: '1.05rem', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
               <Building size={18} color="var(--accent-gold)" />
               <span>Real Estate Development Projects RERA Register</span>
             </h3>
 
-            <div style={{ display: 'flex', gap: 6 }}>
+            <div className="flex flex-wrap gap-1.5">
               {['ALL', 'FULLY_COMPLIANT', 'DEFICIENCY_FLAGGED'].map(status => (
                 <button
                   key={status}
@@ -420,8 +466,9 @@ export const ReraComplianceHub: React.FC = () => {
                   </div>
 
                   {/* Escalation Action Button */}
-                  {selectedRecord.status === 'DEFICIENCY_FLAGGED' && (
+                  {selectedRecord.status === 'DEFICIENCY_FLAGGED' && canManageFindings && (
                     <button
+                      type="button"
                       className="btn btn-danger"
                       onClick={() => handleEscalateToFinding(selectedRecord)}
                       style={{ marginTop: 8 }}
@@ -433,6 +480,115 @@ export const ReraComplianceHub: React.FC = () => {
                 </>
               );
             })()}
+          </div>
+        )}
+      </div>
+
+      {/* Finance RERA Designated Bank Account Registry */}
+      <div className="cal-card">
+        <div className="flex flex-wrap items-center justify-between gap-2" style={{ marginBottom: 14 }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Database size={17} color="var(--accent-gold)" />
+              <h3 style={{ margin: 0, fontSize: '1.05rem' }}>Designated RERA Bank Account Registry (IN4)</h3>
+            </div>
+            <p style={{ margin: '4px 0 0 0', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+              Confirm project &amp; 70% Transaction vs 30% Separate roles for automated rules RERA_PAYEE_NOT_ALLOWED and RERA_OTHER_PROJECT.
+            </p>
+          </div>
+          {canManageRera && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm min-h-11 sm:min-h-0"
+              disabled={seedingAccounts}
+              onClick={handleSeedReraAccounts}
+            >
+              {seedingAccounts ? <Loader2 size={14} className="spin" /> : <Database size={14} />}
+              <span>{seedingAccounts ? 'Scanning IN4...' : 'Seed RERA Accounts from IN4'}</span>
+            </button>
+          )}
+        </div>
+
+        {reraAccounts.length === 0 ? (
+          <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0 }}>
+            No RERA bank accounts seeded yet. Click Seed RERA Accounts from IN4 to load accounts from Finance_Part_Payment_Details.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="cal-table" style={{ width: '100%' }}>
+              <thead>
+                <tr>
+                  <th>IN4 Bank ID</th>
+                  <th>Bank Account Label</th>
+                  <th>Account Role</th>
+                  <th>Assigned Project</th>
+                  <th>Finance Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {reraAccounts.map((acct) => (
+                  <tr key={acct.id}>
+                    <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem' }}>{acct.bankAccountId}</td>
+                    <td style={{ fontSize: '0.78rem' }}>{acct.bankAccountName}</td>
+                    <td>
+                      <select
+                        value={acctRoleEdits[acct.id] ?? acct.accountRole}
+                        onChange={(e) =>
+                          setAcctRoleEdits((prev) => ({
+                            ...prev,
+                            [acct.id]: e.target.value as 'TRANSACTION' | 'SEPARATE',
+                          }))
+                        }
+                        className="form-select"
+                      >
+                        <option value="TRANSACTION">70% TRANSACTION</option>
+                        <option value="SEPARATE">30% SEPARATE</option>
+                      </select>
+                    </td>
+                    <td>
+                      <input
+                        type="text"
+                        placeholder="e.g. Sarvam"
+                        value={acctProjectEdits[acct.id] ?? acct.projectName ?? ''}
+                        onChange={(e) =>
+                          setAcctProjectEdits((prev) => ({ ...prev, [acct.id]: e.target.value }))
+                        }
+                        className="form-input"
+                      />
+                    </td>
+                    <td style={{ fontSize: '0.75rem', fontWeight: 600 }}>
+                      {acct.confirmedAt ? (
+                        <span style={{ color: 'var(--status-pass)' }}>Confirmed</span>
+                      ) : (
+                        <span style={{ color: 'var(--risk-high)' }}>Pending Confirmation</span>
+                      )}
+                    </td>
+                    <td>
+                      {canManageRera ? (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm min-h-11 sm:min-h-0"
+                          disabled={confirmingAccountId === acct.id}
+                          onClick={() =>
+                            handleConfirmReraAccount(
+                              acct.id,
+                              acct.projectName || '',
+                              acct.accountRole,
+                              acct.allowedVendorTypes
+                            )
+                          }
+                        >
+                          {confirmingAccountId === acct.id ? 'Saving...' : 'Confirm Mapping'}
+                        </button>
+                      ) : (
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Read-only</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </div>

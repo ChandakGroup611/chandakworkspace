@@ -32,6 +32,8 @@ import {
 } from "@/components/ui/AppTable";
 import { PortfolioItem } from "@/lib/actions/portfolioMetrics";
 import { cn } from "@/lib/utils";
+import { getRecordHref } from "@/lib/dashboard/metric-filters";
+import { currentBrowserUrl } from "@/lib/navigation/list-state";
 
 interface PortfolioTablesProps {
   items: PortfolioItem[];
@@ -112,21 +114,7 @@ export function PortfolioTables({ items = [], startDate, endDate }: PortfolioTab
     setPage(1);
   };
 
-  const getItemLink = (item: PortfolioItem) => {
-    if (item.module === "Tasks" || item.module === "Sub Tasks") {
-      return `/tasks/${item.id}`;
-    }
-    if (item.module === "Tickets") {
-      return `/tickets/${item.id}`;
-    }
-    if (item.module === "Requirements") {
-      return `/requirements/${item.id}`;
-    }
-    if (item.module === "Workspaces") {
-      return `/workspaces?workspace=${item.id}`;
-    }
-    return "#";
-  };
+  const getItemLink = (item: PortfolioItem) => getRecordHref(item, currentBrowserUrl());
 
   const formatDisplayDate = (dString?: string | null) => {
     if (!dString) return "-";

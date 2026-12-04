@@ -19,9 +19,13 @@ import {
   DashboardSliceKey,
   getDaysUntilDue,
   getRecordHref,
+  getRequiredPermissionForRecord,
   isItemResolved,
   matchesDashboardSlice,
 } from "@/lib/dashboard/metric-filters";
+import { usePermissions } from "@/hooks/usePermissions";
+import { currentBrowserUrl } from "@/lib/navigation/list-state";
+import { toast } from "react-toastify";
 
 interface DataTableWidgetProps {
   metrics?: any[];
@@ -39,7 +43,22 @@ const ACTION_TABS: Array<{ key: DashboardSliceKey; label: string }> = [
 
 export function DataTableWidget({ metrics = [] }: DataTableWidgetProps) {
   const router = useRouter();
+  const { hasPermission, hasAnyPermission } = usePermissions();
   const [activeTab, setActiveTab] = useState<DashboardSliceKey>("overdue");
+
+  const handleOpenRecord = (m: any) => {
+    const reqPerm = getRequiredPermissionForRecord(m);
+    const allowed = !reqPerm
+      ? true
+      : Array.isArray(reqPerm)
+      ? hasAnyPermission(reqPerm)
+      : hasPermission(reqPerm);
+    if (!allowed) {
+      toast.info(`You do not have permission to view ${m.module || "this transaction"}.`);
+      return;
+    }
+    router.push(getRecordHref(m, currentBrowserUrl()));
+  };
 
   const tabCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -129,7 +148,7 @@ export function DataTableWidget({ metrics = [] }: DataTableWidgetProps) {
                 return (
                   <AppTableRow
                     key={`${m.module}-${m.id}-${i}`}
-                    onClick={() => router.push(getRecordHref(m))}
+                    onClick={() => handleOpenRecord(m)}
                     className="cursor-pointer hover:bg-surface-hover/60 transition-colors"
                   >
                     <AppTableCell className="font-mono text-xs font-semibold text-primary whitespace-nowrap">

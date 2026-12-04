@@ -51,9 +51,12 @@ export const Engagements: React.FC = () => {
     evidenceRequests,
     findings,
     currentUser,
+    hasAuditPermission,
     setActiveTab,
     addToast
   } = useAudit();
+
+  const canManageEngagements = hasAuditPermission('AUDIT_ENGAGEMENTS_MANAGE');
 
   const [showGateModal, setShowGateModal] = useState(false);
   const [checkedGates, setCheckedGates] = useState<Record<string, boolean>>({});
@@ -86,24 +89,14 @@ export const Engagements: React.FC = () => {
   return (
     <div>
       {/* Top Selector Strip */}
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 20,
-        background: 'var(--bg-surface)',
-        padding: '12px 18px',
-        borderRadius: 'var(--radius-md)',
-        border: '1px solid var(--border-subtle)'
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <div className="flex flex-wrap justify-between items-center gap-3 mb-5 bg-[var(--bg-surface)] px-4 py-3 rounded-lg border border-[var(--border-subtle)]">
+        <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
           <Briefcase size={20} color="var(--accent-gold)" />
           <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>Active Engagement Workspace:</span>
           <select
             value={selectedEngagementId}
             onChange={e => setSelectedEngagementId(e.target.value)}
-            className="form-select"
-            style={{ minWidth: 380, fontWeight: 600 }}
+            className="form-select w-full sm:w-auto sm:min-w-[300px] font-semibold"
           >
             {engagements.map(e => (
               <option key={e.id} value={e.id}>
@@ -113,7 +106,7 @@ export const Engagements: React.FC = () => {
           </select>
         </div>
 
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div className="flex flex-wrap gap-2">
           <button className="btn btn-secondary btn-sm" onClick={() => setActiveTab('AI_PLANNER')}>
             <Sparkles size={14} color="var(--accent-teal)" /> AI Scope Generator
           </button>
@@ -127,7 +120,7 @@ export const Engagements: React.FC = () => {
         <>
           {/* Engagement Overview Hero Card */}
           <div className="cal-card" style={{ marginBottom: 24 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
+            <div className="flex flex-wrap justify-between items-start gap-4 mb-4">
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
                   <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: 'var(--accent-gold)' }}>
@@ -143,35 +136,35 @@ export const Engagements: React.FC = () => {
               </div>
 
               {/* Next Stage Advancement Gate */}
-              <div style={{ textAlign: 'right' }}>
-                <button
-                  className="btn btn-primary"
-                  onClick={handleOpenGateModal}
-                  disabled={currentStageIndex === ALL_STAGES.length - 1}
-                >
-                  <ShieldCheck size={16} />
-                  <span>Advance Stage Gatekeeper</span>
-                  <ChevronRight size={16} />
-                </button>
-                <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 4 }}>
-                  Next Stage: <strong>{nextStageInfo?.label || 'Completed & Archived'}</strong>
+              {canManageEngagements && (
+                <div style={{ textAlign: 'right' }}>
+                  <button
+                    className="btn btn-primary"
+                    onClick={handleOpenGateModal}
+                    disabled={currentStageIndex === ALL_STAGES.length - 1}
+                  >
+                    <ShieldCheck size={16} />
+                    <span>Advance Stage Gatekeeper</span>
+                    <ChevronRight size={16} />
+                  </button>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 4 }}>
+                    Next Stage: <strong>{nextStageInfo?.label || 'Completed & Archived'}</strong>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
-            {/* 15-Stage Interactive Pipeline Ribbon */}
+              {/* 15-Stage Interactive Pipeline Ribbon */}
             <div style={{ marginTop: 24, marginBottom: 8 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
                 <span>15-Stage Audit Governance Pipeline</span>
                 <span style={{ color: 'var(--accent-gold)' }}>Stage {currentStageIndex + 1} of 15 ({currentEngagement.stageProgressPercent}% Progress)</span>
               </div>
+              <div className="overflow-x-auto rounded-md bg-[var(--bg-surface-elevated)] p-1.5">
               <div style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(15, 1fr)',
+                gridTemplateColumns: 'repeat(15, minmax(36px, 1fr))',
                 gap: 4,
-                background: 'var(--bg-surface-elevated)',
-                padding: 6,
-                borderRadius: 'var(--radius-sm)'
               }}>
                 {ALL_STAGES.map((s, idx) => {
                   const isCompleted = idx < currentStageIndex;
@@ -200,18 +193,11 @@ export const Engagements: React.FC = () => {
                   );
                 })}
               </div>
+              </div>
             </div>
 
             {/* Key Parameters Row */}
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(4, 1fr)',
-              gap: 16,
-              marginTop: 20,
-              paddingTop: 16,
-              borderTop: '1px solid var(--border-subtle)',
-              fontSize: '0.775rem'
-            }}>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-5 pt-4 border-t border-[var(--border-subtle)] text-xs">
               <div>
                 <span style={{ color: 'var(--text-muted)' }}>Lead Auditor:</span>
                 <div style={{ fontWeight: 600, marginTop: 2 }}>{currentEngagement.leadAuditor}</div>
@@ -234,7 +220,7 @@ export const Engagements: React.FC = () => {
           </div>
 
           {/* Scope, RACI & Working Papers Grid */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 24, marginBottom: 28 }}>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-7">
             {/* Left: Audit Objectives & Approved Scope */}
             <div className="cal-card">
               <h3 style={{ fontSize: '1.05rem', marginBottom: 12 }}>Audit Objectives & Formal Scope</h3>

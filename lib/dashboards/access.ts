@@ -126,10 +126,10 @@ export async function listAccessibleDashboards(userId: string) {
   return out;
 }
 
-export function signDashboardToken(
-  def: DashboardDef,
+export function signPortalEngineToken(
+  audience: string,
   user: { id: string; email: string; name: string },
-  access: DashboardAccess
+  access: { perms: string[]; companies: number[] | null }
 ): string {
   const secret = (process.env.DASHBOARD_PROXY_SECRET || "").trim();
   if (secret.length < 32) {
@@ -143,7 +143,7 @@ export function signDashboardToken(
   const payload = b64(
     JSON.stringify({
       iss: ISSUER,
-      aud: def.key,
+      aud: audience,
       sub: user.id,
       email: user.email,
       name: user.name,
@@ -155,6 +155,14 @@ export function signDashboardToken(
   );
   const signature = createHmac("sha256", secret).update(`${header}.${payload}`).digest("base64url");
   return `${header}.${payload}.${signature}`;
+}
+
+export function signDashboardToken(
+  def: DashboardDef,
+  user: { id: string; email: string; name: string },
+  access: DashboardAccess
+): string {
+  return signPortalEngineToken(def.key, user, access);
 }
 
 export async function getPortalUserProfile(userId: string, fallbackEmail: string) {

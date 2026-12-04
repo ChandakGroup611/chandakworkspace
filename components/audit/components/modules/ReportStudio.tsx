@@ -18,12 +18,18 @@ import {
 } from 'lucide-react';
 
 export const ReportStudio: React.FC = () => {
-  const { reportData, lockFinalReport, findings, currentUser, hasAuditPermission, addToast } = useAudit();
+  const { reportData, updateReportData, lockFinalReport, findings, currentUser, hasAuditPermission, addToast } = useAudit();
   const [reportViewMode, setReportViewMode] = useState<'BOARD_DECK' | 'FORMAL_DOC' | 'VERSION_DIFF'>('FORMAL_DOC');
   const [showWatermark, setShowWatermark] = useState(true);
   const [archivedReportUrl, setArchivedReportUrl] = useState<string | null>(null);
 
   const canSignFinalReport = hasAuditPermission('AUDIT_REPORT_APPROVE');
+  const canArchiveReport = hasAuditPermission('AUDIT_EVIDENCE_UPLOAD');
+  const canEditDraftReport = hasAuditPermission('AUDIT_PLAN_MANAGE');
+  const criticalCountLive = findings.filter(f => f.riskRating === 'CRITICAL').length;
+  const highCountLive = findings.filter(f => f.riskRating === 'HIGH').length;
+  const mediumCountLive = findings.filter(f => f.riskRating === 'MEDIUM').length;
+  const lowCountLive = findings.filter(f => f.riskRating === 'LOW').length;
 
   const handlePrint = () => {
     addToast('Print Ready', 'Generating print preview layout...', 'INFO');
@@ -85,23 +91,34 @@ CONFIDENTIAL — STRICTLY FOR CHANDAK GROUP BOARD OF DIRECTORS ONLY
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
 
-    // Archive copy into audit-reports Supabase Storage bucket for persistent View / Download
+    // Archive copy into audit-reports Supabase Storage bucket for persistent View / Download when authorized
+    if (!canArchiveReport) {
+      addToast('Dossier Downloaded', `Executive Board Dossier for ${reportData.reportNumber} downloaded.`, 'SUCCESS');
+      return;
+    }
+    const archiveName = `Chandak_Board_Dossier_${reportData.reportNumber.replace(/[^\w.-]/g, '_')}.txt`;
     const fd = new FormData();
-    fd.append('file', new File([blob], `Chandak_Board_Dossier_${reportData.reportNumber.replace(/[^\w.-]/g, '_')}.txt`, { type: 'text/plain' }));
+    fd.append('file', new File([blob], archiveName, { type: 'text/plain' }));
     fd.append('bucket', 'audit-reports');
     void fetch('/api/audit/upload', { method: 'POST', body: fd })
       .then((r) => r.json())
       .then((json) => {
-        if (json?.success && json.fileUrl) setArchivedReportUrl(json.fileUrl);
+        const resolvedUrl = json?.viewUrl || json?.fileUrl;
+        if (json?.success && resolvedUrl) {
+          setArchivedReportUrl(resolvedUrl);
+          addToast('Dossier Downloaded & Archived', `Executive Board Dossier archived to Supabase Storage.`, 'SUCCESS');
+        } else {
+          addToast('Dossier Downloaded', `Downloaded locally (archive skipped: ${json?.error || 'upload error'}).`, 'WARNING');
+        }
       })
-      .catch(() => {});
-
-    addToast('Dossier Downloaded', `Executive Board Dossier for ${reportData.reportNumber} downloaded & archived.`, 'SUCCESS');
+      .catch(() => {
+        addToast('Dossier Downloaded', `Downloaded locally (archive upload failed).`, 'WARNING');
+      });
   };
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
+      <div className="flex flex-wrap justify-between items-start gap-4 mb-6">
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
             <span className="badge badge-gold">
@@ -126,7 +143,7 @@ CONFIDENTIAL — STRICTLY FOR CHANDAK GROUP BOARD OF DIRECTORS ONLY
               <a href={archivedReportUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">
                 <Eye size={16} /> View Archived
               </a>
-              <a href={`${archivedReportUrl}&download=1`} className="btn btn-secondary">
+              <a href={`${archivedReportUrl}&download=${encodeURIComponent(`Chandak_Board_Dossier_${reportData.reportNumber.replace(/[^\w.-]/g, '_')}.txt`)}`} className="btn btn-secondary">
                 <Download size={16} /> Download Archived
               </a>
             </>
@@ -134,7 +151,18 @@ CONFIDENTIAL — STRICTLY FOR CHANDAK GROUP BOARD OF DIRECTORS ONLY
           <button className="btn btn-secondary" onClick={handlePrint}>
             <Printer size={16} /> Print / Export PDF
           </button>
-          {!reportData.isLockedFinal && (
+          {!reportData.isLockedFinal && !reportData.id && canEditDraftReport && (
+            <button
+              className="btn btn-secondary"
+              onClick={() => {
+                updateReportData({ title: reportData.title || 'Internal Audit Assurance Report' });
+                addToast('Draft Report Saved', 'Audit report draft persisted to Supabase.', 'SUCCESS');
+              }}
+            >
+              <FileCheck size={16} /> Save Draft to Supabase
+            </button>
+          )}
+          {!reportData.isLockedFinal && canSignFinalReport && (
             <button
               className="btn btn-primary"
               onClick={lockFinalReport}
@@ -178,7 +206,7 @@ CONFIDENTIAL — STRICTLY FOR CHANDAK GROUP BOARD OF DIRECTORS ONLY
         </div>
 
         {/* View Mode Switcher Pills */}
-        <div style={{ display: 'flex', gap: 6 }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <button
             className={`btn btn-sm ${reportViewMode === 'FORMAL_DOC' ? 'btn-primary' : 'btn-secondary'}`}
             onClick={() => setReportViewMode('FORMAL_DOC')}
@@ -293,12 +321,9 @@ CONFIDENTIAL — STRICTLY FOR CHANDAK GROUP BOARD OF DIRECTORS ONLY
               border: '1px solid rgba(8, 168, 181, 0.3)'
             }}>
               <img
-                src="/brand/chandak-audit-lens-logo.png"
+                src="/Chandak_Group_Official_Logo.png"
                 alt="Chandak Audit Lens"
                 style={{ height: 42, width: 'auto', objectFit: 'contain' }}
-                onError={(e) => {
-                  e.currentTarget.style.display = 'none';
-                }}
               />
             </div>
             <div>
@@ -399,22 +424,22 @@ CONFIDENTIAL — STRICTLY FOR CHANDAK GROUP BOARD OF DIRECTORS ONLY
             3. Summary of Detailed Audit Observations & Findings
           </h3>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 16 }}>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
             <div style={{ padding: 12, background: 'var(--bg-surface-elevated)', borderRadius: 6, textAlign: 'center' }}>
               <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Critical</span>
-              <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--risk-critical)' }}>1</div>
+              <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--risk-critical)' }}>{criticalCountLive}</div>
             </div>
             <div style={{ padding: 12, background: 'var(--bg-surface-elevated)', borderRadius: 6, textAlign: 'center' }}>
               <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>High</span>
-              <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--risk-high)' }}>2</div>
+              <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--risk-high)' }}>{highCountLive}</div>
             </div>
             <div style={{ padding: 12, background: 'var(--bg-surface-elevated)', borderRadius: 6, textAlign: 'center' }}>
               <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Medium</span>
-              <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--risk-medium)' }}>2</div>
+              <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--risk-medium)' }}>{mediumCountLive}</div>
             </div>
             <div style={{ padding: 12, background: 'var(--bg-surface-elevated)', borderRadius: 6, textAlign: 'center' }}>
               <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Low</span>
-              <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--status-pass)' }}>1</div>
+              <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--status-pass)' }}>{lowCountLive}</div>
             </div>
           </div>
 
@@ -445,14 +470,7 @@ CONFIDENTIAL — STRICTLY FOR CHANDAK GROUP BOARD OF DIRECTORS ONLY
         </div>
 
         {/* Formal Human Signatures */}
-        <div style={{
-          marginTop: 48,
-          paddingTop: 24,
-          borderTop: '2px solid var(--border-medium)',
-          display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
-          gap: 40
-        }}>
+        <div className="mt-12 pt-6 border-t-2 border-[var(--border-medium)] grid grid-cols-1 sm:grid-cols-2 gap-6">
           <div>
             <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Fieldwork Lead:</div>
             <div style={{ fontWeight: 700, marginTop: 16 }}>Rajesh Shenoy, ACA, DISA</div>

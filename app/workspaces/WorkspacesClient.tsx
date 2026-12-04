@@ -56,6 +56,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { cn } from "@/lib/utils";
 import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
+import { appendReturnTo, currentBrowserUrl } from "@/lib/navigation/list-state";
 
 const SEG_ON = "bg-surface text-foreground font-semibold shadow-sm";
 const SEG_OFF = "text-muted hover:text-foreground";
@@ -143,7 +144,7 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
 
   const userScope = initialData?.userScope;
   const isSuperAdmin = Boolean(
-    ['SUPER_ADMIN', 'ROLE_SUPER_ADMIN', 'ROLE_ADMIN', 'ADMIN', 'SUPERADMIN'].includes((roleCode || '').toUpperCase()) ||
+    ['SUPER_ADMIN', 'ROLE_SUPER_ADMIN'].includes((roleCode || '').toUpperCase()) ||
     userScope?.isSuperAdmin ||
     hasPermission("SUPER_ADMIN") ||
     hasPermission("SUPER_ADMIN_ACCESS") ||
@@ -2060,13 +2061,13 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
                   allUsers={allUsers}
                   onlineUsers={onlineUsers}
                   presenceMap={presenceMap}
-                  onOpenTask={(taskNode) => router.push(`/tasks/${taskNode.id}`)}
+                  onOpenTask={(taskNode) => router.push(appendReturnTo(`/tasks/${taskNode.id}`, currentBrowserUrl()))}
                   onOpenWorkspace={(node) => openEditWorkspace(node)}
                   onShareNode={(node) => {
                     if (node.type === 'WORKSPACE' || node.type === 'SUB_WORKSPACE') {
                       openEditWorkspace(node, 'SHARE');
                     } else {
-                      router.push(`/tasks/${node.id}`);
+                      router.push(appendReturnTo(`/tasks/${node.id}`, currentBrowserUrl()));
                     }
                   }}
                   onCreateSubWorkspace={(node) => {

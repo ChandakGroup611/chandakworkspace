@@ -54,10 +54,10 @@ export function TransactionFormLayout({
         <div className="space-y-1.5 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <AppButton
-              variant="ghost"
+              variant="outline"
               size="sm"
               onClick={onBack}
-              className="text-xs h-8 px-2.5 gap-1.5 text-muted-foreground hover:text-foreground font-semibold"
+              className="text-xs h-8 px-3 gap-1.5 border-primary/35 bg-accent-soft text-accent-soft-text hover:border-primary/55 font-semibold"
             >
               <ArrowLeft className="h-4 w-4" />
               <span>{backLabel}</span>
@@ -156,7 +156,7 @@ export function TransactionFormLayout({
           variant="outline"
           size="sm"
           onClick={onBack}
-          className="text-xs h-9 px-4 gap-1.5 font-semibold"
+          className="text-xs h-9 px-4 gap-1.5 border-primary/35 bg-accent-soft text-accent-soft-text hover:border-primary/55 font-semibold"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>{backLabel}</span>
@@ -248,10 +248,10 @@ export function WorkingDocumentLayout({
         <div className="space-y-1.5 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <AppButton
-              variant="ghost"
+              variant="outline"
               size="sm"
               onClick={onBack}
-              className="text-xs h-8 px-2.5 gap-1.5 text-muted-foreground hover:text-foreground font-semibold"
+              className="text-xs h-8 px-3 gap-1.5 border-primary/35 bg-accent-soft text-accent-soft-text hover:border-primary/55 font-semibold"
             >
               <ArrowLeft className="h-4 w-4" />
               <span>{backLabel}</span>
@@ -318,7 +318,7 @@ export function WorkingDocumentLayout({
           variant="outline"
           size="sm"
           onClick={onBack}
-          className="text-xs h-9 px-4 gap-1.5 font-semibold"
+          className="text-xs h-9 px-4 gap-1.5 border-primary/35 bg-accent-soft text-accent-soft-text hover:border-primary/55 font-semibold"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>{backLabel}</span>

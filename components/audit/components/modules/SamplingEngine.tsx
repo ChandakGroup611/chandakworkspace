@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useAudit } from '../../context/AuditContext';
+import { sampleManualControlFromEngineAction } from '@/lib/actions/audit-auto';
 import { SamplingMethod, RiskRating } from '../../types';
 import { RiskBadge } from '../common/Badge';
 import { AuditMaterialitySamplingCurve } from '../graphics/AuditMaterialitySamplingCurve';
@@ -14,11 +15,22 @@ import {
   Layers,
   LineChart,
   Percent,
-  Sigma
+  Sigma,
+  Database,
+  Loader2
 } from 'lucide-react';
 
+const MANUAL_POPULATION_FEEDS = [
+  { queryKey: 'in4.expense_bills', label: 'IN4 Expense Bills (EXPENSE_REQUEST)' },
+  { queryKey: 'in4.payments', label: 'IN4 Bank Disbursements (Finance_Part_Payment_Details)' },
+  { queryKey: 'in4.ra_bills', label: 'IN4 Contractor RA Certificates (ENGG_WO_PAYMENT_AUTHORISATION)' },
+  { queryKey: 'sfdc.bookings', label: 'Salesforce Bookings Register (Booking__c)' },
+  { queryKey: 'sfdc.receipts', label: 'Salesforce Customer Receipts (Receipt__c)' },
+];
+
 export const SamplingEngine: React.FC = () => {
-  const { sampleTransactions, setActiveTab, addToast } = useAudit();
+  const { sampleTransactions, setSampleTransactions, controls, engagements, setActiveTab, hasAuditPermission, addToast } = useAudit();
+  const canFieldwork = hasAuditPermission('AUDIT_FIELDWORK');
 
   const [populationSize, setPopulationSize] = useState<number>(1250);
   const [method, setMethod] = useState<SamplingMethod>('STRATIFIED');
@@ -29,6 +41,39 @@ export const SamplingEngine: React.FC = () => {
   const [materialityINR, setMaterialityINR] = useState<number>(2500000); // 25 Lakhs
   const [auditorOverrideReason, setAuditorOverrideReason] = useState<string>('');
   const [manualSampleSize, setManualSampleSize] = useState<number | null>(null);
+  const [selectedFeedKey, setSelectedFeedKey] = useState<string>('in4.expense_bills');
+  const [selectedControlId, setSelectedControlId] = useState<string>(controls[0]?.id || '');
+  const [selectedPlanId, setSelectedPlanId] = useState<string>(engagements[0]?.id || '');
+  const [sampleMode, setSampleMode] = useState<'risk_weighted' | 'random'>('risk_weighted');
+  const [isPullingSample, setIsPullingSample] = useState<boolean>(false);
+
+  const handlePullPopulationSample = async () => {
+    setIsPullingSample(true);
+    try {
+      const res = await sampleManualControlFromEngineAction({
+        queryKey: selectedFeedKey,
+        controlId: selectedControlId || undefined,
+        planId: selectedPlanId || undefined,
+        sampleSize: Math.min(100, Math.max(5, manualSampleSize ?? calculatedSize)),
+        mode: sampleMode,
+      });
+      if (!res.success) {
+        addToast('Population Pull Failed', res.error || 'Could not draw sample from engine.', 'ERROR');
+      } else {
+        setPopulationSize(Math.max(1, Number(res.populationCount || populationSize)));
+        if (Array.isArray(res.items) && res.items.length > 0) {
+          setSampleTransactions((prev) => [...res.items!, ...prev]);
+        }
+        addToast(
+          'Live Sample Drawn & Persisted',
+          `${res.sampleCount} ${sampleMode === 'risk_weighted' ? 'risk-weighted' : 'random'} records added to Testing Workspace from population of ${res.populationCount}.`,
+          'SUCCESS'
+        );
+      }
+    } finally {
+      setIsPullingSample(false);
+    }
+  };
 
   // Industry Standard Audit Sample Size Calculation
   const getZFactor = (confidence: number) => {
@@ -78,7 +123,7 @@ export const SamplingEngine: React.FC = () => {
         <AuditMaterialitySamplingCurve />
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 24, marginBottom: 28 }}>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-7">
         {/* Left: Input Parameters Card */}
         <div className="cal-card">
           <h3 style={{ fontSize: '1.1rem', marginBottom: 18, display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -86,7 +131,7 @@ export const SamplingEngine: React.FC = () => {
             Statistical Parameter Configuration
           </h3>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="form-group">
               <label className="form-label">Sampling Methodology</label>
               <select
@@ -116,7 +161,7 @@ export const SamplingEngine: React.FC = () => {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16 }}>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="form-group">
               <label className="form-label">Confidence Level</label>
               <select
@@ -288,9 +333,92 @@ export const SamplingEngine: React.FC = () => {
         </div>
       </div>
 
+      {/* Pull Population from Live IN4 / Salesforce Engine */}
+      <div className="cal-card" style={{ marginBottom: 24 }}>
+        <div className="flex flex-wrap items-center justify-between gap-2" style={{ marginBottom: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Database size={17} color="var(--accent-teal)" />
+            <h3 style={{ margin: 0, fontSize: '1rem' }}>Pull Live Population Sample for Manual Control</h3>
+          </div>
+          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+            Draws deterministic random or risk-weighted sample directly into Testing Workspace
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="form-group" style={{ margin: 0 }}>
+            <label className="form-label">Data Feed Population</label>
+            <select
+              value={selectedFeedKey}
+              onChange={(e) => setSelectedFeedKey(e.target.value)}
+              className="form-select"
+            >
+              {MANUAL_POPULATION_FEEDS.map((f) => (
+                <option key={f.queryKey} value={f.queryKey}>{f.label}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="form-group" style={{ margin: 0 }}>
+            <label className="form-label">Target Control</label>
+            <select
+              value={selectedControlId}
+              onChange={(e) => setSelectedControlId(e.target.value)}
+              className="form-select"
+            >
+              <option value="">General Audit Sample</option>
+              {controls.map((c) => (
+                <option key={c.id} value={c.id}>{c.code} — {c.title}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="form-group" style={{ margin: 0 }}>
+            <label className="form-label">Active Engagement</label>
+            <select
+              value={selectedPlanId}
+              onChange={(e) => setSelectedPlanId(e.target.value)}
+              className="form-select"
+            >
+              {engagements.map((eng) => (
+                <option key={eng.id} value={eng.id}>{eng.engagementCode} — {eng.title}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="form-group" style={{ margin: 0 }}>
+            <label className="form-label">Selection Basis</label>
+            <div className="flex flex-wrap gap-2">
+              <select
+                value={sampleMode}
+                onChange={(e) => setSampleMode(e.target.value as 'risk_weighted' | 'random')}
+                className="form-select"
+                style={{ flex: 1 }}
+              >
+                <option value="risk_weighted">Risk-Weighted (Monetary)</option>
+                <option value="random">Simple Random</option>
+              </select>
+              {canFieldwork ? (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm min-h-11 sm:min-h-0"
+                  disabled={isPullingSample}
+                  onClick={handlePullPopulationSample}
+                >
+                  {isPullingSample ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
+                  <span>{isPullingSample ? 'Drawing...' : `Pull ${Math.min(100, Math.max(5, activeSampleSize))}`}</span>
+                </button>
+              ) : (
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>AUDIT_FIELDWORK required</span>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Generated Sample Items Preview */}
       <div className="cal-card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+        <div className="flex flex-wrap justify-between items-center gap-3 mb-3.5">
           <div>
             <h3 style={{ fontSize: '1.05rem', margin: 0 }}>Sample Batch Generated for Audit Testing</h3>
             <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', margin: 0 }}>

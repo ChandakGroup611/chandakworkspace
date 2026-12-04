@@ -24,6 +24,7 @@ import {
   ChevronDown
 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
+import { appendReturnTo, currentBrowserUrl } from "@/lib/navigation/list-state";
 import { AppBadge } from "@/components/ui/AppBadge";
 import {
   AppTableContainer,
@@ -198,13 +199,14 @@ export default function TicketReportsClient() {
         if (parsed.dueFrom !== undefined) setDueFrom(parsed.dueFrom);
         if (parsed.dueTo !== undefined) setDueTo(parsed.dueTo);
         if (parsed.columnFilters) setColumnFilters(parsed.columnFilters);
+        if (parsed.pageSize) setPageSize(parsed.pageSize);
         if (parsed.currentPage) setCurrentPage(parsed.currentPage);
       }
     } catch { /* ignore */ }
     isHydratedRef.current = true;
   }, []);
 
-  // Save state to sessionStorage whenever filters change
+  // Save state to sessionStorage whenever filters or pagination change
   const saveStateToSession = useCallback(() => {
     if (!isHydratedRef.current) return;
     try {
@@ -223,11 +225,12 @@ export default function TicketReportsClient() {
         dueFrom,
         dueTo,
         columnFilters,
+        pageSize,
         currentPage,
       };
       window.sessionStorage.setItem(REPORT_STATE_STORAGE_KEY, JSON.stringify(stateObj));
     } catch { /* ignore */ }
-  }, [query, scopes, statuses, priorities, categories, departments, assignees, kpiCard, dateMode, createdFrom, createdTo, dueFrom, dueTo, columnFilters, currentPage]);
+  }, [query, scopes, statuses, priorities, categories, departments, assignees, kpiCard, dateMode, createdFrom, createdTo, dueFrom, dueTo, columnFilters, pageSize, currentPage]);
 
   useEffect(() => {
     saveStateToSession();
@@ -320,11 +323,17 @@ export default function TicketReportsClient() {
     });
   }, [rows, query, kpiCard, scopes, statuses, priorities, categories, departments, assignees, dateMode, createdFrom, createdTo, dueFrom, dueTo, columnFilters, todayStr]);
 
-  // Reset pagination when filters change
+  // Reset pagination ONLY when user edits filters after initial hydration (never wipe restored currentPage)
+  const prevFilterSigRef = useRef<string | null>(null);
+  const currentFilterSig = JSON.stringify([query, kpiCard, scopes, statuses, priorities, categories, departments, assignees, dateMode, createdFrom, createdTo, dueFrom, dueTo, columnFilters]);
   useEffect(() => {
-    setCurrentPage(1);
-    setIsSelectAllFiltered(false);
-  }, [query, kpiCard, scopes, statuses, priorities, categories, departments, assignees, dateMode, createdFrom, createdTo, dueFrom, dueTo, columnFilters]);
+    if (!isHydratedRef.current) return;
+    if (prevFilterSigRef.current !== null && prevFilterSigRef.current !== currentFilterSig) {
+      setCurrentPage(1);
+      setIsSelectAllFiltered(false);
+    }
+    prevFilterSigRef.current = currentFilterSig;
+  }, [currentFilterSig]);
 
   // KPI Metrics calculation
   const kpis = useMemo(() => {
@@ -496,7 +505,7 @@ export default function TicketReportsClient() {
 
   const handleOpenTicket = (ticketId: string) => {
     saveStateToSession();
-    router.push(`/tickets/${ticketId}?from=reports`);
+    router.push(appendReturnTo(`/tickets/${ticketId}?from=reports`, currentBrowserUrl()));
   };
 
   if (loading) return <LoadingState label="Loading ticket report…" />;

@@ -66,6 +66,12 @@ async function authorizeAdmin(moduleCode?: string): Promise<{ userId: string; is
     return { userId: user.id, isSuperAdmin: false };
   }
 
+  if (moduleCode === "AUDIT_LENS") {
+    const { requireAudit } = await import("@/lib/permissions/modules/audit");
+    await requireAudit("AUDIT_SETTINGS");
+    return { userId: user.id, isSuperAdmin: false };
+  }
+
   throw new Error("Unauthorized: Super Admin or Module Administrator privileges required.");
 }
 

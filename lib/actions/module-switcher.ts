@@ -31,7 +31,7 @@ export interface UserModulesResult {
   userEmail?: string;
 }
 
-const ALLOWED_CORE_MODULE_CODES = new Set(["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING", "DASHBOARDS", "CHANDAK_MEET", "ORG_BUDGET", "AUDIT_LENS"]);
+const ALLOWED_CORE_MODULE_CODES = new Set(["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING", "DASHBOARDS", "CHANDAK_MEET", "ORG_BUDGET", "AUDIT_LENS", "AMC"]);
 
 const DEFAULT_FALLBACK_MODULES: ModuleInfo[] = [
   {
@@ -111,7 +111,7 @@ export async function getUserAllowedModules(targetUserId?: string): Promise<User
     if (!userId) {
       const { user } = await getCachedUser();
       if (!user) {
-        return { modules: DEFAULT_FALLBACK_MODULES, defaultModule: DEFAULT_FALLBACK_MODULES[0], activeModuleCode: "TASK_WORKFLOW", isAdmin: false };
+        return { modules: [], defaultModule: null, activeModuleCode: null, isAdmin: false };
       }
       userId = user.id;
     }
@@ -135,7 +135,7 @@ export async function getUserAllowedModules(targetUserId?: string): Promise<User
       }
     }
     const roleCode = String(rawRoleCode || "").toUpperCase();
-    const isAdmin = ["SUPER_ADMIN", "ROLE_SUPER_ADMIN", "ROLE_ADMIN", "ADMIN", "SUPERADMIN", "ADMIN_ROLE"].includes(roleCode);
+    const isAdmin = ["SUPER_ADMIN", "ROLE_SUPER_ADMIN"].includes(roleCode);
 
     // Fetch all active modules (with 5-minute memory cache)
     let allActiveModules: any[] | null = null;
@@ -186,27 +186,7 @@ export async function getUserAllowedModules(targetUserId?: string): Promise<User
       }
     }
 
-    // Check if user has dashboard RBAC permissions (DASH_*) or entry in user_module_access for DASHBOARDS
-    let hasDashboardPerms = false;
-    if (!isAdmin) {
-      const [dashPermsRes, moduleAccessRes] = await Promise.all([
-        supabaseAdmin
-          .from("user_permissions_snapshot")
-          .select("permission_code")
-          .eq("user_id", userId)
-          .like("permission_code", "DASH_%"),
-        supabaseAdmin
-          .from("user_module_access")
-          .select("module_code")
-          .eq("user_id", userId)
-          .eq("module_code", "DASHBOARDS")
-          .limit(1)
-      ]);
-      hasDashboardPerms = (Array.isArray(dashPermsRes.data) && dashPermsRes.data.length > 0) ||
-        (Array.isArray(moduleAccessRes.data) && moduleAccessRes.data.length > 0);
-    }
-
-    // Filter modules based on user assignments and RBAC permissions (Super Admins see all active modules)
+    // Filter modules based on strict user assignments (Super Admins without explicit subset see all active modules)
     let allowedModules: ModuleInfo[] = (allActiveModules || DEFAULT_FALLBACK_MODULES)
       .filter(m => {
         if (!ALLOWED_CORE_MODULE_CODES.has(m.code)) return false;
@@ -216,8 +196,6 @@ export async function getUserAllowedModules(targetUserId?: string): Promise<User
           }
           return true;
         }
-        if (m.code === "DASHBOARDS" && hasDashboardPerms) return true;
-        if (assignedModuleCodes.size === 0) return m.code === "TASK_WORKFLOW";
         return assignedModuleCodes.has(m.code);
       })
       .map(m => {
@@ -229,24 +207,19 @@ export async function getUserAllowedModules(targetUserId?: string): Promise<User
         if (m.code === "CHANDAK_MEET" && !route) route = "/meet";
         if (m.code === "ORG_BUDGET" && !route) route = "/budget";
         if (m.code === "AUDIT_LENS" && !route) route = "/audit";
+        if (m.code === "AMC" && !route) route = "/amc";
         return {
           ...m,
           route_path: route,
-          is_default: defaultModuleCode ? defaultModuleCode === m.code : m.code === "TASK_WORKFLOW"
+          is_default: defaultModuleCode ? defaultModuleCode === m.code : false
         };
       });
 
-    // If no specific rows matched, fallback to default modules
-    if (allowedModules.length === 0) {
-      allowedModules = [DEFAULT_FALLBACK_MODULES[0]];
-    }
-
-    // Determine default module
+    // Determine default module strictly from authorized modules
     const defaultModule =
       allowedModules.find(m => m.is_default) ||
-      allowedModules.find(m => m.code === "TASK_WORKFLOW") ||
       allowedModules[0] ||
-      DEFAULT_FALLBACK_MODULES[0];
+      null;
 
     // Read active module cookie
     let activeModuleCookie: string | null = null;
@@ -257,11 +230,12 @@ export async function getUserAllowedModules(targetUserId?: string): Promise<User
 
     // Validate that the active cookie belongs to user's allowed modules
     const isValidActive = activeModuleCookie && allowedModules.some(m => m.code === activeModuleCookie);
-    const resolvedActiveCode = isValidActive ? activeModuleCookie : (defaultModule?.code || "TASK_WORKFLOW");
+    const resolvedActiveCode = isValidActive ? activeModuleCookie : (defaultModule?.code || null);
 
     return {
       modules: allowedModules,
       defaultModule,
+      hasExplicitDefault: Boolean(defaultModuleCode),
       activeModuleCode: resolvedActiveCode,
       isAdmin,
       userFullName: userProfile?.full_name,
@@ -270,9 +244,9 @@ export async function getUserAllowedModules(targetUserId?: string): Promise<User
   } catch (error) {
     console.error("[module-switcher] Unexpected error in getUserAllowedModules:", error);
     return {
-      modules: DEFAULT_FALLBACK_MODULES,
-      defaultModule: DEFAULT_FALLBACK_MODULES[0],
-      activeModuleCode: "TASK_WORKFLOW",
+      modules: [],
+      defaultModule: null,
+      activeModuleCode: null,
       isAdmin: false
     };
   }
@@ -385,8 +359,8 @@ export async function assignUserModules(
         .eq("id", user.id)
         .single();
 
-      const roleCode = (adminProfile?.role as any)?.code || "";
-      const isRoleAdmin = roleCode === "SUPER_ADMIN" || roleCode === "ROLE_ADMIN";
+      const roleCode = String((adminProfile?.role as any)?.code || "").toUpperCase();
+      const isRoleAdmin = roleCode === "SUPER_ADMIN" || roleCode === "ROLE_SUPER_ADMIN";
       if (!isRoleAdmin) {
         const { hasPermission } = await import("@/lib/permissions");
         const canManage = await hasPermission(user.id, "USERS_MANAGE") || await hasPermission(user.id, "USERS_UPDATE");
@@ -571,6 +545,34 @@ export async function assignUserModules(
       } catch (budgetErr) {
         console.warn("[assignUserModules] budget_members sync warning:", budgetErr);
       }
+    }
+
+    // Remove stale module-specific rows for unassigned modules so removed access never persists
+    try {
+      const { invalidateModuleAccessCache } = await import("@/lib/permissions/module-access");
+      const { invalidatePermissionCache } = await import("@/lib/permissions");
+      if (moduleCodes.length === 0) {
+        await supabaseAdmin.from("user_module_access").delete().eq("user_id", targetUserId);
+      } else {
+        await supabaseAdmin
+          .from("user_module_access")
+          .delete()
+          .eq("user_id", targetUserId)
+          .not("module_code", "in", `(${moduleCodes.map(c => `"${c}"`).join(",")})`);
+      }
+      if (!moduleCodes.includes("DESIGN_TRACKING")) {
+        await supabaseAdmin.from("design_user_access").delete().eq("user_id", targetUserId);
+      }
+      if (!moduleCodes.includes("VEHICLE_DESK")) {
+        await supabaseAdmin.from("fleet_user_access").delete().eq("user_id", targetUserId);
+      }
+      if (!moduleCodes.includes("ORG_BUDGET")) {
+        await supabaseAdmin.from("budget_members").delete().eq("user_id", targetUserId);
+      }
+      invalidateModuleAccessCache(targetUserId);
+      invalidatePermissionCache(targetUserId);
+    } catch (cleanupErr) {
+      console.warn("[assignUserModules] cleanup warning:", cleanupErr);
     }
 
     return { success: true };

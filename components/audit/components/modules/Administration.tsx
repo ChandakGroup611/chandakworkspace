@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useAudit } from '../../context/AuditContext';
 import { RiskBadge } from '../common/Badge';
-import { useAuditSearchParamSync } from '../../hooks/useAuditSearchParamSync';
+import { useAuditSearchParamSync, useAuditUrlSubTab } from '../../hooks/useAuditSearchParamSync';
 
 const ADMIN_SECTIONS = ['ENTITIES', 'RBAC', 'AI_GOVERNANCE', 'SECURITY', 'RETENTION'] as const;
 import {
@@ -44,9 +44,11 @@ export const Administration: React.FC = () => {
   } = useAudit();
 
   const canAdminSettings = hasAuditPermission('AUDIT_SETTINGS');
+  const canPlanManage = hasAuditPermission('AUDIT_PLAN_MANAGE');
 
   const [activeTab, setActiveTab] = useState<'ENTITIES' | 'RBAC' | 'AI_GOVERNANCE' | 'SECURITY' | 'RETENTION'>('ENTITIES');
-  useAuditSearchParamSync('section', ADMIN_SECTIONS, setActiveTab);
+  useAuditSearchParamSync('section', ADMIN_SECTIONS, setActiveTab, 'ENTITIES');
+  const selectAdminTab = useAuditUrlSubTab('section', 'ENTITIES', setActiveTab);
   const [showAddDeptModal, setShowAddDeptModal] = useState(false);
   const [showAddProjModal, setShowAddProjModal] = useState(false);
 
@@ -200,35 +202,35 @@ export const Administration: React.FC = () => {
       <div style={{ display: 'flex', gap: 10, marginBottom: 24, flexWrap: 'wrap' }}>
         <button
           className={`filter-pill ${activeTab === 'ENTITIES' ? 'active' : ''}`}
-          onClick={() => setActiveTab('ENTITIES')}
+          onClick={() => selectAdminTab('ENTITIES')}
         >
           <Building2 size={14} style={{ display: 'inline', marginRight: 6 }} />
           Entities & Projects ({departments.length} Depts, {projects.length} Projs)
         </button>
         <button
           className={`filter-pill ${activeTab === 'RBAC' ? 'active' : ''}`}
-          onClick={() => setActiveTab('RBAC')}
+          onClick={() => selectAdminTab('RBAC')}
         >
           <Users size={14} style={{ display: 'inline', marginRight: 6 }} />
           Field-Level RBAC Matrix ({allUsers.length} Personas)
         </button>
         <button
           className={`filter-pill ${activeTab === 'AI_GOVERNANCE' ? 'active' : ''}`}
-          onClick={() => setActiveTab('AI_GOVERNANCE')}
+          onClick={() => selectAdminTab('AI_GOVERNANCE')}
         >
           <Sparkles size={14} style={{ display: 'inline', marginRight: 6 }} />
           AI Model & Prompt Governance
         </button>
         <button
           className={`filter-pill ${activeTab === 'SECURITY' ? 'active' : ''}`}
-          onClick={() => setActiveTab('SECURITY')}
+          onClick={() => selectAdminTab('SECURITY')}
         >
           <ShieldCheck size={14} style={{ display: 'inline', marginRight: 6 }} />
           Cryptographic Ledger & Tamper Proofing
         </button>
         <button
           className={`filter-pill ${activeTab === 'RETENTION' ? 'active' : ''}`}
-          onClick={() => setActiveTab('RETENTION')}
+          onClick={() => selectAdminTab('RETENTION')}
         >
           <Archive size={14} style={{ display: 'inline', marginRight: 6 }} />
           RERA & Statutory Data Retention
@@ -558,7 +560,7 @@ export const Administration: React.FC = () => {
 
       {/* TAB 3: AI MODEL & PROMPT GOVERNANCE */}
       {activeTab === 'AI_GOVERNANCE' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 24 }}>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="cal-card">
             <h3 style={{ fontSize: '1.1rem', marginBottom: 12, fontWeight: 700 }}>
               Governed AI Improvement Loop (Zero Self-Training on Confidential Data)

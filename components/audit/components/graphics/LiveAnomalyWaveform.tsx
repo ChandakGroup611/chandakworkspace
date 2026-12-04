@@ -57,8 +57,8 @@ export const LiveAnomalyWaveform: React.FC = () => {
       {/* SVG Oscilloscope / Waveform Graphic */}
       <div style={{
         position: 'relative',
-        background: 'rgba(0, 0, 0, 0.35)',
-        border: '1px solid rgba(13, 148, 136, 0.25)',
+        background: 'var(--bg-surface-elevated)',
+        border: '1px solid var(--border-medium)',
         borderRadius: 'var(--radius-sm)',
         padding: '8px 12px',
         overflow: 'hidden',
@@ -112,15 +112,17 @@ export const LiveAnomalyWaveform: React.FC = () => {
         {/* Telemetry Stats Strip */}
         <div style={{
           display: 'flex',
+          flexWrap: 'wrap',
+          gap: 8,
           justifyContent: 'space-between',
           fontSize: '0.675rem',
-          color: 'var(--text-muted)',
+          color: 'var(--text-secondary)',
           fontFamily: 'var(--font-mono)',
           marginTop: 2
         }}>
           <span>SCAN RATE: 2,490 TXN/HR</span>
           <span>INTEGRITY: 99.82%</span>
-          <span style={{ color: '#FB7185', fontWeight: 700 }}>FLAGGED: {underInvestigation.length} ACTIVE</span>
+          <span style={{ color: 'var(--risk-critical)', fontWeight: 700 }}>FLAGGED: {underInvestigation.length} ACTIVE</span>
         </div>
       </div>
 

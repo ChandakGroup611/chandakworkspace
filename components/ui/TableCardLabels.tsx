@@ -15,7 +15,7 @@ function labelTables(root: ParentNode) {
     // column index → header text (respecting colSpan on headers)
     const labels: string[] = [];
     heads.forEach((th) => {
-      const text = (th.innerText || th.textContent || "").replace(/\s+/g, " ").trim();
+      const text = (th.textContent || "").replace(/\s+/g, " ").trim();
       for (let i = 0; i < (th.colSpan || 1); i++) labels.push(text);
     });
     table.querySelectorAll<HTMLTableRowElement>("tbody tr").forEach((tr) => {

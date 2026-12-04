@@ -22,10 +22,23 @@ const MIME_MAP: Record<string, string> = {
   txt: "text/plain",
 };
 
-function resolveMimeType(file: File): string {
-  if (file.type && file.type !== "application/octet-stream") return file.type;
-  const ext = (file.name.split(".").pop() || "").toLowerCase();
+function resolveMimeTypeFromName(name: string, providedType?: string): string {
+  if (providedType && providedType !== "application/octet-stream") return providedType;
+  const ext = (name.split(".").pop() || "").toLowerCase();
   return MIME_MAP[ext] || "application/octet-stream";
+}
+
+function authorizeBucketUpload(bucket: string) {
+  if (bucket === "sop-originals") {
+    return requireAudit("AUDIT_SOP_MANAGE");
+  }
+  return requireAudit("AUDIT_EVIDENCE_UPLOAD");
+}
+
+function buildStoragePath(entityId: string, fileName: string): string {
+  const safeEntity = (entityId || "general").replace(/[^a-zA-Z0-9._-]/g, "_") || "general";
+  const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, "_") || "document";
+  return `${safeEntity}/${Date.now()}-${safeName}`;
 }
 
 export async function GET(request: NextRequest) {
@@ -57,21 +70,65 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = await requireAudit("AUDIT_EVIDENCE_UPLOAD");
+    const contentType = request.headers.get("content-type") || "";
+
+    if (contentType.includes("application/json")) {
+      const body = await request.json();
+      const bucket = String(body?.bucket || "evidence-vault");
+      const fileName = String(body?.fileName || "").trim();
+      const fileSizeBytes = Number(body?.fileSizeBytes || 0);
+      const entityId = String(body?.entityId || "");
+
+      if (!ALLOWED_BUCKETS.has(bucket) || !fileName) {
+        await requireAudit("AUDIT_VIEW");
+        return NextResponse.json({ error: "Valid fileName and bucket are required." }, { status: 400 });
+      }
+
+      await authorizeBucketUpload(bucket);
+
+      const storagePath = buildStoragePath(entityId, fileName);
+      const mimeType = resolveMimeTypeFromName(fileName, body?.mimeType);
+      const { data, error: signedError } = await supabaseAdmin.storage
+        .from(bucket)
+        .createSignedUploadUrl(storagePath);
+
+      if (signedError || !data?.signedUrl || !data?.token) {
+        return NextResponse.json({ error: signedError?.message || "Could not create signed upload URL." }, { status: 500 });
+      }
+
+      const viewUrl = `/api/audit/upload?bucket=${encodeURIComponent(bucket)}&path=${encodeURIComponent(storagePath)}`;
+      const downloadUrl = `${viewUrl}&download=${encodeURIComponent(fileName)}`;
+
+      return NextResponse.json({
+        success: true,
+        mode: "signed",
+        fileName,
+        fileSizeBytes,
+        mimeType,
+        storagePath,
+        signedUrl: data.signedUrl,
+        token: data.token,
+        viewUrl,
+        downloadUrl,
+      });
+    }
+
     const formData = await request.formData();
     const file = formData.get("file");
     const bucket = String(formData.get("bucket") || "evidence-vault");
     const entityId = String(formData.get("entityId") || "");
 
     if (!(file instanceof File) || !ALLOWED_BUCKETS.has(bucket)) {
+      await requireAudit("AUDIT_VIEW");
       return NextResponse.json({ error: "Valid file and bucket are required." }, { status: 400 });
     }
 
+    const auth = await authorizeBucketUpload(bucket);
+
     const bytes = Buffer.from(await file.arrayBuffer());
     const hash = crypto.createHash("sha256").update(bytes).digest("hex");
-    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-    const storagePath = `${entityId || "general"}/${Date.now()}-${safeName}`;
-    const mimeType = resolveMimeType(file);
+    const storagePath = buildStoragePath(entityId, file.name);
+    const mimeType = resolveMimeTypeFromName(file.name, file.type);
 
     const { error: uploadError } = await supabaseAdmin.storage
       .from(bucket)

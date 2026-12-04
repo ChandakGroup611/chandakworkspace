@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { BACK_BUTTON_CLASS } from "@/lib/navigation/list-state";
 
 /*
  * Record detail pages (Requirement details, Ticket, Vehicle, Drawing, Vendor, User…).
@@ -32,7 +33,7 @@ export function DetailHeader({
     <header className="mb-5 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
       <div className="min-w-0">
         {backHref && (
-          <Link href={backHref} className="mb-1 inline-flex items-center gap-1.5 text-[13px] font-medium text-accent-soft-text hover:underline">
+          <Link href={backHref} className={cn("mb-2", BACK_BUTTON_CLASS)}>
             <ArrowLeft className="h-4 w-4" aria-hidden /> {backLabel}
           </Link>
         )}

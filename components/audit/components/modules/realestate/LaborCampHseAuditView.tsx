@@ -24,9 +24,13 @@ export const LaborCampHseAuditView: React.FC = () => {
     issueGhostWorkerDebitNote,
     updateLaborAudit,
     createFinding,
+    hasAuditPermission,
     setActiveTab,
     addToast
   } = useAudit();
+
+  const canRealEstate = hasAuditPermission('AUDIT_REAL_ESTATE');
+  const canManageFindings = hasAuditPermission('AUDIT_FINDINGS_MANAGE');
 
   const [selectedLaborForDebit, setSelectedLaborForDebit] = useState<LaborCampAndHseAudit | null>(null);
   const [debitAmount, setDebitAmount] = useState<number>(0);
@@ -58,9 +62,9 @@ export const LaborCampHseAuditView: React.FC = () => {
     setSelectedLaborForDebit(null);
   };
 
-  const handleEscalateToFinding = (labor: LaborCampAndHseAudit) => {
+  const handleEscalateToFinding = async (labor: LaborCampAndHseAudit) => {
     const proj = projects.find(p => p.id === labor.projectId);
-    createFinding({
+    const ok = await createFinding({
       title: `Sub-Contractor Ghost Worker Leakage & Lapsed CAR/WC Insurance: ${labor.contractorName} at ${proj?.name || 'Project'}`,
       departmentId: resolveAuditDepartmentId(departments, 'finance', 'account', 'hr'),
       projectId: labor.projectId,
@@ -73,8 +77,7 @@ export const LaborCampHseAuditView: React.FC = () => {
       financialExposureINR: labor.ghostLaborWageExposureINR,
       actionOwnerName: 'Chief Project Officer (CPO) & Head of HSE'
     });
-    setActiveTab('FINDINGS_MANAGER');
-    addToast('HSE Finding Created', 'Labor & Insurance breach escalated to 5-Part Finding', 'SUCCESS');
+    if (ok) setActiveTab('FINDINGS_MANAGER');
   };
 
   return (
@@ -272,8 +275,8 @@ export const LaborCampHseAuditView: React.FC = () => {
                   </td>
 
                   <td>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      {hasGhostWorkers && (
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {hasGhostWorkers && canRealEstate && (
                         <button
                           className="btn btn-secondary"
                           style={{ padding: '4px 8px', fontSize: '0.7rem', color: '#F59E0B' }}
@@ -282,13 +285,15 @@ export const LaborCampHseAuditView: React.FC = () => {
                           <Coins size={12} /> Debit Note
                         </button>
                       )}
-                      <button
-                        className="btn btn-primary"
-                        style={{ padding: '4px 8px', fontSize: '0.7rem' }}
-                        onClick={() => handleEscalateToFinding(labor)}
-                      >
-                        <AlertOctagon size={12} /> Finding
-                      </button>
+                      {canManageFindings && (
+                        <button
+                          className="btn btn-primary"
+                          style={{ padding: '4px 8px', fontSize: '0.7rem' }}
+                          onClick={() => handleEscalateToFinding(labor)}
+                        >
+                          <AlertOctagon size={12} /> Finding
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -300,28 +305,8 @@ export const LaborCampHseAuditView: React.FC = () => {
 
       {/* Ghost Worker Debit Note Modal */}
       {selectedLaborForDebit && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: 'rgba(0, 0, 0, 0.75)',
-          backdropFilter: 'blur(4px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1000
-        }}>
-          <div style={{
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border-medium)',
-            borderRadius: 'var(--radius-md)',
-            width: 520,
-            maxWidth: '90vw',
-            padding: '24px',
-            boxShadow: 'var(--shadow-lg)'
-          }}>
+        <div className="modal-backdrop">
+          <div className="modal-card" style={{ width: 520, maxWidth: '92vw', padding: '24px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
               <Coins size={22} color="var(--accent-gold)" />
               <div>

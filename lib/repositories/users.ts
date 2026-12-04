@@ -14,16 +14,15 @@ export async function checkIsSuperAdmin(userId: string): Promise<boolean> {
 
   const myProfile = profileRes.data;
   if (myProfile) {
-    if (myProfile.role_id === "admin-role-id") return true;
     const roleCode = Array.isArray(myProfile.role) ? myProfile.role[0]?.code : (myProfile.role as any)?.code;
-    if (roleCode?.toUpperCase() === "SUPER_ADMIN" || roleCode?.toUpperCase() === "ROLE_ADMIN") return true;
+    if (roleCode?.toUpperCase() === "SUPER_ADMIN" || roleCode?.toUpperCase() === "ROLE_SUPER_ADMIN") return true;
   }
 
   if (rolesRes.data) {
     for (const ur of rolesRes.data) {
       const role = ur.role as any;
       const roleCode = Array.isArray(role) ? role[0]?.code : role?.code;
-      if (roleCode?.toUpperCase() === "SUPER_ADMIN" || roleCode?.toUpperCase() === "ROLE_ADMIN") return true;
+      if (roleCode?.toUpperCase() === "SUPER_ADMIN" || roleCode?.toUpperCase() === "ROLE_SUPER_ADMIN") return true;
     }
   }
 
@@ -66,13 +65,9 @@ export async function getVisibleUsers(userId: string, isSuperAdminOverride?: boo
 
     // Check SUPER_ADMIN via user_master role_id
     if (myProfile) {
-      if (myProfile.role_id === "admin-role-id") {
+      const roleCode = Array.isArray(myProfile.role) ? myProfile.role[0]?.code : (myProfile.role as any)?.code;
+      if (roleCode?.toUpperCase() === "SUPER_ADMIN" || roleCode?.toUpperCase() === "ROLE_SUPER_ADMIN") {
         isSuperAdmin = true;
-      } else {
-        const roleCode = Array.isArray(myProfile.role) ? myProfile.role[0]?.code : (myProfile.role as any)?.code;
-        if (roleCode?.toUpperCase() === "SUPER_ADMIN" || roleCode?.toUpperCase() === "ROLE_ADMIN") {
-          isSuperAdmin = true;
-        }
       }
     }
 
@@ -81,7 +76,7 @@ export async function getVisibleUsers(userId: string, isSuperAdminOverride?: boo
       for (const ur of rolesRes.data) {
         const role = ur.role as any;
         const roleCode = Array.isArray(role) ? role[0]?.code : role?.code;
-        if (roleCode?.toUpperCase() === "SUPER_ADMIN" || roleCode?.toUpperCase() === "ROLE_ADMIN") {
+        if (roleCode?.toUpperCase() === "SUPER_ADMIN" || roleCode?.toUpperCase() === "ROLE_SUPER_ADMIN") {
           isSuperAdmin = true;
           break;
         }

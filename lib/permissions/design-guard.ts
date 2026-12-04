@@ -6,16 +6,48 @@ import { roleNeedsTwoFactor } from "@/lib/auth/two-factor";
 // Server actions in this module run with full database access, so this guard is what enforces the
 // Design access set on Design → Access & roles (design_user_access): the person's Design role, their
 // project scope (all projects or the assigned ones) and the capability switches. Super Admin passes.
-export type DesignCap = "any" | "admin" | "masters" | "matrix" | "drawings" | "gfc" | "transmittals" | "rfis";
+export type DesignCap =
+  | "any"
+  | "admin"
+  | "masters"
+  | "matrix"
+  | "drawings"
+  | "gfc"
+  | "transmittals"
+  | "rfis"
+  | "dms_view"
+  | "dms_upload"
+  | "dms_qc"
+  | "dms_masters"
+  | "dms_settings";
 
 const CAP_COLUMN: Record<Exclude<DesignCap, "any" | "admin">, string> = {
-  masters: "can_masters_manage", matrix: "can_matrix_edit", drawings: "can_drawings_upload",
-  gfc: "can_drawings_approve_gfc", transmittals: "can_transmittals_create", rfis: "can_rfis_manage",
+  masters: "can_masters_manage",
+  matrix: "can_matrix_edit",
+  drawings: "can_drawings_upload",
+  gfc: "can_drawings_approve_gfc",
+  transmittals: "can_transmittals_create",
+  rfis: "can_rfis_manage",
+  dms_view: "can_drawings_upload",
+  dms_upload: "can_drawings_upload",
+  dms_qc: "can_drawings_approve_gfc",
+  dms_masters: "can_masters_manage",
+  dms_settings: "can_masters_manage",
 };
 const CAP_LABEL: Record<DesignCap, string> = {
-  any: "use Design Tracking", admin: "manage Design access and policies", masters: "manage Design masters",
-  matrix: "edit the design matrix", drawings: "upload or change drawings", gfc: "approve drawings for GFC",
-  transmittals: "create transmittals", rfis: "manage RFIs",
+  any: "use Design Tracking",
+  admin: "manage Design access and policies",
+  masters: "manage Design masters",
+  matrix: "edit the design matrix",
+  drawings: "upload or change drawings",
+  gfc: "approve drawings for GFC",
+  transmittals: "create transmittals",
+  rfis: "manage RFIs",
+  dms_view: "view DMS folders",
+  dms_upload: "upload DMS documents",
+  dms_qc: "approve or reject DMS QA",
+  dms_masters: "manage DMS masters",
+  dms_settings: "manage DMS settings",
 };
 
 const CAP_PERMISSION_MAP: Record<DesignCap, string> = {
@@ -27,6 +59,11 @@ const CAP_PERMISSION_MAP: Record<DesignCap, string> = {
   gfc: "DRAWINGS_APPROVE_GFC",
   transmittals: "TRANSMITTALS_CREATE",
   rfis: "RFIS_RAISE",
+  dms_view: "DMS_VIEW",
+  dms_upload: "DMS_UPLOAD",
+  dms_qc: "DMS_QC_APPROVE",
+  dms_masters: "DMS_MASTERS_MANAGE",
+  dms_settings: "DMS_SETTINGS",
 };
 
 // Loaded once per request: a DMS action used to repeat these reads up to five times.
@@ -50,7 +87,16 @@ export async function getDesignProjectScope(userId: string): Promise<DesignProje
   if (await isSuperAdminCached(userId)) return { all: true, projectIds: null };
   const access = await loadDesignAccess(userId);
   if (!access) {
-    // No Design access row: the module role alone decides, and it carries no project list.
+    // Check module-level RBAC assignment and scope when no legacy design_user_access row exists
+    const { getUserModuleEntitlements } = await import("@/lib/permissions/module-access");
+    const ent = await getUserModuleEntitlements(userId);
+    const designRole = ent.moduleRoles.find((m) => m.module_code === "DESIGN_TRACKING");
+    if (!designRole) {
+      return { all: false, projectIds: [] };
+    }
+    if (designRole.scope?.type === "projects" && Array.isArray(designRole.scope.project_ids)) {
+      return { all: false, projectIds: designRole.scope.project_ids.map(String).filter(Boolean) };
+    }
     return { all: true, projectIds: null };
   }
   const isDesignAdmin = String(access.design_role || "").toUpperCase() === "DESIGN_ADMIN";
@@ -144,7 +190,7 @@ export async function requireDesign(
   if (!access) throw new Error("You don't have access to Design Tracking. Ask a Design administrator to add you.");
   const isDesignAdmin = String(access.design_role || "").toUpperCase() === "DESIGN_ADMIN";
   if (cap === "admin" && !isDesignAdmin) throw new Error(`Only a Design administrator can ${CAP_LABEL.admin}.`);
-  if (!isDesignAdmin && cap !== "any" && cap !== "admin" && !access[CAP_COLUMN[cap]]) {
+  if (!isDesignAdmin && cap !== "any" && cap !== "admin" && cap !== "dms_view" && !access[CAP_COLUMN[cap]]) {
     throw new Error(`Your Design access doesn't allow you to ${CAP_LABEL[cap]}.`);
   }
   if (!isDesignAdmin && ids.length && String(access.project_access_type || "ALL").toUpperCase() === "SPECIFIC") {

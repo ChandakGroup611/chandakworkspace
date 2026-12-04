@@ -1,8 +1,17 @@
 import React, { useState } from 'react';
 import { useAudit } from '../../context/AuditContext';
-import { ControlItem, ControlType, ControlNature, RiskRating } from '../../types';
+import { ControlItem, ControlType, ControlNature, RiskRating, AuditControlTest } from '../../types';
 import { RiskBadge } from '../common/Badge';
 import { resolveAuditDepartmentId } from '../../utils/exportUtils';
+import {
+  fetchAuditRuleCatalogAction,
+  suggestControlAutomationAction,
+  createControlTestAction,
+  approveControlTestAction,
+  togglePauseControlTestAction,
+  runControlTestNowAction,
+} from '@/lib/actions/audit-auto';
+import type { AuditRuleDescriptor } from '@/lib/audit/engine';
 import {
   Layers,
   Search,
@@ -26,8 +35,44 @@ import {
 } from 'lucide-react';
 
 export const ProcessControlLibrary: React.FC = () => {
-  const { controls, departments, addControl, updateControl, addToast } = useAudit();
+  const {
+    controls,
+    departments,
+    sops,
+    controlTests,
+    setControlTests,
+    testRuns,
+    hasAuditPermission,
+    addControl,
+    updateControl,
+    addToast,
+  } = useAudit();
+  const canPlanManage = hasAuditPermission('AUDIT_PLAN_MANAGE');
+  const canFieldwork = hasAuditPermission('AUDIT_FIELDWORK');
   const [selectedControl, setSelectedControl] = useState<ControlItem | null>(null);
+  const [ruleCatalog, setRuleCatalog] = useState<AuditRuleDescriptor[]>([]);
+  const [autoRuleKey, setAutoRuleKey] = useState<string>('PAY_NO_BANK_CLEARANCE');
+  const [autoFreq, setAutoFreq] = useState<'DAILY' | 'WEEKLY' | 'MONTHLY' | 'QUARTERLY'>('DAILY');
+  const [autoLookback, setAutoLookback] = useState<string>('FY_TO_DATE');
+  const [autoSopClauseId, setAutoSopClauseId] = useState<string>('');
+  const [autoToleranceCount, setAutoToleranceCount] = useState<number>(0);
+  const [autoMaterialityInr, setAutoMaterialityInr] = useState<number>(0);
+  const [autoItOnly, setAutoItOnly] = useState<boolean>(true);
+  const [autoToleranceInr, setAutoToleranceInr] = useState<number>(1);
+  const [autoAiSuggested, setAutoAiSuggested] = useState<boolean>(false);
+  const [autoBusy, setAutoBusy] = useState<boolean>(false);
+  const [runningTestId, setRunningTestId] = useState<string | null>(null);
+
+  const openControlInspector = async (ctrl: ControlItem) => {
+    setSelectedControl(ctrl);
+    if (ruleCatalog.length === 0) {
+      const res = await fetchAuditRuleCatalogAction();
+      if (res.ok) {
+        setRuleCatalog(res.items);
+        if (res.items[0]) setAutoRuleKey(res.items[0].rule_key);
+      }
+    }
+  };
   const [viewMode, setViewMode] = useState<'TREE' | 'TABLE' | 'SOD_MATRIX'>('TREE');
   const [deptFilter, setDeptFilter] = useState<string>('ALL');
   const [searchFilter, setSearchFilter] = useState('');
@@ -186,9 +231,9 @@ export const ProcessControlLibrary: React.FC = () => {
   return (
     <div>
       {/* Header Banner */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+      <div className="flex flex-col xl:flex-row xl:items-start xl:justify-between gap-4 mb-6">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2 mb-1">
             <span className="badge badge-gold">
               <Layers size={12} /> Hierarchical Risk & Control Architecture (RCM)
             </span>
@@ -203,11 +248,11 @@ export const ProcessControlLibrary: React.FC = () => {
             Comprehensive enterprise repository of internal controls mapped to real estate development operations and SOP benchmarks
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
-          <button className="btn btn-secondary" onClick={() => setShowExportModal(true)}>
+        <div className="flex flex-wrap gap-2 shrink-0">
+          <button type="button" className="btn btn-secondary min-h-11 sm:min-h-0" onClick={() => setShowExportModal(true)}>
             <Download size={16} /> Export RCM Matrix
           </button>
-          <button className="btn btn-primary" onClick={() => setShowAddModal(true)}>
+          <button type="button" className="btn btn-primary min-h-11 sm:min-h-0" onClick={() => setShowAddModal(true)}>
             <Plus size={16} /> Register New Control
           </button>
         </div>
@@ -222,7 +267,7 @@ export const ProcessControlLibrary: React.FC = () => {
         gap: 16,
         flexWrap: 'wrap'
       }}>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div className="flex flex-wrap gap-2">
           <button
             className={`filter-pill ${viewMode === 'TREE' ? 'active' : ''}`}
             onClick={() => setViewMode('TREE')}
@@ -454,7 +499,7 @@ export const ProcessControlLibrary: React.FC = () => {
                               <div style={{ textAlign: 'right' }}>
                                 <button
                                   className="btn btn-secondary btn-sm"
-                                  onClick={() => setSelectedControl(ctrl)}
+                                  onClick={() => void openControlInspector(ctrl)}
                                 >
                                   Inspect
                                 </button>
@@ -705,13 +750,268 @@ export const ProcessControlLibrary: React.FC = () => {
                 </div>
               </div>
 
-              <div style={{ background: 'var(--bg-surface-elevated)', padding: 14, borderRadius: 'var(--radius-sm)' }}>
+              <div style={{ background: 'var(--bg-surface-elevated)', padding: 14, borderRadius: 'var(--radius-sm)', marginBottom: 16 }}>
                 <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)' }}>
                   Required Evidential Documentation:
                 </div>
                 <div style={{ fontSize: '0.825rem', marginTop: 4, color: 'var(--text-secondary)' }}>
                   {selectedControl.requiredEvidenceText}
                 </div>
+              </div>
+
+              {/* Automated Continuous Testing Section */}
+              <div style={{ borderTop: '1px solid var(--border-medium)', paddingTop: 16 }}>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <strong style={{ fontSize: '0.9rem' }}>Automated Control Tests (IN4 / Salesforce)</strong>
+                  {canPlanManage && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={autoBusy}
+                      onClick={async () => {
+                        setAutoBusy(true);
+                        try {
+                          const res = await suggestControlAutomationAction(selectedControl.id);
+                          if (res.success && res.suggestion) {
+                            setAutoRuleKey(res.suggestion.rule_key);
+                            setAutoFreq(res.suggestion.frequency);
+                            setAutoAiSuggested(true);
+                            addToast('AI Rule Suggested', res.suggestion.rationale, 'INFO');
+                          } else {
+                            addToast('Suggestion Failed', res.error || 'Could not suggest rule.', 'ERROR');
+                          }
+                        } finally {
+                          setAutoBusy(false);
+                        }
+                      }}
+                    >
+                      <Sparkles size={13} /> AI Suggest Rule
+                    </button>
+                  )}
+                </div>
+
+                {/* Configured tests on this control */}
+                {controlTests.filter((t) => t.controlId === selectedControl.id).map((test) => {
+                  const latestRun = testRuns.find((r) => r.testId === test.id);
+                  return (
+                    <div
+                      key={test.id}
+                      style={{
+                        padding: 12,
+                        marginBottom: 10,
+                        borderRadius: 'var(--radius-sm)',
+                        border: '1px solid var(--border-subtle)',
+                        background: 'var(--bg-surface-elevated)',
+                      }}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="badge badge-gold" style={{ marginRight: 8 }}>{test.source}</span>
+                          <strong style={{ fontSize: '0.82rem' }}>{test.ruleKey}</strong>
+                          <span style={{ marginLeft: 8, fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                            {test.frequency} · {test.lookback} · Status: <strong>{test.status}</strong>
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {test.status === 'DRAFT' && canPlanManage && (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              onClick={async () => {
+                                const r = await approveControlTestAction(test.id);
+                                if (!r.success) {
+                                  addToast('Approve Failed', r.error || 'Could not approve test.', 'ERROR');
+                                  return;
+                                }
+                                setControlTests((prev) =>
+                                  prev.map((x) => (x.id === test.id ? { ...x, status: 'APPROVED' } : x))
+                                );
+                                addToast('Test Approved', `${test.ruleKey} approved for scheduled execution.`, 'SUCCESS');
+                              }}
+                            >
+                              Approve Test
+                            </button>
+                          )}
+                          {test.status !== 'DRAFT' && canPlanManage && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={async () => {
+                                const pause = test.status === 'APPROVED';
+                                const r = await togglePauseControlTestAction(test.id, pause);
+                                if (r.success && r.status) {
+                                  setControlTests((prev) =>
+                                    prev.map((x) => (x.id === test.id ? { ...x, status: r.status as AuditControlTest['status'] } : x))
+                                  );
+                                }
+                              }}
+                            >
+                              {test.status === 'APPROVED' ? 'Pause' : 'Resume'}
+                            </button>
+                          )}
+                          {test.status === 'APPROVED' && canFieldwork && (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              disabled={runningTestId === test.id}
+                              onClick={async () => {
+                                setRunningTestId(test.id);
+                                try {
+                                  const r = await runControlTestNowAction(test.id);
+                                  if (!r.ok) {
+                                    addToast('Run Failed', r.error || 'Rule execution failed.', 'ERROR');
+                                    return;
+                                  }
+                                  addToast(
+                                    'Automated Run Complete',
+                                    `${r.exceptionCount} of ${r.populationCount} failed (₹${(r.exceptionAmountInr || 0).toLocaleString('en-IN')}). Cleared: ${r.clearedCount || 0}.`,
+                                    r.exceptionCount ? 'WARNING' : 'SUCCESS'
+                                  );
+                                } finally {
+                                  setRunningTestId(null);
+                                }
+                              }}
+                            >
+                              {runningTestId === test.id ? 'Running...' : 'Run Now'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {latestRun && (
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: 6 }}>
+                          Last Run ({latestRun.status}): {latestRun.exceptionCount}/{latestRun.populationCount} failed · ₹
+                          {latestRun.exceptionAmountInr.toLocaleString('en-IN')} · {latestRun.startedAt.slice(0, 16).replace('T', ' ')}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {/* Add Automated Rule Form */}
+                {canPlanManage && (
+                  <div style={{ padding: 12, borderRadius: 'var(--radius-sm)', border: '1px dashed var(--border-medium)' }}>
+                    <div style={{ fontSize: '0.78rem', fontWeight: 600, marginBottom: 8 }}>Automate This Control</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+                      <div>
+                        <label className="form-label">Deterministic Rule</label>
+                        <select className="form-select" value={autoRuleKey} onChange={(e) => setAutoRuleKey(e.target.value)}>
+                          {ruleCatalog.map((r) => (
+                            <option key={r.rule_key} value={r.rule_key}>
+                              [{r.source}] {r.title}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="form-label">Linked SOP Clause (Parameters)</label>
+                        <select className="form-select" value={autoSopClauseId} onChange={(e) => setAutoSopClauseId(e.target.value)}>
+                          <option value="">None (use test params)</option>
+                          {sops.flatMap((s) =>
+                            s.clauses.map((cl) => (
+                              <option key={cl.id} value={cl.id}>
+                                {s.code} · {cl.clauseNumber} ({s.version})
+                              </option>
+                            ))
+                          )}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="form-label">Schedule Frequency</label>
+                        <select className="form-select" value={autoFreq} onChange={(e) => setAutoFreq(e.target.value as any)}>
+                          <option value="DAILY">Daily</option>
+                          <option value="WEEKLY">Weekly</option>
+                          <option value="MONTHLY">Monthly</option>
+                          <option value="QUARTERLY">Quarterly</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="form-label">Period Lookback</label>
+                        <select className="form-select" value={autoLookback} onChange={(e) => setAutoLookback(e.target.value)}>
+                          <option value="FY_TO_DATE">FY to Date</option>
+                          <option value="PREVIOUS_MONTH">Previous Month</option>
+                          <option value="LAST_30_DAYS">Last 30 Days</option>
+                          <option value="LAST_90_DAYS">Last 90 Days</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="form-label">Materiality Threshold (INR)</label>
+                        <input
+                          type="number"
+                          className="form-input"
+                          value={autoMaterialityInr}
+                          onChange={(e) => setAutoMaterialityInr(Number(e.target.value || 0))}
+                        />
+                      </div>
+                      <div>
+                        <label className="form-label">Exception Tolerance Count</label>
+                        <input
+                          type="number"
+                          className="form-input"
+                          value={autoToleranceCount}
+                          onChange={(e) => setAutoToleranceCount(Number(e.target.value || 0))}
+                        />
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="flex items-center gap-2 text-xs">
+                        <input type="checkbox" checked={autoItOnly} onChange={(e) => setAutoItOnly(e.target.checked)} />
+                        Restrict to IT Expense Types (for baseline validation)
+                      </label>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={autoBusy}
+                        onClick={async () => {
+                          setAutoBusy(true);
+                          try {
+                            const meta = ruleCatalog.find((r) => r.rule_key === autoRuleKey);
+                            const r = await createControlTestAction({
+                              controlId: selectedControl.id,
+                              ruleKey: autoRuleKey,
+                              source: meta?.source || 'IN4',
+                              params: { it_only: autoItOnly, tolerance_inr: autoToleranceInr },
+                              frequency: autoFreq,
+                              lookback: autoLookback,
+                              sopClauseId: autoSopClauseId || undefined,
+                              toleranceCount: autoToleranceCount,
+                              materialityInr: autoMaterialityInr,
+                              aiSuggested: autoAiSuggested,
+                            });
+                            if (!r.success || !r.data) {
+                              addToast('Save Failed', r.error || 'Could not create automated test.', 'ERROR');
+                              return;
+                            }
+                            setControlTests((prev) => [
+                              {
+                                id: r.data.id,
+                                controlId: r.data.control_id,
+                                departmentId: r.data.department_id,
+                                ruleKey: r.data.rule_key,
+                                params: r.data.params || {},
+                                source: r.data.source,
+                                frequency: r.data.frequency,
+                                lookback: r.data.lookback,
+                                status: 'DRAFT',
+                                version: r.data.version,
+                                sopClauseId: r.data.sop_clause_id || undefined,
+                                sopVersion: r.data.sop_version || undefined,
+                                toleranceCount: r.data.tolerance_count || 0,
+                                materialityInr: Number(r.data.materiality_inr || 0),
+                                aiSuggested: Boolean(r.data.ai_suggested),
+                              },
+                              ...prev,
+                            ]);
+                            addToast('Draft Test Created', 'Review parameters and click Approve Test to activate schedule.', 'SUCCESS');
+                          } finally {
+                            setAutoBusy(false);
+                          }
+                        }}
+                      >
+                        Save Draft Automated Test
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 

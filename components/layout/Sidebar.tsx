@@ -15,7 +15,7 @@
  * - aria-current, aria-expanded, nav landmark, labelled icon buttons, Esc closes mobile menu.
  * - Removed React <Profiler> + useRenderLog from the production render path.
  */
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -42,13 +42,13 @@ interface NavItem {
   icon: React.ElementType;
   badge?: string;
   badgeColor?: string;
-  permission?: string;
+  permission?: string | string[];
   fleetModule?: FleetFunctionalModule;
   subItems?: {
     label: string;
     href: string;
     scopeParam?: string;
-    permission?: string;
+    permission?: string | string[];
     fleetModule?: FleetFunctionalModule;
   }[];
 }
@@ -66,9 +66,10 @@ const taskNavGroups: NavGroup[] = [
         label: "Dashboard", 
         href: "/", 
         icon: LayoutDashboard,
+        permission: ["WORKSPACES_VIEW", "TASKS_VIEW", "TICKETS_VIEW", "REQUIREMENTS_VIEW"],
         subItems: [
-          { label: "Overview", href: "/?view=overview" },
-          { label: "My portfolio", href: "/?view=portfolio" }
+          { label: "Overview", href: "/?view=overview", permission: ["WORKSPACES_VIEW", "TASKS_VIEW", "TICKETS_VIEW", "REQUIREMENTS_VIEW"] },
+          { label: "My portfolio", href: "/?view=portfolio", permission: ["WORKSPACES_VIEW", "TASKS_VIEW", "TICKETS_VIEW", "REQUIREMENTS_VIEW"] }
         ]
       },
       { label: "My support portal", href: "/support", icon: LifeBuoy, permission: "SUPPORT_PORTAL_VIEW" },
@@ -128,7 +129,7 @@ const taskNavGroups: NavGroup[] = [
       { label: "Users", href: "/users", icon: Users, permission: "USERS_VIEW" },
       { label: "RBAC access policies", href: "/rbac", icon: Key, permission: "USERS_VIEW" },
       { label: "IAM controls", href: "/iam", icon: UserCheck, permission: "IAM_VIEW" },
-      { label: "Learning hub", href: "/learning", icon: BookOpen },
+      { label: "Learning hub", href: "/learning", icon: BookOpen, permission: ["WORKSPACES_VIEW", "TASKS_VIEW", "TICKETS_VIEW", "REQUIREMENTS_VIEW"] },
     ]
   },
   {
@@ -220,54 +221,54 @@ const designNavGroups: NavGroup[] = [
   {
     label: "Tender and pre-construction",
     items: [
-      { label: "Management cockpit", href: "/design/cockpit", icon: LineChart },
-      { label: "Design intelligence", href: "/design/intelligence", icon: Zap },
-      { label: "Expected deliverables", href: "/design/expected", icon: Calendar },
-      { label: "Building section matrix", href: "/design/building-matrix", icon: Building2 },
-      { label: "Tender design matrix", href: "/design/matrix", icon: Layers },
-      { label: "Look-ahead forecast", href: "/design/look-ahead", icon: Clock },
-      { label: "Statutory liaisoning", href: "/design/liaisoning", icon: ShieldCheck },
-      { label: "Design stages roadmap", href: "/design/stages", icon: Calendar },
+      { label: "Management cockpit", href: "/design/cockpit", icon: LineChart, permission: "DESIGN_PROJECTS_VIEW" },
+      { label: "Design intelligence", href: "/design/intelligence", icon: Zap, permission: "DESIGN_PROJECTS_VIEW" },
+      { label: "Expected deliverables", href: "/design/expected", icon: Calendar, permission: "DESIGN_PROJECTS_VIEW" },
+      { label: "Building section matrix", href: "/design/building-matrix", icon: Building2, permission: ["DESIGN_PROJECTS_VIEW", "MATRIX_EDIT"] },
+      { label: "Tender design matrix", href: "/design/matrix", icon: Layers, permission: ["DESIGN_PROJECTS_VIEW", "MATRIX_EDIT"] },
+      { label: "Look-ahead forecast", href: "/design/look-ahead", icon: Clock, permission: "DESIGN_PROJECTS_VIEW" },
+      { label: "Statutory liaisoning", href: "/design/liaisoning", icon: ShieldCheck, permission: "DESIGN_PROJECTS_VIEW" },
+      { label: "Design stages roadmap", href: "/design/stages", icon: Calendar, permission: "DESIGN_PROJECTS_VIEW" },
     ]
   },
   {
     label: "Drawings and site execution",
     items: [
-      { label: "DMS folders", href: "/design/dms", icon: FolderTree },
-      { label: "DMS approval", href: "/design/dms-approvals", icon: CheckCircle2 },
-      { label: "Drawing register", href: "/design/drawings", icon: FileText },
-      { label: "Drawing tracker", href: "/design/tracker", icon: FileCheck2 },
-      { label: "SLA & holiday calendar", href: "/design/sla-calendar", icon: PauseCircle },
-      { label: "Approval chains", href: "/design/approval-chains", icon: Workflow },
-      { label: "Design notifications", href: "/design/notifications", icon: Bell },
-      { label: "Design approvals", href: "/design/approvals", icon: CheckCircle2 },
-      { label: "Revision history", href: "/design/revisions", icon: RotateCcw },
-      { label: "GFC site handover", href: "/design/handover", icon: Building2 },
-      { label: "Transmittals and slips", href: "/design/transmittals", icon: Send },
-      { label: "RFIs and site queries", href: "/design/rfis", icon: HelpCircle },
+      { label: "DMS folders", href: "/design/dms", icon: FolderTree, permission: ["DMS_VIEW", "DMS_UPLOAD"] },
+      { label: "DMS approval", href: "/design/dms-approvals", icon: CheckCircle2, permission: ["DMS_QC_APPROVE", "DRAWINGS_APPROVE_GFC"] },
+      { label: "Drawing register", href: "/design/drawings", icon: FileText, permission: ["DRAWINGS_VIEW", "DRAWINGS_UPLOAD"] },
+      { label: "Drawing tracker", href: "/design/tracker", icon: FileCheck2, permission: ["DRAWINGS_VIEW", "DRAWINGS_UPLOAD"] },
+      { label: "SLA & holiday calendar", href: "/design/sla-calendar", icon: PauseCircle, permission: "DRAWINGS_VIEW" },
+      { label: "Approval chains", href: "/design/approval-chains", icon: Workflow, permission: ["DRAWINGS_VIEW", "DRAWINGS_APPROVE_GFC"] },
+      { label: "Design notifications", href: "/design/notifications", icon: Bell, permission: ["DESIGN_PROJECTS_VIEW", "DRAWINGS_VIEW"] },
+      { label: "Design approvals", href: "/design/approvals", icon: CheckCircle2, permission: ["DRAWINGS_APPROVE_GFC", "DRAWINGS_VIEW"] },
+      { label: "Revision history", href: "/design/revisions", icon: RotateCcw, permission: "DRAWINGS_VIEW" },
+      { label: "GFC site handover", href: "/design/handover", icon: Building2, permission: ["DRAWINGS_VIEW", "DRAWINGS_APPROVE_GFC"] },
+      { label: "Transmittals and slips", href: "/design/transmittals", icon: Send, permission: ["TRANSMITTALS_CREATE", "DRAWINGS_VIEW"] },
+      { label: "RFIs and site queries", href: "/design/rfis", icon: HelpCircle, permission: ["RFIS_VIEW", "RFIS_RAISE", "RFIS_RESPOND"] },
     ]
   },
   {
     label: "Directory and governance",
     items: [
-      { label: "Learning and lifecycle guide", href: "/design/learning", icon: BookOpen },
-      { label: "Consultant directory", href: "/design/consultants", icon: Users },
-      { label: "Consultant scorecard", href: "/design/consultant-performance", icon: Award },
-      { label: "Design analytics", href: "/design/reports", icon: LineChart },
-      { label: "Users and access", href: "/design/rbac", icon: Key, permission: "USERS_VIEW" },
+      { label: "Learning and lifecycle guide", href: "/design/learning", icon: BookOpen, permission: "DESIGN_PROJECTS_VIEW" },
+      { label: "Consultant directory", href: "/design/consultants", icon: Users, permission: "DESIGN_PROJECTS_VIEW" },
+      { label: "Consultant scorecard", href: "/design/consultant-performance", icon: Award, permission: "DESIGN_PROJECTS_VIEW" },
+      { label: "Design analytics", href: "/design/reports", icon: LineChart, permission: "DESIGN_PROJECTS_VIEW" },
+      { label: "Users and access", href: "/design/rbac", icon: Key, permission: ["DESIGN_SETTINGS", "USERS_VIEW"] },
       { 
         label: "Masters setup", 
         href: "/design/masters", 
         icon: Settings2, 
-        permission: "MASTERS_VIEW",
+        permission: ["DESIGN_MASTERS_MANAGE", "DMS_MASTERS_MANAGE", "DESIGN_PROJECTS_MANAGE"],
         subItems: [
-          { label: "Projects", href: "/design/projects", permission: "MASTERS_VIEW" },
-          { label: "Sub-projects", href: "/design/sub-projects", permission: "MASTERS_VIEW" },
-          { label: "Consultants", href: "/design/consultants", permission: "MASTERS_VIEW" },
-          { label: "Packages", href: "/design/packages", permission: "MASTERS_VIEW" },
-          { label: "Sub-packages", href: "/design/sub-packages", permission: "MASTERS_VIEW" },
-          { label: "Statutory authorities", href: "/design/authorities", permission: "MASTERS_VIEW" },
-          { label: "Backup and templates", href: "/design/templates", permission: "MASTERS_VIEW" }
+          { label: "Projects", href: "/design/projects", permission: ["DESIGN_PROJECTS_MANAGE", "DESIGN_MASTERS_MANAGE"] },
+          { label: "Sub-projects", href: "/design/sub-projects", permission: ["DESIGN_PROJECTS_MANAGE", "DESIGN_MASTERS_MANAGE"] },
+          { label: "Consultants", href: "/design/consultants", permission: "DESIGN_MASTERS_MANAGE" },
+          { label: "Packages", href: "/design/packages", permission: "DESIGN_MASTERS_MANAGE" },
+          { label: "Sub-packages", href: "/design/sub-packages", permission: "DESIGN_MASTERS_MANAGE" },
+          { label: "Statutory authorities", href: "/design/authorities", permission: "DESIGN_MASTERS_MANAGE" },
+          { label: "Backup and templates", href: "/design/templates", permission: ["DESIGN_MASTERS_MANAGE", "DMS_MASTERS_MANAGE"] }
         ]
       },
     ]
@@ -280,55 +281,58 @@ const meetNavGroups: NavGroup[] = [
     // decisions); clicking a row opens its detail page.
     label: "Meetings",
     items: [
-      { label: "Home", href: "/meet", icon: LayoutDashboard },
-      { label: "Meetings", href: "/meet/meetings", icon: Video },
-      { label: "Calendar", href: "/meet/calendar", icon: Calendar },
-      { label: "Points", href: "/meet/points", icon: Tag },
-      { label: "Tasks", href: "/meet/tasks", icon: CheckCircle2 },
-      { label: "Minutes (MoM)", href: "/meet/minutes", icon: FileText },
-      { label: "Notes", href: "/meet/notes", icon: StickyNote },
-      { label: "Decisions", href: "/meet/decisions", icon: ShieldCheck },
-      { label: "Ask Meet", href: "/meet/ask", icon: Search },
+      { label: "Home", href: "/meet", icon: LayoutDashboard, permission: "MEETINGS_VIEW" },
+      { label: "Meetings", href: "/meet/meetings", icon: Video, permission: "MEETINGS_VIEW" },
+      { label: "Calendar", href: "/meet/calendar", icon: Calendar, permission: "MEETINGS_VIEW" },
+      { label: "Points", href: "/meet/points", icon: Tag, permission: ["MEETINGS_VIEW", "AGENDA_ADD_POINTS"] },
+      { label: "Tasks", href: "/meet/tasks", icon: CheckCircle2, permission: ["MEETINGS_VIEW", "ACTION_ITEMS_UPDATE"] },
+      { label: "Minutes (MoM)", href: "/meet/minutes", icon: FileText, permission: ["MEETINGS_VIEW", "MOM_RECORD_PUBLISH"] },
+      { label: "Notes", href: "/meet/notes", icon: StickyNote, permission: "MEETINGS_VIEW" },
+      { label: "Decisions", href: "/meet/decisions", icon: ShieldCheck, permission: ["MEETINGS_VIEW", "MOM_RECORD_PUBLISH"] },
+      { label: "Ask Meet", href: "/meet/ask", icon: Search, permission: "MEETINGS_VIEW" },
     ]
   },
   {
     label: "Admin",
     items: [
-      { label: "Reports", href: "/meet/reports", icon: LineChart },
-      { label: "Rooms", href: "/meet/rooms", icon: DoorOpen },
+      { label: "Reports", href: "/meet/reports", icon: LineChart, permission: "MEETINGS_VIEW" },
+      { label: "Rooms", href: "/meet/rooms", icon: DoorOpen, permission: "MEET_SETTINGS" },
       {
         label: "Automations",
         href: "/meet/automations",
         icon: Zap,
+        permission: "MEET_SETTINGS",
         subItems: [
-          { label: "Rules and switches", href: "/meet/automations" },
-          { label: "Emails", href: "/meet/automations/emails" },
+          { label: "Rules and switches", href: "/meet/automations", permission: "MEET_SETTINGS" },
+          { label: "Emails", href: "/meet/automations/emails", permission: "MEET_SETTINGS" },
         ],
       },
       {
         label: "Settings",
         href: "/meet/admin",
         icon: Settings2,
+        permission: "MEET_SETTINGS",
         subItems: [
-          { label: "Meeting rules", href: "/meet/admin?section=policies" },
-          { label: "Due dates and working days", href: "/meet/admin?section=settings" },
-          { label: "Overdue alerts", href: "/meet/admin?section=sla" },
-          { label: "Meeting types", href: "/meet/admin?section=types" },
-          { label: "Point categories", href: "/meet/admin?section=categories" },
-          { label: "Projects", href: "/meet/admin?section=projects" },
-          { label: "Meeting templates", href: "/meet/admin?section=templates" },
-          { label: "Rooms and door screens", href: "/meet/admin?section=rooms" },
-          { label: "Email sending (SMTP)", href: "/meet/admin?section=email" },
-          { label: "Teams & Azure Keys", href: "/meet/admin?section=teams" },
+          { label: "Meeting rules", href: "/meet/admin?section=policies", permission: "MEET_SETTINGS" },
+          { label: "Due dates and working days", href: "/meet/admin?section=settings", permission: "MEET_SETTINGS" },
+          { label: "Overdue alerts", href: "/meet/admin?section=sla", permission: "MEET_SETTINGS" },
+          { label: "Meeting types", href: "/meet/admin?section=types", permission: "MEET_SETTINGS" },
+          { label: "Point categories", href: "/meet/admin?section=categories", permission: "MEET_SETTINGS" },
+          { label: "Projects", href: "/meet/admin?section=projects", permission: "MEET_SETTINGS" },
+          { label: "Meeting templates", href: "/meet/admin?section=templates", permission: "MEET_SETTINGS" },
+          { label: "Rooms and door screens", href: "/meet/admin?section=rooms", permission: "MEET_SETTINGS" },
+          { label: "Email sending (SMTP)", href: "/meet/admin?section=email", permission: "MEET_SETTINGS" },
+          { label: "Teams & Azure Keys", href: "/meet/admin?section=teams", permission: "MEET_SETTINGS" },
         ],
       },
       {
         label: "Access & roles",
         href: "/meet/settings/rbac",
         icon: Key,
+        permission: "MEET_SETTINGS",
         subItems: [
-          { label: "People and roles", href: "/meet/settings/rbac" },
-          { label: "What each role can do", href: "/meet/admin?section=roles" },
+          { label: "People and roles", href: "/meet/settings/rbac", permission: "MEET_SETTINGS" },
+          { label: "What each role can do", href: "/meet/admin?section=roles", permission: "MEET_SETTINGS" },
         ],
       },
     ]
@@ -343,33 +347,35 @@ const auditNavGroups: NavGroup[] = [
         label: "Executive cockpit",
         href: "/audit",
         icon: LayoutDashboard,
+        permission: "AUDIT_VIEW",
         subItems: [
-          { label: "Executive summary", href: "/audit?view=COCKPIT" },
-          { label: "Risk & entity treemap", href: "/audit?view=TREEMAP_TOPOLOGY" },
-          { label: "Site digital twin", href: "/audit?view=DIGITAL_TWIN" },
-          { label: "Materiality & sampling", href: "/audit?view=SAMPLING_MATERIALITY" },
-          { label: "Root cause fishbone", href: "/audit?view=ROOT_CAUSE_FISHBONE" },
-          { label: "Financial waterfall", href: "/audit?view=FINANCIAL_WATERFALL" },
-          { label: "RERA escrow flow", href: "/audit?view=RERA_ESCROW_FLOW" },
-          { label: "Resource burn Gantt", href: "/audit?view=RESOURCE_GANTT" },
-          { label: "Three lines of defense", href: "/audit?view=THREE_LINES_DEFENSE" },
-          { label: "Project hex matrix", href: "/audit?view=PROJECT_HEX_MATRIX" },
-          { label: "Issue aging pyramid", href: "/audit?view=ISSUE_AGING_PYRAMID" },
-          { label: "Audit committee pack", href: "/audit?view=BAC_BOARD_PACK" },
+          { label: "Executive summary", href: "/audit?view=COCKPIT", permission: "AUDIT_VIEW" },
+          { label: "Risk & entity treemap", href: "/audit?view=TREEMAP_TOPOLOGY", permission: "AUDIT_VIEW" },
+          { label: "Site digital twin", href: "/audit?view=DIGITAL_TWIN", permission: "AUDIT_VIEW" },
+          { label: "Materiality & sampling", href: "/audit?view=SAMPLING_MATERIALITY", permission: "AUDIT_VIEW" },
+          { label: "Root cause fishbone", href: "/audit?view=ROOT_CAUSE_FISHBONE", permission: "AUDIT_VIEW" },
+          { label: "Financial waterfall", href: "/audit?view=FINANCIAL_WATERFALL", permission: "AUDIT_VIEW" },
+          { label: "RERA escrow flow", href: "/audit?view=RERA_ESCROW_FLOW", permission: "AUDIT_RERA_VIEW" },
+          { label: "Resource burn Gantt", href: "/audit?view=RESOURCE_GANTT", permission: "AUDIT_VIEW" },
+          { label: "Three lines of defense", href: "/audit?view=THREE_LINES_DEFENSE", permission: "AUDIT_VIEW" },
+          { label: "Project hex matrix", href: "/audit?view=PROJECT_HEX_MATRIX", permission: "AUDIT_VIEW" },
+          { label: "Issue aging pyramid", href: "/audit?view=ISSUE_AGING_PYRAMID", permission: "AUDIT_VIEW" },
+          { label: "Audit committee pack", href: "/audit?view=BAC_BOARD_PACK", permission: "AUDIT_VIEW" },
         ],
       },
-      { label: "My work & requests", href: "/audit/my-work", icon: CheckCircle2 },
-      { label: "Audit universe", href: "/audit/universe", icon: Layers },
-      { label: "Annual audit plan", href: "/audit/plan", icon: Calendar },
-      { label: "Audit engagements", href: "/audit/engagements", icon: FolderKanban },
+      { label: "My work & requests", href: "/audit/my-work", icon: CheckCircle2, permission: "AUDIT_VIEW" },
+      { label: "Audit universe", href: "/audit/universe", icon: Layers, permission: "AUDIT_VIEW" },
+      { label: "Annual audit plan", href: "/audit/plan", icon: Calendar, permission: ["AUDIT_PLAN_MANAGE", "AUDIT_VIEW"] },
+      { label: "Audit engagements", href: "/audit/engagements", icon: FolderKanban, permission: ["AUDIT_ENGAGEMENTS_MANAGE", "AUDIT_VIEW"] },
       {
         label: "AI program planner",
         href: "/audit/ai-planner",
         icon: Zap,
+        permission: ["AUDIT_PLAN_MANAGE", "AUDIT_ENGAGEMENTS_MANAGE"],
         subItems: [
-          { label: "Universal scope engine", href: "/audit/ai-planner?mode=UNIVERSAL_SCOPE" },
-          { label: "SOP program planner", href: "/audit/ai-planner?mode=SOP_PLANNER" },
-          { label: "KRA scope audit", href: "/audit/ai-planner?mode=KRA_SCOPE" },
+          { label: "Universal scope engine", href: "/audit/ai-planner?mode=UNIVERSAL_SCOPE", permission: ["AUDIT_PLAN_MANAGE", "AUDIT_ENGAGEMENTS_MANAGE"] },
+          { label: "SOP program planner", href: "/audit/ai-planner?mode=SOP_PLANNER", permission: ["AUDIT_SOP_MANAGE", "AUDIT_PLAN_MANAGE"] },
+          { label: "KRA scope audit", href: "/audit/ai-planner?mode=KRA_SCOPE", permission: ["AUDIT_KRA_MANAGE", "AUDIT_PLAN_MANAGE"] },
         ],
       },
     ],
@@ -377,22 +383,24 @@ const auditNavGroups: NavGroup[] = [
   {
     label: "Fieldwork execution",
     items: [
-      { label: "Transaction sampling", href: "/audit/sampling", icon: Database },
-      { label: "Audit workpapers", href: "/audit/testing", icon: FileCheck2 },
-      { label: "Evidence vault", href: "/audit/evidence", icon: FolderTree },
+      { label: "Transaction sampling", href: "/audit/sampling", icon: Database, permission: ["AUDIT_FIELDWORK", "AUDIT_VIEW"] },
+      { label: "Audit workpapers", href: "/audit/testing", icon: FileCheck2, permission: ["AUDIT_FIELDWORK", "AUDIT_VIEW"] },
+      { label: "Evidence vault", href: "/audit/evidence", icon: FolderTree, permission: ["AUDIT_EVIDENCE_UPLOAD", "AUDIT_VIEW"] },
       {
         label: "Findings management",
         href: "/audit/findings",
         icon: ShieldAlert,
+        permission: ["AUDIT_FINDINGS_MANAGE", "AUDIT_VIEW"],
         subItems: [
-          { label: "Findings register", href: "/audit/findings?view=REGISTER" },
-          { label: "Fishbone root cause", href: "/audit/findings?view=FISHBONE_RCA" },
-          { label: "Issue aging pyramid", href: "/audit/findings?view=AGING_PYRAMID" },
+          { label: "Findings register", href: "/audit/findings?view=REGISTER", permission: ["AUDIT_FINDINGS_MANAGE", "AUDIT_VIEW"] },
+          { label: "Fishbone root cause", href: "/audit/findings?view=FISHBONE_RCA", permission: ["AUDIT_FINDINGS_MANAGE", "AUDIT_VIEW"] },
+          { label: "Issue aging pyramid", href: "/audit/findings?view=AGING_PYRAMID", permission: ["AUDIT_FINDINGS_MANAGE", "AUDIT_VIEW"] },
         ],
       },
-      { label: "CAPA action tracker", href: "/audit/capa", icon: Workflow },
-      { label: "Audit reports", href: "/audit/reports", icon: FileText },
-      { label: "Analytics & fraud", href: "/audit/analytics", icon: LineChart },
+      { label: "CAPA action tracker", href: "/audit/capa", icon: Workflow, permission: ["AUDIT_CAPA_MANAGE", "AUDIT_CAPA_RESPOND", "AUDIT_VIEW"] },
+      { label: "Audit reports", href: "/audit/reports", icon: FileText, permission: ["AUDIT_REPORT_APPROVE", "AUDIT_VIEW"] },
+      { label: "Analytics & fraud", href: "/audit/analytics", icon: LineChart, permission: "AUDIT_VIEW" },
+      { label: "Live IN4 & SFDC data", href: "/audit/data-feeds", icon: Database, permission: "AUDIT_DATA_ACCESS" },
     ],
   },
   {
@@ -402,22 +410,23 @@ const auditNavGroups: NavGroup[] = [
         label: "Real estate audit hub",
         href: "/audit/real-estate",
         icon: Building2,
+        permission: ["AUDIT_REAL_ESTATE", "AUDIT_VIEW"],
         subItems: [
-          { label: "Contractor RA bills", href: "/audit/real-estate?tab=RA_BILLS" },
-          { label: "Material & steel recon", href: "/audit/real-estate?tab=MATERIAL_RECON" },
-          { label: "Cost-to-complete (CTC)", href: "/audit/real-estate?tab=COST_TO_COMPLETE" },
-          { label: "Land & JDA title", href: "/audit/real-estate?tab=LAND_JDA" },
-          { label: "Sales & discount integrity", href: "/audit/real-estate?tab=SALES_INTEGRITY" },
-          { label: "Real estate taxes (GST/TDS)", href: "/audit/real-estate?tab=TAX_TDR_COMPLIANCE" },
-          { label: "Labor camp & HSE", href: "/audit/real-estate?tab=LABOR_HSE_AUDIT" },
-          { label: "Customer milestones", href: "/audit/real-estate?tab=CUSTOMER_DEMANDS" },
-          { label: "Commercial leasing & CAM", href: "/audit/real-estate?tab=COMMERCIAL_LEASING" },
-          { label: "Handover & society CAM", href: "/audit/real-estate?tab=HANDOVER_CAM" },
+          { label: "Contractor RA bills", href: "/audit/real-estate?tab=RA_BILLS", permission: ["AUDIT_REAL_ESTATE", "AUDIT_VIEW"] },
+          { label: "Material & steel recon", href: "/audit/real-estate?tab=MATERIAL_RECON", permission: ["AUDIT_REAL_ESTATE", "AUDIT_VIEW"] },
+          { label: "Cost-to-complete (CTC)", href: "/audit/real-estate?tab=COST_TO_COMPLETE", permission: ["AUDIT_REAL_ESTATE", "AUDIT_VIEW"] },
+          { label: "Land & JDA title", href: "/audit/real-estate?tab=LAND_JDA", permission: ["AUDIT_REAL_ESTATE", "AUDIT_VIEW"] },
+          { label: "Sales & discount integrity", href: "/audit/real-estate?tab=SALES_INTEGRITY", permission: ["AUDIT_REAL_ESTATE", "AUDIT_VIEW"] },
+          { label: "Real estate taxes (GST/TDS)", href: "/audit/real-estate?tab=TAX_TDR_COMPLIANCE", permission: ["AUDIT_REAL_ESTATE", "AUDIT_VIEW"] },
+          { label: "Labor camp & HSE", href: "/audit/real-estate?tab=LABOR_HSE_AUDIT", permission: ["AUDIT_REAL_ESTATE", "AUDIT_VIEW"] },
+          { label: "Customer milestones", href: "/audit/real-estate?tab=CUSTOMER_DEMANDS", permission: ["AUDIT_REAL_ESTATE", "AUDIT_VIEW"] },
+          { label: "Commercial leasing & CAM", href: "/audit/real-estate?tab=COMMERCIAL_LEASING", permission: ["AUDIT_REAL_ESTATE", "AUDIT_VIEW"] },
+          { label: "Handover & society CAM", href: "/audit/real-estate?tab=HANDOVER_CAM", permission: ["AUDIT_REAL_ESTATE", "AUDIT_VIEW"] },
         ],
       },
-      { label: "MahaRERA compliance", href: "/audit/rera", icon: ShieldCheck },
-      { label: "SOP repository", href: "/audit/sops", icon: BookOpen },
-      { label: "Controls library (RCM)", href: "/audit/controls", icon: ShieldCheck },
+      { label: "MahaRERA compliance", href: "/audit/rera", icon: ShieldCheck, permission: ["AUDIT_RERA_VIEW", "AUDIT_VIEW"] },
+      { label: "SOP repository", href: "/audit/sops", icon: BookOpen, permission: ["AUDIT_SOP_MANAGE", "AUDIT_VIEW"] },
+      { label: "Controls library (RCM)", href: "/audit/controls", icon: ShieldCheck, permission: ["AUDIT_FIELDWORK", "AUDIT_VIEW"] },
     ],
   },
   {
@@ -427,15 +436,16 @@ const auditNavGroups: NavGroup[] = [
         label: "Audit governance",
         href: "/audit/admin",
         icon: Settings2,
+        permission: "AUDIT_SETTINGS",
         subItems: [
-          { label: "Entities & projects", href: "/audit/admin?section=ENTITIES" },
-          { label: "Field-level RBAC", href: "/audit/admin?section=RBAC" },
-          { label: "AI model governance", href: "/audit/admin?section=AI_GOVERNANCE" },
-          { label: "Cryptographic ledger", href: "/audit/admin?section=SECURITY" },
-          { label: "Retention policies", href: "/audit/admin?section=RETENTION" },
+          { label: "Entities & projects", href: "/audit/admin?section=ENTITIES", permission: "AUDIT_SETTINGS" },
+          { label: "Field-level RBAC", href: "/audit/admin?section=RBAC", permission: "AUDIT_SETTINGS" },
+          { label: "AI model governance", href: "/audit/admin?section=AI_GOVERNANCE", permission: "AUDIT_SETTINGS" },
+          { label: "Cryptographic ledger", href: "/audit/admin?section=SECURITY", permission: "AUDIT_SETTINGS" },
+          { label: "Retention policies", href: "/audit/admin?section=RETENTION", permission: "AUDIT_SETTINGS" },
         ],
       },
-      { label: "Access & roles", href: "/audit/settings/rbac", icon: Key },
+      { label: "Access & roles", href: "/audit/settings/rbac", icon: Key, permission: "AUDIT_SETTINGS" },
     ],
   },
 ];
@@ -475,43 +485,43 @@ function getBudgetNavGroups(projectId?: string | null): NavGroup[] {
     {
       label: "Budget",
       items: [
-        { label: "Portfolio overview", href: "/budget", icon: FolderKanban },
-        { label: "Budgets registry", href: to("budgets"), icon: FileText },
-        { label: "Create budget", href: "/budget/create", icon: PlusCircle },
-        { label: "Project overview", href: to("overview"), icon: LayoutDashboard },
+        { label: "Portfolio overview", href: "/budget", icon: FolderKanban, permission: "BUDGET_VIEW" },
+        { label: "Budgets registry", href: to("budgets"), icon: FileText, permission: "BUDGET_VIEW" },
+        { label: "Create budget", href: "/budget/create", icon: PlusCircle, permission: ["BUDGET_PREPARE", "BUDGET_PROJECT_MANAGE"] },
+        { label: "Project overview", href: to("overview"), icon: LayoutDashboard, permission: "BUDGET_VIEW" },
       ]
     },
     {
       label: "Prepare budget",
       items: [
-        { label: "Budget sheet", href: to("entry"), icon: Layers },
-        { label: "Tower workings", href: to("workings"), icon: Building2 },
-        { label: "Schedules", href: to("schedules"), icon: Calendar },
-        { label: "Import Excel", href: to("import"), icon: Package },
+        { label: "Budget sheet", href: to("entry"), icon: Layers, permission: ["BUDGET_PREPARE", "BUDGET_DEPT_EDIT"] },
+        { label: "Tower workings", href: to("workings"), icon: Building2, permission: ["BUDGET_PREPARE", "BUDGET_DEPT_EDIT"] },
+        { label: "Schedules", href: to("schedules"), icon: Calendar, permission: ["BUDGET_PREPARE", "BUDGET_DEPT_EDIT"] },
+        { label: "Import Excel", href: to("import"), icon: Package, permission: ["BUDGET_PREPARE", "INCURRED_MANAGE"] },
       ]
     },
     {
       label: "Actuals",
       items: [
-        { label: "Cost incurred", href: to("incurred"), icon: CheckCircle2 },
+        { label: "Cost incurred", href: to("incurred"), icon: CheckCircle2, permission: ["INCURRED_MANAGE", "BUDGET_VIEW"] },
       ]
     },
     {
       label: "Reports",
       items: [
-        { label: "Summary", href: to("summary"), icon: LineChart },
-        { label: "Detail", href: to("detail"), icon: FileText },
-        { label: "Compare versions", href: to("compare"), icon: RotateCcw },
-        { label: "Periodic breakdown", href: to("periods"), icon: Clock },
+        { label: "Summary", href: to("summary"), icon: LineChart, permission: "BUDGET_VIEW" },
+        { label: "Detail", href: to("detail"), icon: FileText, permission: "BUDGET_VIEW" },
+        { label: "Compare versions", href: to("compare"), icon: RotateCcw, permission: "BUDGET_VIEW" },
+        { label: "Periodic breakdown", href: to("periods"), icon: Clock, permission: "BUDGET_VIEW" },
       ]
     },
     {
       label: "Masters & setup",
       items: [
-        { label: "Budget masters", href: "/budget/masters", icon: Database },
-        { label: "Project hierarchy", href: to("setup"), icon: Settings2 },
-        { label: "Access & roles", href: "/budget/admin/access", icon: Key },
-        { label: "Workflow guide", href: to("guide"), icon: BookOpen },
+        { label: "Budget masters", href: "/budget/masters", icon: Database, permission: ["COST_HEADS_MANAGE", "BUDGET_PROJECT_MANAGE"] },
+        { label: "Project hierarchy", href: to("setup"), icon: Settings2, permission: ["BUDGET_PROJECT_MANAGE", "BUDGET_SETTINGS"] },
+        { label: "Access & roles", href: "/budget/admin/access", icon: Key, permission: "BUDGET_SETTINGS" },
+        { label: "Workflow guide", href: to("guide"), icon: BookOpen, permission: "BUDGET_VIEW" },
       ]
     }
   ];
@@ -722,16 +732,39 @@ export default function Sidebar({ isOpenMobile, onCloseMobile }: { isOpenMobile?
     }
   }, [pathname]);
 
-  /* ---------- permissions (unchanged from v1) ---------- */
-  const { hasPermission, roleCode, loading: permsLoading, tickedDashboards = [] } = usePermissions();
+  /* ---------- permissions (strict universal RBAC + module scoping) ---------- */
+  const { hasPermission, hasAnyPermission, roleCode, loading: permsLoading, tickedDashboards = [], assignedModules = [] } = usePermissions();
   const { canReadModule, hasAnyFleetAccess } = useFleetPermissions();
 
   const isSuperAdmin = useMemo(() => {
     const code = (roleCode || "").toUpperCase();
-    return ["SUPER_ADMIN", "ROLE_SUPER_ADMIN"].includes(code) || hasPermission("SUPER_ADMIN");
+    return ["SUPER_ADMIN", "ROLE_SUPER_ADMIN"].includes(code) || hasPermission("SUPER_ADMIN") || hasPermission("SUPER_ADMIN_ACCESS");
   }, [roleCode, hasPermission]);
 
+  const checkPerm = useCallback((perm?: string | string[]) => {
+    if (!perm) return true;
+    if (isSuperAdmin) return true;
+    if (Array.isArray(perm)) return hasAnyPermission(perm);
+    return hasPermission(perm);
+  }, [isSuperAdmin, hasPermission, hasAnyPermission]);
+
+  const hasActiveModuleEntitlement = useMemo(() => {
+    if (permsLoading) return false;
+    if (isSuperAdmin) {
+      if (assignedModules.length === 0) return true;
+      return assignedModules.includes(activeModuleCode);
+    }
+    if (pathname.startsWith("/amc") && assignedModules.includes("AMC")) {
+      return true;
+    }
+    if (pathname.startsWith("/settings") || pathname === "/profile") {
+      return assignedModules.length > 0;
+    }
+    return assignedModules.includes(activeModuleCode);
+  }, [permsLoading, isSuperAdmin, assignedModules, activeModuleCode, pathname]);
+
   const visibleNavTree = useMemo(() => {
+    if (permsLoading || !hasActiveModuleEntitlement) return [] as NavGroup[];
     return navGroups
       .map((group) => {
         const items = group.items
@@ -743,25 +776,31 @@ export default function Sidebar({ isOpenMobile, onCloseMobile }: { isOpenMobile?
             }
             if (activeModuleCode === "DASHBOARDS") {
               if (item.href === "/dashboards") return item;
-              if (item.href === "/budget") return item;
+              if (item.href === "/budget") {
+                return isSuperAdmin || assignedModules.includes("ORG_BUDGET") ? item : null;
+              }
+              if (item.href.startsWith("/rbac")) {
+                return isSuperAdmin || checkPerm("DASH_ADM_VIEW") ? item : null;
+              }
               const dashKey = item.href.replace("/dashboards/", "");
               if (isSuperAdmin || tickedDashboards.includes(dashKey)) return item;
               return null;
             }
             if (!item.subItems) {
-              if (isSuperAdmin || !item.permission || permsLoading) return item;
-              return hasPermission(item.permission) ? item : null;
+              return checkPerm(item.permission) ? item : null;
             }
-            const subs = isSuperAdmin ? item.subItems : item.subItems.filter((s) => !s.permission || permsLoading || hasPermission(s.permission));
+            const subs = isSuperAdmin
+              ? item.subItems
+              : item.subItems.filter((s) => checkPerm(s.permission));
             if (subs.length > 0) return { ...item, subItems: subs };
-            if (isSuperAdmin || !item.permission || hasPermission(item.permission)) return { ...item, subItems: undefined };
+            if (checkPerm(item.permission)) return { ...item, subItems: undefined };
             return null;
           })
           .filter(Boolean) as NavItem[];
         return items.length ? { ...group, items } : null;
       })
       .filter(Boolean) as NavGroup[];
-  }, [navGroups, activeModuleCode, canReadModule, hasAnyFleetAccess, isSuperAdmin, hasPermission, permsLoading, tickedDashboards]);
+  }, [permsLoading, hasActiveModuleEntitlement, navGroups, activeModuleCode, canReadModule, hasAnyFleetAccess, isSuperAdmin, checkPerm, tickedDashboards, assignedModules]);
 
   // Phone "More" page (approved 1 Dec 2026, board 13): the same permitted items as grouped cards
   // with coloured icon tiles, like a phone app's settings screen.

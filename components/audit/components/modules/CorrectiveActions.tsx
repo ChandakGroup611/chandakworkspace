@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useAudit } from '../../context/AuditContext';
 import { CorrectiveAction, ActionStatus } from '../../types';
 import { RiskBadge, StatusBadge } from '../common/Badge';
+import { downloadCSV } from '../../utils/exportUtils';
 import {
   ListTodo,
   Search,
@@ -9,7 +10,7 @@ import {
 } from 'lucide-react';
 
 export const CorrectiveActions: React.FC = () => {
-  const { correctiveActions, updateActionProgress, verifyActionClosure, currentUser, addToast } = useAudit();
+  const { correctiveActions, updateActionProgress, verifyActionClosure, hasAuditPermission, addToast } = useAudit();
   const [selectedAction, setSelectedAction] = useState<CorrectiveAction | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [searchFilter, setSearchFilter] = useState<string>('');
@@ -17,7 +18,8 @@ export const CorrectiveActions: React.FC = () => {
   const [newStatus, setNewStatus] = useState<ActionStatus>('IN_PROGRESS');
   const [validationConclusion, setValidationConclusion] = useState('');
 
-  const isAuditTeam = ['HEAD_AUDIT', 'AUDIT_MGR', 'LEAD_AUDITOR', 'SUPER_ADMIN'].includes(currentUser.role);
+  const canManageCapa = hasAuditPermission('AUDIT_CAPA_MANAGE');
+  const canRespondCapa = hasAuditPermission('AUDIT_CAPA_RESPOND') || canManageCapa;
 
   const filteredActions = correctiveActions.filter(a => {
     const matchesStatus = statusFilter === 'ALL' || a.status === statusFilter;
@@ -29,28 +31,19 @@ export const CorrectiveActions: React.FC = () => {
   });
 
   const handleExportActionsCSV = () => {
-    const headers = ['Action Code', 'Description', 'Finding Title', 'Assigned Owner', 'Auditor Reviewer', 'Priority', 'Target Date', 'Progress %', 'Status', 'Escalation Level'];
-    const rows = filteredActions.map(a => [
-      `"${a.actionCode}"`,
-      `"${a.description.replace(/"/g, '""')}"`,
-      `"${a.findingTitle.replace(/"/g, '""')}"`,
-      `"${a.assignedOwner}"`,
-      `"${a.auditorReviewer}"`,
-      a.priority,
-      a.targetDate,
-      `${a.progressPercent}%`,
-      a.status,
-      a.escalationLevel
-    ]);
-
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Chandak_CAPA_Remediation_Tracker_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const exportData = filteredActions.map(a => ({
+      'Action Code': a.actionCode,
+      'Description': a.description,
+      'Finding Title': a.findingTitle,
+      'Assigned Owner': a.assignedOwner,
+      'Auditor Reviewer': a.auditorReviewer,
+      'Priority': a.priority,
+      'Target Date': a.targetDate,
+      'Progress %': `${a.progressPercent}%`,
+      'Status': a.status,
+      'Escalation Level': a.escalationLevel
+    }));
+    downloadCSV('Chandak_CAPA_Remediation_Tracker', exportData);
     addToast('CAPA Register Exported', `${filteredActions.length} remedial actions exported to CSV format`);
   };
 
@@ -64,7 +57,7 @@ export const CorrectiveActions: React.FC = () => {
   const handleUpdateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedAction) {
-      if (newStatus === 'CLOSED' && isAuditTeam) {
+      if (newStatus === 'CLOSED' && canManageCapa) {
         verifyActionClosure(selectedAction.id, validationConclusion || 'Verified remediation implemented and control gap resolved.');
       } else {
         updateActionProgress(selectedAction.id, progressInput, newStatus);
@@ -79,7 +72,7 @@ export const CorrectiveActions: React.FC = () => {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
+      <div className="flex flex-wrap justify-between items-start gap-4 mb-6">
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
             <span className="badge badge-gold">
@@ -108,7 +101,7 @@ export const CorrectiveActions: React.FC = () => {
       </div>
 
       {/* KPI Metric Strip */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 24 }}>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <div className="metric-box">
           <span className="metric-title">Active In-Progress</span>
           <div className="metric-value" style={{ color: 'var(--accent-gold)' }}>{openCount}</div>
@@ -127,7 +120,7 @@ export const CorrectiveActions: React.FC = () => {
         <div className="metric-box">
           <span className="metric-title">Closure Velocity</span>
           <div className="metric-value" style={{ color: 'var(--accent-teal)' }}>
-            {Math.round((closedCount / correctiveActions.length) * 100)}%
+            {correctiveActions.length > 0 ? Math.round((closedCount / correctiveActions.length) * 100) : 0}%
           </div>
           <div className="metric-sub">Total remedial portfolio resolved</div>
         </div>
@@ -135,7 +128,7 @@ export const CorrectiveActions: React.FC = () => {
 
       {/* Filter and Search Bar */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div className="flex flex-wrap gap-2">
           {['ALL', 'IN_PROGRESS', 'OVERDUE', 'PENDING_VALIDATION', 'CLOSED'].map(st => (
             <button
               key={st}
@@ -206,6 +199,13 @@ export const CorrectiveActions: React.FC = () => {
                     <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
                       Finding: {act.findingTitle}
                     </div>
+                    {act.validationConclusion === 'Exceptions cleared' && (
+                      <div style={{ marginTop: 4 }}>
+                        <span className="badge badge-pass" style={{ fontSize: '0.68rem' }}>
+                          Ready to Validate ({act.validationTestPerformed || 'Automated re-test'})
+                        </span>
+                      </div>
+                    )}
                   </td>
                   <td>
                     <div style={{ fontSize: '0.8rem', fontWeight: 500 }}>{act.assignedOwner}</div>
@@ -250,12 +250,16 @@ export const CorrectiveActions: React.FC = () => {
                     )}
                   </td>
                   <td>
-                    <button
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => handleOpenActionModal(act)}
-                    >
-                      Update
-                    </button>
+                    {canRespondCapa ? (
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => handleOpenActionModal(act)}
+                      >
+                        Update
+                      </button>
+                    ) : (
+                      <span style={{ fontSize: '0.725rem', color: 'var(--text-muted)' }}>Read-only</span>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -301,7 +305,7 @@ export const CorrectiveActions: React.FC = () => {
                     <option value="IN_PROGRESS">In Progress</option>
                     <option value="EVIDENCE_SUBMITTED">Evidence Submitted by Dept</option>
                     <option value="PENDING_VALIDATION">Pending Auditor Validation</option>
-                    {isAuditTeam && <option value="CLOSED">CLOSED (Auditor Verified Effective)</option>}
+                    {canManageCapa && <option value="CLOSED">CLOSED (Auditor Verified Effective)</option>}
                     <option value="OVERDUE">Overdue</option>
                   </select>
                 </div>
@@ -320,7 +324,7 @@ export const CorrectiveActions: React.FC = () => {
               </div>
 
               {/* Validation Testing notes for Audit Team */}
-              {isAuditTeam && (
+              {canManageCapa && (
                 <div className="form-group">
                   <label className="form-label">Auditor Validation Testing & Conclusion</label>
                   <textarea

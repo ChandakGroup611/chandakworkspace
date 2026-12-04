@@ -36,7 +36,7 @@ export const AuditorResourceBurnGantt: React.FC = () => {
 
   const totalPlannedMandays = schedules.reduce((s, e) => s + e.plannedMandays, 0);
   const totalConsumedMandays = schedules.reduce((s, e) => s + e.consumedMandays, 0);
-  const burnRatePct = Math.round((totalConsumedMandays / totalPlannedMandays) * 100);
+  const burnRatePct = totalPlannedMandays > 0 ? Math.round((totalConsumedMandays / totalPlannedMandays) * 100) : 0;
 
   return (
     <div className="cal-glass-card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -63,7 +63,7 @@ export const AuditorResourceBurnGantt: React.FC = () => {
             Audit Engagement Roadmap & Capacity Gantt
           </h3>
           <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', margin: '2px 0 0 0' }}>
-            Resource velocity tracking across 6 internal audit missions: <strong style={{ color: 'var(--accent-gold)' }}>{totalConsumedMandays}</strong> of {totalPlannedMandays} mandays utilized ({burnRatePct}%)
+            Resource velocity tracking across {schedules.length} internal audit missions: <strong style={{ color: 'var(--accent-gold)' }}>{totalConsumedMandays}</strong> of {totalPlannedMandays} mandays utilized ({burnRatePct}%)
           </p>
         </div>
 

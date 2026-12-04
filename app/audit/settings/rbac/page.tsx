@@ -1,13 +1,11 @@
 import React from "react";
-import Link from "next/link";
-import { ArrowLeft, Key } from "lucide-react";
+import { Key } from "lucide-react";
 import { requireAudit } from "@/lib/permissions/modules/audit";
 import { getModuleRbacDataAction } from "@/lib/actions/module-rbac";
 import { fetchAuditBootstrapAction } from "@/lib/actions/audit";
 import ModuleRbacManager from "@/components/rbac/ModuleRbacManager";
 import AuditRbacSharingPanel from "@/components/audit/AuditRbacSharingPanel";
 import { AuditAccessDenied } from "@/components/audit/AuditAccessDenied";
-import { AppButton } from "@/components/ui/AppButton";
 
 export const dynamic = "force-dynamic";
 
@@ -45,11 +43,6 @@ export default async function AuditRbacSettingsPage() {
           </div>
           <h1 className="mt-1 text-xl font-semibold text-heading">Access &amp; Role Policies</h1>
         </div>
-        <Link href="/audit">
-          <AppButton variant="outline" size="sm" leftIcon={<ArrowLeft className="h-3.5 w-3.5" />}>
-            Back to Audit Cockpit
-          </AppButton>
-        </Link>
       </div>
 
       <ModuleRbacManager

@@ -38,7 +38,23 @@ import {
   createDocTypeAction
 } from "@/lib/actions/dms-core";
 import { parseAutoIndexFilename, type AutoIndexSeparator } from "@/lib/dms/auto-index";
+import { formatSizeWithPages, isDocumentNumberField } from "@/lib/dms/format";
+import { confirmDiscardChanges } from "@/lib/navigation/list-state";
 import { toast } from "react-toastify";
+
+async function detectClientPageCount(file: File): Promise<number | null> {
+  const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+  if (!isPdf) return null;
+  try {
+    const { PDFDocument } = await import("pdf-lib");
+    const bytes = await file.arrayBuffer();
+    const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+    const count = doc.getPageCount();
+    return Number.isFinite(count) && count > 0 ? count : null;
+  } catch {
+    return null;
+  }
+}
 
 export type IndexingMode = "SINGLE" | "BATCH" | "SPLIT_PDF";
 
@@ -56,9 +72,12 @@ interface StagedFileItem {
   previewUrl: string;
   title: string;
   docTypeId: string;
+  pageCount: number | null;
   pageRanges?: string;
   fieldValues: Record<string, any>;
   isUploaded: boolean;
+  uploadStatus: "queued" | "uploading" | "uploaded" | "error";
+  uploadError?: string;
 }
 
 export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
@@ -99,6 +118,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
   const [dupInfo, setDupInfo] = useState<{ exists: boolean; currentVersionNo?: number; title?: string } | null>(null);
   const [whatChanged, setWhatChanged] = useState<string>("");
   const [remark, setRemark] = useState<string>("");
+  const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -171,44 +191,67 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
     }
   };
 
-  // Handle local file drop / staging
+  // Handle local file drop / staging (supports single & multi-file upload with PDF page detection)
   const handleFileSelect = (files: FileList | null) => {
     if (!files || files.length === 0) return;
+
+    const effectiveMode: IndexingMode = files.length > 1 && mode === "SINGLE" ? "BATCH" : mode;
+    if (effectiveMode !== mode) {
+      setMode(effectiveMode);
+    }
 
     const newItems: StagedFileItem[] = [];
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
       const previewUrl = URL.createObjectURL(file);
-      // Auto-extract title from filename (strip extension, convert underscores/dashes)
       const cleanTitle = file.name
         .replace(/\.[^/.]+$/, "")
         .replace(/[-_]+/g, " ")
         .trim();
 
       newItems.push({
-        id: `staged-${Date.now()}-${i}`,
+        id: `staged-${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${i}`,
         file,
         previewUrl,
         title: cleanTitle,
         docTypeId: selectedDocTypeId || (docTypes[0]?.id ?? ""),
+        pageCount: null,
         fieldValues: {},
         isUploaded: false,
+        uploadStatus: "queued",
       });
     }
 
-    setStagedFiles((prev) => (mode === "SINGLE" ? newItems.slice(0, 1) : [...prev, ...newItems]));
-    setActiveFileIndex(0);
-    if (newItems.length > 0) {
-      setDocTitle(newItems[0].title);
-      setWhatChanged("");
-      setRemark("");
-      if (targetFolder?.id) {
-        checkFolderDuplicateFileAction({ folderId: targetFolder.id, fileName: newItems[0].file.name }).then((r) => {
-          if (r.success && r.exists) setDupInfo({ exists: true, currentVersionNo: r.currentVersionNo, title: r.title });
-          else setDupInfo({ exists: false });
-        });
+    // Async PDF page count detection per file
+    newItems.forEach((item) => {
+      void detectClientPageCount(item.file).then((pages) => {
+        if (pages == null) return;
+        setStagedFiles((curr) =>
+          curr.map((sf) => (sf.id === item.id ? { ...sf, pageCount: pages } : sf))
+        );
+      });
+    });
+
+    setStagedFiles((prev) => {
+      const next = effectiveMode === "BATCH" ? [...prev, ...newItems] : newItems.slice(0, 1);
+      const nextActiveIdx = effectiveMode === "BATCH" ? prev.length : 0;
+      const focusItem = next[nextActiveIdx];
+      setActiveFileIndex(nextActiveIdx);
+      if (focusItem) {
+        setDocTitle(focusItem.title);
+        if (focusItem.docTypeId) setSelectedDocTypeId(focusItem.docTypeId);
+        setCustomFieldValues(focusItem.fieldValues || {});
+        setWhatChanged("");
+        setRemark("");
+        if (targetFolder?.id) {
+          checkFolderDuplicateFileAction({ folderId: targetFolder.id, fileName: focusItem.file.name }).then((r) => {
+            if (r.success && r.exists) setDupInfo({ exists: true, currentVersionNo: r.currentVersionNo, title: r.title });
+            else setDupInfo({ exists: false });
+          });
+        }
       }
-    }
+      return next;
+    });
   };
 
   const activeStagedFile = stagedFiles[activeFileIndex] || null;
@@ -227,7 +270,11 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
     }
   };
 
-  const handleClose = () => {
+  const handleClose = (skipConfirm = false) => {
+    const hasPending = stagedFiles.some((sf) => !sf.isUploaded);
+    if (!skipConfirm && hasPending && !confirmDiscardChanges(true, "Discard staged uploads that haven't been saved yet?")) {
+      return;
+    }
     for (const sf of stagedFiles) {
       if (sf.previewUrl) URL.revokeObjectURL(sf.previewUrl);
     }
@@ -247,7 +294,155 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
     onClose();
   };
 
-  // Commit Indexing Action
+  // Build FormData for one staged document item (1 individual record per file)
+  const buildItemFormData = (
+    item: StagedFileItem,
+    overrideTitle?: string,
+    overrideDocTypeId?: string,
+    overrideFields?: Record<string, any>
+  ) => {
+    const fd = new FormData();
+    fd.append("file", item.file);
+    fd.append("folderId", targetFolder!.id);
+    fd.append("docTypeId", overrideDocTypeId || item.docTypeId || selectedDocTypeId);
+    fd.append("title", (overrideTitle ?? item.title).trim() || item.file.name);
+    fd.append("fieldValues", JSON.stringify(overrideFields ?? item.fieldValues ?? {}));
+    if (item.pageCount != null && item.pageCount > 0) {
+      fd.append("pageCount", String(item.pageCount));
+    }
+    if (mode === "SPLIT_PDF") {
+      fd.append("splitPageRanges", splitPageRanges.trim());
+    }
+    if (docRbacGrants.length > 0) {
+      fd.append(
+        "documentPermissions",
+        JSON.stringify(
+          docRbacGrants.map((g) => ({
+            user_id: g.userId || null,
+            role_code: g.roleCode || null,
+            can_view: g.canView,
+            can_edit: g.canEdit,
+            can_download: g.canDownload,
+            can_manage: g.canManage,
+            can_delete: g.canManage,
+          }))
+        )
+      );
+    }
+    return fd;
+  };
+
+  const validateRequiredFields = (docTypeId: string, values: Record<string, any>) => {
+    const activeFieldDefs = docTypes.find((d) => d.id === docTypeId)?.fieldDefinitions || [];
+    for (const f of activeFieldDefs) {
+      if (isDocumentNumberField(f)) continue; // Issue 3A: Document Number is always optional
+      const val = values[f.id] ?? values[f.fieldKey];
+      if (f.isRequired && !String(val ?? "").trim()) {
+        return `"${f.fieldLabel}" is required.`;
+      }
+    }
+    return null;
+  };
+
+  // Switch active staged file while saving current edits back to item
+  const selectStagedIndex = (nextIdx: number) => {
+    setStagedFiles((prev) =>
+      prev.map((sf, idx) =>
+        idx === activeFileIndex
+          ? { ...sf, title: docTitle, docTypeId: selectedDocTypeId, fieldValues: customFieldValues }
+          : sf
+      )
+    );
+    const clamped = Math.max(0, Math.min(stagedFiles.length - 1, nextIdx));
+    setActiveFileIndex(clamped);
+    const target = stagedFiles[clamped];
+    if (target) {
+      setDocTitle(target.title);
+      if (target.docTypeId) setSelectedDocTypeId(target.docTypeId);
+      setCustomFieldValues(target.fieldValues || {});
+      setWhatChanged("");
+      setRemark("");
+      if (targetFolder?.id) {
+        checkFolderDuplicateFileAction({ folderId: targetFolder.id, fileName: target.file.name }).then((r) =>
+          setDupInfo(r.success ? { exists: r.exists, currentVersionNo: r.currentVersionNo, title: r.title } : null)
+        );
+      }
+    }
+  };
+
+  // Upload & index ALL remaining queued/failed files in Multi-Document mode (1 individual record per file)
+  const handleBatchUploadAll = async () => {
+    if (!targetFolder) return;
+    const snapshot = stagedFiles.map((sf, idx) =>
+      idx === activeFileIndex
+        ? { ...sf, title: docTitle, docTypeId: selectedDocTypeId, fieldValues: customFieldValues }
+        : sf
+    );
+    setStagedFiles(snapshot);
+
+    const pending = snapshot.filter((sf) => !sf.isUploaded);
+    if (pending.length === 0) return;
+
+    for (const item of pending) {
+      if (!item.title.trim()) {
+        toast.info(`Title is required for "${item.file.name}".`);
+        return;
+      }
+      const err = validateRequiredFields(item.docTypeId || selectedDocTypeId, item.fieldValues || {});
+      if (err) {
+        toast.info(`${item.file.name}: ${err}`);
+        return;
+      }
+    }
+
+    setIsSubmitting(true);
+    setBatchProgress({ done: 0, total: pending.length });
+    let succeeded = 0;
+    let failed = 0;
+
+    try {
+      for (const item of pending) {
+        setStagedFiles((curr) =>
+          curr.map((sf) => (sf.id === item.id ? { ...sf, uploadStatus: "uploading", uploadError: undefined } : sf))
+        );
+        try {
+          const fd = buildItemFormData(item);
+          const res = await addDmsDocumentAction(fd);
+          if (res.success) {
+            succeeded++;
+            setStagedFiles((curr) =>
+              curr.map((sf) => (sf.id === item.id ? { ...sf, isUploaded: true, uploadStatus: "uploaded", uploadError: undefined } : sf))
+            );
+          } else {
+            failed++;
+            setStagedFiles((curr) =>
+              curr.map((sf) => (sf.id === item.id ? { ...sf, uploadStatus: "error", uploadError: res.error || "Upload failed" } : sf))
+            );
+          }
+        } catch (err: any) {
+          failed++;
+          setStagedFiles((curr) =>
+            curr.map((sf) => (sf.id === item.id ? { ...sf, uploadStatus: "error", uploadError: err?.message || "Upload failed" } : sf))
+          );
+        }
+        setBatchProgress({ done: succeeded + failed, total: pending.length });
+      }
+
+      if (succeeded > 0 && onDocumentIndexed) onDocumentIndexed();
+
+      if (failed === 0) {
+        toast.success(`Uploaded and indexed ${succeeded} individual document record${succeeded === 1 ? "" : "s"}.`);
+        handleClose(true);
+      } else {
+        toast.warning(`Uploaded ${succeeded} of ${pending.length} documents. ${failed} failed — review error badges and click Retry.`);
+      }
+    } finally {
+      setIsSubmitting(false);
+      setBatchProgress(null);
+    }
+  };
+
+  // Commit Indexing Action (active single item or split)
   const handleCommitIndexing = async () => {
     if (!activeStagedFile || !targetFolder) {
       toast.info("Please select a valid folder and staged file.");
@@ -267,26 +462,15 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
         return;
       }
     }
-    const activeFieldDefs = docTypes.find((d) => d.id === selectedDocTypeId)?.fieldDefinitions || [];
-    for (const f of activeFieldDefs) {
-      if (f.isRequired && !String(customFieldValues[f.fieldKey] || "").trim()) {
-        toast.info(`"${f.fieldLabel}" is required.`);
-        return;
-      }
+    const reqErr = validateRequiredFields(selectedDocTypeId, customFieldValues);
+    if (reqErr) {
+      toast.info(reqErr);
+      return;
     }
 
     setIsSubmitting(true);
     try {
-      // Upload and index in one step: the file and its record are saved together or not at all
-      const formData = new FormData();
-      formData.append("file", activeStagedFile.file);
-      formData.append("folderId", targetFolder.id);
-      formData.append("docTypeId", selectedDocTypeId);
-      formData.append("title", docTitle.trim());
-      formData.append("fieldValues", JSON.stringify(customFieldValues));
-      if (mode === "SPLIT_PDF") {
-        formData.append("splitPageRanges", splitPageRanges.trim());
-      }
+      const formData = buildItemFormData(activeStagedFile, docTitle, selectedDocTypeId, customFieldValues);
       if (dupInfo?.exists) {
         if (!whatChanged.trim() || !remark.trim()) {
           toast.info("Enter both 'What changed in document' and 'Remark' for the new version.");
@@ -296,36 +480,30 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
         formData.append("whatChanged", whatChanged.trim());
         formData.append("remark", remark.trim());
       }
-      if (docRbacGrants.length > 0) {
-        formData.append(
-          "documentPermissions",
-          JSON.stringify(
-            docRbacGrants.map((g) => ({
-              user_id: g.userId || null,
-              role_code: g.roleCode || null,
-              can_view: g.canView,
-              can_edit: g.canEdit,
-              can_download: g.canDownload,
-              can_manage: g.canManage,
-              can_delete: g.canManage,
-            }))
-          )
-        );
-      }
+
+      setStagedFiles((curr) =>
+        curr.map((sf, idx) => (idx === activeFileIndex ? { ...sf, uploadStatus: "uploading", uploadError: undefined } : sf))
+      );
       const res = await addDmsDocumentAction(formData);
 
       if (res.success) {
-        // If in batch mode, move to next file or complete
-        if (mode === "BATCH" && activeFileIndex < stagedFiles.length - 1) {
-          const updated = [...stagedFiles];
-          updated[activeFileIndex].isUploaded = true;
-          setStagedFiles(updated);
-          setActiveFileIndex((prev) => prev + 1);
-          setDocTitle(updated[activeFileIndex + 1].title);
-          setCustomFieldValues({});
+        if (onDocumentIndexed) onDocumentIndexed();
+        if (mode === "BATCH") {
+          const nextQueuedIdx = stagedFiles.findIndex((sf, idx) => idx !== activeFileIndex && !sf.isUploaded);
+          setStagedFiles((curr) =>
+            curr.map((sf, idx) =>
+              idx === activeFileIndex
+                ? { ...sf, title: docTitle, docTypeId: selectedDocTypeId, fieldValues: customFieldValues, isUploaded: true, uploadStatus: "uploaded" }
+                : sf
+            )
+          );
+          if (nextQueuedIdx !== -1) {
+            selectStagedIndex(nextQueuedIdx);
+          } else {
+            handleClose(true);
+          }
         } else {
-          if (onDocumentIndexed) onDocumentIndexed();
-          handleClose();
+          handleClose(true);
         }
         toast.success(
           res.isNewVersion
@@ -335,6 +513,9 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
             : "Document added (v1)."
         );
       } else {
+        setStagedFiles((curr) =>
+          curr.map((sf, idx) => (idx === activeFileIndex ? { ...sf, uploadStatus: "error", uploadError: res.error || "Failed to index document" } : sf))
+        );
         toast.error(res.error || "Failed to index document");
       }
     } catch (err: any) {
@@ -404,7 +585,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
         </div>
 
         <button aria-label="Close" type="button"
-          onClick={handleClose}
+          onClick={() => handleClose()}
           className="p-2 hover:bg-surface rounded-lg text-muted-foreground hover:text-foreground transition-colors"
         >
           <X className="h-5 w-5" />
@@ -424,93 +605,179 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
               >
                 <Upload className="h-8 w-8 mx-auto text-muted-foreground group-hover:text-primary transition-colors" />
                 <h4 className="text-xs font-semibold text-foreground mt-2">
-                  Drop {mode === "BATCH" ? "multiple documents" : "drawing or document"} here
+                  Select or drop {mode === "SPLIT_PDF" ? "a PDF to split" : "one or multiple documents"} here
                 </h4>
                 <p className="text-[11px] text-muted-foreground mt-1">
-                  PDF, DWG CAD, XLSX, DOCX, PNG (up to 100MB)
+                  PDF, DWG CAD, XLSX, DOCX, PNG (up to 28MB each • multiple files supported)
                 </p>
                 <input
                   ref={fileInputRef}
                   type="file"
-                  multiple={mode === "BATCH"}
+                  multiple={mode !== "SPLIT_PDF"}
                   onChange={(e) => handleFileSelect(e.target.files)}
                   className="hidden"
                 />
               </div>
             ) : (
-              <div className="p-3.5 bg-surface border border-border rounded-lg flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-9 w-9 rounded-lg bg-accent-soft border border-border-active flex items-center justify-center text-primary shrink-0">
-                    <FileText className="h-4 w-4" />
+              <div className="space-y-2.5">
+                <div className="p-3.5 bg-surface border border-border rounded-lg flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="h-9 w-9 rounded-lg bg-accent-soft border border-border-active flex items-center justify-center text-primary shrink-0">
+                      <FileText className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-foreground truncate">
+                        {activeStagedFile?.file.name}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground font-mono">
+                        {formatSizeWithPages(activeStagedFile?.file.size, activeStagedFile?.pageCount)}
+                        {stagedFiles.length > 1 && ` • ${activeFileIndex + 1} of ${stagedFiles.length}`}
+                      </p>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-foreground truncate">
-                      {activeStagedFile?.file.name}
-                    </p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {((activeStagedFile?.file.size || 0) / (1024 * 1024)).toFixed(2)} MB • staged
-                      {mode === "BATCH" && ` (${activeFileIndex + 1} of ${stagedFiles.length})`}
-                    </p>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {stagedFiles.length > 1 && (
+                      <div className="flex items-center gap-1 mr-1">
+                        <button aria-label="Previous" type="button"
+                          onClick={() => selectStagedIndex(activeFileIndex - 1)}
+                          disabled={activeFileIndex === 0}
+                          className="p-1 hover:bg-surface rounded-md disabled:opacity-30"
+                        >
+                          <ChevronLeft className="h-4 w-4" />
+                        </button>
+                        <button aria-label="Next" type="button"
+                          onClick={() => selectStagedIndex(activeFileIndex + 1)}
+                          disabled={activeFileIndex === stagedFiles.length - 1}
+                          className="p-1 hover:bg-surface rounded-md disabled:opacity-30"
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                      </div>
+                    )}
+                    <button aria-label="Clear staged files" type="button"
+                      onClick={() => {
+                        setStagedFiles([]);
+                        setActiveFileIndex(0);
+                      }}
+                      className="p-1.5 hover:bg-surface text-muted-foreground hover:text-danger-text rounded-md"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {mode === "BATCH" && (
-                    <div className="flex items-center gap-1 mr-2">
-                      <button aria-label="Previous" type="button"
-                        onClick={() => {
-                          const nextIdx = Math.max(0, activeFileIndex - 1);
-                          setActiveFileIndex(nextIdx);
-                          const target = stagedFiles[nextIdx];
-                          if (target) {
-                            setDocTitle(target.title);
-                            if (target.docTypeId) setSelectedDocTypeId(target.docTypeId);
-                            setCustomFieldValues({});
-                            if (targetFolder?.id) {
-                              checkFolderDuplicateFileAction({ folderId: targetFolder.id, fileName: target.file.name }).then((r) =>
-                                setDupInfo(r.success ? { exists: r.exists, currentVersionNo: r.currentVersionNo, title: r.title } : null)
-                              );
-                            }
-                          }
-                        }}
-                        disabled={activeFileIndex === 0}
-                        className="p-1 hover:bg-surface rounded-md disabled:opacity-30"
+                {/* Multi-Document Line Items List */}
+                {(mode === "BATCH" || stagedFiles.length > 1) && (
+                  <div className="rounded-lg border border-border bg-sunken/40 p-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-foreground">
+                        Document line items ({stagedFiles.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline cursor-pointer"
                       >
-                        <ChevronLeft className="h-4 w-4" />
+                        <Plus className="h-3 w-3" /> Add more files
                       </button>
-                      <button aria-label="Next" type="button"
-                        onClick={() => {
-                          const nextIdx = Math.min(stagedFiles.length - 1, activeFileIndex + 1);
-                          setActiveFileIndex(nextIdx);
-                          const target = stagedFiles[nextIdx];
-                          if (target) {
-                            setDocTitle(target.title);
-                            if (target.docTypeId) setSelectedDocTypeId(target.docTypeId);
-                            setCustomFieldValues({});
-                            if (targetFolder?.id) {
-                              checkFolderDuplicateFileAction({ folderId: targetFolder.id, fileName: target.file.name }).then((r) =>
-                                setDupInfo(r.success ? { exists: r.exists, currentVersionNo: r.currentVersionNo, title: r.title } : null)
-                              );
-                            }
-                          }
-                        }}
-                        disabled={activeFileIndex === stagedFiles.length - 1}
-                        className="p-1 hover:bg-surface rounded-md disabled:opacity-30"
-                      >
-                        <ChevronRight className="h-4 w-4" />
-                      </button>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        multiple
+                        onChange={(e) => handleFileSelect(e.target.files)}
+                        className="hidden"
+                      />
                     </div>
-                  )}
-                  <button aria-label="Close" type="button"
-                    onClick={() => {
-                      setStagedFiles([]);
-                      setActiveFileIndex(0);
-                    }}
-                    className="p-1.5 hover:bg-surface text-muted-foreground hover:text-danger-text rounded-md"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
+                    <div className="space-y-1.5 max-h-44 overflow-y-auto">
+                      {stagedFiles.map((item, idx) => {
+                        const isActive = idx === activeFileIndex;
+                        return (
+                          <div
+                            key={item.id}
+                            onClick={() => selectStagedIndex(idx)}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                selectStagedIndex(idx);
+                              }
+                            }}
+                            className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-[11px] cursor-pointer transition-colors ${
+                              isActive
+                                ? "border-primary bg-surface shadow-xs"
+                                : "border-border bg-surface/60 hover:bg-surface"
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono text-muted-foreground shrink-0">#{idx + 1}</span>
+                                <span className="font-semibold text-foreground truncate">{item.title || item.file.name}</span>
+                              </div>
+                              <div className="text-[10px] font-mono text-muted-foreground truncate">
+                                {item.file.name} &bull; {formatSizeWithPages(item.file.size, item.pageCount)}
+                              </div>
+                              {item.uploadStatus === "error" && item.uploadError && (
+                                <div className="text-[10px] text-danger-text truncate">{item.uploadError}</div>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                  item.uploadStatus === "uploaded"
+                                    ? "bg-success-soft text-success-text"
+                                    : item.uploadStatus === "error"
+                                    ? "bg-danger-soft text-danger-text"
+                                    : item.uploadStatus === "uploading"
+                                    ? "bg-info-soft text-info-text"
+                                    : "bg-sunken text-muted-foreground"
+                                }`}
+                              >
+                                {item.uploadStatus === "uploaded"
+                                  ? "Uploaded"
+                                  : item.uploadStatus === "error"
+                                  ? "Failed"
+                                  : item.uploadStatus === "uploading"
+                                  ? "Uploading…"
+                                  : "Queued"}
+                              </span>
+                              {!item.isUploaded && !isSubmitting && (
+                                <button
+                                  type="button"
+                                  aria-label={`Remove ${item.file.name}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    URL.revokeObjectURL(item.previewUrl);
+                                    const filtered = stagedFiles.filter((x) => x.id !== item.id);
+                                    setStagedFiles(filtered);
+                                    if (filtered.length > 0) {
+                                      const nextI = Math.min(activeFileIndex, filtered.length - 1);
+                                      setActiveFileIndex(nextI);
+                                      setDocTitle(filtered[nextI].title);
+                                      setSelectedDocTypeId(filtered[nextI].docTypeId || selectedDocTypeId);
+                                      setCustomFieldValues(filtered[nextI].fieldValues || {});
+                                    } else {
+                                      setActiveFileIndex(0);
+                                    }
+                                  }}
+                                  className="p-0.5 text-muted-foreground hover:text-danger-text"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {batchProgress && (
+                      <div className="text-[11px] font-medium text-primary">
+                        Uploading {batchProgress.done} of {batchProgress.total} documents…
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
@@ -683,11 +950,13 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {currentDocType.fieldDefinitions.map((field) => (
+                    {currentDocType.fieldDefinitions.map((field) => {
+                      const requiredField = field.isRequired && !isDocumentNumberField(field);
+                      return (
                       <div key={field.id}>
                         <label className="text-[11px] font-medium text-foreground flex items-center gap-1">
                           <span>{field.fieldLabel}</span>
-                          {field.isRequired && <span className="text-danger-text">*</span>}
+                          {requiredField && <span className="text-danger-text">*</span>}
                         </label>
 
                         {field.dataType === "DROPDOWN" && field.dropdownOptions ? (
@@ -748,7 +1017,8 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                           />
                         )}
                       </div>
-                    ))}
+                    );
+                    })}
                   </div>
                 </div>
               )}
@@ -853,24 +1123,39 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
           </div>
 
           {/* Action Footer */}
-          <div className="mt-auto p-4 bg-surface border-t border-border flex items-center justify-end gap-2">
+          <div className="mt-auto p-4 bg-surface border-t border-border flex flex-wrap items-center justify-end gap-2">
             <button type="button"
-              onClick={handleClose}
+              onClick={() => handleClose()}
               className="px-4 py-2 text-xs font-semibold rounded-lg border border-border hover:bg-surface text-muted-foreground"
             >
               Cancel
             </button>
+            {mode === "BATCH" && stagedFiles.filter((f) => !f.isUploaded).length > 1 && (
+              <button
+                type="button"
+                onClick={handleBatchUploadAll}
+                disabled={isSubmitting}
+                className="px-4 py-2 text-xs font-semibold rounded-lg border border-primary bg-accent-soft text-primary hover:brightness-95 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+              >
+                <Files className="h-4 w-4" />
+                <span>
+                  {isSubmitting && batchProgress
+                    ? `Uploading ${batchProgress.done}/${batchProgress.total}…`
+                    : `Upload All (${stagedFiles.filter((f) => !f.isUploaded).length} Docs)`}
+                </span>
+              </button>
+            )}
             <button type="button"
               onClick={handleCommitIndexing}
               disabled={!activeStagedFile || isSubmitting || !docTitle.trim() || (!!dupInfo?.exists && (!whatChanged.trim() || !remark.trim()))}
-              className="px-5 py-2 text-xs font-semibold rounded-lg bg-primary text-primary-foreground hover:brightness-110 shadow-xs disabled:opacity-50 flex items-center gap-2"
+              className="px-5 py-2 text-xs font-semibold rounded-lg bg-primary text-primary-foreground hover:brightness-110 shadow-xs disabled:opacity-50 flex items-center gap-2 cursor-pointer"
             >
               <CheckCircle2 className="h-4 w-4" />
               <span>
-                {isSubmitting
+                {isSubmitting && !batchProgress
                   ? "Indexing..."
-                  : mode === "BATCH" && activeFileIndex < stagedFiles.length - 1
-                  ? "Index & Next File"
+                  : mode === "BATCH" && stagedFiles.some((f, idx) => idx !== activeFileIndex && !f.isUploaded)
+                  ? "Save This & Next"
                   : "Save & Index Document"}
               </span>
             </button>
@@ -887,8 +1172,8 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                 <span>Real-time document preview</span>
               </span>
               {activeStagedFile && (
-                <span className="text-[11px] font-mono text-foreground truncate max-w-[200px] border-l border-border pl-2">
-                  {activeStagedFile.file.name}
+                <span className="text-[11px] font-mono text-foreground truncate max-w-[320px] border-l border-border pl-2">
+                  {activeStagedFile.file.name} &bull; {formatSizeWithPages(activeStagedFile.file.size, activeStagedFile.pageCount)}
                 </span>
               )}
             </div>

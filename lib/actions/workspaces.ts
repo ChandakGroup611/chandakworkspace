@@ -2049,7 +2049,7 @@ export async function fetchAllTasks(timings?: Record<string, number>) {
     mark("scope");
   }
 
-  const { data: allTasks, error: tasksError } = await query.order("created_at", { ascending: false });
+  const { data: allTasks, error: tasksError } = await query.order("created_at", { ascending: false }).limit(500);
   mark("tasks");
 
   if (tasksError) {

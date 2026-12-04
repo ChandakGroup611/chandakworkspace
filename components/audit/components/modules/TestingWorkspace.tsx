@@ -24,10 +24,12 @@ import {
   Plus
 } from 'lucide-react';
 import { RacmExplorerModal } from '../graphics/RacmExplorerModal';
-import { resolveAuditDepartmentId } from '../../utils/exportUtils';
+import { downloadCSV, resolveAuditDepartmentId } from '../../utils/exportUtils';
 
 export const TestingWorkspace: React.FC = () => {
-  const { sampleTransactions, departments, updateTestResult, bulkUpdateTestResults, createFinding, currentUser, setActiveTab, addToast } = useAudit();
+  const { sampleTransactions, departments, updateTestResult, bulkUpdateTestResults, createFinding, currentUser, hasAuditPermission, setActiveTab, addToast } = useAudit();
+  const canFieldwork = hasAuditPermission('AUDIT_FIELDWORK');
+  const canManageFindings = hasAuditPermission('AUDIT_FINDINGS_MANAGE');
   const [selectedItem, setSelectedItem] = useState<SampleTransactionItem | null>(null);
   const [testStatus, setTestStatus] = useState<'PASS' | 'FAIL_EXCEPTION' | 'INSUFFICIENT_EVIDENCE'>('PASS');
   const [exceptionNotes, setExceptionNotes] = useState('');
@@ -52,8 +54,8 @@ export const TestingWorkspace: React.FC = () => {
     setExceptionNotes(item.exceptionNotes || '');
   };
 
-  const handlePromoteToFinding = (item: SampleTransactionItem) => {
-    createFinding({
+  const handlePromoteToFinding = async (item: SampleTransactionItem) => {
+    const ok = await createFinding({
       title: `Testing Exception: ${item.partyName} (${item.referenceNumber})`,
       departmentId: resolveAuditDepartmentId(departments, 'sales', 'crm'),
       riskRating: 'HIGH',
@@ -65,33 +67,24 @@ export const TestingWorkspace: React.FC = () => {
       financialExposureINR: item.amountINR,
       actionOwnerName: 'Process Owner'
     });
+    if (!ok) return;
     setSelectedItem(null);
     setActiveTab('FINDINGS_MANAGER');
-    addToast('Exception Promoted to Finding', `Draft finding created for ${item.referenceNumber}`);
   };
 
   const handleExportCSV = () => {
-    const headers = ['Reference Number', 'Date', 'Party Name', 'Amount (INR)', 'Test Procedure', 'Actual Result', 'Test Status', 'Tested By', 'Tested At'];
-    const rows = filteredItems.map(item => [
-      `"${item.referenceNumber}"`,
-      `"${item.transactionDate}"`,
-      `"${item.partyName}"`,
-      item.amountINR,
-      `"${item.testProcedurePerformed.replace(/"/g, '""')}"`,
-      `"${item.actualResult.replace(/"/g, '""')}"`,
-      item.testStatus,
-      `"${item.testedBy}"`,
-      `"${item.testedAt}"`
-    ]);
-
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Chandak_Audit_Working_Papers_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const exportData = filteredItems.map(item => ({
+      'Reference Number': item.referenceNumber,
+      'Date': item.transactionDate,
+      'Party Name': item.partyName,
+      'Amount (INR)': item.amountINR,
+      'Test Procedure': item.testProcedurePerformed,
+      'Actual Result': item.actualResult,
+      'Test Status': item.testStatus,
+      'Tested By': item.testedBy,
+      'Tested At': item.testedAt
+    }));
+    downloadCSV('Chandak_Audit_Working_Papers', exportData);
     addToast('Working Papers Exported', `${filteredItems.length} sample records exported to CSV format`);
   };
 
@@ -127,9 +120,9 @@ export const TestingWorkspace: React.FC = () => {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
+      <div className="flex flex-wrap justify-between items-start gap-4 mb-6">
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
             <span className="badge badge-gold">
               <FileCheck2 size={12} /> Substantive Testing & 3-Way Match Verification
             </span>
@@ -143,7 +136,7 @@ export const TestingWorkspace: React.FC = () => {
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: 10 }}>
+        <div className="flex flex-wrap gap-2">
           <button
             className="btn btn-secondary"
             onClick={() => setIsRacmOpen(true)}
@@ -171,7 +164,7 @@ export const TestingWorkspace: React.FC = () => {
       </div>
 
       {/* KPI Metric Strip with Ambient Visual Progress Gauges */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 24 }}>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <div className="graphic-kpi-card">
           <div className="ambient-glow" style={{ background: 'var(--accent-teal)' }} />
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -191,10 +184,10 @@ export const TestingWorkspace: React.FC = () => {
             <CheckCircle2 size={18} color="var(--status-pass)" />
           </div>
           <div className="metric-value" style={{ color: 'var(--status-pass)', margin: '8px 0 4px' }}>
-            {passCount} <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>({Math.round((passCount / sampleTransactions.length) * 100)}%)</span>
+            {passCount} <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>({sampleTransactions.length > 0 ? Math.round((passCount / sampleTransactions.length) * 100) : 0}%)</span>
           </div>
           <div style={{ width: '100%', height: 4, background: 'rgba(255, 255, 255, 0.08)', borderRadius: 2, overflow: 'hidden', marginTop: 4 }}>
-            <div style={{ width: `${(passCount / sampleTransactions.length) * 100}%`, height: '100%', background: '#10B981' }} />
+            <div style={{ width: `${sampleTransactions.length > 0 ? (passCount / sampleTransactions.length) * 100 : 0}%`, height: '100%', background: '#10B981' }} />
           </div>
         </div>
 
@@ -228,7 +221,7 @@ export const TestingWorkspace: React.FC = () => {
       {/* Interactive 3-Way Match Visualizer */}
       {showThreeWayMatcher && (
         <div className="cal-card" style={{ marginBottom: 24, border: '1.5px solid var(--accent-gold)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+          <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <Scale size={20} color="var(--accent-gold)" />
               <div>
@@ -238,7 +231,7 @@ export const TestingWorkspace: React.FC = () => {
                 </p>
               </div>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div className="flex flex-wrap items-center gap-2">
               <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Tolerance Threshold:</span>
               {[0.25, 0.5, 1.0, 2.0].map(tol => (
                 <button
@@ -253,7 +246,7 @@ export const TestingWorkspace: React.FC = () => {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16, marginBottom: 16 }}>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
             {/* Document 1: PO */}
             <div style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', padding: 14 }}>
               <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-gold)', marginBottom: 6 }}>
@@ -277,8 +270,8 @@ export const TestingWorkspace: React.FC = () => {
               <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>
                 Net Weight Certified: <strong>25.10 MT</strong> (+0.4% deviation)
               </div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--status-pass)', fontWeight: 600 }}>
-                Status: Within 0.5% Allowable Tolerance
+              <div style={{ fontSize: '0.75rem', color: 0.4 <= tolerancePercent ? 'var(--status-pass)' : 'var(--risk-critical)', fontWeight: 600 }}>
+                Status: {0.4 <= tolerancePercent ? `Within ±${tolerancePercent}% Allowable Tolerance` : `Exceeds ±${tolerancePercent}% Allowable Tolerance`}
               </div>
             </div>
 
@@ -297,21 +290,25 @@ export const TestingWorkspace: React.FC = () => {
             </div>
           </div>
 
-          <div style={{
-            padding: '10px 14px',
-            background: 'rgba(16, 185, 129, 0.1)',
-            borderRadius: 'var(--radius-sm)',
-            border: '1px solid rgba(16, 185, 129, 0.3)',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            fontSize: '0.775rem'
-          }}>
-            <span style={{ color: 'var(--status-pass)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <CheckCircle2 size={16} /> 3-Way Match Determination: <strong>FULL CONCORDANCE CONFIRMED</strong>
+          <div
+            className="flex flex-wrap justify-between items-center gap-2 text-[0.775rem] rounded-[var(--radius-sm)]"
+            style={{
+              padding: '10px 14px',
+              background: 0.4 <= tolerancePercent ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.08)',
+              border: 0.4 <= tolerancePercent ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(239, 68, 68, 0.3)',
+            }}
+          >
+            <span style={{ color: 0.4 <= tolerancePercent ? 'var(--status-pass)' : 'var(--risk-critical)', display: 'flex', alignItems: 'center', gap: 6 }}>
+              {0.4 <= tolerancePercent ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
+              3-Way Match Determination:{' '}
+              <strong>
+                {0.4 <= tolerancePercent ? 'FULL CONCORDANCE CONFIRMED' : `VARIANCE EXCEEDS ±${tolerancePercent}% TOLERANCE`}
+              </strong>
             </span>
             <span style={{ color: 'var(--text-muted)' }}>
-              Net Variance: INR 0 • No Over-Billing
+              {0.4 <= tolerancePercent
+                ? 'Net Variance: +0.4% within tolerance • Approved for Match'
+                : 'Net Variance: +0.4% (0.10 MT over PO) • Audit Exception Flagged'}
             </span>
           </div>
         </div>
@@ -319,18 +316,9 @@ export const TestingWorkspace: React.FC = () => {
 
       {/* Filter and Bulk Action Card */}
       <div className="cal-card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              background: 'var(--bg-surface-elevated)',
-              border: '1px solid var(--border-medium)',
-              borderRadius: 'var(--radius-sm)',
-              padding: '6px 12px',
-              width: 280
-            }}>
+        <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
+          <div className="flex flex-wrap items-center gap-3 w-full">
+            <div className="flex items-center gap-2.5 bg-[var(--bg-surface-elevated)] border border-[var(--border-medium)] rounded-[var(--radius-sm)] px-3 py-1.5 w-full sm:w-[280px]">
               <Search size={16} color="var(--text-muted)" />
               <input
                 type="text"
@@ -349,7 +337,7 @@ export const TestingWorkspace: React.FC = () => {
             </div>
 
             {/* Quick Status Filter Pills */}
-            <div style={{ display: 'flex', gap: 6 }}>
+            <div className="flex flex-wrap gap-1.5">
               {[
                 { id: 'ALL', label: 'All Samples' },
                 { id: 'PASS', label: 'Passed' },
@@ -367,7 +355,7 @@ export const TestingWorkspace: React.FC = () => {
               ))}
             </div>
 
-            {selectedIds.length > 0 && (
+            {selectedIds.length > 0 && canFieldwork && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span style={{ fontSize: '0.75rem', color: 'var(--accent-gold)', fontWeight: 600 }}>
                   {selectedIds.length} Selected:
@@ -471,12 +459,16 @@ export const TestingWorkspace: React.FC = () => {
                     {item.testedBy}
                   </td>
                   <td>
-                    <button
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => handleOpenTestModal(item)}
-                    >
-                      <Edit3 size={13} /> Test
-                    </button>
+                    {canFieldwork ? (
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => handleOpenTestModal(item)}
+                      >
+                        <Edit3 size={13} /> Test
+                      </button>
+                    ) : (
+                      <span style={{ fontSize: '0.725rem', color: 'var(--text-muted)' }}>Read-only</span>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -562,9 +554,9 @@ export const TestingWorkspace: React.FC = () => {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="flex flex-wrap justify-between items-center gap-3">
                 <div>
-                  {testStatus === 'FAIL_EXCEPTION' && (
+                  {testStatus === 'FAIL_EXCEPTION' && canManageFindings && (
                     <button
                       type="button"
                       className="btn btn-danger btn-sm"
@@ -580,9 +572,11 @@ export const TestingWorkspace: React.FC = () => {
                   <button type="button" className="btn btn-secondary" onClick={() => setSelectedItem(null)}>
                     Cancel
                   </button>
-                  <button type="submit" className="btn btn-primary">
-                    Save Working Paper & Apply Seal
-                  </button>
+                  {canFieldwork && (
+                    <button type="submit" className="btn btn-primary">
+                      Save Working Paper & Apply Seal
+                    </button>
+                  )}
                 </div>
               </div>
             </form>

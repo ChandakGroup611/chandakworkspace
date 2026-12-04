@@ -10,7 +10,12 @@
  * - Removed unused theme lookups and the unused compact-state listener.
  */
 import React, { Suspense, useEffect, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import {
+  consumeScrollRestoreTarget,
+  markReturningBack,
+  saveScrollPosition,
+} from "@/lib/navigation/list-state";
 import Sidebar from "./Sidebar";
 import Navbar from "./Navbar";
 import GlobalShortcuts from "./GlobalShortcuts";
@@ -27,6 +32,10 @@ const AUTH_ROUTES = new Set(["/login", "/register", "/select-module"]);
 
 export default function WorkspaceShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || "/";
+  const searchParams = useSearchParams();
+  const fullUrl = `${pathname}${searchParams?.toString() ? `?${searchParams.toString()}` : ""}`;
+  const fullUrlRef = useRef(fullUrl);
+  fullUrlRef.current = fullUrl;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
 
@@ -37,24 +46,25 @@ export default function WorkspaceShell({ children }: { children: React.ReactNode
   const isDesign = pathname.startsWith("/design");
 
   useEffect(() => {
+    const onPopState = () => markReturningBack("*");
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  useEffect(() => {
     setMobileMenuOpen(false);
-    requestAnimationFrame(() => mainRef.current?.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior }));
-
-    const isTaskDetail = pathname.startsWith("/tasks/") && segs.length === 3;
-    const isTicketDetail = pathname.startsWith("/tickets/") && segs.length === 3 && !["reports", "dashboard", "automations"].includes(segs[2]);
-    const isDashboardFlow =
-      pathname === "/" ||
-      pathname === "/dashboards/details" ||
-      isTaskDetail ||
-      isTicketDetail ||
-      isRequirementDetails;
-
-    if (!isDashboardFlow) {
-      try {
-        window.sessionStorage.removeItem("chandak_dashboard_filter_state_v1");
-      } catch { /* ignore */ }
+    const restoreTop = consumeScrollRestoreTarget(fullUrl, pathname);
+    if (restoreTop !== null) {
+      requestAnimationFrame(() => mainRef.current?.scrollTo({ top: restoreTop, left: 0, behavior: "instant" as ScrollBehavior }));
+      const t = window.setTimeout(() => {
+        if (mainRef.current && restoreTop > 0 && Math.abs(mainRef.current.scrollTop - restoreTop) > 20) {
+          mainRef.current.scrollTo({ top: restoreTop, left: 0, behavior: "instant" as ScrollBehavior });
+        }
+      }, 180);
+      return () => window.clearTimeout(t);
     }
-  }, [pathname, segs.length, isRequirementDetails]);
+    requestAnimationFrame(() => mainRef.current?.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior }));
+  }, [fullUrl, pathname]);
 
   // App feel (1 Dec 2026): the top bar lifts once the page is scrolled, and the bottom bar steps
   // aside while the on-screen keyboard is open. Both only set an attribute on <html>.
@@ -66,8 +76,10 @@ export default function WorkspaceShell({ children }: { children: React.ReactNode
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        const on = (main?.scrollTop || 0) > 4;
+        const top = main?.scrollTop || 0;
+        const on = top > 4;
         if (on !== root.hasAttribute("data-scrolled")) root.toggleAttribute("data-scrolled", on);
+        saveScrollPosition(fullUrlRef.current, top);
       });
     };
     main?.addEventListener("scroll", onScroll, { passive: true });

@@ -21,9 +21,12 @@ export const CustomerMilestonesAuditView: React.FC = () => {
     departments,
     selectedProjectId,
     createFinding,
+    hasAuditPermission,
     setActiveTab,
     addToast
   } = useAudit();
+
+  const canManageFindings = hasAuditPermission('AUDIT_FINDINGS_MANAGE');
 
   const filteredDemands = milestoneDemands.filter(m => 
     selectedProjectId === 'ALL' || m.projectId === selectedProjectId
@@ -36,9 +39,9 @@ export const CustomerMilestonesAuditView: React.FC = () => {
   const totalWaivedInterestLakhs = filteredDemands.reduce((acc, m) => acc + m.delayedInterestWaivedINR, 0) / 100000;
   const totalEmdLeakageLakhs = filteredDemands.reduce((acc, m) => acc + m.emdRefundedWithoutForfeitureINR, 0) / 100000;
 
-  const handleEscalateToFinding = (demand: CustomerMilestoneDemandAudit) => {
+  const handleEscalateToFinding = async (demand: CustomerMilestoneDemandAudit) => {
     const proj = projects.find(p => p.id === demand.projectId);
-    createFinding({
+    const ok = await createFinding({
       title: `MahaRERA Section 13 Premature Milestone Demand Notice: ${demand.milestoneName} at ${proj?.name || 'Project'}`,
       departmentId: resolveAuditDepartmentId(departments, 'sales', 'crm'),
       projectId: demand.projectId,
@@ -51,8 +54,7 @@ export const CustomerMilestonesAuditView: React.FC = () => {
       financialExposureINR: demand.delayedInterestWaivedINR + demand.emdRefundedWithoutForfeitureINR,
       actionOwnerName: 'Chief Sales Officer (CSO) & CRM Head'
     });
-    setActiveTab('FINDINGS_MANAGER');
-    addToast('RERA Demand Finding Created', 'Premature billing exception registered under 5-Part Finding', 'SUCCESS');
+    if (ok) setActiveTab('FINDINGS_MANAGER');
   };
 
   return (
@@ -243,7 +245,7 @@ export const CustomerMilestonesAuditView: React.FC = () => {
 
                   <td>
                     <div style={{ display: 'flex', gap: 6 }}>
-                      {demand.isPrematureDemand && (
+                      {demand.isPrematureDemand && canManageFindings && (
                         <button
                           className="btn btn-primary"
                           style={{ padding: '4px 8px', fontSize: '0.7rem' }}

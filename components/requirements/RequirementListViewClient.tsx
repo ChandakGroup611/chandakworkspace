@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { appendReturnTo, currentBrowserUrl } from "@/lib/navigation/list-state";
 import ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
 import jsPDF from "jspdf";
@@ -189,59 +190,7 @@ export default function RequirementListViewClient({ initialReqs }: { initialReqs
   const headerCheckboxRef = useRef<HTMLInputElement>(null);
   const isFilterHydratedRef = useRef(false);
 
-  // Restore filter state across record navigation & Back to report/list
-  useEffect(() => {
-    try {
-      const raw = window.sessionStorage.getItem("chandak_req_reports_filter_state_v1");
-      if (raw) {
-        const p = JSON.parse(raw);
-        if (p && typeof p === "object") {
-          if (typeof p.query === "string") setQuery(p.query);
-          if (Array.isArray(p.systems)) setSystems(p.systems);
-          if (Array.isArray(p.departments)) setDepartments(p.departments);
-          if (Array.isArray(p.statuses)) setStatuses(p.statuses);
-          if (Array.isArray(p.priorities)) setPriorities(p.priorities);
-          if (Array.isArray(p.assignees)) setAssignees(p.assignees);
-          if (Array.isArray(p.requesters)) setRequesters(p.requesters);
-          if (p.kpiCard !== undefined) setKpiCard(p.kpiCard);
-          if (p.dateMode) setDateMode(p.dateMode);
-          if (typeof p.createdFrom === "string") setCreatedFrom(p.createdFrom);
-          if (typeof p.createdTo === "string") setCreatedTo(p.createdTo);
-          if (typeof p.dueFrom === "string") setDueFrom(p.dueFrom);
-          if (typeof p.dueTo === "string") setDueTo(p.dueTo);
-          if (p.columnFilters && typeof p.columnFilters === "object") setColumnFilters(p.columnFilters);
-        }
-      }
-    } catch { /* ignore */ }
-    isFilterHydratedRef.current = true;
-  }, []);
-
-  useEffect(() => {
-    if (!isFilterHydratedRef.current) return;
-    try {
-      window.sessionStorage.setItem(
-        "chandak_req_reports_filter_state_v1",
-        JSON.stringify({
-          query,
-          systems,
-          departments,
-          statuses,
-          priorities,
-          assignees,
-          requesters,
-          kpiCard,
-          dateMode,
-          createdFrom,
-          createdTo,
-          dueFrom,
-          dueTo,
-          columnFilters,
-        })
-      );
-    } catch { /* ignore */ }
-  }, [query, systems, departments, statuses, priorities, assignees, requesters, kpiCard, dateMode, createdFrom, createdTo, dueFrom, dueTo, columnFilters]);
-
-  // Restore columns choice from localStorage
+  // Restore Columns choice from localStorage (unified filter restoration happens in effect below)
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(COLUMN_STORAGE_KEY);
@@ -271,10 +220,10 @@ export default function RequirementListViewClient({ initialReqs }: { initialReqs
     getUser();
   }, []);
 
-  // Restore filter state from sessionStorage (for Back to Reports workflow)
+  // Restore full filter + column filter + page state from sessionStorage once before allowing saves
   useEffect(() => {
     try {
-      const savedState = window.sessionStorage.getItem(REPORT_STATE_STORAGE_KEY);
+      const savedState = window.sessionStorage.getItem(REPORT_STATE_STORAGE_KEY) || window.sessionStorage.getItem("chandak_req_reports_filter_state_v1");
       if (savedState) {
         const parsed = JSON.parse(savedState);
         if (parsed.query !== undefined) setQuery(parsed.query);
@@ -290,13 +239,17 @@ export default function RequirementListViewClient({ initialReqs }: { initialReqs
         if (parsed.createdTo !== undefined) setCreatedTo(parsed.createdTo);
         if (parsed.dueFrom !== undefined) setDueFrom(parsed.dueFrom);
         if (parsed.dueTo !== undefined) setDueTo(parsed.dueTo);
+        if (parsed.columnFilters && typeof parsed.columnFilters === "object") setColumnFilters(parsed.columnFilters);
+        if (parsed.pageSize) setPageSize(parsed.pageSize);
         if (parsed.currentPage) setCurrentPage(parsed.currentPage);
       }
-    } catch { }
+    } catch { /* ignore */ }
+    isFilterHydratedRef.current = true;
   }, []);
 
-  // Save filter state to sessionStorage
+  // Save filter state to sessionStorage ONLY after initial hydration
   const saveStateToSession = useCallback(() => {
+    if (!isFilterHydratedRef.current) return;
     try {
       const stateObj = {
         query,
@@ -312,11 +265,13 @@ export default function RequirementListViewClient({ initialReqs }: { initialReqs
         createdTo,
         dueFrom,
         dueTo,
+        columnFilters,
+        pageSize,
         currentPage,
       };
       window.sessionStorage.setItem(REPORT_STATE_STORAGE_KEY, JSON.stringify(stateObj));
-    } catch { }
-  }, [query, systems, departments, statuses, priorities, assignees, requesters, kpiCard, dateMode, createdFrom, createdTo, dueFrom, dueTo, currentPage]);
+    } catch { /* ignore */ }
+  }, [query, systems, departments, statuses, priorities, assignees, requesters, kpiCard, dateMode, createdFrom, createdTo, dueFrom, dueTo, columnFilters, pageSize, currentPage]);
 
   useEffect(() => {
     saveStateToSession();
@@ -563,11 +518,17 @@ export default function RequirementListViewClient({ initialReqs }: { initialReqs
     });
   }, [reqs, query, kpiCard, systems, departments, statuses, priorities, assignees, requesters, dateMode, createdFrom, createdTo, dueFrom, dueTo, columnFilters, isOverdue]);
 
-  // Reset pagination on filter change
+  // Reset pagination ONLY when user modifies filters after hydration
+  const prevReqFilterSigRef = useRef<string | null>(null);
+  const currentReqFilterSig = JSON.stringify([query, systems, departments, statuses, priorities, assignees, requesters, kpiCard, dateMode, createdFrom, createdTo, dueFrom, dueTo, columnFilters]);
   useEffect(() => {
-    setCurrentPage(1);
-    setIsSelectAllFiltered(false);
-  }, [query, systems, departments, statuses, priorities, assignees, requesters, kpiCard, dateMode, createdFrom, createdTo, dueFrom, dueTo, columnFilters]);
+    if (!isFilterHydratedRef.current) return;
+    if (prevReqFilterSigRef.current !== null && prevReqFilterSigRef.current !== currentReqFilterSig) {
+      setCurrentPage(1);
+      setIsSelectAllFiltered(false);
+    }
+    prevReqFilterSigRef.current = currentReqFilterSig;
+  }, [currentReqFilterSig]);
 
   // Pagination slicing
   const totalRecords = filteredRows.length;
@@ -634,15 +595,15 @@ export default function RequirementListViewClient({ initialReqs }: { initialReqs
 
   const selectedCount = isSelectAllFiltered ? filteredRows.length : selectedIds.size;
 
-  // Navigation into requirement details with state preservation
+  // Navigation into requirement details with state & returnTo preservation
   const handleViewRequirement = (dbId: string) => {
     saveStateToSession();
-    router.push(`/requirements/${dbId}?from=reports&mode=view`);
+    router.push(appendReturnTo(`/requirements/${dbId}?from=reports&mode=view`, currentBrowserUrl()));
   };
 
   const handleEditRequirement = (dbId: string) => {
     saveStateToSession();
-    router.push(`/requirements/${dbId}?from=reports&tab=analysis`);
+    router.push(appendReturnTo(`/requirements/${dbId}?from=reports&tab=analysis`, currentBrowserUrl()));
   };
 
   // Determine export rows

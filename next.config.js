@@ -37,6 +37,7 @@ const nextConfig = {
     serverActions: {
       bodySizeLimit: '30mb',
     },
+    proxyClientMaxBodySize: '50mb',
     agentUpgrade: 'security',
     // Build workers. Next defaults to (CPU count - 1): 63 on the shared Hostinger server, which
     // exhausts the account's thread limit ("OS can't spawn worker thread", os error 11), aborts the
@@ -55,16 +56,21 @@ const nextConfig = {
   poweredByHeader: false,
   compress: true,
   async headers() {
+    const isProd = process.env.NODE_ENV === 'production';
     return [
-      {
-        source: '/_next/static/(.*)',
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
-          },
-        ],
-      },
+      ...(isProd
+        ? [
+            {
+              source: '/_next/static/(.*)',
+              headers: [
+                {
+                  key: 'Cache-Control',
+                  value: 'public, max-age=31536000, immutable',
+                },
+              ],
+            },
+          ]
+        : []),
       {
         source: '/_next/image(.*)',
         headers: [

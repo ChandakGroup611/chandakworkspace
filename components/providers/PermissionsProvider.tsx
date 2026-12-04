@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, ReactNode, useCallback, useEffect } from "react";
+import React, { createContext, useContext, ReactNode, useCallback, useEffect, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createClient } from "@/utils/supabase/client";
 import { fetchServerPermissions } from "@/lib/actions/auth-permissions";
@@ -63,6 +63,7 @@ interface PermissionsContextValue {
   profile: ProfileData | null;
   permissions: string[];
   roleCode: string | null;
+  assignedModules: string[];
   loading: boolean;
   hasPermission: (permissionCode: string) => boolean;
   hasAnyPermission: (permissionCodes: string[]) => boolean;
@@ -78,6 +79,7 @@ interface UnifiedAuthData {
   permissions: string[];
   roleCode: string | null;
   tickedDashboards: string[];
+  assignedModules: string[];
 }
 
   const queryClient = useQueryClient();
@@ -131,6 +133,7 @@ interface UnifiedAuthData {
       let snapshotPerms: string[] = [];
       let isSuperAdminFromServer = false;
       let tickedDashboards: string[] = [];
+      let assignedModules: string[] = [];
 
       try {
         // PHASE 5: REAL-TIME PERMISSIONS RESOLUTION via version-independent REST route
@@ -142,6 +145,7 @@ interface UnifiedAuthData {
           snapshotPerms = json.snapshotPerms || [];
           isSuperAdminFromServer = !!json.isSuperAdmin;
           tickedDashboards = json.tickedDashboards || [];
+          assignedModules = json.assignedModules || [];
         } else {
           // Fallback to Server Action if REST returns non-200
           const serverRes = await fetchServerPermissions();
@@ -150,6 +154,7 @@ interface UnifiedAuthData {
           snapshotPerms = serverRes.snapshotPerms || [];
           isSuperAdminFromServer = !!serverRes.isSuperAdmin;
           tickedDashboards = (serverRes as any).tickedDashboards || [];
+          assignedModules = (serverRes as any).assignedModules || [];
         }
       } catch (e: any) {
         console.warn("[PermissionsProvider] Fetch permissions error, using fallback:", e);
@@ -160,8 +165,9 @@ interface UnifiedAuthData {
           snapshotPerms = serverRes.snapshotPerms || [];
           isSuperAdminFromServer = !!serverRes.isSuperAdmin;
           tickedDashboards = (serverRes as any).tickedDashboards || [];
+          assignedModules = (serverRes as any).assignedModules || [];
         } catch {
-          // Both failed, proceed with client session fallback
+          // Both failed, fail closed unless client resolves session cleanly below
         }
       }
 
@@ -205,14 +211,14 @@ interface UnifiedAuthData {
       }
 
       if (!profileData && !clientUser) {
-        return { profile: null, permissions: [], roleCode: null, tickedDashboards: [] };
+        return { profile: null, permissions: [], roleCode: null, tickedDashboards: [], assignedModules: [] };
       }
 
       // Safety net: if they somehow bypassed the server layout and are deleted
       if (profileData?.is_deleted) {
         supabase.auth.signOut();
         if (typeof window !== 'undefined') window.location.href = '/login?error=account-deleted';
-        return { profile: null, permissions: [], roleCode: null, tickedDashboards: [] };
+        return { profile: null, permissions: [], roleCode: null, tickedDashboards: [], assignedModules: [] };
       }
 
       let primaryRole = profileData?.role;
@@ -222,7 +228,7 @@ interface UnifiedAuthData {
         const dbRoleCode = Array.isArray(primaryRole) ? (primaryRole[0] as any)?.code : (primaryRole as any)?.code;
         if (dbRoleCode) {
           const upper = dbRoleCode.toUpperCase();
-          if (upper === "SUPER_ADMIN" || upper === "ROLE_ADMIN" || upper === "ADMIN" || upper === "SUPERADMIN") {
+          if (upper === "SUPER_ADMIN" || upper === "ROLE_SUPER_ADMIN") {
             baseRoleCode = "SUPER_ADMIN";
           } else {
             baseRoleCode = dbRoleCode;
@@ -278,7 +284,7 @@ interface UnifiedAuthData {
         created_at: profileData?.created_at
       };
 
-      return { profile, permissions: perms, roleCode: finalRoleCode, tickedDashboards };
+      return { profile, permissions: perms, roleCode: finalRoleCode, tickedDashboards, assignedModules };
     },
     staleTime: 300000, // 5 minutes fresh cache
     gcTime: 600000,    // 10 minutes garbage collection
@@ -288,32 +294,36 @@ interface UnifiedAuthData {
 
   const loading = isLoading;
   const profile = data?.profile || null;
-  const permissions = data?.permissions || [];
+  const permissions = useMemo(() => data?.permissions || [], [data?.permissions]);
   const roleCode = data?.roleCode || null;
-  const tickedDashboards = data?.tickedDashboards || [];
+  const tickedDashboards = useMemo(() => data?.tickedDashboards || [], [data?.tickedDashboards]);
+  const assignedModules = useMemo(() => data?.assignedModules || [], [data?.assignedModules]);
+
+  const isSuper = roleCode === "SUPER_ADMIN" || roleCode === "ROLE_SUPER_ADMIN" || permissions.includes("SUPER_ADMIN") || permissions.includes("SUPER_ADMIN_ACCESS");
 
   const hasPermission = useCallback((permissionCode: string) => {
     if (loading) return false;
-    if (roleCode === "SUPER_ADMIN" || permissions.includes("SUPER_ADMIN") || permissions.includes("SUPER_ADMIN_ACCESS") || permissions.includes("ALL_ACCESS")) return true;
+    if (isSuper) return true;
     return permissions.includes(permissionCode);
-  }, [loading, roleCode, permissions]);
+  }, [loading, isSuper, permissions]);
 
   const hasAnyPermission = useCallback((permissionCodes: string[]) => {
     if (loading) return false;
-    if (roleCode === "SUPER_ADMIN" || permissions.includes("SUPER_ADMIN") || permissions.includes("SUPER_ADMIN_ACCESS") || permissions.includes("ALL_ACCESS")) return true;
+    if (isSuper) return true;
     return permissionCodes.some(code => permissions.includes(code));
-  }, [loading, roleCode, permissions]);
+  }, [loading, isSuper, permissions]);
 
-  const value = {
+  const value = useMemo<PermissionsContextValue>(() => ({
     profile: profile || null,
     permissions,
     roleCode,
+    assignedModules,
     loading,
     hasPermission,
     hasAnyPermission,
     userId: profile?.id || null,
     tickedDashboards
-  };
+  }), [profile, permissions, roleCode, assignedModules, loading, hasPermission, hasAnyPermission, tickedDashboards]);
 
   return (
     <PermissionsContext.Provider value={value}>

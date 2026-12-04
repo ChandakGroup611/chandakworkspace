@@ -15,6 +15,7 @@ import { StatusBadge, PriorityIndicator } from "@/components/ui/data";
 import { EmptyState } from "@/components/ui/feedback/States";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import DOMPurify from 'dompurify';
+import { BACK_BUTTON_CLASS, getSafeReturnTo, markReturningBack } from "@/lib/navigation/list-state";
 
 export default function TicketDetailsPage({ params }: { params: Promise<{ ticketId: string }> }) {
   const { ticketId } = use(params);
@@ -164,21 +165,41 @@ function TicketDetailsContent({ ticketId }: { ticketId: string }) {
 
   // Ticket page (approved 1 Dec 2026, board 14): the console frames these in the header card and
   // the main column, the same layout as the task page.
+  const returnTo = getSafeReturnTo(searchParams);
   const heroNav = (
         <nav aria-label="Ticket navigation" className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[13px]">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {fromReports ? (
+            {returnTo ? (
               <>
-                <AppButton
-                  variant="outline"
-                  size="sm"
-                  onClick={() => router.push("/tickets/reports")}
-                  leftIcon={<ArrowLeft className="h-4 w-4" />}
+                <button
+                  type="button"
+                  onClick={() => {
+                    markReturningBack(returnTo);
+                    router.push(returnTo);
+                  }}
+                  className={BACK_BUTTON_CLASS}
                 >
-                  Back to Reports
-                </AppButton>
+                  <ArrowLeft className="h-4 w-4" aria-hidden />
+                  Back
+                </button>
                 <span aria-hidden className="text-muted">/</span>
-                <Link href="/tickets/reports" className="font-semibold text-primary transition-colors hover:underline">
+                <Link href="/tickets" onClick={() => markReturningBack("/tickets")} className="font-medium text-muted transition-colors hover:text-foreground">All tickets</Link>
+              </>
+            ) : fromReports ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    markReturningBack("/tickets/reports");
+                    router.push("/tickets/reports");
+                  }}
+                  className={BACK_BUTTON_CLASS}
+                >
+                  <ArrowLeft className="h-4 w-4" aria-hidden />
+                  Back to Reports
+                </button>
+                <span aria-hidden className="text-muted">/</span>
+                <Link href="/tickets/reports" onClick={() => markReturningBack("/tickets/reports")} className="font-semibold text-primary transition-colors hover:underline">
                   Ticket reports
                 </Link>
                 <span aria-hidden className="text-muted">/</span>
@@ -188,16 +209,24 @@ function TicketDetailsContent({ ticketId }: { ticketId: string }) {
               <>
                 <button
                   type="button"
-                  onClick={() => (window.history.length > 1 ? router.back() : router.push("/tickets"))}
-                  className="inline-flex items-center gap-1.5 font-medium text-accent-soft-text hover:underline"
+                  onClick={() => {
+                    if (window.history.length > 1) {
+                      markReturningBack("*");
+                      router.back();
+                    } else {
+                      markReturningBack("/tickets");
+                      router.push("/tickets");
+                    }
+                  }}
+                  className={BACK_BUTTON_CLASS}
                 >
                   <ArrowLeft className="h-4 w-4" aria-hidden />
-                  Back
+                  Back to Tickets
                 </button>
                 <span aria-hidden className="text-muted">/</span>
-                <Link href="/tickets" className="font-medium text-muted transition-colors hover:text-foreground">All tickets</Link>
+                <Link href="/tickets" onClick={() => markReturningBack("/tickets")} className="font-medium text-muted transition-colors hover:text-foreground">All tickets</Link>
                 <span aria-hidden className="text-muted">/</span>
-                <Link href="/tickets/reports" className="font-medium text-muted transition-colors hover:text-foreground">Reports and analytics</Link>
+                <Link href="/tickets/reports" onClick={() => markReturningBack("/tickets/reports")} className="font-medium text-muted transition-colors hover:text-foreground">Reports and analytics</Link>
               </>
             )}
           </div>

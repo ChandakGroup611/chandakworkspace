@@ -72,6 +72,8 @@ import { DmsMastersView } from "./DmsMastersView";
 import { DmsShareDialog, DmsSharesView } from "./DmsShares";
 import { DmsFolderPermissionsModal } from "./DmsFolderPermissionsModal";
 import { Dms3dFolderIcon, Dms3dFileIcon } from "./Dms3dIcons";
+import { formatSizeWithPages } from "@/lib/dms/format";
+import { BACK_BUTTON_CLASS } from "@/lib/navigation/list-state";
 import { toast } from "react-toastify";
 
 interface DmsFolderRepositoryProps {
@@ -677,7 +679,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedDoc(null)}
-                  className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-border bg-surface hover:bg-sunken text-foreground cursor-pointer"
+                  className={BACK_BUTTON_CLASS}
                 >
                   &larr; Back to folder
                 </button>
@@ -692,7 +694,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                     </span>
                   </div>
                   <p className="text-[11px] font-mono text-muted-foreground truncate">
-                    {selectedDoc.originalFileName} &bull; {formatBytes(selectedDoc.fileSizeBytes)}
+                    {selectedDoc.originalFileName} &bull; {formatSizeWithPages(selectedDoc.fileSizeBytes, selectedDoc.pageCount)}
                   </p>
                 </div>
               </div>
@@ -878,7 +880,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                 <button
                   type="button"
                   onClick={() => setView("FOLDER")}
-                  className="px-3 py-1.5 rounded-lg border border-border bg-surface hover:bg-sunken text-xs font-semibold text-foreground cursor-pointer"
+                  className={BACK_BUTTON_CLASS}
                 >
                   &larr; Back to folders
                 </button>
@@ -956,9 +958,25 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                   </h2>
                 )}
                 {selectedFolder?.approvalRequired && (
-                  <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-warning-soft text-warning-text">
-                    QC approval required
-                  </span>
+                  <>
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-warning-soft text-warning-text">
+                      QC approval required
+                    </span>
+                    {selectedFolder.qaStatus === "COMPLETED" && (selectedFolder.pendingQcCount || 0) === 0 ? (
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-success-soft text-success-text">
+                        QC completed
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-info-soft text-info-text">
+                        QA testing pending{(selectedFolder.pendingQcCount || 0) > 0 ? ` (${selectedFolder.pendingQcCount})` : ""}
+                      </span>
+                    )}
+                    {selectedFolder.qaAssigneeName && (
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-sunken border border-border text-muted-foreground">
+                        QA: {selectedFolder.qaAssigneeName}
+                      </span>
+                    )}
+                  </>
                 )}
               </div>
               {selectedFolder && editingRenamePattern && (
@@ -1328,7 +1346,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                   </div>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-xs text-muted-foreground">
                     <span>{doc.approvalStatus === "APPROVED" ? "Approved" : doc.approvalStatus === "REJECTED" ? "Rejected" : "Waiting for QC"}</span>
-                    <span>{(doc.fileSizeBytes / 1024 / 1024).toFixed(doc.fileSizeBytes > 1048576 ? 1 : 2)} MB</span>
+                    <span>{formatSizeWithPages(doc.fileSizeBytes, doc.pageCount)}</span>
                     <span>{new Date(doc.updatedAt || doc.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</span>
                     {doc.isLocked && <span className="text-warning-text">Checked out{doc.lockedByName ? ` by ${doc.lockedByName}` : ""}</span>}
                   </div>
@@ -1358,7 +1376,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                   <th className="py-2.5 px-3">Doc Name</th>
                   {visibleCols.uploadedDate && <th className="py-2.5 px-3">Uploaded Date</th>}
                   {visibleCols.uploadedBy && <th className="py-2.5 px-3">Uploaded By</th>}
-                  {visibleCols.size && <th className="py-2.5 px-3">File size</th>}
+                  {visibleCols.size && <th className="py-2.5 px-3">Size &amp; Pages</th>}
                   {visibleCols.docType && <th className="py-2.5 px-3">Doc-Set Type</th>}
                   {visibleCols.version && <th className="py-2.5 px-3">Version</th>}
                   {visibleCols.qc && <th className="py-2.5 px-3">Status</th>}
@@ -1460,7 +1478,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
 
                       {visibleCols.size && (
                         <td className="py-2.5 px-3 font-mono text-[11px] text-muted-foreground whitespace-nowrap">
-                          {formatBytes(doc.fileSizeBytes)}
+                          {formatSizeWithPages(doc.fileSizeBytes, doc.pageCount)}
                         </td>
                       )}
 

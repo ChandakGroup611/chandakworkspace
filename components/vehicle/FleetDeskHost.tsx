@@ -832,7 +832,7 @@ export default function FleetDeskHost({
   });
 
   const isSuperAdmin = useMemo(() => {
-    return roleCode === "SUPER_ADMIN" || roleCode === "ROLE_ADMIN" || hasPermission("SUPER_ADMIN");
+    return roleCode === "SUPER_ADMIN" || roleCode === "ROLE_SUPER_ADMIN" || hasPermission("SUPER_ADMIN") || hasPermission("SUPER_ADMIN_ACCESS");
   }, [roleCode, hasPermission]);
 
   // Granular RBAC Permissions for UI Button Visibility & Authorization

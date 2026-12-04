@@ -1,12 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAudit } from '../../context/AuditContext';
 import { RiskBadge } from '../common/Badge';
 import { UserKRARecord, UserKRAItem } from '../../types';
 import { UniversalScopeAuditEngine } from './planner/UniversalScopeAuditEngine';
 import { resolveAuditDepartmentId } from '../../utils/exportUtils';
-import { useAuditSearchParamSync } from '../../hooks/useAuditSearchParamSync';
+import { useAuditSearchParamSync, useAuditUrlSubTab } from '../../hooks/useAuditSearchParamSync';
+import {
+  computeAiPlannerRiskScoresAction,
+  runAutomativeSopAnalysisAction,
+  type AutomativeRuleRunSummary,
+} from '@/lib/actions/audit-auto';
 
-const PLANNER_MODES = ['UNIVERSAL_SCOPE', 'SOP_PLANNER', 'KRA_SCOPE'] as const;
+const PLANNER_MODES = ['UNIVERSAL_SCOPE', 'RISK_RANKING', 'SOP_PLANNER', 'KRA_SCOPE'] as const;
 import {
   Sparkles,
   BookOpen,
@@ -48,19 +53,77 @@ export const AIAuditPlanner: React.FC = () => {
     finalizeUserScope,
     allUsers,
     createEngagement,
+    refreshAuditData,
     setActiveTab,
+    hasAuditPermission,
     addToast
   } = useAudit();
 
-  const [activePlannerMode, setActivePlannerMode] = useState<'UNIVERSAL_SCOPE' | 'SOP_PLANNER' | 'KRA_SCOPE'>('UNIVERSAL_SCOPE');
+  const canManagePlan = hasAuditPermission('AUDIT_PLAN_MANAGE');
+  const canManageEngagements = hasAuditPermission('AUDIT_ENGAGEMENTS_MANAGE');
+  const canManageKra = hasAuditPermission('AUDIT_KRA_MANAGE');
+  const canManageSop = hasAuditPermission('AUDIT_SOP_MANAGE');
 
-  useAuditSearchParamSync('mode', PLANNER_MODES, setActivePlannerMode);
+  const [activePlannerMode, setActivePlannerMode] = useState<'UNIVERSAL_SCOPE' | 'RISK_RANKING' | 'SOP_PLANNER' | 'KRA_SCOPE'>('UNIVERSAL_SCOPE');
+
+  useAuditSearchParamSync('mode', PLANNER_MODES, setActivePlannerMode, 'UNIVERSAL_SCOPE');
+  const selectPlannerMode = useAuditUrlSubTab('mode', 'UNIVERSAL_SCOPE', setActivePlannerMode);
+
+  // Phase 4 Data-Driven Risk Scores
+  const [riskScores, setRiskScores] = useState<Array<{
+    departmentId: string;
+    departmentCode: string;
+    departmentName: string;
+    controlsCount: number;
+    automatedCount: number;
+    ineffectiveControls: number;
+    openExceptions: number;
+    openFindings: number;
+    exceptionRatePct: number;
+    exposureInr: number;
+    compositeScore: number;
+    recommendedRating: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
+    rationale: string;
+  }>>([]);
+  const [isComputingRisk, setIsComputingRisk] = useState(false);
+
+  const handleComputeRiskScores = async () => {
+    setIsComputingRisk(true);
+    try {
+      const res = await computeAiPlannerRiskScoresAction();
+      if (res.success && Array.isArray(res.scores)) {
+        setRiskScores(res.scores);
+        addToast('Risk Scores Updated', `Ranked ${res.scores.length} departments by exception rate & INR exposure.`, 'SUCCESS');
+      } else {
+        addToast('Risk Scoring Failed', 'Could not compute live department risk scores.', 'ERROR');
+      }
+    } finally {
+      setIsComputingRisk(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activePlannerMode === 'RISK_RANKING' && riskScores.length === 0 && !isComputingRisk && canManagePlan) {
+      void handleComputeRiskScores();
+    }
+  }, [activePlannerMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // SOP Planner State
   const [selectedDeptId, setSelectedDeptId] = useState(() => resolveAuditDepartmentId(departments, 'sales', 'crm'));
   const [selectedProjectId, setSelectedProjectId] = useState(() => projects[0]?.id || '');
+  const [selectedSopId, setSelectedSopId] = useState<string>(() => sops[0]?.id || '');
   const [isGenerating, setIsGenerating] = useState(false);
   const [planGenerated, setPlanGenerated] = useState(true);
+  const [automativeRun, setAutomativeRun] = useState<{
+    sopCode: string;
+    sopTitle: string;
+    aiProvider: string;
+    totalRulesExecuted: number;
+    totalPopulation: number;
+    totalExceptions: number;
+    totalExposureInr: number;
+    results: AutomativeRuleRunSummary[];
+  } | null>(null);
   const [showPromptInspector, setShowPromptInspector] = useState(false);
   const [temperature, setTemperature] = useState(0.1);
   const [retrievalTopK, setRetrievalTopK] = useState(5);
@@ -80,17 +143,43 @@ export const AIAuditPlanner: React.FC = () => {
   const activeDept = departments.find(d => d.id === selectedDeptId);
   const activeProj = projects.find(p => p.id === selectedProjectId);
   const relevantSops = sops.filter(s => s.departmentId === selectedDeptId);
+  const activePlannerSop = sops.find(s => s.id === selectedSopId) || relevantSops[0] || sops[0];
 
   // Current active KRA record
   const selectedKraRecord = userKras.find(k => k.userId === selectedKraUserId) || userKras[0];
 
-  const handleGenerate = () => {
+  const handleGenerate = async () => {
+    if (!activePlannerSop) {
+      addToast('No SOP Indexed', 'Upload an SOP document first to run Automative AI Analysis.', 'ERROR');
+      return;
+    }
     setIsGenerating(true);
-    setTimeout(() => {
-      setIsGenerating(false);
+    try {
+      const res = await runAutomativeSopAnalysisAction(activePlannerSop.id);
+      if (!res.success || !res.results) {
+        addToast('Automative Analysis Failed', res.error || 'Could not analyze SOP.', 'ERROR');
+        return;
+      }
+      setAutomativeRun({
+        sopCode: res.sopCode || activePlannerSop.code,
+        sopTitle: res.sopTitle || activePlannerSop.title,
+        aiProvider: res.aiProvider || 'deterministic',
+        totalRulesExecuted: Number(res.totalRulesExecuted || 0),
+        totalPopulation: Number(res.totalPopulation || 0),
+        totalExceptions: Number(res.totalExceptions || 0),
+        totalExposureInr: Number(res.totalExposureInr || 0),
+        results: res.results,
+      });
       setPlanGenerated(true);
-      addToast('AI Scoping Synthesized', 'Grounding verified against active SOP clauses with 98.4% confidence', 'SUCCESS');
-    }, 800);
+      await refreshAuditData();
+      addToast(
+        'Automative AI Analysis Complete',
+        `${res.totalRulesExecuted} rules executed automatically (${res.totalExceptions} exceptions across ${res.totalPopulation} records).`,
+        Number(res.totalExceptions || 0) > 0 ? 'WARNING' : 'SUCCESS'
+      );
+    } finally {
+      setIsGenerating(false);
+    }
   };
 
   const handleApprovePlan = () => {
@@ -102,7 +191,7 @@ export const AIAuditPlanner: React.FC = () => {
       materialityThresholdCr: 0.35,
       overallRiskRating: 'HIGH',
       aiSuggestedScope: true,
-      aiScopingRationale: `Program synthesized from ${relevantSops[0]?.title} v${relevantSops[0]?.version}. High-risk sampling on flat discount approvals and channel partner registrations.`,
+      aiScopingRationale: `Program synthesized from ${activePlannerSop?.title || 'Indexed SOP'} v${activePlannerSop?.version || '1.0'}.`,
       objectives: [
         'Test 100% compliance with Delegation of Authority thresholds for sales concessions.',
         'Validate Channel Partner registration status before commission disbursements.',
@@ -232,16 +321,8 @@ NAME: Ar. Farhan Contractor | DESIGNATION: Head of Design & Site QS | DEPT: Desi
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
       {/* Top Banner */}
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'flex-start',
-        background: 'var(--bg-surface)',
-        border: '1px solid var(--border-medium)',
-        borderRadius: 'var(--radius-md)',
-        padding: '24px'
-      }}>
-        <div>
+      <div className="flex flex-col xl:flex-row xl:items-start xl:justify-between gap-4 p-6 rounded-md border border-border bg-surface">
+        <div className="min-w-0">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
             <span className="badge badge-gold" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
               <Sparkles size={12} /> AI Scoping & Program Architecture
@@ -258,10 +339,11 @@ NAME: Ar. Farhan Contractor | DESIGNATION: Head of Design & Site QS | DEPT: Desi
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: 10 }}>
+        <div className="flex flex-wrap gap-2">
           <button
+            type="button"
             className={`btn ${activePlannerMode === 'UNIVERSAL_SCOPE' ? 'btn-primary' : 'btn-secondary'}`}
-            onClick={() => setActivePlannerMode('UNIVERSAL_SCOPE')}
+            onClick={() => selectPlannerMode('UNIVERSAL_SCOPE')}
             style={{ display: 'flex', alignItems: 'center', gap: 6 }}
           >
             <Sparkles size={15} />
@@ -269,8 +351,19 @@ NAME: Ar. Farhan Contractor | DESIGNATION: Head of Design & Site QS | DEPT: Desi
           </button>
 
           <button
+            type="button"
+            className={`btn ${activePlannerMode === 'RISK_RANKING' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => selectPlannerMode('RISK_RANKING')}
+            style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+          >
+            <Sliders size={15} />
+            <span>Live Risk-Ranked Plan</span>
+          </button>
+
+          <button
+            type="button"
             className={`btn ${activePlannerMode === 'SOP_PLANNER' ? 'btn-primary' : 'btn-secondary'}`}
-            onClick={() => setActivePlannerMode('SOP_PLANNER')}
+            onClick={() => selectPlannerMode('SOP_PLANNER')}
             style={{ display: 'flex', alignItems: 'center', gap: 6 }}
           >
             <BookOpen size={15} />
@@ -278,8 +371,9 @@ NAME: Ar. Farhan Contractor | DESIGNATION: Head of Design & Site QS | DEPT: Desi
           </button>
 
           <button
+            type="button"
             className={`btn ${activePlannerMode === 'KRA_SCOPE' ? 'btn-primary' : 'btn-secondary'}`}
-            onClick={() => setActivePlannerMode('KRA_SCOPE')}
+            onClick={() => selectPlannerMode('KRA_SCOPE')}
             style={{ display: 'flex', alignItems: 'center', gap: 6 }}
           >
             <UserCheck size={15} />
@@ -293,6 +387,88 @@ NAME: Ar. Farhan Contractor | DESIGNATION: Head of Design & Site QS | DEPT: Desi
       {/* ========================================================================= */}
       {activePlannerMode === 'UNIVERSAL_SCOPE' && (
         <UniversalScopeAuditEngine />
+      )}
+
+      {/* ========================================================================= */}
+      {/* PHASE 4: DATA-DRIVEN DEPARTMENT RISK RANKING & NEXT-QUARTER PROPOSALS     */}
+      {/* ========================================================================= */}
+      {activePlannerMode === 'RISK_RANKING' && (
+        <div className="cal-card">
+          <div className="flex flex-wrap items-center justify-between gap-2" style={{ marginBottom: 16 }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: '1.1rem' }}>Department Risk Ranking (Automated Telemetry)</h3>
+              <p style={{ margin: '4px 0 0 0', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                Combines inherent control risk, historical ineffective controls, live exception rate, and open INR exposure.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm min-h-11 sm:min-h-0"
+              disabled={isComputingRisk}
+              onClick={handleComputeRiskScores}
+            >
+              <Sparkles size={14} />
+              <span>{isComputingRisk ? 'Scoring...' : 'Recompute Risk Matrix'}</span>
+            </button>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="cal-table" style={{ width: '100%' }}>
+              <thead>
+                <tr>
+                  <th>Department</th>
+                  <th>Risk Score</th>
+                  <th>Controls (Ineff)</th>
+                  <th>Open Auto Exc</th>
+                  <th>Open Findings</th>
+                  <th>Exposure (INR)</th>
+                  <th>Priority</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {riskScores.map((row) => (
+                  <tr key={row.departmentId}>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{row.departmentName}</div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{row.departmentCode}</div>
+                    </td>
+                    <td style={{ fontWeight: 700, color: row.compositeScore >= 50 ? 'var(--risk-critical)' : 'var(--accent-gold)' }}>
+                      {row.compositeScore} / 100
+                    </td>
+                    <td>{row.controlsCount} ({row.ineffectiveControls})</td>
+                    <td>{row.openExceptions} ({row.exceptionRatePct}%)</td>
+                    <td>{row.openFindings}</td>
+                    <td style={{ fontWeight: 600 }}>₹{row.exposureInr.toLocaleString('en-IN')}</td>
+                    <td><RiskBadge rating={row.recommendedRating} /></td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm min-h-11 sm:min-h-0"
+                        onClick={() => {
+                          createEngagement({
+                            title: `Risk-Ranked Q4 Audit: ${row.departmentName}`,
+                            departmentId: row.departmentId,
+                            quarter: 'Q4',
+                            overallRiskRating: row.recommendedRating,
+                            materialityThresholdCr: row.exposureInr > 5000000 ? 0.5 : 0.25,
+                            aiSuggestedScope: true,
+                            aiScopingRationale: row.rationale,
+                            objectives: [`Re-test ${row.ineffectiveControls} ineffective controls and remediate ${row.openExceptions} open exceptions.`],
+                            scope: [row.rationale],
+                          });
+                          setActiveTab('ENGAGEMENTS');
+                        }}
+                      >
+                        Propose Engagement
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
 
       {/* ========================================================================= */}
@@ -330,36 +506,35 @@ NAME: Ar. Farhan Contractor | DESIGNATION: Head of Design & Site QS | DEPT: Desi
               </div>
 
               <div className="form-group" style={{ margin: 0 }}>
-                <label className="form-label">Indexed SOP Clauses</label>
-                <div style={{
-                  padding: '9px 12px',
-                  background: 'var(--bg-surface-elevated)',
-                  border: '1px solid var(--border-medium)',
-                  borderRadius: 'var(--radius-sm)',
-                  fontSize: '0.825rem',
-                  color: 'var(--accent-teal)',
-                  fontWeight: 600,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8
-                }}>
-                  <BookOpen size={16} />
-                  <span>{relevantSops.length} Approved SOP(s) Indexed</span>
-                </div>
+                <label className="form-label">Target SOP for Automative Analysis</label>
+                <select
+                  value={activePlannerSop?.id || ''}
+                  onChange={e => setSelectedSopId(e.target.value)}
+                  className="form-select"
+                >
+                  {sops.length === 0 ? (
+                    <option value="">No SOPs uploaded yet</option>
+                  ) : (
+                    sops.map(s => (
+                      <option key={s.id} value={s.id}>{s.code} — {s.title}</option>
+                    ))
+                  )}
+                </select>
               </div>
 
               <button
+                type="button"
                 className="btn btn-primary"
                 style={{ height: 42 }}
                 onClick={handleGenerate}
-                disabled={isGenerating}
+                disabled={isGenerating || !activePlannerSop}
               >
                 {isGenerating ? (
-                  <span>Synthesizing SOP Embeddings...</span>
+                  <span>Running Automative AI Analysis...</span>
                 ) : (
                   <>
                     <Sparkles size={16} />
-                    <span>Generate Audit Program</span>
+                    <span>Run Automative AI Analysis</span>
                   </>
                 )}
               </button>
@@ -398,7 +573,7 @@ NAME: Ar. Farhan Contractor | DESIGNATION: Head of Design & Site QS | DEPT: Desi
                       Explainable AI Synthesis Active (Zero Hallucination Guaranteed)
                     </div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                      Model: AuditGPT-Enterprise-4.1 • Source: <strong>{relevantSops[0]?.fileName || 'Chandak_SOP_Master.pdf'}</strong> (v{relevantSops[0]?.version || '3.2'}) • Confidence: <strong>98.4%</strong>
+                      Source: <strong>{activePlannerSop?.fileName || 'No SOP Selected'}</strong> (v{activePlannerSop?.version || '1.0'}) • Period: <strong>{activePlannerSop?.effectiveDate || '—'} → {activePlannerSop?.expiryDate || '—'}</strong> • Zero Manual Parameters
                     </div>
                   </div>
                 </div>
@@ -414,8 +589,48 @@ NAME: Ar. Farhan Contractor | DESIGNATION: Head of Design & Site QS | DEPT: Desi
                 </div>
               </div>
 
+              {automativeRun && (
+                <div className="cal-card" style={{ borderColor: 'var(--accent-teal)' }}>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div>
+                      <span className="badge badge-pass" style={{ marginRight: 8 }}>
+                        AUTOMATIVE AI ANALYSIS COMPLETE ({automativeRun.aiProvider.toUpperCase()})
+                      </span>
+                      <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                        {automativeRun.totalRulesExecuted} rules executed · {automativeRun.totalPopulation.toLocaleString('en-IN')} records · {automativeRun.totalExceptions.toLocaleString('en-IN')} exceptions (₹{automativeRun.totalExposureInr.toLocaleString('en-IN')})
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setActiveTab('FINDINGS_MANAGER')}>
+                        Open Findings
+                      </button>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setActiveTab('CONTINUOUS_ANALYTICS')}>
+                        Open Analytics
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {automativeRun.results.map(r => (
+                      <div key={r.ruleKey} style={{ padding: 10, borderRadius: 'var(--radius-sm)', background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)' }}>
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <strong style={{ fontSize: '0.8rem' }}>{r.ruleKey}</strong>
+                          <span className={`badge ${r.status === 'PASS' ? 'badge-pass' : 'badge-fail'}`}>{r.status}</span>
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginBottom: 4 }}>{r.rationale}</div>
+                        {r.error && (
+                          <div style={{ fontSize: '0.72rem', color: 'var(--risk-critical-text)', marginBottom: 4 }}>{r.error}</div>
+                        )}
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                          {r.clauseNumber} · {r.exceptionCount}/{r.populationCount} exceptions · ₹{r.exceptionAmountInr.toLocaleString('en-IN')}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Structured Audit Scoping Output */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 24 }}>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div className="cal-card">
                   <h3 style={{ fontSize: '1.1rem', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Layers size={18} color="var(--accent-gold)" />
@@ -465,7 +680,7 @@ NAME: Ar. Farhan Contractor | DESIGNATION: Head of Design & Site QS | DEPT: Desi
                   </h3>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    {relevantSops[0]?.clauses.map(clause => (
+                    {(activePlannerSop?.clauses || []).map(clause => (
                       <div
                         key={clause.id}
                         style={{

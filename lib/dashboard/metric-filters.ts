@@ -94,11 +94,42 @@ export function computeOperationalHealth(metrics: any[]) {
   };
 }
 
-export function getRecordHref(m: any): string {
+import { appendReturnTo } from "@/lib/navigation/list-state";
+
+export function getRequiredPermissionForRecord(m: any): string | string[] | null {
+  const mod = String(m?.module || "").toLowerCase();
+  if (mod === "tickets") return "TICKETS_VIEW";
+  if (mod === "tasks" || mod === "sub tasks") return "TASKS_VIEW";
+  if (mod === "requirements") return "REQUIREMENTS_VIEW";
+  if (mod === "workspaces" || mod === "sub workspaces") return "WORKSPACES_VIEW";
+  if (mod === "drawings" || mod === "design") return ["DRAWINGS_VIEW", "DESIGN_PROJECTS_VIEW"];
+  if (mod === "dms") return "DMS_VIEW";
+  if (mod === "amc" || mod === "subscriptions") return "AMC_VIEW";
+  if (mod === "meet" || mod === "meetings" || mod === "decisions") return "MEETINGS_VIEW";
+  if (mod === "budget") return "BUDGET_VIEW";
+  if (mod === "audit") return "AUDIT_VIEW";
+  if (mod === "vehicle" || mod === "fleet" || mod === "trips" || mod === "maintenance") return "VEHICLE_VIEW";
+  return null;
+}
+
+export function getRecordHref(m: any, returnTo?: string | null): string {
   if (!m?.id) return "/";
-  if (m.module === "Tickets") return `/tickets/${m.id}`;
-  if (m.module === "Tasks" || m.module === "Sub Tasks") return `/tasks/${m.id}`;
-  if (m.module === "Requirements") return `/requirements/${m.id}`;
-  if (m.module === "Workspaces" || m.module === "Sub Workspaces") return `/workspaces`;
-  return "/";
+  const mod = String(m.module || "").toLowerCase();
+  let base = "/";
+  if (mod === "tickets") base = `/tickets/${m.id}`;
+  else if (mod === "tasks" || mod === "sub tasks") base = `/tasks/${m.id}`;
+  else if (mod === "requirements") base = `/requirements/${m.id}`;
+  else if (mod === "workspaces" || mod === "sub workspaces") base = `/workspaces?workspaceId=${encodeURIComponent(String(m.id))}`;
+  else if (mod === "drawings" || mod === "design") base = `/design/drawings?id=${encodeURIComponent(String(m.id))}`;
+  else if (mod === "dms") base = `/design/dms?doc=${encodeURIComponent(String(m.id))}`;
+  else if (mod === "amc") base = `/amc/contracts/${m.id}`;
+  else if (mod === "subscriptions") base = `/amc/subscriptions/${m.id}`;
+  else if (mod === "meet" || mod === "meetings") base = `/meet/meetings/${m.id}`;
+  else if (mod === "decisions") base = `/meet/decisions/${m.id}`;
+  else if (mod === "budget") base = `/budget/${m.id}`;
+  else if (mod === "audit") base = `/audit/engagements/${m.id}`;
+  else if (mod === "vehicle" || mod === "fleet") base = `/vehicle/inventory?id=${encodeURIComponent(String(m.id))}`;
+  else if (mod === "trips") base = `/vehicle/trips?id=${encodeURIComponent(String(m.id))}`;
+  else if (mod === "maintenance") base = `/vehicle/maintenance?id=${encodeURIComponent(String(m.id))}`;
+  return appendReturnTo(base, returnTo);
 }

@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useAudit } from '../../context/AuditContext';
 import { ContinuousAnomalyItem } from '../../types';
+import { runControlTestNowAction } from '@/lib/actions/audit-auto';
 import { RiskBadge, StatusBadge } from '../common/Badge';
 import { LiveAnomalyWaveform } from '../graphics/LiveAnomalyWaveform';
 import {
@@ -22,16 +23,92 @@ import {
   Network,
   Play,
   Download,
-  Loader2
+  Loader2,
+  Bot
 } from 'lucide-react';
 
 export const ContinuousAnalytics: React.FC = () => {
-  const { anomalies, updateAnomalyStatus, createFinding, setActiveTab, addToast } = useAudit();
+  const {
+    anomalies,
+    controlTests,
+    testRuns,
+    auditExceptions,
+    setTestRuns,
+    updateAnomalyStatus,
+    createFinding,
+    setActiveTab,
+    addToast
+  } = useAudit();
   const [selectedAnomaly, setSelectedAnomaly] = useState<ContinuousAnomalyItem | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [scoreThreshold, setScoreThreshold] = useState<number>(70);
   const [isScreening, setIsScreening] = useState<boolean>(false);
+  const [runningTestId, setRunningTestId] = useState<string | null>(null);
   const [screenedCount, setScreenedCount] = useState<number>(14820);
+
+  const liveStats = useMemo(() => {
+    const approvedTests = controlTests.filter((t) => t.status === 'APPROVED');
+    const openExcs = auditExceptions.filter((e) => e.state === 'OPEN');
+    const exposureInr = openExcs.reduce((acc, e) => acc + Number(e.amountInr || 0), 0);
+    const totalScreenedFromRuns = testRuns.reduce((acc, r) => acc + Number(r.populationCount || 0), 0);
+    const topRulesMap = new Map<string, { ruleKey: string; openCount: number; exposureInr: number; company: string }>();
+    for (const exc of openExcs) {
+      const run = testRuns.find((r) => r.id === exc.runId);
+      const rk = run?.ruleKey || exc.testId;
+      const prev = topRulesMap.get(rk) || { ruleKey: rk, openCount: 0, exposureInr: 0, company: exc.company || 'Chandak Group' };
+      prev.openCount += 1;
+      prev.exposureInr += Number(exc.amountInr || 0);
+      topRulesMap.set(rk, prev);
+    }
+    const leaderboard = Array.from(topRulesMap.values())
+      .sort((a, b) => b.exposureInr - a.exposureInr || b.openCount - a.openCount)
+      .slice(0, 6);
+    return {
+      approvedTests,
+      openExcs,
+      exposureInr,
+      totalScreened: totalScreenedFromRuns > 0 ? totalScreenedFromRuns : screenedCount,
+      recentRuns: testRuns.slice(0, 6),
+      leaderboard,
+    };
+  }, [controlTests, testRuns, auditExceptions, screenedCount]);
+
+  const handleRunApprovedTest = async (testId: string, ruleKey: string) => {
+    setRunningTestId(testId);
+    try {
+      const res = await runControlTestNowAction(testId);
+      if (!res.ok) {
+        addToast('Automated Test Failed', res.error || `Rule ${ruleKey} did not complete.`, 'ERROR');
+      } else {
+        addToast(
+          'Automated Rule Completed',
+          `${ruleKey}: ${res.exceptionCount} / ${res.populationCount} exceptions (₹${Number(res.exceptionAmountInr || 0).toLocaleString('en-IN')}).`,
+          'SUCCESS'
+        );
+        if (res.runId) {
+          setTestRuns((prev) => [
+            {
+              id: res.runId!,
+              testId,
+              ruleKey,
+              ruleVersion: '1.0',
+              periodFrom: new Date().toISOString().slice(0, 10),
+              periodTo: new Date().toISOString().slice(0, 10),
+              populationCount: Number(res.populationCount || 0),
+              exceptionCount: Number(res.exceptionCount || 0),
+              exceptionAmountInr: Number(res.exceptionAmountInr || 0),
+              status: 'DONE',
+              startedAt: new Date().toISOString(),
+              triggeredBy: 'USER',
+            },
+            ...prev,
+          ]);
+        }
+      }
+    } finally {
+      setRunningTestId(null);
+    }
+  };
 
   const filteredAnomalies = anomalies.filter(a => {
     const matchesCategory = categoryFilter === 'ALL' || a.category === categoryFilter;
@@ -119,7 +196,14 @@ export const ContinuousAnalytics: React.FC = () => {
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: 10 }}>
+        <div className="flex flex-wrap gap-2">
+          <button
+            className="btn btn-secondary btn-sm"
+            onClick={() => setActiveTab('LIVE_DATA_FEEDS')}
+            title="Query live IN4 ERP and Salesforce audit feeds"
+          >
+            <Network size={14} /> Live IN4 &amp; SFDC Feeds
+          </button>
           <button
             className="btn btn-secondary btn-sm"
             onClick={handleExportAnomaliesCSV}
@@ -154,12 +238,110 @@ export const ContinuousAnalytics: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <Activity size={18} color="var(--accent-teal)" />
           <span>
-            <strong>SURVEILLANCE NODE STATUS:</strong> {screenedCount.toLocaleString('en-IN')} live ERP records screened in past 24h across Chandak entities.
+            <strong>SURVEILLANCE NODE STATUS:</strong> {liveStats.totalScreened.toLocaleString('en-IN')} ERP/CRM records screened · {liveStats.approvedTests.length} approved auto-tests · {liveStats.openExcs.length} open exceptions (₹{Math.round(liveStats.exposureInr).toLocaleString('en-IN')}).
           </span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--status-pass)', display: 'inline-block' }} />
           <span style={{ color: 'var(--status-pass)', fontWeight: 600, fontSize: '0.75rem' }}>Active Live Feed</span>
+        </div>
+      </div>
+
+      {/* Live Automated Test Runs & Exposure Leaderboard */}
+      <div className="cal-card" style={{ marginBottom: 20 }}>
+        <div className="flex flex-wrap items-center justify-between gap-2" style={{ marginBottom: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Bot size={17} color="var(--accent-gold)" />
+            <h3 style={{ margin: 0, fontSize: '1rem' }}>Automated Control Executions &amp; Exception Exposures</h3>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm min-h-11 sm:min-h-0"
+              onClick={() => setActiveTab('PROCESS_CONTROL_LIBRARY')}
+            >
+              Configure Auto-Tests ({controlTests.length})
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm min-h-11 sm:min-h-0"
+              onClick={() => setActiveTab('FINDINGS_MANAGER')}
+            >
+              Review Draft Findings
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div>
+            <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8 }}>
+              Approved Controls Ready to Run ({liveStats.approvedTests.length})
+            </div>
+            {liveStats.approvedTests.length === 0 ? (
+              <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0 }}>
+                Approve any IN4 or Salesforce control rule under Process &amp; Control Library to run scheduled checks.
+              </p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {liveStats.approvedTests.slice(0, 5).map((t) => (
+                  <div
+                    key={t.id}
+                    className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded border border-border bg-surface"
+                  >
+                    <div>
+                      <div style={{ fontSize: '0.8rem', fontWeight: 600 }}>{t.ruleKey}</div>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                        {t.source} · {t.frequency} · {t.lastRunAt ? `Last run ${t.lastRunAt.slice(0, 10)}` : 'Pending first run'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm min-h-11 sm:min-h-0"
+                      disabled={runningTestId === t.id}
+                      onClick={() => handleRunApprovedTest(t.id, t.ruleKey)}
+                    >
+                      {runningTestId === t.id ? <Loader2 size={13} className="spin" /> : <Play size={13} />}
+                      <span>{runningTestId === t.id ? 'Running...' : 'Run Now'}</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8 }}>
+              Top Open Exception Exposures ({liveStats.openExcs.length})
+            </div>
+            {liveStats.leaderboard.length === 0 ? (
+              <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0 }}>
+                No open automated exceptions persisted yet. Run an approved test to populate exception telemetry.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="cal-table" style={{ width: '100%' }}>
+                  <thead>
+                    <tr>
+                      <th>Rule</th>
+                      <th>Open Items</th>
+                      <th>Exposure (INR)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {liveStats.leaderboard.map((item) => (
+                      <tr key={item.ruleKey}>
+                        <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem' }}>{item.ruleKey}</td>
+                        <td>{item.openCount}</td>
+                        <td style={{ fontWeight: 700, color: 'var(--risk-critical)' }}>
+                          ₹{Math.round(item.exposureInr).toLocaleString('en-IN')}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

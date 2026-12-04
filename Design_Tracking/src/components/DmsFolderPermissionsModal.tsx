@@ -190,6 +190,7 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
       const baseCanUpload = defaultPresetForNewUsers === "CONTRIBUTOR" || defaultPresetForNewUsers === "FULL_ACCESS";
       const baseCanDelete = defaultPresetForNewUsers === "FULL_ACCESS";
       const baseCanManage = defaultPresetForNewUsers === "FULL_ACCESS";
+      const baseCanQc = defaultPresetForNewUsers === "FULL_ACCESS";
 
       newEntries.push({
         id: `temp-${Date.now()}-${uid}`,
@@ -202,7 +203,8 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
         canUpload: baseCanUpload,
         canDownload: baseCanDownload,
         canDelete: baseCanDelete,
-        canManage: baseCanManage
+        canManage: baseCanManage,
+        canQc: baseCanQc,
       });
     });
 
@@ -213,7 +215,7 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
   };
 
   // Permission toggles for existing assigned rows
-  const handleTogglePermission = (index: number, key: "canView" | "canUpload" | "canDownload" | "canDelete" | "canManage") => {
+  const handleTogglePermission = (index: number, key: "canView" | "canUpload" | "canDownload" | "canDelete" | "canManage" | "canQc") => {
     setAssignedPermissions(prev => {
       const updated = [...prev];
       const target = { ...updated[index] };
@@ -224,9 +226,10 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
         target.canDownload = false;
         target.canDelete = false;
         target.canManage = false;
+        target.canQc = false;
       }
       // If any write right is enabled, automatically enable View
-      if ((key === "canUpload" || key === "canDownload" || key === "canDelete" || key === "canManage") && target[key]) {
+      if ((key === "canUpload" || key === "canDownload" || key === "canDelete" || key === "canManage" || key === "canQc") && target[key]) {
         target.canView = true;
       }
       updated[index] = target;
@@ -245,18 +248,21 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
         target.canUpload = false;
         target.canDelete = false;
         target.canManage = false;
+        target.canQc = false;
       } else if (preset === "CONTRIBUTOR") {
         target.canView = true;
         target.canDownload = true;
         target.canUpload = true;
         target.canDelete = false;
         target.canManage = false;
+        target.canQc = false;
       } else if (preset === "FULL_ACCESS") {
         target.canView = true;
         target.canDownload = true;
         target.canUpload = true;
         target.canDelete = true;
         target.canManage = true;
+        target.canQc = true;
       }
       updated[index] = target;
       return updated;
@@ -799,6 +805,12 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
                         <span>Delete</span>
                       </div>
                     </th>
+                    <th className="py-2.5 px-2 text-center w-20" title="Can approve/reject QA & QC documents in this folder">
+                      <div className="flex flex-col items-center gap-0.5">
+                        <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
+                        <span>QA Approve</span>
+                      </div>
+                    </th>
                     <th className="py-2.5 px-2 text-center w-20" title="Can manage folder permissions and settings">
                       <div className="flex flex-col items-center gap-0.5">
                         <Key className="h-3.5 w-3.5 text-accent-soft-text" />
@@ -812,13 +824,13 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
                 <tbody className="divide-y divide-border">
                   {isLoading ? (
                     <tr>
-                      <td colSpan={8} className="py-8 text-center text-muted-foreground">
+                      <td colSpan={9} className="py-8 text-center text-muted-foreground">
                         Loading folder access matrix…
                       </td>
                     </tr>
                   ) : assignedPermissions.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-8 text-center text-muted-foreground space-y-1.5">
+                      <td colSpan={9} className="py-8 text-center text-muted-foreground space-y-1.5">
                         <Users className="h-6 w-6 mx-auto opacity-40 text-primary" />
                         <p className="font-semibold text-xs text-foreground">No explicit users assigned.</p>
                         <p className="text-[11px]">
@@ -898,6 +910,16 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
                             checked={perm.canDelete}
                             onChange={() => handleTogglePermission(index, "canDelete")}
                             className="rounded text-danger-text focus:ring-danger-border cursor-pointer"
+                          />
+                        </td>
+
+                        {/* QA / QC Approve Checkbox */}
+                        <td className="py-2.5 px-2 text-center">
+                          <input
+                            type="checkbox"
+                            checked={!!perm.canQc}
+                            onChange={() => handleTogglePermission(index, "canQc")}
+                            className="rounded text-primary focus:ring-ring cursor-pointer"
                           />
                         </td>
 

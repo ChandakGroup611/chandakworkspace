@@ -90,15 +90,10 @@ export const AuditMaterialitySamplingCurve: React.FC = () => {
       </div>
 
       {/* 2-Column Split: Controls + Visual Gauges */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'minmax(300px, 1fr) minmax(380px, 1.3fr)',
-        gap: 20,
-        alignItems: 'start'
-      }}>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         {/* Left Column: Interactive Audit Sliders */}
         <div style={{
-          background: 'rgba(10, 16, 30, 0.7)',
+          background: 'var(--bg-surface-elevated)',
           padding: '16px',
           borderRadius: 'var(--radius-sm)',
           border: '1px solid var(--border-subtle)',
@@ -209,7 +204,7 @@ export const AuditMaterialitySamplingCurve: React.FC = () => {
         {/* Right Column: Visual Materiality Ladder & SVG Distribution Curve */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {/* 3 Materiality Metric Boxes */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div style={{
               background: 'rgba(212, 175, 55, 0.08)',
               border: '1px solid rgba(212, 175, 55, 0.3)',
@@ -264,13 +259,13 @@ export const AuditMaterialitySamplingCurve: React.FC = () => {
 
           {/* SVG Statistical Distribution Bell Curve */}
           <div style={{
-            background: 'rgba(5, 10, 22, 0.7)',
+            background: 'var(--bg-surface-elevated)',
             borderRadius: 'var(--radius-sm)',
             border: '1px solid var(--border-subtle)',
             padding: '12px 16px',
             position: 'relative'
           }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+            <div className="flex flex-wrap justify-between items-center gap-2 mb-1.5">
               <span style={{ fontSize: '0.725rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
                 Statistical Substantive Sample: <strong style={{ color: 'var(--accent-gold)' }}>{computedSampleSize} Items</strong> of {populationSize.toLocaleString()}
               </span>
@@ -307,18 +302,11 @@ export const AuditMaterialitySamplingCurve: React.FC = () => {
               <text x="500" y="22" fill="#F43F5E" fontSize="9" fontWeight="700" textAnchor="middle">OM: ₹{overallMaterialityLakhs.toFixed(1)}L</text>
 
               {/* Base Axis */}
-              <line x1="30" y1={svgHeight - 30} x2={svgWidth - 30} y2={svgHeight - 30} stroke="rgba(255,255,255,0.15)" strokeWidth="1" />
+              <line x1="30" y1={svgHeight - 30} x2={svgWidth - 30} y2={svgHeight - 30} stroke="var(--border-medium)" strokeWidth="1" />
             </svg>
 
             {/* Bottom Citation */}
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              fontSize: '0.675rem',
-              color: 'var(--text-muted)',
-              marginTop: 6
-            }}>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[0.675rem] text-[var(--text-muted)] mt-1.5">
               <span>Standard: ICAI SIA 530 Audit Sampling</span>
               <span>Sample Error Extrapolation Risk: <strong style={{ color: 'var(--status-pass)' }}>&lt; 5.0%</strong></span>
             </div>

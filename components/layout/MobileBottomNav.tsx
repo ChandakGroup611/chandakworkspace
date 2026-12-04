@@ -14,14 +14,21 @@ import { usePathname } from "next/navigation";
 import { LayoutDashboard, FolderKanban, Ticket, FileCheck2, Menu, Plus, FolderPlus, ChevronRight, PlusCircle, Car, Calendar, Wrench, Layers, FileText, CheckCircle2, LineChart, Video, Wallet, ShieldCheck, Database } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { usePermissions } from "@/hooks/usePermissions";
 
-type Tab = { label: string; href: string; icon: React.ElementType; match: (p: string) => boolean };
+type Tab = {
+  label: string;
+  href: string;
+  icon: React.ElementType;
+  match: (p: string) => boolean;
+  permission?: string | string[];
+};
 
 const TABS: Record<string, Tab[]> = {
   task: [
     { label: "Home", href: "/", icon: LayoutDashboard, match: (p) => p === "/" },
-    { label: "Tasks", href: "/workspaces/tasks", icon: FolderKanban, match: (p) => p.startsWith("/workspaces") || p.startsWith("/tasks") },
-    { label: "Tickets", href: "/tickets", icon: Ticket, match: (p) => p.startsWith("/tickets") || p.startsWith("/support") },
+    { label: "Tasks", href: "/workspaces/tasks", icon: FolderKanban, match: (p) => p.startsWith("/workspaces") || p.startsWith("/tasks"), permission: ["TASKS_VIEW", "WORKSPACES_VIEW"] },
+    { label: "Tickets", href: "/tickets", icon: Ticket, match: (p) => p.startsWith("/tickets") || p.startsWith("/support"), permission: "TICKETS_VIEW" },
     // Requirements moved to More (1 Dec 2026) to make room for + in the middle
   ],
   vehicle: [
@@ -31,34 +38,34 @@ const TABS: Record<string, Tab[]> = {
     { label: "Service", href: "/vehicle/maintenance", icon: Wrench, match: (p) => p.startsWith("/vehicle/maintenance") },
   ],
   design: [
-    { label: "Matrix", href: "/design/matrix", icon: Layers, match: (p) => p === "/design" || p.startsWith("/design/matrix") },
-    { label: "Drawings", href: "/design/drawings", icon: FileText, match: (p) => p.startsWith("/design/drawings") },
-    { label: "Approvals", href: "/design/approvals", icon: CheckCircle2, match: (p) => p.startsWith("/design/approvals") },
-    { label: "Reports", href: "/design/reports", icon: LineChart, match: (p) => p.startsWith("/design/reports") },
+    { label: "Matrix", href: "/design/matrix", icon: Layers, match: (p) => p === "/design" || p.startsWith("/design/matrix"), permission: ["DESIGN_PROJECTS_VIEW", "MATRIX_EDIT"] },
+    { label: "Drawings", href: "/design/drawings", icon: FileText, match: (p) => p.startsWith("/design/drawings"), permission: ["DRAWINGS_VIEW", "DRAWINGS_UPLOAD"] },
+    { label: "Approvals", href: "/design/approvals", icon: CheckCircle2, match: (p) => p.startsWith("/design/approvals"), permission: ["DRAWINGS_APPROVE_GFC", "DRAWINGS_VIEW"] },
+    { label: "Reports", href: "/design/reports", icon: LineChart, match: (p) => p.startsWith("/design/reports"), permission: "DESIGN_PROJECTS_VIEW" },
   ],
   dashboards: [
     { label: "All", href: "/dashboards", icon: LayoutDashboard, match: (p) => p === "/dashboards" },
-    { label: "IT", href: "/dashboards/it", icon: LineChart, match: (p) => p.startsWith("/dashboards/it") },
-    { label: "Marketing", href: "/dashboards/mkt", icon: LineChart, match: (p) => p.startsWith("/dashboards/mkt") },
+    { label: "IT", href: "/dashboards/it", icon: LineChart, match: (p) => p.startsWith("/dashboards/it"), permission: "DASH_IT_VIEW" },
+    { label: "Marketing", href: "/dashboards/mkt", icon: LineChart, match: (p) => p.startsWith("/dashboards/mkt"), permission: "DASH_MKT_VIEW" },
   ],
   amc: [
     // Each AMC section is its own route (components/amc/AMCShell.tsx); Menu reaches Transactions & Analytics.
-    { label: "Dashboard", href: "/amc", icon: LayoutDashboard, match: (p) => p === "/amc" },
-    { label: "Contracts", href: "/amc/contracts", icon: ShieldCheck, match: (p) => p.startsWith("/amc/contracts") },
-    { label: "Subscriptions", href: "/amc/subscriptions", icon: FileText, match: (p) => p.startsWith("/amc/subscriptions") },
-    { label: "Reports", href: "/amc/reports", icon: LineChart, match: (p) => p.startsWith("/amc/reports") || p.startsWith("/amc/transactions") || p.startsWith("/amc/analytics") },
+    { label: "Dashboard", href: "/amc", icon: LayoutDashboard, match: (p) => p === "/amc", permission: "AMC_VIEW" },
+    { label: "Contracts", href: "/amc/contracts", icon: ShieldCheck, match: (p) => p.startsWith("/amc/contracts"), permission: "AMC_VIEW" },
+    { label: "Subscriptions", href: "/amc/subscriptions", icon: FileText, match: (p) => p.startsWith("/amc/subscriptions"), permission: "AMC_VIEW" },
+    { label: "Reports", href: "/amc/reports", icon: LineChart, match: (p) => p.startsWith("/amc/reports") || p.startsWith("/amc/transactions") || p.startsWith("/amc/analytics"), permission: "AMC_VIEW" },
   ],
   meet: [
-    { label: "Overview", href: "/meet", icon: LayoutDashboard, match: (p) => p === "/meet" },
-    { label: "Meetings", href: "/meet/meetings", icon: Video, match: (p) => p.startsWith("/meet/meetings") || p.startsWith("/meet/sessions") || p.startsWith("/meet/live") },
-    { label: "Tasks", href: "/meet/tasks", icon: CheckCircle2, match: (p) => p.startsWith("/meet/tasks") || p.startsWith("/meet/points") },
-    { label: "Calendar", href: "/meet/calendar", icon: Calendar, match: (p) => p.startsWith("/meet/calendar") },
+    { label: "Overview", href: "/meet", icon: LayoutDashboard, match: (p) => p === "/meet", permission: "MEETINGS_VIEW" },
+    { label: "Meetings", href: "/meet/meetings", icon: Video, match: (p) => p.startsWith("/meet/meetings") || p.startsWith("/meet/sessions") || p.startsWith("/meet/live"), permission: "MEETINGS_VIEW" },
+    { label: "Tasks", href: "/meet/tasks", icon: CheckCircle2, match: (p) => p.startsWith("/meet/tasks") || p.startsWith("/meet/points"), permission: ["MEETINGS_VIEW", "ACTION_ITEMS_UPDATE"] },
+    { label: "Calendar", href: "/meet/calendar", icon: Calendar, match: (p) => p.startsWith("/meet/calendar"), permission: "MEETINGS_VIEW" },
   ],
   audit: [
-    { label: "Cockpit", href: "/audit", icon: LayoutDashboard, match: (p) => p === "/audit" || p === "/audit/my-work" },
-    { label: "Audits", href: "/audit/engagements", icon: FolderKanban, match: (p) => p.startsWith("/audit/engagements") || p.startsWith("/audit/plan") || p.startsWith("/audit/universe") },
-    { label: "Evidence", href: "/audit/evidence", icon: FileCheck2, match: (p) => p.startsWith("/audit/evidence") || p.startsWith("/audit/testing") || p.startsWith("/audit/sampling") },
-    { label: "Findings", href: "/audit/findings", icon: ShieldCheck, match: (p) => p.startsWith("/audit/findings") || p.startsWith("/audit/capa") || p.startsWith("/audit/reports") },
+    { label: "Cockpit", href: "/audit", icon: LayoutDashboard, match: (p) => p === "/audit" || p === "/audit/my-work", permission: "AUDIT_VIEW" },
+    { label: "Audits", href: "/audit/engagements", icon: FolderKanban, match: (p) => p.startsWith("/audit/engagements") || p.startsWith("/audit/plan") || p.startsWith("/audit/universe") || p.startsWith("/audit/ai-planner") || p.startsWith("/audit/sops") || p.startsWith("/audit/controls"), permission: "AUDIT_VIEW" },
+    { label: "Evidence", href: "/audit/evidence", icon: FileCheck2, match: (p) => p.startsWith("/audit/evidence") || p.startsWith("/audit/testing") || p.startsWith("/audit/sampling") || p.startsWith("/audit/data-feeds"), permission: ["AUDIT_EVIDENCE_UPLOAD", "AUDIT_VIEW"] },
+    { label: "Findings", href: "/audit/findings", icon: ShieldCheck, match: (p) => p.startsWith("/audit/findings") || p.startsWith("/audit/capa") || p.startsWith("/audit/reports"), permission: ["AUDIT_FINDINGS_MANAGE", "AUDIT_VIEW"] },
   ],
 };
 
@@ -77,16 +84,39 @@ function getBudgetTabs(projectId?: string | null): Tab[] {
 
 // What + creates (1 Dec 2026): the same choices as "New item" on Home
 const CREATE = [
-  { label: "New task", href: "/workspaces/tasks?create=true", icon: FolderKanban, hue: "#4f46e5" },
-  { label: "New ticket", href: "/tickets?create=true", icon: Ticket, hue: "#db2777" },
-  { label: "New requirement", href: "/requirements?create=true", icon: FileCheck2, hue: "#059669" },
-  { label: "New workspace", href: "/workspaces?create=true", icon: FolderPlus, hue: "#d97706" },
+  { label: "New task", href: "/workspaces/tasks?create=true", icon: FolderKanban, hue: "#4f46e5", permission: "TASKS_CREATE" },
+  { label: "New ticket", href: "/tickets?create=true", icon: Ticket, hue: "#db2777", permission: "TICKETS_CREATE" },
+  { label: "New requirement", href: "/requirements?create=true", icon: FileCheck2, hue: "#059669", permission: "REQUIREMENTS_CREATE" },
+  { label: "New workspace", href: "/workspaces?create=true", icon: FolderPlus, hue: "#d97706", permission: "WORKSPACES_CREATE" },
 ];
+
+function moduleCodeForNavKey(key: string): string {
+  if (key === "budget") return "ORG_BUDGET";
+  if (key === "meet") return "CHANDAK_MEET";
+  if (key === "audit") return "AUDIT_LENS";
+  if (key === "vehicle") return "VEHICLE_DESK";
+  if (key === "design") return "DESIGN_TRACKING";
+  if (key === "dashboards") return "DASHBOARDS";
+  if (key === "amc") return "AMC";
+  return "TASK_WORKFLOW";
+}
 
 export default function MobileBottomNav({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }) {
   const [mounted, setMounted] = React.useState(false);
   const [createOpen, setCreateOpen] = React.useState(false);
   const pathname = usePathname() || "/";
+  const { assignedModules = [], hasPermission, hasAnyPermission, loading: permsLoading, roleCode } = usePermissions();
+  const isSuperAdmin =
+    ["SUPER_ADMIN", "ROLE_SUPER_ADMIN"].includes((roleCode || "").toUpperCase()) ||
+    hasPermission("SUPER_ADMIN") ||
+    hasPermission("SUPER_ADMIN_ACCESS");
+
+  const hasPerm = (perm?: string | string[]) => {
+    if (!perm) return true;
+    if (isSuperAdmin) return true;
+    if (permsLoading) return false;
+    return Array.isArray(perm) ? hasAnyPermission(perm) : hasPermission(perm);
+  };
 
   React.useEffect(() => {
     setMounted(true);
@@ -118,10 +148,22 @@ export default function MobileBottomNav({ onOpenMobileMenu }: { onOpenMobileMenu
     }
   }
 
-  const tabs = key === "budget" ? getBudgetTabs(budgetPid) : TABS[key];
+  const modCode = moduleCodeForNavKey(key);
+  const hasModuleAccess =
+    !permsLoading &&
+    (isSuperAdmin
+      ? assignedModules.length === 0 || assignedModules.includes(modCode) || (modCode === "AMC" && assignedModules.includes("TASK_WORKFLOW"))
+      : assignedModules.includes(modCode) || (modCode === "AMC" && assignedModules.includes("TASK_WORKFLOW")));
+
+  if (!hasModuleAccess) return null;
+
+  const rawTabs = key === "budget" ? getBudgetTabs(budgetPid) : TABS[key];
+  const tabs = rawTabs.filter((t) => hasPerm(t.permission));
+  const createItems = CREATE.filter((c) => hasPerm(c.permission));
+  const showMastersShortcut = hasPerm(["MASTERS_VIEW", "SYSTEM_MASTERS_VIEW"]);
 
   const item = "flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md py-1.5 text-[11px] transition-colors";
-  const showCreate = key === "task";
+  const showCreate = key === "task" && createItems.length > 0;
   // On a task or requirement page, phones show that record's own action bar at the bottom instead (1 Dec 2026)
   const segs = pathname.split("/");
   const onRecord = segs.length === 3 && (segs[1] === "tasks" || (segs[1] === "tickets" && !["reports", "dashboard", "automations"].includes(segs[2])) || (segs[1] === "requirements" && !["reports", "approvals", "grooming"].includes(segs[2])));
@@ -142,7 +184,7 @@ export default function MobileBottomNav({ onOpenMobileMenu }: { onOpenMobileMenu
     <>
     <nav
       aria-label="Quick navigation"
-      className={cn("fixed inset-x-0 bottom-0 z-[var(--z-mobile-nav)] border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(16,24,40,0.06)] backdrop-blur-md md:hidden", onRecord && "max-sm:hidden")}
+      className={cn("fixed inset-x-0 bottom-0 z-[var(--z-mobile-nav)] border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(16,24,40,0.06)] md:hidden", onRecord && "max-sm:hidden")}
     >
       <div className="mx-auto flex h-16 max-w-lg items-stretch gap-1 px-2">
         {(showCreate ? tabs.slice(0, half) : tabs).map(renderTab)}
@@ -168,7 +210,7 @@ export default function MobileBottomNav({ onOpenMobileMenu }: { onOpenMobileMenu
     {showCreate && (
       <BottomSheet open={createOpen} onOpenChange={setCreateOpen} title="Create">
         <div className="grid grid-cols-2 gap-3">
-          {CREATE.map((c) => {
+          {createItems.map((c) => {
             const Icon = c.icon;
             return (
               <Link key={c.href} href={c.href} prefetch={false} onClick={() => setCreateOpen(false)}
@@ -181,9 +223,11 @@ export default function MobileBottomNav({ onOpenMobileMenu }: { onOpenMobileMenu
             );
           })}
         </div>
-        <Link href="/masters?create=true" prefetch={false} onClick={() => setCreateOpen(false)} className="mt-3 flex min-h-12 items-center gap-3 rounded-2xl border border-border bg-surface px-4 text-[14px] text-foreground">
-          <Database className="h-4 w-4 text-muted" aria-hidden /> <span className="flex-1">Master configuration</span> <ChevronRight className="h-4 w-4 text-muted" aria-hidden />
-        </Link>
+        {showMastersShortcut && (
+          <Link href="/masters?create=true" prefetch={false} onClick={() => setCreateOpen(false)} className="mt-3 flex min-h-12 items-center gap-3 rounded-2xl border border-border bg-surface px-4 text-[14px] text-foreground">
+            <Database className="h-4 w-4 text-muted" aria-hidden /> <span className="flex-1">Master configuration</span> <ChevronRight className="h-4 w-4 text-muted" aria-hidden />
+          </Link>
+        )}
       </BottomSheet>
     )}
     </>

@@ -16,7 +16,7 @@ import { CustomerMilestonesAuditView } from './realestate/CustomerMilestonesAudi
 import { CommercialLeasingAuditView } from './realestate/CommercialLeasingAuditView';
 import { Form3SimulatorModal } from './realestate/Form3SimulatorModal';
 import { exportContractorBillsToCSV, resolveAuditDepartmentId } from '../../utils/exportUtils';
-import { useAuditSearchParamSync } from '../../hooks/useAuditSearchParamSync';
+import { useAuditSearchParamSync, useAuditUrlSubTab } from '../../hooks/useAuditSearchParamSync';
 
 const REAL_ESTATE_SUB_TABS = [
   'RA_BILLS',
@@ -73,10 +73,14 @@ export const RealEstateAuditHub: React.FC = () => {
     departments,
     selectedProjectId,
     createFinding,
+    hasAuditPermission,
     setActiveTab,
     addToast,
     openFormulaInspector
   } = useAudit();
+
+  const canRealEstate = hasAuditPermission('AUDIT_REAL_ESTATE');
+  const canManageFindings = hasAuditPermission('AUDIT_FINDINGS_MANAGE');
 
   const [activeSubTab, setActiveSubTab] = useState<
     | 'RA_BILLS'
@@ -92,7 +96,8 @@ export const RealEstateAuditHub: React.FC = () => {
     | 'RERA_ESCROW'
   >('RA_BILLS');
 
-  useAuditSearchParamSync('tab', REAL_ESTATE_SUB_TABS, setActiveSubTab);
+  useAuditSearchParamSync('tab', REAL_ESTATE_SUB_TABS, setActiveSubTab, 'RA_BILLS');
+  const selectSubTab = useAuditUrlSubTab('tab', 'RA_BILLS', setActiveSubTab);
 
   const [isForm3SimulatorOpen, setIsForm3SimulatorOpen] = useState(false);
 
@@ -133,9 +138,9 @@ export const RealEstateAuditHub: React.FC = () => {
   const totalGhostWorkers = laborAudits.reduce((acc, l) => acc + (l.ghostLaborVarianceCount > 0 ? l.ghostLaborVarianceCount : 0), 0);
   const totalTaxShortfallLakhs = realEstateTaxes.reduce((acc, t) => acc + t.varianceShortfallINR, 0) / 100000;
 
-  const handleEscalateBillToFinding = (bill: ContractorRABill) => {
+  const handleEscalateBillToFinding = async (bill: ContractorRABill) => {
     const proj = projects.find(p => p.id === bill.projectId);
-    createFinding({
+    const ok = await createFinding({
       title: `Contractor RA Bill Discrepancy & JMR Overbilling: ${bill.contractorName} (${bill.billNumber})`,
       departmentId: resolveAuditDepartmentId(departments, 'finance', 'account', 'qs', 'civil'),
       projectId: bill.projectId,
@@ -148,13 +153,12 @@ export const RealEstateAuditHub: React.FC = () => {
       financialExposureINR: bill.rateBoqVerification.unapprovedExtraAmountINR + (bill.jmrVerification.discrepancyAreaSqM * 3000),
       actionOwnerName: 'VP — Contracts & Quantity Surveying'
     });
-    setActiveTab('FINDINGS_MANAGER');
-    addToast('Audit Finding Created', 'Contractor RA Bill exception escalated to 5-Part Finding', 'SUCCESS');
+    if (ok) setActiveTab('FINDINGS_MANAGER');
   };
 
-  const handleEscalateMaterialToFinding = (recon: MaterialReconciliation) => {
+  const handleEscalateMaterialToFinding = async (recon: MaterialReconciliation) => {
     const proj = projects.find(p => p.id === recon.projectId);
-    createFinding({
+    const ok = await createFinding({
       title: `Excessive Material Wastage & Scrap Leakage: ${recon.materialType} at ${proj?.name || 'Project'}`,
       departmentId: resolveAuditDepartmentId(departments, 'finance', 'account', 'proc', 'civil'),
       projectId: recon.projectId,
@@ -167,8 +171,7 @@ export const RealEstateAuditHub: React.FC = () => {
       financialExposureINR: recon.financialExposureINR,
       actionOwnerName: 'Chief Project Officer (CPO)'
     });
-    setActiveTab('FINDINGS_MANAGER');
-    addToast('Material Finding Registered', 'Excess material consumption registered under 5-Part architecture', 'SUCCESS');
+    if (ok) setActiveTab('FINDINGS_MANAGER');
   };
 
   const handleExecuteDebitNote = () => {
@@ -363,7 +366,7 @@ export const RealEstateAuditHub: React.FC = () => {
       <div style={{ display: 'flex', borderBottom: '1px solid var(--border-medium)', gap: 6, overflowX: 'auto', paddingBottom: 4 }}>
         <button
           className={`btn ${activeSubTab === 'RA_BILLS' ? 'btn-primary' : 'btn-secondary'}`}
-          onClick={() => setActiveSubTab('RA_BILLS')}
+          onClick={() => selectSubTab('RA_BILLS')}
           style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', fontSize: '0.8rem' }}
         >
           <Receipt size={14} />
@@ -372,7 +375,7 @@ export const RealEstateAuditHub: React.FC = () => {
 
         <button
           className={`btn ${activeSubTab === 'MATERIAL_RECON' ? 'btn-primary' : 'btn-secondary'}`}
-          onClick={() => setActiveSubTab('MATERIAL_RECON')}
+          onClick={() => selectSubTab('MATERIAL_RECON')}
           style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', fontSize: '0.8rem' }}
         >
           <Scale size={14} />
@@ -381,7 +384,7 @@ export const RealEstateAuditHub: React.FC = () => {
 
         <button
           className={`btn ${activeSubTab === 'COST_TO_COMPLETE' ? 'btn-primary' : 'btn-secondary'}`}
-          onClick={() => setActiveSubTab('COST_TO_COMPLETE')}
+          onClick={() => selectSubTab('COST_TO_COMPLETE')}
           style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', fontSize: '0.8rem' }}
         >
           <Flame size={14} color="#FB7185" />
@@ -390,7 +393,7 @@ export const RealEstateAuditHub: React.FC = () => {
 
         <button
           className={`btn ${activeSubTab === 'LAND_JDA' ? 'btn-primary' : 'btn-secondary'}`}
-          onClick={() => setActiveSubTab('LAND_JDA')}
+          onClick={() => selectSubTab('LAND_JDA')}
           style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', fontSize: '0.8rem' }}
         >
           <Building size={14} />
@@ -399,7 +402,7 @@ export const RealEstateAuditHub: React.FC = () => {
 
         <button
           className={`btn ${activeSubTab === 'SALES_INTEGRITY' ? 'btn-primary' : 'btn-secondary'}`}
-          onClick={() => setActiveSubTab('SALES_INTEGRITY')}
+          onClick={() => selectSubTab('SALES_INTEGRITY')}
           style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', fontSize: '0.8rem' }}
         >
           <Percent size={14} />
@@ -408,7 +411,7 @@ export const RealEstateAuditHub: React.FC = () => {
 
         <button
           className={`btn ${activeSubTab === 'TAX_TDR_COMPLIANCE' ? 'btn-primary' : 'btn-secondary'}`}
-          onClick={() => setActiveSubTab('TAX_TDR_COMPLIANCE')}
+          onClick={() => selectSubTab('TAX_TDR_COMPLIANCE')}
           style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', fontSize: '0.8rem' }}
         >
           <FileText size={14} />
@@ -417,7 +420,7 @@ export const RealEstateAuditHub: React.FC = () => {
 
         <button
           className={`btn ${activeSubTab === 'LABOR_HSE_AUDIT' ? 'btn-primary' : 'btn-secondary'}`}
-          onClick={() => setActiveSubTab('LABOR_HSE_AUDIT')}
+          onClick={() => selectSubTab('LABOR_HSE_AUDIT')}
           style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', fontSize: '0.8rem' }}
         >
           <Users size={14} />
@@ -426,7 +429,7 @@ export const RealEstateAuditHub: React.FC = () => {
 
         <button
           className={`btn ${activeSubTab === 'CUSTOMER_DEMANDS' ? 'btn-primary' : 'btn-secondary'}`}
-          onClick={() => setActiveSubTab('CUSTOMER_DEMANDS')}
+          onClick={() => selectSubTab('CUSTOMER_DEMANDS')}
           style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', fontSize: '0.8rem' }}
         >
           <Coins size={14} />
@@ -435,7 +438,7 @@ export const RealEstateAuditHub: React.FC = () => {
 
         <button
           className={`btn ${activeSubTab === 'COMMERCIAL_LEASING' ? 'btn-primary' : 'btn-secondary'}`}
-          onClick={() => setActiveSubTab('COMMERCIAL_LEASING')}
+          onClick={() => selectSubTab('COMMERCIAL_LEASING')}
           style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', fontSize: '0.8rem' }}
         >
           <Store size={14} />
@@ -444,7 +447,7 @@ export const RealEstateAuditHub: React.FC = () => {
 
         <button
           className={`btn ${activeSubTab === 'HANDOVER_CAM' ? 'btn-primary' : 'btn-secondary'}`}
-          onClick={() => setActiveSubTab('HANDOVER_CAM')}
+          onClick={() => selectSubTab('HANDOVER_CAM')}
           style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', fontSize: '0.8rem' }}
         >
           <KeyRound size={14} />
@@ -453,7 +456,7 @@ export const RealEstateAuditHub: React.FC = () => {
 
         <button
           className={`btn ${activeSubTab === 'RERA_ESCROW' ? 'btn-primary' : 'btn-secondary'}`}
-          onClick={() => setActiveSubTab('RERA_ESCROW')}
+          onClick={() => selectSubTab('RERA_ESCROW')}
           style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', fontSize: '0.8rem' }}
         >
           <ShieldCheck size={14} />
@@ -635,28 +638,32 @@ export const RealEstateAuditHub: React.FC = () => {
 
                       <td>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                          <button
-                            className="btn btn-secondary"
-                            style={{ padding: '4px 8px', fontSize: '0.725rem', width: '100%', justifyContent: 'center' }}
-                            onClick={() => {
-                              setSelectedBillForModal(bill);
-                              setDebitAmountInput(bill.rateBoqVerification.unapprovedExtraAmountINR || 500000);
-                              setDebitReasonInput(`JMR discrepancy of ${bill.jmrVerification.discrepancyAreaSqM} sqm and unapproved extra items`);
-                              setShowDebitModal(true);
-                            }}
-                          >
-                            <Coins size={12} color="var(--accent-gold)" />
-                            <span>Issue Debit Note</span>
-                          </button>
+                          {canRealEstate && (
+                            <button
+                              className="btn btn-secondary"
+                              style={{ padding: '4px 8px', fontSize: '0.725rem', width: '100%', justifyContent: 'center' }}
+                              onClick={() => {
+                                setSelectedBillForModal(bill);
+                                setDebitAmountInput(bill.rateBoqVerification.unapprovedExtraAmountINR || 500000);
+                                setDebitReasonInput(`JMR discrepancy of ${bill.jmrVerification.discrepancyAreaSqM} sqm and unapproved extra items`);
+                                setShowDebitModal(true);
+                              }}
+                            >
+                              <Coins size={12} color="var(--accent-gold)" />
+                              <span>Issue Debit Note</span>
+                            </button>
+                          )}
 
-                          <button
-                            className="btn btn-secondary"
-                            style={{ padding: '4px 8px', fontSize: '0.725rem', width: '100%', justifyContent: 'center', color: '#FB7185' }}
-                            onClick={() => handleEscalateBillToFinding(bill)}
-                          >
-                            <AlertOctagon size={12} />
-                            <span>Escalate Finding</span>
-                          </button>
+                          {canManageFindings && (
+                            <button
+                              className="btn btn-secondary"
+                              style={{ padding: '4px 8px', fontSize: '0.725rem', width: '100%', justifyContent: 'center', color: '#FB7185' }}
+                              onClick={() => handleEscalateBillToFinding(bill)}
+                            >
+                              <AlertOctagon size={12} />
+                              <span>Escalate Finding</span>
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -1232,28 +1239,8 @@ export const RealEstateAuditHub: React.FC = () => {
 
       {/* Audit Debit Note Execution Modal */}
       {showDebitModal && selectedBillForModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: 'rgba(0, 0, 0, 0.75)',
-          backdropFilter: 'blur(4px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1000
-        }}>
-          <div style={{
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border-medium)',
-            borderRadius: 'var(--radius-md)',
-            width: 540,
-            maxWidth: '90vw',
-            padding: '24px',
-            boxShadow: 'var(--shadow-lg)'
-          }}>
+        <div className="modal-backdrop">
+          <div className="modal-card" style={{ width: 540, maxWidth: '92vw', padding: '24px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
               <Coins size={22} color="var(--accent-gold)" />
               <div>

@@ -92,7 +92,7 @@ export async function getSession() {
         .maybeSingle();
 
       const roleCode = (Array.isArray(um?.role) ? (um?.role[0] as any)?.code : (um?.role as any)?.code)?.toUpperCase();
-      if (["SUPER_ADMIN", "ROLE_SUPER_ADMIN", "ROLE_ADMIN", "ADMIN", "SUPERADMIN"].includes(roleCode)) {
+      if (["SUPER_ADMIN", "ROLE_SUPER_ADMIN"].includes(roleCode)) {
         isSuper = true;
       }
     } catch {}

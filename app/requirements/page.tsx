@@ -10,6 +10,7 @@ import { AppInput } from "@/components/ui/AppInput";
 import { AppTable, AppTableContainer, AppTableHeader, AppTableRow, AppTableHead, AppTableBody, AppTableCell } from "@/components/ui/AppTable";
 import { createClient } from "@/utils/supabase/client";
 import { usePermissions } from "@/hooks/usePermissions";
+import { appendReturnTo, currentBrowserUrl } from "@/lib/navigation/list-state";
 import {
   Plus,
   RefreshCw,
@@ -31,6 +32,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useIsDesktop } from "@/hooks/useMediaQuery";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { TicketCreationWizard } from "@/components/tickets/TicketCreationWizard";
@@ -160,6 +162,9 @@ function RequirementsPageContent() {
   const [dueFrom, setDueFrom] = useState("");
   const [dueTo, setDueTo] = useState("");
   const [dateError, setDateError] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const REQS_PAGE_SIZE = 50;
+  const isDesktop = useIsDesktop();
 
   const isReqListFilterHydratedRef = useRef(false);
   useEffect(() => {
@@ -181,11 +186,41 @@ function RequirementsPageContent() {
           if (typeof p.createdTo === "string") setCreatedTo(p.createdTo);
           if (typeof p.dueFrom === "string") setDueFrom(p.dueFrom);
           if (typeof p.dueTo === "string") setDueTo(p.dueTo);
+          if (typeof p.currentPage === "number" && p.currentPage >= 1) setCurrentPage(p.currentPage);
         }
       }
     } catch { /* ignore */ }
     isReqListFilterHydratedRef.current = true;
   }, []);
+
+  const prevReqFilterSigRef = useRef<string | null>(null);
+  const reqFilterSig = useMemo(
+    () =>
+      JSON.stringify({
+        searchQuery,
+        selectedSystems,
+        selectedDepartments,
+        selectedStatuses,
+        selectedPriorities,
+        selectedAssignees,
+        selectedRequesters,
+        kpiCard,
+        dateMode,
+        createdFrom,
+        createdTo,
+        dueFrom,
+        dueTo,
+      }),
+    [searchQuery, selectedSystems, selectedDepartments, selectedStatuses, selectedPriorities, selectedAssignees, selectedRequesters, kpiCard, dateMode, createdFrom, createdTo, dueFrom, dueTo]
+  );
+
+  useEffect(() => {
+    if (!isReqListFilterHydratedRef.current) return;
+    if (prevReqFilterSigRef.current !== null && prevReqFilterSigRef.current !== reqFilterSig) {
+      setCurrentPage(1);
+    }
+    prevReqFilterSigRef.current = reqFilterSig;
+  }, [reqFilterSig]);
 
   useEffect(() => {
     if (!isReqListFilterHydratedRef.current) return;
@@ -206,10 +241,11 @@ function RequirementsPageContent() {
           createdTo,
           dueFrom,
           dueTo,
+          currentPage,
         })
       );
     } catch { /* ignore */ }
-  }, [searchQuery, selectedSystems, selectedDepartments, selectedStatuses, selectedPriorities, selectedAssignees, selectedRequesters, kpiCard, dateMode, createdFrom, createdTo, dueFrom, dueTo]);
+  }, [searchQuery, selectedSystems, selectedDepartments, selectedStatuses, selectedPriorities, selectedAssignees, selectedRequesters, kpiCard, dateMode, createdFrom, createdTo, dueFrom, dueTo, currentPage]);
 
   const searchParams = useSearchParams();
   useEffect(() => {
@@ -625,11 +661,28 @@ function RequirementsPageContent() {
   const iconBtn = "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-hover hover:text-foreground";
 
   const navigateToRequirement = (dbId: string, tabOrMode: string) => {
-    // Preserve list filter state in sessionStorage before navigation
+    // Preserve exact list filter state key across Back navigation
     try {
-      sessionStorage.setItem("chandak_requirements_list_state_v1", JSON.stringify(currentFilterPayload));
+      window.sessionStorage.setItem(
+        "chandak_requirements_list_filter_state_v1",
+        JSON.stringify({
+          searchQuery,
+          selectedSystems,
+          selectedDepartments,
+          selectedStatuses,
+          selectedPriorities,
+          selectedAssignees,
+          selectedRequesters,
+          kpiCard,
+          dateMode,
+          createdFrom,
+          createdTo,
+          dueFrom,
+          dueTo,
+        })
+      );
     } catch {}
-    router.push(`/requirements/${dbId}?${tabOrMode}`);
+    router.push(appendReturnTo(`/requirements/${dbId}?${tabOrMode}`, currentBrowserUrl()));
   };
 
   if (!mounted || permsLoading) {
@@ -732,7 +785,7 @@ function RequirementsPageContent() {
         />
       )}
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="flex flex-col gap-3">
         {/* Interactive KPI Status Summary Cards */}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           {/* 1. Total */}
@@ -1133,7 +1186,7 @@ function RequirementsPageContent() {
         </div>
 
         {/* Requirements Table / Mobile View */}
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="flex min-w-0 flex-1 flex-col">
           {visibleReqs.length === 0 ? (
             <div className="theme-card-structural">
               {loadingReqs ? (
@@ -1153,11 +1206,19 @@ function RequirementsPageContent() {
                 />
               )}
             </div>
-          ) : (
+          ) : (() => {
+            const totalReqPages = Math.max(1, Math.ceil(visibleReqs.length / REQS_PAGE_SIZE));
+            const safeReqPage = Math.min(currentPage, totalReqPages);
+            const pagedReqs = visibleReqs.slice(
+              (safeReqPage - 1) * REQS_PAGE_SIZE,
+              safeReqPage * REQS_PAGE_SIZE
+            );
+            return (
             <>
-              {/* Mobile Cards */}
-              <ul className="flex-1 space-y-2 overflow-y-auto lg:hidden">
-                {visibleReqs.map((r) => {
+              {!isDesktop ? (
+              /* Mobile Cards */
+              <ul className="space-y-2">
+                {pagedReqs.map((r) => {
                   const overdue = isOverdue(r);
                   return (
                     <li key={r.id} data-record-id={r.id} data-highlight={highlightId === r.id || highlightId === r.dbId || undefined} className="theme-card-structural p-4">
@@ -1234,10 +1295,10 @@ function RequirementsPageContent() {
                   );
                 })}
               </ul>
-
-              {/* Desktop Table */}
-              <div className="hidden min-h-0 flex-1 overflow-hidden lg:block">
-                <AppTableContainer className="h-full overflow-auto">
+              ) : (
+              /* Desktop Table */
+              <div className="min-w-0 flex-1">
+                <AppTableContainer>
                   <AppTable>
                     <AppTableHeader>
                       <AppTableRow>
@@ -1256,7 +1317,7 @@ function RequirementsPageContent() {
                       </AppTableRow>
                     </AppTableHeader>
                     <AppTableBody>
-                      {visibleReqs.map((r) => {
+                      {pagedReqs.map((r) => {
                         const overdue = isOverdue(r);
                         return (
                           <AppTableRow
@@ -1352,8 +1413,38 @@ function RequirementsPageContent() {
                   </AppTable>
                 </AppTableContainer>
               </div>
+              )}
+              {totalReqPages > 1 && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border bg-surface px-3 py-2 text-xs text-muted">
+                  <span className="tabular-nums">
+                    Showing {(safeReqPage - 1) * REQS_PAGE_SIZE + 1}–{Math.min(safeReqPage * REQS_PAGE_SIZE, visibleReqs.length)} of {visibleReqs.length} requirements
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <AppButton
+                      variant="secondary"
+                      size="sm"
+                      disabled={safeReqPage <= 1}
+                      onClick={() => setCurrentPage(Math.max(1, safeReqPage - 1))}
+                    >
+                      Previous
+                    </AppButton>
+                    <span className="font-medium text-foreground tabular-nums">
+                      Page {safeReqPage} / {totalReqPages}
+                    </span>
+                    <AppButton
+                      variant="secondary"
+                      size="sm"
+                      disabled={safeReqPage >= totalReqPages}
+                      onClick={() => setCurrentPage(Math.min(totalReqPages, safeReqPage + 1))}
+                    >
+                      Next
+                    </AppButton>
+                  </div>
+                </div>
+              )}
             </>
-          )}
+            );
+          })()}
         </div>
       </div>
 

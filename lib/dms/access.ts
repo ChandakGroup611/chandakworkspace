@@ -48,23 +48,41 @@ export interface DmsRights {
 
 const has = (cap: DesignCap) => requireDesign(cap).then(() => true, () => false);
 
-/** Signed-in person with Design access, plus their default DMS rights. Throws when they have no Design access. */
+/** Signed-in person with Design/DMS access, plus their default DMS rights from RBAC. */
 export async function dmsActor(): Promise<DmsActor> {
-  const user = await requireDesign("any");
-  const [admin, drawings, gfc, masters] = await Promise.all([has("admin"), has("drawings"), has("gfc"), has("masters")]);
+  let user;
+  try {
+    user = await requireDesign("dms_view");
+  } catch {
+    user = await requireDesign("any");
+  }
+  const [admin, drawings, gfc, masters, dmsUpload, dmsQc, dmsMasters, dmsSettings] = await Promise.all([
+    has("admin"),
+    has("drawings"),
+    has("gfc"),
+    has("masters"),
+    has("dms_upload"),
+    has("dms_qc"),
+    has("dms_masters"),
+    has("dms_settings"),
+  ]);
+  const isFullAdmin = admin || dmsSettings;
+  const canUpload = isFullAdmin || dmsUpload || drawings;
+  const canQc = isFullAdmin || dmsQc || gfc;
+  const canMasters = isFullAdmin || dmsMasters || masters;
   return {
     id: user.id,
     email: user.email || "",
     base: {
-      admin,
+      admin: isFullAdmin,
       view: true,
-      create: admin || drawings,
-      modify: admin || drawings,
-      delete: admin || drawings,
-      purge: admin,
+      create: canUpload,
+      modify: canUpload,
+      delete: isFullAdmin || dmsUpload || drawings,
+      purge: isFullAdmin,
       export: true,
-      qc: admin || gfc,
-      masters: admin || masters,
+      qc: canQc,
+      masters: canMasters,
     },
   };
 }

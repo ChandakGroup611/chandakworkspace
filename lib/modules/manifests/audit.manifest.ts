@@ -64,6 +64,8 @@ export const auditManifest: ModuleManifest = {
     { code: "AUDIT_RERA_VIEW", name: "View MahaRERA 70:30 Escrow & Compliance", category: "VIEW", description: "Inspect MahaRERA escrow accounts, Form 1/2/3 certifications, and filings" },
     { code: "AUDIT_SOP_MANAGE", name: "Manage SOP Knowledge & Clauses", category: "CREATE", description: "Upload SOP documents and manage extracted control clauses" },
     { code: "AUDIT_KRA_MANAGE", name: "Manage Department KRA Audit Scopes", category: "EDIT", description: "Configure department KRA audit scopes and delegation limits" },
+    { code: "AUDIT_DATA_ACCESS", name: "Query Live IN4 & Salesforce Audit Data", category: "VIEW", description: "Pull read-only IN4 ERP and Salesforce audit feeds and save evidence snapshots", isSensitive: true },
+    { code: "AUDIT_HR_DATA_ACCESS", name: "Query Restricted IN4 HR & SoD Data", category: "VIEW", description: "Inspect column-limited IN4 employee access, sign-in telemetry, and SoD roles", isSensitive: true },
     { code: "AUDIT_SETTINGS", name: "Manage Audit RBAC & Security Policies", category: "CONFIGURE", description: "Configure Audit Lens user entitlements, scopes, and field-level policies", isSensitive: true },
   ],
   defaultPolicies: {
@@ -75,6 +77,7 @@ export const auditManifest: ModuleManifest = {
       "AUDIT_CAPA_RESPOND",
       "AUDIT_REAL_ESTATE",
       "AUDIT_RERA_VIEW",
+      "AUDIT_DATA_ACCESS",
     ],
     VIEWER: [
       "AUDIT_VIEW",
@@ -99,6 +102,8 @@ export const auditManifest: ModuleManifest = {
       "AUDIT_RERA_VIEW",
       "AUDIT_SOP_MANAGE",
       "AUDIT_KRA_MANAGE",
+      "AUDIT_DATA_ACCESS",
+      "AUDIT_HR_DATA_ACCESS",
     ],
     AUDIT_ADMIN: [
       "AUDIT_VIEW",
@@ -114,6 +119,8 @@ export const auditManifest: ModuleManifest = {
       "AUDIT_RERA_VIEW",
       "AUDIT_SOP_MANAGE",
       "AUDIT_KRA_MANAGE",
+      "AUDIT_DATA_ACCESS",
+      "AUDIT_HR_DATA_ACCESS",
       "AUDIT_SETTINGS",
     ],
   },

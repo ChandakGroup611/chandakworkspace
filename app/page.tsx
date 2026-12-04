@@ -55,7 +55,7 @@ export default async function Page() {
   if (!canAccessTaskWorkflow) {
     const dest = (allowed.defaultModule && allowed.defaultModule.code !== "TASK_WORKFLOW" && allowed.defaultModule.route_path)
       ? allowed.defaultModule.route_path
-      : (allowed.modules.find((m) => m.code !== "TASK_WORKFLOW")?.route_path || "/select-module");
+      : (allowed.modules.find((m) => m.code !== "TASK_WORKFLOW")?.route_path || "/no-access?module=TASK_WORKFLOW");
     redirect(dest);
   }
 

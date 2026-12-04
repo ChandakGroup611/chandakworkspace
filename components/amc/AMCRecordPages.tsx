@@ -21,6 +21,7 @@ import { SubscriptionContractModal } from "./SubscriptionContractModal";
 import { ContractDetailDrawer } from "./ContractDetailDrawer";
 import { AMCShell } from "./AMCShell";
 import { useAMCData, amcRecordHref } from "./useAMCData";
+import { BACK_BUTTON_CLASS, markReturningBack } from "@/lib/navigation/list-state";
 
 type Kind = "amc" | "subscription";
 const sectionOf = (kind: Kind) => (kind === "subscription" ? "/amc/subscriptions" : "/amc/contracts");
@@ -41,7 +42,7 @@ function NotFound({ kind }: { kind: Kind }) {
         kind="no-results"
         title="Record not found"
         description="It may have been deleted, or you may not have access to it."
-        action={<Link href={sectionOf(kind)} className="text-[13px] font-medium text-accent-soft-text hover:underline">Back to {labelOf(kind).toLowerCase()}</Link>}
+        action={<Link href={sectionOf(kind)} onClick={() => markReturningBack(sectionOf(kind))} className={BACK_BUTTON_CLASS}><ArrowLeft className="h-4 w-4" aria-hidden /> Back to {labelOf(kind).toLowerCase()}</Link>}
       />
     </div>
   );
@@ -109,7 +110,7 @@ export function AMCRecordViewPage({ kind, id }: { kind: Kind; id: string }) {
       showNav={false}
       strict={false}
       actions={
-        <Link href={section} className="inline-flex h-9 items-center gap-1.5 text-[13px] font-medium text-accent-soft-text hover:underline">
+        <Link href={section} onClick={() => markReturningBack(section)} className={BACK_BUTTON_CLASS}>
           <ArrowLeft className="h-4 w-4" aria-hidden /> Back to {labelOf(kind).toLowerCase()}
         </Link>
       }

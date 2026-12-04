@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, FileText } from "lucide-react";
 import { DrawingItem } from "../types";
-import { fetchFolderTreeAction } from "@/lib/actions/dms-core";
+import { resolveDefaultDmsWorkspaceAction } from "@/lib/actions/dms-core";
 import { DmsQcQueueView } from "./DmsBinAndQcViews";
 import { ApprovalsReviewQueue } from "./ApprovalsReviewQueue";
 
@@ -24,11 +24,10 @@ export const DmsApprovalsPage: React.FC<DmsApprovalsPageProps> = ({
 
   useEffect(() => {
     setLoadingWs(true);
-    fetchFolderTreeAction()
+    resolveDefaultDmsWorkspaceAction()
       .then((res) => {
-        const wsId = res.folders?.[0]?.workspaceId;
-        if (res.success && wsId) {
-          setWorkspaceId(wsId);
+        if (res.success && res.workspaceId) {
+          setWorkspaceId(res.workspaceId);
         }
       })
       .finally(() => setLoadingWs(false));

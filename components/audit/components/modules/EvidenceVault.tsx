@@ -25,6 +25,7 @@ import {
 export const EvidenceVault: React.FC = () => {
   const { evidenceRequests, submitEvidenceFile, updateEvidenceStatus, createEvidenceRequest, currentUser, hasAuditPermission, addToast } = useAudit();
   const canUploadEvidence = hasAuditPermission('AUDIT_EVIDENCE_UPLOAD');
+  const canVerifyEvidence = hasAuditPermission('AUDIT_FIELDWORK');
   const [selectedReqId, setSelectedReqId] = useState<string | null>(null);
   const [previewReqId, setPreviewReqId] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -51,7 +52,7 @@ export const EvidenceVault: React.FC = () => {
     ? evidenceRequests
     : evidenceRequests.filter(r => r.status === statusFilter);
 
-  const handleSimulateUpload = (e: React.FormEvent) => {
+  const handleSimulateUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canUploadEvidence) {
       addToast('Permission Denied', 'AUDIT_EVIDENCE_UPLOAD permission required.', 'ERROR');
@@ -59,10 +60,10 @@ export const EvidenceVault: React.FC = () => {
     }
     if (selectedReqId && selectedFile) {
       setIsHashing(true);
-      setHashProgress(30);
-      submitEvidenceFile(selectedReqId, selectedFile.name, selectedFile.size, selectedFile);
-      setTimeout(() => {
-        setIsHashing(false);
+      setHashProgress(45);
+      const ok = await submitEvidenceFile(selectedReqId, selectedFile.name, selectedFile.size, selectedFile);
+      setIsHashing(false);
+      if (ok) {
         setHashProgress(100);
         setSelectedFile(null);
         if (stagedPreviewUrl) {
@@ -71,7 +72,9 @@ export const EvidenceVault: React.FC = () => {
         }
         setUploadFileName('');
         setSelectedReqId(null);
-      }, 450);
+      } else {
+        setHashProgress(0);
+      }
     } else if (!selectedFile) {
       addToast('File Required', 'Choose a real file from disk before uploading.', 'WARNING');
     }
@@ -94,7 +97,7 @@ export const EvidenceVault: React.FC = () => {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
+      <div className="flex flex-wrap justify-between items-start gap-4 mb-6">
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
             <span className="badge badge-gold">
@@ -119,7 +122,7 @@ export const EvidenceVault: React.FC = () => {
       </div>
 
       {/* Filter Tabs */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
         {['ALL', 'REQUESTED', 'SUBMITTED', 'UNDER_REVIEW', 'ACCEPTED', 'OVERDUE'].map(st => (
           <button
             key={st}
@@ -207,7 +210,7 @@ export const EvidenceVault: React.FC = () => {
                                 <Eye size={14} color="var(--accent-teal)" /> View
                               </a>
                               <a
-                                href={`${req.fileUrl}${req.fileUrl.includes('?') ? '&' : '?'}download=1`}
+                                href={`${req.fileUrl}${req.fileUrl.includes('?') ? '&' : '?'}download=${encodeURIComponent(req.submittedFileName || 'evidence-file')}`}
                                 className="btn btn-ghost btn-sm"
                                 title="Download Uploaded Evidence"
                               >
@@ -373,53 +376,55 @@ export const EvidenceVault: React.FC = () => {
                 </div>
               )}
 
-              {/* Auditor Review Actions */}
-              <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 16 }}>
-                <div style={{ fontSize: '0.8rem', fontWeight: 600, marginBottom: 8 }}>Auditor Verification & Determination</div>
-                <div className="form-group">
-                  <label className="form-label">Review / Clarification Notes</label>
-                  <textarea
-                    rows={2}
-                    value={reviewNotes}
-                    onChange={e => setReviewNotes(e.target.value)}
-                    placeholder="Document auditor review notes or missing page details..."
-                    className="form-textarea"
-                  />
-                </div>
+              {/* Auditor Review Actions (AUDITOR / FIELDWORK only — no self-approval) */}
+              {canVerifyEvidence && (
+                <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 16 }}>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 600, marginBottom: 8 }}>Auditor Verification & Determination</div>
+                  <div className="form-group">
+                    <label className="form-label">Review / Clarification Notes</label>
+                    <textarea
+                      rows={2}
+                      value={reviewNotes}
+                      onChange={e => setReviewNotes(e.target.value)}
+                      placeholder="Document auditor review notes or missing page details..."
+                      className="form-textarea"
+                    />
+                  </div>
 
-                <div style={{ display: 'flex', gap: 10 }}>
-                  <button
-                    className="btn btn-secondary btn-sm"
-                    style={{ color: 'var(--status-pass)' }}
-                    onClick={() => {
-                      updateEvidenceStatus(activeReq.id, 'ACCEPTED', reviewNotes);
-                      setSelectedReqId(null);
-                    }}
-                  >
-                    <CheckCircle size={14} /> Accept as Valid
-                  </button>
-                  <button
-                    className="btn btn-secondary btn-sm"
-                    style={{ color: 'var(--risk-critical)' }}
-                    onClick={() => {
-                      updateEvidenceStatus(activeReq.id, 'REJECTED', reviewNotes);
-                      setSelectedReqId(null);
-                    }}
-                  >
-                    <XCircle size={14} /> Reject Evidence
-                  </button>
-                  <button
-                    className="btn btn-secondary btn-sm"
-                    style={{ color: 'var(--risk-medium)' }}
-                    onClick={() => {
-                      updateEvidenceStatus(activeReq.id, 'CLARIFICATION_REQUIRED', reviewNotes);
-                      setSelectedReqId(null);
-                    }}
-                  >
-                    <HelpCircle size={14} /> Request Clarification
-                  </button>
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      style={{ color: 'var(--status-pass)' }}
+                      onClick={() => {
+                        updateEvidenceStatus(activeReq.id, 'ACCEPTED', reviewNotes);
+                        setSelectedReqId(null);
+                      }}
+                    >
+                      <CheckCircle size={14} /> Accept as Valid
+                    </button>
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      style={{ color: 'var(--risk-critical)' }}
+                      onClick={() => {
+                        updateEvidenceStatus(activeReq.id, 'REJECTED', reviewNotes);
+                        setSelectedReqId(null);
+                      }}
+                    >
+                      <XCircle size={14} /> Reject Evidence
+                    </button>
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      style={{ color: 'var(--risk-medium)' }}
+                      onClick={() => {
+                        updateEvidenceStatus(activeReq.id, 'CLARIFICATION_REQUIRED', reviewNotes);
+                        setSelectedReqId(null);
+                      }}
+                    >
+                      <HelpCircle size={14} /> Request Clarification
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           </div>
         </div>
@@ -490,7 +495,7 @@ export const EvidenceVault: React.FC = () => {
                   <div>
                     <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>{previewReq.submittedFileName}</div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                      Size: {Math.round((previewReq.fileSizeBytes || 0) / 1024)} KB • MIME: application/pdf
+                      Size: {Math.round((previewReq.fileSizeBytes || 0) / 1024)} KB • MIME: {(previewReq as any).mimeType || previewReq.submittedFileName?.split('.').pop()?.toUpperCase() || 'DOCUMENT'}
                     </div>
                   </div>
                 </div>

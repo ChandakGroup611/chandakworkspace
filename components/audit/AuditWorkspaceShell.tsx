@@ -27,6 +27,7 @@ import { FindingsManager } from "./components/modules/FindingsManager";
 import { ReportStudio } from "./components/modules/ReportStudio";
 import { CorrectiveActions } from "./components/modules/CorrectiveActions";
 import { ContinuousAnalytics } from "./components/modules/ContinuousAnalytics";
+import { LiveDataFeeds } from "./components/modules/LiveDataFeeds";
 import { SOPKnowledgeCenter } from "./components/modules/SOPKnowledgeCenter";
 import { ProcessControlLibrary } from "./components/modules/ProcessControlLibrary";
 import { Administration } from "./components/modules/Administration";
@@ -52,6 +53,7 @@ const SECTION_LABELS: Record<NavigationTab, string> = {
   REPORT_STUDIO: "Audit Reports",
   CORRECTIVE_ACTIONS: "CAPA Tracker",
   CONTINUOUS_ANALYTICS: "Analytics & Fraud",
+  LIVE_DATA_FEEDS: "Live IN4 & SFDC Data",
   SOP_KNOWLEDGE_CENTER: "SOP Repository",
   PROCESS_CONTROL_LIBRARY: "Controls Library",
   REAL_ESTATE_HUB: "Real Estate Projects",
@@ -99,10 +101,10 @@ function AuditInnerShell() {
     authContext.isAuditAdmin || scopeType === "all"
       ? "All Entities"
       : scopeType === "departments_projects"
-      ? "Dept & Project Scoped"
-      : scopeType === "projects"
-      ? "Project Scoped"
-      : "Dept Scoped";
+        ? "Dept & Project Scoped"
+        : scopeType === "projects"
+          ? "Project Scoped"
+          : "Dept Scoped";
 
   const renderModule = () => {
     switch (activeTab) {
@@ -136,6 +138,8 @@ function AuditInnerShell() {
         return <CorrectiveActions />;
       case "CONTINUOUS_ANALYTICS":
         return <ContinuousAnalytics />;
+      case "LIVE_DATA_FEEDS":
+        return <LiveDataFeeds />;
       case "SOP_KNOWLEDGE_CENTER":
         return <SOPKnowledgeCenter />;
       case "PROCESS_CONTROL_LIBRARY":
@@ -170,12 +174,12 @@ function AuditInnerShell() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto">
           <select
             aria-label="Filter Department"
             value={selectedDepartmentId}
             onChange={(e) => setSelectedDepartmentId(e.target.value)}
-            className="filter-select text-xs"
+            className="filter-select w-full min-w-0 max-w-full text-xs sm:w-auto sm:max-w-[210px]"
           >
             <option value="ALL">All Permitted Depts ({departments.length})</option>
             {departments.map((d) => (
@@ -189,7 +193,7 @@ function AuditInnerShell() {
             aria-label="Filter Project"
             value={selectedProjectId}
             onChange={(e) => setSelectedProjectId(e.target.value)}
-            className="filter-select text-xs"
+            className="filter-select w-full min-w-0 max-w-full text-xs sm:w-auto sm:max-w-[210px]"
           >
             <option value="ALL">All Permitted Projects ({projects.length})</option>
             {projects.map((p) => (

@@ -34,7 +34,7 @@ export default async function DashboardsPage({
   const userModules = await getUserAllowedModules(user.id);
   const canAccessDashboards = userModules.modules.some((m) => m.code === "DASHBOARDS");
   if (!canAccessDashboards) {
-    redirect("/select-module");
+    redirect("/no-access?module=DASHBOARDS");
   }
 
   const dashboards = await listAccessibleDashboards(user.id);

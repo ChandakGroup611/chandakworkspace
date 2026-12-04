@@ -20,10 +20,11 @@ import {
 } from 'lucide-react';
 import { RbapCapacityPlannerModal } from '../graphics/RbapCapacityPlannerModal';
 import { AuditorResourceBurnGantt } from '../graphics/AuditorResourceBurnGantt';
-import { resolveAuditDepartmentId } from '../../utils/exportUtils';
+import { downloadCSV, resolveAuditDepartmentId } from '../../utils/exportUtils';
 
 export const AuditPlan: React.FC = () => {
-  const { engagements, departments, allUsers, createEngagement, setActiveTab, setSelectedEngagementId, addToast } = useAudit();
+  const { engagements, departments, allUsers, createEngagement, setActiveTab, setSelectedEngagementId, hasAuditPermission, addToast } = useAudit();
+  const canManageEngagements = hasAuditPermission('AUDIT_ENGAGEMENTS_MANAGE');
   const [selectedQuarter, setSelectedQuarter] = useState<string>('ALL');
   const [viewMode, setViewMode] = useState<'CALENDAR' | 'GANTT'>('CALENDAR');
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -49,31 +50,26 @@ export const AuditPlan: React.FC = () => {
     : engagements.filter(e => e.quarter === selectedQuarter);
 
   const handleExportAuditPlanCSV = () => {
-    const headers = ['Engagement Code', 'Audit Title', 'Quarter', 'Current Stage', 'Progress %', 'Lead Auditor', 'Materiality (Cr)', 'Risk Rating'];
-    const rows = filteredEngagements.map(e => [
-      `"${e.engagementCode}"`,
-      `"${e.title.replace(/"/g, '""')}"`,
-      e.quarter,
-      e.currentStage,
-      `${e.stageProgressPercent}%`,
-      `"${e.leadAuditor}"`,
-      `₹${e.materialityThresholdCr} Cr`,
-      e.overallRiskRating
-    ]);
-
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Chandak_Annual_Audit_Plan_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const exportData = filteredEngagements.map(e => ({
+      'Engagement Code': e.engagementCode,
+      'Audit Title': e.title,
+      'Quarter': e.quarter,
+      'Current Stage': e.currentStage,
+      'Progress %': `${e.stageProgressPercent}%`,
+      'Lead Auditor': e.leadAuditor,
+      'Materiality (Cr)': `₹${e.materialityThresholdCr} Cr`,
+      'Risk Rating': e.overallRiskRating
+    }));
+    downloadCSV('Chandak_Annual_Audit_Plan', exportData);
     addToast('Audit Plan Exported', `${filteredEngagements.length} engagements exported to CSV format`);
   };
 
   const handleCreateEngagement = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManageEngagements) {
+      addToast('Permission Denied', 'AUDIT_ENGAGEMENTS_MANAGE permission required.', 'ERROR');
+      return;
+    }
     createEngagement({
       title: newTitle,
       departmentId: newDeptId,
@@ -88,12 +84,16 @@ export const AuditPlan: React.FC = () => {
 
   const handleTriggerInvestigation = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManageEngagements) {
+      addToast('Permission Denied', 'AUDIT_ENGAGEMENTS_MANAGE permission required.', 'ERROR');
+      return;
+    }
     createEngagement({
       title: `[SPECIAL INVESTIGATION] ${invTitle}`,
       departmentId: invDept,
       quarter: 'AD_HOC',
       materialityThresholdCr: 0.10,
-      leadAuditor: 'Rajesh Shenoy',
+      leadAuditor: allUsers[0]?.name || 'Audit Lead',
       overallRiskRating: 'CRITICAL',
       objectives: [`Investigate whistleblower trigger: ${invJustification}`],
       scope: ['100% population substantive audit of related transactions']
@@ -101,14 +101,13 @@ export const AuditPlan: React.FC = () => {
     setShowInvestigationModal(false);
     setInvTitle('');
     setInvJustification('');
-    addToast('Ad-Hoc Investigation Launched', 'High-priority forensic engagement created');
   };
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
+      <div className="flex flex-wrap justify-between items-start gap-4 mb-6">
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
             <span className="badge badge-gold">
               <CalendarIcon size={12} /> Board-Approved Master Calendar
             </span>
@@ -121,7 +120,7 @@ export const AuditPlan: React.FC = () => {
             FY 2026-27 Audit Master Schedule, Auditor Team Workload, and Ad-Hoc Special Investigations
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
+        <div className="flex flex-wrap gap-2">
           <button
             className="btn btn-secondary"
             onClick={() => setIsRbapModalOpen(true)}
@@ -130,18 +129,22 @@ export const AuditPlan: React.FC = () => {
             <FolderKanban size={15} color="var(--accent-gold)" />
             <span>RBAP Manday Modeler</span>
           </button>
-          <button className="btn btn-danger btn-sm" onClick={() => setShowInvestigationModal(true)}>
-            <ShieldAlert size={14} /> Trigger Special Investigation
-          </button>
-          <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>
-            <Plus size={16} /> Schedule Engagement
-          </button>
+          {canManageEngagements && (
+            <>
+              <button className="btn btn-danger btn-sm" onClick={() => setShowInvestigationModal(true)}>
+                <ShieldAlert size={14} /> Trigger Special Investigation
+              </button>
+              <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>
+                <Plus size={16} /> Schedule Engagement
+              </button>
+            </>
+          )}
         </div>
       </div>
 
       {/* Auditor Capacity Strip */}
       <div className="cal-card" style={{ marginBottom: 24 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+        <div className="flex flex-wrap justify-between items-center gap-2 mb-3.5">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Users size={18} color="var(--accent-gold)" />
             <h3 style={{ fontSize: '1rem', margin: 0 }}>Audit Staff Capacity & Utilization Tracker (FY 2026-27)</h3>
@@ -149,7 +152,7 @@ export const AuditPlan: React.FC = () => {
           <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Optimal Team Load Benchmark: 80%</span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div style={{ background: 'var(--bg-surface-elevated)', padding: 12, borderRadius: 6 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', marginBottom: 4 }}>
               <strong>Rajesh Shenoy (Lead Auditor)</strong>
@@ -208,7 +211,7 @@ export const AuditPlan: React.FC = () => {
           </button>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div className="flex flex-wrap gap-2 items-center">
           <button
             className={`filter-pill ${selectedQuarter === 'ALL' ? 'active' : ''}`}
             onClick={() => setSelectedQuarter('ALL')}
