@@ -14,6 +14,7 @@ import WorkloadAnalyzer from "@/components/dashboard/WorkloadAnalyzer";
 import TemplateManager from "@/components/tasks/TemplateManager";
 import { VoiceFieldBar } from "@/components/voice/VoiceFieldBar";
 import { matchMultipleOptionsByLabel, matchOptionByLabel, parseVoiceFields, type ParsedVoiceFields } from "@/lib/voice/field-parser";
+import { addDaysYYYYMMDD, diffDaysInclusiveYYYYMMDD, todayIST } from "@/lib/utils/date-utils";
 
 export default function TaskCreationWizard({ workspaceId, initialParentTaskId, initialTaskName, initialDescription, initialAttachments, onClose, onSuccess }: { workspaceId: string, initialParentTaskId?: string, initialTaskName?: string, initialDescription?: string, initialAttachments?: any[], onClose: () => void, onSuccess: (data: any) => void }) {
   const { isLight: isLightMode } = useTheme();
@@ -37,9 +38,7 @@ export default function TaskCreationWizard({ workspaceId, initialParentTaskId, i
         currentStart = localTodayString;
         setStartDate(currentStart);
       }
-      const sDate = new Date(currentStart);
-      sDate.setUTCDate(sDate.getUTCDate() + (days - 1));
-      setEndDate(sDate.toISOString().split('T')[0]);
+      setEndDate(addDaysYYYYMMDD(currentStart, days - 1) || currentStart);
     }
   };
 
@@ -49,18 +48,10 @@ export default function TaskCreationWizard({ workspaceId, initialParentTaskId, i
     if (newStart) {
       const days = parseInt(dueDays, 10);
       if (!isNaN(days) && days > 0) {
-        const sDate = new Date(newStart);
-        sDate.setUTCDate(sDate.getUTCDate() + (days - 1));
-        setEndDate(sDate.toISOString().split('T')[0]);
+        setEndDate(addDaysYYYYMMDD(newStart, days - 1) || newStart);
       } else if (endDate) {
-        const sDate = new Date(newStart);
-        const eDate = new Date(endDate);
-        const diff = Math.round((eDate.getTime() - sDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
-        if (diff > 0) {
-          setDueDays(String(diff));
-        } else {
-          setDueDays("");
-        }
+        const diff = diffDaysInclusiveYYYYMMDD(newStart, endDate);
+        setDueDays(diff !== null && diff > 0 ? String(diff) : "");
       }
     }
   };
@@ -69,14 +60,8 @@ export default function TaskCreationWizard({ workspaceId, initialParentTaskId, i
     const newEnd = e.target.value;
     setEndDate(newEnd);
     if (startDate && newEnd) {
-      const sDate = new Date(startDate);
-      const eDate = new Date(newEnd);
-      const diff = Math.round((eDate.getTime() - sDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
-      if (diff > 0) {
-        setDueDays(String(diff));
-      } else {
-        setDueDays("");
-      }
+      const diff = diffDaysInclusiveYYYYMMDD(startDate, newEnd);
+      setDueDays(diff !== null && diff > 0 ? String(diff) : "");
     }
   };
   
@@ -88,7 +73,7 @@ export default function TaskCreationWizard({ workspaceId, initialParentTaskId, i
   const [newFieldName, setNewFieldName] = useState("");
   const [newFieldType, setNewFieldType] = useState("text");
 
-  const localTodayString = new Date(new Date().getTime() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+  const localTodayString = todayIST();
 
 
 

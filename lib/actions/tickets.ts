@@ -4,7 +4,7 @@ import { createClient as createServerClient } from "@/utils/supabase/server";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { queueBusinessEvent } from "@/lib/actions/notification-engine";
-import { todayIST, toISTDateString, isOverdue } from "@/lib/utils/date-utils";
+import { todayIST, toISTDateString, toISTNoonTimestamp, isOverdue } from "@/lib/utils/date-utils";
 
 import { hasPermission } from "@/lib/permissions";
 
@@ -440,7 +440,7 @@ export async function updateTicketDetails(ticketId: string, payload: {
       }
       updateData.priority_id = cleanedPrio;
     }
-    if (payload.due_date !== undefined) updateData.due_date = payload.due_date ? new Date(payload.due_date).toISOString() : null;
+    if (payload.due_date !== undefined) updateData.due_date = payload.due_date ? toISTNoonTimestamp(payload.due_date) : null;
     if (payload.custom_fields !== undefined) updateData.custom_fields = payload.custom_fields;
 
     let updatedTicket: any = null;
@@ -505,8 +505,8 @@ export async function updateTicketDetails(ticketId: string, payload: {
 
       // Due Date diff
       if (payload.due_date !== undefined) {
-        const oldDueStr = existingTicket.due_date ? new Date(existingTicket.due_date).toISOString().slice(0, 10) : "";
-        const newDueStr = updateData.due_date ? new Date(updateData.due_date).toISOString().slice(0, 10) : "";
+        const oldDueStr = toISTDateString(existingTicket.due_date) || "";
+        const newDueStr = toISTDateString(updateData.due_date) || "";
         if (oldDueStr !== newDueStr) {
           const fmtDate = (d: string) => d ? new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }) : "None";
           diffs.push({

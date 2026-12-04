@@ -28,6 +28,7 @@ import { HierarchyManager } from "@/lib/services/HierarchyManager";
 import { HierarchyStateManager } from "@/lib/services/HierarchyStateManager";
 import { usePresence } from "@/hooks/use-presence";
 import { createClient } from "@/utils/supabase/client";
+import { toISTDateString, todayIST } from "@/lib/utils/date-utils";
 import Link from "next/link";
 import { useSavedFilters, SavedFilter } from "@/hooks/useSavedFilters";
 import { SavedFiltersDropdown } from "@/components/ui/SavedFiltersDropdown";
@@ -954,7 +955,7 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
   const handleCreateWorkspace = async (e?: React.FormEvent | React.MouseEvent) => {
     e?.preventDefault();
     if (isSubmitting) return;
-    if (newWS.start_date && newWS.end_date && new Date(newWS.end_date) < new Date(newWS.start_date)) {
+    if (newWS.start_date && newWS.end_date && newWS.end_date < newWS.start_date) {
       toast.error("Target end date can't be before the start date.");
       return;
     }
@@ -1113,9 +1114,9 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
       parent_workspace_id: ws.parent_workspace_id || "",
       assigneeIds: existingMemberIds,
       // ui-audit-ignore-next-line html-date-input
-      start_date: ws.start_date ? new Date(ws.start_date).toISOString().split('T')[0] : "",
+      start_date: toISTDateString(ws.start_date) || "",
       // ui-audit-ignore-next-line html-date-input
-      end_date: ws.end_date ? new Date(ws.end_date).toISOString().split('T')[0] : "",
+      end_date: toISTDateString(ws.end_date) || "",
       is_public: !!ws.visibility_settings?.public
     });
     setAssigneeSearch("");
@@ -2271,12 +2272,12 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
                     <div className="space-y-1.5">
                       <label className={FIELD_LABEL}>Start date</label>
                       {/* ui-audit-ignore-next-line html-date-input */}
-                      <AppInput type="date" min={new Date().toISOString().split('T')[0]} value={newWS.start_date} onChange={e => setNewWS({ ...newWS, start_date: e.target.value })} className="h-9 text-[13.5px]" />
+                      <AppInput type="date" min={editWSId ? undefined : todayIST()} value={newWS.start_date} onChange={e => setNewWS({ ...newWS, start_date: e.target.value })} className="h-9 text-[13.5px]" />
                     </div>
                     <div className="space-y-1.5">
                       <label className={FIELD_LABEL}>Target end date</label>
                       {/* ui-audit-ignore-next-line html-date-input */}
-                      <AppInput type="date" min={newWS.start_date || new Date().toISOString().split('T')[0]} value={newWS.end_date} onChange={e => setNewWS({ ...newWS, end_date: e.target.value })} className="h-9 text-[13.5px]" />
+                      <AppInput type="date" min={newWS.start_date || (editWSId ? undefined : todayIST())} value={newWS.end_date} onChange={e => setNewWS({ ...newWS, end_date: e.target.value })} className="h-9 text-[13.5px]" />
                     </div>
                   </div>
 

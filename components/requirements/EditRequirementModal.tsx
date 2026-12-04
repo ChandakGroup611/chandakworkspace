@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { X, Save, Loader2 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { sanitizeErrorMessage } from "@/lib/utils";
+import { toISTDateString } from "@/lib/utils/date-utils";
 
 interface EditRequirementModalProps {
   reqId: string;
@@ -64,8 +65,8 @@ export function EditRequirementModal({ reqId, onClose, onSuccess }: EditRequirem
             estimated_effort: reqRes.data.estimated_effort || "",
             estimated_cost: reqRes.data.estimated_cost || 0,
             budget_impact: reqRes.data.budget_impact || "",
-            start_date: reqRes.data.start_date ? new Date(reqRes.data.start_date).toISOString().slice(0, 10) : "",
-            expected_completion_date: reqRes.data.expected_completion_date ? new Date(reqRes.data.expected_completion_date).toISOString().slice(0, 10) : "",
+            start_date: toISTDateString(reqRes.data.start_date) || "",
+            expected_completion_date: toISTDateString(reqRes.data.expected_completion_date) || "",
             acceptance_criteria: reqRes.data.acceptance_criteria || "",
             dependency_notes: reqRes.data.dependency_notes || "",
             requirement_reason: reqRes.data.requirement_reason || ""
@@ -95,13 +96,21 @@ export function EditRequirementModal({ reqId, onClose, onSuccess }: EditRequirem
       setError("Priority is mandatory. Please select a priority.");
       return;
     }
+    if (formData.start_date && formData.expected_completion_date && formData.start_date > formData.expected_completion_date) {
+      setError("Target completion date cannot be earlier than start date.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
       const { updateRequirementIntake } = await import("@/lib/actions/requirements");
       const supabase = createClient();
       const { data: { user } } = await supabase.auth.getUser();
-      await updateRequirementIntake(reqId, formData, user!.id);
+      const res: any = await updateRequirementIntake(reqId, formData, user!.id);
+      if (res?.error) {
+        setError(res.error);
+        return;
+      }
       onSuccess();
     } catch (e: any) {
       setError(e.message || "Failed to update requirement");

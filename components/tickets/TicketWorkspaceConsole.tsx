@@ -15,6 +15,7 @@ import { updateTicketDetails, fetchTicketRelations, linkTicket, searchTickets, f
 import { EnterpriseUploader } from "@/components/ui/EnterpriseUploader";
 import { AppButton } from "@/components/ui/AppButton";
 import { formatDate, formatDateTime } from "@/components/ui/data";
+import { toISTDateString } from "@/lib/utils/date-utils";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 
 export function TicketWorkspaceConsole({
@@ -313,8 +314,8 @@ export function TicketWorkspaceConsole({
   const fieldCls = "h-8 w-full rounded-md border border-border bg-surface px-2 text-[13px] text-foreground outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-60";
   const selectCls = "h-9 w-full rounded-md border border-border bg-surface px-3 text-[13.5px] text-foreground outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-60";
   const dateValue = pendingChanges.due_date !== undefined
-    ? (pendingChanges.due_date ? new Date(pendingChanges.due_date).toISOString().split('T')[0] : "")
-    : (ticket.due_date ? new Date(ticket.due_date).toISOString().split('T')[0] : "");
+    ? (pendingChanges.due_date ? (toISTDateString(pendingChanges.due_date) || "") : "")
+    : (ticket.due_date ? (toISTDateString(ticket.due_date) || "") : "");
 
   const CardHeader = ({ icon: Icon, title, right }: { icon: any; title: string; right?: React.ReactNode }) => (
     <div className="flex items-center justify-between border-b border-border bg-surface px-5 py-3">
@@ -932,7 +933,7 @@ export function TicketWorkspaceConsole({
                 <input
                   id="tk-due"
                   type="date"
-                  min={ticket?.createdAt ? new Date(ticket.createdAt).toISOString().split('T')[0] : undefined}
+                  min={ticket?.createdAt ? (toISTDateString(ticket.createdAt) || undefined) : undefined}
                   value={dateValue}
                   onChange={(e) => handleFieldUpdate({ due_date: e.target.value })}
                   className={railSelect}
@@ -941,6 +942,31 @@ export function TicketWorkspaceConsole({
                 <div className={tileValue}>{ticket.due_date ? formatDate(ticket.due_date) : "Not set"}</div>
               )}
             </div>
+            {pendingChanges.due_date !== undefined && canEditFields && (
+              <div className="flex items-center justify-between gap-2 py-2">
+                <span className="text-[12px] font-medium text-warning-text">Unsaved due date</span>
+                <div className="flex items-center gap-1.5">
+                  <AppButton
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={isSaving}
+                    onClick={() => {
+                      setPendingChanges((prev: any) => {
+                        const next = { ...prev };
+                        delete next.due_date;
+                        return next;
+                      });
+                    }}
+                  >
+                    Undo
+                  </AppButton>
+                  <AppButton type="button" variant="primary" size="sm" disabled={isSaving} onClick={commitChanges}>
+                    {isSaving ? "Saving…" : "Save"}
+                  </AppButton>
+                </div>
+              </div>
+            )}
             <div className={railRow}><span className={railLabel}>SLA</span><span className={`text-[13px] font-medium ${slaStatus === "BREACHED" ? "text-danger-text" : slaStatus === "MET" ? "text-success-text" : ""}`}>{slaTimeRemaining || "Working out…"}</span></div>
             <div className={railRow}><span className={railLabel}>Time logged</span><span className="text-[13px] tabular-nums">{Math.floor(timeLogged / 60)}h {timeLogged % 60}m</span></div>
           </div>

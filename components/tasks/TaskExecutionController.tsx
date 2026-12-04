@@ -32,6 +32,7 @@ import dynamic from 'next/dynamic';
 import SafeHtml from "@/components/ui/SafeHtml";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import { sanitizeErrorMessage, isReloadRequiredError } from "@/lib/utils";
+import { addDaysYYYYMMDD, diffDaysInclusiveYYYYMMDD, toISTDateString, todayIST } from "@/lib/utils/date-utils";
 
 const getSafeExternalUrl = (url: string | undefined | null) => {
   if (!url) return '#';
@@ -288,6 +289,10 @@ export default function TaskExecutionController({
   const [editedChecklists, setEditedChecklists] = useState<Record<string, { is_completed?: boolean; assignee_id?: string }>>({});
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [pendingTaskUpdates, setPendingTaskUpdates] = useState<Record<string, any>>({});
+  const savedDatesRef = useRef<{ start_date: string | null; end_date: string | null }>({
+    start_date: initialTask?.start_date ?? null,
+    end_date: initialTask?.end_date ?? null,
+  });
   const [pendingAssignees, setPendingAssignees] = useState<string[] | null>(null);
   const [pendingPrimaryAssignee, setPendingPrimaryAssignee] = useState<string | null>(null);
   const [pendingWatchers, setPendingWatchers] = useState<string[] | null>(null);
@@ -572,6 +577,11 @@ export default function TaskExecutionController({
         checklists: prev?.checklists || [],
         attachments: prev?.attachments || []
       }));
+      savedDatesRef.current = {
+        start_date: details?.start_date ?? null,
+        end_date: details?.end_date ?? null,
+      };
+      setPendingTaskUpdates({});
       setRemarksDraft("");
       // Initialize editable custom fields
       setLocalCustomFields(details.custom_fields || {});
@@ -995,6 +1005,13 @@ export default function TaskExecutionController({
       }
 
       // Reset pending states
+      if (updatePayload.start_date !== undefined || updatePayload.end_date !== undefined) {
+        savedDatesRef.current = {
+          start_date: updatePayload.start_date !== undefined ? updatePayload.start_date : savedDatesRef.current.start_date,
+          end_date: updatePayload.end_date !== undefined ? updatePayload.end_date : savedDatesRef.current.end_date,
+        };
+      }
+      setPendingTaskUpdates({});
       setPendingStatus(null);
       setPendingDepartment(null);
       setPendingChecklists([]);
@@ -1650,6 +1667,31 @@ export default function TaskExecutionController({
                 </div>
               )}
 
+              {(pendingTaskUpdates.start_date !== undefined || pendingTaskUpdates.end_date !== undefined) && (
+                <div role="status" className="flex items-center justify-between gap-3 rounded-md border border-warning-border bg-warning-soft p-3 text-[13px] text-warning-text mt-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
+                    <span>
+                      Schedule date changes aren&apos;t saved yet. Select <strong className="font-semibold">Save changes</strong>.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingTaskUpdates({});
+                      setTask((prev: any) => ({
+                        ...prev,
+                        start_date: savedDatesRef.current.start_date,
+                        end_date: savedDatesRef.current.end_date,
+                      }));
+                    }}
+                    className="shrink-0 whitespace-nowrap rounded-md border border-warning-border bg-surface px-2.5 py-1 text-[12.5px] font-medium text-foreground transition-colors hover:bg-surface-hover"
+                  >
+                    Undo
+                  </button>
+                </div>
+              )}
+
               <div className="space-y-3">
                 <div className="sr-only">
                   <span>
@@ -1673,7 +1715,7 @@ export default function TaskExecutionController({
                       disabled={saveRemarksLoading}
                       isLoading={saveRemarksLoading}
                     >
-                      {saveRemarksLoading ? "Saving…" : (pendingStatus || pendingDepartment || pendingAssignees || pendingPrimaryAssignee) ? "Save changes" : "Save remark"}
+                      {saveRemarksLoading ? "Saving…" : (pendingStatus || pendingDepartment || pendingAssignees || pendingPrimaryAssignee || pendingTaskUpdates.start_date !== undefined || pendingTaskUpdates.end_date !== undefined) ? "Save changes" : "Save remark"}
                     </AppButton>
                   )}
                 </div>
@@ -2282,15 +2324,15 @@ export default function TaskExecutionController({
                       <input
                         type="date"
                         className="h-8 w-[9.5rem] rounded-md border border-border bg-surface px-2.5 text-[13px] tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                        value={task.start_date ? String(task.start_date).substring(0, 10) : ""}
+                        value={toISTDateString(task.start_date) || ""}
                         onChange={(e) => {
                           const newStartDate = e.target.value;
-                          if (newStartDate && task.start_date && task.end_date) {
-                            // Keep existing duration (in days) constant
-                            const days = Math.max(1, Math.round((new Date(task.end_date).getTime() - new Date(task.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1);
-                            const sDate = new Date(newStartDate);
-                            sDate.setUTCDate(sDate.getUTCDate() + (days - 1));
-                            const newEndDateStr = sDate.toISOString().split('T')[0];
+                          const prevStartStr = toISTDateString(task.start_date);
+                          const prevEndStr = toISTDateString(task.end_date);
+                          if (newStartDate && prevStartStr && prevEndStr) {
+                            // Keep existing duration (in days) constant without UTC offset skew
+                            const days = Math.max(1, diffDaysInclusiveYYYYMMDD(prevStartStr, prevEndStr) || 1);
+                            const newEndDateStr = addDaysYYYYMMDD(newStartDate, days - 1) || prevEndStr;
                             setPendingTaskUpdates(prev => ({
                               ...prev,
                               start_date: newStartDate,
@@ -2324,10 +2366,11 @@ export default function TaskExecutionController({
                       <input
                         type="date"
                         className="h-8 w-[9.5rem] rounded-md border border-border bg-surface px-2.5 text-[13px] tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                        value={task.end_date ? String(task.end_date).substring(0, 10) : ""}
+                        value={toISTDateString(task.end_date) || ""}
                         onChange={(e) => {
                           const newEndDate = e.target.value;
-                          if (newEndDate && task.start_date && newEndDate < task.start_date) {
+                          const currentStartStr = toISTDateString(task.start_date);
+                          if (newEndDate && currentStartStr && newEndDate < currentStartStr) {
                             toast.error("Due date cannot be earlier than start date");
                             return;
                           }
@@ -2336,7 +2379,7 @@ export default function TaskExecutionController({
                         }}
                       />
                     ) : (
-                      <span className={`text-[13.5px] ${task.end_date && new Date(task.end_date) < new Date() ? "font-medium text-danger-text" : "text-foreground"}`}>
+                      <span className={`text-[13.5px] ${task.end_date && (toISTDateString(task.end_date) || "") < todayIST() ? "font-medium text-danger-text" : "text-foreground"}`}>
                         {task.end_date ? formatDate(task.end_date) : <span className="text-muted">Not set</span>}
                       </span>
                     )}
@@ -2353,14 +2396,12 @@ export default function TaskExecutionController({
                         <input
                           type="number"
                           aria-label="Duration in days" className="h-8 w-16 rounded-md border border-border bg-surface px-2 text-center text-[13px] tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                          value={task.start_date && task.end_date ? Math.max(1, Math.round((new Date(task.end_date).getTime() - new Date(task.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1) : 0}
+                          value={task.start_date && task.end_date ? Math.max(1, diffDaysInclusiveYYYYMMDD(task.start_date, task.end_date) || 1) : 0}
                           onChange={(e) => {
                             const days = parseInt(e.target.value, 10);
                             if (!isNaN(days) && days > 0) {
-                              const currentStart = task.start_date ? task.start_date : new Date().toISOString().split('T')[0];
-                              const startDate = new Date(currentStart);
-                              startDate.setUTCDate(startDate.getUTCDate() + (days - 1));
-                              const newEndDateStr = startDate.toISOString().split('T')[0];
+                              const currentStart = toISTDateString(task.start_date) || todayIST();
+                              const newEndDateStr = addDaysYYYYMMDD(currentStart, days - 1) || currentStart;
                               setPendingTaskUpdates(prev => ({
                                 ...prev,
                                 start_date: currentStart,
@@ -2377,11 +2418,43 @@ export default function TaskExecutionController({
                       </div>
                     ) : (
                       <span>
-                        {task.start_date && task.end_date ? Math.max(1, Math.round((new Date(task.end_date).getTime() - new Date(task.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1) : 0} <span className="text-[12.5px] text-muted">days</span>
+                        {task.start_date && task.end_date ? Math.max(1, diffDaysInclusiveYYYYMMDD(task.start_date, task.end_date) || 1) : 0} <span className="text-[12.5px] text-muted">days</span>
                       </span>
                     )}
                   </div>
                 </div>
+                {(pendingTaskUpdates.start_date !== undefined || pendingTaskUpdates.end_date !== undefined) && canAddRemark && (
+                  <div className="flex items-center justify-between gap-2 py-2">
+                    <span className="text-[12px] font-medium text-warning-text">Unsaved schedule</span>
+                    <div className="flex items-center gap-1.5">
+                      <AppButton
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={saveRemarksLoading}
+                        onClick={() => {
+                          setPendingTaskUpdates({});
+                          setTask((prev: any) => ({
+                            ...prev,
+                            start_date: savedDatesRef.current.start_date,
+                            end_date: savedDatesRef.current.end_date,
+                          }));
+                        }}
+                      >
+                        Undo
+                      </AppButton>
+                      <AppButton
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        disabled={saveRemarksLoading}
+                        onClick={handleBatchSave}
+                      >
+                        {saveRemarksLoading ? "Saving…" : "Save dates"}
+                      </AppButton>
+                    </div>
+                  </div>
+                )}
               </div>
             </section>
             <section aria-label="Record" className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs">
@@ -2927,14 +3000,14 @@ export default function TaskExecutionController({
         )}
 
         {/* Mobile Floating Action Bar for Pending Changes */}
-        {(pendingStatus || pendingDepartment || pendingAssignees || pendingPrimaryAssignee || (remarksDraft && remarksDraft.trim().length > 0)) && canAddRemark && (
+        {(pendingStatus || pendingDepartment || pendingAssignees || pendingPrimaryAssignee || pendingTaskUpdates.start_date !== undefined || pendingTaskUpdates.end_date !== undefined || (remarksDraft && remarksDraft.trim().length > 0)) && canAddRemark && (
           <div className="fixed bottom-20 left-4 right-4 z-[var(--z-sticky)] flex items-center justify-between gap-3 rounded-lg border border-border bg-elevated p-3 text-foreground shadow-lg sm:hidden">
             <div className="flex flex-col min-w-0 flex-1">
               <span className="truncate text-[12px] font-medium text-warning-text">
                 Unsaved changes
               </span>
               <span className="truncate text-[13px] text-foreground">
-                {pendingStatus ? `Status: ${statuses.find(s => (s.code || s.status_code || s.id) === pendingStatus)?.name || pendingStatus}` : (pendingDepartment ? 'Department change' : (pendingAssignees ? 'Executor change' : 'Unsaved remark'))}
+                {pendingStatus ? `Status: ${statuses.find(s => (s.code || s.status_code || s.id) === pendingStatus)?.name || pendingStatus}` : (pendingDepartment ? 'Department change' : (pendingAssignees ? 'Executor change' : ((pendingTaskUpdates.start_date !== undefined || pendingTaskUpdates.end_date !== undefined) ? 'Schedule date change' : 'Unsaved remark')))}
               </span>
             </div>
             <AppButton

@@ -12,6 +12,7 @@ import { hasPermission } from "@/lib/permissions";
 import { can } from "@/lib/permissions/module-access";
 import { getVisibleWorkspaces } from "@/lib/repositories/workspaces";
 import { logActivityEvent } from "@/lib/actions/tasks";
+import { toISTDateString } from "@/lib/utils/date-utils";
 import { LifecycleManager } from "@/lib/services/LifecycleManager";
 import { HierarchyManager } from "@/lib/services/HierarchyManager";
 import { formatHierarchicalWorkspaceName } from "@/lib/utils/workspace-naming";
@@ -330,8 +331,8 @@ export async function createWorkspace(formData: any) {
         workspace_code: formData.code || null,
         description: formData.description,
         company_id: (formData.company_id && formData.company_id.trim()) ? formData.company_id : null,
-        start_date: (formData.start_date && formData.start_date.trim()) ? formData.start_date : null,
-        end_date: (formData.end_date && formData.end_date.trim()) ? formData.end_date : null,
+        start_date: toISTDateString(formData.start_date) || null,
+        end_date: toISTDateString(formData.end_date) || null,
         status_id: statusId,
         workspace_owner_id: userId,
         parent_workspace_id: parentWorkspaceId,
@@ -1443,8 +1444,8 @@ export async function updateWorkspace(id: string, formData: any) {
       workspace_name: finalUpdateName,
       description: formData.description,
       company_id: (formData.company_id && formData.company_id.trim()) ? formData.company_id : null,
-      start_date: (formData.start_date && formData.start_date.trim()) ? formData.start_date : null,
-      end_date: (formData.end_date && formData.end_date.trim()) ? formData.end_date : null,
+      start_date: formData.start_date !== undefined ? (toISTDateString(formData.start_date) || null) : undefined,
+      end_date: formData.end_date !== undefined ? (toISTDateString(formData.end_date) || null) : undefined,
       parent_workspace_id: (formData.parent_workspace_id !== undefined)
         ? ((formData.parent_workspace_id && formData.parent_workspace_id.trim()) ? formData.parent_workspace_id : null)
         : undefined,
@@ -2371,8 +2372,8 @@ export async function updateSprint(id: string, formData: any) {
     .update({
       name: formData.name,
       goal: formData.goal,
-      start_date: (formData.start_date && formData.start_date.trim()) ? formData.start_date : null,
-      end_date: (formData.end_date && formData.end_date.trim()) ? formData.end_date : null,
+      start_date: formData.start_date !== undefined ? (toISTDateString(formData.start_date) || null) : undefined,
+      end_date: formData.end_date !== undefined ? (toISTDateString(formData.end_date) || null) : undefined,
       status: formData.status,
       updated_at: new Date().toISOString()
     })

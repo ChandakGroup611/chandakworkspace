@@ -7,6 +7,7 @@ import { AppInput } from "@/components/ui/AppInput";
 import { X, LayoutDashboard, Target, Briefcase, Server, Shield, FileCheck2, Calendar, AlertTriangle, Users } from "lucide-react";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { sanitizeErrorMessage } from "@/lib/utils";
+import { addDaysYYYYMMDD, diffDaysInclusiveYYYYMMDD, todayIST } from "@/lib/utils/date-utils";
 
 interface RequirementAnalysisModalProps {
   requirement: any;
@@ -81,34 +82,24 @@ export default function RequirementAnalysisModal({ requirement, masters, onClose
 
   const handleEffortChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
-    let newFormData = { ...formData, estimated_effort: val };
+    const newFormData = { ...formData, estimated_effort: val };
     
     const days = parseInt(val, 10);
     if (!isNaN(days) && days > 0) {
-      let start = formData.start_date ? new Date(formData.start_date) : new Date();
+      const startStr = formData.start_date || todayIST();
       if (!formData.start_date) {
-        newFormData.start_date = start.toISOString().slice(0, 10);
+        newFormData.start_date = startStr;
       }
-      const due = new Date(start);
-      due.setDate(due.getDate() + days);
-      newFormData.due_date = due.toISOString().slice(0, 10);
+      newFormData.due_date = addDaysYYYYMMDD(startStr, days - 1) || startStr;
     }
     setFormData(newFormData);
   };
 
   const handleDateChange = (field: 'start_date' | 'due_date', val: string) => {
-    let newFormData = { ...formData, [field]: val };
-    
-    const start = newFormData.start_date ? new Date(newFormData.start_date) : null;
-    const due = newFormData.due_date ? new Date(newFormData.due_date) : null;
-    
-    if (start && due && !isNaN(start.getTime()) && !isNaN(due.getTime())) {
-      const diffTime = due.getTime() - start.getTime();
-      let diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-      if (diffDays === 0) diffDays = 1;
-      if (diffDays >= 0) {
-        newFormData.estimated_effort = diffDays.toString();
-      }
+    const newFormData = { ...formData, [field]: val };
+    const diffDays = diffDaysInclusiveYYYYMMDD(newFormData.start_date, newFormData.due_date);
+    if (diffDays !== null && diffDays > 0) {
+      newFormData.estimated_effort = String(diffDays);
     }
     setFormData(newFormData);
   };
@@ -131,17 +122,12 @@ export default function RequirementAnalysisModal({ requirement, masters, onClose
       setError("Start Date and Due Date are required.");
       return;
     }
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const start = new Date(formData.start_date);
-    start.setHours(0, 0, 0, 0);
-    if (start < today) {
+    const todayStr = todayIST();
+    if (formData.start_date < todayStr) {
       setError("Start Date cannot be less than today's date.");
       return;
     }
-    const due = new Date(formData.due_date);
-    due.setHours(0, 0, 0, 0);
-    if (new Date(formData.due_date) < new Date(formData.start_date)) {
+    if (formData.due_date < formData.start_date) {
       setError("Due Date cannot be before Start Date.");
       return;
     }
@@ -474,11 +460,11 @@ export default function RequirementAnalysisModal({ requirement, masters, onClose
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <label className={labelClass}>Start date <span className="text-danger">*</span></label>
-                  <AppInput type="date" value={formData.start_date} min={new Date().toISOString().slice(0, 10)} onChange={e => handleDateChange('start_date', e.target.value)} className={inputClass} required />
+                  <AppInput type="date" value={formData.start_date} min={todayIST()} onChange={e => handleDateChange('start_date', e.target.value)} className={inputClass} required />
                 </div>
                 <div>
                   <label className={labelClass}>Due date <span className="text-danger">*</span></label>
-                  <AppInput type="date" value={formData.due_date} min={formData.start_date || new Date().toISOString().slice(0, 10)} onChange={e => handleDateChange('due_date', e.target.value)} className={inputClass} required />
+                  <AppInput type="date" value={formData.due_date} min={formData.start_date || todayIST()} onChange={e => handleDateChange('due_date', e.target.value)} className={inputClass} required />
                 </div>
                 <div>
                   <label className={labelClass}>Expected completion</label>

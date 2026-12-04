@@ -8,6 +8,7 @@ import { dispatchNotification } from '@/lib/actions/notifications';
 import { queueBusinessEvent } from '@/lib/actions/notification-engine';
 import { cookies } from 'next/headers';
 import { createClient } from '@/utils/supabase/server';
+import { toISTDateString, toISTNoonTimestamp } from '@/lib/utils/date-utils';
 
 // The person acting is always the signed-in user. Earlier, these actions trusted a `performedBy` id sent
 // from the browser and checked *that* id's permissions, so sending someone else's id (an approver's or an
@@ -612,8 +613,8 @@ export async function submitRequirementAnalysis(reqId: string, payload: any, per
     objective: payload.objective,
     functional_scope: payload.functional_scope,
     technical_scope: payload.technical_scope,
-    start_date: payload.start_date || null,
-    due_date: payload.due_date || null,
+    start_date: toISTNoonTimestamp(payload.start_date),
+    due_date: toISTNoonTimestamp(payload.due_date),
     business_criticality_id: payload.business_criticality_id || null,
     estimated_effort: payload.estimated_effort || null,
     dependency_notes: payload.dependency_notes || null,
@@ -817,9 +818,18 @@ export async function updateRequirementIntake(reqId: string, payload: any, perfo
   
   optionalFields.forEach(field => {
     if (payload[field] !== undefined) {
-      updatePayload[field] = payload[field];
+      if (field === 'start_date' || field === 'expected_completion_date') {
+        updatePayload[field] = toISTNoonTimestamp(payload[field]);
+      } else {
+        updatePayload[field] = payload[field];
+      }
     }
   });
+  const normStart = toISTDateString(updatePayload.start_date);
+  const normEnd = toISTDateString(updatePayload.expected_completion_date);
+  if (normStart && normEnd && normStart > normEnd) {
+    return { error: 'Target completion date cannot be earlier than start date.' };
+  }
   // Fetch existing state for granular field-level diff audit
   const { data: existing } = await supabaseAdmin
     .from('requirements')
@@ -865,11 +875,11 @@ export async function updateRequirementIntake(reqId: string, payload: any, perfo
     if (payload.estimated_effort !== undefined && payload.estimated_effort !== existing.estimated_effort) {
       diffMap.push({ field: 'estimated_effort', label: 'Estimated Effort', oldVal: existing.estimated_effort, newVal: payload.estimated_effort });
     }
-    if (payload.start_date !== undefined && payload.start_date !== (existing.start_date ? new Date(existing.start_date).toISOString().slice(0, 10) : '')) {
-      diffMap.push({ field: 'start_date', label: 'Start Date', oldVal: existing.start_date, newVal: payload.start_date });
+    if (payload.start_date !== undefined && (toISTDateString(payload.start_date) || '') !== (toISTDateString(existing.start_date) || '')) {
+      diffMap.push({ field: 'start_date', label: 'Start Date', oldVal: existing.start_date, newVal: updatePayload.start_date });
     }
-    if (payload.expected_completion_date !== undefined && payload.expected_completion_date !== (existing.expected_completion_date ? new Date(existing.expected_completion_date).toISOString().slice(0, 10) : '')) {
-      diffMap.push({ field: 'due_date', label: 'Expected Due Date', oldVal: existing.expected_completion_date, newVal: payload.expected_completion_date });
+    if (payload.expected_completion_date !== undefined && (toISTDateString(payload.expected_completion_date) || '') !== (toISTDateString(existing.expected_completion_date) || '')) {
+      diffMap.push({ field: 'due_date', label: 'Expected Due Date', oldVal: existing.expected_completion_date, newVal: updatePayload.expected_completion_date });
     }
 
     for (const d of diffMap) {

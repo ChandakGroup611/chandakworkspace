@@ -25,6 +25,7 @@ const TaskCreationWizard = dynamic(() => import("@/components/tasks/TaskCreation
 
 import SafeHtml from "@/components/ui/SafeHtml";
 import { sanitizeErrorMessage, cn } from "@/lib/utils";
+import { addDaysYYYYMMDD, diffDaysInclusiveYYYYMMDD, toISTDateString, todayIST } from "@/lib/utils/date-utils";
 import { LazyQuill } from "@/components/ui/LazyQuill";
 import { EnterpriseUploader } from "@/components/ui/EnterpriseUploader";
 import ChandakLoader from "@/components/ui/ChandakLoader";
@@ -220,9 +221,9 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
           estimated_cost: data.custom_fields?.estimated_cost || "",
           estimated_resources: data.estimated_resources || data.custom_fields?.estimated_resources || "",
           dependency_notes: data.dependency_notes || "",
-          start_date: data.start_date ? data.start_date.slice(0, 10) : "",
-          due_date: data.due_date ? data.due_date.slice(0, 10) : "",
-          expected_completion_date: data.expected_completion_date ? data.expected_completion_date.slice(0, 10) : "",
+          start_date: toISTDateString(data.start_date) || "",
+          due_date: toISTDateString(data.due_date) || "",
+          expected_completion_date: toISTDateString(data.expected_completion_date) || "",
           requirement_type_id: data.requirement_type_id || "",
           impacted_departments: data.custom_fields?.impacted_departments || [],
           department_approvers: data.custom_fields?.department_approvers || {},
@@ -464,34 +465,24 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
 
   const handleEffortChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
-    let newFormData = { ...formData, estimated_effort: val };
+    const newFormData = { ...formData, estimated_effort: val };
     
     const days = parseInt(val, 10);
     if (!isNaN(days) && days > 0) {
-      let start = formData.start_date ? new Date(formData.start_date) : new Date();
+      const startStr = formData.start_date || todayIST();
       if (!formData.start_date) {
-        newFormData.start_date = start.toISOString().slice(0, 10);
+        newFormData.start_date = startStr;
       }
-      const due = new Date(start);
-      due.setDate(due.getDate() + days);
-      newFormData.due_date = due.toISOString().slice(0, 10);
+      newFormData.due_date = addDaysYYYYMMDD(startStr, days - 1) || startStr;
     }
     setFormData(newFormData);
   };
 
   const handleDateChange = (field: 'start_date' | 'due_date', val: string) => {
-    let newFormData = { ...formData, [field]: val };
-    
-    const start = newFormData.start_date ? new Date(newFormData.start_date) : null;
-    const due = newFormData.due_date ? new Date(newFormData.due_date) : null;
-    
-    if (start && due && !isNaN(start.getTime()) && !isNaN(due.getTime())) {
-      const diffTime = due.getTime() - start.getTime();
-      let diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-      if (diffDays === 0) diffDays = 1;
-      if (diffDays >= 0) {
-        newFormData.estimated_effort = diffDays.toString();
-      }
+    const newFormData = { ...formData, [field]: val };
+    const diffDays = diffDaysInclusiveYYYYMMDD(newFormData.start_date, newFormData.due_date);
+    if (diffDays !== null && diffDays > 0) {
+      newFormData.estimated_effort = String(diffDays);
     }
     setFormData(newFormData);
   };
@@ -531,17 +522,12 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
       }
 
       if (action === 'ACCEPT') {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const start = new Date(formData.start_date);
-        start.setHours(0, 0, 0, 0);
-        if ((requirement.approval_status === 'Draft' || !requirement.approval_status) && start < today) {
+        const todayStr = todayIST();
+        if ((requirement.approval_status === 'Draft' || !requirement.approval_status) && formData.start_date < todayStr) {
             toast.error("Start date cannot be less than today's date.");
             return;
         }
-        const due = new Date(formData.due_date);
-        due.setHours(0, 0, 0, 0);
-        if (due < start) {
+        if (formData.due_date < formData.start_date) {
             toast.error("Due date cannot be less than start date.");
             return;
         }

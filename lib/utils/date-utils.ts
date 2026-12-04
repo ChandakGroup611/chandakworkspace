@@ -152,3 +152,45 @@ export function countWorkingDaysIST(
   return count;
 }
 
+/**
+ * Adds a signed integer number of calendar days to any Date/timestamp/YYYY-MM-DD input,
+ * returning an exact IST-normalized `YYYY-MM-DD` string without UTC midnight drift.
+ */
+export function addDaysYYYYMMDD(dateInput: Date | string | number | null | undefined, days: number): string | null {
+  const base = toISTDateString(dateInput);
+  if (!base) return null;
+  const [y, m, d] = base.split("-").map(Number);
+  const utc = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  utc.setUTCDate(utc.getUTCDate() + days);
+  return utc.toISOString().split("T")[0];
+}
+
+/**
+ * Inclusive calendar-day difference between two Date/timestamp/YYYY-MM-DD inputs in IST.
+ * Returns `null` if either date is missing/invalid.
+ */
+export function diffDaysInclusiveYYYYMMDD(
+  startInput: Date | string | number | null | undefined,
+  endInput: Date | string | number | null | undefined
+): number | null {
+  const s = toISTDateString(startInput);
+  const e = toISTDateString(endInput);
+  if (!s || !e) return null;
+  const [sy, sm, sd] = s.split("-").map(Number);
+  const [ey, em, ed] = e.split("-").map(Number);
+  const t0 = Date.UTC(sy, sm - 1, sd, 12, 0, 0);
+  const t1 = Date.UTC(ey, em - 1, ed, 12, 0, 0);
+  return Math.round((t1 - t0) / 86400000) + 1;
+}
+
+/**
+ * Normalizes a date or `YYYY-MM-DD` string into an IST noon timestamp (`YYYY-MM-DDT12:00:00+05:30`)
+ * for PostgreSQL `timestamptz` columns so neither UTC nor IST calendar slicing ever shifts by a day.
+ * Returns `null` when blank/empty.
+ */
+export function toISTNoonTimestamp(dateInput: Date | string | number | null | undefined): string | null {
+  const day = toISTDateString(dateInput);
+  if (!day) return null;
+  return `${day}T12:00:00+05:30`;
+}
+

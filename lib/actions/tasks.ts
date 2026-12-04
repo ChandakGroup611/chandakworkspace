@@ -1151,7 +1151,10 @@ export async function updateTask(taskId: string, payload: any) {
 
   for (const field of allowedFields) {
     if (payload[field] !== undefined) {
-      if (field === 'start_date' || field === 'end_date' || field === 'department_id') {
+      if (field === 'start_date' || field === 'end_date') {
+        const cleanedDate = cleanField(payload[field]);
+        updatePayload[field] = cleanedDate ? (toISTDateString(cleanedDate) || null) : null;
+      } else if (field === 'department_id') {
         updatePayload[field] = cleanField(payload[field]);
       } else if (field === 'priority_id') {
         const cleanedPrio = cleanField(payload[field]);
@@ -1165,8 +1168,8 @@ export async function updateTask(taskId: string, payload: any) {
     }
   }
 
-  const finalStartDate = updatePayload.start_date !== undefined ? updatePayload.start_date : task.start_date;
-  const finalEndDate = updatePayload.end_date !== undefined ? updatePayload.end_date : task.end_date;
+  const finalStartDate = toISTDateString(updatePayload.start_date !== undefined ? updatePayload.start_date : task.start_date);
+  const finalEndDate = toISTDateString(updatePayload.end_date !== undefined ? updatePayload.end_date : task.end_date);
   if (finalStartDate && finalEndDate && finalStartDate > finalEndDate) {
     return { error: "Start date cannot be later than target due date" };
   }
@@ -1964,10 +1967,17 @@ export async function executeTaskBatchOperation(payload: {
   // Update Task Core - Whitelist editable fields (ignore created_by, owner_id, workspace_id, is_deleted, status_id, ids)
   const allowedFields = ['subject', 'description', 'priority_id', 'department_id', 'start_date', 'end_date', 'estimated_hours', 'custom_fields', 'sprint_id'];
   const updatePayload: Record<string, any> = {};
+  const cleanDateField = (v: any) => (typeof v === 'string' && v.trim() !== '' ? (toISTDateString(v.trim()) || null) : (v instanceof Date ? (toISTDateString(v) || null) : null));
   if (updates && typeof updates === 'object') {
     for (const key of allowedFields) {
       if (updates[key] !== undefined) {
-        updatePayload[key] = updates[key];
+        if (key === 'start_date' || key === 'end_date') {
+          updatePayload[key] = cleanDateField(updates[key]);
+        } else if (key === 'department_id') {
+          updatePayload[key] = (typeof updates[key] === 'string' && updates[key].trim() !== '') ? updates[key].trim() : null;
+        } else {
+          updatePayload[key] = updates[key];
+        }
       }
     }
   }
@@ -1975,11 +1985,15 @@ export async function executeTaskBatchOperation(payload: {
     updatePayload.department_id = departmentChange.new_id;
   }
 
+  let oldDatesSnapshot: { start_date: string | null; end_date: string | null } | null = null;
   if (updatePayload.start_date !== undefined || updatePayload.end_date !== undefined) {
     const { data: taskData } = await supabaseAdmin.from('tasks').select('start_date, end_date').eq('id', taskId).single();
     if (taskData) {
-      const finalStartDate = updatePayload.start_date !== undefined ? (updatePayload.start_date && typeof updatePayload.start_date === 'string' ? updatePayload.start_date.trim() : null) : taskData.start_date;
-      const finalEndDate = updatePayload.end_date !== undefined ? (updatePayload.end_date && typeof updatePayload.end_date === 'string' ? updatePayload.end_date.trim() : null) : taskData.end_date;
+      const oldStart = toISTDateString(taskData.start_date);
+      const oldEnd = toISTDateString(taskData.end_date);
+      oldDatesSnapshot = { start_date: oldStart, end_date: oldEnd };
+      const finalStartDate = updatePayload.start_date !== undefined ? toISTDateString(updatePayload.start_date) : oldStart;
+      const finalEndDate = updatePayload.end_date !== undefined ? toISTDateString(updatePayload.end_date) : oldEnd;
       if (finalStartDate && finalEndDate && finalStartDate > finalEndDate) {
         return { error: "Start date cannot be later than target due date" };
       }
@@ -1989,6 +2003,26 @@ export async function executeTaskBatchOperation(payload: {
   if (Object.keys(updatePayload).length > 0) {
     const { error: updateError } = await supabaseAdmin.from('tasks').update(updatePayload).eq('id', taskId);
     if (updateError) return { error: updateError.message };
+
+    if (oldDatesSnapshot) {
+      const dateLogs: Array<{ field: string; label: string; oldVal: string | null; newVal: string | null }> = [];
+      if (updatePayload.start_date !== undefined && oldDatesSnapshot.start_date !== updatePayload.start_date) {
+        dateLogs.push({ field: 'start_date', label: 'Start Date', oldVal: oldDatesSnapshot.start_date, newVal: updatePayload.start_date });
+      }
+      if (updatePayload.end_date !== undefined && oldDatesSnapshot.end_date !== updatePayload.end_date) {
+        dateLogs.push({ field: 'end_date', label: 'Due Date', oldVal: oldDatesSnapshot.end_date, newVal: updatePayload.end_date });
+      }
+      for (const dl of dateLogs) {
+        await supabaseAdmin.from('activity_events').insert({
+          module_type: 'TASK',
+          record_id: taskId,
+          event_type: dl.field === 'end_date' ? 'DUE_DATE_CHANGE' : 'START_DATE_CHANGE',
+          old_value: { [dl.field]: dl.oldVal || 'None' },
+          new_value: { [dl.field]: dl.newVal || 'None' },
+          performed_by: userId
+        });
+      }
+    }
   }
   const tCore1 = performance.now(); console.log(`[TaskBatch] Core Updates took ${(tCore1 - tCore0).toFixed(2)}ms`);
 
