@@ -79,6 +79,7 @@ export interface DmsDocumentSummary {
   docTypeCode: string;
   docTypeName: string;
   title: string;
+  referenceNumber?: string | null;
   originalFileName: string;
   currentVersionNo: number;
   approvalStatus: "PENDING" | "APPROVED" | "REJECTED";
@@ -563,7 +564,7 @@ export async function fetchFolderDocumentsAction(params: {
       if (params.statusFilter && ["PENDING", "APPROVED", "REJECTED"].includes(params.statusFilter)) {
         qBuilder = qBuilder.eq("approval_status", params.statusFilter);
       }
-      if (q) qBuilder = qBuilder.or(`title.ilike.%${q}%,original_file_name.ilike.%${q}%`);
+      if (q) qBuilder = qBuilder.or(`title.ilike.%${q}%,original_file_name.ilike.%${q}%,reference_number.ilike.%${q}%`);
 
       const { data: chunk, count, error } = await qBuilder.range(sqlOffset, sqlOffset + batchSize - 1);
       if (error) throw error;
@@ -815,6 +816,10 @@ export async function addDmsDocumentAction(formData: FormData): Promise<Result<{
     }
 
     const file = formData.get("file") as File | null;
+    const rawRefNo = String(formData.get("referenceNumber") || "").trim();
+    if (rawRefNo.length > 100) {
+      return { success: false, error: "Document reference number cannot exceed 100 characters." };
+    }
     const rawSplitRanges = String(formData.get("splitPageRanges") || "").trim();
     const rawDocPerms = formData.get("documentPermissions");
     let parsedDocPerms: any[] = [];
@@ -912,6 +917,7 @@ export async function addDmsDocumentAction(formData: FormData): Promise<Result<{
             p_field_values: fieldValues,
             p_master_record_ids: masterRecordIds,
             p_page_count: copied.length,
+            p_reference_number: rawRefNo || null,
           });
           if (cErr) throw cErr;
 
@@ -1009,6 +1015,7 @@ export async function addDmsDocumentAction(formData: FormData): Promise<Result<{
       p_field_values: fieldValues,
       p_master_record_ids: masterRecordIds,
       p_page_count: stored.pageCount,
+      p_reference_number: rawRefNo || null,
     });
     if (error) throw error;
     storedKey = null;
@@ -1030,15 +1037,19 @@ export async function addDmsDocumentAction(formData: FormData): Promise<Result<{
   }
 }
 
-export async function updateDocumentAction(params: { documentId: string; title?: string; fieldValues?: Record<string, unknown> }): Promise<Result> {
+export async function updateDocumentAction(params: { documentId: string; title?: string; referenceNumber?: string | null; fieldValues?: Record<string, unknown> }): Promise<Result> {
   try {
     const actor = await dmsActor();
+    if (params.referenceNumber && params.referenceNumber.trim().length > 100) {
+      return { success: false, error: "Document reference number cannot exceed 100 characters." };
+    }
     const { error } = await supabaseAdmin.rpc("fn_dms_update_document", {
       p_actor: actor.id,
       p_base: actor.base,
       p_document: params.documentId,
       p_title: params.title ?? null,
       p_field_values: params.fieldValues ?? null,
+      p_reference_number: params.referenceNumber !== undefined ? (params.referenceNumber ?? "") : null,
     });
     if (error) throw error;
     return { success: true };

@@ -94,6 +94,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
   const [linkNote, setLinkNote] = useState("");
   const [editing, setEditing] = useState(false);
   const [editTitle, setEditTitle] = useState("");
+  const [editReferenceNumber, setEditReferenceNumber] = useState("");
   const [editFields, setEditFields] = useState<Record<string, string>>({});
   const [eligiblePrincipals, setEligiblePrincipals] = useState<DmsEligiblePrincipal[]>([]);
   const [docGrants, setDocGrants] = useState<DmsDocumentPermissionItem[]>([]);
@@ -141,6 +142,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
   useEffect(() => {
     if (editing && doc) {
       setEditTitle(doc.title || "");
+      setEditReferenceNumber(doc.referenceNumber || "");
       const fv: Record<string, string> = {};
       for (const f of fields) fv[f.id] = f.value || "";
       setEditFields(fv);
@@ -231,6 +233,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
               disabled={busy}
               onClick={() => {
                 setEditTitle(doc.title);
+                setEditReferenceNumber(doc.referenceNumber || "");
                 setEditFields(Object.fromEntries(fields.map((f) => [f.id, f.value || ""])));
                 setEditing((v) => !v);
                 setTab("details");
@@ -438,6 +441,16 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
                 className="w-full rounded border border-border bg-background px-2 py-1 text-xs"
               />
             </label>
+            <label className="block space-y-1">
+              <span className="text-[11px] text-muted-foreground">Document Reference Number (Optional)</span>
+              <input
+                value={editReferenceNumber}
+                maxLength={100}
+                onChange={(e) => setEditReferenceNumber(e.target.value)}
+                placeholder="e.g. CHANDAK/STR/2026/001"
+                className="w-full rounded border border-border bg-background px-2 py-1 text-xs font-mono"
+              />
+            </label>
             {fields.map((f) => (
               <label key={f.id} className="block space-y-1">
                 <span className="text-[11px] text-muted-foreground">{f.label}</span>
@@ -461,6 +474,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
                       updateDocumentAction({
                         documentId: doc.id,
                         title: editTitle.trim(),
+                        referenceNumber: editReferenceNumber.trim(),
                         fieldValues: fields.length ? editFields : undefined,
                       }),
                     "Document details updated."
@@ -789,6 +803,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
             <dl className="space-y-1.5">
               {[
                 ["Type", doc.docTypeName],
+                ["Document Ref. No.", doc.referenceNumber || ""],
                 ["File", `${doc.originalFileName} · ${formatSizeWithPages(doc.fileSizeBytes, doc.pageCount)}`],
                 ["Added by", doc.createdByName || ""],
                 ["Added", when(doc.createdAt)],

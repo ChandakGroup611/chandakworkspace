@@ -71,6 +71,7 @@ interface StagedFileItem {
   file: File;
   previewUrl: string;
   title: string;
+  referenceNumber: string;
   docTypeId: string;
   pageCount: number | null;
   pageRanges?: string;
@@ -102,6 +103,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
 
   // Dynamic Metadata Form State
   const [docTitle, setDocTitle] = useState<string>("");
+  const [docReferenceNumber, setDocReferenceNumber] = useState<string>("");
   const [customFieldValues, setCustomFieldValues] = useState<Record<string, any>>({});
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [previewZoom, setPreviewZoom] = useState<number>(1);
@@ -214,6 +216,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
         file,
         previewUrl,
         title: cleanTitle,
+        referenceNumber: "",
         docTypeId: selectedDocTypeId || (docTypes[0]?.id ?? ""),
         pageCount: null,
         fieldValues: {},
@@ -239,6 +242,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
       setActiveFileIndex(nextActiveIdx);
       if (focusItem) {
         setDocTitle(focusItem.title);
+        setDocReferenceNumber(focusItem.referenceNumber || "");
         if (focusItem.docTypeId) setSelectedDocTypeId(focusItem.docTypeId);
         setCustomFieldValues(focusItem.fieldValues || {});
         setWhatChanged("");
@@ -281,6 +285,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
     setStagedFiles([]);
     setActiveFileIndex(0);
     setDocTitle("");
+    setDocReferenceNumber("");
     setCustomFieldValues({});
     setSplitPageRanges("1-5");
     setDupInfo(null);
@@ -299,13 +304,16 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
     item: StagedFileItem,
     overrideTitle?: string,
     overrideDocTypeId?: string,
-    overrideFields?: Record<string, any>
+    overrideFields?: Record<string, any>,
+    overrideRefNo?: string
   ) => {
     const fd = new FormData();
     fd.append("file", item.file);
     fd.append("folderId", targetFolder!.id);
     fd.append("docTypeId", overrideDocTypeId || item.docTypeId || selectedDocTypeId);
     fd.append("title", (overrideTitle ?? item.title).trim() || item.file.name);
+    const refVal = (overrideRefNo ?? item.referenceNumber ?? "").trim();
+    if (refVal) fd.append("referenceNumber", refVal);
     fd.append("fieldValues", JSON.stringify(overrideFields ?? item.fieldValues ?? {}));
     if (item.pageCount != null && item.pageCount > 0) {
       fd.append("pageCount", String(item.pageCount));
@@ -349,7 +357,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
     setStagedFiles((prev) =>
       prev.map((sf, idx) =>
         idx === activeFileIndex
-          ? { ...sf, title: docTitle, docTypeId: selectedDocTypeId, fieldValues: customFieldValues }
+          ? { ...sf, title: docTitle, referenceNumber: docReferenceNumber, docTypeId: selectedDocTypeId, fieldValues: customFieldValues }
           : sf
       )
     );
@@ -358,6 +366,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
     const target = stagedFiles[clamped];
     if (target) {
       setDocTitle(target.title);
+      setDocReferenceNumber(target.referenceNumber || "");
       if (target.docTypeId) setSelectedDocTypeId(target.docTypeId);
       setCustomFieldValues(target.fieldValues || {});
       setWhatChanged("");
@@ -375,7 +384,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
     if (!targetFolder) return;
     const snapshot = stagedFiles.map((sf, idx) =>
       idx === activeFileIndex
-        ? { ...sf, title: docTitle, docTypeId: selectedDocTypeId, fieldValues: customFieldValues }
+        ? { ...sf, title: docTitle, referenceNumber: docReferenceNumber, docTypeId: selectedDocTypeId, fieldValues: customFieldValues }
         : sf
     );
     setStagedFiles(snapshot);
@@ -470,7 +479,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
 
     setIsSubmitting(true);
     try {
-      const formData = buildItemFormData(activeStagedFile, docTitle, selectedDocTypeId, customFieldValues);
+      const formData = buildItemFormData(activeStagedFile, docTitle, selectedDocTypeId, customFieldValues, docReferenceNumber);
       if (dupInfo?.exists) {
         if (!whatChanged.trim() || !remark.trim()) {
           toast.info("Enter both 'What changed in document' and 'Remark' for the new version.");
@@ -493,7 +502,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
           setStagedFiles((curr) =>
             curr.map((sf, idx) =>
               idx === activeFileIndex
-                ? { ...sf, title: docTitle, docTypeId: selectedDocTypeId, fieldValues: customFieldValues, isUploaded: true, uploadStatus: "uploaded" }
+                ? { ...sf, title: docTitle, referenceNumber: docReferenceNumber, docTypeId: selectedDocTypeId, fieldValues: customFieldValues, isUploaded: true, uploadStatus: "uploaded" }
                 : sf
             )
           );
@@ -717,6 +726,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                               </div>
                               <div className="text-[10px] font-mono text-muted-foreground truncate">
                                 {item.file.name} &bull; {formatSizeWithPages(item.file.size, item.pageCount)}
+                                {item.referenceNumber ? ` • Ref: ${item.referenceNumber}` : ""}
                               </div>
                               {item.uploadStatus === "error" && item.uploadError && (
                                 <div className="text-[10px] text-danger-text truncate">{item.uploadError}</div>
@@ -755,6 +765,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                                       const nextI = Math.min(activeFileIndex, filtered.length - 1);
                                       setActiveFileIndex(nextI);
                                       setDocTitle(filtered[nextI].title);
+                                      setDocReferenceNumber(filtered[nextI].referenceNumber || "");
                                       setSelectedDocTypeId(filtered[nextI].docTypeId || selectedDocTypeId);
                                       setCustomFieldValues(filtered[nextI].fieldValues || {});
                                     } else {
@@ -856,6 +867,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                           autoPattern.split(",").map((s) => s.trim())
                         );
                         if (parsed.title) setDocTitle(parsed.title);
+                        if (parsed.referenceNumber) setDocReferenceNumber(parsed.referenceNumber);
                         if (parsed.docTypeCode) {
                           const dt = docTypes.find(
                             (d) => d.code.toLowerCase() === parsed.docTypeCode!.toLowerCase()
@@ -934,6 +946,21 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                   onChange={(e) => setDocTitle(e.target.value)}
                   placeholder="e.g. Tower a - g+10 structural general arrangement"
                   className="w-full mt-1.5 text-xs rounded-lg bg-surface border border-border p-2.5 text-foreground focus:ring-1 focus:ring-ring"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="dms-doc-reference-number" className="text-xs font-semibold text-muted-foreground">
+                  Document Reference Number <span className="font-normal">(Optional)</span>
+                </label>
+                <input
+                  id="dms-doc-reference-number"
+                  type="text"
+                  maxLength={100}
+                  value={docReferenceNumber}
+                  onChange={(e) => setDocReferenceNumber(e.target.value)}
+                  placeholder="e.g. CHANDAK/STR/2026/001"
+                  className="w-full mt-1.5 text-xs font-mono rounded-lg bg-surface border border-border p-2.5 text-foreground focus:ring-1 focus:ring-ring"
                 />
               </div>
 

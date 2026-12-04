@@ -28,6 +28,7 @@ export function summarize(row: any, rights: DmsRights | undefined, actorId: stri
     docTypeCode: type?.code || "DOC",
     docTypeName: type?.name || "Document",
     title: row.title,
+    referenceNumber: row.reference_number || null,
     originalFileName: row.original_file_name,
     currentVersionNo: visibleNo || 1,
     approvalStatus: rights?.approved_version_only ? "APPROVED" : row.approval_status || "PENDING",
@@ -47,7 +48,7 @@ export function summarize(row: any, rights: DmsRights | undefined, actorId: stri
   };
 }
 
-export const DOC_SELECT = `id, folder_id, doc_type_id, title, original_file_name, current_version_no, approval_status, is_private, created_by, created_at, updated_at,
+export const DOC_SELECT = `id, folder_id, doc_type_id, title, reference_number, original_file_name, current_version_no, approval_status, is_private, created_by, created_at, updated_at,
   dms_doc_types ( code, name ),
   dms_document_versions ( version_no, file_size_bytes, mime_type, page_count ),
   dms_document_locks ( locked_by, expires_at )`;

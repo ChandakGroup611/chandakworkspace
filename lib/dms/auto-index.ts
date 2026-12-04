@@ -8,6 +8,7 @@ export interface AutoIndexResult {
   parts: string[];
   docTypeCode?: string;
   title?: string;
+  referenceNumber?: string;
   fields: Record<string, string>;
 }
 
@@ -27,6 +28,7 @@ export function parseAutoIndexFilename(
     if (!role || role === "ignore" || role === "*") return;
     if (role === "docType") out.docTypeCode = val;
     else if (role === "title") out.title = val;
+    else if (role === "refNo" || role === "ref" || role === "referenceNumber") out.referenceNumber = val;
     else out.fields[role] = val;
   });
 

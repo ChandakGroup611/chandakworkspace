@@ -310,7 +310,10 @@ export function DmsSearchView({
                             <span className="px-1.5 py-0.5 rounded-full text-[11px] bg-accent-soft text-primary">{MATCH_LABEL[h.matchedIn]}</span>
                           )}
                         </div>
-                        <div className="text-[11px] text-muted-foreground font-mono truncate">{h.originalFileName}</div>
+                        <div className="text-[11px] text-muted-foreground font-mono truncate">
+                          {h.referenceNumber ? `Ref: ${h.referenceNumber} · ` : ""}
+                          {h.originalFileName}
+                        </div>
                       </td>
                       <td className="py-2.5 px-3">{h.folderName}</td>
                       <td className="py-2.5 px-3">{h.docTypeName}</td>

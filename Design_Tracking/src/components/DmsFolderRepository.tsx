@@ -110,6 +110,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
   const [showFolderSettingsMenu, setShowFolderSettingsMenu] = useState<boolean>(false);
   const [visibleCols, setVisibleCols] = useState({
     docId: true,
+    refNo: true,
     uploadedDate: true,
     uploadedBy: true,
     docType: true,
@@ -1207,6 +1208,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                     <div className="absolute right-0 top-full mt-1 z-30 w-44 rounded-lg border border-border bg-elevated p-2 shadow-lg space-y-1 text-xs">
                     {([
                       ["docId", "ID"],
+                      ["refNo", "Doc Ref. No."],
                       ["uploadedDate", "Uploaded Date"],
                       ["uploadedBy", "Uploaded By"],
                       ["size", "File size"],
@@ -1285,7 +1287,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                           };
                           const rows = lines.slice(1).map((l) => {
                             const cols = parseRow(l);
-                            return { documentId: cols[0] || "", title: cols[1] || "", docTypeCode: cols[3] || "" };
+                            return { documentId: cols[0] || "", title: cols[1] || "", docTypeCode: cols[3] || "", referenceNumber: cols[5] || "" };
                           });
                           const res = await importFolderIndexCsvAction({ folderId: selectedFolder.id, rows });
                           if (res.success) {
@@ -1338,7 +1340,10 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="text-[13px] font-semibold text-foreground break-words">{doc.title}</div>
-                      <div className="text-xs text-muted-foreground mt-0.5 truncate">{doc.docTypeName}</div>
+                      <div className="text-xs text-muted-foreground mt-0.5 truncate">
+                        {doc.docTypeName}
+                        {doc.referenceNumber ? ` · Ref: ${doc.referenceNumber}` : ""}
+                      </div>
                     </div>
                     <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-sunken border border-border shrink-0">
                       v{doc.currentVersionNo}
@@ -1374,6 +1379,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                   <th className="py-2.5 px-2 w-12 text-center">#</th>
                   {visibleCols.docId && <th className="py-2.5 px-3">ID</th>}
                   <th className="py-2.5 px-3">Doc Name</th>
+                  {visibleCols.refNo && <th className="py-2.5 px-3">Doc Ref. No.</th>}
                   {visibleCols.uploadedDate && <th className="py-2.5 px-3">Uploaded Date</th>}
                   {visibleCols.uploadedBy && <th className="py-2.5 px-3">Uploaded By</th>}
                   {visibleCols.size && <th className="py-2.5 px-3">Size &amp; Pages</th>}
@@ -1387,17 +1393,17 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
               <tbody className="divide-y divide-border">
                 {docsError ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-muted-foreground">{docsError}</td>
+                    <td colSpan={13} className="py-12 text-center text-muted-foreground">{docsError}</td>
                   </tr>
                 ) : isLoadingDocuments ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-muted-foreground">
+                    <td colSpan={13} className="py-12 text-center text-muted-foreground">
                       Loading folder documents…
                     </td>
                   </tr>
                   ) : displayedDocuments.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-muted-foreground space-y-2">
+                    <td colSpan={13} className="py-12 text-center text-muted-foreground space-y-2">
                       <FileText className="h-8 w-8 mx-auto opacity-40" />
                       <p className="font-medium text-xs">{favouritesOnly ? "No favourite documents in this folder." : "No documents in this folder."}</p>
                       {!favouritesOnly && folderRights?.upload && (
@@ -1463,6 +1469,12 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                           </div>
                         </div>
                       </td>
+
+                      {visibleCols.refNo && (
+                        <td className="py-2.5 px-3 font-mono text-[11px] text-foreground whitespace-nowrap">
+                          {doc.referenceNumber || "–"}
+                        </td>
+                      )}
 
                       {visibleCols.uploadedDate && (
                         <td className="py-2.5 px-3 text-[11px] text-muted-foreground whitespace-nowrap">

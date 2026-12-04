@@ -239,7 +239,7 @@ export async function exportFolderIndexCsvAction(folderId: string): Promise<Resu
 
     const { data: docs, error } = await supabaseAdmin
       .from("dms_documents")
-      .select("id, title, original_file_name, approval_status, dms_doc_types ( code )")
+      .select("id, title, reference_number, original_file_name, approval_status, dms_doc_types ( code )")
       .eq("folder_id", folderId)
       .is("deleted_at", null)
       .order("title");
@@ -251,10 +251,10 @@ export async function exportFolderIndexCsvAction(folderId: string): Promise<Resu
 
     const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const lines = [
-      ["Document ID", "Title", "File Name", "Doc Type Code", "QC Status"].map(esc).join(","),
+      ["Document ID", "Title", "File Name", "Doc Type Code", "QC Status", "Reference Number"].map(esc).join(","),
       ...permittedDocs.map((d: any) => {
         const dt = Array.isArray(d.dms_doc_types) ? d.dms_doc_types[0] : d.dms_doc_types;
-        return [d.id, d.title, d.original_file_name, dt?.code || "", d.approval_status].map(esc).join(",");
+        return [d.id, d.title, d.original_file_name, dt?.code || "", d.approval_status, d.reference_number || ""].map(esc).join(",");
       }),
     ];
     return { success: true, csv: lines.join("\n"), fileName: `folder-index-${folderId.slice(0, 8)}.csv` };
@@ -265,7 +265,7 @@ export async function exportFolderIndexCsvAction(folderId: string): Promise<Resu
 
 export async function importFolderIndexCsvAction(params: {
   folderId: string;
-  rows: { documentId: string; title?: string; docTypeCode?: string }[];
+  rows: { documentId: string; title?: string; docTypeCode?: string; referenceNumber?: string }[];
 }): Promise<Result<{ updated: number; skipped: number }>> {
   try {
     const actor = await dmsActor();
@@ -309,6 +309,9 @@ export async function importFolderIndexCsvAction(params: {
 
       const patch: Record<string, any> = { updated_at: new Date().toISOString() };
       if (row.title && row.title.trim()) patch.title = row.title.trim().slice(0, 250);
+      if (row.referenceNumber !== undefined && row.referenceNumber.trim()) {
+        patch.reference_number = row.referenceNumber.trim().slice(0, 100);
+      }
       if (row.docTypeCode) {
         const dtId = typeByCode.get(row.docTypeCode.trim().toUpperCase());
         if (!dtId) {
@@ -317,7 +320,7 @@ export async function importFolderIndexCsvAction(params: {
         }
         patch.doc_type_id = dtId;
       }
-      if (!patch.title && !patch.doc_type_id) {
+      if (!patch.title && !patch.doc_type_id && patch.reference_number === undefined) {
         skipped++;
         continue;
       }
