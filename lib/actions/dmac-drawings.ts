@@ -153,7 +153,43 @@ async function filesFromForm(formData: FormData, projectCode: string, drawingNum
 export interface DmacSetup {
   project: { id: string; legacyId: string | null; code: string; name: string };
   buildings: { id: string; legacyId: string | null; code: string; name: string; floors: { id: string; code: string; name: string; floorOrder: number }[] }[];
-  departments: { id: string; code: string; name: string }[];
+  departments: { id: string; code: string; name: string; legacyPackageId?: string | null }[];
+  subPackages?: {
+    id: string;
+    disciplineId: string;
+    disciplineName: string;
+    packageName: string;
+    packageCode: string;
+    subPackageName: string;
+    subPackageCode: string;
+    defaultConsultant?: string | null;
+  }[];
+  consultants?: {
+    id: string;
+    name: string;
+    discipline: string;
+    categories: string[];
+    packages: string[];
+    subPackages: string[];
+    expertise: string[];
+    activeProjects: string[];
+  }[];
+  projectMappings?: {
+    taggedCategories: string[];
+    taggedPackages: string[];
+    taggedConsultants: string[];
+    subProjectCategories: Record<string, string[]>;
+    subProjectPackages: Record<string, string[]>;
+    subProjectConsultants: Record<string, string[]>;
+  };
+  towers?: {
+    id: string;
+    towerName: string;
+    subProjectCode?: string | null;
+    taggedCategories: string[];
+    taggedPackages: string[];
+    taggedConsultants: string[];
+  }[];
   reviewConfigured: boolean;
   reviewWarning?: string;
 }
@@ -178,7 +214,14 @@ export async function fetchDmacSetupAction(projectRef: string): Promise<ActionRe
       }
     }
 
-    let [{ data: buildings, error: bErr }, { data: departments, error: dErr }] = await Promise.all([
+    let [
+      { data: buildings, error: bErr },
+      { data: departments, error: dErr },
+      { data: subPackagesRows },
+      { data: consultantRows },
+      legacyProjectRes,
+      legacyTowersRes,
+    ] = await Promise.all([
       supabaseAdmin
         .from("dmac_buildings")
         .select("id, code, name, sort_order, legacy_tower_id, dmac_floors(id, code, name, floor_order, deleted_at)")
@@ -186,7 +229,29 @@ export async function fetchDmacSetupAction(projectRef: string): Promise<ActionRe
         .is("deleted_at", null)
         .order("sort_order")
         .order("name"),
-      supabaseAdmin.from("dmac_departments").select("id, code, name").order("name"),
+      supabaseAdmin.from("dmac_departments").select("id, code, name, legacy_package_id").order("name"),
+      supabaseAdmin
+        .from("design_sub_packages")
+        .select("id, discipline_id, discipline_name, package_name, package_code, sub_package_name, sub_package_code, default_consultant")
+        .order("package_name"),
+      supabaseAdmin
+        .from("design_consultants")
+        .select("id, firm_name, discipline, categories, packages, sub_packages, expertise, active_projects")
+        .order("firm_name"),
+      project.legacy_design_project_id
+        ? supabaseAdmin
+            .from("design_projects")
+            .select("tagged_categories, tagged_packages, tagged_consultants, sub_project_categories, sub_project_packages, sub_project_consultants")
+            .eq("id", project.legacy_design_project_id)
+            .maybeSingle()
+        : Promise.resolve({ data: null as any }),
+      project.legacy_design_project_id
+        ? supabaseAdmin
+            .from("design_towers")
+            .select("id, tower_name, sub_project_code, tagged_categories, tagged_packages, tagged_consultants")
+            .eq("project_id", project.legacy_design_project_id)
+            .order("tower_name")
+        : Promise.resolve({ data: [] as any[] }),
     ]);
     if (bErr) throw bErr;
     if (dErr) throw dErr;
@@ -233,7 +298,50 @@ export async function fetchDmacSetupAction(projectRef: string): Promise<ActionRe
             .sort((x: any, y: any) => y.floor_order - x.floor_order)
             .map((f: any) => ({ id: f.id, code: f.code, name: f.name, floorOrder: f.floor_order })),
         })),
-        departments: departments || [],
+        departments: (departments || []).map((dep: any) => ({
+          id: dep.id,
+          code: dep.code,
+          name: dep.name,
+          legacyPackageId: dep.legacy_package_id || null,
+        })),
+        subPackages: (subPackagesRows || []).map((sp: any) => ({
+          id: sp.id,
+          disciplineId: sp.discipline_id,
+          disciplineName: sp.discipline_name || "",
+          packageName: sp.package_name,
+          packageCode: sp.package_code,
+          subPackageName: sp.sub_package_name || sp.package_name,
+          subPackageCode: sp.sub_package_code || sp.package_code,
+          defaultConsultant: sp.default_consultant || null,
+        })),
+        consultants: (consultantRows || []).map((c: any) => ({
+          id: c.id,
+          name: c.firm_name,
+          discipline: c.discipline || "Multi-Disciplinary",
+          categories: c.categories || [],
+          packages: c.packages || [],
+          subPackages: c.sub_packages || [],
+          expertise: c.expertise || [],
+          activeProjects: c.active_projects || [],
+        })),
+        projectMappings: legacyProjectRes?.data
+          ? {
+              taggedCategories: legacyProjectRes.data.tagged_categories || [],
+              taggedPackages: legacyProjectRes.data.tagged_packages || [],
+              taggedConsultants: legacyProjectRes.data.tagged_consultants || [],
+              subProjectCategories: legacyProjectRes.data.sub_project_categories || {},
+              subProjectPackages: legacyProjectRes.data.sub_project_packages || {},
+              subProjectConsultants: legacyProjectRes.data.sub_project_consultants || {},
+            }
+          : undefined,
+        towers: (legacyTowersRes?.data || []).map((t: any) => ({
+          id: t.id,
+          towerName: t.tower_name,
+          subProjectCode: t.sub_project_code || null,
+          taggedCategories: t.tagged_categories || [],
+          taggedPackages: t.tagged_packages || [],
+          taggedConsultants: t.tagged_consultants || [],
+        })),
         reviewConfigured,
         reviewWarning,
       },

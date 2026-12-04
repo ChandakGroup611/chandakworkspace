@@ -19,10 +19,12 @@ export type DrawingStatus =
 
 export interface DrawingItem {
   id: string;
+  projectId?: string;
   code: string;
   title: string;
   discipline: DesignDiscipline;
   project: string;
+  towerName?: string;
   revision: string;
   status: DrawingStatus;
   consultant: string;
@@ -77,6 +79,8 @@ export interface ConsultantPartner {
   name: string;
   category: DesignDiscipline | string;
   categories?: string[]; // Multi-selected mapped categories from Category Master
+  packages?: string[];
+  subPackages?: string[];
   expertise: string[]; // Multi-selected work package expertise tags
   leadContact: string;
   email: string;

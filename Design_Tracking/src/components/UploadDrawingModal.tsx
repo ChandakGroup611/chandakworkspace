@@ -48,6 +48,31 @@ function formatBytes(bytes: number): string {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 }
 
+/** Normalize package / discipline / category names across Design Masters & DMAC departments. */
+function normalizeCategoryKey(raw?: string | null): string {
+  const s = String(raw || "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!s) return "";
+  if (s === "arc" || s === "arch" || s.startsWith("architect")) return "architecture";
+  if (s === "str" || s === "stru" || s.startsWith("structur")) return "structural";
+  if (s === "mep" || s.startsWith("mepf")) return "mep";
+  if (s === "ele" || s.startsWith("electrical")) return "electrical";
+  if (s === "plb" || s.startsWith("plumbing")) return "plumbing";
+  if (s === "hvac" || s.startsWith("hvac")) return "hvac";
+  if (s === "fire" || s.includes("fire")) return "fire";
+  if (s === "int" || s.startsWith("interior")) return "interior";
+  if (s === "lnd" || s === "land" || s.startsWith("landscape")) return "landscape";
+  if (s === "civ" || s === "civi" || s.startsWith("civil")) return "civil";
+  if (s === "fac" || s === "facd" || s.includes("facade") || s.includes("façade")) return "facade";
+  if (s === "geo" || s === "geot" || s.startsWith("geotech")) return "geotechnical";
+  if (s === "env" || s === "envi" || s.startsWith("environ")) return "environmental";
+  if (s === "traf" || s.startsWith("traffic")) return "traffic";
+  if (s === "bim" || s.startsWith("bim")) return "bim";
+  if (s === "spec" || s.startsWith("specialist")) return "specialist";
+  if (s === "fin" || s === "fini" || s.startsWith("finishing")) return "finishing";
+  if (s === "lege" || s.startsWith("legend")) return "legend";
+  return s;
+}
+
 export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
   isOpen,
   onClose,
@@ -93,23 +118,41 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
   const [pendingDrawings, setPendingDrawings] = useState<PendingScheduledDrawingItem[]>([]);
   const [selectedPendingDrawingId, setSelectedPendingDrawingId] = useState<string>("");
 
+  const effectiveSetupProjectId = isCreate
+    ? projectId
+    : projects.find((p) => p.id === d?.projectId || p.name === d?.project || p.name === project)?.id || projectId;
+
   useEffect(() => {
-    if (!isCreate || !projectId) return;
+    if (!isOpen || !effectiveSetupProjectId) return;
     let live = true;
     setSetup(null);
     setSetupError(null);
-    fetchDmacSetupAction(projectId).then((res) => {
+    fetchDmacSetupAction(effectiveSetupProjectId).then((res) => {
       if (!live) return;
       if (!res.success) { setSetupError(res.error); return; }
       setSetup(res.data);
       const firstTower = res.data.buildings.find((b) => b.code !== "GEN") || res.data.buildings[0];
-      setBuildingId(firstTower?.id || "");
+      setBuildingId((cur) => {
+        if (!isCreate && d?.towerName) {
+          const byName = res.data.buildings.find((b) => b.name === d.towerName || b.code === d.towerName);
+          if (byName) return byName.id;
+        }
+        return res.data.buildings.some((b) => b.id === cur) ? cur : firstTower?.id || "";
+      });
       setFloorIds([]);
-      const match = res.data.departments.find((dep) => dep.name.toLowerCase().startsWith(discipline.toLowerCase().slice(0, 4)));
-      setDepartmentId((cur) => (res.data.departments.some((x) => x.id === cur) ? cur : match?.id || res.data.departments[0]?.id || ""));
+      const targetDiscName = isCreate ? discipline : (d?.discipline || discipline);
+      const discKey = normalizeCategoryKey(targetDiscName);
+      const match = res.data.departments.find(
+        (dep) => normalizeCategoryKey(dep.name) === discKey || normalizeCategoryKey(dep.code) === discKey
+      );
+      setDepartmentId((cur) =>
+        isCreate && res.data.departments.some((x) => x.id === cur)
+          ? cur
+          : match?.id || res.data.departments[0]?.id || ""
+      );
     });
     return () => { live = false; };
-  }, [isCreate, projectId]);
+  }, [isOpen, isCreate, effectiveSetupProjectId, d?.towerName, d?.discipline]);
 
   useEffect(() => {
     if (!isCreate || !projectId || uploadTargetMode !== "EXISTING_SCHEDULED") return;
@@ -131,31 +174,8 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
   }, [isCreate, projectId, buildingId, departmentId, uploadTargetMode]);
 
   const masterState = DesignMasterStore.getState();
-  const activeDept = setup?.departments.find((dep) => dep.id === departmentId);
-  const subPackageOptions = (masterState.packages || []).filter((pkg) => {
-    if (!activeDept) return true;
-    const dName = activeDept.name.toLowerCase();
-    const dCode = activeDept.code.toLowerCase();
-    return (
-      pkg.disciplineName.toLowerCase().includes(dName) ||
-      dName.includes(pkg.disciplineName.toLowerCase()) ||
-      pkg.packageCode.toLowerCase().startsWith(dCode)
-    );
-  });
-  const scopedConsultants = (masterState.consultants || []).filter((c) => {
-    const matchesProject = !projectId || !c.activeProjects?.length || c.activeProjects.includes(projectId);
-    if (!matchesProject) return false;
-    if (!activeDept) return true;
-    const dName = activeDept.name.toLowerCase();
-    return (
-      String(c.category || "").toLowerCase().includes(dName) ||
-      (c.categories || []).some((x) => x.toLowerCase().includes(dName)) ||
-      (c.expertise || []).some((x) => x.toLowerCase().includes(dName))
-    );
-  });
-  const consultantOptions = scopedConsultants.length > 0 ? scopedConsultants : (masterState.consultants || []);
-
-  const masterTowersForProject = DesignMasterStore.getUserAccessibleTowers(null, projectId);
+  const activeProjObj = projects.find((p) => p.id === effectiveSetupProjectId || p.name === project);
+  const masterTowersForProject = DesignMasterStore.getUserAccessibleTowers(null, effectiveSetupProjectId);
   const buildingOptions = React.useMemo(() => {
     const dbBuildings = setup?.buildings || [];
     const seen = new Set(dbBuildings.map((b) => b.legacyId || b.id));
@@ -175,6 +195,203 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
   }, [setup?.buildings, masterTowersForProject]);
 
   const building = buildingOptions.find((b) => b.id === buildingId);
+
+  // Merge live DB departments with active Package/Category metadata
+  const activeDept = setup?.departments.find((dep) => dep.id === departmentId);
+  const activeCategoryName = isCreate ? activeDept?.name || "" : String(discipline || "");
+  const activeDeptKey = normalizeCategoryKey(activeCategoryName || activeDept?.code);
+
+  // Resolve mapped categories & consultants for active Project / selected Sub-project (Tower)
+  const selectedTowerObj =
+    (setup?.towers || []).find((t) => t.id === (building?.legacyId || buildingId) || t.towerName === building?.name) ||
+    masterTowersForProject.find((t) => t.id === (building?.legacyId || buildingId) || t.towerName === building?.name);
+
+  const mappedCategoryKeys = React.useMemo(() => {
+    const subCats = [
+      ...(selectedTowerObj?.taggedCategories || []),
+      ...(selectedTowerObj?.taggedPackages || []),
+      ...((setup?.projectMappings?.subProjectCategories?.[building?.legacyId || buildingId]) || []),
+      ...((activeProjObj?.subProjectCategories?.[building?.legacyId || buildingId]) || []),
+    ];
+    const projCats = [
+      ...(setup?.projectMappings?.taggedCategories || []),
+      ...(setup?.projectMappings?.taggedPackages || []),
+      ...(activeProjObj?.taggedCategories || []),
+      ...(activeProjObj?.taggedPackages || []),
+    ];
+    const source = subCats.length > 0 ? subCats : projCats;
+    return new Set(source.map((c) => normalizeCategoryKey(c)).filter(Boolean));
+  }, [selectedTowerObj, setup?.projectMappings, activeProjObj, building?.legacyId, buildingId]);
+
+  const { mappedDepartments, otherDepartments } = React.useMemo(() => {
+    const depts = setup?.departments || [];
+    if (mappedCategoryKeys.size === 0) {
+      return { mappedDepartments: [] as typeof depts, otherDepartments: depts };
+    }
+    const mapped: typeof depts = [];
+    const other: typeof depts = [];
+    for (const dep of depts) {
+      if (mappedCategoryKeys.has(normalizeCategoryKey(dep.name)) || mappedCategoryKeys.has(normalizeCategoryKey(dep.code))) {
+        mapped.push(dep);
+      } else {
+        other.push(dep);
+      }
+    }
+    return { mappedDepartments: mapped, otherDepartments: other };
+  }, [setup?.departments, mappedCategoryKeys]);
+
+  // Merge DB sub-packages with any newly created client store sub-packages
+  const allMasterSubPackages = React.useMemo(() => {
+    const dbSubs = setup?.subPackages || [];
+    const storeSubs = masterState.packages || [];
+    const byKey = new Map<string, {
+      id: string;
+      disciplineId: string;
+      disciplineName: string;
+      packageName: string;
+      packageCode: string;
+      subPackageName: string;
+      subPackageCode: string;
+      defaultConsultant?: string | null;
+    }>();
+    for (const p of dbSubs) byKey.set(p.id, p);
+    for (const p of storeSubs) {
+      if (!byKey.has(p.id)) {
+        byKey.set(p.id, {
+          id: p.id,
+          disciplineId: p.disciplineId,
+          disciplineName: p.disciplineName,
+          packageName: p.packageName,
+          packageCode: p.packageCode,
+          subPackageName: p.subPackageName || p.packageName,
+          subPackageCode: p.subPackageCode || p.packageCode,
+          defaultConsultant: p.defaultConsultant,
+        });
+      }
+    }
+    return Array.from(byKey.values());
+  }, [setup?.subPackages, masterState.packages]);
+
+  const subPackageOptions = React.useMemo(() => {
+    if (!activeDeptKey && !activeDept) return allMasterSubPackages;
+    return allMasterSubPackages.filter((pkg) => {
+      if (activeDept) {
+        if (pkg.disciplineId === activeDept.id || (activeDept.legacyPackageId && pkg.disciplineId === activeDept.legacyPackageId)) {
+          return true;
+        }
+        if (normalizeCategoryKey(pkg.packageCode) === normalizeCategoryKey(activeDept.code)) {
+          return true;
+        }
+      }
+      return normalizeCategoryKey(pkg.disciplineName) === activeDeptKey;
+    });
+  }, [allMasterSubPackages, activeDept, activeDeptKey]);
+
+  // Merge DB consultants, store consultants, and Project/Sub-project tagged consultants
+  const { scopedConsultants, fallbackConsultants } = React.useMemo(() => {
+    type Opt = {
+      id: string;
+      name: string;
+      category: string;
+      categories: string[];
+      packages: string[];
+      subPackages: string[];
+      expertise: string[];
+      activeProjects: string[];
+      isMappedToProject: boolean;
+    };
+    const byName = new Map<string, Opt>();
+    const taggedNames = new Set(
+      [
+        ...(selectedTowerObj?.taggedConsultants || []),
+        ...(setup?.projectMappings?.taggedConsultants || []),
+        ...(activeProjObj?.taggedConsultants || []),
+      ]
+        .map((n) => String(n).trim().toLowerCase())
+        .filter(Boolean)
+    );
+
+    const addOpt = (raw: {
+      id: string;
+      name: string;
+      category?: string;
+      categories?: string[];
+      packages?: string[];
+      subPackages?: string[];
+      expertise?: string[];
+      activeProjects?: string[];
+    }) => {
+      const cleanName = String(raw.name || "").replace(/\s+/g, " ").trim();
+      if (!cleanName) return;
+      const key = cleanName.toLowerCase();
+      if (byName.has(key)) return;
+      byName.set(key, {
+        id: raw.id,
+        name: cleanName,
+        category: String(raw.category || "").trim(),
+        categories: raw.categories || [],
+        packages: raw.packages || [],
+        subPackages: raw.subPackages || [],
+        expertise: raw.expertise || [],
+        activeProjects: raw.activeProjects || [],
+        isMappedToProject: taggedNames.has(key),
+      });
+    };
+
+    for (const c of setup?.consultants || []) {
+      addOpt({ ...c, category: c.discipline });
+    }
+    for (const c of masterState.consultants || []) {
+      addOpt({
+        id: c.id,
+        name: c.name,
+        category: String(c.category || ""),
+        categories: c.categories,
+        packages: c.packages,
+        subPackages: c.subPackages,
+        expertise: c.expertise,
+        activeProjects: c.activeProjects,
+      });
+    }
+    for (const tName of [
+      ...(selectedTowerObj?.taggedConsultants || []),
+      ...(setup?.projectMappings?.taggedConsultants || []),
+      ...(activeProjObj?.taggedConsultants || []),
+    ]) {
+      const clean = String(tName || "").replace(/\s+/g, " ").trim();
+      if (clean && !byName.has(clean.toLowerCase())) {
+        addOpt({ id: `tagged-${clean}`, name: clean, category: "Project Mapped" });
+      }
+    }
+
+    const all = Array.from(byName.values());
+    const projMatches = all.filter((c) => {
+      if (c.isMappedToProject) return true;
+      if (!c.activeProjects.length) return true;
+      return c.activeProjects.some(
+        (ap) => ap === effectiveSetupProjectId || ap === activeProjObj?.name || ap === activeProjObj?.code
+      );
+    });
+
+    const subPkgLower = subPackage.trim().toLowerCase();
+    const matched = projMatches.filter((c) => {
+      if (!activeDeptKey) return true;
+      const catTags = [c.category, ...c.categories, ...c.packages, ...c.expertise].map((x) => normalizeCategoryKey(x));
+      const catMatch = catTags.some((k) => k && k === activeDeptKey);
+      const subMatch = subPkgLower
+        ? [...c.subPackages, ...c.expertise].some((sp) => String(sp).trim().toLowerCase() === subPkgLower)
+        : false;
+      return catMatch || subMatch;
+    });
+
+    matched.sort((a, b) => Number(b.isMappedToProject) - Number(a.isMappedToProject) || a.name.localeCompare(b.name));
+    const matchedIds = new Set(matched.map((c) => c.id));
+    const others = projMatches
+      .filter((c) => !matchedIds.has(c.id))
+      .sort((a, b) => Number(b.isMappedToProject) - Number(a.isMappedToProject) || a.name.localeCompare(b.name));
+
+    return { scopedConsultants: matched, fallbackConsultants: others };
+  }, [setup?.consultants, setup?.projectMappings, masterState.consultants, selectedTowerObj, activeProjObj, effectiveSetupProjectId, activeDeptKey, subPackage]);
 
   const handleGenerateFloors = async () => {
     const count = parseInt(floorGenCount, 10);
@@ -580,8 +797,10 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                     setProjectId(e.target.value);
                     setProject(projects.find((p) => p.id === e.target.value)?.name || "");
                     setBuildingId("");
+                    setDepartmentId("");
                     setFloorIds([]);
                     setSubPackage("");
+                    setConsultant("");
                   }}
                   className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground cursor-pointer focus:outline-hidden focus:ring-1 focus:ring-primary font-semibold"
                 >
@@ -596,7 +815,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                   <label className="text-xs font-semibold text-foreground">Building / tower (Sub-project) *</label>
                   <select
                     value={buildingId}
-                    onChange={(e) => { setBuildingId(e.target.value); setFloorIds([]); }}
+                    onChange={(e) => { setBuildingId(e.target.value); setFloorIds([]); setSubPackage(""); }}
                     className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground font-semibold cursor-pointer focus:outline-hidden focus:ring-1 focus:ring-primary"
                   >
                     {buildingOptions.map((b) => (
@@ -606,20 +825,19 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                 </div>
               ) : (
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-foreground">Package / Engineering discipline *</label>
+                  <label className="text-xs font-semibold text-foreground">Building / tower (Sub-project)</label>
                   <select
-                    value={discipline}
-                    onChange={(e) => setDiscipline(e.target.value as DesignDiscipline)}
-                    className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary font-semibold cursor-pointer"
+                    value={buildingId}
+                    disabled
+                    className="w-full h-10 rounded-lg border border-border bg-sunken px-3 text-xs text-muted-foreground font-semibold cursor-not-allowed"
                   >
-                    <option value="Architectural">Architectural (General Arrangement)</option>
-                    <option value="Structural">Structural (RCC & Steel)</option>
-                    <option value="MEP">MEP (mech / elec / plumbing / HVAC)</option>
-                    <option value="Civil">Civil / infrastructure & site grading</option>
-                    <option value="Façade">Façade & curtain wall detailing</option>
-                    <option value="Landscape">Landscape & hardscape works</option>
-                    <option value="Interior">Interior / common area finishes</option>
-                    <option value="BIM">BIM & 3d clash coordination</option>
+                    {buildingOptions.length > 0 ? (
+                      buildingOptions.map((b) => (
+                        <option key={b.id} value={b.id}>{b.name} ({b.code})</option>
+                      ))
+                    ) : (
+                      <option value="">{d?.towerName || "General / site-wide"}</option>
+                    )}
                   </select>
                 </div>
               )}
@@ -636,59 +854,140 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
               </div>
             )}
 
-            {/* Row 2: Package (Engineering discipline) -> Sub-package */}
-            {isCreate && setup && (
+            {/* Row 2: Package / Engineering discipline (Category) -> Sub-package -> Consultant / firm author */}
+            {(setup || !isCreate) && (
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-foreground">Package / Engineering discipline *</label>
-                    <select
-                      value={departmentId}
-                      onChange={(e) => { setDepartmentId(e.target.value); setSubPackage(""); }}
-                      className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary font-semibold cursor-pointer"
-                    >
-                      {(setup.departments || []).map((dep) => (
-                        <option key={dep.id} value={dep.id}>{dep.name} ({dep.code})</option>
-                      ))}
-                    </select>
+                    {isCreate ? (
+                      <select
+                        value={departmentId}
+                        onChange={(e) => {
+                          setDepartmentId(e.target.value);
+                          setSubPackage("");
+                          setConsultant("");
+                        }}
+                        className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary font-semibold cursor-pointer"
+                      >
+                        {mappedDepartments.length > 0 && (
+                          <optgroup label="Mapped to Project / Sub-project">
+                            {mappedDepartments.map((dep) => (
+                              <option key={dep.id} value={dep.id}>{dep.name} ({dep.code})</option>
+                            ))}
+                          </optgroup>
+                        )}
+                        {otherDepartments.length > 0 && (
+                          <optgroup label={mappedDepartments.length > 0 ? "Other Master Packages" : "Package Masters"}>
+                            {otherDepartments.map((dep) => (
+                              <option key={dep.id} value={dep.id}>{dep.name} ({dep.code})</option>
+                            ))}
+                          </optgroup>
+                        )}
+                      </select>
+                    ) : (
+                      <select
+                        value={discipline}
+                        onChange={(e) => {
+                          setDiscipline(e.target.value as DesignDiscipline);
+                          setSubPackage("");
+                          setConsultant("");
+                        }}
+                        className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary font-semibold cursor-pointer"
+                      >
+                        {(setup?.departments || []).map((dep) => (
+                          <option key={dep.id} value={dep.name}>{dep.name} ({dep.code})</option>
+                        ))}
+                        {!(setup?.departments || []).some((dep) => normalizeCategoryKey(dep.name) === normalizeCategoryKey(discipline)) && (
+                          <option value={discipline}>{discipline}</option>
+                        )}
+                      </select>
+                    )}
                   </div>
 
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-foreground">Sub-package</label>
-                    {subPackageOptions.length > 0 ? (
-                      <select
-                        value={subPackage}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setSubPackage(val);
-                          const matched = subPackageOptions.find((p) => (p.subPackageName || p.packageName) === val);
-                          if (matched?.defaultConsultant && !consultant.trim()) {
-                            setConsultant(matched.defaultConsultant);
-                          }
-                        }}
-                        className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
-                      >
-                        <option value="">Select sub-package (optional)</option>
-                        {subPackageOptions.map((p) => {
-                          const label = p.subPackageName || p.packageName;
-                          return (
-                            <option key={p.id} value={label}>
-                              {label}
-                            </option>
+                    <select
+                      value={subPackage}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setSubPackage(val);
+                        const matchedPkg = subPackageOptions.find((p) => (p.subPackageName || p.packageName) === val);
+                        if (matchedPkg?.defaultConsultant && !consultant.trim()) {
+                          const defNorm = matchedPkg.defaultConsultant.trim().toLowerCase();
+                          const matchedCons = [...scopedConsultants, ...fallbackConsultants].find(
+                            (c) => c.name.toLowerCase() === defNorm
                           );
-                        })}
-                      </select>
-                    ) : (
-                      <input
-                        type="text"
-                        value={subPackage}
-                        onChange={(e) => setSubPackage(e.target.value)}
-                        placeholder="e.g. Podium / Core / Facade"
-                        className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
-                      />
-                    )}
+                          if (matchedCons) setConsultant(matchedCons.name);
+                        }
+                      }}
+                      className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
+                    >
+                      <option value="">
+                        {subPackageOptions.length > 0
+                          ? "Select sub-package (optional)"
+                          : "No master sub-packages for this package"}
+                      </option>
+                      {subPackageOptions.map((p) => {
+                        const label = p.subPackageName || p.packageName;
+                        return (
+                          <option key={p.id} value={label}>
+                            {label} {p.subPackageCode ? `(${p.subPackageCode})` : ""}
+                          </option>
+                        );
+                      })}
+                      {subPackage &&
+                        !subPackageOptions.some((p) => (p.subPackageName || p.packageName) === subPackage) && (
+                          <option value={subPackage}>{subPackage}</option>
+                        )}
+                    </select>
                   </div>
                 </div>
+
+                {/* Row 2b: Consultant / firm author (master-driven after Package & Sub-package) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-foreground">Consultant / firm author</label>
+                    <select
+                      value={consultant}
+                      onChange={(e) => setConsultant(e.target.value)}
+                      className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
+                    >
+                      <option value="">
+                        {scopedConsultants.length > 0 || fallbackConsultants.length > 0
+                          ? "Select consultant (optional)"
+                          : "No consultants configured in Design → Masters"}
+                      </option>
+                      {scopedConsultants.length > 0 && (
+                        <optgroup label="Matching Package / Project Consultants">
+                          {scopedConsultants.map((c) => (
+                            <option key={c.id} value={c.name}>
+                              {c.name}{c.category ? ` (${c.category})` : ""}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {fallbackConsultants.length > 0 && (
+                        <optgroup label={scopedConsultants.length > 0 ? "Other Master Consultants" : "Master Consultants"}>
+                          {fallbackConsultants.map((c) => (
+                            <option key={c.id} value={c.name}>
+                              {c.name}{c.category ? ` (${c.category})` : ""}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {consultant &&
+                        ![...scopedConsultants, ...fallbackConsultants].some((c) => c.name === consultant) && (
+                          <option value={consultant}>{consultant}</option>
+                        )}
+                    </select>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {isCreate && setup && (
+              <>
 
                 {/* Row 3: Existing Scheduled Floor Picker OR Floors this sheet covers + Floor Generator + Task Creation Mode */}
                 {uploadTargetMode === "EXISTING_SCHEDULED" ? (
@@ -959,33 +1258,6 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground">Consultant / firm author</label>
-                {consultantOptions.length > 0 ? (
-                  <select
-                    value={consultant}
-                    onChange={(e) => setConsultant(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
-                  >
-                    <option value="">Select consultant (optional)</option>
-                    {consultantOptions.map((c) => (
-                      <option key={c.id} value={c.name}>
-                        {c.name} {c.category ? `(${c.category})` : ""}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    type="text"
-                    value={consultant}
-                    onChange={(e) => setConsultant(e.target.value)}
-                    placeholder="e.g. Hafeez contractor / MEP design partners"
-                    className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
-                  />
-                )}
-              </div>
-
               <div className="space-y-1.5">
                 <span className="text-xs font-semibold text-foreground block">File metadata</span>
                 <div className="min-h-10 rounded-lg border border-border bg-sunken px-3 py-2 text-xs text-muted-foreground flex flex-wrap items-center justify-between gap-2">
@@ -997,7 +1269,6 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                   )}
                 </div>
               </div>
-            </div>
 
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-foreground">Revision change summary & markup notes</label>
