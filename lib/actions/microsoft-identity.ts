@@ -8,17 +8,18 @@ import {
   acquireMicrosoftGraphToken,
   readIdentityAzureConfig,
   readMeetAzure,
+  sealIdentitySecret,
 } from "@/lib/utils/meet-azure";
 import { syncExistingUserFromMicrosoft } from "@/lib/auth/microsoft-graph";
 
 export interface MicrosoftIdentityFormState {
   is_active: boolean;
-  tenant_id: string;
-  client_id: string;
-  authority_url: string;
+  hasTenantId: boolean;
+  hasClientId: boolean;
+  hasClientSecret: boolean;
+  hasAuthorityUrl: boolean;
   force_sso: boolean;
   auto_provision_users: boolean;
-  hasClientSecret: boolean;
   hasEnvFallback: boolean;
   migratedFromMeet: boolean;
 }
@@ -63,27 +64,33 @@ export async function getMicrosoftConfigAction(): Promise<{
   const hasCentralCreds = !!(central?.tenant_id || central?.client_id || central?.client_secret_encrypted);
   const usingLegacySeed = !hasCentralCreds && !!(legacyMeet?.tenant_id || legacyMeet?.client_id);
 
+  const resolvedTenant = central?.tenant_id || (!central ? legacyMeet?.tenant_id : "") || "";
+  const resolvedClient = central?.client_id || (!central ? legacyMeet?.client_id : "") || "";
+  const resolvedSecret = central?.client_secret_encrypted || (!central ? legacyMeet?.client_secret : "") || "";
+  const resolvedAuthority = central?.authority_url || "";
+
+  // Zero keys or key fragments are ever returned to the client bundle or browser DOM.
   return {
     success: true,
     config: {
       is_active: central ? central.is_active : !!legacyMeet?.active,
-      tenant_id: central?.tenant_id || legacyMeet?.tenant_id || "",
-      client_id: central?.client_id || legacyMeet?.client_id || "",
-      authority_url: central?.authority_url || "https://login.microsoftonline.com/common",
+      hasTenantId: !!resolvedTenant,
+      hasClientId: !!resolvedClient,
+      hasClientSecret: !!resolvedSecret,
+      hasAuthorityUrl: !!resolvedAuthority,
       force_sso: central?.force_sso ?? false,
       auto_provision_users: central?.auto_provision_users ?? false,
-      hasClientSecret: !!(central?.client_secret_encrypted || legacyMeet?.client_secret),
       hasEnvFallback: envFallbackPresent(),
       migratedFromMeet: usingLegacySeed,
     },
   };
 }
 
-/** Saves centralized Microsoft Entra / Azure keys used across SSO, Profile sync, Teams, Calendar & Messenger. */
+/** Saves centralized Microsoft Entra / Azure keys (AES-256-GCM sealed at rest) without ever echoing them to the UI. */
 export async function saveMicrosoftConfigAction(input: {
   is_active: boolean;
-  tenant_id: string;
-  client_id: string;
+  tenant_id?: string;
+  client_id?: string;
   client_secret?: string;
   authority_url?: string;
   force_sso?: boolean;
@@ -95,17 +102,28 @@ export async function saveMicrosoftConfigAction(input: {
     }
 
     const [central, legacyMeet] = await Promise.all([readIdentityAzureConfig(), readMeetAzure()]);
+    const tenantId = (
+      String(input.tenant_id || "").trim() ||
+      central?.tenant_id ||
+      legacyMeet?.tenant_id ||
+      ""
+    ).slice(0, 120);
+    const clientId = (
+      String(input.client_id || "").trim() ||
+      central?.client_id ||
+      legacyMeet?.client_id ||
+      ""
+    ).slice(0, 120);
     const keptSecret =
       String(input.client_secret || "").trim() ||
       central?.client_secret_encrypted ||
       legacyMeet?.client_secret ||
       "";
-
-    const tenantId = String(input.tenant_id || "").trim().slice(0, 120);
-    const clientId = String(input.client_id || "").trim().slice(0, 120);
-    const authorityUrl =
+    const authorityUrl = (
       String(input.authority_url || "").trim() ||
-      (tenantId ? `https://login.microsoftonline.com/${tenantId}` : "https://login.microsoftonline.com/common");
+      central?.authority_url ||
+      (tenantId ? `https://login.microsoftonline.com/${tenantId}` : "https://login.microsoftonline.com/common")
+    ).slice(0, 140);
 
     if (input.is_active && (!tenantId || !clientId || !keptSecret)) {
       return {
@@ -116,10 +134,10 @@ export async function saveMicrosoftConfigAction(input: {
 
     const payload = {
       provider_type: "AZURE_AD",
-      tenant_id: tenantId,
-      client_id: clientId,
-      client_secret_encrypted: keptSecret,
-      authority_url: authorityUrl,
+      tenant_id: sealIdentitySecret(tenantId),
+      client_id: sealIdentitySecret(clientId),
+      client_secret_encrypted: sealIdentitySecret(keptSecret),
+      authority_url: sealIdentitySecret(authorityUrl),
       is_active: !!input.is_active,
       force_sso: !!input.force_sso,
       auto_provision_users: !!input.auto_provision_users,
@@ -139,6 +157,18 @@ export async function saveMicrosoftConfigAction(input: {
       if (error) return { success: false, error: error.message };
     }
 
+    // Redact legacy unencrypted Meet keys once safely migrated into sealed central storage
+    if (legacyMeet && (legacyMeet.tenant_id || legacyMeet.client_id || legacyMeet.client_secret)) {
+      await supabaseAdmin
+        .from("core_module_settings")
+        .update({
+          value_json: { migrated_to_identity: true, active: false },
+          updated_at: new Date().toISOString(),
+        })
+        .eq("module_key", "meet")
+        .eq("key", "meet_azure");
+    }
+
     revalidatePath("/settings/identity");
     revalidatePath("/meet/admin");
     revalidatePath("/meet/automations");
@@ -150,10 +180,10 @@ export async function saveMicrosoftConfigAction(input: {
   }
 }
 
-/** Tests token exchange + directory user-read capability against Microsoft Graph. */
+/** Tests token exchange + directory user-read capability using entered overrides or sealed server credentials. */
 export async function testMicrosoftConfigAction(input: {
-  tenant_id: string;
-  client_id: string;
+  tenant_id?: string;
+  client_id?: string;
   client_secret?: string;
 }): Promise<{
   success: boolean;
@@ -168,13 +198,21 @@ export async function testMicrosoftConfigAction(input: {
     }
 
     const [central, legacyMeet] = await Promise.all([readIdentityAzureConfig(), readMeetAzure()]);
+    const tenantId =
+      String(input.tenant_id || "").trim() ||
+      central?.tenant_id ||
+      (!central ? legacyMeet?.tenant_id : "") ||
+      (process.env.AZURE_TENANT_ID || process.env.MICROSOFT_TENANT_ID || "").trim();
+    const clientId =
+      String(input.client_id || "").trim() ||
+      central?.client_id ||
+      (!central ? legacyMeet?.client_id : "") ||
+      (process.env.AZURE_CLIENT_ID || process.env.MICROSOFT_CLIENT_ID || "").trim();
     const secret =
       String(input.client_secret || "").trim() ||
       central?.client_secret_encrypted ||
-      legacyMeet?.client_secret ||
-      "";
-    const tenantId = String(input.tenant_id || "").trim();
-    const clientId = String(input.client_id || "").trim();
+      (!central ? legacyMeet?.client_secret : "") ||
+      (process.env.AZURE_CLIENT_SECRET || process.env.MICROSOFT_CLIENT_SECRET || "").trim();
 
     if (!tenantId || !clientId || !secret) {
       return { success: false, error: "Tenant ID, Client ID, and Client Secret are required to test." };

@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useTransition } from "react";
 import { toast } from "react-toastify";
 import { AppButton } from "@/components/ui/AppButton";
-import { Shield, Key, Link2, Users, Save, Plug, RefreshCw, AlertCircle, CheckCircle2 } from "lucide-react";
+import { Shield, Key, Link2, Users, Save, Plug, RefreshCw, AlertCircle, CheckCircle2, Lock } from "lucide-react";
 import { usePermissions } from "@/hooks/usePermissions";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import { AccessRestricted } from "@/components/errors/AccessRestricted";
@@ -17,20 +17,39 @@ import {
 
 const EMPTY_FORM: MicrosoftIdentityFormState = {
   is_active: false,
-  tenant_id: "",
-  client_id: "",
-  authority_url: "https://login.microsoftonline.com/common",
+  hasTenantId: false,
+  hasClientId: false,
+  hasClientSecret: false,
+  hasAuthorityUrl: false,
   force_sso: false,
   auto_provision_users: false,
-  hasClientSecret: false,
   hasEnvFallback: false,
   migratedFromMeet: false,
 };
 
+function SealedBadge({ configured }: { configured: boolean }) {
+  if (!configured) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded border border-border bg-sunken px-1.5 py-0.5 text-[11px] font-medium text-muted">
+        Not set
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 rounded border border-success-border bg-success-soft px-1.5 py-0.5 text-[11px] font-medium text-success-text">
+      <Lock className="h-3 w-3" />
+      Sealed
+    </span>
+  );
+}
+
 export default function IdentityProviderForm() {
   const [fetching, setFetching] = useState(true);
   const [form, setForm] = useState<MicrosoftIdentityFormState>(EMPTY_FORM);
+  const [tenantIdInput, setTenantIdInput] = useState("");
+  const [clientIdInput, setClientIdInput] = useState("");
   const [clientSecretInput, setClientSecretInput] = useState("");
+  const [authorityUrlInput, setAuthorityUrlInput] = useState("");
   const [pending, startTransition] = useTransition();
   const [syncingUsers, setSyncingUsers] = useState(false);
   const [testResult, setTestResult] = useState<{
@@ -69,10 +88,10 @@ export default function IdentityProviderForm() {
     startTransition(async () => {
       const res = await saveMicrosoftConfigAction({
         is_active: form.is_active,
-        tenant_id: form.tenant_id,
-        client_id: form.client_id,
+        tenant_id: tenantIdInput,
+        client_id: clientIdInput,
         client_secret: clientSecretInput,
-        authority_url: form.authority_url,
+        authority_url: authorityUrlInput,
         force_sso: form.force_sso,
         auto_provision_users: form.auto_provision_users,
       });
@@ -82,8 +101,11 @@ export default function IdentityProviderForm() {
         return;
       }
 
-      toast.success("Microsoft & Entra ID configuration saved centrally.");
+      toast.success("Microsoft & Entra ID configuration encrypted and sealed centrally.");
+      setTenantIdInput("");
+      setClientIdInput("");
       setClientSecretInput("");
+      setAuthorityUrlInput("");
       const refreshed = await getMicrosoftConfigAction();
       if (refreshed.success && refreshed.config) {
         setForm(refreshed.config);
@@ -95,8 +117,8 @@ export default function IdentityProviderForm() {
     setTestResult(null);
     startTransition(async () => {
       const res = await testMicrosoftConfigAction({
-        tenant_id: form.tenant_id,
-        client_id: form.client_id,
+        tenant_id: tenantIdInput,
+        client_id: clientIdInput,
         client_secret: clientSecretInput,
       });
 
@@ -151,8 +173,20 @@ export default function IdentityProviderForm() {
     );
   }
 
+  const hasReadyTenant = Boolean(tenantIdInput.trim()) || form.hasTenantId || form.hasEnvFallback;
+  const hasReadyClient = Boolean(clientIdInput.trim()) || form.hasClientId || form.hasEnvFallback;
+  const hasReadySecret = Boolean(clientSecretInput.trim()) || form.hasClientSecret || form.hasEnvFallback;
+  const canTestConnection = hasReadyTenant && hasReadyClient && hasReadySecret;
+  const canSyncProfiles = (form.hasTenantId && form.hasClientId && form.hasClientSecret) || form.hasEnvFallback;
+
   return (
-    <div className="space-y-6 animate-in fade-in duration-150">
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (canManage && !pending) handleSave();
+      }}
+      className="space-y-6 animate-in fade-in duration-150"
+    >
       {form.migratedFromMeet && (
         <div className="flex items-start gap-3 rounded-lg border border-info-border bg-info-soft p-4 text-sm text-info-text">
           <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
@@ -204,44 +238,70 @@ export default function IdentityProviderForm() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <div className="space-y-1.5">
-            <label htmlFor="ms-tenant-id" className="text-sm font-medium text-subtle">
-              Azure Tenant ID
-            </label>
-            <input
-              id="ms-tenant-id"
-              type="text"
-              value={form.tenant_id}
-              onChange={(e) => setForm((prev) => ({ ...prev, tenant_id: e.target.value }))}
-              disabled={!canManage}
-              className="w-full h-10 bg-surface border border-input rounded-lg px-3.5 text-sm text-foreground focus:outline-none focus:border-border-active"
-              placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-              autoComplete="off"
-            />
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="ms-tenant-id" className="text-sm font-medium text-subtle">
+                Azure Tenant ID
+              </label>
+              <SealedBadge configured={form.hasTenantId} />
+            </div>
+            <div className="relative">
+              <input
+                id="ms-tenant-id"
+                name="ms_tenant_id_writeonly"
+                type="password"
+                value={tenantIdInput}
+                onChange={(e) => setTenantIdInput(e.target.value)}
+                disabled={!canManage}
+                className="w-full h-10 bg-surface border border-input rounded-lg pl-9 pr-3.5 text-sm text-foreground focus:outline-none focus:border-border-active"
+                placeholder={
+                  form.hasTenantId
+                    ? "Sealed on server — enter only to replace"
+                    : "Enter Azure Tenant ID"
+                }
+                autoComplete="new-password"
+              />
+              <Lock className="w-4 h-4 text-muted absolute left-3 top-3" />
+            </div>
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="ms-client-id" className="text-sm font-medium text-subtle">
-              Azure Client ID (Application ID)
-            </label>
-            <input
-              id="ms-client-id"
-              type="text"
-              value={form.client_id}
-              onChange={(e) => setForm((prev) => ({ ...prev, client_id: e.target.value }))}
-              disabled={!canManage}
-              className="w-full h-10 bg-surface border border-input rounded-lg px-3.5 text-sm text-foreground focus:outline-none focus:border-border-active"
-              placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-              autoComplete="off"
-            />
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="ms-client-id" className="text-sm font-medium text-subtle">
+                Azure Client ID (Application ID)
+              </label>
+              <SealedBadge configured={form.hasClientId} />
+            </div>
+            <div className="relative">
+              <input
+                id="ms-client-id"
+                name="ms_client_id_writeonly"
+                type="password"
+                value={clientIdInput}
+                onChange={(e) => setClientIdInput(e.target.value)}
+                disabled={!canManage}
+                className="w-full h-10 bg-surface border border-input rounded-lg pl-9 pr-3.5 text-sm text-foreground focus:outline-none focus:border-border-active"
+                placeholder={
+                  form.hasClientId
+                    ? "Sealed on server — enter only to replace"
+                    : "Enter Azure Client ID"
+                }
+                autoComplete="new-password"
+              />
+              <Lock className="w-4 h-4 text-muted absolute left-3 top-3" />
+            </div>
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="ms-client-secret" className="text-sm font-medium text-subtle">
-              Azure Client Secret
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="ms-client-secret" className="text-sm font-medium text-subtle">
+                Azure Client Secret
+              </label>
+              <SealedBadge configured={form.hasClientSecret} />
+            </div>
             <div className="relative">
               <input
                 id="ms-client-secret"
+                name="ms_client_secret_writeonly"
                 type="password"
                 value={clientSecretInput}
                 onChange={(e) => setClientSecretInput(e.target.value)}
@@ -249,7 +309,7 @@ export default function IdentityProviderForm() {
                 className="w-full h-10 bg-surface border border-input rounded-lg pl-9 pr-3.5 text-sm text-foreground focus:outline-none focus:border-border-active"
                 placeholder={
                   form.hasClientSecret
-                    ? "Saved. Enter a new secret only to replace it"
+                    ? "Sealed on server — enter only to replace"
                     : "Enter Azure Client Secret"
                 }
                 autoComplete="new-password"
@@ -259,18 +319,27 @@ export default function IdentityProviderForm() {
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="ms-authority-url" className="text-sm font-medium text-subtle">
-              Authority URL
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="ms-authority-url" className="text-sm font-medium text-subtle">
+                Authority URL
+              </label>
+              <SealedBadge configured={form.hasAuthorityUrl} />
+            </div>
             <div className="relative">
               <input
                 id="ms-authority-url"
-                type="text"
-                value={form.authority_url}
-                onChange={(e) => setForm((prev) => ({ ...prev, authority_url: e.target.value }))}
+                name="ms_authority_url_writeonly"
+                type="password"
+                value={authorityUrlInput}
+                onChange={(e) => setAuthorityUrlInput(e.target.value)}
                 disabled={!canManage}
                 className="w-full h-10 bg-surface border border-input rounded-lg pl-9 pr-3.5 text-sm text-foreground focus:outline-none focus:border-border-active"
-                placeholder="https://login.microsoftonline.com/common"
+                placeholder={
+                  form.hasAuthorityUrl
+                    ? "Sealed on server — leave blank to keep"
+                    : "Auto-built from Tenant ID if left blank"
+                }
+                autoComplete="new-password"
               />
               <Link2 className="w-4 h-4 text-muted absolute left-3 top-3" />
             </div>
@@ -278,14 +347,13 @@ export default function IdentityProviderForm() {
         </div>
 
         <div className="rounded-md bg-sunken border border-border px-3.5 py-2.5 text-xs text-subtle flex flex-wrap items-center justify-between gap-2">
-          <span>
-            {form.is_active
-              ? "Active: Graph user profile fetch, Teams meetings, Outlook sync & SSO read from these settings."
-              : "Off: Server environment fallback is used if configured."}
+          <span className="inline-flex items-center gap-1.5">
+            <Lock className="h-3.5 w-3.5 shrink-0 text-success-text" />
+            Write-only vault: keys are encrypted with AES-256-GCM at rest and never returned to the browser or DevTools Inspect.
             {form.hasEnvFallback && " (Environment fallback detected)"}
           </span>
           <span className="font-mono text-[11px] text-muted">
-            Recommended Graph app permissions: User.Read.All, OnlineMeetings.ReadWrite.All, Calendars.ReadWrite
+            Graph roles: User.Read.All, OnlineMeetings.ReadWrite.All, Calendars.ReadWrite
           </span>
         </div>
 
@@ -334,7 +402,7 @@ export default function IdentityProviderForm() {
               type="button"
               variant="outline"
               size="sm"
-              disabled={syncingUsers || pending || !form.tenant_id || !form.client_id}
+              disabled={syncingUsers || pending || !canSyncProfiles}
               onClick={handleSyncAllUsers}
               leftIcon={<RefreshCw className={`h-4 w-4 ${syncingUsers ? "animate-spin" : ""}`} />}
             >
@@ -417,15 +485,14 @@ export default function IdentityProviderForm() {
             type="button"
             variant="outline"
             onClick={handleTest}
-            disabled={pending || !form.tenant_id || !form.client_id}
+            disabled={pending || !canTestConnection}
             leftIcon={<Plug className="w-4 h-4" />}
           >
             Test Connection
           </AppButton>
           <AppButton
-            type="button"
+            type="submit"
             variant="primary"
-            onClick={handleSave}
             disabled={pending}
             leftIcon={<Save className="w-4 h-4" />}
           >
@@ -433,6 +500,6 @@ export default function IdentityProviderForm() {
           </AppButton>
         </div>
       )}
-    </div>
+    </form>
   );
 }

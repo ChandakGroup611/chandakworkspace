@@ -1,4 +1,52 @@
+import crypto from "crypto";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
+
+const SEAL_PREFIX = "enc1.";
+
+function deriveIdentitySealKey(): Buffer {
+  const master =
+    process.env.IDENTITY_ENCRYPTION_KEY ||
+    process.env.APP_ENCRYPTION_KEY ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    "";
+  if (!master) {
+    throw new Error("Server encryption key material is missing.");
+  }
+  return crypto.createHash("sha256").update(`chandak-identity-seal-v1:${master}`).digest();
+}
+
+/** Encrypts sensitive identity credentials with AES-256-GCM before persisting in DB. */
+export function sealIdentitySecret(plaintext: string): string {
+  const value = String(plaintext || "").trim();
+  if (!value) return "";
+  if (value.startsWith(SEAL_PREFIX)) return value;
+
+  const key = deriveIdentitySealKey();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${SEAL_PREFIX}${iv.toString("base64url")}.${tag.toString("base64url")}.${encrypted.toString("base64url")}`;
+}
+
+/** Decrypts an AES-256-GCM sealed value (or passes through legacy plaintext safely on the server). */
+export function unsealIdentitySecret(stored?: string | null): string {
+  const raw = String(stored || "").trim();
+  if (!raw) return "";
+  if (!raw.startsWith(SEAL_PREFIX)) return raw;
+
+  try {
+    const parts = raw.slice(SEAL_PREFIX.length).split(".");
+    if (parts.length !== 3) return "";
+    const [ivB64, tagB64, dataB64] = parts;
+    const key = deriveIdentitySealKey();
+    const decipher = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(ivB64, "base64url"));
+    decipher.setAuthTag(Buffer.from(tagB64, "base64url"));
+    return Buffer.concat([decipher.update(Buffer.from(dataB64, "base64url")), decipher.final()]).toString("utf8").trim();
+  } catch {
+    return "";
+  }
+}
 
 export interface MeetAzureConfig {
   active: boolean;
@@ -34,13 +82,18 @@ export async function readIdentityAzureConfig(): Promise<IdentityAzureConfig | n
     .maybeSingle();
 
   if (!data) return null;
+  const tenantId = unsealIdentitySecret(data.tenant_id);
+  const clientId = unsealIdentitySecret(data.client_id);
+  const clientSecret = unsealIdentitySecret(data.client_secret_encrypted);
+  const authorityRaw = unsealIdentitySecret(data.authority_url);
+
   return {
     id: data.id,
     is_active: !!data.is_active,
-    tenant_id: String(data.tenant_id || "").trim(),
-    client_id: String(data.client_id || "").trim(),
-    client_secret_encrypted: String(data.client_secret_encrypted || "").trim(),
-    authority_url: String(data.authority_url || "https://login.microsoftonline.com/common").trim(),
+    tenant_id: tenantId,
+    client_id: clientId,
+    client_secret_encrypted: clientSecret,
+    authority_url: authorityRaw || "https://login.microsoftonline.com/common",
     force_sso: !!data.force_sso,
     auto_provision_users: !!data.auto_provision_users,
   };
@@ -73,23 +126,26 @@ export async function readMeetAzure(): Promise<MeetAzureConfig | null> {
 export async function getAzureCredentials(): Promise<ResolvedAzureCredentials | null> {
   try {
     const central = await readIdentityAzureConfig();
-    if (central?.is_active && central.tenant_id && central.client_id && central.client_secret_encrypted) {
-      return {
-        tenantId: central.tenant_id,
-        clientId: central.client_id,
-        clientSecret: central.client_secret_encrypted,
-        source: "identity",
-      };
-    }
-
-    const legacyMeet = await readMeetAzure();
-    if (legacyMeet?.active && legacyMeet.tenant_id && legacyMeet.client_id && legacyMeet.client_secret) {
-      return {
-        tenantId: legacyMeet.tenant_id,
-        clientId: legacyMeet.client_id,
-        clientSecret: legacyMeet.client_secret,
-        source: "settings",
-      };
+    if (central) {
+      if (central.is_active && central.tenant_id && central.client_id && central.client_secret_encrypted) {
+        return {
+          tenantId: central.tenant_id,
+          clientId: central.client_id,
+          clientSecret: central.client_secret_encrypted,
+          source: "identity",
+        };
+      }
+      // Central configuration explicitly saved (even if paused/inactive) overrides legacy Meet keys
+    } else {
+      const legacyMeet = await readMeetAzure();
+      if (legacyMeet?.active && legacyMeet.tenant_id && legacyMeet.client_id && legacyMeet.client_secret) {
+        return {
+          tenantId: legacyMeet.tenant_id,
+          clientId: legacyMeet.client_id,
+          clientSecret: legacyMeet.client_secret,
+          source: "settings",
+        };
+      }
     }
   } catch {
     // Fall through to env fallback if DB lookup fails
@@ -130,8 +186,16 @@ export async function acquireMicrosoftGraphToken(
     );
 
     if (!res.ok) {
-      const txt = await res.text().catch(() => "");
-      return { token: null, roles: [], error: `Microsoft auth failed (${res.status}): ${txt.slice(0, 140)}` };
+      let errorSummary = `Microsoft authentication rejected (${res.status}).`;
+      try {
+        const errJson = await res.json();
+        if (errJson?.error) {
+          errorSummary = `Microsoft auth error (${res.status}): ${String(errJson.error).slice(0, 60)}`;
+        }
+      } catch {
+        // Do not surface raw response text in case upstream echoes sensitive parameters
+      }
+      return { token: null, roles: [], error: errorSummary };
     }
 
     const data = await res.json();
