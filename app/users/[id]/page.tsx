@@ -105,6 +105,7 @@ export default function UserFormPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [syncingMicrosoft, setSyncingMicrosoft] = useState(false);
+  const [msDirectoryProfile, setMsDirectoryProfile] = useState<Record<string, any> | null>(null);
   const [errorAlert, setErrorAlert] = useState<string | null>(null);
   const [successAlert, setSuccessAlert] = useState<string | null>(null);
 
@@ -123,7 +124,9 @@ export default function UserFormPage() {
       if (rec.full_name) setFormFullName(rec.full_name);
       if (rec.department_id) setFormDeptId(rec.department_id);
       if (rec.designation_id) setFormDesigId(rec.designation_id);
+      if (rec.manager_id) setFormManagerId(rec.manager_id);
       if (rec.profile_photo) setFormPhoto(rec.profile_photo);
+      setMsDirectoryProfile(rec);
 
       const refreshed = await fetchUsersDashboardData();
       if (refreshed?.departments) setDepartments(refreshed.departments);
@@ -235,6 +238,7 @@ export default function UserFormPage() {
           setFormManagerId(userToEdit.manager_id || "");
           setFormPhoto(userToEdit.profile_photo || PRESET_AVATARS[0]);
           setFormIsActive(userToEdit.is_active ?? true);
+          setMsDirectoryProfile(userToEdit);
 
           const userAssets = data.assets
             ? data.assets.filter((a: any) => a.assigned_user_id === userToEdit.id).map((a: any) => a.asset_tag || a.code)
@@ -860,6 +864,106 @@ export default function UserFormPage() {
                 </div>
               </AppCardContent>
             </AppCard>
+
+            {/* SECTION 2B: Microsoft 365 Directory Profile (Synced As-Is) */}
+            {isEditingMode && msDirectoryProfile && (() => {
+              const groups: Array<{ title: string; fields: Array<[string, any]> }> = [
+                {
+                  title: "Work & Organization",
+                  fields: [
+                    ["Job title (Microsoft)", msDirectoryProfile.job_title],
+                    ["Department (Microsoft)", msDirectoryProfile.department_name],
+                    ["Company", msDirectoryProfile.company_name],
+                    ["Office location", msDirectoryProfile.office_location],
+                    ["Employee ID", msDirectoryProfile.employee_id],
+                    ["Employee type", msDirectoryProfile.employee_type],
+                    ["Reporting manager (Microsoft)", msDirectoryProfile.ms_manager_name],
+                    ["Manager email (Microsoft)", msDirectoryProfile.ms_manager_email],
+                  ],
+                },
+                {
+                  title: "Contact & Location",
+                  fields: [
+                    ["Work phone", msDirectoryProfile.business_phone],
+                    ["Mobile phone", msDirectoryProfile.mobile_phone],
+                    ["Street address", msDirectoryProfile.street_address],
+                    ["City", msDirectoryProfile.city],
+                    ["State", msDirectoryProfile.state],
+                    ["Postal code", msDirectoryProfile.postal_code],
+                    ["Country", msDirectoryProfile.country],
+                  ],
+                },
+                {
+                  title: "Entra Directory Identity",
+                  fields: [
+                    ["First name", msDirectoryProfile.first_name],
+                    ["Last name", msDirectoryProfile.last_name],
+                    ["Microsoft UPN", msDirectoryProfile.user_principal_name],
+                    ["Microsoft Object ID", msDirectoryProfile.microsoft_id],
+                    ["Mail nickname", msDirectoryProfile.mail_nickname],
+                    ["Preferred language", msDirectoryProfile.preferred_language],
+                    ["Usage location", msDirectoryProfile.usage_location],
+                    [
+                      "Microsoft account status",
+                      typeof msDirectoryProfile.ms_account_enabled === "boolean"
+                        ? msDirectoryProfile.ms_account_enabled
+                          ? "Enabled"
+                          : "Disabled"
+                        : null,
+                    ],
+                  ],
+                },
+              ];
+              const nonEmptyGroups = groups
+                .map((g) => ({
+                  ...g,
+                  fields: g.fields.filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== ""),
+                }))
+                .filter((g) => g.fields.length > 0);
+
+              return (
+                <AppCard className="overflow-hidden transition-all border-border">
+                  <AppCardHeader className="bg-surface/50 pb-4 border-b border-border">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck className="h-5 w-5 text-success-text" />
+                        <AppCardTitle className="text-lg">Microsoft 365 profile (synced as-is)</AppCardTitle>
+                      </div>
+                      {msDirectoryProfile.ms_profile_synced_at && (
+                        <span className="text-xs text-muted-foreground">
+                          Last synced: {new Date(msDirectoryProfile.ms_profile_synced_at).toLocaleString()}
+                        </span>
+                      )}
+                    </div>
+                  </AppCardHeader>
+                  <AppCardContent className="p-6 space-y-5">
+                    {nonEmptyGroups.length > 0 ? (
+                      nonEmptyGroups.map((group) => (
+                        <div key={group.title} className="space-y-2.5">
+                          <h4 className="text-xs font-semibold text-subtle border-b border-border pb-1">
+                            {group.title}
+                          </h4>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                            {group.fields.map(([label, val]) => (
+                              <div key={label} className="space-y-1">
+                                <span className="text-[11px] font-medium text-muted-foreground block">{label}</span>
+                                <div className="w-full rounded-lg border border-border bg-sunken px-3 py-2 text-xs text-foreground break-words">
+                                  {String(val)}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        No Microsoft Entra attributes have been synced for this account yet. Use &ldquo;Fetch from Microsoft&rdquo; above to pull live details as-is.
+                      </p>
+                    )}
+                  </AppCardContent>
+                </AppCard>
+              );
+            })()}
 
             {/* SECTION 3: Workspace Module Entitlements */}
             <AppCard className="overflow-hidden transition-all border-border shadow-xs">

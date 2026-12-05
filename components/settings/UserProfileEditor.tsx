@@ -26,22 +26,49 @@ interface UserProfile {
   designation?: { name: string } | null;
   role?: { name: string } | null;
   manager?: { full_name: string, profile_photo: string } | null;
-  // Filled from Microsoft 365 (Graph) each time the person signs in with Microsoft
+  // Filled as-is from Microsoft 365 (Graph) on sign-in, invite, and sync
+  microsoft_id?: string | null;
+  user_principal_name?: string | null;
+  first_name?: string | null;
+  last_name?: string | null;
   job_title?: string | null;
   department_name?: string | null;
   office_location?: string | null;
   mobile_phone?: string | null;
   business_phone?: string | null;
   company_name?: string | null;
+  employee_id?: string | null;
+  employee_type?: string | null;
+  street_address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  postal_code?: string | null;
+  country?: string | null;
+  preferred_language?: string | null;
+  usage_location?: string | null;
+  ms_manager_name?: string | null;
+  ms_manager_email?: string | null;
 }
 
 const MICROSOFT_FIELDS: { key: keyof UserProfile; label: string }[] = [
+  { key: "first_name", label: "First name" },
+  { key: "last_name", label: "Last name" },
   { key: "job_title", label: "Job title" },
   { key: "department_name", label: "Department (Microsoft)" },
   { key: "company_name", label: "Company" },
   { key: "office_location", label: "Office" },
+  { key: "employee_id", label: "Employee ID" },
+  { key: "employee_type", label: "Employee type" },
   { key: "business_phone", label: "Work phone" },
   { key: "mobile_phone", label: "Mobile" },
+  { key: "ms_manager_name", label: "Reporting manager (Microsoft)" },
+  { key: "user_principal_name", label: "Microsoft UPN" },
+  { key: "street_address", label: "Street address" },
+  { key: "city", label: "City" },
+  { key: "state", label: "State" },
+  { key: "postal_code", label: "Postal code" },
+  { key: "country", label: "Country" },
+  { key: "preferred_language", label: "Preferred language" },
 ];
 
 import { PRESET_AVATARS, getInitialsAvatarUrl } from "@/lib/utils/preset-avatars";
@@ -469,9 +496,9 @@ export default function UserProfileEditor() {
               </div>
 
               {MICROSOFT_FIELDS.some(({ key }) => profile?.[key]) && (
-                <div className="space-y-3">
+                <div className="space-y-3 pt-2 border-t border-border">
                   <p className="text-[11px] font-semibold text-muted">From Microsoft 365 (synced as-is from Microsoft Entra)</p>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {MICROSOFT_FIELDS.filter(({ key }) => profile?.[key]).map(({ key, label }) => (
                       <div key={key} className="space-y-2">
                         <label className="text-[11px] font-semibold text-muted flex items-center justify-between">

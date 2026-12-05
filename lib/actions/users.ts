@@ -754,10 +754,30 @@ export async function inviteUserAction(
 
   const adminClient = getAdminClient();
 
+  // Pre-fetch Microsoft Entra ID directory profile & photo (if Microsoft keys are configured)
+  let msAppToken: string | null = null;
+  let msProfile: any = null;
+  try {
+    const [{ acquireMicrosoftGraphToken }, { fetchMicrosoftUserByIdentifier }] = await Promise.all([
+      import("@/lib/utils/meet-azure"),
+      import("@/lib/auth/microsoft-graph"),
+    ]);
+    const tokRes = await acquireMicrosoftGraphToken();
+    if (tokRes.token) {
+      msAppToken = tokRes.token;
+      msProfile = await fetchMicrosoftUserByIdentifier(msAppToken, email);
+    }
+  } catch (msErr) {
+    console.warn("[Invite] Non-fatal Microsoft pre-fetch error:", msErr);
+  }
+
+  // Insert Microsoft displayName as-is when available (even when admin submits only email)
+  const resolvedFullName = msProfile?.displayName || fullName || email.split("@")[0];
+
   // 3. Send the invite via Supabase Auth Admin
   const inviteOptions: any = {
     data: {
-      full_name: fullName || email.split("@")[0],
+      full_name: resolvedFullName,
       invited_by: authUser.id
     }
   };
@@ -816,7 +836,7 @@ export async function inviteUserAction(
   const updatePayload: any = {
     id: targetUserId,
     email: email,
-    full_name: fullName || email.split("@")[0],
+    full_name: resolvedFullName,
     user_code: userCode,
     is_active: true,
     is_deleted: false,
@@ -835,6 +855,28 @@ export async function inviteUserAction(
   if (dbError) {
     console.error("[Server Action] DB upsert error for invite:", dbError);
     return { success: false, error: `Database error creating user profile: ${dbError.message}` };
+  }
+
+  // 4b. Auto-sync all available Microsoft 365 attributes & photo as-is into user_master
+  let syncedFromMicrosoft = false;
+  if (msAppToken && msProfile) {
+    try {
+      const { syncExistingUserFromMicrosoft } = await import("@/lib/auth/microsoft-graph");
+      const syncRes = await syncExistingUserFromMicrosoft(
+        {
+          id: targetUserId,
+          email,
+          department_id: departmentId,
+          designation_id: designationId,
+          manager_id: managerId,
+        },
+        msAppToken,
+        { prefetchedProfile: msProfile }
+      );
+      syncedFromMicrosoft = !!syncRes.updated;
+    } catch (syncErr) {
+      console.warn("[Invite] Non-fatal Microsoft post-upsert sync warning:", syncErr);
+    }
   }
 
   // 5. Update user_roles mapping
@@ -898,7 +940,8 @@ export async function inviteUserAction(
       performed_by: authUser.id,
       payload: {
         email,
-        full_name: fullName,
+        full_name: resolvedFullName,
+        synced_from_microsoft: syncedFromMicrosoft,
         role_id: roleId,
         department_id: departmentId,
         designation_id: designationId,
@@ -912,9 +955,12 @@ export async function inviteUserAction(
   }
 
   revalidatePath("/users");
-  return { 
-    success: true, 
-    message: `Invitation successfully sent to ${email} with assigned role and module access.` 
+  return {
+    success: true,
+    syncedFromMicrosoft,
+    message: syncedFromMicrosoft
+      ? `Invitation sent to ${email} with Microsoft 365 profile synced as-is.`
+      : `Invitation successfully sent to ${email} with assigned role and module access.`
   };
 }
 

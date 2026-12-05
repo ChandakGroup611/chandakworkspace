@@ -6,6 +6,8 @@ import { AppButton } from "@/components/ui/AppButton";
 import { AppInput } from "@/components/ui/AppInput";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { inviteUserAction, InviteUserPayload } from "@/lib/actions/users";
+import { lookupMicrosoftUserPreviewAction } from "@/lib/actions/microsoft-identity";
+import type { MicrosoftGraphProfile } from "@/lib/auth/microsoft-graph";
 import { DASHBOARDS } from "@/lib/dashboards/registry";
 import { 
   X, 
@@ -24,7 +26,9 @@ import {
   AlertCircle,
   Sparkles,
   Lock,
-  ShieldCheck
+  ShieldCheck,
+  RefreshCw,
+  CheckCircle2
 } from "lucide-react";
 
 export interface UserInviteWizardModalProps {
@@ -139,6 +143,50 @@ export function UserInviteWizardModal({
   const [departmentId, setDepartmentId] = useState("");
   const [designationId, setDesignationId] = useState("");
   const [managerId, setManagerId] = useState("");
+  const [msLookupLoading, setMsLookupLoading] = useState(false);
+  const [msLookupDoneFor, setMsLookupDoneFor] = useState("");
+  const [msPreview, setMsPreview] = useState<MicrosoftGraphProfile | null>(null);
+  const [msPhotoPreview, setMsPhotoPreview] = useState<string | null>(null);
+  const [msLookupNote, setMsLookupNote] = useState<string | null>(null);
+
+  const handleLookupMicrosoft = async (force = false) => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes("@") || !cleanEmail.includes(".")) {
+      if (force) setErrorMsg("Enter a valid corporate email address first.");
+      return;
+    }
+    if (!force && msLookupDoneFor === cleanEmail) return;
+
+    setMsLookupLoading(true);
+    setMsLookupNote(null);
+    if (force) setErrorMsg(null);
+    try {
+      const res = await lookupMicrosoftUserPreviewAction(cleanEmail);
+      setMsLookupDoneFor(cleanEmail);
+      if (!res.success) {
+        setMsPreview(null);
+        setMsPhotoPreview(null);
+        if (force) setMsLookupNote(res.error || "Could not query Microsoft Entra ID.");
+        return;
+      }
+      if (!res.found || !res.profile) {
+        setMsPreview(null);
+        setMsPhotoPreview(null);
+        setMsLookupNote("No matching Microsoft 365 account found yet — invitation will still work with email.");
+        return;
+      }
+      setMsPreview(res.profile);
+      setMsPhotoPreview(res.photoDataUrl || null);
+      if (res.profile.displayName && !fullName.trim()) setFullName(res.profile.displayName);
+      if (res.matchedDepartmentId && !departmentId) setDepartmentId(res.matchedDepartmentId);
+      if (res.matchedDesignationId && !designationId) setDesignationId(res.matchedDesignationId);
+      if (res.matchedManagerId && !managerId) setManagerId(res.matchedManagerId);
+    } catch {
+      if (force) setMsLookupNote("Microsoft directory lookup failed.");
+    } finally {
+      setMsLookupLoading(false);
+    }
+  };
 
   // Step 2: Platform Role
   const [platformRole, setPlatformRole] = useState<"STANDARD" | "USER_ADMIN" | "SUPER_ADMIN">("STANDARD");
@@ -201,10 +249,6 @@ export function UserInviteWizardModal({
     if (step === 1) {
       if (!email.trim() || !email.includes("@")) {
         setErrorMsg("Please provide a valid corporate email address.");
-        return false;
-      }
-      if (!fullName.trim()) {
-        setErrorMsg("Please provide the user's full name.");
         return false;
       }
       return true;
@@ -345,12 +389,16 @@ export function UserInviteWizardModal({
               {WIZARD_STEPS[step - 1].desc} &bull; Enterprise Module-Wise RBAC
             </p>
           </div>
-          <button 
-            onClick={onClose} 
-            className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors"
+          <AppButton
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label="Close invite wizard"
+            onClick={onClose}
+            className="p-1.5 min-h-9 text-muted-foreground hover:text-foreground"
           >
             <X className="h-4 w-4" />
-          </button>
+          </AppButton>
         </div>
 
         {/* Step Indicator Progress Bar */}
@@ -392,29 +440,93 @@ export function UserInviteWizardModal({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-semibold mb-1 block text-foreground">
-                    Full Name *
+                    Corporate Email Address *
                   </label>
-                  <AppInput
-                    type="text"
-                    placeholder="e.g. Ramesh Sharma"
-                    value={fullName}
-                    onChange={e => setFullName(e.target.value)}
-                    required
-                  />
+                  <div className="flex items-center gap-2">
+                    <AppInput
+                      type="email"
+                      placeholder="user@chandakgroup.com"
+                      value={email}
+                      onChange={e => {
+                        setEmail(e.target.value);
+                        if (msPreview && e.target.value.trim().toLowerCase() !== msLookupDoneFor) {
+                          setMsPreview(null);
+                          setMsPhotoPreview(null);
+                        }
+                      }}
+                      onBlur={() => void handleLookupMicrosoft(false)}
+                      required
+                    />
+                    <AppButton
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void handleLookupMicrosoft(true)}
+                      disabled={msLookupLoading || !email.includes("@")}
+                      className="shrink-0 min-h-10"
+                      title="Fetch Microsoft 365 profile"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 sm:mr-1.5 ${msLookupLoading ? "animate-spin" : ""}`} />
+                      <span className="hidden sm:inline">{msLookupLoading ? "Fetching..." : "Fetch"}</span>
+                    </AppButton>
+                  </div>
                 </div>
                 <div>
                   <label className="text-xs font-semibold mb-1 block text-foreground">
-                    Corporate Email Address *
+                    Full Name <span className="font-normal text-muted-foreground">(auto-fetched from Microsoft)</span>
                   </label>
                   <AppInput
-                    type="email"
-                    placeholder="user@chandakgroup.com"
-                    value={email}
-                    onChange={e => setEmail(e.target.value)}
-                    required
+                    type="text"
+                    placeholder="Optional — auto-fetched on invite"
+                    value={fullName}
+                    onChange={e => setFullName(e.target.value)}
                   />
                 </div>
               </div>
+
+              {msLookupNote && (
+                <div className="p-2.5 rounded-lg bg-sunken border border-border text-xs text-muted-foreground">
+                  {msLookupNote}
+                </div>
+              )}
+
+              {msPreview && (
+                <div className="p-3 rounded-lg border border-success-border bg-success-soft/60 space-y-2 text-xs">
+                  <div className="flex items-center gap-2.5">
+                    {msPhotoPreview ? (
+                      <img src={msPhotoPreview} alt={msPreview.displayName || "Microsoft"} className="h-9 w-9 rounded-full object-cover border border-border shrink-0" />
+                    ) : (
+                      <CheckCircle2 className="h-4 w-4 text-success-text shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <p className="font-semibold text-foreground truncate">
+                        Microsoft 365 Profile Matched (Inserted As-Is)
+                      </p>
+                      <p className="text-[11px] text-muted-foreground truncate">
+                        {[msPreview.displayName, msPreview.jobTitle, msPreview.department].filter(Boolean).join(" • ")}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-foreground pt-1 border-t border-success-border/40">
+                    {msPreview.firstName && <div><span className="text-muted-foreground">First Name:</span> {msPreview.firstName}</div>}
+                    {msPreview.lastName && <div><span className="text-muted-foreground">Last Name:</span> {msPreview.lastName}</div>}
+                    {msPreview.companyName && <div><span className="text-muted-foreground">Company:</span> {msPreview.companyName}</div>}
+                    {msPreview.officeLocation && <div><span className="text-muted-foreground">Office:</span> {msPreview.officeLocation}</div>}
+                    {msPreview.employeeId && <div><span className="text-muted-foreground">Employee ID:</span> {msPreview.employeeId}</div>}
+                    {msPreview.businessPhone && <div><span className="text-muted-foreground">Work Phone:</span> {msPreview.businessPhone}</div>}
+                    {msPreview.mobilePhone && <div><span className="text-muted-foreground">Mobile:</span> {msPreview.mobilePhone}</div>}
+                    {msPreview.manager?.displayName && (
+                      <div><span className="text-muted-foreground">MS Manager:</span> {msPreview.manager.displayName}</div>
+                    )}
+                    {(msPreview.city || msPreview.state || msPreview.country) && (
+                      <div className="sm:col-span-2">
+                        <span className="text-muted-foreground">Location:</span>{" "}
+                        {[msPreview.streetAddress, msPreview.city, msPreview.state, msPreview.postalCode, msPreview.country].filter(Boolean).join(", ")}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                 <div>
@@ -908,7 +1020,7 @@ export function UserInviteWizardModal({
               <div className="p-3.5 rounded-lg border border-border bg-surface-raised space-y-2">
                 <div className="flex items-center justify-between pb-2 border-b border-border">
                   <div>
-                    <h4 className="font-semibold text-sm text-foreground">{fullName}</h4>
+                    <h4 className="font-semibold text-sm text-foreground">{fullName || msPreview?.displayName || email}</h4>
                     <p className="text-xs text-muted-foreground">{email}</p>
                   </div>
                   <AppBadge variant={platformRole === "SUPER_ADMIN" ? "danger" : platformRole === "USER_ADMIN" ? "warning" : "info"}>

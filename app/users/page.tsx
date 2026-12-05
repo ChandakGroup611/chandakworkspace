@@ -21,6 +21,7 @@ import { createClient } from "@/utils/supabase/client";
 import { usePermissions } from "@/hooks/usePermissions";
 import { usePresence } from "@/hooks/use-presence";
 import { saveUserAction, fetchUsersDashboardData, deleteUserAction, inviteUserAction, fetchUserModulesAction, fetchUserDashboardsAction } from "@/lib/actions/users";
+import { syncAllUsersFromMicrosoftAction } from "@/lib/actions/microsoft-identity";
 import { DASHBOARDS } from "@/lib/dashboards/registry";
 import { assignUserModules } from "@/lib/actions/module-switcher";
 import ChandakLoader from "@/components/ui/ChandakLoader";
@@ -128,6 +129,14 @@ interface AppUserItem {
   role_id?: string;
   manager_id?: string;
   profile_photo?: string;
+  job_title?: string | null;
+  department_name?: string | null;
+  company_name?: string | null;
+  office_location?: string | null;
+  mobile_phone?: string | null;
+  business_phone?: string | null;
+  employee_id?: string | null;
+  ms_profile_synced_at?: string | null;
   last_login_at?: string | null;
   last_logout_at?: string | null;
   is_active: boolean;
@@ -221,6 +230,24 @@ export default function UserMasterPage() {
   const [inviteDefaultModule, setInviteDefaultModule] = useState<string>("");
   const [inviteSelectedDashboards, setInviteSelectedDashboards] = useState<string[]>([]);
   const [inviteLoading, setInviteLoading] = useState(false);
+  const [syncingMicrosoftUsers, setSyncingMicrosoftUsers] = useState(false);
+
+  const handleBulkSyncFromMicrosoft = async () => {
+    setSyncingMicrosoftUsers(true);
+    try {
+      const res = await syncAllUsersFromMicrosoftAction();
+      if (!res.success) {
+        triggerToast(res.error || "Could not sync users from Microsoft 365.", true);
+        return;
+      }
+      triggerToast(`Synced ${res.synced ?? 0} of ${res.total ?? 0} active user profile(s) from Microsoft 365.`);
+      await fetchUsersDirectory();
+    } catch (err: any) {
+      triggerToast(err?.message || "Microsoft bulk sync failed.", true);
+    } finally {
+      setSyncingMicrosoftUsers(false);
+    }
+  };
 
   const handleSendInvite = async () => {
     if (!inviteEmail || !inviteEmail.includes("@")) {
@@ -814,6 +841,17 @@ export default function UserMasterPage() {
           >
             Refresh directory
           </AppButton>
+          {(canUpdateUsers || isSuperAdmin) && (
+            <AppButton
+              variant="outline"
+              size="sm"
+              leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${syncingMicrosoftUsers ? "animate-spin" : ""}`} />}
+              onClick={handleBulkSyncFromMicrosoft}
+              disabled={syncingMicrosoftUsers || loading}
+            >
+              {syncingMicrosoftUsers ? "Syncing Microsoft..." : "Sync Microsoft"}
+            </AppButton>
+          )}
           {canCreateUsers && (
             <>
               <AppButton
@@ -1015,12 +1053,17 @@ export default function UserMasterPage() {
                               <span className="truncate max-w-[260px] text-muted text-[12.5px] block">
                                 {usr.email}
                               </span>
+                              {(usr.office_location || usr.employee_id) && (
+                                <span className="truncate max-w-[260px] text-muted-foreground text-[11px] block">
+                                  {[usr.employee_id ? `ID: ${usr.employee_id}` : null, usr.office_location].filter(Boolean).join(" • ")}
+                                </span>
+                              )}
                             </AppTableCell>
 
                             <AppTableCell>
-                              <span className="block truncate max-w-[180px] text-foreground text-[13px]">{usr.departmentObj?.name || "Global Scope"}</span>
+                              <span className="block truncate max-w-[180px] text-foreground text-[13px]">{usr.departmentObj?.name || usr.department_name || "Global Scope"}</span>
                               <span className="block truncate max-w-[180px] text-[12.5px] text-muted">
-                                {usr.designationObj?.name || "General Assignee"}
+                                {usr.designationObj?.name || usr.job_title || "General Assignee"}
                               </span>
                             </AppTableCell>
 

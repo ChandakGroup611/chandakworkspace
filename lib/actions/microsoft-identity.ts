@@ -10,7 +10,13 @@ import {
   readMeetAzure,
   sealIdentitySecret,
 } from "@/lib/utils/meet-azure";
-import { syncExistingUserFromMicrosoft } from "@/lib/auth/microsoft-graph";
+import {
+  fetchMicrosoftUserByIdentifier,
+  fetchMicrosoftUserPhotoByIdentifier,
+  previewMicrosoftOrgAlignment,
+  syncExistingUserFromMicrosoft,
+  type MicrosoftGraphProfile,
+} from "@/lib/auth/microsoft-graph";
 
 export interface MicrosoftIdentityFormState {
   is_active: boolean;
@@ -273,7 +279,7 @@ export async function syncSingleUserFromMicrosoftAction(targetUserId?: string): 
       }
     }
 
-    const { token, error: tokErr } = await acquireMicrosoftGraphToken();
+    const { token, roles, error: tokErr } = await acquireMicrosoftGraphToken();
     if (!token) {
       return {
         success: false,
@@ -283,7 +289,7 @@ export async function syncSingleUserFromMicrosoftAction(targetUserId?: string): 
 
     const { data: userRow, error: userErr } = await supabaseAdmin
       .from("user_master")
-      .select("id, email, user_principal_name, microsoft_id, department_id, designation_id")
+      .select("id, email, user_principal_name, microsoft_id, department_id, designation_id, manager_id")
       .eq("id", effectiveUserId)
       .maybeSingle();
 
@@ -293,9 +299,12 @@ export async function syncSingleUserFromMicrosoftAction(targetUserId?: string): 
 
     const result = await syncExistingUserFromMicrosoft(userRow, token);
     if (!result.updated) {
+      const hasDirRole = roles.some((r) => /user\.read|directory\.read/i.test(r));
       return {
         success: false,
-        error: result.reason || "Could not fetch Microsoft profile for this user. Ensure User.Read.All permission is granted in Microsoft Entra.",
+        error: !hasDirRole
+          ? "Microsoft Entra token has no User.Read.All permission. Grant Admin Consent for Microsoft Graph -> Application permissions -> User.Read.All in Azure."
+          : result.reason || "Could not fetch Microsoft profile for this user.",
       };
     }
 
@@ -334,9 +343,21 @@ export async function syncAllUsersFromMicrosoftAction(): Promise<{
       };
     }
 
+    // Pre-check Graph User.Read.All permission before looping through all active users
+    const probe = await fetch("https://graph.microsoft.com/v1.0/users?$top=1&$select=id", {
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      cache: "no-store",
+    });
+    if (!probe.ok && (probe.status === 401 || probe.status === 403)) {
+      return {
+        success: false,
+        error: `Microsoft Entra denied directory read (HTTP ${probe.status}). Add Microsoft Graph Application permission User.Read.All and click "Grant admin consent" in Azure Entra ID.`,
+      };
+    }
+
     const { data: users, error: listErr } = await supabaseAdmin
       .from("user_master")
-      .select("id, email, user_principal_name, microsoft_id, department_id, designation_id")
+      .select("id, email, user_principal_name, microsoft_id, department_id, designation_id, manager_id")
       .eq("is_deleted", false)
       .eq("is_active", true);
 
@@ -361,5 +382,73 @@ export async function syncAllUsersFromMicrosoftAction(): Promise<{
     return { success: true, total: rows.length, synced, skipped };
   } catch (err: any) {
     return { success: false, error: err?.message || "Directory sync failed." };
+  }
+}
+
+/** Looks up a Microsoft Entra user by email/UPN for live preview during User Invite (read-only). */
+export async function lookupMicrosoftUserPreviewAction(email: string): Promise<{
+  success: boolean;
+  found?: boolean;
+  profile?: MicrosoftGraphProfile | null;
+  matchedDepartmentId?: string | null;
+  matchedDesignationId?: string | null;
+  matchedManagerId?: string | null;
+  photoDataUrl?: string | null;
+  error?: string;
+}> {
+  try {
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes("@")) {
+      return { success: false, error: "Enter a valid corporate email address first." };
+    }
+
+    const [canCreate, canUsers, canIdentity, isAdmin] = await Promise.all([
+      checkServerPermission("USERS_CREATE"),
+      checkServerPermission("USERS_MANAGE"),
+      checkServerPermission("SETTINGS_IDENTITY_MANAGE"),
+      checkServerPermission("SUPER_ADMIN"),
+    ]);
+    if (!(canCreate || canUsers || canIdentity || isAdmin)) {
+      return { success: false, error: "Permission denied." };
+    }
+
+    const { token, roles, error: tokErr } = await acquireMicrosoftGraphToken();
+    if (!token) {
+      return {
+        success: false,
+        error: tokErr || "Microsoft keys are not active. Configure Microsoft in System Base -> Microsoft & Identity.",
+      };
+    }
+
+    const profile = await fetchMicrosoftUserByIdentifier(token, cleanEmail, { includeManager: true });
+    if (!profile) {
+      const hasDirRole = roles.some((r) => /user\.read|directory\.read/i.test(r));
+      if (!hasDirRole) {
+        return {
+          success: false,
+          error: "Microsoft Entra token lacks User.Read.All permission. Grant Admin Consent for User.Read.All in Azure App Registration.",
+        };
+      }
+      return { success: true, found: false, profile: null };
+    }
+
+    const [alignment, photo] = await Promise.all([
+      previewMicrosoftOrgAlignment(profile),
+      fetchMicrosoftUserPhotoByIdentifier(token, profile.microsoftId || cleanEmail),
+    ]);
+
+    const photoDataUrl = photo ? `data:${photo.contentType};base64,${photo.buffer.toString("base64")}` : null;
+
+    return {
+      success: true,
+      found: true,
+      profile,
+      matchedDepartmentId: alignment.departmentId,
+      matchedDesignationId: alignment.designationId,
+      matchedManagerId: alignment.managerId,
+      photoDataUrl,
+    };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Could not look up user in Microsoft Entra ID." };
   }
 }

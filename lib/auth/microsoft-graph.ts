@@ -1,6 +1,12 @@
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { acquireMicrosoftGraphToken } from "@/lib/utils/meet-azure";
 
+export interface MicrosoftGraphManager {
+  microsoftId?: string;
+  displayName?: string;
+  email?: string;
+}
+
 export interface MicrosoftGraphProfile {
   microsoftId?: string;
   displayName?: string;
@@ -8,16 +14,28 @@ export interface MicrosoftGraphProfile {
   lastName?: string;
   email?: string;
   userPrincipalName?: string;
+  mailNickname?: string;
   jobTitle?: string;
   department?: string;
   officeLocation?: string;
   mobilePhone?: string;
   businessPhone?: string;
   companyName?: string;
+  employeeId?: string;
+  employeeType?: string;
+  streetAddress?: string;
+  city?: string;
+  state?: string;
+  postalCode?: string;
+  country?: string;
+  preferredLanguage?: string;
+  usageLocation?: string;
+  accountEnabled?: boolean;
+  manager?: MicrosoftGraphManager | null;
 }
 
 const GRAPH_USER_SELECT =
-  "id,displayName,givenName,surname,mail,userPrincipalName,jobTitle,department,officeLocation,mobilePhone,businessPhones,companyName";
+  "id,displayName,givenName,surname,mail,userPrincipalName,mailNickname,jobTitle,department,officeLocation,mobilePhone,businessPhones,companyName,employeeId,employeeType,streetAddress,city,state,postalCode,country,preferredLanguage,usageLocation,accountEnabled";
 
 function mapGraphUserResponse(data: any): MicrosoftGraphProfile {
   return {
@@ -27,13 +45,33 @@ function mapGraphUserResponse(data: any): MicrosoftGraphProfile {
     lastName: data?.surname || undefined,
     email: data?.mail || undefined,
     userPrincipalName: data?.userPrincipalName || undefined,
+    mailNickname: data?.mailNickname || undefined,
     jobTitle: data?.jobTitle || undefined,
     department: data?.department || undefined,
     officeLocation: data?.officeLocation || undefined,
     mobilePhone: data?.mobilePhone || undefined,
     businessPhone: Array.isArray(data?.businessPhones) && data.businessPhones.length > 0 ? data.businessPhones[0] : undefined,
     companyName: data?.companyName || undefined,
+    employeeId: data?.employeeId || undefined,
+    employeeType: data?.employeeType || undefined,
+    streetAddress: data?.streetAddress || undefined,
+    city: data?.city || undefined,
+    state: data?.state || undefined,
+    postalCode: data?.postalCode || undefined,
+    country: data?.country || undefined,
+    preferredLanguage: data?.preferredLanguage || undefined,
+    usageLocation: data?.usageLocation || undefined,
+    accountEnabled: typeof data?.accountEnabled === "boolean" ? data.accountEnabled : undefined,
   };
+}
+
+function mapGraphManagerResponse(data: any): MicrosoftGraphManager | null {
+  if (!data || typeof data !== "object") return null;
+  const email = (data.mail || data.userPrincipalName || "").toLowerCase().trim() || undefined;
+  const displayName = data.displayName || undefined;
+  const microsoftId = data.id || undefined;
+  if (!email && !displayName && !microsoftId) return null;
+  return { microsoftId, displayName, email };
 }
 
 async function fetchGraphJson(url: string, accessToken: string): Promise<any | null> {
@@ -78,8 +116,14 @@ async function fetchGraphPhotoFromUrl(url: string, accessToken: string): Promise
  * Safely fetches the authenticated user's profile from Microsoft Graph (/me).
  */
 export async function fetchMicrosoftProfile(accessToken: string): Promise<MicrosoftGraphProfile | null> {
-  const data = await fetchGraphJson(`https://graph.microsoft.com/v1.0/me?$select=${GRAPH_USER_SELECT}`, accessToken);
-  return data ? mapGraphUserResponse(data) : null;
+  const [data, mgr] = await Promise.all([
+    fetchGraphJson(`https://graph.microsoft.com/v1.0/me?$select=${GRAPH_USER_SELECT}`, accessToken),
+    fetchGraphJson("https://graph.microsoft.com/v1.0/me/manager?$select=id,displayName,mail,userPrincipalName", accessToken),
+  ]);
+  if (!data) return null;
+  const profile = mapGraphUserResponse(data);
+  profile.manager = mapGraphManagerResponse(mgr);
+  return profile;
 }
 
 /**
@@ -91,18 +135,46 @@ export async function fetchMicrosoftProfilePhoto(accessToken: string): Promise<{
 
 /**
  * App-only Graph fetch for any user in Microsoft Entra ID by object ID, UPN, or email.
+ * Falls back to `$filter=mail eq ...` when direct `/users/{id}` misses email aliases.
  */
 export async function fetchMicrosoftUserByIdentifier(
   appAccessToken: string,
-  identifier: string
+  identifier: string,
+  options?: { includeManager?: boolean }
 ): Promise<MicrosoftGraphProfile | null> {
   const id = String(identifier || "").trim();
   if (!appAccessToken || !id) return null;
-  const data = await fetchGraphJson(
+
+  let data = await fetchGraphJson(
     `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(id)}?$select=${GRAPH_USER_SELECT}`,
     appAccessToken
   );
-  return data ? mapGraphUserResponse(data) : null;
+
+  if (!data && id.includes("@")) {
+    const safeEmail = id.replace(/'/g, "''");
+    const filter = encodeURIComponent(`mail eq '${safeEmail}' or userPrincipalName eq '${safeEmail}'`);
+    const list = await fetchGraphJson(
+      `https://graph.microsoft.com/v1.0/users?$filter=${filter}&$select=${GRAPH_USER_SELECT}&$top=1`,
+      appAccessToken
+    );
+    if (Array.isArray(list?.value) && list.value.length > 0) {
+      data = list.value[0];
+    }
+  }
+
+  if (!data) return null;
+  const profile = mapGraphUserResponse(data);
+
+  if (options?.includeManager !== false) {
+    const lookupKey = profile.microsoftId || id;
+    const mgrData = await fetchGraphJson(
+      `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(lookupKey)}/manager?$select=id,displayName,mail,userPrincipalName`,
+      appAccessToken
+    );
+    profile.manager = mapGraphManagerResponse(mgrData);
+  }
+
+  return profile;
 }
 
 export async function fetchMicrosoftUserPhotoByIdentifier(
@@ -169,36 +241,77 @@ export interface SyncMicrosoftUserParams {
  * 4. Resolves department_id and designation_id if currently unassigned and match exists.
  * 5. Handles missing Graph data or permission restrictions safely without breaking login.
  */
-async function resolveDepartmentAndDesignation(
-  departmentName?: string | null,
-  jobTitle?: string | null,
-  currentDeptId?: string | null,
-  currentDesigId?: string | null
-): Promise<{ departmentId: string | null; designationId: string | null }> {
-  let departmentId = currentDeptId || null;
-  let designationId = currentDesigId || null;
+async function resolveOrgAlignmentFromMicrosoft(params: {
+  departmentName?: string | null;
+  jobTitle?: string | null;
+  managerEmail?: string | null;
+  managerMicrosoftId?: string | null;
+  currentDeptId?: string | null;
+  currentDesigId?: string | null;
+  currentManagerId?: string | null;
+  excludeUserId?: string | null;
+}): Promise<{ departmentId: string | null; designationId: string | null; managerId: string | null }> {
+  let departmentId = params.currentDeptId || null;
+  let designationId = params.currentDesigId || null;
+  let managerId = params.currentManagerId || null;
 
-  if (!departmentId && departmentName) {
+  if (!departmentId && params.departmentName) {
     const { data: matchedDept } = await supabaseAdmin
       .from("departments")
       .select("id")
-      .ilike("name", departmentName.trim())
+      .ilike("name", params.departmentName.trim())
       .eq("is_deleted", false)
       .maybeSingle();
     if (matchedDept?.id) departmentId = matchedDept.id;
   }
 
-  if (!designationId && jobTitle) {
+  if (!designationId && params.jobTitle) {
     const { data: matchedDesig } = await supabaseAdmin
       .from("designations")
       .select("id")
-      .ilike("name", jobTitle.trim())
+      .ilike("name", params.jobTitle.trim())
       .eq("is_deleted", false)
       .maybeSingle();
     if (matchedDesig?.id) designationId = matchedDesig.id;
   }
 
-  return { departmentId, designationId };
+  if (!managerId && (params.managerMicrosoftId || params.managerEmail)) {
+    if (params.managerMicrosoftId) {
+      const { data: mgrByMs } = await supabaseAdmin
+        .from("user_master")
+        .select("id")
+        .eq("microsoft_id", params.managerMicrosoftId)
+        .eq("is_deleted", false)
+        .maybeSingle();
+      if (mgrByMs?.id && mgrByMs.id !== params.excludeUserId) {
+        managerId = mgrByMs.id;
+      }
+    }
+    if (!managerId && params.managerEmail) {
+      const cleanEmail = params.managerEmail.trim().toLowerCase();
+      const { data: mgrByEmail } = await supabaseAdmin
+        .from("user_master")
+        .select("id")
+        .or(`email.ilike.${cleanEmail},user_principal_name.ilike.${cleanEmail}`)
+        .eq("is_deleted", false)
+        .limit(1)
+        .maybeSingle();
+      if (mgrByEmail?.id && mgrByEmail.id !== params.excludeUserId) {
+        managerId = mgrByEmail.id;
+      }
+    }
+  }
+
+  return { departmentId, designationId, managerId };
+}
+
+export async function previewMicrosoftOrgAlignment(profile: MicrosoftGraphProfile) {
+  return resolveOrgAlignmentFromMicrosoft({
+    departmentName: profile.department,
+    jobTitle: profile.jobTitle,
+    managerEmail: profile.manager?.email,
+    managerMicrosoftId: profile.manager?.microsoftId,
+  });
 }
 
 function buildMicrosoftUpdatePayload(params: {
@@ -209,17 +322,32 @@ function buildMicrosoftUpdatePayload(params: {
   lastName?: string | null;
   msId?: string | null;
   upn?: string | null;
+  mailNickname?: string | null;
   jobTitle?: string | null;
   departmentName?: string | null;
   officeLocation?: string | null;
   mobilePhone?: string | null;
   businessPhone?: string | null;
   companyName?: string | null;
+  employeeId?: string | null;
+  employeeType?: string | null;
+  streetAddress?: string | null;
+  city?: string | null;
+  state?: string | null;
+  postalCode?: string | null;
+  country?: string | null;
+  preferredLanguage?: string | null;
+  usageLocation?: string | null;
+  msManagerName?: string | null;
+  msManagerEmail?: string | null;
+  msAccountEnabled?: boolean;
   photoUrl?: string | null;
   resolvedDepartmentId?: string | null;
   existingDepartmentId?: string | null;
   resolvedDesignationId?: string | null;
   existingDesignationId?: string | null;
+  resolvedManagerId?: string | null;
+  existingManagerId?: string | null;
 }): Record<string, any> {
   const payload: Record<string, any> = {
     updated_at: params.nowIso,
@@ -231,14 +359,28 @@ function buildMicrosoftUpdatePayload(params: {
   if (params.lastName) payload.last_name = params.lastName;
   if (params.msId) payload.microsoft_id = params.msId;
   if (params.upn) payload.user_principal_name = params.upn;
+  if (params.mailNickname) payload.mail_nickname = params.mailNickname;
   if (params.jobTitle) payload.job_title = params.jobTitle;
   if (params.departmentName) payload.department_name = params.departmentName;
   if (params.officeLocation) payload.office_location = params.officeLocation;
   if (params.mobilePhone) payload.mobile_phone = params.mobilePhone;
   if (params.businessPhone) payload.business_phone = params.businessPhone;
   if (params.companyName) payload.company_name = params.companyName;
+  if (params.employeeId) payload.employee_id = params.employeeId;
+  if (params.employeeType) payload.employee_type = params.employeeType;
+  if (params.streetAddress) payload.street_address = params.streetAddress;
+  if (params.city) payload.city = params.city;
+  if (params.state) payload.state = params.state;
+  if (params.postalCode) payload.postal_code = params.postalCode;
+  if (params.country) payload.country = params.country;
+  if (params.preferredLanguage) payload.preferred_language = params.preferredLanguage;
+  if (params.usageLocation) payload.usage_location = params.usageLocation;
+  if (params.msManagerName) payload.ms_manager_name = params.msManagerName;
+  if (params.msManagerEmail) payload.ms_manager_email = params.msManagerEmail;
+  if (typeof params.msAccountEnabled === "boolean") payload.ms_account_enabled = params.msAccountEnabled;
   if (params.resolvedDepartmentId && !params.existingDepartmentId) payload.department_id = params.resolvedDepartmentId;
   if (params.resolvedDesignationId && !params.existingDesignationId) payload.designation_id = params.resolvedDesignationId;
+  if (params.resolvedManagerId && !params.existingManagerId) payload.manager_id = params.resolvedManagerId;
   if (params.photoUrl) payload.profile_photo = params.photoUrl;
   return payload;
 }
@@ -336,14 +478,18 @@ export async function syncMicrosoftUserToMaster({
       existingUser = userByEmail;
     }
 
-    // Step 4: Department & Designation matching (if currently unassigned)
-    const { departmentId: resolvedDepartmentId, designationId: resolvedDesignationId } =
-      await resolveDepartmentAndDesignation(
+    // Step 4: Department, Designation & Manager matching (if currently unassigned)
+    const { departmentId: resolvedDepartmentId, designationId: resolvedDesignationId, managerId: resolvedManagerId } =
+      await resolveOrgAlignmentFromMicrosoft({
         departmentName,
         jobTitle,
-        existingUser?.department_id,
-        existingUser?.designation_id
-      );
+        managerEmail: graphProfile?.manager?.email,
+        managerMicrosoftId: graphProfile?.manager?.microsoftId,
+        currentDeptId: existingUser?.department_id,
+        currentDesigId: existingUser?.designation_id,
+        currentManagerId: existingUser?.manager_id,
+        excludeUserId: existingUser?.id || authUserId,
+      });
 
     const nowIso = new Date().toISOString();
 
@@ -352,22 +498,37 @@ export async function syncMicrosoftUserToMaster({
       const updatePayload = buildMicrosoftUpdatePayload({
         nowIso,
         lastLogin: true,
-        fullName,
+        fullName: graphProfile?.displayName || fullName,
         firstName,
         lastName,
         msId,
         upn,
+        mailNickname: graphProfile?.mailNickname,
         jobTitle,
         departmentName,
         officeLocation,
         mobilePhone,
         businessPhone,
         companyName,
+        employeeId: graphProfile?.employeeId,
+        employeeType: graphProfile?.employeeType,
+        streetAddress: graphProfile?.streetAddress,
+        city: graphProfile?.city,
+        state: graphProfile?.state,
+        postalCode: graphProfile?.postalCode,
+        country: graphProfile?.country,
+        preferredLanguage: graphProfile?.preferredLanguage,
+        usageLocation: graphProfile?.usageLocation,
+        msManagerName: graphProfile?.manager?.displayName,
+        msManagerEmail: graphProfile?.manager?.email,
+        msAccountEnabled: graphProfile?.accountEnabled,
         photoUrl,
         resolvedDepartmentId,
         existingDepartmentId: existingUser.department_id,
         resolvedDesignationId,
         existingDesignationId: existingUser.designation_id,
+        resolvedManagerId,
+        existingManagerId: existingUser.manager_id,
       });
 
       const { data: updatedRecord, error: updateError } = await supabaseAdmin
@@ -415,6 +576,20 @@ export async function syncMicrosoftUserToMaster({
       mobile_phone: mobilePhone || null,
       business_phone: businessPhone || null,
       company_name: companyName || null,
+      mail_nickname: graphProfile?.mailNickname || null,
+      employee_id: graphProfile?.employeeId || null,
+      employee_type: graphProfile?.employeeType || null,
+      street_address: graphProfile?.streetAddress || null,
+      city: graphProfile?.city || null,
+      state: graphProfile?.state || null,
+      postal_code: graphProfile?.postalCode || null,
+      country: graphProfile?.country || null,
+      preferred_language: graphProfile?.preferredLanguage || null,
+      usage_location: graphProfile?.usageLocation || null,
+      ms_manager_name: graphProfile?.manager?.displayName || null,
+      ms_manager_email: graphProfile?.manager?.email || null,
+      ms_account_enabled: typeof graphProfile?.accountEnabled === "boolean" ? graphProfile.accountEnabled : null,
+      manager_id: resolvedManagerId || null,
       profile_photo: photoUrl || null,
       ms_profile_synced_at: nowIso,
       last_login_at: nowIso,
@@ -466,8 +641,12 @@ export async function syncExistingUserFromMicrosoft(
     microsoft_id?: string | null;
     department_id?: string | null;
     designation_id?: string | null;
+    manager_id?: string | null;
   },
-  appToken: string
+  appToken: string,
+  options?: {
+    prefetchedProfile?: MicrosoftGraphProfile | null;
+  }
 ): Promise<{ updated: boolean; profile?: MicrosoftGraphProfile | null; userRecord?: any; reason?: string }> {
   const candidates = Array.from(
     new Set(
@@ -476,17 +655,19 @@ export async function syncExistingUserFromMicrosoft(
         .filter(Boolean)
     )
   );
-  if (candidates.length === 0) {
+  if (candidates.length === 0 && !options?.prefetchedProfile) {
     return { updated: false, reason: "No Microsoft ID, UPN, or email on record" };
   }
 
-  let graphProfile: MicrosoftGraphProfile | null = null;
-  let matchedIdentifier: string | null = null;
-  for (const id of candidates) {
-    graphProfile = await fetchMicrosoftUserByIdentifier(appToken, id);
-    if (graphProfile) {
-      matchedIdentifier = id;
-      break;
+  let graphProfile: MicrosoftGraphProfile | null = options?.prefetchedProfile || null;
+  let matchedIdentifier: string | null = graphProfile?.microsoftId || graphProfile?.userPrincipalName || candidates[0] || null;
+  if (!graphProfile) {
+    for (const id of candidates) {
+      graphProfile = await fetchMicrosoftUserByIdentifier(appToken, id);
+      if (graphProfile) {
+        matchedIdentifier = graphProfile.microsoftId || id;
+        break;
+      }
     }
   }
   if (!graphProfile || !matchedIdentifier) {
@@ -496,13 +677,17 @@ export async function syncExistingUserFromMicrosoft(
   const photoResult = await fetchMicrosoftUserPhotoByIdentifier(appToken, graphProfile.microsoftId || matchedIdentifier);
   const photoUrl = photoResult ? await uploadProfilePhoto(userRow.id, photoResult) : null;
 
-  const { departmentId: resolvedDepartmentId, designationId: resolvedDesignationId } =
-    await resolveDepartmentAndDesignation(
-      graphProfile.department,
-      graphProfile.jobTitle,
-      userRow.department_id,
-      userRow.designation_id
-    );
+  const { departmentId: resolvedDepartmentId, designationId: resolvedDesignationId, managerId: resolvedManagerId } =
+    await resolveOrgAlignmentFromMicrosoft({
+      departmentName: graphProfile.department,
+      jobTitle: graphProfile.jobTitle,
+      managerEmail: graphProfile.manager?.email,
+      managerMicrosoftId: graphProfile.manager?.microsoftId,
+      currentDeptId: userRow.department_id,
+      currentDesigId: userRow.designation_id,
+      currentManagerId: userRow.manager_id,
+      excludeUserId: userRow.id,
+    });
 
   const nowIso = new Date().toISOString();
   const updatePayload = buildMicrosoftUpdatePayload({
@@ -512,17 +697,32 @@ export async function syncExistingUserFromMicrosoft(
     lastName: graphProfile.lastName,
     msId: graphProfile.microsoftId,
     upn: graphProfile.userPrincipalName ? graphProfile.userPrincipalName.toLowerCase() : null,
+    mailNickname: graphProfile.mailNickname,
     jobTitle: graphProfile.jobTitle,
     departmentName: graphProfile.department,
     officeLocation: graphProfile.officeLocation,
     mobilePhone: graphProfile.mobilePhone,
     businessPhone: graphProfile.businessPhone,
     companyName: graphProfile.companyName,
+    employeeId: graphProfile.employeeId,
+    employeeType: graphProfile.employeeType,
+    streetAddress: graphProfile.streetAddress,
+    city: graphProfile.city,
+    state: graphProfile.state,
+    postalCode: graphProfile.postalCode,
+    country: graphProfile.country,
+    preferredLanguage: graphProfile.preferredLanguage,
+    usageLocation: graphProfile.usageLocation,
+    msManagerName: graphProfile.manager?.displayName,
+    msManagerEmail: graphProfile.manager?.email,
+    msAccountEnabled: graphProfile.accountEnabled,
     photoUrl,
     resolvedDepartmentId,
     existingDepartmentId: userRow.department_id,
     resolvedDesignationId,
     existingDesignationId: userRow.designation_id,
+    resolvedManagerId,
+    existingManagerId: userRow.manager_id,
   });
 
   const { data: updatedRecord, error } = await supabaseAdmin
