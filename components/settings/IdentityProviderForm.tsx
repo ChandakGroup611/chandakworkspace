@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useTransition } from "react";
+import React, { useState, useEffect } from "react";
 import { toast } from "react-toastify";
 import { AppButton } from "@/components/ui/AppButton";
 import { Shield, Key, Link2, Users, Save, Plug, RefreshCw, AlertCircle, CheckCircle2, Lock } from "lucide-react";
@@ -50,7 +50,8 @@ export default function IdentityProviderForm() {
   const [clientIdInput, setClientIdInput] = useState("");
   const [clientSecretInput, setClientSecretInput] = useState("");
   const [authorityUrlInput, setAuthorityUrlInput] = useState("");
-  const [pending, startTransition] = useTransition();
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
   const [syncingUsers, setSyncingUsers] = useState(false);
   const [testResult, setTestResult] = useState<{
     ok: boolean;
@@ -59,14 +60,16 @@ export default function IdentityProviderForm() {
   } | null>(null);
 
   const { hasPermission, roleCode, loading: permsLoading } = usePermissions();
+  const isSuper = roleCode?.toUpperCase() === "SUPER_ADMIN";
   const canView =
-    roleCode === "SUPER_ADMIN" ||
+    isSuper ||
     hasPermission("SETTINGS_IDENTITY_VIEW") ||
     hasPermission("SYSTEM_SETTINGS_VIEW");
   const canManage =
-    roleCode === "SUPER_ADMIN" ||
+    isSuper ||
     hasPermission("SETTINGS_IDENTITY_MANAGE") ||
     hasPermission("SYSTEM_SETTINGS_MANAGE");
+  const busy = saving || testing || syncingUsers;
 
   useEffect(() => {
     let active = true;
@@ -84,8 +87,9 @@ export default function IdentityProviderForm() {
     };
   }, []);
 
-  const handleSave = () => {
-    startTransition(async () => {
+  const handleSave = async () => {
+    setSaving(true);
+    try {
       const res = await saveMicrosoftConfigAction({
         is_active: form.is_active,
         tenant_id: tenantIdInput,
@@ -110,12 +114,15 @@ export default function IdentityProviderForm() {
       if (refreshed.success && refreshed.config) {
         setForm(refreshed.config);
       }
-    });
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleTest = () => {
+  const handleTest = async () => {
     setTestResult(null);
-    startTransition(async () => {
+    setTesting(true);
+    try {
       const res = await testMicrosoftConfigAction({
         tenant_id: tenantIdInput,
         client_id: clientIdInput,
@@ -138,7 +145,9 @@ export default function IdentityProviderForm() {
         roles: res.roles || [],
       });
       toast.success("Microsoft Entra connection succeeded.");
-    });
+    } finally {
+      setTesting(false);
+    }
   };
 
   const handleSyncAllUsers = async () => {
@@ -183,7 +192,7 @@ export default function IdentityProviderForm() {
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (canManage && !pending) handleSave();
+        if (canManage && !busy) void handleSave();
       }}
       className="space-y-6 animate-in fade-in duration-150"
     >
@@ -380,6 +389,30 @@ export default function IdentityProviderForm() {
             )}
           </div>
         )}
+
+        {canManage && (
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-border">
+            <AppButton
+              type="button"
+              variant="outline"
+              onClick={() => void handleTest()}
+              disabled={busy || !canTestConnection}
+              className="min-h-11 sm:min-h-9"
+              leftIcon={<Plug className={`w-4 h-4 ${testing ? "animate-pulse" : ""}`} />}
+            >
+              {testing ? "Testing..." : "Test Connection"}
+            </AppButton>
+            <AppButton
+              type="submit"
+              variant="primary"
+              disabled={busy}
+              className="min-h-11 sm:min-h-9"
+              leftIcon={<Save className="w-4 h-4" />}
+            >
+              {saving ? "Saving..." : "Save Configuration"}
+            </AppButton>
+          </div>
+        )}
       </div>
 
       {/* Auto Provisioning & Profile Sync */}
@@ -402,8 +435,9 @@ export default function IdentityProviderForm() {
               type="button"
               variant="outline"
               size="sm"
-              disabled={syncingUsers || pending || !canSyncProfiles}
+              disabled={busy || !canSyncProfiles}
               onClick={handleSyncAllUsers}
+              className="min-h-11 sm:min-h-9"
               leftIcon={<RefreshCw className={`h-4 w-4 ${syncingUsers ? "animate-spin" : ""}`} />}
             >
               {syncingUsers ? "Syncing all users..." : "Sync User Profiles Now"}
@@ -477,29 +511,21 @@ export default function IdentityProviderForm() {
             </p>
           </div>
         )}
-      </div>
 
-      {canManage && (
-        <div className="flex flex-wrap justify-end gap-2 pt-2">
-          <AppButton
-            type="button"
-            variant="outline"
-            onClick={handleTest}
-            disabled={pending || !canTestConnection}
-            leftIcon={<Plug className="w-4 h-4" />}
-          >
-            Test Connection
-          </AppButton>
-          <AppButton
-            type="submit"
-            variant="primary"
-            disabled={pending}
-            leftIcon={<Save className="w-4 h-4" />}
-          >
-            {pending ? "Saving..." : "Save Configuration"}
-          </AppButton>
-        </div>
-      )}
+        {canManage && (
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-border">
+            <AppButton
+              type="submit"
+              variant="primary"
+              disabled={busy}
+              className="min-h-11 sm:min-h-9"
+              leftIcon={<Save className="w-4 h-4" />}
+            >
+              {saving ? "Saving..." : "Save Configuration"}
+            </AppButton>
+          </div>
+        )}
+      </div>
     </form>
   );
 }
