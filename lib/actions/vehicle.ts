@@ -41,7 +41,11 @@ async function isVehicleInUserScope(userId: string, vehicleId?: string): Promise
   if (!vehicleId) return true;
   const { getUserModuleAccess } = await import("@/lib/permissions/module-access");
   const uma = await getUserModuleAccess(userId, "VEHICLE_DESK");
+  const scopeType = uma?.scope?.type;
   const scopeIds = Array.isArray(uma?.scope?.vehicle_ids) ? (uma!.scope!.vehicle_ids as string[]) : null;
+  if (scopeType === "vehicles" && !(scopeIds || []).includes(vehicleId)) {
+    return false;
+  }
   if (scopeIds && scopeIds.length > 0 && !scopeIds.includes(vehicleId)) {
     return false;
   }
@@ -56,7 +60,7 @@ async function isVehicleInUserScope(userId: string, vehicleId?: string): Promise
   return true;
 }
 
-async function canUserViewVehicles(userId: string, vehicleId?: string): Promise<boolean> {
+export async function canUserViewVehicles(userId: string, vehicleId?: string): Promise<boolean> {
   try {
     if (!userId || userId === "00000000-0000-0000-0000-000000000000") return false;
 

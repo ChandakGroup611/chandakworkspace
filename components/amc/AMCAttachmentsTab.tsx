@@ -82,16 +82,11 @@ export function AMCAttachmentsTab({ amcId, isLightMode }: { amcId: string, isLig
 
       if (storageError) throw storageError;
 
-      // Get public URL
-      const { data: { publicUrl } } = supabase.storage
-        .from("amc-attachments")
-        .getPublicUrl(filePath);
-
-      // Save to database
+      // Save storage path to database (resolved via signed URLs at view/download time)
       const { error: dbError } = await supabase.from("amc_attachments").insert([{
         amc_id: amcId,
         file_name: fileToUpload.name,
-        file_url: publicUrl,
+        file_url: filePath,
         file_type: fileType,
         uploaded_by: user.id
       }]);
@@ -294,7 +289,23 @@ export function AMCAttachmentsTab({ amcId, isLightMode }: { amcId: string, isLig
                         <AppButton aria-label="View document" 
                           variant="ghost" 
                           size="sm" 
-                          onClick={() => window.open(file.file_url, '_blank')}
+                          onClick={async () => {
+                            try {
+                              const marker = "/amc-attachments/";
+                              const raw = file.file_url || "";
+                              const idx = raw.indexOf(marker);
+                              const storagePath = idx !== -1
+                                ? decodeURIComponent(raw.slice(idx + marker.length).split("?")[0])
+                                : raw.replace(/^storage:amc-attachments:/, "");
+                              const { data, error } = await supabase.storage
+                                .from("amc-attachments")
+                                .createSignedUrl(storagePath, 3600);
+                              if (error || !data?.signedUrl) throw error || new Error("Failed to generate preview URL");
+                              window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+                            } catch (err: any) {
+                              toast.error("Could not view attachment: " + (err.message || "File not found"));
+                            }
+                          }}
                           className="text-accent hover:text-accent hover:bg-accent-soft"
                           title="View document"
                         >
@@ -303,14 +314,29 @@ export function AMCAttachmentsTab({ amcId, isLightMode }: { amcId: string, isLig
                         <AppButton aria-label="Download document" 
                           variant="ghost" 
                           size="sm" 
-                          onClick={() => {
-                            const a = document.createElement('a');
-                            a.href = file.file_url;
-                            a.download = file.file_name;
-                            a.target = '_blank';
-                            document.body.appendChild(a);
-                            a.click();
-                            document.body.removeChild(a);
+                          onClick={async () => {
+                            try {
+                              const marker = "/amc-attachments/";
+                              const raw = file.file_url || "";
+                              const idx = raw.indexOf(marker);
+                              const storagePath = idx !== -1
+                                ? decodeURIComponent(raw.slice(idx + marker.length).split("?")[0])
+                                : raw.replace(/^storage:amc-attachments:/, "");
+                              const { data, error } = await supabase.storage
+                                .from("amc-attachments")
+                                .download(storagePath);
+                              if (error || !data) throw error || new Error("Failed to download file");
+                              const blobUrl = URL.createObjectURL(data);
+                              const a = document.createElement("a");
+                              a.href = blobUrl;
+                              a.download = file.file_name;
+                              document.body.appendChild(a);
+                              a.click();
+                              document.body.removeChild(a);
+                              URL.revokeObjectURL(blobUrl);
+                            } catch (err: any) {
+                              toast.error("Could not download attachment: " + (err.message || "File not found"));
+                            }
                           }}
                           className="text-accent-soft-text hover:text-accent-soft-text hover:bg-accent-soft"
                           title="Download document"

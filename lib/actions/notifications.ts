@@ -296,13 +296,26 @@ export async function dispatchNotification(
 }
 
 export async function handleMentions(
-  entityId: string, 
-  messageId: string, 
-  mentionedUserIds: string[] = [], 
-  isAll: boolean = false, 
-  senderId: string,
+  entityId: string,
+  messageId: string,
+  mentionedUserIds: string[] = [],
+  isAll: boolean = false,
+  _senderId?: string,
   entityType: 'task' | 'ticket' = 'task'
 ) {
+  const cookieStore = await cookies();
+  const supabase = createClient(cookieStore);
+  const { data: { user: authUser } } = await supabase.auth.getUser();
+  if (!authUser) throw new Error("Unauthorized");
+
+  const { canAccessTask, canAccessTicket } = await import("@/lib/permissions");
+  const allowed =
+    entityType === 'ticket'
+      ? await canAccessTicket(authUser.id, entityId)
+      : await canAccessTask(authUser.id, entityId);
+  if (!allowed) throw new Error("Forbidden");
+
+  const senderId = authUser.id;
   let targetUserIds = new Set<string>(mentionedUserIds);
   let workspaceId: string | null = null;
   let entityLabel = entityType === 'ticket' ? 'Ticket' : 'Task';

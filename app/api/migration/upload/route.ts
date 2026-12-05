@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { supabaseAdmin as adminClient } from "@/lib/supabase/service_role";
+import { canManageWorkspace, hasAnyPermission, isSuperAdmin } from "@/lib/permissions";
 import { cookies } from "next/headers";
 import * as ExcelJS from "exceljs";
 
@@ -22,17 +23,36 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "No file uploaded" }, { status: 400 });
     }
 
-    // Verify caller has permissions on the target workspace
-    if (moduleType === 'TASK' && finalWorkspaceId) {
-      const [callerWsRes, callerUserRes] = await Promise.all([
-        supabase.from("workspace_members").select("role").eq("workspace_id", finalWorkspaceId).eq("user_id", user.id).maybeSingle(),
-        supabase.from("user_master").select("role").eq("id", user.id).maybeSingle()
-      ]);
+    const callerIsSuper = await isSuperAdmin(user.id);
+    const hasMigrationAccess =
+      callerIsSuper ||
+      (await hasAnyPermission(user.id, ["DATA_MIGRATION_CREATE", "DATA_MIGRATION_MANAGE"]));
 
-      const isSuperAdmin = callerUserRes.data?.role === "SUPER_ADMIN" || callerUserRes.data?.role === "SYSTEM_ADMIN";
-      if (!callerWsRes.data && !isSuperAdmin) {
-        return NextResponse.json({ error: "Forbidden: You do not have access to import tasks into the target workspace" }, { status: 403 });
+    if (moduleType === "TASK") {
+      if (!finalWorkspaceId) {
+        return NextResponse.json({ error: "Target workspace is required for task migration." }, { status: 400 });
       }
+      const canManageWs = await canManageWorkspace(user.id, finalWorkspaceId);
+      const canCreateInModule = await hasAnyPermission(user.id, ["TASKS_CREATE", "WORKSPACES_MANAGE"]);
+      const { data: callerWs } = await supabase
+        .from("workspace_members")
+        .select("role")
+        .eq("workspace_id", finalWorkspaceId)
+        .eq("user_id", user.id)
+        .eq("is_deleted", false)
+        .maybeSingle();
+
+      const allowed =
+        callerIsSuper ||
+        canManageWs ||
+        (hasMigrationAccess && (!!callerWs || canCreateInModule)) ||
+        (!!callerWs && canCreateInModule);
+
+      if (!allowed) {
+        return NextResponse.json({ error: "Forbidden: You do not have permission to import tasks into this workspace" }, { status: 403 });
+      }
+    } else if (!hasMigrationAccess) {
+      return NextResponse.json({ error: "Forbidden: Missing data migration permissions" }, { status: 403 });
     }
 
     const buffer = await file.arrayBuffer();

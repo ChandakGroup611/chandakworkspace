@@ -14,7 +14,6 @@ const EVERY_MS = 10 * 60 * 1000;
 const LOCK_ID = "00000000-0000-0000-0000-000000000000";
 
 declare global {
-  // eslint-disable-next-line no-var
   var __meetSchedulerStarted: boolean | undefined;
 }
 
@@ -36,7 +35,7 @@ async function tick() {
     const { runMeetJobs } = await import("@/workers/meet_jobs");
     const r = await runMeetJobs();
     if (r.errors?.length) console.warn("[meet-scheduler] finished with errors:", r.errors.join(" | "));
-    const { processDueDrawingCoordinationTasksAndSlaAction } = await import("@/lib/actions/drawing-coordination");
+    const { processDueDrawingCoordinationTasksAndSlaAction } = await import("@/lib/dmac/coordination-internal");
     await processDueDrawingCoordinationTasksAndSlaAction().catch((e) =>
       console.warn("[meet-scheduler] drawing coordination tick failed:", e)
     );

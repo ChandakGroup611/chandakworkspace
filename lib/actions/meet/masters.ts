@@ -52,6 +52,7 @@ export async function getMeetingMasters() {
 }
 
 export async function getMeetSettings(companyId?: string) {
+  await requireMeet("MEET_VIEW");
   try {
     let query = supabaseAdmin.from("meet_settings").select("*");
     if (companyId) {

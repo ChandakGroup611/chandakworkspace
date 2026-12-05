@@ -500,9 +500,14 @@ export function AMCTransactionsTab({
                         type="button"
                         variant="ghost"
                         size="sm"
-                        onClick={() => {
-                          const url = supabase.storage.from('amc-attachments').getPublicUrl(existingAttachmentPath).data.publicUrl;
-                          window.open(url, '_blank');
+                        onClick={async () => {
+                          try {
+                            const { data, error } = await supabase.storage.from('amc-attachments').createSignedUrl(existingAttachmentPath, 3600);
+                            if (error || !data?.signedUrl) throw error || new Error('Failed to generate preview URL');
+                            window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
+                          } catch (err: any) {
+                            toast.error('Could not view document: ' + (err.message || 'File not found'));
+                          }
                         }}
                         className="h-6 px-2 text-xs text-accent gap-1 font-semibold"
                         title="View existing document"
@@ -514,14 +519,21 @@ export function AMCTransactionsTab({
                         type="button"
                         variant="ghost"
                         size="sm"
-                        onClick={() => {
-                          const url = supabase.storage.from('amc-attachments').getPublicUrl(existingAttachmentPath).data.publicUrl;
-                          const a = document.createElement('a');
-                          a.href = `${url}${url.includes('?') ? '&' : '?'}download=1`;
-                          a.download = existingAttachmentPath.split('/').pop() || 'document';
-                          document.body.appendChild(a);
-                          a.click();
-                          document.body.removeChild(a);
+                        onClick={async () => {
+                          try {
+                            const { data, error } = await supabase.storage.from('amc-attachments').download(existingAttachmentPath);
+                            if (error || !data) throw error || new Error('Failed to download document');
+                            const blobUrl = URL.createObjectURL(data);
+                            const a = document.createElement('a');
+                            a.href = blobUrl;
+                            a.download = existingAttachmentPath.split('/').pop() || 'document';
+                            document.body.appendChild(a);
+                            a.click();
+                            document.body.removeChild(a);
+                            URL.revokeObjectURL(blobUrl);
+                          } catch (err: any) {
+                            toast.error('Could not download document: ' + (err.message || 'File not found'));
+                          }
                         }}
                         className="h-6 px-2 text-xs text-accent-soft-text gap-1 font-semibold"
                         title="Download existing document"
@@ -637,9 +649,14 @@ export function AMCTransactionsTab({
                         <AppButton aria-label="View document" 
                           variant="ghost" 
                           size="sm" 
-                          onClick={() => {
-                            const url = supabase.storage.from('amc-attachments').getPublicUrl(tx.attachment_file_path).data.publicUrl;
-                            window.open(url, '_blank');
+                          onClick={async () => {
+                            try {
+                              const { data, error } = await supabase.storage.from('amc-attachments').createSignedUrl(tx.attachment_file_path, 3600);
+                              if (error || !data?.signedUrl) throw error || new Error('Failed to generate preview URL');
+                              window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
+                            } catch (err: any) {
+                              toast.error('Could not view document: ' + (err.message || 'File not found'));
+                            }
                           }}
                           title="View document"
                           className="h-8 w-8 p-0 text-accent hover:bg-accent-soft"
@@ -649,14 +666,21 @@ export function AMCTransactionsTab({
                         <AppButton aria-label="Download document" 
                           variant="ghost" 
                           size="sm" 
-                          onClick={() => {
-                            const url = supabase.storage.from('amc-attachments').getPublicUrl(tx.attachment_file_path).data.publicUrl;
-                            const a = document.createElement('a');
-                            a.href = `${url}${url.includes('?') ? '&' : '?'}download=1`;
-                            a.download = tx.attachment_file_path.split('/').pop() || 'attachment';
-                            document.body.appendChild(a);
-                            a.click();
-                            document.body.removeChild(a);
+                          onClick={async () => {
+                            try {
+                              const { data, error } = await supabase.storage.from('amc-attachments').download(tx.attachment_file_path);
+                              if (error || !data) throw error || new Error('Failed to download document');
+                              const blobUrl = URL.createObjectURL(data);
+                              const a = document.createElement('a');
+                              a.href = blobUrl;
+                              a.download = tx.attachment_file_path.split('/').pop() || 'attachment';
+                              document.body.appendChild(a);
+                              a.click();
+                              document.body.removeChild(a);
+                              URL.revokeObjectURL(blobUrl);
+                            } catch (err: any) {
+                              toast.error('Could not download document: ' + (err.message || 'File not found'));
+                            }
                           }}
                           title="Download document"
                           className="h-8 w-8 p-0 text-accent-soft-text hover:bg-accent-soft"

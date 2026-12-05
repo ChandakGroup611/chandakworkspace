@@ -107,6 +107,16 @@ async function getAuthUser(): Promise<string> {
  */
 export async function fetchWorkspaceUsersForMessenger(): Promise<WorkspaceUser[]> {
   try {
+    const callerId = await getAuthUser();
+    const { data: callerRow } = await supabaseAdmin
+      .from("user_master")
+      .select("is_active, is_deleted")
+      .eq("id", callerId)
+      .maybeSingle();
+    if (!callerRow || callerRow.is_deleted === true || callerRow.is_active === false) {
+      return [];
+    }
+
     const { data, error } = await supabaseAdmin
       .from("user_master")
       .select(`

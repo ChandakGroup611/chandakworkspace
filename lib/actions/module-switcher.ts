@@ -117,13 +117,25 @@ const DEFAULT_FALLBACK_MODULES: ModuleInfo[] = [
  */
 export async function getUserAllowedModules(targetUserId?: string): Promise<UserModulesResult> {
   try {
-    let userId = targetUserId;
-    if (!userId) {
-      const { user } = await getCachedUser();
-      if (!user) {
+    const { user } = await getCachedUser();
+    if (!user) {
+      return { modules: [], defaultModule: null, activeModuleCode: null, isAdmin: false };
+    }
+
+    let userId = user.id;
+    if (targetUserId && targetUserId !== user.id) {
+      const { hasAnyPermission } = await import("@/lib/permissions");
+      const canInspectOther = await hasAnyPermission(user.id, [
+        "SUPER_ADMIN",
+        "USERS_VIEW",
+        "USERS_MANAGE",
+        "IAM_VIEW",
+        "IAM_MANAGE",
+      ]);
+      if (!canInspectOther) {
         return { modules: [], defaultModule: null, activeModuleCode: null, isAdmin: false };
       }
-      userId = user.id;
+      userId = targetUserId;
     }
 
     // Fetch user profile and role with maybeSingle + role_id fallback
@@ -646,6 +658,14 @@ export async function clearActiveModule(): Promise<{ success: boolean }> {
  */
 export async function fetchUserDashboardKeys(targetUserId: string): Promise<string[]> {
   try {
+    const { user } = await getCachedUser();
+    if (!user) return [];
+    if (targetUserId !== user.id) {
+      const { hasAnyPermission } = await import("@/lib/permissions");
+      const canViewOther = await hasAnyPermission(user.id, ["SUPER_ADMIN", "USERS_VIEW", "USERS_MANAGE"]);
+      if (!canViewOther) return [];
+    }
+
     const { data, error } = await supabaseAdmin
       .from("dashboard_user_access")
       .select("dashboard_key")

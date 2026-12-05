@@ -1734,7 +1734,11 @@ export async function deleteWorkspace(id: string) {
 
 export async function fetchWorkspaceStakeholders(workspaceId: string): Promise<any[]> {
   if (!workspaceId) return [];
-  await requireUserId();
+  const callerId = await requireUserId();
+  const { canAccessWorkspace } = await import("@/lib/permissions");
+  if (!(await canAccessWorkspace(callerId, workspaceId))) {
+    throw new Error("Forbidden: You do not have access to this workspace.");
+  }
   return loadWorkspaceStakeholders(workspaceId);
 }
 

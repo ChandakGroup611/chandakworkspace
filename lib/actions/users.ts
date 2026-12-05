@@ -969,6 +969,15 @@ export async function inviteUserAction(
  */
 export async function fetchUserDashboardsAction(targetUserId: string): Promise<string[]> {
   noStore();
+  const cookieStore = await cookies();
+  const supabase = createServerClient(cookieStore);
+  const { data: { user: authUser } } = await supabase.auth.getUser();
+  if (!authUser) throw new Error("Unauthorized");
+  if (authUser.id !== targetUserId) {
+    const { hasAnyPermission } = await import("@/lib/permissions");
+    const canView = await hasAnyPermission(authUser.id, ["SUPER_ADMIN", "USERS_VIEW", "USERS_MANAGE"]);
+    if (!canView) throw new Error("Unauthorized: Cannot view another user's dashboard assignments.");
+  }
   const { fetchUserDashboardKeys } = await import("@/lib/actions/module-switcher");
   return fetchUserDashboardKeys(targetUserId);
 }

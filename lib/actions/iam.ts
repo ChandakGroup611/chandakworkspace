@@ -322,6 +322,11 @@ export async function deleteRole(roleId: string) {
 
 
 export async function fetchDepartments() {
+  const cookieStore = await cookies();
+  const supabaseAuth = createClient(cookieStore);
+  const { data: { user } } = await supabaseAuth.auth.getUser();
+  if (!user) throw new Error("Unauthorized");
+
   const supabase = supabaseAdmin;
   const { data } = await supabase.from('departments').select('*').eq('is_deleted', false).order('name', { ascending: true });
   return data || [];
@@ -415,6 +420,16 @@ export async function registerUserSession(sessionToken: string, userAgent?: stri
  */
 export async function checkActiveSessionConflict(userId: string, currentSessionToken?: string) {
   try {
+    const cookieStore = await cookies();
+    const supabaseAuth = createClient(cookieStore);
+    const { data: { user } } = await supabaseAuth.auth.getUser();
+    if (!user) return { hasConflict: false };
+    if (user.id !== userId) {
+      const { hasAnyPermission } = await import("@/lib/permissions");
+      const canInspect = await hasAnyPermission(user.id, ["SUPER_ADMIN", "IAM_VIEW", "IAM_MANAGE"]);
+      if (!canInspect) return { hasConflict: false };
+    }
+
     const { data: activeSession } = await supabaseAdmin
       .from("active_sessions")
       .select("session_token, last_active_at")

@@ -13,7 +13,7 @@ import { createHash } from "crypto";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { getAllowedDmacProjectIds, requireDesign, safeStorageSegment } from "@/lib/permissions/design-guard";
 import { notifyDrawingEvent } from "@/lib/dmac/notify";
-import { initiateDrawingCoordinationOnApproval, syncTrackerOnRevisionResubmitted } from "@/lib/actions/drawing-coordination";
+import { initiateDrawingCoordinationOnApproval, syncTrackerOnRevisionResubmitted } from "@/lib/dmac/coordination-internal";
 import { autoMatchDrawingToExpectedDeliverable } from "@/lib/actions/design-cockpit";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -988,7 +988,7 @@ export async function scheduleRecurringFloorDrawingsAction(params: {
       return { success: true, data: { createdCount: 0, items: [] } };
     }
 
-    const { createAutoScheduledFloorTaskAndTracker } = await import("@/lib/actions/drawing-coordination");
+    const { createAutoScheduledFloorTaskAndTracker } = await import("@/lib/dmac/coordination-internal");
     const items: Array<{ floorCode: string; drawingNumber: string; scheduledDate: string; taskId: string }> = [];
 
     for (let idx = 0; idx < params.floors.length; idx++) {

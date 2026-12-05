@@ -2,9 +2,12 @@ import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/service_role';
 import { cookies } from 'next/headers';
 import { createClient } from '@/utils/supabase/server';
-import { requireDesign } from '@/lib/permissions/design-guard';
+import { requireDesign, designScopeIdForDmacProject } from '@/lib/permissions/design-guard';
 import { dmsActor, documentRights } from '@/lib/dms/access';
 import { stampQrOnPdfBuffer } from '@/lib/dms/pdf-stamp';
+import { canAccessTask, canAccessTicket } from '@/lib/permissions';
+import { canUserViewVehicles } from '@/lib/actions/vehicle';
+import { canAccessAttachmentTarget, canAccessRequirementRecord } from '@/lib/security/attachment-access';
 
 function isDesignStorageUrl(url: string | null | undefined): boolean {
   if (!url || !url.startsWith('storage:')) return false;
@@ -112,9 +115,11 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
 
     let attachment: { file_name: string; file_url: string; file_type?: string | null } | null = null;
     let designFile = false;
+    let designProjectId: string | null = null;
     let dmsDocumentId: string | null = null;
+    let authCheck: (() => Promise<boolean>) | null = null;
     
-    // Direct storage URL or query param resolution
+    // Direct storage URL or query param resolution (must resolve to an authorized DB record)
     const directStorageUrl = searchParams.get('storage_url') || (id.startsWith('storage%3A') || id.startsWith('storage:') ? decodeURIComponent(id) : null);
     if (directStorageUrl && directStorageUrl.startsWith('storage:')) {
       const allowedBuckets = new Set([
@@ -132,13 +137,6 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
         return new NextResponse('Forbidden: Access to requested storage bucket is restricted', { status: 403 });
       }
 
-      attachment = {
-        file_name: searchParams.get('file_name') || 'engineering_document',
-        file_url: directStorageUrl,
-        file_type: searchParams.get('file_type') || null
-      };
-
-      // A DMS file asked for by its storage path still goes through that document's access rules
       const directPath = directStorageUrl.split(':').slice(2).join(':');
       if (bucketName === 'dms-documents' || directPath.startsWith('dms/')) {
         const { data: ver } = await supabaseAdmin
@@ -150,6 +148,90 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
         dmsDocumentId = ver.document_id;
         designFile = true;
         attachment = { file_name: ver.file_name, file_url: directStorageUrl, file_type: ver.mime_type };
+      } else if (bucketName === 'design-drawings' || directPath.startsWith('drawings/')) {
+        const { data: revFile } = await supabaseAdmin
+          .from('dmac_revision_files')
+          .select('file_name, storage_key, revision_id')
+          .eq('storage_key', directStorageUrl)
+          .maybeSingle();
+        if (revFile) {
+          designFile = true;
+          attachment = { file_name: revFile.file_name, file_url: directStorageUrl, file_type: null };
+          if (revFile.revision_id) {
+            const { data: rev } = await supabaseAdmin
+              .from('dmac_drawing_revisions')
+              .select('drawing_id')
+              .eq('id', revFile.revision_id)
+              .maybeSingle();
+            if (rev?.drawing_id) {
+              const { data: drawing } = await supabaseAdmin
+                .from('dmac_drawings')
+                .select('project_id')
+                .eq('id', rev.drawing_id)
+                .maybeSingle();
+              designProjectId = await designScopeIdForDmacProject(drawing?.project_id);
+            }
+          }
+        } else {
+          const { data: drawingDoc } = await supabaseAdmin
+            .from('design_drawings')
+            .select('project_id, file_name, title, code, file_type')
+            .eq('file_url', directStorageUrl)
+            .maybeSingle();
+          if (!drawingDoc) {
+            return new NextResponse('Forbidden: Direct storage access requires an authorized drawing record', { status: 403 });
+          }
+          designFile = true;
+          designProjectId = drawingDoc.project_id || null;
+          attachment = {
+            file_name: drawingDoc.file_name || drawingDoc.title || `${drawingDoc.code || 'drawing'}.pdf`,
+            file_url: directStorageUrl,
+            file_type: drawingDoc.file_type || null
+          };
+        }
+      } else if (bucketName === 'vehicle-documents') {
+        const { data: vehDoc } = await supabaseAdmin
+          .from('vehicle_documents')
+          .select('vehicle_id, file_name, title, file_type')
+          .eq('file_url', directStorageUrl)
+          .maybeSingle();
+        if (vehDoc) {
+          attachment = {
+            file_name: vehDoc.file_name || vehDoc.title || 'vehicle_document.pdf',
+            file_url: directStorageUrl,
+            file_type: vehDoc.file_type || null
+          };
+          authCheck = () => canUserViewVehicles(user.id, vehDoc.vehicle_id);
+        } else {
+          const { data: pol } = await supabaseAdmin
+            .from('insurance_policies')
+            .select('vehicle_id, policy_number')
+            .eq('policy_document_url', directStorageUrl)
+            .maybeSingle();
+          if (pol) {
+            attachment = { file_name: `Insurance_Policy_${pol.policy_number || 'document'}.pdf`, file_url: directStorageUrl, file_type: 'application/pdf' };
+            authCheck = () => canUserViewVehicles(user.id, pol.vehicle_id);
+          } else {
+            return new NextResponse('Forbidden: Direct vehicle storage access requires an authorized record', { status: 403 });
+          }
+        }
+      } else {
+        const { data: unifiedAtt } = await supabaseAdmin
+          .from('attachments')
+          .select('module_type, record_id, original_file_name, file_name, mime_type')
+          .eq('storage_path', directPath)
+          .eq('is_deleted', false)
+          .maybeSingle();
+        if (unifiedAtt) {
+          attachment = {
+            file_name: unifiedAtt.original_file_name || unifiedAtt.file_name,
+            file_url: directStorageUrl,
+            file_type: unifiedAtt.mime_type
+          };
+          authCheck = () => canAccessAttachmentTarget(user.id, unifiedAtt.module_type, unifiedAtt.record_id);
+        } else {
+          return new NextResponse('Forbidden: Direct storage access requires an authorized record', { status: 403 });
+        }
       }
     }
 
@@ -162,6 +244,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
           file_url: `storage:${unifiedAtt.module_type === 'ticket' ? 'ticket-attachments' : unifiedAtt.module_type === 'chat' ? 'chat-attachments' : unifiedAtt.module_type === 'requirement' ? 'requirement-files' : unifiedAtt.module_type === 'task' ? 'ticket-attachments' : 'resolution-files'}:${unifiedAtt.storage_path}`,
           file_type: unifiedAtt.mime_type
         };
+        authCheck = () => canAccessAttachmentTarget(user.id, unifiedAtt.module_type, unifiedAtt.record_id);
       }
     }
 
@@ -169,6 +252,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       let { data: taskAttachment } = await supabaseAdmin.from('task_attachments').select('*').eq('id', id).single();
       if (taskAttachment && taskAttachment.file_url) {
         attachment = taskAttachment;
+        authCheck = () => canAccessTask(user.id, taskAttachment.task_id);
       }
     }
 
@@ -176,6 +260,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       let { data: ticketAttachment } = await supabaseAdmin.from('ticket_attachments').select('*').eq('id', id).single();
       if (ticketAttachment && ticketAttachment.file_url) {
         attachment = ticketAttachment;
+        authCheck = () => canAccessTicket(user.id, ticketAttachment.ticket_id);
       }
     }
 
@@ -187,6 +272,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
           file_url: vehDoc.file_url,
           file_type: vehDoc.file_type || null
         };
+        authCheck = () => canUserViewVehicles(user.id, vehDoc.vehicle_id);
       }
     }
 
@@ -204,9 +290,17 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
         if (revFile.revision_id) {
           const { data: rev } = await supabaseAdmin
             .from('dmac_drawing_revisions')
-            .select('is_gfc, qr_code_token, rev_no')
+            .select('drawing_id, is_gfc, qr_code_token, rev_no')
             .eq('id', revFile.revision_id)
             .maybeSingle();
+          if (rev?.drawing_id) {
+            const { data: drawing } = await supabaseAdmin
+              .from('dmac_drawings')
+              .select('project_id')
+              .eq('id', rev.drawing_id)
+              .maybeSingle();
+            designProjectId = await designScopeIdForDmacProject(drawing?.project_id);
+          }
           if (rev?.is_gfc && rev?.qr_code_token) {
             gfcVerifyInfo = {
               qrToken: rev.qr_code_token,
@@ -221,6 +315,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       let { data: drawingDoc } = await supabaseAdmin.from('design_drawings').select('*').eq('id', id).maybeSingle();
       if (drawingDoc && drawingDoc.file_url) {
         designFile = true;
+        designProjectId = drawingDoc.project_id || null;
         attachment = {
           file_name: drawingDoc.file_name || drawingDoc.title || `${drawingDoc.code || 'drawing'}.pdf`,
           file_url: drawingDoc.file_url,
@@ -294,7 +389,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       // Check if ID matches an attachment inside service_records
       const { data: srvRecords } = await supabaseAdmin
         .from('service_records')
-        .select('id, parts_replaced')
+        .select('id, vehicle_id, parts_replaced')
         .not('parts_replaced', 'is', null)
         .limit(500);
 
@@ -309,6 +404,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
                 file_url: match.file_url,
                 file_type: match.file_type || null
               };
+              authCheck = () => canUserViewVehicles(user.id, sr.vehicle_id);
               break;
             }
           }
@@ -322,7 +418,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       // Check if ID matches an insurance policy
       const { data: policyDoc } = await supabaseAdmin
         .from('insurance_policies')
-        .select('id, policy_number, policy_document_url, insurer_name')
+        .select('id, vehicle_id, policy_number, policy_document_url, insurer_name')
         .eq('id', id)
         .maybeSingle();
 
@@ -332,6 +428,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
           file_url: policyDoc.policy_document_url,
           file_type: 'application/pdf'
         };
+        authCheck = () => canUserViewVehicles(user.id, policyDoc.vehicle_id);
       }
     }
 
@@ -339,7 +436,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       // Check if ID matches a PUC certificate
       const { data: pucDoc } = await supabaseAdmin
         .from('puc_certificates')
-        .select('id, certificate_number, document_url')
+        .select('id, vehicle_id, certificate_number, document_url')
         .eq('id', id)
         .maybeSingle();
 
@@ -349,6 +446,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
           file_url: pucDoc.document_url,
           file_type: 'application/pdf'
         };
+        authCheck = () => canUserViewVehicles(user.id, pucDoc.vehicle_id);
       }
     }
 
@@ -356,7 +454,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       // Check if ID matches a service entitlement voucher
       const { data: vseDoc } = await supabaseAdmin
         .from('vehicle_service_entitlements')
-        .select('id, voucher_number, document_url')
+        .select('id, vehicle_id, voucher_number, document_url')
         .eq('id', id)
         .maybeSingle();
 
@@ -366,6 +464,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
           file_url: vseDoc.document_url,
           file_type: 'application/pdf'
         };
+        authCheck = () => canUserViewVehicles(user.id, vseDoc.vehicle_id);
       }
     }
 
@@ -388,6 +487,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
               file_url: match.file_url || match.url || (match.storage_path ? `storage:requirement-files:${match.storage_path}` : ''),
               file_type: match.mime_type || match.file_type || null
             };
+            authCheck = () => canAccessRequirementRecord(user.id, req.id);
             break;
           }
         }
@@ -398,10 +498,17 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       return new NextResponse('Attachment Not Found', { status: 404 });
     }
 
+    if (authCheck) {
+      const allowed = await authCheck().catch(() => false);
+      if (!allowed) {
+        return new NextResponse('Forbidden: You do not have access to this attachment', { status: 403 });
+      }
+    }
+
     // Design Tracking / DMS files need Design access, not just a login.
     if (designFile || isDesignStorageUrl(attachment.file_url)) {
       try {
-        await requireDesign('any');
+        await requireDesign('any', designProjectId);
       } catch {
         return new NextResponse('Forbidden: Design Tracking access required', { status: 403 });
       }
@@ -495,6 +602,10 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     const ext = (cleanFileName.split('.').pop() || '').toLowerCase();
     const officeExts = ['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'];
     const isOfficeDoc = officeExts.includes(ext);
+    const activeContentExts = new Set(['html', 'htm', 'svg', 'xhtml', 'xml']);
+    const isUnsafeInlineType = (mime?: string | null) =>
+      activeContentExts.has(ext) ||
+      Boolean(mime && /^(text\/html|application\/xhtml\+xml|image\/svg\+xml|application\/xml|text\/xml)/i.test(mime));
 
     let fetchUrl = attachment.file_url;
     
@@ -508,13 +619,15 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
         const detectedMime = mimeMatch ? mimeMatch[1] : null;
         const buffer = Buffer.from(base64Data, 'base64');
         const resolvedMime = getMimeType(attachment.file_name, attachment.file_type || detectedMime);
+        const safeDisposition = (isDownload || isUnsafeInlineType(resolvedMime)) ? 'attachment' : dispositionType;
 
         const headers = new Headers();
         headers.set('Content-Type', resolvedMime);
-        headers.set('Content-Disposition', `${dispositionType}; filename="${cleanFileName}"; filename*=UTF-8''${safeEncodedFileName}`);
+        headers.set('Content-Disposition', `${safeDisposition}; filename="${cleanFileName}"; filename*=UTF-8''${safeEncodedFileName}`);
         headers.set('Content-Length', buffer.length.toString());
         headers.set('Accept-Ranges', 'bytes');
-        headers.set('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+        headers.set('X-Content-Type-Options', 'nosniff');
+        headers.set('Cache-Control', 'private, no-store');
 
         return new NextResponse(buffer, {
           status: 200,
@@ -601,9 +714,19 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
         status: 200,
         headers: {
           'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'public, max-age=1800'
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'private, no-store'
         }
       });
+    }
+
+    try {
+      const parsedFetchUrl = new URL(fetchUrl);
+      if (parsedFetchUrl.protocol !== 'https:') {
+        return new NextResponse('Forbidden attachment URL protocol', { status: 400 });
+      }
+    } catch {
+      return new NextResponse('Invalid attachment URL', { status: 400 });
     }
 
     const fileResponse = await fetch(fetchUrl);
@@ -625,14 +748,17 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       headers.set('Content-Type', resolvedMime);
       headers.set('Content-Length', String(stamped.length));
       headers.set('Content-Disposition', `${dispositionType}; filename="${cleanFileName}"; filename*=UTF-8''${safeEncodedFileName}`);
-      headers.set('Cache-Control', 'no-store, private');
+      headers.set('X-Content-Type-Options', 'nosniff');
+      headers.set('Cache-Control', 'private, no-store');
       return new NextResponse(new Uint8Array(stamped), { status: 200, headers });
     }
 
+    const safeDisposition = (isDownload || isUnsafeInlineType(resolvedMime)) ? 'attachment' : dispositionType;
     const headers = new Headers();
     headers.set('Content-Type', resolvedMime);
-    headers.set('Content-Disposition', `${dispositionType}; filename="${cleanFileName}"; filename*=UTF-8''${safeEncodedFileName}`);
-    headers.set('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    headers.set('Content-Disposition', `${safeDisposition}; filename="${cleanFileName}"; filename*=UTF-8''${safeEncodedFileName}`);
+    headers.set('X-Content-Type-Options', 'nosniff');
+    headers.set('Cache-Control', 'private, no-store');
 
     // Stream the file back
     return new NextResponse(fileResponse.body, {

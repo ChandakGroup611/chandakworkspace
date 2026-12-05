@@ -1,7 +1,18 @@
 "use server";
 
+import { cookies } from "next/headers";
+import { createClient as createServerClient } from "@/utils/supabase/server";
+import { canAccessTask, canAccessWorkspace, canManageWorkspace } from "@/lib/permissions";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { revalidatePath } from "next/cache";
+
+async function requireAuthenticatedUserId(): Promise<string> {
+  const cookieStore = await cookies();
+  const supabase = createServerClient(cookieStore);
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error("Unauthorized");
+  return user.id;
+}
 
 export type DependencyType = 'executive' | 'watcher';
 
@@ -20,6 +31,11 @@ export async function checkWorkspaceUserDependencies(workspaceId: string, userId
   const results: Record<string, DependencyCheckResult> = {};
 
   if (!workspaceId || userIds.length === 0) return results;
+
+  const callerId = await requireAuthenticatedUserId();
+  if (!(await canAccessWorkspace(callerId, workspaceId))) {
+    throw new Error("Forbidden");
+  }
 
   // 1. Fetch this workspace and all its descendant sub-workspaces
   const { data: allWs } = await supabaseAdmin
@@ -166,6 +182,10 @@ export async function reassignAndRemoveWorkspaceUser(
   newUserId: string
 ): Promise<{ success: boolean; error?: string; reassignedCount?: number }> {
   try {
+    const callerId = await requireAuthenticatedUserId();
+    if (!(await canManageWorkspace(callerId, workspaceId))) {
+      return { success: false, error: "Forbidden: You do not have permission to reassign workspace members." };
+    }
     if (!workspaceId || !oldUserId || !newUserId) {
       return { success: false, error: "Missing required parameters for reassignment." };
     }
@@ -325,6 +345,11 @@ export async function checkTaskUserDependencies(taskId: string, userIds: string[
   const results: Record<string, DependencyCheckResult> = {};
 
   if (!taskId || userIds.length === 0) return results;
+
+  const callerId = await requireAuthenticatedUserId();
+  if (!(await canAccessTask(callerId, taskId))) {
+    throw new Error("Forbidden");
+  }
 
   // 1. Check Sub-Tasks
   const { data: subTasks } = await supabaseAdmin

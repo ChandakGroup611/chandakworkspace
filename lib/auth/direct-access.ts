@@ -7,10 +7,21 @@ import crypto from "crypto";
  * without encountering login screens, even across different browsers or clients.
  */
 
-const SECRET_KEY =
-  process.env.SUPABASE_SERVICE_ROLE_KEY ||
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-  "adios-enterprise-secure-access-secret-2026";
+function getDirectAccessSecretKey(): string | null {
+  const raw = (process.env.DIRECT_ACCESS_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!raw || raw === "dummy_key" || raw.includes("your_supabase_service_role_key_here")) {
+    return null;
+  }
+  return crypto.createHash("sha256").update(`chandak-direct-access-v1:${raw}`).digest("hex");
+}
+
+function sanitizeInternalPath(input: string): string {
+  const clean = String(input || "/").trim();
+  if (!clean.startsWith("/") || clean.startsWith("//") || clean.startsWith("/\\")) {
+    return "/";
+  }
+  return clean;
+}
 
 export interface DirectAccessPayload {
   userId: string;
@@ -28,18 +39,22 @@ export function generateDirectAccessToken(
   payload: { userId: string; email: string; path: string },
   expiresInSeconds: number = 30 * 24 * 60 * 60
 ): string {
+  const secretKey = getDirectAccessSecretKey();
+  if (!secretKey) {
+    throw new Error("Server signing secret (DIRECT_ACCESS_SECRET or SUPABASE_SERVICE_ROLE_KEY) is required.");
+  }
   const now = Math.floor(Date.now() / 1000);
   const data: DirectAccessPayload = {
     userId: payload.userId,
     email: payload.email.trim().toLowerCase(),
-    path: payload.path.startsWith("/") ? payload.path : `/${payload.path}`,
+    path: sanitizeInternalPath(payload.path),
     iat: now,
     exp: now + expiresInSeconds,
   };
 
   const payloadBase64 = Buffer.from(JSON.stringify(data)).toString("base64url");
   const signature = crypto
-    .createHmac("sha256", SECRET_KEY)
+    .createHmac("sha256", secretKey)
     .update(payloadBase64)
     .digest("base64url");
 
@@ -63,11 +78,16 @@ export function verifyDirectAccessToken(token: string): {
     return { valid: false, error: "Malformed token" };
   }
 
+  const secretKey = getDirectAccessSecretKey();
+  if (!secretKey) {
+    return { valid: false, error: "Signing configuration unavailable" };
+  }
+
   const [payloadBase64, signature] = parts;
 
   // Verify HMAC signature
   const expectedSignature = crypto
-    .createHmac("sha256", SECRET_KEY)
+    .createHmac("sha256", secretKey)
     .update(payloadBase64)
     .digest("base64url");
 

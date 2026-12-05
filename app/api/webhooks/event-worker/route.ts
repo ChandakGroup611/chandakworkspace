@@ -1,8 +1,32 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { supabaseAdmin as supabase } from '@/lib/supabase/service_role';
 
+function verifyWebhookSecret(req: Request): { ok: boolean; status: number; reason: string } {
+  const configured = (process.env.WEBHOOK_SECRET || process.env.CRON_SECRET || '').trim();
+  if (!configured) {
+    return { ok: false, status: 503, reason: 'Webhook secret not configured' };
+  }
+  const authHeader = req.headers.get('authorization') || '';
+  const bearer = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+  const provided = (req.headers.get('x-webhook-secret') || bearer).trim();
+  if (!provided) {
+    return { ok: false, status: 401, reason: 'Unauthorized' };
+  }
+  const a = Buffer.from(provided);
+  const b = Buffer.from(configured);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return { ok: false, status: 401, reason: 'Unauthorized' };
+  }
+  return { ok: true, status: 200, reason: 'ok' };
+}
+
 export async function POST(req: Request) {
   try {
+    const auth = verifyWebhookSecret(req);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.reason }, { status: auth.status });
+    }
     if (!supabase) {
       throw new Error("Supabase client not initialized. Please ensure NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY environment variables are set.");
     }

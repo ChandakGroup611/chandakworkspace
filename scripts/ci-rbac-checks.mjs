@@ -125,6 +125,103 @@ assertPresent(
   "Universal RBAC console must save atomically via saveUniversalModuleRbacBatchAction"
 );
 
+// 6. Batch P0 security, storage proxy, direct-access & internal hook hardening checks
+assertAbsent(
+  "lib/auth/direct-access.ts",
+  /adios-enterprise-secure-access-secret-2026|NEXT_PUBLIC_SUPABASE_ANON_KEY/,
+  "direct-access token signing must never fall back to hardcoded strings or NEXT_PUBLIC_* keys"
+);
+assertPresent(
+  "lib/auth/direct-access.ts",
+  /sanitizeInternalPath/,
+  "direct-access must sanitize redirect targets against open redirects"
+);
+assertPresent(
+  "app/api/proxy-attachment/[id]/route.ts",
+  /canAccessAttachmentTarget|canUserViewVehicles/,
+  "proxy-attachment must enforce record-level authorization checks"
+);
+assertAbsent(
+  "app/api/proxy-attachment/[id]/route.ts",
+  /Cache-Control['"],\s*['"]public,/,
+  "proxy-attachment must never serve authenticated documents with Cache-Control: public"
+);
+assertPresent(
+  "lib/actions/attachments.ts",
+  /canAccessAttachmentTarget/,
+  "attachments server actions must enforce record-level authorization"
+);
+assertPresent(
+  "app/api/mentions/route.ts",
+  /status:\s*401|status:\s*403/,
+  "mentions API must authenticate caller and validate record access"
+);
+assertPresent(
+  "app/api/webhooks/event-worker/route.ts",
+  /timingSafeEqual/,
+  "event-worker webhook must verify signed bearer secret with timingSafeEqual"
+);
+assertPresent(
+  "app/api/perf/route.ts",
+  /SUPER_ADMIN/,
+  "perf telemetry ingestion must restrict writes to authenticated Super Admins"
+);
+assertPresent(
+  "app/api/migration/upload/route.ts",
+  /DATA_MIGRATION_CREATE|DATA_MIGRATION_MANAGE/,
+  "migration upload API must check RBAC migration permissions via lib/permissions"
+);
+assertPresent(
+  "lib/actions/dependencies.ts",
+  /requireAuthenticatedUserId/,
+  "workspace/task dependency actions must verify authenticated caller and permissions"
+);
+assertPresent(
+  "lib/actions/reports.ts",
+  /requireReportCaller/,
+  "report export actions must derive identity from server session rather than client userId"
+);
+assertPresent(
+  "lib/actions/userPerformance.ts",
+  /subordinateUserIds/,
+  "user performance report action must verify self, HR/management perm, or subordinate scope"
+);
+assertPresent(
+  "lib/actions/approvals.ts",
+  /getVisibleRequirements|getVisibleTasks/,
+  "approvals inbox action must use scoped repositories rather than org-wide service-role reads"
+);
+assertAbsent(
+  "lib/actions/drawing-coordination.ts",
+  /processDueDrawingCoordinationTasksAndSlaAction/,
+  "internal/cron DMAC coordination functions must live in lib/dmac/coordination-internal.ts, not exported as Public Server Actions"
+);
+assertPresent(
+  "lib/dmac/coordination-internal.ts",
+  /processDueDrawingCoordinationTasksAndSlaAction/,
+  "coordination-internal module must host internal DMAC coordination helpers"
+);
+assertPresent(
+  "lib/actions/module-switcher.ts",
+  /USERS_VIEW|IAM_VIEW|SUPER_ADMIN/,
+  "module-switcher must restrict cross-user module lookups"
+);
+assertPresent(
+  "lib/actions/users.ts",
+  /USERS_VIEW|IAM_VIEW|SUPER_ADMIN/,
+  "users dashboard actions must restrict cross-user lookups"
+);
+assertPresent(
+  "lib/actions/iam.ts",
+  /requireIamCaller|authError|!user/,
+  "IAM helpers must verify authenticated caller"
+);
+assertPresent(
+  "lib/actions/meet/masters.ts",
+  /requireMeet\(["']MEET_VIEW["']\)/,
+  "getMeetSettings must enforce MEET_VIEW"
+);
+
 if (failures > 0) {
   console.error(`\n[RBAC CI Check] FAILED with ${failures} violation(s).`);
   process.exit(1);

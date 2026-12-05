@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { processDueDrawingCoordinationTasksAndSlaAction } from "@/lib/actions/drawing-coordination";
+import { processDueDrawingCoordinationTasksAndSlaAction } from "@/lib/dmac/coordination-internal";
 import { digest, escalate, isWorkingDay, todayIST } from "@/lib/dmac/sla-jobs";
 
 /**

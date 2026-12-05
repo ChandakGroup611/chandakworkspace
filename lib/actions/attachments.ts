@@ -79,6 +79,11 @@ export async function initializeAttachmentUpload(payload: {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) throw new Error("Unauthenticated.");
 
+  const { canAccessAttachmentTarget } = await import("@/lib/security/attachment-access");
+  if (!(await canAccessAttachmentTarget(user.id, payload.module_type, payload.record_id))) {
+    throw new Error("Forbidden: You do not have permission to upload attachments to this record.");
+  }
+
   const sanitizedMime = resolveMimeFromExtension(payload.file_name, payload.mime_type);
   validateFileSecurity(payload.file_name, sanitizedMime, payload.file_size);
 
@@ -153,6 +158,10 @@ export async function getAttachmentDownloadUrl(attachmentId: string, forceDownlo
     // Check fallback in legacy tables
     const { data: taskAtt } = await supabaseAdmin.from('task_attachments').select('*').eq('id', attachmentId).single();
     if (taskAtt) {
+      const { canAccessTask } = await import("@/lib/permissions");
+      if (!(await canAccessTask(user.id, taskAtt.task_id))) {
+        throw new Error("Forbidden: You do not have access to this attachment.");
+      }
       const proxyUrl = forceDownload 
         ? `/api/proxy-attachment/${attachmentId}?download=1` 
         : `/api/proxy-attachment/${attachmentId}`;
@@ -167,6 +176,10 @@ export async function getAttachmentDownloadUrl(attachmentId: string, forceDownlo
 
     const { data: ticketAtt } = await supabaseAdmin.from('ticket_attachments').select('*').eq('id', attachmentId).single();
     if (ticketAtt) {
+      const { canAccessTicket } = await import("@/lib/permissions");
+      if (!(await canAccessTicket(user.id, ticketAtt.ticket_id))) {
+        throw new Error("Forbidden: You do not have access to this attachment.");
+      }
       const proxyUrl = forceDownload 
         ? `/api/proxy-attachment/${attachmentId}?download=1` 
         : `/api/proxy-attachment/${attachmentId}`;
@@ -180,6 +193,11 @@ export async function getAttachmentDownloadUrl(attachmentId: string, forceDownlo
     }
 
     throw new Error("Attachment not found or deleted.");
+  }
+
+  const { canAccessAttachmentTarget } = await import("@/lib/security/attachment-access");
+  if (!(await canAccessAttachmentTarget(user.id, attachment.module_type, attachment.record_id))) {
+    throw new Error("Forbidden: You do not have access to this attachment.");
   }
 
   const bucketName = attachment.module_type === 'chat' ? 'chat-attachments' 
@@ -212,6 +230,11 @@ export async function getAttachmentDownloadUrl(attachmentId: string, forceDownlo
  */
 export async function fetchAttachments(moduleType: string, recordId: string, _timestamp?: number) {
   if (!recordId) return [];
+
+  const cookieStore = await cookies();
+  const supabase = createServerClient(cookieStore);
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) return [];
 
   const candidateIds = new Set<string>([recordId]);
 
@@ -247,7 +270,15 @@ export async function fetchAttachments(moduleType: string, recordId: string, _ti
 
   // Filter out any non-UUID values from candidateIds to prevent Postgres 22P02 errors
   const isValidUUID = (uuid: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(uuid);
-  const idsArray = Array.from(candidateIds).filter(isValidUUID);
+  const candidateArray = Array.from(candidateIds).filter(isValidUUID);
+  if (candidateArray.length === 0) return [];
+
+  const { canAccessAttachmentTarget } = await import("@/lib/security/attachment-access");
+  const accessChecks = await Promise.all(
+    candidateArray.map(async (id) => ({ id, allowed: await canAccessAttachmentTarget(user.id, moduleType, id) }))
+  );
+  const idsArray = accessChecks.filter((entry) => entry.allowed).map((entry) => entry.id);
+  if (idsArray.length === 0) return [];
 
   const { data: unifiedData } = await supabaseAdmin
     .from('attachments')

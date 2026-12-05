@@ -4,6 +4,8 @@ import { createClient } from "@/utils/supabase/server";
 import { cookies } from "next/headers";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { getCachedUser } from "@/lib/auth/cached-user";
+import { hasAnyPermission } from "@/lib/permissions";
+import { getUserAccessScope } from "@/lib/auth/scope";
 import { isOverdue as isOverdueHelper } from "@/lib/utils/date-utils";
 
 export interface UserPerformanceActivity {
@@ -126,6 +128,21 @@ export async function fetchUserPerformanceWorkingSheet(
     }
 
     const targetUserId = targetUser.id;
+    if (targetUserId !== authUser.id) {
+      const hasOrgPerm = await hasAnyPermission(authUser.id, [
+        "SUPER_ADMIN",
+        "USERS_VIEW",
+        "USERS_MANAGE",
+        "TASKS_MANAGE",
+        "REPORTS_VIEW",
+      ]);
+      if (!hasOrgPerm) {
+        const scope = await getUserAccessScope(authUser.id);
+        if (!scope.subordinateUserIds.includes(targetUserId)) {
+          return { data: null, error: "Forbidden: You are not authorized to inspect this user's performance sheet." };
+        }
+      }
+    }
     const now = Date.now();
 
     // Date range filter calculation

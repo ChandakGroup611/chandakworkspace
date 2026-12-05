@@ -2,9 +2,21 @@
 
 import { getVisibleTickets } from "@/lib/repositories/tickets";
 import { getVisibleRequirements } from "@/lib/repositories/requirements";
+import { hasAnyPermission } from "@/lib/permissions";
 import { cookies } from "next/headers";
 import { createClient as createServerClient } from "@/utils/supabase/server";
 import { todayIST } from "@/lib/utils/date-utils";
+
+async function requireReportCaller(allowedPerms: string[]): Promise<string> {
+  const cookieStore = await cookies();
+  const supabase = createServerClient(cookieStore);
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error("Unauthorized");
+  if (!(await hasAnyPermission(user.id, allowedPerms))) {
+    throw new Error("Forbidden");
+  }
+  return user.id;
+}
 
 function generateExecutiveCSV(title: string, data: any[], columns: { header: string; key: string | ((row: any) => string) }[]) {
   const lines: string[] = [];
@@ -46,9 +58,10 @@ function generateExecutiveCSV(title: string, data: any[], columns: { header: str
   return lines.join("\n");
 }
 
-export async function exportTicketReport(userId: string) {
-  // Enforce visibility explicitly via Repository
-  const tickets = await getVisibleTickets(userId);
+export async function exportTicketReport(_requestedUserId?: string) {
+  const callerId = await requireReportCaller(["SUPER_ADMIN", "TICKETS_VIEW", "TICKETS_EXPORT", "TICKETS_MANAGE"]);
+  // Enforce visibility explicitly using authenticated session userId (ignore client userId)
+  const tickets = await getVisibleTickets(callerId);
 
   const columns = [
     { header: "Code", key: "code" },
@@ -69,9 +82,10 @@ export async function exportTicketReport(userId: string) {
   };
 }
 
-export async function exportRequirementReport(userId: string) {
-  // Enforce visibility explicitly via Repository
-  const requirements = await getVisibleRequirements(userId);
+export async function exportRequirementReport(_requestedUserId?: string) {
+  const callerId = await requireReportCaller(["SUPER_ADMIN", "REQUIREMENTS_VIEW", "REQUIREMENTS_EXPORT", "REQUIREMENTS_MANAGE", "REQUIREMENTS_APPROVE"]);
+  // Enforce visibility explicitly using authenticated session userId (ignore client userId)
+  const requirements = await getVisibleRequirements(callerId);
 
   const columns = [
     { header: "Req Code", key: "requirement_code" },

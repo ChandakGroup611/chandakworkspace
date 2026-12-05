@@ -1,10 +1,24 @@
 "use server";
 
+import { getCachedUser } from '@/lib/auth/cached-user';
+import { hasAnyPermission } from '@/lib/permissions';
 import { supabaseAdmin } from '@/lib/supabase/service_role';
 import { fetchWorkspaceStakeholders } from '@/lib/actions/workspaces';
 
 export async function fetchMigrationMetadata(targetWorkspaceId?: string) {
   try {
+    const { user } = await getCachedUser();
+    if (!user) return { error: "Unauthorized" };
+    const allowed = await hasAnyPermission(user.id, [
+      "SUPER_ADMIN",
+      "DATA_MIGRATION_VIEW",
+      "DATA_MIGRATION_CREATE",
+      "DATA_MIGRATION_MANAGE",
+      "WORKSPACES_CREATE",
+      "TASKS_CREATE",
+    ]);
+    if (!allowed) return { error: "Forbidden" };
+
     // Fetch common master data
     const { data: departments } = await supabaseAdmin.from('departments').select('id, name').eq('is_deleted', false);
     const { data: priorities } = await supabaseAdmin.from('priority_master').select('id, priority_name').eq('is_deleted', false);

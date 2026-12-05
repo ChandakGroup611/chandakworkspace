@@ -647,9 +647,14 @@ export function AMCImplementationTab({
                             type="button"
                             variant="ghost"
                             size="sm"
-                            onClick={() => {
-                              const url = supabase.storage.from('amc-attachments').getPublicUrl(stage.attachment_file_path!).data.publicUrl;
-                              window.open(url, '_blank', 'noopener,noreferrer');
+                            onClick={async () => {
+                              try {
+                                const { data, error } = await supabase.storage.from('amc-attachments').createSignedUrl(stage.attachment_file_path!, 3600);
+                                if (error || !data?.signedUrl) throw error || new Error('Failed to generate preview URL');
+                                window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
+                              } catch (err: any) {
+                                toast.error('Could not view document: ' + (err.message || 'File not found'));
+                              }
                             }}
                             className="h-6 w-6 p-0 text-accent hover:text-accent hover:bg-accent-soft"
                             title="View sign-off document"
@@ -660,15 +665,21 @@ export function AMCImplementationTab({
                             type="button"
                             variant="ghost"
                             size="sm"
-                            onClick={() => {
-                              const url = supabase.storage.from('amc-attachments').getPublicUrl(stage.attachment_file_path!).data.publicUrl;
-                              const a = document.createElement('a');
-                              a.href = `${url}${url.includes('?') ? '&' : '?'}download=1`;
-                              a.download = stage.attachment_file_path?.split('/').pop() || 'signoff-document';
-                              a.target = '_blank';
-                              document.body.appendChild(a);
-                              a.click();
-                              document.body.removeChild(a);
+                            onClick={async () => {
+                              try {
+                                const { data, error } = await supabase.storage.from('amc-attachments').download(stage.attachment_file_path!);
+                                if (error || !data) throw error || new Error('Failed to download document');
+                                const blobUrl = URL.createObjectURL(data);
+                                const a = document.createElement('a');
+                                a.href = blobUrl;
+                                a.download = stage.attachment_file_path?.split('/').pop() || 'signoff-document';
+                                document.body.appendChild(a);
+                                a.click();
+                                document.body.removeChild(a);
+                                URL.revokeObjectURL(blobUrl);
+                              } catch (err: any) {
+                                toast.error('Could not download document: ' + (err.message || 'File not found'));
+                              }
                             }}
                             className="h-6 w-6 p-0 text-accent-soft-text hover:text-accent-soft-text hover:bg-accent-soft"
                             title="Download sign-off document"

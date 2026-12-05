@@ -5,7 +5,7 @@ import { requireDesign, resolveDesignProjectScope } from "@/lib/permissions/desi
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { hasPermission } from "@/lib/permissions";
 import { notifyDrawingEvent } from "@/lib/dmac/notify";
-import { processDueDrawingCoordinationTasksAndSlaAction } from "@/lib/actions/drawing-coordination";
+import { processDueDrawingCoordinationTasksAndSlaAction } from "@/lib/dmac/coordination-internal";
 
 async function getUserScope(userId: string): Promise<{ unrestricted: boolean; projectIds: string[] }> {
   const scope = await resolveDesignProjectScope(userId);
