@@ -129,7 +129,7 @@ export function Shell({ me, projects, project, versions, version, tab, children 
                     : <h1 className="crumb-current">{areaDef?.label ?? TAB_LABEL[tab] ?? tab}</h1>}</>}
               </> : <>
                 {/* a budget page that is not tied to one project, such as the Create budget menu */}
-                <span className="crumb-sep" aria-hidden>›</span><h1 className="crumb-current">{TAB_LABEL[tab] ?? tab}</h1>
+                <span className="crumb-sep" aria-hidden>›</span>{tab === "list" ? <span className="crumb-current">{TAB_LABEL[tab] ?? tab}</span> : <h1 className="crumb-current">{TAB_LABEL[tab] ?? tab}</h1>}
               </>}
             </nav>
             <div className="top-selectors">
@@ -144,7 +144,7 @@ export function Shell({ me, projects, project, versions, version, tab, children 
               )}
               <div className="top-links">
                 <Link href="/budget/list" className="icon-link strong" aria-current={tab === "list" ? "page" : undefined} title="Every budget of every project, with filters">All budgets</Link>
-                {can(me, "project.create") || can(me, "version.open") ? <Link href="/budget/create" className="icon-link cta" aria-current={tab === "create" && !project ? "page" : undefined}>+ Create budget</Link> : null}
+                {tab !== "list" && (can(me, "project.create") || can(me, "version.open")) ? <Link href="/budget/create" className="icon-link cta" aria-current={tab === "create" && !project ? "page" : undefined}>+ Create budget</Link> : null}
                 {/* less-used links live in "More" so the header has one main action; all are kept */}
                 <MoreMenu active={tab === "approvals" || area === "help" || area === "admin"}>
                   <Link href="/budget/approvals" aria-current={tab === "approvals" ? "page" : undefined}>

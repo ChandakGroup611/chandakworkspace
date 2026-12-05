@@ -69,34 +69,36 @@ export function MetricStrip({ items, columns, className }: MetricStripProps) {
       {items.map((item) => {
         const tone = item.tone || "neutral";
         const baseClasses = cn(
-          "flex items-center justify-between gap-3 rounded-[var(--radius-card)] border bg-surface p-3.5 sm:p-4 text-left shadow-2xs transition-colors",
+          "flex flex-col justify-between gap-2 rounded-[var(--radius-card)] border bg-surface p-3.5 text-left shadow-2xs transition-colors min-w-0",
           item.active ? TONE_ACTIVE_BORDER[tone] : "border-border",
           item.onClick && "cursor-pointer hover:border-border-active"
         );
 
         const body = (
           <>
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <div className={cn("text-xs font-semibold truncate", TONE_LABEL_STYLE[tone])}>
+            <div className="flex items-start justify-between gap-2">
+              <div className={cn("text-xs font-semibold leading-snug line-clamp-2", TONE_LABEL_STYLE[tone])}>
                 {item.label}
               </div>
-              <div className="text-xl sm:text-2xl font-semibold tracking-tight text-heading tabular-nums truncate">
+              {item.icon && (
+                <div
+                  className={cn(
+                    "flex h-7 w-7 shrink-0 items-center justify-center rounded-md border",
+                    TONE_ICON_STYLE[tone]
+                  )}
+                >
+                  {item.icon}
+                </div>
+              )}
+            </div>
+            <div className="min-w-0 space-y-0.5">
+              <div className="text-lg sm:text-xl font-semibold tracking-tight text-heading tabular-nums break-words">
                 {item.value}
               </div>
               {item.sublabel && (
-                <div className="text-[11.5px] text-muted truncate">{item.sublabel}</div>
+                <div className="text-[11.5px] text-muted leading-snug line-clamp-1">{item.sublabel}</div>
               )}
             </div>
-            {item.icon && (
-              <div
-                className={cn(
-                  "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border",
-                  TONE_ICON_STYLE[tone]
-                )}
-              >
-                {item.icon}
-              </div>
-            )}
           </>
         );
 
