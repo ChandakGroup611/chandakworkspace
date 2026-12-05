@@ -587,7 +587,13 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
             </button>
             {showFolderSettingsMenu && selectedFolder && (
               <>
-                <div className="fixed inset-0 z-40" onClick={() => setShowFolderSettingsMenu(false)} />
+                <button
+                  type="button"
+                  aria-label="Close folder settings menu"
+                  tabIndex={-1}
+                  className="fixed inset-0 z-40"
+                  onClick={() => setShowFolderSettingsMenu(false)}
+                />
                 <div className="absolute right-0 top-full mt-1 z-50 w-52 rounded-lg border border-border bg-elevated shadow-lg py-1 text-xs">
                   <button
                     type="button"
@@ -844,7 +850,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                       <Dms3dFolderIcon folderName={sub.name} className="h-5 w-5 shrink-0" />
                       <span className="font-medium truncate text-foreground">{sub.name}</span>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex flex-wrap items-center gap-1 sm:shrink-0">
                       {sub.documentCount !== undefined && sub.documentCount > 0 && (
                         <span className="text-xs font-mono text-muted-foreground px-1.5 py-0.5 rounded-full bg-sunken border border-border">
                           {sub.documentCount}
@@ -874,7 +880,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
         )}
 
         {/* MAIN STAGE: FULL-WIDTH DOCUMENT REGISTER TABLE */}
-        <main className="w-full p-4 space-y-4">
+        <section className="w-full p-4 space-y-4">
           {view !== "FOLDER" ? (
             <>
               <div className="flex items-center justify-between pb-3 border-b border-border">
@@ -1172,7 +1178,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                           setBulkBusy(false);
                         }
                       }}
-                      className="px-2.5 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold cursor-pointer"
+                      className="px-2.5 py-0.5 rounded bg-success-soft text-success-text border border-success-border hover:opacity-90 disabled:opacity-50 font-semibold cursor-pointer"
                     >
                       Approve QC
                     </button>
@@ -1197,7 +1203,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                           setBulkBusy(false);
                         }
                       }}
-                      className="px-2.5 py-0.5 rounded bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-semibold cursor-pointer"
+                      className="px-2.5 py-0.5 rounded bg-danger-soft text-danger-text border border-danger-border hover:opacity-90 disabled:opacity-50 font-semibold cursor-pointer"
                     >
                       Delete
                     </button>
@@ -1221,12 +1227,12 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                 onClick={() => setFavouritesOnly((v) => !v)}
                 className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
                   favouritesOnly
-                    ? "border-amber-500/50 bg-amber-500/10 text-amber-600"
+                    ? "border-warning-border bg-warning-soft text-warning-text"
                     : "border-border bg-surface text-foreground hover:bg-surface/80"
                 }`}
                 title="Show only favourite documents"
               >
-                <Star className={`h-3.5 w-3.5 ${favouritesOnly ? "fill-amber-500 text-amber-500" : "text-muted-foreground"}`} />
+                <Star className={`h-3.5 w-3.5 ${favouritesOnly ? "fill-current text-warning-text" : "text-muted-foreground"}`} />
                 <span>Favourites</span>
               </button>
 
@@ -1241,7 +1247,13 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                 </button>
                 {showFieldsMenu && (
                   <>
-                    <div className="fixed inset-0 z-20" onClick={() => setShowFieldsMenu(false)} />
+                    <button
+                      type="button"
+                      aria-label="Close visible fields menu"
+                      tabIndex={-1}
+                      className="fixed inset-0 z-20"
+                      onClick={() => setShowFieldsMenu(false)}
+                    />
                     <div className="absolute right-0 top-full mt-1 z-30 w-44 rounded-lg border border-border bg-elevated p-2 shadow-lg space-y-1 text-xs">
                     {([
                       ["docId", "ID"],
@@ -1495,7 +1507,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                             <div className="flex items-center gap-1.5">
                               <span className="font-semibold truncate">{doc.title}</span>
                               {isUploadedWithin24Hours(doc.createdAt) && (
-                                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-xs font-bold uppercase shrink-0">
+                                <span className="px-1.5 py-0.5 rounded bg-success-soft text-success-text border border-success-border text-xs font-semibold theme-label shrink-0">
                                   New
                                 </span>
                               )}
@@ -1592,11 +1604,11 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                                 toast.success(res.isFavourite ? "Added to Favourites" : "Removed from Favourites");
                               } else toast.error(res.error);
                             }}
-                            className="p-1 hover:bg-surface rounded-md text-muted-foreground hover:text-amber-500 cursor-pointer"
+                            className="p-1 hover:bg-surface rounded-md text-muted-foreground hover:text-warning-text cursor-pointer"
                             title={favouriteIds.has(doc.id) ? "Remove favourite" : "Mark favourite"}
                             aria-label={favouriteIds.has(doc.id) ? "Remove favourite" : "Mark favourite"}
                           >
-                            <Star className={`h-3.5 w-3.5 ${favouriteIds.has(doc.id) ? "fill-amber-500 text-amber-500" : ""}`} />
+                            <Star className={`h-3.5 w-3.5 ${favouriteIds.has(doc.id) ? "fill-current text-warning-text" : ""}`} />
                           </button>
                           <button
                             type="button"
@@ -1623,7 +1635,10 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                           </button>
                           {openActionMenuId === doc.id && actionMenuPos && (
                             <>
-                              <div
+                              <button
+                                type="button"
+                                aria-label="Close document actions menu"
+                                tabIndex={-1}
                                 className="fixed inset-0 z-50"
                                 onClick={() => {
                                   setOpenActionMenuId(null);
@@ -1779,7 +1794,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
           </div>
           </>
           )}
-        </main>
+        </section>
         </div>
         </>
         )}
@@ -1933,7 +1948,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
       {selectedDoc && docModalMode === "PREVIEW" && (
         <div className="fixed inset-0 z-60 bg-[var(--overlay)] flex flex-col overflow-hidden animate-in fade-in duration-150">
           {/* Header */}
-          <header className="h-14 border-b border-border bg-surface px-6 flex items-center justify-between gap-4 shrink-0">
+          <header className="min-h-14 border-b border-border bg-surface px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-3 sm:shrink-0">
             <div className="flex items-center gap-3 min-w-0">
               <div className="h-8 w-8 rounded-lg bg-accent-soft border border-border-active flex items-center justify-center text-primary shrink-0">
                 <FileText className="h-4 w-4" />
@@ -1966,7 +1981,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
             </div>
 
             {/* Actions */}
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
               <div className="flex items-center gap-1 bg-surface border border-border rounded-lg px-2 py-1 mr-1">
                 <button aria-label="Zoom out" type="button"
                   onClick={() => setDocViewerZoom((z) => Math.max(0.4, Number((z - 0.15).toFixed(2))))}
