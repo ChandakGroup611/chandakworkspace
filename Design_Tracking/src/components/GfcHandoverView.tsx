@@ -8,7 +8,6 @@ import {
   ShieldCheck,
   Printer,
   Building2,
-  Search,
   X,
   FileSpreadsheet,
   ExternalLink,
@@ -17,6 +16,7 @@ import {
 } from "lucide-react";
 import { DesignMultiSelectDropdown } from "./DesignMultiSelectDropdown";
 import { EmptyState } from "@/components/ui/feedback/States";
+import { UniversalFilterBar } from "@/components/ui/UniversalFilterBar";
 import { designDate } from "../utils/designDate";
 import { fetchLiveGfcHandoverAction } from "@/lib/actions/dmac-drawings";
 
@@ -177,27 +177,18 @@ export const GfcHandoverView: React.FC<GfcHandoverViewProps> = ({
         </div>
       </div>
 
-      {/* Unified Multi-Select Filter and Search Bar */}
-      <div className="p-4 rounded-lg bg-card border border-border space-y-3 shadow-xs">
-        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
-          <div className="relative w-full lg:w-72 shrink-0">
-            <Search className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-            <input
-              type="text"
-              aria-label="Search drawing, contractor, engineer"
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-border bg-sunken text-foreground focus:outline-none focus:border-success-border"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+      <UniversalFilterBar
+        searchValue={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder="Search drawing, contractor, engineer"
+        searchAriaLabel="Search drawing, contractor, engineer"
+        filters={
+          <>
             <DesignMultiSelectDropdown
               label="Contractor"
               options={contractorOptions}
               selectedValues={selectedContractors}
               onChange={setSelectedContractors}
-              colorTheme="blue"
               placeholder="All contractors"
             />
 
@@ -206,81 +197,63 @@ export const GfcHandoverView: React.FC<GfcHandoverViewProps> = ({
               options={revisionOptions}
               selectedValues={selectedRevisions}
               onChange={setSelectedRevisions}
-              colorTheme="emerald"
               placeholder="All revisions"
             />
-
-            {(selectedContractors.length > 0 || selectedRevisions.length > 0 || searchQuery) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedContractors([]);
-                  setSelectedRevisions([]);
-                  setSearchQuery("");
-                }}
-                className="h-8 px-2.5 rounded-lg border border-danger-border hover:border-danger-border bg-danger-soft hover:bg-danger-soft text-danger-text text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
-              >
-                <X className="h-3 w-3" />
-                <span>Reset</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Active Filter Chips Bar */}
-        {(selectedContractors.length > 0 || selectedRevisions.length > 0) && (
-          <div className="pt-2 border-t border-border flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="text-[11px] font-semibold text-muted-foreground mr-1">Active:</span>
-
-            {selectedContractors.map(c => (
-              <span
-                key={c}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-info-soft text-info-text border border-info-border text-[11px] font-medium"
-              >
-                <span>Contractor: {c}</span>
-                <button aria-label="Close"
-                  type="button"
-                  onClick={() => setSelectedContractors(selectedContractors.filter(x => x !== c))}
-                  className="hover:text-info-text"
+          </>
+        }
+        activeFilterCount={selectedContractors.length + selectedRevisions.length + (searchQuery.trim() ? 1 : 0)}
+        onResetFilters={() => {
+          setSelectedContractors([]);
+          setSelectedRevisions([]);
+          setSearchQuery("");
+        }}
+        showingCount={filteredReleases.length}
+        totalCount={releases.length}
+        countLabel="releases"
+        activeChips={
+          selectedContractors.length > 0 || selectedRevisions.length > 0 ? (
+            <>
+              <span className="text-[11px] font-semibold text-muted-foreground mr-1">Active:</span>
+              {selectedContractors.map(c => (
+                <span
+                  key={c}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-info-soft text-info-text border border-info-border text-[11px] font-medium"
                 >
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              </span>
-            ))}
-
-            {selectedRevisions.map(rev => (
-              <span
-                key={rev}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-success-soft text-success-text border border-success-border text-[11px] font-medium"
-              >
-                <span>Revision: {rev}</span>
-                <button aria-label="Close"
-                  type="button"
-                  onClick={() => setSelectedRevisions(selectedRevisions.filter(x => x !== rev))}
-                  className="hover:text-success-text"
+                  <span>Contractor: {c}</span>
+                  <button
+                    aria-label="Close"
+                    type="button"
+                    onClick={() => setSelectedContractors(selectedContractors.filter(x => x !== c))}
+                    className="hover:text-info-text"
+                  >
+                    <X className="h-2.5 w-2.5" />
+                  </button>
+                </span>
+              ))}
+              {selectedRevisions.map(rev => (
+                <span
+                  key={rev}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-success-soft text-success-text border border-success-border text-[11px] font-medium"
                 >
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              </span>
-            ))}
-
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedContractors([]);
-                setSelectedRevisions([]);
-              }}
-              className="text-[11px] font-semibold text-muted-foreground hover:text-foreground ml-1 underline cursor-pointer"
-            >
-              Clear all
-            </button>
-          </div>
-        )}
-      </div>
+                  <span>Revision: {rev}</span>
+                  <button
+                    aria-label="Close"
+                    type="button"
+                    onClick={() => setSelectedRevisions(selectedRevisions.filter(x => x !== rev))}
+                    className="hover:text-success-text"
+                  >
+                    <X className="h-2.5 w-2.5" />
+                  </button>
+                </span>
+              ))}
+            </>
+          ) : undefined
+        }
+      />
 
       <div className="rounded-lg border border-border bg-surface overflow-hidden shadow-xs">
         <div className="overflow-x-auto custom-scrollbar">
-          <table className="w-full text-left text-xs border-collapse min-w-[1200px]">
+          <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-sunken border-b border-border text-[11px] text-muted-foreground font-semibold">
                 <th className="p-3.5 whitespace-nowrap min-w-[120px]">GFC release ID</th>

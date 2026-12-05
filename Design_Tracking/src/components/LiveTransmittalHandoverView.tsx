@@ -21,6 +21,9 @@ import {
 } from "@/lib/actions/design-operations";
 import { AppCard, AppCardContent, AppCardHeader, AppCardTitle } from "@/components/ui/AppCard";
 import { EmptyState } from "@/components/ui/feedback/States";
+import { UniversalFilterBar } from "@/components/ui/UniversalFilterBar";
+import { MetricStrip } from "@/components/ui/MetricStrip";
+import { formatDate, formatDateTime } from "@/components/ui/data";
 
 const PURPOSE_LABELS: Record<string, string> = {
   FOR_REVIEW: "For Review & Comments",
@@ -156,89 +159,108 @@ export function LiveTransmittalHandoverView() {
   const issuedCount = transmittals.filter((t) => t.status === "ISSUED").length;
   const ackCount = transmittals.filter((t) => t.status === "ACKNOWLEDGED").length;
 
+  const activeFilterCount =
+    (search.trim() ? 1 : 0) +
+    (projectFilter ? 1 : 0) +
+    (statusFilter ? 1 : 0);
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search transmittal, subject, recipient..."
-              className="pl-9 pr-3 py-2 min-h-11 rounded-md border border-border bg-surface text-sm w-64 max-w-full"
-            />
+      <UniversalFilterBar
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search transmittal, subject, recipient..."
+        searchAriaLabel="Search transmittal, subject, or recipient"
+        searchRight={
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void loadData()}
+              className="inline-flex items-center gap-1.5 px-3 min-h-10 sm:h-9 rounded-[var(--radius-button)] border border-border bg-surface hover:bg-sunken text-xs font-medium cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Refresh
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCreate(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 min-h-10 sm:h-9 rounded-[var(--radius-button)] bg-theme-btn-primary text-theme-btn-primary-text text-xs font-semibold cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Issue Drawing Transmittal
+            </button>
           </div>
-          <select
-            value={projectFilter}
-            onChange={(e) => setProjectFilter(e.target.value)}
-            className="px-3 py-2 min-h-11 rounded-md border border-border bg-surface text-sm"
-          >
-            <option value="">All Projects</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-2 min-h-11 rounded-md border border-border bg-surface text-sm"
-          >
-            <option value="">All Statuses</option>
-            <option value="ISSUED">Issued</option>
-            <option value="ACKNOWLEDGED">Acknowledged</option>
-          </select>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void loadData()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 min-h-11 rounded-md border border-border bg-surface text-sm hover:bg-elevated"
-          >
-            <RefreshCw className="w-4 h-4" />
-            Refresh
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowCreate(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 min-h-11 rounded-md bg-theme-btn-primary text-theme-btn-primary-text text-sm font-medium"
-          >
-            <Plus className="w-4 h-4" />
-            Issue Drawing Transmittal
-          </button>
-        </div>
-      </div>
+        }
+        filters={
+          <>
+            <select
+              value={projectFilter}
+              onChange={(e) => setProjectFilter(e.target.value)}
+              aria-label="Filter by project"
+              className="px-3 min-h-10 sm:h-9 rounded-[var(--radius-input)] border border-border bg-surface text-xs font-medium text-foreground"
+            >
+              <option value="">All Projects</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Filter by status"
+              className="px-3 min-h-10 sm:h-9 rounded-[var(--radius-input)] border border-border bg-surface text-xs font-medium text-foreground"
+            >
+              <option value="">All Statuses</option>
+              <option value="ISSUED">Issued</option>
+              <option value="ACKNOWLEDGED">Acknowledged</option>
+            </select>
+          </>
+        }
+        activeFilterCount={activeFilterCount}
+        onResetFilters={() => {
+          setSearch("");
+          setProjectFilter("");
+          setStatusFilter("");
+        }}
+        showingCount={filtered.length}
+        totalCount={transmittals.length}
+        countLabel="transmittals"
+      />
 
       {error && (
-        <div className="rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-700 dark:text-rose-300">
+        <div className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger-text">
           {error}
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <AppCard>
-          <AppCardContent className="pt-4">
-            <p className="text-xs text-muted-foreground">Total Transmittals</p>
-            <p className="text-2xl font-semibold tabular-nums mt-1">{transmittals.length}</p>
-          </AppCardContent>
-        </AppCard>
-        <AppCard>
-          <AppCardContent className="pt-4">
-            <p className="text-xs text-muted-foreground">Issued / Pending Receipt</p>
-            <p className="text-2xl font-semibold tabular-nums mt-1 text-amber-600 dark:text-amber-400">{issuedCount}</p>
-          </AppCardContent>
-        </AppCard>
-        <AppCard>
-          <AppCardContent className="pt-4">
-            <p className="text-xs text-muted-foreground">Acknowledged Handovers</p>
-            <p className="text-2xl font-semibold tabular-nums mt-1 text-emerald-600 dark:text-emerald-400">{ackCount}</p>
-          </AppCardContent>
-        </AppCard>
-      </div>
+      <MetricStrip
+        columns={3}
+        items={[
+          {
+            id: "total",
+            label: "Total Transmittals",
+            value: transmittals.length,
+            tone: "neutral",
+            icon: <FileText className="w-4 h-4" />,
+          },
+          {
+            id: "issued",
+            label: "Issued / Pending Receipt",
+            value: issuedCount,
+            tone: issuedCount > 0 ? "warning" : "neutral",
+            icon: <Clock className="w-4 h-4" />,
+          },
+          {
+            id: "ack",
+            label: "Acknowledged Handovers",
+            value: ackCount,
+            tone: ackCount > 0 ? "success" : "neutral",
+            icon: <CheckCircle2 className="w-4 h-4" />,
+          },
+        ]}
+      />
 
       <AppCard>
         <AppCardHeader>
@@ -297,19 +319,19 @@ export function LiveTransmittalHandoverView() {
                       </td>
                       <td className="py-2.5 pr-3 whitespace-nowrap">
                         {t.status === "ACKNOWLEDGED" ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-xs font-medium">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-success-soft text-success-text border border-success-border px-2 py-0.5 text-xs font-medium">
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             Acknowledged
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 px-2 py-0.5 text-xs font-medium">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-warning-soft text-warning-text border border-warning-border px-2 py-0.5 text-xs font-medium">
                             <Clock className="w-3.5 h-3.5" />
                             Issued
                           </span>
                         )}
                       </td>
                       <td className="py-2.5 pr-3 text-xs text-muted-foreground whitespace-nowrap">
-                        {new Date(t.issuedAt).toLocaleDateString("en-IN")}
+                        {formatDate(t.issuedAt)}
                       </td>
                       <td className="py-2.5 text-right whitespace-nowrap">
                         <div className="inline-flex flex-wrap gap-1.5 justify-end">
@@ -347,7 +369,7 @@ export function LiveTransmittalHandoverView() {
 
       {/* Create Modal */}
       {showCreate && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-[var(--overlay)] flex items-center justify-center p-4">
           <div className="bg-surface border border-border rounded-lg w-full max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold">Issue Live Drawing Transmittal</h3>
@@ -529,7 +551,7 @@ export function LiveTransmittalHandoverView() {
 
       {/* Acknowledge Modal */}
       {ackTarget && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-[var(--overlay)] flex items-center justify-center p-4">
           <div className="bg-surface border border-border rounded-lg w-full max-w-md p-5 space-y-4">
             <h3 className="text-base font-semibold">Acknowledge {ackTarget.transmittalNumber}</h3>
             <p className="text-xs text-muted-foreground">
@@ -565,11 +587,11 @@ export function LiveTransmittalHandoverView() {
 
       {/* Printable Slip Modal */}
       {activeSlip && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-[var(--overlay)] flex items-center justify-center p-4">
           <div className="bg-surface border border-border rounded-lg w-full max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto p-6 space-y-4">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <p className="text-xs text-muted-foreground uppercase tracking-wider">Drawing Transmittal Slip</p>
+                <p className="text-xs text-muted-foreground theme-label">Drawing Transmittal Slip</p>
                 <h3 className="text-lg font-semibold">{activeSlip.transmittalNumber}</h3>
               </div>
               <div className="flex gap-2 print:hidden">
@@ -583,6 +605,7 @@ export function LiveTransmittalHandoverView() {
                 </button>
                 <button
                   type="button"
+                  aria-label="Close slip"
                   onClick={() => setActiveSlip(null)}
                   className="p-1.5 rounded hover:bg-elevated"
                 >
@@ -592,7 +615,7 @@ export function LiveTransmittalHandoverView() {
             </div>
             <div className="grid grid-cols-2 gap-2 text-xs border-y border-border py-3">
               <div><span className="text-muted-foreground">Project:</span> {activeSlip.projectName}</div>
-              <div><span className="text-muted-foreground">Date:</span> {new Date(activeSlip.issuedAt).toLocaleString("en-IN")}</div>
+              <div><span className="text-muted-foreground">Date:</span> {formatDateTime(activeSlip.issuedAt)}</div>
               <div><span className="text-muted-foreground">Recipient:</span> {activeSlip.recipientName || activeSlip.recipientEmail}</div>
               <div><span className="text-muted-foreground">Purpose:</span> {PURPOSE_LABELS[activeSlip.purpose] || activeSlip.purpose}</div>
               <div><span className="text-muted-foreground">Status:</span> {activeSlip.status}</div>

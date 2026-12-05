@@ -12,7 +12,6 @@ import {
   Building, 
   ShieldCheck,
   Calendar,
-  Search,
   SlidersHorizontal,
   FileSpreadsheet,
   X,
@@ -37,6 +36,7 @@ import { fetchDesignDrawingSignedUrlAction } from "@/lib/actions/design";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { designDate } from "../utils/designDate";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { UniversalFilterBar } from "@/components/ui/UniversalFilterBar";
 
 interface DrawingRegisterProps {
   drawings: DrawingItem[];
@@ -276,249 +276,196 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
 
       {!previewDrawing && !drawingForm && (
         <>
-          {/* Control Header Strip */}
-          <div className="p-4 sm:p-5 rounded-lg border border-border bg-surface shadow-xs space-y-3.5">
-        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
-          {/* title shown once, in the page header (1 Dec 2026) */}<div className="sr-only">
-            <div className="h-9 w-9 rounded-lg bg-success-soft text-success-text flex items-center justify-center border border-success-border shrink-0">
-              <FileText className="h-4 w-4" />
-            </div>
-            <div>
-              <h2 className="text-base font-semibold text-foreground">
-                Drawing register
-              </h2>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
-            {/* Search */}
-            <div className="relative flex-1 sm:w-56">
-              <Search className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-              <input
-                type="text"
-                aria-label="Search drawings"
-                placeholder="Search drawing number or title"
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-border bg-sunken text-foreground focus:outline-none focus:border-success-border"
-              />
-            </div>
-
-            {/* CSV Export */}
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              className="h-8 px-3 rounded-lg border border-border bg-surface hover:bg-sunken text-foreground text-xs font-semibold inline-flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer"
-            >
-              <FileSpreadsheet className="h-3.5 w-3.5 text-success-text" />
-              <span>Export CSV</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Multi-Selection Dropdowns Filter Row */}
-        <div className="pt-3 border-t border-border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-          {/* Phones: status chips and a Filters sheet instead of three full-width dropdowns (1 Dec 2026) */}
-          <div className="sm:hidden -mx-1 px-1 flex w-full items-center gap-1.5 overflow-x-auto pb-0.5">
-            <button
-              type="button"
-              onClick={() => setSelectedStatusFilters([])}
-              className={`h-8 shrink-0 rounded-full border px-3 text-xs font-medium ${selectedStatusFilters.length === 0 ? "border-transparent bg-foreground text-background" : "border-border bg-surface text-foreground"}`}
-            >
-              All {drawings.length}
-            </button>
-            {statusOptions.filter(o => (o.count || 0) > 0).map(o => {
-              const on = selectedStatusFilters.length === 1 && selectedStatusFilters[0] === o.value;
-              return (
-                <button
-                  key={`chip-${o.value}`}
-                  type="button"
-                  onClick={() => setSelectedStatusFilters(on ? [] : [o.value])}
-                  className={`h-8 shrink-0 rounded-full border px-3 text-xs font-medium ${on ? "border-transparent bg-foreground text-background" : "border-border bg-surface text-foreground"}`}
-                >
-                  {o.label} {o.count}
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => setFiltersSheetOpen(true)}
-              className="h-8 shrink-0 rounded-full border border-border bg-surface px-3 text-xs font-medium text-foreground inline-flex items-center gap-1.5"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              Filters{totalActiveFilterCount > 0 ? ` (${totalActiveFilterCount})` : ""}
-            </button>
-          </div>
-          <BottomSheet
-            open={filtersSheetOpen}
-            onOpenChange={setFiltersSheetOpen}
-            title="Filters"
-            action={totalActiveFilterCount > 0 ? (
-              <button type="button" onClick={handleClearAllFilters} className="text-xs font-semibold text-danger-text">Reset</button>
-            ) : undefined}
-            footer={
-              <button type="button" onClick={() => setFiltersSheetOpen(false)} className="h-11 w-full rounded-[var(--radius-button)] bg-primary text-primary-foreground text-sm font-semibold">
-                Show {filteredDrawings.length} sheet{filteredDrawings.length === 1 ? "" : "s"}
-              </button>
-            }
-          >
-            <div className="space-y-4">
-              {([
-                ["Discipline", disciplineOptions, selectedDisciplineFilters, setSelectedDisciplineFilters],
-                ["Project", projectOptions, selectedProjectFilters, setSelectedProjectFilters],
-                ["Status", statusOptions, selectedStatusFilters, setSelectedStatusFilters],
-              ] as const).map(([label, opts, sel, set]) => (
-                <div key={label} className="space-y-2">
-                  <div className="text-xs font-semibold text-muted-foreground">{label}</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {opts.map(o => {
-                      const on = sel.includes(o.value);
-                      return (
-                        <button
-                          key={`${label}-${o.value}`}
-                          type="button"
-                          aria-pressed={on}
-                          onClick={() => set(on ? sel.filter(v => v !== o.value) : [...sel, o.value])}
-                          className={`h-8 rounded-full border px-3 text-xs font-medium ${on ? "border-transparent bg-foreground text-background" : "border-border bg-surface text-foreground"}`}
-                        >
-                          {o.label}{typeof o.count === "number" ? ` · ${o.count}` : ""}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </BottomSheet>
-
-          <div className="hidden sm:flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            {/* 1. Discipline Dropdown */}
-            <DesignMultiSelectDropdown
-              label="Discipline"
-              icon={<SlidersHorizontal className="h-3.5 w-3.5" />}
-              options={disciplineOptions}
-              selectedValues={selectedDisciplineFilters}
-              onChange={setSelectedDisciplineFilters}
-              colorTheme="emerald"
-              placeholder={`All Disciplines (${disciplines.length})`}
-              searchPlaceholder="Search discipline..."
-            />
-
-            {/* 2. Projects Dropdown */}
-            <DesignMultiSelectDropdown
-              label="Projects"
-              icon={<Building className="h-3.5 w-3.5" />}
-              options={projectOptions}
-              selectedValues={selectedProjectFilters}
-              onChange={setSelectedProjectFilters}
-              colorTheme="blue"
-              placeholder={`All Projects (${uniqueProjects.length})`}
-              searchPlaceholder="Search project..."
-            />
-
-            {/* 3. Status Dropdown */}
-            <DesignMultiSelectDropdown
-              label="Status"
-              icon={<CheckCircle2 className="h-3.5 w-3.5" />}
-              options={statusOptions}
-              selectedValues={selectedStatusFilters}
-              onChange={setSelectedStatusFilters}
-              colorTheme="amber"
-              placeholder="All statuses"
-              searchPlaceholder="Filter status..."
-              showSearch={false}
-            />
-
-            {/* Clear All Filters Button */}
-            {totalActiveFilterCount > 0 && (
+          <UniversalFilterBar
+            searchValue={searchQuery}
+            onSearchChange={setSearchQuery}
+            searchPlaceholder="Search drawing number or title"
+            searchAriaLabel="Search drawings"
+            searchRight={
               <button
                 type="button"
-                onClick={handleClearAllFilters}
-                className="h-9 px-3 rounded-lg border border-danger-border bg-danger-soft hover:bg-danger-soft text-danger-text text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0 shadow-2xs"
-                title="Reset all active filters"
+                onClick={handleExportCsv}
+                className="h-10 sm:h-9 px-3 rounded-[var(--radius-button)] border border-border bg-surface hover:bg-sunken text-foreground text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer"
               >
-                <X className="h-3.5 w-3.5" />
-                <span>Reset filters ({totalActiveFilterCount})</span>
+                <FileSpreadsheet className="h-3.5 w-3.5 text-success-text" />
+                <span>Export CSV</span>
               </button>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0 text-muted-foreground text-xs">
-            <span>Showing <strong className="text-foreground">{filteredDrawings.length}</strong> of {drawings.length} sheets</span>
-          </div>
-        </div>
-
-        {/* Active Selected Filter Badges */}
-        {totalActiveFilterCount > 0 && (
-          <div className="pt-2 border-t border-border flex flex-wrap items-center gap-1.5 text-xs animate-in fade-in duration-100">
-            <span className="text-[11px] font-semibold text-muted-foreground mr-1 shrink-0">
-              Active Filters:
-            </span>
-
-            {/* Discipline Badges */}
-            {selectedDisciplineFilters.map(d => (
-              <span
-                key={`disc-${d}`}
-                className="px-2 py-0.5 rounded-lg bg-success-soft text-success-text border border-success-border text-[11px] font-semibold inline-flex items-center gap-1 shadow-2xs"
-              >
-                <SlidersHorizontal className="h-2.5 w-2.5" />
-                <span>{d}</span>
-                <button aria-label="Close"
-                  type="button"
-                  onClick={() => setSelectedDisciplineFilters(prev => prev.filter(x => x !== d))}
-                  className="hover:text-danger-text cursor-pointer p-0.5"
+            }
+            filters={
+              <>
+                {/* Phones: status chips and a Filters sheet instead of three full-width dropdowns */}
+                <div className="sm:hidden -mx-1 px-1 flex w-full items-center gap-1.5 overflow-x-auto pb-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedStatusFilters([])}
+                    className={`h-8 shrink-0 rounded-full border px-3 text-xs font-medium ${selectedStatusFilters.length === 0 ? "border-transparent bg-foreground text-background" : "border-border bg-surface text-foreground"}`}
+                  >
+                    All {drawings.length}
+                  </button>
+                  {statusOptions.filter(o => (o.count || 0) > 0).map(o => {
+                    const on = selectedStatusFilters.length === 1 && selectedStatusFilters[0] === o.value;
+                    return (
+                      <button
+                        key={`chip-${o.value}`}
+                        type="button"
+                        onClick={() => setSelectedStatusFilters(on ? [] : [o.value])}
+                        className={`h-8 shrink-0 rounded-full border px-3 text-xs font-medium ${on ? "border-transparent bg-foreground text-background" : "border-border bg-surface text-foreground"}`}
+                      >
+                        {o.label} {o.count}
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => setFiltersSheetOpen(true)}
+                    className="h-8 shrink-0 rounded-full border border-border bg-surface px-3 text-xs font-medium text-foreground inline-flex items-center gap-1.5"
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    Filters{totalActiveFilterCount > 0 ? ` (${totalActiveFilterCount})` : ""}
+                  </button>
+                </div>
+                <BottomSheet
+                  open={filtersSheetOpen}
+                  onOpenChange={setFiltersSheetOpen}
+                  title="Filters"
+                  action={totalActiveFilterCount > 0 ? (
+                    <button type="button" onClick={handleClearAllFilters} className="text-xs font-semibold text-danger-text">Reset</button>
+                  ) : undefined}
+                  footer={
+                    <button type="button" onClick={() => setFiltersSheetOpen(false)} className="h-11 w-full rounded-[var(--radius-button)] bg-primary text-primary-foreground text-sm font-semibold">
+                      Show {filteredDrawings.length} sheet{filteredDrawings.length === 1 ? "" : "s"}
+                    </button>
+                  }
                 >
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              </span>
-            ))}
+                  <div className="space-y-4">
+                    {([
+                      ["Discipline", disciplineOptions, selectedDisciplineFilters, setSelectedDisciplineFilters],
+                      ["Project", projectOptions, selectedProjectFilters, setSelectedProjectFilters],
+                      ["Status", statusOptions, selectedStatusFilters, setSelectedStatusFilters],
+                    ] as const).map(([label, opts, sel, set]) => (
+                      <div key={label} className="space-y-2">
+                        <div className="text-xs font-semibold text-muted-foreground">{label}</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {opts.map(o => {
+                            const on = sel.includes(o.value);
+                            return (
+                              <button
+                                key={`${label}-${o.value}`}
+                                type="button"
+                                aria-pressed={on}
+                                onClick={() => set(on ? sel.filter(v => v !== o.value) : [...sel, o.value])}
+                                className={`h-8 rounded-full border px-3 text-xs font-medium ${on ? "border-transparent bg-foreground text-background" : "border-border bg-surface text-foreground"}`}
+                              >
+                                {o.label}{typeof o.count === "number" ? ` · ${o.count}` : ""}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </BottomSheet>
 
-            {/* Project Badges */}
-            {selectedProjectFilters.map(p => (
-              <span
-                key={`proj-${p}`}
-                className="px-2 py-0.5 rounded-lg bg-info-soft text-info-text border border-info-border text-[11px] font-semibold inline-flex items-center gap-1 shadow-2xs"
-              >
-                <Building className="h-2.5 w-2.5" />
-                <span>{p}</span>
-                <button aria-label="Close"
-                  type="button"
-                  onClick={() => setSelectedProjectFilters(prev => prev.filter(x => x !== p))}
-                  className="hover:text-danger-text cursor-pointer p-0.5"
-                >
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              </span>
-            ))}
+                <div className="hidden sm:flex flex-wrap items-center gap-2">
+                  <DesignMultiSelectDropdown
+                    label="Discipline"
+                    icon={<SlidersHorizontal className="h-3.5 w-3.5" />}
+                    options={disciplineOptions}
+                    selectedValues={selectedDisciplineFilters}
+                    onChange={setSelectedDisciplineFilters}
+                    placeholder={`All Disciplines (${disciplines.length})`}
+                    searchPlaceholder="Search discipline..."
+                  />
 
-            {/* Status Badges */}
-            {selectedStatusFilters.map(st => (
-              <span
-                key={`st-${st}`}
-                className="px-2 py-0.5 rounded-lg bg-warning-soft text-warning-text border border-warning-border text-[11px] font-semibold inline-flex items-center gap-1 shadow-2xs"
-              >
-                <CheckCircle2 className="h-2.5 w-2.5" />
-                <span>{st}</span>
-                <button aria-label="Close"
-                  type="button"
-                  onClick={() => setSelectedStatusFilters(prev => prev.filter(x => x !== st))}
-                  className="hover:text-danger-text cursor-pointer p-0.5"
-                >
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              </span>
-            ))}
+                  <DesignMultiSelectDropdown
+                    label="Projects"
+                    icon={<Building className="h-3.5 w-3.5" />}
+                    options={projectOptions}
+                    selectedValues={selectedProjectFilters}
+                    onChange={setSelectedProjectFilters}
+                    placeholder={`All Projects (${uniqueProjects.length})`}
+                    searchPlaceholder="Search project..."
+                  />
 
-            <button
-              type="button"
-              onClick={handleClearAllFilters}
-              className="text-[11px] text-muted-foreground hover:text-danger-text underline ml-1 cursor-pointer font-medium"
-            >
-              Clear all
-            </button>
-          </div>
-        )}
-      </div>
+                  <DesignMultiSelectDropdown
+                    label="Status"
+                    icon={<CheckCircle2 className="h-3.5 w-3.5" />}
+                    options={statusOptions}
+                    selectedValues={selectedStatusFilters}
+                    onChange={setSelectedStatusFilters}
+                    placeholder="All statuses"
+                    searchPlaceholder="Filter status..."
+                    showSearch={false}
+                  />
+                </div>
+              </>
+            }
+            activeFilterCount={totalActiveFilterCount}
+            onResetFilters={handleClearAllFilters}
+            showingCount={filteredDrawings.length}
+            totalCount={drawings.length}
+            countLabel="sheets"
+            activeChips={
+              totalActiveFilterCount > 0 ? (
+                <>
+                  <span className="text-[11px] font-semibold text-muted-foreground mr-1 shrink-0">
+                    Active Filters:
+                  </span>
+                  {selectedDisciplineFilters.map(d => (
+                    <span
+                      key={`disc-${d}`}
+                      className="px-2 py-0.5 rounded-lg bg-success-soft text-success-text border border-success-border text-[11px] font-semibold inline-flex items-center gap-1"
+                    >
+                      <SlidersHorizontal className="h-2.5 w-2.5" />
+                      <span>{d}</span>
+                      <button
+                        aria-label="Close"
+                        type="button"
+                        onClick={() => setSelectedDisciplineFilters(prev => prev.filter(x => x !== d))}
+                        className="hover:text-danger-text cursor-pointer p-0.5"
+                      >
+                        <X className="h-2.5 w-2.5" />
+                      </button>
+                    </span>
+                  ))}
+                  {selectedProjectFilters.map(p => (
+                    <span
+                      key={`proj-${p}`}
+                      className="px-2 py-0.5 rounded-lg bg-info-soft text-info-text border border-info-border text-[11px] font-semibold inline-flex items-center gap-1"
+                    >
+                      <Building className="h-2.5 w-2.5" />
+                      <span>{p}</span>
+                      <button
+                        aria-label="Close"
+                        type="button"
+                        onClick={() => setSelectedProjectFilters(prev => prev.filter(x => x !== p))}
+                        className="hover:text-danger-text cursor-pointer p-0.5"
+                      >
+                        <X className="h-2.5 w-2.5" />
+                      </button>
+                    </span>
+                  ))}
+                  {selectedStatusFilters.map(st => (
+                    <span
+                      key={`st-${st}`}
+                      className="px-2 py-0.5 rounded-lg bg-warning-soft text-warning-text border border-warning-border text-[11px] font-semibold inline-flex items-center gap-1"
+                    >
+                      <CheckCircle2 className="h-2.5 w-2.5" />
+                      <span>{st}</span>
+                      <button
+                        aria-label="Close"
+                        type="button"
+                        onClick={() => setSelectedStatusFilters(prev => prev.filter(x => x !== st))}
+                        className="hover:text-danger-text cursor-pointer p-0.5"
+                      >
+                        <X className="h-2.5 w-2.5" />
+                      </button>
+                    </span>
+                  ))}
+                </>
+              ) : undefined
+            }
+          />
 
       {/* Phones: one card per drawing instead of a 1,300 px wide table */}
       <div className="md:hidden space-y-2">
@@ -604,7 +551,7 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
       {/* Tablets and up: table with horizontal scroll container */}
       <div className="hidden md:block rounded-lg border border-border bg-surface overflow-hidden shadow-xs">
         <div className="overflow-x-auto custom-scrollbar">
-          <table className="w-full text-left text-xs border-collapse min-w-[1300px]">
+          <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-sunken border-b border-border text-[11px] text-muted-foreground font-semibold">
                 <th className="p-3.5 whitespace-nowrap min-w-[260px]">Drawing code & discipline</th>

@@ -336,7 +336,6 @@ export const LiaisoningTracker: React.FC = () => {
               options={projectOptions}
               selectedValues={selectedProjectFilters}
               onChange={setSelectedProjectFilters}
-              colorTheme="blue"
               placeholder={`All Projects (${projects.length})`}
               searchPlaceholder="Search project name..."
             />
@@ -348,7 +347,6 @@ export const LiaisoningTracker: React.FC = () => {
               options={onboardingOptions}
               selectedValues={selectedOnboardingFilters}
               onChange={setSelectedOnboardingFilters}
-              colorTheme="purple"
               placeholder="All statuses"
               searchPlaceholder="Filter onboarding..."
               showSearch={false}
@@ -368,7 +366,7 @@ export const LiaisoningTracker: React.FC = () => {
             )}
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex flex-wrap items-center gap-3 sm:shrink-0">
             <span className="text-[11px] text-muted-foreground font-medium whitespace-nowrap">Compliance Readiness:</span>
             <span className="text-xs font-semibold text-accent-soft-text dark:text-muted-foreground font-mono">{complianceStats.rate}%</span>
             <div className="w-28 h-2 rounded-full bg-sunken overflow-hidden shrink-0">

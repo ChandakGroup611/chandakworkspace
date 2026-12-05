@@ -3,6 +3,7 @@ import Link from "next/link";
 import { listTasks, type ShowScope } from "@/lib/actions/meet/lists";
 import ListFilters from "@/components/meet/lists/ListFilters";
 import MyWorkClient from "../my-work/MyWorkClient";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Tasks · Chandak Meet", description: "Every action item from meetings, with filters" };
@@ -38,18 +39,19 @@ export default async function TasksListPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="space-y-4 pb-6">
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
-        <div>
-          <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading">Tasks</h1>
-          <p className="mt-0.5 text-[13.5px] text-muted">Chandak Meet tasks: action items from meetings. Click a task to open it, update progress, ask for more time or give it to someone else.</p>
-        </div>
-        <Link href="/meet/tasks/new?back=%2Fmeet%2Ftasks" className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover">+ New task</Link>
-      </div>
+      <PageHeader
+        title="Tasks"
+        description="Chandak Meet tasks: action items from meetings. Click a task to open it, update progress, ask for more time or give it to someone else."
+        actions={
+          <Link href="/meet/tasks/new?back=%2Fmeet%2Ftasks" className="inline-flex h-10 sm:h-9 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover">+ New task</Link>
+        }
+      />
 
       <ListFilters
         action="/meet/tasks"
         search={sp.q}
         searchPlaceholder="Task title or ID (TSK-…)"
+        resultLabel={`${data.tasks.length} task${data.tasks.length === 1 ? "" : "s"}`}
         fields={[
           { name: "show", label: "Whose", type: "select", value: data.show, options: showOpts, defaultValue: data.isAdmin ? "all" : "meetings" },
           { name: "status", label: "Status", type: "select", value: sp.status || "open_any", options: STATUS_OPTS },

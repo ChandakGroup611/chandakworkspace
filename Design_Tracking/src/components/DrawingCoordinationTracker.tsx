@@ -9,10 +9,10 @@ import {
   Clock,
   ExternalLink,
   RefreshCw,
-  Search,
   Send,
   ShieldCheck,
 } from "lucide-react";
+import { UniversalFilterBar } from "@/components/ui/UniversalFilterBar";
 import { toast } from "react-toastify";
 import {
   closeDrawingCoordinationAction,
@@ -527,68 +527,80 @@ export const DrawingCoordinationTracker: React.FC = () => {
 
   return (
     <div className="space-y-4 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-surface border border-border p-3 rounded-xl shadow-xs">
-        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
-          <div className="relative flex-1 min-w-48 max-w-xs">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search drawing no, ref, title, project…"
-              className="w-full rounded-lg border border-border bg-background pl-8 pr-3 py-1.5 text-xs"
-            />
+      <UniversalFilterBar
+        searchValue={query}
+        onSearchChange={setQuery}
+        searchPlaceholder="Search drawing no, ref, title, project…"
+        searchAriaLabel="Search drawing no, ref, title, or project"
+        searchRight={
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/design/drawings"
+              className="inline-flex items-center gap-1.5 px-3 min-h-10 sm:h-9 rounded-[var(--radius-button)] border border-border bg-surface hover:bg-sunken font-semibold text-foreground"
+            >
+              <ExternalLink className="h-3.5 w-3.5 text-primary" />
+              <span>Register</span>
+            </Link>
+            <Link
+              href="/design/masters"
+              className="inline-flex items-center gap-1.5 px-3 min-h-10 sm:h-9 rounded-[var(--radius-button)] border border-border bg-surface hover:bg-sunken font-semibold text-foreground"
+            >
+              <span>Coordination masters</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => load()}
+              className="inline-flex items-center gap-1.5 px-3 min-h-10 sm:h-9 rounded-[var(--radius-button)] border border-border bg-surface hover:bg-sunken font-semibold cursor-pointer"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Refresh</span>
+            </button>
           </div>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            aria-label="Filter by coordination status"
-            className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs"
-          >
-            <option value="ALL">All coordination statuses</option>
-            {(masters?.statuses || []).map((s) => (
-              <option key={s.id} value={s.code}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-          <select
-            value={slaFilter}
-            onChange={(e) => setSlaFilter(e.target.value)}
-            aria-label="Filter by SLA status"
-            className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs"
-          >
-            <option value="ALL">All SLA statuses</option>
-            {(masters?.slaStatuses || []).map((s) => (
-              <option key={s.id} value={s.code}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/design/drawings"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface hover:bg-sunken font-semibold text-foreground"
-          >
-            <ExternalLink className="h-3.5 w-3.5 text-primary" />
-            <span>Register</span>
-          </Link>
-          <Link
-            href="/design/masters"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface hover:bg-sunken font-semibold text-foreground"
-          >
-            <span>Coordination masters</span>
-          </Link>
-          <button
-            type="button"
-            onClick={() => load()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface hover:bg-sunken font-semibold cursor-pointer"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            <span>Refresh</span>
-          </button>
-        </div>
-      </div>
+        }
+        filters={
+          <>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Filter by coordination status"
+              className="rounded-[var(--radius-input)] border border-border bg-surface px-2.5 min-h-10 sm:h-9 text-xs font-medium text-foreground"
+            >
+              <option value="ALL">All coordination statuses</option>
+              {(masters?.statuses || []).map((s) => (
+                <option key={s.id} value={s.code}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+            <select
+              value={slaFilter}
+              onChange={(e) => setSlaFilter(e.target.value)}
+              aria-label="Filter by SLA status"
+              className="rounded-[var(--radius-input)] border border-border bg-surface px-2.5 min-h-10 sm:h-9 text-xs font-medium text-foreground"
+            >
+              <option value="ALL">All SLA statuses</option>
+              {(masters?.slaStatuses || []).map((s) => (
+                <option key={s.id} value={s.code}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </>
+        }
+        activeFilterCount={
+          (query.trim() ? 1 : 0) +
+          (statusFilter !== "ALL" ? 1 : 0) +
+          (slaFilter !== "ALL" ? 1 : 0)
+        }
+        onResetFilters={() => {
+          setQuery("");
+          setStatusFilter("ALL");
+          setSlaFilter("ALL");
+        }}
+        showingCount={filtered.length}
+        totalCount={trackers.length}
+        countLabel="drawings"
+      />
 
       {error && (
         <p className="p-3 rounded-lg border border-danger-border bg-danger-soft text-danger-text">{error}</p>
@@ -597,7 +609,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
       <div className="bg-surface border border-border rounded-xl overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
-            <thead className="bg-sunken border-b border-border text-[11px] text-muted-foreground uppercase">
+            <thead className="bg-sunken border-b border-border text-[11px] text-muted-foreground theme-label">
               <tr>
                 <th className="py-2.5 px-3">Drawing / Ref</th>
                 <th className="py-2.5 px-3">Project &amp; Discipline</th>

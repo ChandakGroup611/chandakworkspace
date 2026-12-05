@@ -1525,7 +1525,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
             </p>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex flex-wrap sm:shrink-0 items-center gap-2">
             {canCreate && (
               <AppButton size="lg" onClick={() => {
                 let initialWs = selectedWorkspaceId || "";
@@ -2087,7 +2087,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                         {task.priority?.name && <PriorityIndicator priority={task.priority.name} className="text-[12.5px]" />}
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0" onClick={(e) => e.stopPropagation()}>
                         <StatusBadge status={task.status?.name || "Open"} size="sm" />
 
                         {/* 3-Dots Action Popover */}

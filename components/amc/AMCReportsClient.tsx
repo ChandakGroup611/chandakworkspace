@@ -22,6 +22,7 @@ import { MultiSelectFilter } from "@/components/ui/MultiSelectFilter";
 import { ReportKPIBar } from "@/components/ui/ReportKPIBar";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/feedback/States";
 import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
+import { ResultCount } from "@/components/ui/ResultCount";
 import { usePermissions } from "@/hooks/usePermissions";
 import { generateAMCReportData, type AMCReportData } from "@/lib/actions/amc_reports";
 
@@ -288,7 +289,7 @@ function dayKey(value: string | null | undefined): string {
   if (!value) return "";
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  return Number.isNaN(d.getTime()) ? "" : new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(d);
 }
 
 function cellText(col: Column, row: Row): string {
@@ -493,7 +494,7 @@ export default function AMCReportsClient({
     });
   };
 
-  const fileStamp = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const fileStamp = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
   const fileBase = () => `AMC_${def.label.replace(/[^A-Za-z]+/g, "_").replace(/_+$/, "")}_Report_${fileStamp()}`;
 
   const exportToExcel = async () => {
@@ -599,6 +600,7 @@ export default function AMCReportsClient({
             className="h-9 px-2 text-sm rounded-md border border-border bg-surface text-foreground" />
         </label>
         <ResetFiltersButton hasFilters={hasFilters} onReset={resetFilters} />
+        <ResultCount showing={filtered.length} total={rows.length} label={def.noun} />
 
         <div className="ml-auto flex items-center gap-2">
           <AppButton variant="ghost" size="sm" onClick={load} leftIcon={<RefreshCw className="h-4 w-4" />} aria-label="Reload report">

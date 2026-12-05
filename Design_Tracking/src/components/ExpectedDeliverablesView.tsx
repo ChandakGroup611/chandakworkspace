@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, Edit2, ExternalLink, Link2, Plus, RefreshCw, Search, Trash2, Upload } from "lucide-react";
+import { Check, Edit2, ExternalLink, Link2, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
 import type { UploadDrawingPrefill } from "./UploadDrawingModal";
 import { toast } from "react-toastify";
 import {
@@ -14,6 +14,8 @@ import {
   type UnmatchedDrawingRow,
 } from "@/lib/actions/design-cockpit";
 import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
+import { MetricStrip } from "@/components/ui/MetricStrip";
+import { UniversalFilterBar } from "@/components/ui/UniversalFilterBar";
 
 const inputCls = "w-full text-xs rounded-lg bg-surface border border-border px-2.5 py-2 text-foreground";
 
@@ -123,26 +125,56 @@ export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> =
   return (
     <div className="space-y-4 text-xs">
       {confirmDialog}
-      {/* Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-        {[
-          ["Total Expected", summary.totalExpected, "text-foreground"],
-          ["Submitted", summary.submitted, "text-primary"],
-          ["Pending", summary.pending, "text-warning-text"],
-          ["Approved", summary.approved, "text-success-text"],
-          ["Overdue", summary.overdue, "text-danger-text"],
-          ["Unmatched Drawings", summary.unmatched, "text-info-text"],
-        ].map(([label, val, cls]) => (
-          <div key={String(label)} className="bg-surface border border-border rounded-lg p-3">
-            <div className="text-xs text-muted-foreground uppercase">{label}</div>
-            <div className={`text-xl font-bold ${cls}`}>{val}</div>
-          </div>
-        ))}
-      </div>
+      <MetricStrip
+        columns={6}
+        items={[
+          { id: "total", label: "Total Expected", value: summary.totalExpected, tone: "neutral" },
+          { id: "submitted", label: "Submitted", value: summary.submitted, tone: "accent" },
+          { id: "pending", label: "Pending", value: summary.pending, tone: "warning" },
+          { id: "approved", label: "Approved", value: summary.approved, tone: "success" },
+          { id: "overdue", label: "Overdue", value: summary.overdue, tone: "danger" },
+          { id: "unmatched", label: "Unmatched Drawings", value: summary.unmatched, tone: "info" },
+        ]}
+      />
 
-      {/* Toolbar */}
-      <div className="bg-surface border border-border rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
+      <UniversalFilterBar
+        searchValue={query}
+        onSearchChange={setQuery}
+        searchPlaceholder="Search expected deliverables…"
+        searchAriaLabel="Search expected deliverables"
+        searchRight={
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/design/tracker"
+              className="inline-flex items-center gap-1.5 px-3 min-h-10 sm:h-9 rounded-[var(--radius-button)] border border-border bg-surface hover:bg-sunken font-semibold text-foreground"
+            >
+              <ExternalLink className="h-3.5 w-3.5 text-primary" />
+              <span>Open Tracker</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => load()}
+              className="inline-flex items-center gap-1.5 px-3 min-h-10 sm:h-9 rounded-[var(--radius-button)] border border-border bg-surface hover:bg-sunken font-semibold cursor-pointer"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Refresh</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingId(null);
+                setTitle("");
+                setExpectedRef("");
+                setFormOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 min-h-10 sm:h-9 rounded-[var(--radius-button)] bg-theme-btn-primary text-theme-btn-primary-text font-semibold cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Add Expected Deliverable</span>
+            </button>
+          </div>
+        }
+        filters={
           <div className="flex items-center gap-1 bg-sunken p-1 rounded-lg border border-border">
             <button
               type="button"
@@ -159,47 +191,13 @@ export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> =
               Unmatched Drawings ({unmatched.length})
             </button>
           </div>
-          <div className="relative min-w-52">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search expected deliverables…"
-              className={`${inputCls} pl-8 py-1.5`}
-            />
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/design/tracker"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface hover:bg-sunken font-semibold text-foreground"
-          >
-            <ExternalLink className="h-3.5 w-3.5 text-primary" />
-            <span>Open Tracker</span>
-          </Link>
-          <button
-            type="button"
-            onClick={() => load()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface hover:bg-sunken font-semibold cursor-pointer"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            <span>Refresh</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setEditingId(null);
-              setTitle("");
-              setExpectedRef("");
-              setFormOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-primary text-primary-foreground font-semibold cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Add Expected Deliverable</span>
-          </button>
-        </div>
-      </div>
+        }
+        activeFilterCount={query.trim() ? 1 : 0}
+        onResetFilters={() => setQuery("")}
+        showingCount={tab === "EXPECTED" ? filtered.length : unmatched.length}
+        totalCount={tab === "EXPECTED" ? deliverables.length : unmatched.length}
+        countLabel={tab === "EXPECTED" ? "deliverables" : "unmatched drawings"}
+      />
 
       {formOpen && masters && (
         <form onSubmit={handleSave} className="bg-surface border border-border rounded-xl p-4 space-y-3">
@@ -303,7 +301,7 @@ export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> =
       {tab === "EXPECTED" ? (
         <div className="bg-surface border border-border rounded-xl overflow-x-auto">
           <table className="w-full text-left border-collapse">
-            <thead className="bg-sunken border-b border-border text-[11px] text-muted-foreground uppercase">
+            <thead className="bg-sunken border-b border-border text-[11px] text-muted-foreground theme-label">
               <tr>
                 <th className="py-2.5 px-3">Ref &amp; Title</th>
                 <th className="py-2.5 px-3">Project / Package</th>
@@ -387,6 +385,7 @@ export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> =
                     <td className="py-2.5 px-3 text-right space-x-1">
                       <button
                         type="button"
+                        aria-label={`Edit ${d.title}`}
                         onClick={() => {
                           setEditingId(d.id);
                           setProjectId(d.projectId);
@@ -408,6 +407,7 @@ export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> =
                       </button>
                       <button
                         type="button"
+                        aria-label={`Delete ${d.title}`}
                         onClick={async () => {
                           if (!(await askConfirm({ title: "Delete this expected deliverable?", tone: "danger", confirmLabel: "Delete" }))) return;
                           const res = await deleteExpectedDeliverableAction(d.id);
@@ -428,7 +428,7 @@ export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> =
       ) : (
         <div className="bg-surface border border-border rounded-xl overflow-x-auto">
           <table className="w-full text-left border-collapse">
-            <thead className="bg-sunken border-b border-border text-[11px] text-muted-foreground uppercase">
+            <thead className="bg-sunken border-b border-border text-[11px] text-muted-foreground theme-label">
               <tr>
                 <th className="py-2.5 px-3">Drawing</th>
                 <th className="py-2.5 px-3">Project / Package</th>

@@ -11,6 +11,7 @@ import MeetNowButton from "@/components/meet/MeetNowButton";
 import ClickableRow from "@/components/meet/lists/ClickableRow";
 import { requireMeet } from "@/lib/permissions/meet";
 import { RecordHighlighter, RecordLinkActions } from "@/components/ui/record";
+import { PageHeader } from "@/components/layout/PageHeader";
 import {
   btnPrimary,
   btnSecondary,
@@ -83,18 +84,18 @@ export default async function MeetingsPage({
   return (
     <div className="space-y-5 pb-6">
       <RecordHighlighter />
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
-        <div>
-          <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading">Meetings</h1>
-          <p className="mt-0.5 text-[13.5px] text-muted">Meetings you organise or attend. Recurring meetings show each date separately.</p>
-        </div>
-        <div className="flex gap-2">
-          <MeetNowButton />
-          <Link href="/meet/meetings/new" className={btnPrimary}>
-            <Plus className="h-4 w-4" aria-hidden /> Schedule meeting
-          </Link>
-        </div>
-      </div>
+      <PageHeader
+        title="Meetings"
+        description="Meetings you organise or attend. Recurring meetings show each date separately."
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <MeetNowButton />
+            <Link href="/meet/meetings/new" className={btnPrimary}>
+              <Plus className="h-4 w-4" aria-hidden /> Schedule meeting
+            </Link>
+          </div>
+        }
+      />
 
       <div className="theme-card-structural overflow-hidden p-0">
         <nav aria-label="Meeting lists" className="flex flex-wrap border-b border-border px-4">
@@ -123,6 +124,7 @@ export default async function MeetingsPage({
             hidden={{ tab }}
             search={search}
             searchPlaceholder="Title or meeting code"
+            resultLabel={isSessionTab ? `${sessionData.rows.length} session${sessionData.rows.length === 1 ? "" : "s"}` : `${series.length} meeting${series.length === 1 ? "" : "s"}`}
             fields={[
               ...(isAdmin && isSessionTab ? [{ name: "show", label: "Whose", type: "select" as const, value: filters.show, options: [{ id: "mine", label: "Meetings I'm in" }, { id: "all", label: "All meetings" }] }] : []),
               ...(isSessionTab ? [{ name: "status", label: "Status", type: "select" as const, value: sp.status, anyLabel: "Any", options: statusOpts }] : []),
@@ -152,7 +154,7 @@ export default async function MeetingsPage({
             </div>
           ) : (
             <div className="overflow-x-auto border-t border-border">
-              <table className="w-full min-w-[860px] border-collapse text-[14px]">
+              <table className="w-full border-collapse text-[14px]">
                 <thead>
                   <tr className="bg-sunken text-left text-[12.5px] font-semibold text-subtle">
                     <th scope="col" className="px-4 py-2.5">Meeting</th>
@@ -214,7 +216,7 @@ export default async function MeetingsPage({
           </div>
         ) : (
           <div className="overflow-x-auto border-t border-border">
-            <table className="w-full min-w-[860px] border-collapse text-[14px]">
+            <table className="w-full border-collapse text-[14px]">
               <thead>
                 <tr className="bg-sunken text-left text-[12.5px] font-semibold text-subtle">
                   <th scope="col" className="px-4 py-2.5">Meeting</th>
@@ -234,7 +236,7 @@ export default async function MeetingsPage({
                         <Link href={`/meet/meetings/${m.id}`} className="font-semibold text-heading hover:underline">{m.title}</Link>
                       </div>
                       <div className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-muted">
-                        <span aria-hidden className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: m.meeting_type?.color || "#6366f1" }} />
+                        <span aria-hidden className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: m.meeting_type?.color || "var(--primary)" }} />
                         {m.meeting_type?.name || "General"}
                         {m.department?.name ? ` · ${m.department.name}` : ""}
                       </div>

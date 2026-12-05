@@ -17,6 +17,7 @@ import { QuickApprovalModal } from "@/components/requirements/QuickApprovalModal
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import { formatDate, StatusBadge, PriorityIndicator, UserCell } from "@/components/ui/data";
 import { EmptyState } from "@/components/ui/feedback/States";
+import { UniversalFilterBar } from "@/components/ui/UniversalFilterBar";
 
 interface RequirementItem {
   id: string;
@@ -281,37 +282,45 @@ export default function RequirementsPage() {
       />
 
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <div className="theme-card-structural grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 lg:grid-cols-5">
-          <div>
-            <label htmlFor="ap-search" className={labelCls}>Search</label>
-            <AppInput
-              id="ap-search"
-              type="search"
-              placeholder="Title or requirement code"
-              value={filter.search}
-              onChange={(e: any) => setFilter(f => ({ ...f, search: e.target.value }))}
-            />
-          </div>
-          {([
-            ["system", "System", optionList(reqs.map(r => r.softwareSystem)), "All systems"],
-            ["priority", "Priority", optionList(reqs.map(r => r.priority)), "All priorities"],
-            ["department", "Department", optionList(reqs.map(r => r.department)), "All departments"],
-            ["status", "Status", optionList(reqs.map(r => r.approvalStatus)), "All statuses"],
-          ] as const).map(([key, label, opts, all]) => (
-            <div key={key}>
-              <label htmlFor={`ap-${key}`} className={labelCls}>{label}</label>
-              <select
-                id={`ap-${key}`}
-                className="h-9 w-full px-3 text-[13.5px]"
-                value={(filter as any)[key]}
-                onChange={(e: any) => setFilter(f => ({ ...f, [key]: e.target.value }))}
-              >
-                <option value="">{all}</option>
-                {opts.map(o => <option key={o} value={o}>{o}</option>)}
-              </select>
-            </div>
-          ))}
-        </div>
+        <UniversalFilterBar
+          searchValue={filter.search}
+          onSearchChange={(val) => setFilter(f => ({ ...f, search: val }))}
+          searchPlaceholder="Title or requirement code"
+          searchAriaLabel="Search approvals"
+          filters={
+            <>
+              {([
+                ["system", "System", optionList(reqs.map(r => r.softwareSystem)), "All systems"],
+                ["priority", "Priority", optionList(reqs.map(r => r.priority)), "All priorities"],
+                ["department", "Department", optionList(reqs.map(r => r.department)), "All departments"],
+                ["status", "Status", optionList(reqs.map(r => r.approvalStatus)), "All statuses"],
+              ] as const).map(([key, label, opts, all]) => (
+                <select
+                  key={key}
+                  id={`ap-${key}`}
+                  aria-label={`Filter by ${label}`}
+                  className="h-10 sm:h-9 px-3 rounded-[var(--radius-input)] border border-border bg-surface text-xs font-medium text-foreground"
+                  value={(filter as any)[key]}
+                  onChange={(e: any) => setFilter(f => ({ ...f, [key]: e.target.value }))}
+                >
+                  <option value="">{all}</option>
+                  {opts.map(o => <option key={o} value={o}>{o}</option>)}
+                </select>
+              ))}
+            </>
+          }
+          activeFilterCount={
+            (filter.search ? 1 : 0) +
+            (filter.system ? 1 : 0) +
+            (filter.priority ? 1 : 0) +
+            (filter.department ? 1 : 0) +
+            (filter.status ? 1 : 0)
+          }
+          onResetFilters={() => setFilter({ search: "", system: "", priority: "", department: "", status: "" })}
+          showingCount={visibleReqs.length}
+          totalCount={reqs.length}
+          countLabel="approvals"
+        />
 
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {visibleReqs.length === 0 ? (

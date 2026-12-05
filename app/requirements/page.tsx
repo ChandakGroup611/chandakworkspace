@@ -47,6 +47,7 @@ import { SavedFiltersDropdown } from "@/components/ui/SavedFiltersDropdown";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import { cn } from "@/lib/utils";
 import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
+import { ResultCount } from "@/components/ui/ResultCount";
 
 interface RequirementItem {
   id: string;
@@ -107,7 +108,7 @@ function istDay(value: string | null | undefined): string {
   if (!value) return "";
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(d);
 }
 
 export default function RequirementsPage() {
@@ -800,7 +801,7 @@ function RequirementsPageContent() {
             )}
           >
             <div className="flex items-center justify-between gap-1 mb-1">
-              <span className="text-[11.5px] font-semibold text-muted uppercase tracking-wider">Total</span>
+              <span className="text-[11.5px] font-semibold text-muted theme-label">Total</span>
               <div className="rounded-lg p-1.5 bg-accent-soft text-theme-icon">
                 <LayoutList className="h-4 w-4" />
               </div>
@@ -820,7 +821,7 @@ function RequirementsPageContent() {
             )}
           >
             <div className="flex items-center justify-between gap-1 mb-1">
-              <span className="text-[11.5px] font-semibold text-warning-text uppercase tracking-wider">Pending</span>
+              <span className="text-[11.5px] font-semibold text-warning-text theme-label">Pending</span>
               <div className="rounded-lg p-1.5 bg-warning-soft text-warning-text">
                 <Layers className="h-4 w-4" />
               </div>
@@ -840,7 +841,7 @@ function RequirementsPageContent() {
             )}
           >
             <div className="flex items-center justify-between gap-1 mb-1">
-              <span className="text-[11.5px] font-semibold text-success-text uppercase tracking-wider">Approved</span>
+              <span className="text-[11.5px] font-semibold text-success-text theme-label">Approved</span>
               <div className="rounded-lg p-1.5 bg-success-soft text-success-text">
                 <CheckCircle2 className="h-4 w-4" />
               </div>
@@ -860,7 +861,7 @@ function RequirementsPageContent() {
             )}
           >
             <div className="flex items-center justify-between gap-1 mb-1">
-              <span className="text-[11.5px] font-semibold text-accent-soft-text uppercase tracking-wider">In Progress</span>
+              <span className="text-[11.5px] font-semibold text-accent-soft-text theme-label">In Progress</span>
               <div className="rounded-lg p-1.5 bg-accent-soft text-accent-soft-text">
                 <RefreshCw className="h-4 w-4" />
               </div>
@@ -880,7 +881,7 @@ function RequirementsPageContent() {
             )}
           >
             <div className="flex items-center justify-between gap-1 mb-1">
-              <span className="text-[11.5px] font-semibold text-danger-text uppercase tracking-wider">Rejected/Hold</span>
+              <span className="text-[11.5px] font-semibold text-danger-text theme-label">Rejected/Hold</span>
               <div className="rounded-lg p-1.5 bg-danger-soft text-danger-text">
                 <AlertCircle className="h-4 w-4" />
               </div>
@@ -895,12 +896,12 @@ function RequirementsPageContent() {
             className={cn(
               "group relative flex flex-col justify-between p-3 rounded-xl border text-left transition-all",
               kpiCard === "OVERDUE"
-                ? "bg-elevated border-border-active ring-1 ring-purple-500/50 shadow-xs"
+                ? "bg-elevated border-border-active ring-1 ring-accent-soft-text/50 shadow-xs"
                 : "bg-surface border-border hover:border-border-active hover:bg-surface-hover"
             )}
           >
             <div className="flex items-center justify-between gap-1 mb-1">
-              <span className="text-[11.5px] font-semibold text-accent-soft-text uppercase tracking-wider">Overdue</span>
+              <span className="text-[11.5px] font-semibold text-accent-soft-text theme-label">Overdue</span>
               <div className="rounded-lg p-1.5 bg-accent-soft text-accent-soft-text">
                 <Clock className="h-4 w-4" />
               </div>
@@ -915,7 +916,7 @@ function RequirementsPageContent() {
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-7">
             {/* Search */}
             <div className="sm:col-span-2 lg:col-span-2">
-              <label htmlFor="rq-search" className="mb-1 block text-[11.5px] font-semibold uppercase tracking-wider text-muted">
+              <label htmlFor="rq-search" className="mb-1 block text-[11.5px] font-semibold theme-label text-muted">
                 Search
               </label>
               <div className="relative">
@@ -933,7 +934,7 @@ function RequirementsPageContent() {
 
             {/* Scope / System */}
             <div>
-              <label className="mb-1 block text-[11.5px] font-semibold uppercase tracking-wider text-muted">
+              <label className="mb-1 block text-[11.5px] font-semibold theme-label text-muted">
                 System / Asset
               </label>
               <MultiSelectFilter
@@ -946,7 +947,7 @@ function RequirementsPageContent() {
 
             {/* Department */}
             <div>
-              <label className="mb-1 block text-[11.5px] font-semibold uppercase tracking-wider text-muted">
+              <label className="mb-1 block text-[11.5px] font-semibold theme-label text-muted">
                 Department
               </label>
               <MultiSelectFilter
@@ -959,7 +960,7 @@ function RequirementsPageContent() {
 
             {/* Status / Approval */}
             <div>
-              <label className="mb-1 block text-[11.5px] font-semibold uppercase tracking-wider text-muted">
+              <label className="mb-1 block text-[11.5px] font-semibold theme-label text-muted">
                 Approval Status
               </label>
               <MultiSelectFilter
@@ -972,7 +973,7 @@ function RequirementsPageContent() {
 
             {/* Priority */}
             <div>
-              <label className="mb-1 block text-[11.5px] font-semibold uppercase tracking-wider text-muted">
+              <label className="mb-1 block text-[11.5px] font-semibold theme-label text-muted">
                 Priority
               </label>
               <MultiSelectFilter
@@ -985,7 +986,7 @@ function RequirementsPageContent() {
 
             {/* Assignee / Approver */}
             <div>
-              <label className="mb-1 block text-[11.5px] font-semibold uppercase tracking-wider text-muted">
+              <label className="mb-1 block text-[11.5px] font-semibold theme-label text-muted">
                 Assignee
               </label>
               <MultiSelectFilter
@@ -1001,7 +1002,7 @@ function RequirementsPageContent() {
           <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2 text-xs">
             <div className="flex items-center gap-1.5">
               <Calendar className="h-3.5 w-3.5 text-muted" />
-              <span className="font-semibold text-muted text-[11.5px] uppercase tracking-wider">Date Mode:</span>
+              <span className="font-semibold text-muted text-[11.5px] theme-label">Date Mode:</span>
               <div className="inline-flex rounded-lg border border-border bg-surface p-0.5">
                 {(["CREATED", "DUE", "BOTH"] as const).map(mode => (
                   <button
@@ -1073,11 +1074,18 @@ function RequirementsPageContent() {
                   setDueTo("");
                   setDateError(null);
                 }}
-                className="text-[11.5px] text-muted hover:text-foreground underline ml-auto"
+                className="text-[11.5px] text-muted hover:text-foreground underline"
               >
                 Reset dates
               </button>
             )}
+
+            <ResultCount
+              showing={visibleReqs.length}
+              total={reqs.length}
+              label="requirements"
+              className="sm:ml-auto"
+            />
 
             {dateError && (
               <div className="flex items-center gap-1 text-[11.5px] text-danger-text w-full">
@@ -1090,12 +1098,12 @@ function RequirementsPageContent() {
           {/* Active Filter Chips */}
           {filtersActive && (
             <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-2 text-xs">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted mr-1">Active:</span>
+              <span className="text-[11px] font-semibold theme-label text-muted mr-1">Active:</span>
 
               {searchQuery && (
                 <span className="inline-flex items-center gap-1 rounded-md bg-accent-soft px-2 py-0.5 text-[11.5px] text-accent-soft-text">
                   Search: &ldquo;{searchQuery}&rdquo;
-                  <button type="button" onClick={() => setSearchQuery("")} className="hover:text-foreground">
+                  <button type="button" aria-label="Remove search filter" onClick={() => setSearchQuery("")} className="hover:text-foreground">
                     <X className="h-3 w-3" />
                   </button>
                 </span>
@@ -1104,7 +1112,7 @@ function RequirementsPageContent() {
               {kpiCard && (
                 <span className="inline-flex items-center gap-1 rounded-md bg-accent-soft px-2 py-0.5 text-[11.5px] text-accent-soft-text font-semibold">
                   Card: {kpiCard.replace('_', ' ')}
-                  <button type="button" onClick={() => setKpiCard(null)} className="hover:text-foreground">
+                  <button type="button" aria-label="Remove card filter" onClick={() => setKpiCard(null)} className="hover:text-foreground">
                     <X className="h-3 w-3" />
                   </button>
                 </span>
@@ -1113,7 +1121,7 @@ function RequirementsPageContent() {
               {selectedSystems.map(s => (
                 <span key={s} className="inline-flex items-center gap-1 rounded-md bg-surface border border-border px-2 py-0.5 text-[11.5px] text-foreground">
                   System: {s}
-                  <button type="button" onClick={() => setSelectedSystems(prev => prev.filter(x => x !== s))} className="hover:text-danger-text">
+                  <button type="button" aria-label={`Remove system filter ${s}`} onClick={() => setSelectedSystems(prev => prev.filter(x => x !== s))} className="hover:text-danger-text">
                     <X className="h-3 w-3" />
                   </button>
                 </span>
@@ -1122,7 +1130,7 @@ function RequirementsPageContent() {
               {selectedDepartments.map(d => (
                 <span key={d} className="inline-flex items-center gap-1 rounded-md bg-surface border border-border px-2 py-0.5 text-[11.5px] text-foreground">
                   Dept: {d}
-                  <button type="button" onClick={() => setSelectedDepartments(prev => prev.filter(x => x !== d))} className="hover:text-danger-text">
+                  <button type="button" aria-label={`Remove department filter ${d}`} onClick={() => setSelectedDepartments(prev => prev.filter(x => x !== d))} className="hover:text-danger-text">
                     <X className="h-3 w-3" />
                   </button>
                 </span>
@@ -1131,7 +1139,7 @@ function RequirementsPageContent() {
               {selectedStatuses.map(s => (
                 <span key={s} className="inline-flex items-center gap-1 rounded-md bg-surface border border-border px-2 py-0.5 text-[11.5px] text-foreground">
                   Status: {s}
-                  <button type="button" onClick={() => setSelectedStatuses(prev => prev.filter(x => x !== s))} className="hover:text-danger-text">
+                  <button type="button" aria-label={`Remove status filter ${s}`} onClick={() => setSelectedStatuses(prev => prev.filter(x => x !== s))} className="hover:text-danger-text">
                     <X className="h-3 w-3" />
                   </button>
                 </span>
@@ -1140,7 +1148,7 @@ function RequirementsPageContent() {
               {selectedPriorities.map(p => (
                 <span key={p} className="inline-flex items-center gap-1 rounded-md bg-surface border border-border px-2 py-0.5 text-[11.5px] text-foreground">
                   Priority: {p}
-                  <button type="button" onClick={() => setSelectedPriorities(prev => prev.filter(x => x !== p))} className="hover:text-danger-text">
+                  <button type="button" aria-label={`Remove priority filter ${p}`} onClick={() => setSelectedPriorities(prev => prev.filter(x => x !== p))} className="hover:text-danger-text">
                     <X className="h-3 w-3" />
                   </button>
                 </span>
@@ -1149,7 +1157,7 @@ function RequirementsPageContent() {
               {selectedAssignees.map(a => (
                 <span key={a} className="inline-flex items-center gap-1 rounded-md bg-surface border border-border px-2 py-0.5 text-[11.5px] text-foreground">
                   Assignee: {a}
-                  <button type="button" onClick={() => setSelectedAssignees(prev => prev.filter(x => x !== a))} className="hover:text-danger-text">
+                  <button type="button" aria-label={`Remove assignee filter ${a}`} onClick={() => setSelectedAssignees(prev => prev.filter(x => x !== a))} className="hover:text-danger-text">
                     <X className="h-3 w-3" />
                   </button>
                 </span>
@@ -1158,7 +1166,7 @@ function RequirementsPageContent() {
               {(createdFrom || createdTo) && (
                 <span className="inline-flex items-center gap-1 rounded-md bg-surface border border-border px-2 py-0.5 text-[11.5px] text-foreground">
                   Created: {createdFrom || "start"} → {createdTo || "now"}
-                  <button type="button" onClick={() => { setCreatedFrom(""); setCreatedTo(""); }} className="hover:text-danger-text">
+                  <button type="button" aria-label="Remove created date range filter" onClick={() => { setCreatedFrom(""); setCreatedTo(""); }} className="hover:text-danger-text">
                     <X className="h-3 w-3" />
                   </button>
                 </span>
@@ -1167,7 +1175,7 @@ function RequirementsPageContent() {
               {(dueFrom || dueTo) && (
                 <span className="inline-flex items-center gap-1 rounded-md bg-surface border border-border px-2 py-0.5 text-[11.5px] text-foreground">
                   Due: {dueFrom || "start"} → {dueTo || "now"}
-                  <button type="button" onClick={() => { setDueFrom(""); setDueTo(""); }} className="hover:text-danger-text">
+                  <button type="button" aria-label="Remove due date range filter" onClick={() => { setDueFrom(""); setDueTo(""); }} className="hover:text-danger-text">
                     <X className="h-3 w-3" />
                   </button>
                 </span>
@@ -1248,7 +1256,7 @@ function RequirementsPageContent() {
                       </button>
                       <div className="mt-2 flex items-center justify-between gap-2 border-t border-border pt-2 text-[12.5px] text-muted">
                         <span className="truncate">{r.createdBy !== '-' ? r.createdBy : '—'} · {r.createdAt}</span>
-                        <div className="flex shrink-0 items-center gap-0.5">
+                        <div className="flex flex-wrap sm:shrink-0 items-center gap-0.5">
                           <button
                             type="button"
                             className={iconBtn}

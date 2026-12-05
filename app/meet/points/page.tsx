@@ -7,6 +7,7 @@ import ExportCsvButton from "@/components/meet/lists/ExportCsvButton";
 import ClickableRow from "@/components/meet/lists/ClickableRow";
 import RowMenu from "@/components/meet/lists/RowMenu";
 import { pointStatus, PriorityText, DueHint, shortDate } from "@/components/meet/point-ui";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Points · Chandak Meet", description: "Every point raised in meetings, with filters" };
@@ -50,17 +51,17 @@ export default async function PointsListPage({ searchParams }: { searchParams: P
 
   return (
     <div className="space-y-4 pb-6">
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
-        <div>
-          <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading">Points</h1>
-          <p className="mt-0.5 text-[13.5px] text-muted">Every point raised in your meetings. Open points come back to the next meeting until they're closed. Click a point to open it.</p>
-        </div>
-        <ExportCsvButton
-          filename="meet-points"
-          header={["Point", "Title", "Meeting", "Owner", "Status", "Priority", "Due", "Open tasks", "Times carried"]}
-          rows={data.rows.map((r) => [r.code, r.title, r.meeting_title, r.owner_name || "", r.status, r.priority, r.due_date || "", r.open_tasks, r.carry_forward_count])}
-        />
-      </div>
+      <PageHeader
+        title="Points"
+        description="Every point raised in your meetings. Open points come back to the next meeting until they're closed. Click a point to open it."
+        actions={
+          <ExportCsvButton
+            filename="meet-points"
+            header={["Point", "Title", "Meeting", "Owner", "Status", "Priority", "Due", "Open tasks", "Times carried"]}
+            rows={data.rows.map((r) => [r.code, r.title, r.meeting_title, r.owner_name || "", r.status, r.priority, r.due_date || "", r.open_tasks, r.carry_forward_count])}
+          />
+        }
+      />
 
       <div className="flex flex-wrap gap-3">
         {quick({ status: "open_any" }, "Open", data.summary.open)}
@@ -101,7 +102,7 @@ export default async function PointsListPage({ searchParams }: { searchParams: P
         </div>
       ) : (
         <div className="theme-card-structural overflow-x-auto p-0">
-          <table className="w-full min-w-[1000px] border-collapse text-[14px]">
+          <table className="w-full border-collapse text-[14px]">
             <thead>
               <tr className="bg-sunken text-left text-[12.5px] font-semibold text-subtle">
                 <th scope="col" className="w-[110px] px-4 py-2.5">ID</th>

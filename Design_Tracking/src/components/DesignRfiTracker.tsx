@@ -3,7 +3,6 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { 
   HelpCircle, 
-  Search, 
   Plus, 
   CheckCircle2, 
   Clock, 
@@ -32,6 +31,8 @@ import { TransactionFormLayout, WorkingDocumentLayout } from "./DesignTransactio
 import { AppCard, AppCardContent, AppCardHeader, AppCardTitle } from "@/components/ui/AppCard";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { designDate } from "../utils/designDate";
+import { MetricStrip } from "@/components/ui/MetricStrip";
+import { UniversalFilterBar } from "@/components/ui/UniversalFilterBar";
 
 export function DesignRfiTracker() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -324,56 +325,43 @@ export function DesignRfiTracker() {
         </div>
       </div>
 
-      {/* KPI Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div className="p-4 rounded-lg bg-card border border-border">
-          <div className="text-[11px] font-semibold text-muted-foreground">Total RFIs logged</div>
-          <div className="text-xl font-semibold text-foreground mt-1">{rfis.length}</div>
-        </div>
+      <MetricStrip
+        columns={4}
+        items={[
+          { id: "total", label: "Total RFIs logged", value: rfis.length, tone: "neutral" },
+          {
+            id: "open",
+            label: "Open / pending",
+            value: rfis.filter(r => r.status === "OPEN" || r.status === "UNDER_REVIEW").length,
+            tone: "danger",
+          },
+          {
+            id: "clarified",
+            label: "Clarified & resolved",
+            value: rfis.filter(r => r.status === "CLARIFIED" || r.status === "CLOSED").length,
+            tone: "success",
+          },
+          {
+            id: "urgent",
+            label: "Urgent priority",
+            value: rfis.filter(r => r.priority === "URGENT").length,
+            tone: "warning",
+          },
+        ]}
+      />
 
-        <div className="p-4 rounded-lg bg-card border border-border">
-          <div className="text-[11px] font-semibold text-danger-text">Open / pending</div>
-          <div className="text-xl font-semibold text-danger-text mt-1">
-            {rfis.filter(r => r.status === "OPEN" || r.status === "UNDER_REVIEW").length}
-          </div>
-        </div>
-
-        <div className="p-4 rounded-lg bg-card border border-border">
-          <div className="text-[11px] font-semibold text-success-text">Clarified & resolved</div>
-          <div className="text-xl font-semibold text-success-text mt-1">
-            {rfis.filter(r => r.status === "CLARIFIED" || r.status === "CLOSED").length}
-          </div>
-        </div>
-
-        <div className="p-4 rounded-lg bg-card border border-border">
-          <div className="text-[11px] font-semibold text-warning-text">Urgent priority</div>
-          <div className="text-xl font-semibold text-warning-text mt-1">
-            {rfis.filter(r => r.priority === "URGENT").length}
-          </div>
-        </div>
-      </div>
-
-      {/* Unified Multi-Select Filter and Search Bar */}
-      <div className="p-4 rounded-lg bg-card border border-border space-y-3 shadow-xs">
-        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
-          <div className="relative w-full lg:w-72 shrink-0">
-            <Search className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-            <input
-              type="text"
-              aria-label="Search RFI number, subject, consultant"
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-border bg-sunken text-foreground focus:outline-none focus:border-border-active"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+      <UniversalFilterBar
+        searchValue={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder="Search RFI number, subject, consultant"
+        searchAriaLabel="Search RFI number, subject, consultant"
+        filters={
+          <>
             <DesignMultiSelectDropdown
               label="Project"
               options={projectFilterOptions}
               selectedValues={selectedProjects}
               onChange={setSelectedProjects}
-              colorTheme="blue"
               placeholder="All projects"
             />
 
@@ -382,7 +370,6 @@ export function DesignRfiTracker() {
               options={disciplineFilterOptions}
               selectedValues={selectedDisciplines}
               onChange={setSelectedDisciplines}
-              colorTheme="emerald"
               placeholder="All disciplines"
             />
 
@@ -391,7 +378,6 @@ export function DesignRfiTracker() {
               options={statusFilterOptions}
               selectedValues={selectedStatuses}
               onChange={setSelectedStatuses}
-              colorTheme="purple"
               placeholder="All status"
             />
 
@@ -400,122 +386,111 @@ export function DesignRfiTracker() {
               options={priorityFilterOptions}
               selectedValues={selectedPriorities}
               onChange={setSelectedPriorities}
-              colorTheme="rose"
               placeholder="All priorities"
             />
-
-            {(selectedProjects.length > 0 || selectedDisciplines.length > 0 || selectedStatuses.length > 0 || selectedPriorities.length > 0 || searchQuery) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedProjects([]);
-                  setSelectedDisciplines([]);
-                  setSelectedStatuses([]);
-                  setSelectedPriorities([]);
-                  setSearchQuery("");
-                }}
-                className="h-8 px-2.5 rounded-lg border border-danger-border hover:border-danger-border bg-danger-soft hover:bg-danger-soft text-danger-text text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
-              >
-                <X className="h-3 w-3" />
-                <span>Reset</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Active Filter Chips Bar */}
-        {(selectedProjects.length > 0 || selectedDisciplines.length > 0 || selectedStatuses.length > 0 || selectedPriorities.length > 0) && (
-          <div className="pt-2 border-t border-border flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="text-[11px] font-semibold text-muted-foreground mr-1">Active:</span>
-
-            {selectedProjects.map(id => {
-              const p = projects.find(proj => proj.id === id);
-              return (
+          </>
+        }
+        activeFilterCount={
+          selectedProjects.length +
+          selectedDisciplines.length +
+          selectedStatuses.length +
+          selectedPriorities.length +
+          (searchQuery.trim() ? 1 : 0)
+        }
+        onResetFilters={() => {
+          setSelectedProjects([]);
+          setSelectedDisciplines([]);
+          setSelectedStatuses([]);
+          setSelectedPriorities([]);
+          setSearchQuery("");
+        }}
+        showingCount={filteredRfis.length}
+        totalCount={rfis.length}
+        countLabel="RFIs"
+        activeChips={
+          selectedProjects.length > 0 ||
+          selectedDisciplines.length > 0 ||
+          selectedStatuses.length > 0 ||
+          selectedPriorities.length > 0 ? (
+            <>
+              <span className="text-[11px] font-semibold text-muted-foreground mr-1">Active:</span>
+              {selectedProjects.map(id => {
+                const p = projects.find(proj => proj.id === id);
+                return (
+                  <span
+                    key={id}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-info-soft text-info-text border border-info-border text-[11px] font-medium"
+                  >
+                    <span>Project: {p?.name || id}</span>
+                    <button
+                      aria-label="Close"
+                      type="button"
+                      onClick={() => setSelectedProjects(selectedProjects.filter(x => x !== id))}
+                      className="hover:text-info-text"
+                    >
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                  </span>
+                );
+              })}
+              {selectedDisciplines.map(disc => (
                 <span
-                  key={id}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-info-soft text-info-text border border-info-border text-[11px] font-medium"
+                  key={disc}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-success-soft text-success-text border border-success-border text-[11px] font-medium"
                 >
-                  <span>Project: {p?.name || id}</span>
-                  <button aria-label="Close"
+                  <span>Discipline: {disc}</span>
+                  <button
+                    aria-label="Close"
                     type="button"
-                    onClick={() => setSelectedProjects(selectedProjects.filter(x => x !== id))}
-                    className="hover:text-info-text"
+                    onClick={() => setSelectedDisciplines(selectedDisciplines.filter(x => x !== disc))}
+                    className="hover:text-success-text"
                   >
                     <X className="h-2.5 w-2.5" />
                   </button>
                 </span>
-              );
-            })}
-
-            {selectedDisciplines.map(disc => (
-              <span
-                key={disc}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-success-soft text-success-text border border-success-border text-[11px] font-medium"
-              >
-                <span>Discipline: {disc}</span>
-                <button aria-label="Close"
-                  type="button"
-                  onClick={() => setSelectedDisciplines(selectedDisciplines.filter(x => x !== disc))}
-                  className="hover:text-success-text"
-                >
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              </span>
-            ))}
-
-            {selectedStatuses.map(st => {
-              const opt = statusFilterOptions.find(o => o.value === st);
-              return (
-                <span
-                  key={st}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-surface text-foreground dark:text-muted-foreground border border-border text-[11px] font-medium"
-                >
-                  <span>Status: {opt?.label || st}</span>
-                  <button aria-label="Close"
-                    type="button"
-                    onClick={() => setSelectedStatuses(selectedStatuses.filter(x => x !== st))}
-                    className="hover:text-accent-soft-text"
+              ))}
+              {selectedStatuses.map(st => {
+                const opt = statusFilterOptions.find(o => o.value === st);
+                return (
+                  <span
+                    key={st}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-surface text-foreground dark:text-muted-foreground border border-border text-[11px] font-medium"
                   >
-                    <X className="h-2.5 w-2.5" />
-                  </button>
-                </span>
-              );
-            })}
-
-            {selectedPriorities.map(prio => {
-              const opt = priorityFilterOptions.find(o => o.value === prio);
-              return (
-                <span
-                  key={prio}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-danger-soft text-danger-text border border-danger-border text-[11px] font-medium"
-                >
-                  <span>Priority: {opt?.label || prio}</span>
-                  <button aria-label="Close"
-                    type="button"
-                    onClick={() => setSelectedPriorities(selectedPriorities.filter(x => x !== prio))}
-                    className="hover:text-danger-text"
+                    <span>Status: {opt?.label || st}</span>
+                    <button
+                      aria-label="Close"
+                      type="button"
+                      onClick={() => setSelectedStatuses(selectedStatuses.filter(x => x !== st))}
+                      className="hover:text-accent-soft-text"
+                    >
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                  </span>
+                );
+              })}
+              {selectedPriorities.map(prio => {
+                const opt = priorityFilterOptions.find(o => o.value === prio);
+                return (
+                  <span
+                    key={prio}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-danger-soft text-danger-text border border-danger-border text-[11px] font-medium"
                   >
-                    <X className="h-2.5 w-2.5" />
-                  </button>
-                </span>
-              );
-            })}
-
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedProjects([]);
-                setSelectedDisciplines([]);
-                setSelectedStatuses([]);
-                setSelectedPriorities([]);
-              }}
-              className="text-[11px] font-semibold text-muted-foreground hover:text-foreground ml-1 underline cursor-pointer"
-            >
-              Clear all
-            </button>
-          </div>
-        )}
-      </div>
+                    <span>Priority: {opt?.label || prio}</span>
+                    <button
+                      aria-label="Close"
+                      type="button"
+                      onClick={() => setSelectedPriorities(selectedPriorities.filter(x => x !== prio))}
+                      className="hover:text-danger-text"
+                    >
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                  </span>
+                );
+              })}
+            </>
+          ) : undefined
+        }
+      />
 
       {/* RFI Cards List */}
       <div className="space-y-3">
@@ -534,15 +509,18 @@ export function DesignRfiTracker() {
                 key={r.id}
                 data-record-id={r.id}
                 data-highlight={highlightId === r.id || undefined}
-                onClick={() => openRfiForm(r, "view")}
-                className="p-5 rounded-lg border border-border bg-card hover:border-border-active transition-all shadow-sm space-y-3 cursor-pointer"
+                className="p-5 rounded-lg border border-border bg-card hover:border-border-active transition-all shadow-sm space-y-3"
               >
                 {/* Header line */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-mono font-semibold text-sm text-accent-soft-text dark:text-muted-foreground">
+                    <button
+                      type="button"
+                      onClick={() => openRfiForm(r, "view")}
+                      className="font-mono font-semibold text-sm text-accent-soft-text dark:text-muted-foreground hover:underline cursor-pointer"
+                    >
                       {r.rfiNumber}
-                    </span>
+                    </button>
                     <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${pBadge.color}`}>
                       {pBadge.label}
                     </span>
@@ -563,7 +541,13 @@ export function DesignRfiTracker() {
                 {/* Subject & Description */}
                 <div>
                   <h3 className="font-semibold text-sm text-foreground mb-1">
-                    {r.subject}
+                    <button
+                      type="button"
+                      onClick={() => openRfiForm(r, "view")}
+                      className="text-left hover:underline cursor-pointer"
+                    >
+                      {r.subject}
+                    </button>
                   </h3>
                   <p className="text-xs text-muted-foreground leading-relaxed">
                     {r.queryDescription}

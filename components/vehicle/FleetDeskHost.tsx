@@ -16168,7 +16168,7 @@ export default function FleetDeskHost({
                   </div>
 
                   {/* Scan Attached vs Pending Toggle */}
-                  <div className="flex items-center gap-1 p-1 bg-surface border border-border rounded-lg shrink-0">
+                  <div className="flex flex-wrap items-center gap-1 p-1 bg-surface border border-border rounded-lg sm:shrink-0">
                     <button
                       type="button"
                       onClick={() => setDocVaultScanStatusFilter("ALL")}
@@ -16185,7 +16185,7 @@ export default function FleetDeskHost({
                       onClick={() => setDocVaultScanStatusFilter("ATTACHED")}
                       className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${
                         docVaultScanStatusFilter === "ATTACHED"
-                          ? "bg-success text-white shadow-2xs"
+                          ? "bg-success-soft text-success-text border border-success-border shadow-2xs"
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
@@ -16196,7 +16196,7 @@ export default function FleetDeskHost({
                       onClick={() => setDocVaultScanStatusFilter("PENDING")}
                       className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${
                         docVaultScanStatusFilter === "PENDING"
-                          ? "bg-warning text-white shadow-2xs"
+                          ? "bg-warning-soft text-warning-text border border-warning-border shadow-2xs"
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
@@ -16955,7 +16955,7 @@ export default function FleetDeskHost({
 
               {/* Expiry / Lifecycle Filter Pills & Action Buttons */}
               <div className="flex items-center gap-2 overflow-x-auto pb-1 md:pb-0 scrollbar-none flex-wrap sm:flex-nowrap">
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex flex-wrap items-center gap-1 sm:shrink-0">
                   {[
                     { id: "ALL", label: `All (${parts.length})` },
                     { id: "ACTIVE_WARRANTY", label: `Active Warranty (${partsKpis.activeWarranties})` },
@@ -16977,7 +16977,7 @@ export default function FleetDeskHost({
                     </button>
                   ))}
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                   {canExportParts && (
                     <AppButton
                       type="button"
@@ -17722,10 +17722,11 @@ export default function FleetDeskHost({
                   {salesSearchQuery && (
                     <button
                       type="button"
+                      aria-label="Clear sales search"
                       onClick={() => setSalesSearchQuery("")}
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-xs"
                     >
-                      ✕
+                      <X className="h-3.5 w-3.5" />
                     </button>
                   )}
                 </div>
@@ -17744,7 +17745,7 @@ export default function FleetDeskHost({
                 </select>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                 {canExportSales && (
                   <AppButton
                     type="button"
@@ -27614,7 +27615,7 @@ export default function FleetDeskHost({
                       </div>
                     </div>
                   ) : (
-                    <div className="p-6 rounded-xl border border-dashed border-border text-center space-y-1.5">
+                    <div className="p-6 rounded-xl border border-border bg-sunken/30 text-center space-y-1.5">
                       <Car className="h-8 w-8 text-muted-foreground mx-auto" />
                       <p className="text-xs font-semibold text-foreground">Select a vehicle from the dropdown above</p>
                       <p className="text-2xs text-muted-foreground">The vehicle's complete specifications, registration, compliance status, and lifetime investment ledger will appear here for review before entering sale terms.</p>
@@ -28805,7 +28806,7 @@ export default function FleetDeskHost({
                   <div className="p-3.5 rounded-xl border border-border bg-surface space-y-1">
                     <span className="text-xs font-bold text-muted-foreground">Exterior paint colour</span>
                     <div className="font-semibold text-foreground text-xs flex items-center gap-1.5">
-                      <span className="h-3.5 w-3.5 rounded-full border border-border shrink-0 shadow-2xs" style={{ backgroundColor: viewingVehicle.paint_color || "#334155" }} />
+                      <span className="h-3.5 w-3.5 rounded-full border border-border shrink-0 shadow-2xs" style={{ backgroundColor: viewingVehicle.paint_color || "var(--muted-foreground)" }} />
                       <span className="truncate">{viewingVehicle.paint_color || "Standard"}</span>
                     </div>
                   </div>
@@ -29132,7 +29133,7 @@ export default function FleetDeskHost({
                 </div>
 
                 {dossierData.docs.length === 0 ? (
-                  <div className="p-8 rounded-xl border border-dashed border-border text-center text-xs text-muted-foreground">
+                  <div className="p-8 rounded-xl border border-border bg-sunken/30 text-center text-xs text-muted-foreground">
                     No physical documents or scans attached to this vehicle record yet. Click "+ Upload Document" to attach RC, Invoice, Insurance or PUC scans.
                   </div>
                 ) : (

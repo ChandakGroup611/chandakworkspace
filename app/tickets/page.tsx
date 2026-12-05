@@ -47,6 +47,7 @@ import { MultiSelectFilter } from "@/components/ui/MultiSelectFilter";
 import { cn } from "@/lib/utils";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
+import { ResultCount } from "@/components/ui/ResultCount";
 
 export default function TicketsPage() {
   return (
@@ -60,14 +61,14 @@ function istDay(value: string | null | undefined): string {
   if (!value) return "";
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(d);
 }
 
 function formatDate(value: string | null | undefined): string {
   if (!value) return "—";
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+  return new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).format(d);
 }
 
 function TicketsPageContent() {
@@ -607,7 +608,7 @@ function TicketsPageContent() {
             className={cn(
               "p-3 rounded-lg border text-left transition-all",
               selectedCard === "OPEN"
-                ? "bg-info-soft border-info-border shadow-xs ring-2 ring-sky-500/30"
+                ? "bg-info-soft border-info-border shadow-xs ring-2 ring-info-border"
                 : "bg-surface/60 border-border hover:bg-surface hover:border-border-active"
             )}
           >
@@ -622,7 +623,7 @@ function TicketsPageContent() {
             className={cn(
               "p-3 rounded-lg border text-left transition-all",
               selectedCard === "IN_PROGRESS"
-                ? "bg-warning-soft border-warning-border shadow-xs ring-2 ring-amber-500/30"
+                ? "bg-warning-soft border-warning-border shadow-xs ring-2 ring-warning-border"
                 : "bg-surface/60 border-border hover:bg-surface hover:border-border-active"
             )}
           >
@@ -637,7 +638,7 @@ function TicketsPageContent() {
             className={cn(
               "p-3 rounded-lg border text-left transition-all",
               selectedCard === "RESOLVED"
-                ? "bg-success-soft border-success-border shadow-xs ring-2 ring-emerald-500/30"
+                ? "bg-success-soft border-success-border shadow-xs ring-2 ring-success-border"
                 : "bg-surface/60 border-border hover:bg-surface hover:border-border-active"
             )}
           >
@@ -671,11 +672,18 @@ function TicketsPageContent() {
             <MultiSelectFilter placeholder="Category" options={categoryOptions} selectedValues={selectedCategories} onChange={setSelectedCategories} />
 
             <ResetFiltersButton hasFilters={hasActiveFilters} onReset={handleClearAllFilters} />
+
+            <ResultCount
+              showing={filteredTickets.length}
+              total={tickets.length}
+              label="tickets"
+              className="sm:ml-auto"
+            />
           </div>
 
           {/* Date Filtering Section */}
           <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-border/50 text-xs">
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
               <Calendar className="h-3.5 w-3.5 text-muted" aria-hidden />
               <span className="font-semibold text-subtle text-[11px]">Date Filter:</span>
               <select
@@ -691,7 +699,7 @@ function TicketsPageContent() {
 
             {/* Created Date Inputs */}
             {(dateMode === "CREATED" || dateMode === "BOTH") && (
-              <div className="flex items-center gap-1.5 shrink-0 bg-sunken/40 px-2 py-0.5 rounded border border-border/40">
+              <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0 bg-sunken/40 px-2 py-0.5 rounded border border-border/40">
                 <span className="text-[11px] text-muted">Created:</span>
                 <input
                   type="date"
@@ -711,6 +719,7 @@ function TicketsPageContent() {
                 {(createdFrom || createdTo) && (
                   <button
                     type="button"
+                    aria-label="Clear created dates"
                     onClick={() => {
                       setCreatedFrom("");
                       setCreatedTo("");
@@ -726,7 +735,7 @@ function TicketsPageContent() {
 
             {/* Due Date Inputs */}
             {(dateMode === "DUE" || dateMode === "BOTH") && (
-              <div className="flex items-center gap-1.5 shrink-0 bg-sunken/40 px-2 py-0.5 rounded border border-border/40">
+              <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0 bg-sunken/40 px-2 py-0.5 rounded border border-border/40">
                 <span className="text-[11px] text-muted">Due:</span>
                 <input
                   type="date"
@@ -746,6 +755,7 @@ function TicketsPageContent() {
                 {(dueFrom || dueTo) && (
                   <button
                     type="button"
+                    aria-label="Clear due dates"
                     onClick={() => {
                       setDueFrom("");
                       setDueTo("");
@@ -776,7 +786,7 @@ function TicketsPageContent() {
             {searchQuery && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-accent-soft text-accent-soft-text border border-border">
                 Search: &ldquo;{searchQuery}&rdquo;
-                <button type="button" onClick={() => setSearchQuery("")} className="hover:text-danger">
+                <button type="button" aria-label="Remove search filter" onClick={() => setSearchQuery("")} className="hover:text-danger">
                   <X className="h-3 w-3" />
                 </button>
               </span>
@@ -785,7 +795,7 @@ function TicketsPageContent() {
             {selectedCard && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20">
                 Status: {selectedCard === "OPEN" ? "Open" : selectedCard === "IN_PROGRESS" ? "In Progress" : "Resolved"}
-                <button type="button" onClick={() => setSelectedCard(null)} className="hover:text-danger">
+                <button type="button" aria-label="Remove status card filter" onClick={() => setSelectedCard(null)} className="hover:text-danger">
                   <X className="h-3 w-3" />
                 </button>
               </span>
@@ -794,7 +804,7 @@ function TicketsPageContent() {
             {selectedScopes.map((scope) => (
               <span key={scope} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-accent-soft text-accent-soft-text border border-border">
                 Scope: {scope}
-                <button type="button" onClick={() => setSelectedScopes((prev) => prev.filter((s) => s !== scope))} className="hover:text-danger">
+                <button type="button" aria-label={`Remove scope filter ${scope}`} onClick={() => setSelectedScopes((prev) => prev.filter((s) => s !== scope))} className="hover:text-danger">
                   <X className="h-3 w-3" />
                 </button>
               </span>
@@ -803,7 +813,7 @@ function TicketsPageContent() {
             {selectedStatuses.map((status) => (
               <span key={status} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-accent-soft text-accent-soft-text border border-border">
                 Status: {status}
-                <button type="button" onClick={() => setSelectedStatuses((prev) => prev.filter((s) => s !== status))} className="hover:text-danger">
+                <button type="button" aria-label={`Remove status filter ${status}`} onClick={() => setSelectedStatuses((prev) => prev.filter((s) => s !== status))} className="hover:text-danger">
                   <X className="h-3 w-3" />
                 </button>
               </span>
@@ -812,7 +822,7 @@ function TicketsPageContent() {
             {selectedPriorities.map((prio) => (
               <span key={prio} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-accent-soft text-accent-soft-text border border-border">
                 Priority: {prio}
-                <button type="button" onClick={() => setSelectedPriorities((prev) => prev.filter((p) => p !== prio))} className="hover:text-danger">
+                <button type="button" aria-label={`Remove priority filter ${prio}`} onClick={() => setSelectedPriorities((prev) => prev.filter((p) => p !== prio))} className="hover:text-danger">
                   <X className="h-3 w-3" />
                 </button>
               </span>
@@ -821,7 +831,7 @@ function TicketsPageContent() {
             {selectedDepartments.map((dept) => (
               <span key={dept} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-accent-soft text-accent-soft-text border border-border">
                 Dept: {dept}
-                <button type="button" onClick={() => setSelectedDepartments((prev) => prev.filter((d) => d !== dept))} className="hover:text-danger">
+                <button type="button" aria-label={`Remove department filter ${dept}`} onClick={() => setSelectedDepartments((prev) => prev.filter((d) => d !== dept))} className="hover:text-danger">
                   <X className="h-3 w-3" />
                 </button>
               </span>
@@ -830,7 +840,7 @@ function TicketsPageContent() {
             {selectedAssignees.map((assignee) => (
               <span key={assignee} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-accent-soft text-accent-soft-text border border-border">
                 Assignee: {assignee}
-                <button type="button" onClick={() => setSelectedAssignees((prev) => prev.filter((a) => a !== assignee))} className="hover:text-danger">
+                <button type="button" aria-label={`Remove assignee filter ${assignee}`} onClick={() => setSelectedAssignees((prev) => prev.filter((a) => a !== assignee))} className="hover:text-danger">
                   <X className="h-3 w-3" />
                 </button>
               </span>
@@ -839,7 +849,7 @@ function TicketsPageContent() {
             {selectedCategories.map((cat) => (
               <span key={cat} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-accent-soft text-accent-soft-text border border-border">
                 Category: {cat}
-                <button type="button" onClick={() => setSelectedCategories((prev) => prev.filter((c) => c !== cat))} className="hover:text-danger">
+                <button type="button" aria-label={`Remove category filter ${cat}`} onClick={() => setSelectedCategories((prev) => prev.filter((c) => c !== cat))} className="hover:text-danger">
                   <X className="h-3 w-3" />
                 </button>
               </span>
@@ -850,6 +860,7 @@ function TicketsPageContent() {
                 Created: {createdFrom || "start"} → {createdTo || "now"}
                 <button
                   type="button"
+                  aria-label="Remove created date range filter"
                   onClick={() => {
                     setCreatedFrom("");
                     setCreatedTo("");
@@ -866,6 +877,7 @@ function TicketsPageContent() {
                 Due: {dueFrom || "start"} → {dueTo || "now"}
                 <button
                   type="button"
+                  aria-label="Remove due date range filter"
                   onClick={() => {
                     setDueFrom("");
                     setDueTo("");
