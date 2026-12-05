@@ -8,6 +8,8 @@ import { designModuleTools } from "@/lib/copilot/tools/design-tools";
 import { createActionProposal } from "@/lib/copilot/actions/proposal-engine";
 import { streamLLMResponse, type ChatMessage } from "@/lib/copilot/llm-provider";
 import type { ToolExecutionContext } from "@/lib/copilot/types";
+import { canAccessTask, hasPermission } from "@/lib/permissions";
+import { getVisibleTasks } from "@/lib/repositories/tasks";
 
 export const runtime = "nodejs";
 
@@ -220,56 +222,65 @@ export async function POST(req: NextRequest) {
 
           if (isActionIntent && taskUuidMatch) {
             const taskId = taskUuidMatch[0];
-            const { data: statuses } = await supabaseAdmin
-              .from("status_master")
-              .select("id, status_name, status_code");
-
-            let targetStatus = (statuses || []).find((s) =>
-              normalizedQuery.includes(s.status_name.toLowerCase()) ||
-              normalizedQuery.includes(s.status_code.toLowerCase())
-            );
-
-            if (!targetStatus) {
-              targetStatus = (statuses || []).find((s) => s.status_code === "HOLD") || statuses?.[0];
-            }
-
-            if (targetStatus) {
-              const proposal = await createActionProposal({
-                conversationId,
-                userId: user.id,
-                userEmail: user.email || "",
-                actionType: "UPDATE_TASK_STATUS",
-                targetEntityType: "task",
-                targetEntityId: taskId,
-                payload: {
-                  newStatusId: targetStatus.id,
-                  remark: "Status updated via Chandak Copilot"
-                },
-                previewData: {
-                  field: "Status",
-                  targetStatusName: targetStatus.status_name || targetStatus.status_code,
-                  taskId
-                }
-              });
-
-              actionPreviewData = {
-                proposalId: proposal.proposalId,
-                actionType: "UPDATE_TASK_STATUS",
-                targetEntityId: taskId,
-                targetEntityType: "task",
-                previewTitle: `Update Task Status to ${targetStatus.status_name || targetStatus.status_code}`,
-                currentValue: "Current Status",
-                proposedValue: targetStatus.status_name || targetStatus.status_code,
-                expiresAt: proposal.expiresAt,
-                status: "PENDING_CONFIRMATION",
-                requiresExplicitConfirmation: true
-              };
-
-              const proposalText = `I have prepared an action proposal to update Task \`${taskId}\` status to **${targetStatus.status_name || targetStatus.status_code}**.\n\nPlease review the preview card below and click **Confirm & Execute** to apply the change.`;
-              await streamWords(proposalText);
+            const isSuper = await hasPermission(user.id, "SUPER_ADMIN");
+            const [canAccess, canUpdate] = await Promise.all([
+              canAccessTask(user.id, taskId),
+              hasPermission(user.id, "TASKS_UPDATE"),
+            ]);
+            if (!isSuper && (!canAccess || !canUpdate)) {
+              await streamWords("Permission denied: you do not have update access for this task.");
             } else {
-              const statusPromptText = `I identified the target task (\`${taskId}\`), but could not determine the requested status from your message. Please specify the desired status (e.g., HOLD, IN_PROGRESS, RESOLVED).`;
-              await streamWords(statusPromptText);
+              const { data: statuses } = await supabaseAdmin
+                .from("status_master")
+                .select("id, status_name, status_code");
+
+              let targetStatus = (statuses || []).find((s) =>
+                normalizedQuery.includes(s.status_name.toLowerCase()) ||
+                normalizedQuery.includes(s.status_code.toLowerCase())
+              );
+
+              if (!targetStatus) {
+                targetStatus = (statuses || []).find((s) => s.status_code === "HOLD") || statuses?.[0];
+              }
+
+              if (targetStatus) {
+                const proposal = await createActionProposal({
+                  conversationId,
+                  userId: user.id,
+                  userEmail: user.email || "",
+                  actionType: "UPDATE_TASK_STATUS",
+                  targetEntityType: "task",
+                  targetEntityId: taskId,
+                  payload: {
+                    newStatusId: targetStatus.id,
+                    remark: "Status updated via Chandak Copilot"
+                  },
+                  previewData: {
+                    field: "Status",
+                    targetStatusName: targetStatus.status_name || targetStatus.status_code,
+                    taskId
+                  }
+                });
+
+                actionPreviewData = {
+                  proposalId: proposal.proposalId,
+                  actionType: "UPDATE_TASK_STATUS",
+                  targetEntityId: taskId,
+                  targetEntityType: "task",
+                  previewTitle: `Update Task Status to ${targetStatus.status_name || targetStatus.status_code}`,
+                  currentValue: "Current Status",
+                  proposedValue: targetStatus.status_name || targetStatus.status_code,
+                  expiresAt: proposal.expiresAt,
+                  status: "PENDING_CONFIRMATION",
+                  requiresExplicitConfirmation: true
+                };
+
+                const proposalText = `I have prepared an action proposal to update Task \`${taskId}\` status to **${targetStatus.status_name || targetStatus.status_code}**.\n\nPlease review the preview card below and click **Confirm & Execute** to apply the change.`;
+                await streamWords(proposalText);
+              } else {
+                const statusPromptText = `I identified the target task (\`${taskId}\`), but could not determine the requested status from your message. Please specify the desired status (e.g., HOLD, IN_PROGRESS, RESOLVED).`;
+                await streamWords(statusPromptText);
+              }
             }
           }
           // ------------------------------------------------------------------
@@ -498,15 +509,15 @@ export async function POST(req: NextRequest) {
                   .trim();
 
                 if (cleanSearchTerm.length >= 2) {
-                  const { data: matchedTasks } = await supabaseAdmin
-                    .from("tasks")
-                    .select(`
-                      id, subject, task_code, status_id, start_date, end_date, assigned_to,
-                      status:status_master(status_name, status_code, is_closed)
-                    `)
-                    .ilike("subject", `%${cleanSearchTerm}%`)
-                    .eq("is_deleted", false)
-                    .limit(10);
+                  const visibleTasks = await getVisibleTasks(
+                    user.id,
+                    `id, subject, task_code, status_id, start_date, end_date, assigned_to,
+                     status:status_master(status_name, status_code, is_closed)`
+                  );
+                  const lowerTerm = cleanSearchTerm.toLowerCase();
+                  const matchedTasks = (visibleTasks as any[])
+                    .filter((t) => (t.subject || "").toLowerCase().includes(lowerTerm))
+                    .slice(0, 10);
 
                   if (matchedTasks && matchedTasks.length > 0) {
                     if (matchedTasks.length === 1) {

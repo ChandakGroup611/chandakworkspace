@@ -122,6 +122,25 @@ export async function computeEntityStateHash(
 // 1. Create Action Proposal (Server-Controlled Staging)
 // ============================================================================
 export async function createActionProposal(params: ActionProposalParams) {
+  // Step 0: Fail-closed RBAC & scope check before staging any proposal
+  const superUser = await hasPermission(params.userId, "SUPER_ADMIN");
+  if (!superUser) {
+    if (params.targetEntityType === "task") {
+      const [canAccess, canMutate] = await Promise.all([
+        canAccessTask(params.userId, params.targetEntityId),
+        hasPermission(params.userId, "TASKS_UPDATE"),
+      ]);
+      if (!canAccess || !canMutate) {
+        throw new Error("Permission denied: You are not authorized to propose updates for this task.");
+      }
+    } else if (params.targetEntityType === "vehicle") {
+      const canMutateVehicle = await hasPermission(params.userId, "VEHICLES_UPDATE");
+      if (!canMutateVehicle) {
+        throw new Error("Permission denied: You are not authorized to propose updates for this vehicle.");
+      }
+    }
+  }
+
   // Step 1: Compute Precondition State Hash
   const currentStateHash = await computeEntityStateHash(
     params.targetEntityType,
@@ -356,9 +375,12 @@ export async function executeActionProposal(
   // --------------------------------------------------------------------------
   if (proposal.action_type === "UPDATE_TASK_STATUS") {
     const isSuperAdmin = await hasPermission(userId, "SUPER_ADMIN");
-    const allowed = await canAccessTask(userId, proposal.target_entity_id);
+    const [allowed, canMutate] = await Promise.all([
+      canAccessTask(userId, proposal.target_entity_id),
+      hasPermission(userId, "TASKS_UPDATE"),
+    ]);
 
-    if (!allowed && !isSuperAdmin) {
+    if ((!allowed || !canMutate) && !isSuperAdmin) {
       await supabaseAdmin
         .from("copilot_action_proposals")
         .update({ status: "REJECTED_UNAUTHORIZED" })

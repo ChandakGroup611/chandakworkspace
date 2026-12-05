@@ -26,6 +26,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import * as A from "@/lib/budget/actions";
+import { UniversalRbacConsole } from "@/components/rbac/UniversalRbacConsole";
 import type { CustomField, Entity, RoleRow } from "@/lib/budget/data";
 import {
   BUILTINS,
@@ -325,919 +326,111 @@ export function AccessSettings({
       (!search || `${u.full_name} ${u.email}`.toLowerCase().includes(search.toLowerCase()))
   );
 
-  // Selected role for focused CRUD matrix
-  const [selectedRoleId, setSelectedRoleId] = useState<number>(roles[0]?.id || 1);
-  const activeRole = roles.find((r) => r.id === selectedRoleId) || roles[0];
+  const memberScopePanel = (
+    <section className="panel">
+      <div className="panel-head">
+        <div className="flex items-center gap-2">
+          <Users className="h-4 w-4 text-primary" />
+          <h2>Budget members</h2>
+        </div>
+        <span className="sub">Assign Chandak Workspace users to roles and department / project scopes</span>
+      </div>
+      <div className="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th className="label">Person</th>
+              <th>Role</th>
+              <th>Projects</th>
+              <th>Departments</th>
+              <th>Active</th>
+              <th className="actions-col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {members.map((m) => (
+              <MemberRow
+                key={`${m.user_id}-${m.role_id}-${m.active}-${m.project_ids}-${m.department_ids}`}
+                m={m}
+                roles={roles}
+                projects={projects}
+                departments={departments}
+                me={me}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
 
-  // Matrix View Mode: "crud" = Role-by-Role Granular CRUD, "comparison" = All Roles Side-by-Side
-  const [matrixView, setMatrixView] = useState<"crud" | "comparison">("crud");
-
-  // Modals state
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [newRoleName, setNewRoleName] = useState("");
-  const [newRoleDesc, setNewRoleDesc] = useState("");
-  const [newRolePerms, setNewRolePerms] = useState<Set<string>>(new Set(["project.view", "version.view", "budget.view", "cost.view", "report.view"]));
-
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [editRoleName, setEditRoleName] = useState("");
-  const [editRoleDesc, setEditRoleDesc] = useState("");
-
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-  const [deletingRole, setDeletingRole] = useState<RoleRow | null>(null);
-
-  // Quick template for new role
-  const applyPreset = (preset: "full" | "approver" | "preparer" | "viewer" | "custom") => {
-    const s = new Set<string>();
-    if (preset === "full") {
-      BUDGET_CRUD_RESOURCES.forEach((r) => {
-        s.add(r.viewCode);
-        s.add(r.createCode);
-        s.add(r.updateCode);
-        s.add(r.deleteCode);
-      });
-    } else if (preset === "approver") {
-      BUDGET_CRUD_RESOURCES.forEach((r) => s.add(r.viewCode));
-      s.add("version.approve");
-      s.add("version.override");
-      s.add("report.export");
-    } else if (preset === "preparer") {
-      BUDGET_CRUD_RESOURCES.forEach((r) => s.add(r.viewCode));
-      s.add("version.open");
-      s.add("budget.edit");
-      s.add("budget.import");
-      s.add("cost.enter");
-      s.add("cost.import");
-      s.add("report.export");
-    } else if (preset === "viewer") {
-      BUDGET_CRUD_RESOURCES.forEach((r) => s.add(r.viewCode));
-      s.add("report.export");
-    }
-    setNewRolePerms(s);
-  };
-
-  const handleOpenEdit = (role: RoleRow) => {
-    setEditRoleName(role.name);
-    setEditRoleDesc(role.description || "");
-    setIsEditModalOpen(true);
-  };
-
-  const handleSaveEdit = () => {
-    if (!editRoleName.trim() || !activeRole) return;
-    run(
-      () => A.saveRole(activeRole.id, editRoleName.trim(), editRoleDesc.trim()),
-      () => {
-        setIsEditModalOpen(false);
-        setNotice("Role details updated.");
-      }
-    );
-  };
-
-  const handleOpenDelete = (role: RoleRow) => {
-    setDeletingRole(role);
-    setIsDeleteModalOpen(true);
-  };
-
-  const handleConfirmDelete = () => {
-    if (!deletingRole) return;
-    run(
-      () => A.deleteRole(deletingRole.id),
-      () => {
-        setIsDeleteModalOpen(false);
-        setDeletingRole(null);
-        setSelectedRoleId(roles[0]?.id || 1);
-        setNotice("Role deleted.");
-      }
-    );
-  };
-
-  const handleCreateRole = () => {
-    if (!newRoleName.trim()) return;
-    run(
-      () => A.saveRole(null, newRoleName.trim(), newRoleDesc.trim(), Array.from(newRolePerms)),
-      () => {
-        setIsCreateModalOpen(false);
-        setNewRoleName("");
-        setNewRoleDesc("");
-        setNotice("New role created with configured CRUD permissions.");
-      }
-    );
-  };
-
-  // Toggle permission for active role
-  const handleTogglePerm = (code: string) => {
-    if (!activeRole || activeRole.is_system) return;
-    const hasPerm = activeRole.permissions.includes(code);
-    run(
-      () => A.setRolePermission(activeRole.id, code, !hasPerm),
-      () => setNotice(`Permission ${hasPerm ? "revoked" : "granted"}.`)
-    );
-  };
-
-  // Grant or revoke all for a specific resource
-  const handleToggleResourceAll = (res: ResourceDefinition) => {
-    if (!activeRole || activeRole.is_system) return;
-    const codes = [res.viewCode, res.createCode, res.updateCode, res.deleteCode];
-    const allActive = codes.every((c) => activeRole.permissions.includes(c));
-    const nextPerms = new Set(activeRole.permissions);
-    if (allActive) {
-      codes.forEach((c) => nextPerms.delete(c));
-    } else {
-      codes.forEach((c) => nextPerms.add(c));
-    }
-    run(
-      () => A.batchSetRolePermissions(activeRole.id, Array.from(nextPerms)),
-      () => setNotice(`Updated ${res.name} permissions.`)
-    );
-  };
-
-  // Grant all CRUD to active role
-  const handleGrantAllToRole = () => {
-    if (!activeRole || activeRole.is_system) return;
-    const allCodes = BUDGET_CRUD_RESOURCES.flatMap((r) => [
-      r.viewCode,
-      r.createCode,
-      r.updateCode,
-      r.deleteCode,
-    ]);
-    run(
-      () => A.batchSetRolePermissions(activeRole.id, Array.from(new Set(allCodes))),
-      () => setNotice(`All CRUD rights granted to ${activeRole.name}.`)
-    );
-  };
-
-  // Revoke all from active role
-  const handleRevokeAllFromRole = () => {
-    if (!activeRole || activeRole.is_system) return;
-    run(
-      () => A.batchSetRolePermissions(activeRole.id, []),
-      () => setNotice(`All rights revoked from ${activeRole.name}.`)
-    );
-  };
+      <div className="pt-2 border-t border-line">
+        <h3 className="text-sm font-semibold text-heading mb-2">Add a Chandak Workspace user</h3>
+        <div className="row">
+          <label style={{ minWidth: 200 }}>
+            Search
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.currentTarget.value)}
+              placeholder="Name or email"
+            />
+          </label>
+          <label style={{ flex: 1, minWidth: 240 }}>
+            User
+            <select id="nm-user">
+              {candidates.map((u) => (
+                <option key={u.user_id} value={u.user_id}>
+                  {u.full_name} Â· {u.email}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Role
+            <select id="nm-role">
+              {roles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            className="primary"
+            disabled={pending || !candidates.length}
+            onClick={() => {
+              const user = (document.getElementById("nm-user") as HTMLSelectElement).value;
+              const role = Number((document.getElementById("nm-role") as HTMLSelectElement).value);
+              run(
+                () =>
+                  A.saveMember(
+                    { user_id: user, role_id: role, project_ids: null, department_ids: null, active: true },
+                    true
+                  ),
+                () => setNotice("User added as budget member.")
+              );
+            }}
+          >
+            Add member
+          </button>
+        </div>
+        {!candidates.length && <p className="note">All matching workspace users are already budget members.</p>}
+      </div>
+    </section>
+  );
 
   return (
     <>
       {banner}
-
-      {/* SUPER ADMIN MASTER AUTHORITY BANNER */}
-      <div className="rounded-xl border border-warning-border bg-warning-soft p-4 dark:border-warning-border dark:bg-warning-soft mb-4 transition-all">
-        <div className="flex flex-col sm:flex-row sm:items-start gap-3">
-          <div className="p-2 rounded-lg bg-warning-soft text-warning-text shrink-0 self-start">
-            <Crown className="h-5 w-5" />
-          </div>
-          <div className="space-y-1.5 flex-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-bold text-heading">Super admins: full access</h3>
-              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-warning-soft text-warning-text font-bold">
-                All rights, every project
-              </span>
-              {isSuperAdmin && (
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-success-soft text-success-text font-semibold">
-                  You are signed in as Super Admin
-                </span>
-              )}
-            </div>
-            <p className="text-[12.5px] text-muted leading-relaxed">
-              Super Admins (<code>SUPER_ADMIN</code> / <code>ROLE_SUPER_ADMIN</code>) have universal, unrestricted operational authority across all activities (<strong>View</strong>, <strong>Create</strong>, <strong>Update</strong>, <strong>Delete</strong>) across all projects, versions, budget line items, cost actuals, reports, and IAM configurations. Super Admin authority automatically bypasses all role constraints and department/project limits.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* MEMBERS SECTION */}
-      <section className="panel">
-        <div className="panel-head">
-          <div className="flex items-center gap-2">
-            <Users className="h-4 w-4 text-primary" />
-            <h2>Budget members</h2>
-          </div>
-          <span className="sub">Assign Chandak Workspace users to roles and department / project scopes</span>
-        </div>
-        <div className="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th className="label">Person</th>
-                <th>Role</th>
-                <th>Projects</th>
-                <th>Departments</th>
-                <th>Active</th>
-                <th className="actions-col">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {members.map((m) => (
-                <MemberRow
-                  key={`${m.user_id}-${m.role_id}-${m.active}-${m.project_ids}-${m.department_ids}`}
-                  m={m}
-                  roles={roles}
-                  projects={projects}
-                  departments={departments}
-                  me={me}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="pt-2 border-t border-line">
-          <h3 className="text-sm font-semibold text-heading mb-2">Add a Chandak Workspace user</h3>
-          <div className="row">
-            <label style={{ minWidth: 200 }}>
-              Search
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.currentTarget.value)}
-                placeholder="Name or email"
-              />
-            </label>
-            <label style={{ flex: 1, minWidth: 240 }}>
-              User
-              <select id="nm-user">
-                {candidates.map((u) => (
-                  <option key={u.user_id} value={u.user_id}>
-                    {u.full_name} · {u.email}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Role
-              <select id="nm-role">
-                {roles.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              className="primary"
-              disabled={pending || !candidates.length}
-              onClick={() => {
-                const user = (document.getElementById("nm-user") as HTMLSelectElement).value;
-                const role = Number((document.getElementById("nm-role") as HTMLSelectElement).value);
-                run(
-                  () =>
-                    A.saveMember(
-                      { user_id: user, role_id: role, project_ids: null, department_ids: null, active: true },
-                      true
-                    ),
-                  () => setNotice("User added as budget member.")
-                );
-              }}
-            >
-              Add member
-            </button>
-          </div>
-          {!candidates.length && <p className="note">All matching workspace users are already budget members.</p>}
-        </div>
-      </section>
-
-      {/* ROLES AND RIGHTS CRUD MATRIX SECTION */}
-      <section className="panel">
-        <div className="panel-head">
-          <div>
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-primary" />
-              <h2>Roles and rights</h2>
-            </div>
-            <span className="sub">
-              Action permissions are structured by View, Create, Update, and Delete capabilities across each functional domain.
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {/* View Mode Toggle */}
-            <div className="inline-flex rounded-lg border border-line bg-row-sub p-0.5 text-[12px]">
-              <button
-                type="button"
-                className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
-                  matrixView === "crud"
-                    ? "bg-surface text-foreground shadow-xs font-semibold"
-                    : "text-muted hover:text-foreground"
-                }`}
-                onClick={() => setMatrixView("crud")}
-              >
-                CRUD Matrix by Role
-              </button>
-              <button
-                type="button"
-                className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
-                  matrixView === "comparison"
-                    ? "bg-surface text-foreground shadow-xs font-semibold"
-                    : "text-muted hover:text-foreground"
-                }`}
-                onClick={() => setMatrixView("comparison")}
-              >
-                All Roles Grid
-              </button>
-            </div>
-
-            {/* Create New Role Action */}
-            <button
-              type="button"
-              className="primary inline-flex items-center gap-1.5"
-              onClick={() => {
-                applyPreset("preparer");
-                setIsCreateModalOpen(true);
-              }}
-            >
-              <Plus className="h-4 w-4" />
-              <span>Create New Role</span>
-            </button>
-          </div>
-        </div>
-
-        {/* ROLE SELECTOR CARDS BAR */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-1">
-          {roles.map((r) => {
-            const isSelected = r.id === activeRole.id;
-            return (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => setSelectedRoleId(r.id)}
-                className={`flex items-center gap-2 px-3 py-2 rounded-lg border transition-all text-left shrink-0 ${
-                  isSelected
-                    ? "border-primary bg-primary/10 text-foreground ring-1 ring-primary/30"
-                    : "border-line bg-surface hover:bg-surface-hover text-muted hover:text-foreground"
-                }`}
-              >
-                <div className="flex flex-col">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-semibold text-[13px]">{r.name}</span>
-                    {r.is_system ? (
-                      <span className="px-1.5 py-0.2 rounded text-[11px] font-mono bg-primary/20 text-primary font-bold uppercase">
-                        System
-                      </span>
-                    ) : (
-                      <span className="px-1.5 py-0.2 rounded text-[11px] font-mono bg-line text-muted font-medium">
-                        Custom
-                      </span>
-                    )}
-                  </div>
-                  {r.description && (
-                    <span className="text-[11px] text-muted line-clamp-1 max-w-[200px]">
-                      {r.description}
-                    </span>
-                  )}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* SELECTED ROLE HEADER & ACTION TOOLBAR */}
-        {matrixView === "crud" && (
-          <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border border-line bg-row-sub">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-md bg-surface border border-line">
-                <Key className="h-4 w-4 text-primary" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-[14px] text-heading">{activeRole.name}</span>
-                  {activeRole.is_system ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-success-soft text-success-text">
-                      <Lock className="h-3 w-3" /> System Role (Protected)
-                    </span>
-                  ) : (
-                    <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-surface text-muted border border-line">
-                      Custom Role
-                    </span>
-                  )}
-                </div>
-                <p className="text-[12px] text-muted">
-                  {activeRole.description || (activeRole.is_system ? "System role with fixed operational rights." : "Custom configurable role.")}
-                </p>
-              </div>
-            </div>
-
-            {/* Role Action Controls: View / Edit / Delete / Grant All / Clear */}
-            <div className="flex items-center gap-2">
-              {!activeRole.is_system ? (
-                <>
-                  <button
-                    type="button"
-                    className="btn-action inline-flex items-center gap-1 text-[12px]"
-                    onClick={() => handleOpenEdit(activeRole)}
-                    title="Edit Role Name & Description"
-                  >
-                    <Edit3 className="h-3.5 w-3.5" />
-                    <span>Edit Role</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-action danger inline-flex items-center gap-1 text-[12px]"
-                    onClick={() => handleOpenDelete(activeRole)}
-                    title="Delete Role"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>Delete Role</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-action inline-flex items-center gap-1 text-[12px]"
-                    onClick={handleGrantAllToRole}
-                    disabled={pending}
-                    title="Grant all View, Create, Update, Delete rights"
-                  >
-                    <Check className="h-3.5 w-3.5 text-success-text" />
-                    <span>Grant All</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-action inline-flex items-center gap-1 text-[12px]"
-                    onClick={handleRevokeAllFromRole}
-                    disabled={pending}
-                    title="Revoke all rights from this role"
-                  >
-                    <X className="h-3.5 w-3.5 text-danger-text" />
-                    <span>Clear All</span>
-                  </button>
-                </>
-              ) : (
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-success-soft text-success-text font-semibold text-[12px]">
-                  <Check className="h-4 w-4" />
-                  <span>All CRUD Rights Permanently Active</span>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* 1. VIEW MODE: ROLE-BY-ROLE GRANULAR CRUD MATRIX */}
-        {matrixView === "crud" && (
-          <div className="scroll">
-            <table className="matrix">
-              <thead>
-                <tr>
-                  <th style={{ minWidth: 260 }}>Functional Module / Entity</th>
-                  <th className="text-center" style={{ width: 140 }}>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-info-soft text-info-text font-bold text-[11px]">
-                      View [R]
-                    </span>
-                  </th>
-                  <th className="text-center" style={{ width: 140 }}>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-success-soft text-success-text font-bold text-[11px]">
-                      Create [C]
-                    </span>
-                  </th>
-                  <th className="text-center" style={{ width: 140 }}>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-warning-soft text-warning-text font-bold text-[11px]">
-                      Update [U]
-                    </span>
-                  </th>
-                  <th className="text-center" style={{ width: 140 }}>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-danger-soft text-danger-text font-bold text-[11px]">
-                      Delete [D]
-                    </span>
-                  </th>
-                  <th className="text-center" style={{ width: 100 }}>
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {BUDGET_CRUD_RESOURCES.map((res) => {
-                  const Icon = RESOURCE_ICONS[res.key] || FolderKanban;
-                  const isSys = activeRole.is_system;
-
-                  const hasView = isSys || activeRole.permissions.includes(res.viewCode);
-                  const hasCreate = isSys || activeRole.permissions.includes(res.createCode);
-                  const hasUpdate = isSys || activeRole.permissions.includes(res.updateCode);
-                  const hasDelete = isSys || activeRole.permissions.includes(res.deleteCode);
-
-                  const allChecked = hasView && hasCreate && hasUpdate && hasDelete;
-
-                  return (
-                    <tr key={res.key} className="hover:bg-surface-hover/60 transition-colors">
-                      {/* Resource Name and Description */}
-                      <td className="py-3">
-                        <div className="flex items-start gap-2.5">
-                          <div className="p-1.5 rounded-md bg-row-sub text-primary shrink-0 mt-0.5">
-                            <Icon className="h-4 w-4" />
-                          </div>
-                          <div>
-                            <span className="font-semibold text-heading block text-[13px]">{res.name}</span>
-                            <span className="text-[11.5px] text-muted leading-tight block">{res.description}</span>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* View [R] */}
-                      <td className="text-center py-2.5">
-                        <label className="inline-flex items-center justify-center gap-1.5 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={hasView}
-                            disabled={isSys || pending}
-                            onChange={() => handleTogglePerm(res.viewCode)}
-                            className="h-4 w-4 rounded border-line text-info-text focus:ring-sky-500 accent-sky-600 cursor-pointer"
-                          />
-                          <span className={`text-[11.5px] font-medium ${hasView ? "text-info-text font-semibold" : "text-muted"}`}>
-                            View
-                          </span>
-                        </label>
-                      </td>
-
-                      {/* Create [C] */}
-                      <td className="text-center py-2.5">
-                        <label className="inline-flex items-center justify-center gap-1.5 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={hasCreate}
-                            disabled={isSys || pending}
-                            onChange={() => handleTogglePerm(res.createCode)}
-                            className="h-4 w-4 rounded border-line text-success-text focus:ring-emerald-500 accent-emerald-600 cursor-pointer"
-                          />
-                          <span className={`text-[11.5px] font-medium ${hasCreate ? "text-success-text font-semibold" : "text-muted"}`}>
-                            Create
-                          </span>
-                        </label>
-                      </td>
-
-                      {/* Update [U] */}
-                      <td className="text-center py-2.5">
-                        <label className="inline-flex items-center justify-center gap-1.5 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={hasUpdate}
-                            disabled={isSys || pending}
-                            onChange={() => handleTogglePerm(res.updateCode)}
-                            className="h-4 w-4 rounded border-line text-warning-text focus:ring-amber-500 accent-amber-600 cursor-pointer"
-                          />
-                          <span className={`text-[11.5px] font-medium ${hasUpdate ? "text-warning-text font-semibold" : "text-muted"}`}>
-                            Update
-                          </span>
-                        </label>
-                      </td>
-
-                      {/* Delete [D] */}
-                      <td className="text-center py-2.5">
-                        <label className="inline-flex items-center justify-center gap-1.5 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={hasDelete}
-                            disabled={isSys || pending}
-                            onChange={() => handleTogglePerm(res.deleteCode)}
-                            className="h-4 w-4 rounded border-line text-danger-text focus:ring-rose-500 accent-rose-600 cursor-pointer"
-                          />
-                          <span className={`text-[11.5px] font-medium ${hasDelete ? "text-danger-text font-semibold" : "text-muted"}`}>
-                            Delete
-                          </span>
-                        </label>
-                      </td>
-
-                      {/* Row Action: Toggle All */}
-                      <td className="text-center py-2.5">
-                        {!isSys ? (
-                          <button
-                            type="button"
-                            className="btn-action text-[11px] px-2 py-0.5"
-                            onClick={() => handleToggleResourceAll(res)}
-                            disabled={pending}
-                            title={allChecked ? "Revoke all actions for this entity" : "Grant all actions for this entity"}
-                          >
-                            {allChecked ? "Revoke All" : "Grant All"}
-                          </button>
-                        ) : (
-                          <span className="text-[11px] text-success-text font-medium">Locked</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {/* 2. VIEW MODE: ALL ROLES SIDE-BY-SIDE GRID */}
-        {matrixView === "comparison" && (
-          <div className="scroll">
-            <table className="matrix">
-              <thead>
-                <tr>
-                  <th style={{ minWidth: 220 }}>Resource</th>
-                  {roles.map((r) => (
-                    <th key={r.id} className="text-center" style={{ minWidth: 160 }}>
-                      <div className="flex flex-col items-center gap-1">
-                        <span className="font-bold text-[13px]">{r.name}</span>
-                        {r.is_system ? (
-                          <span className="px-1.5 py-0.2 rounded text-[11px] bg-primary/20 text-primary font-bold">
-                            System
-                          </span>
-                        ) : (
-                          <span className="px-1.5 py-0.2 rounded text-[11px] bg-line text-muted">
-                            Custom
-                          </span>
-                        )}
-                      </div>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {BUDGET_CRUD_RESOURCES.map((res) => {
-                  const Icon = RESOURCE_ICONS[res.key] || FolderKanban;
-                  return (
-                    <tr key={res.key}>
-                      <td className="py-2.5">
-                        <div className="flex items-center gap-2">
-                          <Icon className="h-4 w-4 text-primary shrink-0" />
-                          <span className="font-semibold text-heading text-[12.5px]">{res.name}</span>
-                        </div>
-                      </td>
-                      {roles.map((r) => {
-                        const isSys = r.is_system;
-                        const hasV = isSys || r.permissions.includes(res.viewCode);
-                        const hasC = isSys || r.permissions.includes(res.createCode);
-                        const hasU = isSys || r.permissions.includes(res.updateCode);
-                        const hasD = isSys || r.permissions.includes(res.deleteCode);
-
-                        return (
-                          <td key={r.id} className="text-center py-2.5">
-                            <div className="inline-flex items-center gap-1 bg-row-sub px-2 py-1 rounded border border-line text-[11px] font-mono">
-                              <span className={hasV ? "text-info-text font-bold" : "text-muted/40"}>V</span>
-                              <span className="text-line-strong">·</span>
-                              <span className={hasC ? "text-success-text font-bold" : "text-muted/40"}>C</span>
-                              <span className="text-line-strong">·</span>
-                              <span className={hasU ? "text-warning-text font-bold" : "text-muted/40"}>U</span>
-                              <span className="text-line-strong">·</span>
-                              <span className={hasD ? "text-danger-text font-bold" : "text-muted/40"}>D</span>
-                            </div>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      {/* CREATE NEW ROLE MODAL */}
-      {isCreateModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-2xl rounded-xl border border-line bg-surface p-6 shadow-xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-line mb-4">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="h-5 w-5 text-primary" />
-                <h3 className="text-base font-bold text-heading">Create New Budget Role</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsCreateModalOpen(false)}
-                className="text-muted hover:text-foreground p-1 rounded"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <label className="text-xs font-semibold text-muted block mb-1">Role Name *</label>
-                <input
-                  type="text"
-                  value={newRoleName}
-                  onChange={(e) => setNewRoleName(e.target.value)}
-                  placeholder="e.g. Site Engineer, Billing Manager, Project Reviewer"
-                  className="w-full"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-muted block mb-1">Role Description</label>
-                <input
-                  type="text"
-                  value={newRoleDesc}
-                  onChange={(e) => setNewRoleDesc(e.target.value)}
-                  placeholder="Briefly describe what responsibilities this role handles"
-                  className="w-full"
-                />
-              </div>
-
-              {/* Presets */}
-              <div>
-                <label className="text-xs font-semibold text-muted block mb-1">Quick Capability Presets</label>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => applyPreset("preparer")}
-                    className="btn-action text-xs"
-                  >
-                    Budget Preparer (CRUD Budget & Cost)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyPreset("approver")}
-                    className="btn-action text-xs"
-                  >
-                    Approver (View + Approve Versions)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyPreset("viewer")}
-                    className="btn-action text-xs"
-                  >
-                    Auditor / Read-Only (View all)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyPreset("full")}
-                    className="btn-action text-xs"
-                  >
-                    Full CRUD on All Modules
-                  </button>
-                </div>
-              </div>
-
-              {/* Initial CRUD matrix configuration */}
-              <div>
-                <label className="text-xs font-semibold text-muted block mb-2">Configure Initial CRUD Rights</label>
-                <div className="rounded-lg border border-line overflow-hidden">
-                  <table className="matrix w-full text-xs">
-                    <thead>
-                      <tr>
-                        <th className="label">Resource</th>
-                        <th className="text-center">View</th>
-                        <th className="text-center">Create</th>
-                        <th className="text-center">Update</th>
-                        <th className="text-center">Delete</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {BUDGET_CRUD_RESOURCES.map((res) => {
-                        const toggle = (code: string) => {
-                          const next = new Set(newRolePerms);
-                          if (next.has(code)) next.delete(code);
-                          else next.add(code);
-                          setNewRolePerms(next);
-                        };
-
-                        return (
-                          <tr key={res.key}>
-                            <td className="font-medium text-heading py-1.5">{res.name}</td>
-                            <td className="text-center py-1.5">
-                              <input
-                                type="checkbox"
-                                checked={newRolePerms.has(res.viewCode)}
-                                onChange={() => toggle(res.viewCode)}
-                              />
-                            </td>
-                            <td className="text-center py-1.5">
-                              <input
-                                type="checkbox"
-                                checked={newRolePerms.has(res.createCode)}
-                                onChange={() => toggle(res.createCode)}
-                              />
-                            </td>
-                            <td className="text-center py-1.5">
-                              <input
-                                type="checkbox"
-                                checked={newRolePerms.has(res.updateCode)}
-                                onChange={() => toggle(res.updateCode)}
-                              />
-                            </td>
-                            <td className="text-center py-1.5">
-                              <input
-                                type="checkbox"
-                                checked={newRolePerms.has(res.deleteCode)}
-                                onChange={() => toggle(res.deleteCode)}
-                              />
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-4 border-t border-line mt-6">
-              <button
-                type="button"
-                onClick={() => setIsCreateModalOpen(false)}
-                className="btn-action"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="primary"
-                disabled={pending || !newRoleName.trim()}
-                onClick={handleCreateRole}
-              >
-                Create Role with Configured Rights
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* EDIT ROLE MODAL */}
-      {isEditModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-xl border border-line bg-surface p-6 shadow-xl">
-            <div className="flex items-center justify-between pb-3 border-b border-line mb-4">
-              <div className="flex items-center gap-2">
-                <Edit3 className="h-5 w-5 text-primary" />
-                <h3 className="text-base font-bold text-heading">Edit Role Details</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsEditModalOpen(false)}
-                className="text-muted hover:text-foreground p-1 rounded"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <label className="text-xs font-semibold text-muted block mb-1">Role Name *</label>
-                <input
-                  type="text"
-                  value={editRoleName}
-                  onChange={(e) => setEditRoleName(e.target.value)}
-                  className="w-full"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-muted block mb-1">Role Description</label>
-                <input
-                  type="text"
-                  value={editRoleDesc}
-                  onChange={(e) => setEditRoleDesc(e.target.value)}
-                  className="w-full"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-4 border-t border-line mt-6">
-              <button
-                type="button"
-                onClick={() => setIsEditModalOpen(false)}
-                className="btn-action"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="primary"
-                disabled={pending || !editRoleName.trim()}
-                onClick={handleSaveEdit}
-              >
-                Save Changes
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* DELETE ROLE MODAL */}
-      {isDeleteModalOpen && deletingRole && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-xl border border-bad/30 bg-surface p-6 shadow-xl">
-            <div className="flex items-center gap-3 text-bad mb-3">
-              <AlertTriangle className="h-6 w-6 shrink-0" />
-              <h3 className="text-base font-bold text-heading">Delete Role: {deletingRole.name}</h3>
-            </div>
-
-            <p className="text-sm text-muted mb-4 leading-relaxed">
-              Are you sure you want to delete the role <strong>{deletingRole.name}</strong>?
-              This action will revoke all permissions linked to this role. If any workspace users currently have this role, reassign them before deleting.
-            </p>
-
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-line">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsDeleteModalOpen(false);
-                  setDeletingRole(null);
-                }}
-                className="btn-action"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn-action danger"
-                disabled={pending}
-                onClick={handleConfirmDelete}
-              >
-                Yes, Delete Role
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <UniversalRbacConsole
+        initialModule="ORG_BUDGET"
+        lockModule={true}
+        title="Organization Budget â€” Access & Permissions"
+        extraTab={{
+          id: "budget-dept-scopes",
+          label: "Department & Project Scopes",
+          content: memberScopePanel,
+        }}
+      />
     </>
   );
 }
@@ -1257,7 +450,7 @@ export function FieldSettings({ fields, projects, permissions }: { fields: Custo
   const { pending, run, banner, setNotice } = useAction();
   const list = fields.filter((f) => f.entity === entity);
   const pname = new Map(projects.map((p) => [p.id, p.name]));
-  const typeLabel = (f: CustomField) => (f.field_type === "formula" ? `Formula → ${RESULT_TYPES.find((r) => r[0] === f.result_type)?.[1]}` : FIELD_TYPES.find((t) => t.type === f.field_type)?.label);
+  const typeLabel = (f: CustomField) => (f.field_type === "formula" ? `Formula â†’ ${RESULT_TYPES.find((r) => r[0] === f.result_type)?.[1]}` : FIELD_TYPES.find((t) => t.type === f.field_type)?.label);
   return (
     <>
       {banner}
@@ -1370,7 +563,7 @@ function FieldEditor({ start, fields, projects, permissions, onDone }: {
           <label>Result<select value={f.result_type ?? "number"} onChange={(e) => set({ result_type: e.currentTarget.value })}>{RESULT_TYPES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
           {(f.result_type === "number" || f.result_type === "percent") && <label>Decimals<input type="number" min={0} max={9} value={f.options.decimals ?? 2} onChange={(e) => opt({ decimals: Number(e.currentTarget.value) })} /></label>}
         </div>
-        <p id="formula-check" className={check ? "bad-text" : "ok-text"} role="status">{f.formula ? (check ? `✗ ${check}` : "✓ The formula is valid") : "Type a formula, or click the fields and functions below."}</p>
+        <p id="formula-check" className={check ? "bad-text" : "ok-text"} role="status">{f.formula ? (check ? `âœ— ${check}` : "âœ“ The formula is valid") : "Type a formula, or click the fields and functions below."}</p>
         <div className="note">Fields of this form:</div>
         <div className="pickers">{[...kinds].map(([k, v]) => <button key={k} type="button" title={v.label} onClick={() => insert(k)}>{k}</button>)}</div>
         {f.entity === "version" && <><div className="note">Totals of budget line fields:</div>
@@ -1378,7 +571,7 @@ function FieldEditor({ start, fields, projects, permissions, onDone }: {
             .map((k) => <button key={k} type="button" onClick={() => insert(`SUMLINES(${k})`)}>SUMLINES({k})</button>)}</div></>}
         <div className="note">Functions:</div>
         <div className="pickers">{Object.entries(FUNCTIONS).filter(([n]) => f.entity === "version" || !n.endsWith("LINES")).map(([n, d]) => <button key={n} type="button" title={d.help} onClick={() => insert(`${n}(`)}>{n}</button>)}</div>
-        <p className="note">Operators: + − * / ^ and % (10% = 0.1), comparisons = &lt;&gt; &lt; &lt;= &gt; &gt;=, &amp; joins text. Blank numbers count as 0. Division by zero shows Error on that value only; use DIVIDE(a, b, 0) to show 0 instead. Calculated with exact decimals, then rounded to the result type.</p>
+        <p className="note">Operators: + âˆ’ * / ^ and % (10% = 0.1), comparisons = &lt;&gt; &lt; &lt;= &gt; &gt;=, &amp; joins text. Blank numbers count as 0. Division by zero shows Error on that value only; use DIVIDE(a, b, 0) to show 0 instead. Calculated with exact decimals, then rounded to the result type.</p>
         {refs.length > 0 && <>
           <h3>Try it</h3>
           <div className="row">

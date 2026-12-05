@@ -1,14 +1,14 @@
 import React from "react";
 import { redirect } from "next/navigation";
 import { getCachedUser } from "@/lib/auth/cached-user";
-import { getUserAllowedModules } from "@/lib/actions/module-switcher";
-import { getAllModulesRbacSummaryAction, getModuleRbacDataAction } from "@/lib/actions/module-rbac";
-import ModuleRbacManager from "@/components/rbac/ModuleRbacManager";
+import { hasPermission } from "@/lib/permissions";
+import { getUserModuleEntitlements } from "@/lib/permissions/module-access";
+import { UniversalRbacConsole } from "@/components/rbac/UniversalRbacConsole";
 import IAMGovernanceCockpit from "@/components/iam/IAMGovernanceCockpit";
 
 export const metadata = {
-  title: "Workspace RBAC Access Policies | Chandak Workspace",
-  description: "Who can see and do what in each module.",
+  title: "Universal RBAC Console | Chandak Workspace",
+  description: "Enterprise module, sub-module, transaction, data scope, and role policy console.",
 };
 
 export const dynamic = "force-dynamic";
@@ -17,49 +17,52 @@ interface RbacPageProps {
   searchParams?: Promise<{ module?: string }>;
 }
 
+const RBAC_ADMIN_PERMS = [
+  "SUPER_ADMIN",
+  "USERS_MANAGE",
+  "IAM_VIEW",
+  "IAM_MANAGE",
+  "WORKSPACES_SHARE",
+  "FLEET_SETTINGS",
+  "DESIGN_SETTINGS",
+  "DMS_SETTINGS",
+  "MEET_SETTINGS",
+  "BUDGET_SETTINGS",
+  "AUDIT_SETTINGS",
+  "AMC_MANAGE",
+  "ADMIN",
+];
+
 export default async function RbacPage({ searchParams }: RbacPageProps) {
   const { user } = await getCachedUser();
-
   if (!user) {
     redirect("/login?next=/rbac");
   }
 
-  // Fetch user allowed modules and active module state
-  const allowed = await getUserAllowedModules(user.id);
-
-  if (!allowed.isAdmin && allowed.modules.length === 0) {
-    redirect("/select-module");
+  const entitlements = await getUserModuleEntitlements(user.id);
+  let authorized = entitlements.isSuperAdmin;
+  if (!authorized) {
+    const checks = await Promise.all(RBAC_ADMIN_PERMS.map((p) => hasPermission(user.id, p)));
+    authorized = checks.some(Boolean);
+  }
+  if (!authorized) {
+    redirect("/no-access?module=IAM&reason=missing_permission");
   }
 
   const sp = searchParams ? await searchParams : {};
-  const requestedModule = (sp.module || "CHANDAK_MEET").toUpperCase();
-  // AMC access is set only in IAM controls (role ticks for AMC view / manage), not here.
-  if (requestedModule === "AMC") redirect("/iam");
-
-  // Load summaries across all modules and initial active module state
-  const [summaryRes, initialRbacRes] = await Promise.all([
-    getAllModulesRbacSummaryAction(),
-    getModuleRbacDataAction(requestedModule).catch(() => ({
-      success: false,
-      manifest: null,
-      roles: [],
-      auditLogs: [],
-    })),
-  ]);
+  const requestedModule = (sp.module || "TASK_WORKFLOW").toUpperCase();
 
   return (
     <div className="w-full flex-1 flex flex-col min-w-0 space-y-6">
-      <ModuleRbacManager
-        initialModuleCode={requestedModule}
-        manifest={initialRbacRes.manifest}
-        initialRoles={initialRbacRes.roles || []}
-        initialAuditLogs={initialRbacRes.auditLogs || []}
-        allModulesSummaries={(summaryRes.modules || []).filter((m) => m.code !== "AMC")}
-        showModuleSwitcher={true}
-        title="Chandak Workspace · Autonomous Module RBAC Directory"
-        description="Autonomous module-scoped roles, permissions, and policy management across all 7 business modules"
-        childrenLegacyIAM={<IAMGovernanceCockpit />}
-        startOnModule={!!sp.module}
+      <UniversalRbacConsole
+        initialModule={requestedModule}
+        lockModule={false}
+        title="Enterprise Universal RBAC Console"
+        extraTab={{
+          id: "platform-iam",
+          label: "Platform Core IAM",
+          content: <IAMGovernanceCockpit />,
+        }}
       />
     </div>
   );

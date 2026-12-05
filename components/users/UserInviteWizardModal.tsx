@@ -46,21 +46,28 @@ const MODULE_DEFINITIONS = [
   { 
     code: "TASK_WORKFLOW", 
     name: "Workspace & Tasks", 
-    desc: "Workspaces, tasks, sprints, tickets, requirements, AMC & SLA", 
+    desc: "Workspaces, tasks, sprints, tickets, requirements & SLA", 
     icon: FolderKanban, 
-    defaultRole: "MEMBER" 
+    defaultRole: "STANDARD" 
+  },
+  { 
+    code: "AMC", 
+    name: "AMC & Subscriptions", 
+    desc: "Annual maintenance contracts, software subscriptions & renewals", 
+    icon: Lock, 
+    defaultRole: "STANDARD" 
   },
   { 
     code: "VEHICLE_DESK", 
     name: "Vehicle Management Desk", 
     desc: "Fleet roster, vehicle requisition, maintenance, drivers & trips", 
     icon: Car, 
-    defaultRole: "REQUESTER" 
+    defaultRole: "STANDARD" 
   },
   { 
     code: "DESIGN_TRACKING", 
     name: "Design & Drawing Tracking", 
-    desc: "Drawing register, revisions, GFC authorization, RFIs & transmittals", 
+    desc: "Drawing register, revisions, GFC authorization, RFIs & Enterprise DMS", 
     icon: Compass, 
     defaultRole: "VIEWER" 
   },
@@ -83,6 +90,13 @@ const MODULE_DEFINITIONS = [
     name: "Chandak Audit Lens",
     desc: "Internal audit plans, fieldwork testing, evidence vault, CAPA & compliance",
     icon: ShieldCheck,
+    defaultRole: "STANDARD"
+  },
+  {
+    code: "CHANDAK_MESSENGER",
+    name: "Chandak Messenger",
+    desc: "Real-time direct messaging, group channels & file sharing",
+    icon: MessageSquare,
     defaultRole: "STANDARD"
   }
 ];
@@ -132,12 +146,14 @@ export function UserInviteWizardModal({
   // Step 3: Modules & Scope
   // Map of module_code -> { enabled: boolean, role_code: string, scopeType: 'all' }
   const [moduleConfigs, setModuleConfigs] = useState<Record<string, { enabled: boolean; role_code: string; scopeType: string }>>({
-    TASK_WORKFLOW: { enabled: true, role_code: "MEMBER", scopeType: "all" },
-    VEHICLE_DESK: { enabled: false, role_code: "REQUESTER", scopeType: "all" },
+    TASK_WORKFLOW: { enabled: false, role_code: "STANDARD", scopeType: "all" },
+    AMC: { enabled: false, role_code: "STANDARD", scopeType: "all" },
+    VEHICLE_DESK: { enabled: false, role_code: "STANDARD", scopeType: "all" },
     DESIGN_TRACKING: { enabled: false, role_code: "VIEWER", scopeType: "all" },
-    CHANDAK_MEET: { enabled: true, role_code: "STANDARD", scopeType: "all" },
+    CHANDAK_MEET: { enabled: false, role_code: "STANDARD", scopeType: "all" },
     ORG_BUDGET: { enabled: false, role_code: "VIEWER", scopeType: "all" },
-    AUDIT_LENS: { enabled: false, role_code: "STANDARD", scopeType: "all" }
+    AUDIT_LENS: { enabled: false, role_code: "STANDARD", scopeType: "all" },
+    CHANDAK_MESSENGER: { enabled: false, role_code: "STANDARD", scopeType: "all" }
   });
 
   // Step 4: Dashboards

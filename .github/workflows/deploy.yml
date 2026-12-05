@@ -154,6 +154,9 @@ jobs:
 
       - name: Run Read-Only Access & IAM Audits
         run: |
+          node scripts/validate-module-manifests.mjs
+          node scripts/ci-rbac-checks.mjs
+          node scripts/ci-db-checks.mjs
           for test_file in scripts/access-audit/test-*.mjs; do
             if grep -q "SUPABASE_SERVICE_ROLE_KEY" "$test_file" && [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
               echo "Skipping $test_file: requires database secrets/logins not configured in read-only access check."

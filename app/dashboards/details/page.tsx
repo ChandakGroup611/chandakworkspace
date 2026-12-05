@@ -21,6 +21,19 @@ export default async function DashboardDetailsPage() {
     redirect("/login");
   }
 
+  const { isSuperAdmin, hasModuleAccess } = await import("@/lib/permissions/module-access");
+  const { hasAnyPermission } = await import("@/lib/permissions");
+  const superUser = await isSuperAdmin(user.id);
+  if (!superUser) {
+    const [hasMod, hasPerm] = await Promise.all([
+      hasModuleAccess(user.id, "DASHBOARDS"),
+      hasAnyPermission(user.id, ["DASH_IT_VIEW", "DASH_MKT_VIEW", "DASH_ADM_VIEW", "DASH_ENGG_VIEW", "DASH_SFDC_VIEW", "DASH_CWS_VIEW"]),
+    ]);
+    if (!hasMod || !hasPerm) {
+      redirect("/no-access?module=DASHBOARDS");
+    }
+  }
+
   const result = await fetchLiveDashboardMetrics();
 
   return (

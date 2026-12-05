@@ -187,10 +187,34 @@ export async function fetchDependentMasters(masterKey: string, parentId: string)
   return data || [];
 }
 
+const ALLOWED_MASTER_TABLES = new Set([
+  "issue_types",
+  "issue_subtypes",
+  "ticket_categories",
+  "ticket_subcategories",
+  "asset_master",
+  "software_systems",
+  "system_modules",
+  "system_submodules",
+  "software_modules",
+  "software_submodules",
+  "company_master",
+  "vendors",
+  "departments",
+  "designations",
+  "status_master",
+  "priority_master",
+  "sla_holidays",
+  "ticket_scopes",
+]);
+
 /**
  * Generic Master Action
  */
 export async function saveMasterEntity(tableName: string, payload: any, editId?: string) {
+  if (!ALLOWED_MASTER_TABLES.has(tableName)) {
+    return { success: false, error: `Invalid or protected master table '${tableName}'.` };
+  }
   const isAuthorized = await checkServerPermission("SUPER_ADMIN") || 
                        await checkServerPermission("MASTERS_MANAGE") || 
                        await checkServerPermission("SYSTEM_MASTERS_MANAGE") ||
@@ -212,6 +236,9 @@ export async function saveMasterEntity(tableName: string, payload: any, editId?:
 }
 
 export async function deleteMasterEntity(tableName: string, id: string, hardDelete = false) {
+  if (!ALLOWED_MASTER_TABLES.has(tableName)) {
+    return { success: false, error: `Invalid or protected master table '${tableName}'.` };
+  }
   const isAuthorized = await checkServerPermission("SUPER_ADMIN") || 
                        await checkServerPermission("MASTERS_MANAGE") || 
                        await checkServerPermission("SYSTEM_MASTERS_MANAGE") ||
@@ -236,6 +263,9 @@ export async function deleteMasterEntity(tableName: string, id: string, hardDele
  * Handles Dynamic Masters (with audit & notifications)
  */
 export async function executeMasterMutation(table: string, payload: any, action: "CREATE" | "UPDATE" | "ACTIVATE" | "DEACTIVATE" | "DELETE", editId?: string, originalRecord?: any) {
+  if (!ALLOWED_MASTER_TABLES.has(table)) {
+    return { success: false, error: `Invalid or protected master table '${table}'.` };
+  }
   const isAuthorized = await checkServerPermission("SUPER_ADMIN") || 
                        await checkServerPermission("MASTERS_MANAGE") || 
                        await checkServerPermission("SYSTEM_MASTERS_MANAGE") ||

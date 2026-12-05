@@ -33,7 +33,7 @@ const MEET_MODULE_PERM_MAP: Record<MeetPermissionCode, string> = {
   MEET_SESSION_RUN: "SESSIONS_START_RUN",
   MEET_NOTE_MANAGE: "SESSIONS_START_RUN",
   MEET_POINT_MANAGE: "AGENDA_ADD_POINTS",
-  MEET_TASK_MANAGE: "ACTION_ITEMS_UPDATE",
+  MEET_TASK_MANAGE: "ACTION_ITEMS_ASSIGN",
   MEET_EXTENSION_APPROVE: "ACTION_ITEMS_ASSIGN",
   MEET_DECISION_MANAGE: "MOM_RECORD_PUBLISH",
   MEET_MOM_APPROVE: "MOM_RECORD_PUBLISH",
@@ -106,10 +106,14 @@ export async function requireMeet(
     .eq("id", userId)
     .maybeSingle();
 
-  const platformRole = um?.platform_role || "";
+  const platformRole = String(um?.platform_role || "").toUpperCase();
   const roleCode = (Array.isArray(um?.role) ? (um?.role[0] as any)?.code : (um?.role as any)?.code)?.toUpperCase();
 
-  const isSuperAdmin = platformRole === "SUPER_ADMIN" || ["SUPER_ADMIN", "ROLE_SUPER_ADMIN", "ROLE_ADMIN", "ADMIN"].includes(roleCode || "") || isSuperLegacy;
+  const isSuperAdmin =
+    platformRole === "SUPER_ADMIN" ||
+    platformRole === "ROLE_SUPER_ADMIN" ||
+    ["SUPER_ADMIN", "ROLE_SUPER_ADMIN"].includes(roleCode || "") ||
+    isSuperLegacy;
   const isMeetAdmin = isSuperAdmin || isMeetAdminByModule || isMeetAdminLegacy;
 
   // If action requires MEET_ADMIN (e.g. settings/masters/sla admin)
@@ -121,14 +125,12 @@ export async function requireMeet(
     return { allowed: true, user, userId, isSuperAdmin, isMeetAdmin, roleInMeeting: "admin" };
   }
 
-  // 2. Check base MEET_* permission
+  // 2. Check base MEET_* permission strictly via CHANDAK_MEET module entitlement
   if (!isSuperAdmin && !isMeetAdmin) {
     const allowedByModule = await can(userId, "CHANDAK_MEET", modulePerm);
-    const allowedByLegacy = !allowedByModule && (await hasPermission(userId, canonicalCode));
-
-    if (!allowedByModule && !allowedByLegacy) {
+    if (!allowedByModule) {
       await logSecurityAudit(userId, "PERMISSION_DENIED", { permissionCode, canonicalCode, context });
-      throw new Error(`Forbidden: You lack the required permission (${canonicalCode}) to perform this action.`);
+      throw new Error(`Forbidden: You lack the required permission (${modulePerm}) in Chandak Meet.`);
     }
   }
 

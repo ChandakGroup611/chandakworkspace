@@ -31,7 +31,17 @@ export interface UserModulesResult {
   userEmail?: string;
 }
 
-const ALLOWED_CORE_MODULE_CODES = new Set(["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING", "DASHBOARDS", "CHANDAK_MEET", "ORG_BUDGET", "AUDIT_LENS", "AMC"]);
+const ALLOWED_CORE_MODULE_CODES = new Set([
+  "TASK_WORKFLOW",
+  "VEHICLE_DESK",
+  "DESIGN_TRACKING",
+  "DASHBOARDS",
+  "CHANDAK_MEET",
+  "ORG_BUDGET",
+  "AUDIT_LENS",
+  "AMC",
+  "CHANDAK_MESSENGER",
+]);
 
 const DEFAULT_FALLBACK_MODULES: ModuleInfo[] = [
   {
@@ -162,7 +172,7 @@ export async function getUserAllowedModules(targetUserId?: string): Promise<User
     const [umaRes, legacyRes] = await Promise.all([
       supabaseAdmin
         .from("user_module_access")
-        .select("module_code, is_default")
+        .select("module_code, is_default, scope")
         .eq("user_id", userId),
       supabaseAdmin
         .from("user_modules")
@@ -175,6 +185,8 @@ export async function getUserAllowedModules(targetUserId?: string): Promise<User
 
     if (umaRes.data && umaRes.data.length > 0) {
       for (const row of umaRes.data) {
+        const scopeType = String((row as any)?.scope?.type || "all").toLowerCase();
+        if (scopeType === "none") continue;
         assignedModuleCodes.add(row.module_code);
         if (row.is_default) defaultModuleCode = row.module_code;
       }
@@ -422,6 +434,30 @@ export async function assignUserModules(
       }
     }
 
+    // Synchronize canonical user_module_access for assigned modules (without overwriting customized roles/scopes)
+    try {
+      const { data: existingUma } = await supabaseAdmin
+        .from("user_module_access")
+        .select("module_code")
+        .eq("user_id", targetUserId);
+      const existingCodes = new Set((existingUma || []).map((r: any) => r.module_code));
+      const newUmaRows = moduleCodes
+        .filter((c) => codeToIdMap.has(c) && !existingCodes.has(c) && c !== "DASHBOARDS")
+        .map((c) => ({
+          user_id: targetUserId,
+          module_code: c,
+          role_code: "STANDARD",
+          scope: { type: "all" },
+          is_default: c === defaultCode,
+          granted_by: user?.id || null,
+        }));
+      if (newUmaRows.length > 0) {
+        await supabaseAdmin.from("user_module_access").insert(newUmaRows);
+      }
+    } catch (umaSyncErr) {
+      console.warn("[assignUserModules] user_module_access sync warning:", umaSyncErr);
+    }
+
     // Synchronize design_user_access if DESIGN_TRACKING is included
     if (moduleCodes.includes("DESIGN_TRACKING")) {
       try {
@@ -560,8 +596,7 @@ export async function assignUserModules(
 
     // Remove stale module-specific rows for unassigned modules so removed access never persists
     try {
-      const { invalidateModuleAccessCache } = await import("@/lib/permissions/module-access");
-      const { invalidatePermissionCache } = await import("@/lib/permissions");
+      const { invalidateAllAuthorizationCaches } = await import("@/lib/permissions");
       if (moduleCodes.length === 0) {
         await supabaseAdmin.from("user_module_access").delete().eq("user_id", targetUserId);
       } else {
@@ -580,8 +615,7 @@ export async function assignUserModules(
       if (!moduleCodes.includes("ORG_BUDGET")) {
         await supabaseAdmin.from("budget_members").delete().eq("user_id", targetUserId);
       }
-      invalidateModuleAccessCache(targetUserId);
-      invalidatePermissionCache(targetUserId);
+      await invalidateAllAuthorizationCaches({ userId: targetUserId, actorId: user?.id });
     } catch (cleanupErr) {
       console.warn("[assignUserModules] cleanup warning:", cleanupErr);
     }

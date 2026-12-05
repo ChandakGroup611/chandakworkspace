@@ -2,6 +2,7 @@ import { supabaseAdmin } from "@/lib/supabase/service_role";
 import {
   getModuleOwnersForPermission,
   getUserModuleEntitlements,
+  invalidateModuleAccessCache,
   isPermissionAllowedForModules,
   type ModuleCode,
 } from "./module-access";
@@ -19,6 +20,54 @@ const CACHE_TTL_MS = 10000; // Short cache synchronized closely with module-acce
 export function invalidatePermissionCache(userId?: string) {
   if (userId) permissionCache.delete(userId);
   else permissionCache.clear();
+  invalidateModuleAccessCache(userId);
+}
+
+/**
+ * Unified cache invalidation + Postgres permission version bump for live active-session sync.
+ */
+export async function invalidateAllAuthorizationCaches(params?: {
+  userId?: string;
+  userIds?: string[];
+  moduleCode?: string;
+  roleCode?: string;
+  actorId?: string;
+}): Promise<void> {
+  const { userId, userIds, moduleCode, roleCode, actorId } = params || {};
+
+  if (userId) invalidatePermissionCache(userId);
+  if (userIds && userIds.length > 0) {
+    for (const uid of userIds) invalidatePermissionCache(uid);
+  }
+  if (!userId && (!userIds || userIds.length === 0)) {
+    invalidatePermissionCache();
+  }
+
+  try {
+    if (userId) {
+      await supabaseAdmin.rpc("fn_bump_user_permission_version", {
+        p_user_id: userId,
+        p_actor: actorId || null,
+      });
+    } else if (userIds && userIds.length > 0) {
+      await Promise.all(
+        userIds.map((uid) =>
+          supabaseAdmin.rpc("fn_bump_user_permission_version", {
+            p_user_id: uid,
+            p_actor: actorId || null,
+          })
+        )
+      );
+    } else if (moduleCode) {
+      await supabaseAdmin.rpc("fn_bump_module_permission_versions", {
+        p_module_code: moduleCode,
+        p_role_code: roleCode || null,
+        p_actor: actorId || null,
+      });
+    }
+  } catch (err) {
+    console.warn("[invalidateAllAuthorizationCaches] Failed to bump permission version:", err);
+  }
 }
 
 /**
@@ -104,8 +153,9 @@ async function getUserContext(userId: string): Promise<{ perms: Set<string>, rol
     }
   }
 
-  // Expand permissions: UPDATE implies VIEW & EDIT, EDIT implies VIEW & UPDATE, DELETE implies VIEW, CREATE implies VIEW
-  // NOTE: UPDATE does NOT imply CREATE, DELETE does NOT imply CREATE.
+  // Strict Dependency Integrity: never fabricate _VIEW from a mutation when View is OFF.
+  // Only expand explicit *_MANAGE capability synonyms for already-viewable legacy scopes,
+  // and map _UPDATE <-> _EDIT strictly when already granted.
   const expanded = new Set<string>(scopedRawPerms);
   for (const p of scopedRawPerms) {
     if (p.endsWith("_MANAGE")) {
@@ -131,15 +181,12 @@ async function getUserContext(userId: string): Promise<{ perms: Set<string>, rol
         expanded.add("SYSTEM_MASTERS_DELETE");
         expanded.add("SYSTEM_MASTERS_MANAGE");
       }
-    } else if (p.endsWith("_CREATE") || p.endsWith("_UPDATE") || p.endsWith("_EDIT") || p.endsWith("_DELETE")) {
+    } else if (p.endsWith("_UPDATE")) {
       const base = p.slice(0, p.lastIndexOf("_"));
-      expanded.add(`${base}_VIEW`);
-      if (p.endsWith("_UPDATE")) {
-        expanded.add(`${base}_EDIT`);
-      }
-      if (p.endsWith("_EDIT")) {
-        expanded.add(`${base}_UPDATE`);
-      }
+      expanded.add(`${base}_EDIT`);
+    } else if (p.endsWith("_EDIT")) {
+      const base = p.slice(0, p.lastIndexOf("_"));
+      expanded.add(`${base}_UPDATE`);
     }
   }
 
@@ -186,7 +233,10 @@ export async function hasPermission(userId: string, permissionCode: string): Pro
   try {
     const { can } = await import("@/lib/permissions/module-access");
     let checkCode = permissionCode;
-    if (permissionCode === "AMC_EDIT" || permissionCode === "AMC_UPDATE" || permissionCode === "AMC_CREATE" || permissionCode === "AMC_DELETE") checkCode = "AMC_MANAGE";
+    if (permissionCode === "AMC_EDIT" || permissionCode === "AMC_UPDATE" || permissionCode === "AMC_CREATE" || permissionCode === "AMC_DELETE") {
+      if (await can(userId, "AMC", permissionCode)) return true;
+      checkCode = "AMC_MANAGE";
+    }
     if (permissionCode === "REQUIREMENTS_MANAGE") checkCode = "REQUIREMENTS_APPROVE";
     if (permissionCode !== "TASKS_UPDATE") {
       const owners = getModuleOwnersForPermission(checkCode);
@@ -364,4 +414,15 @@ export async function checkServerPermission(permissionCode: string): Promise<boo
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return false;
   return await hasPermission(user.id, permissionCode);
+}
+
+export async function hasAnyPermission(userId: string, permissionCodes: string[]): Promise<boolean> {
+  if (!userId || !permissionCodes || permissionCodes.length === 0) return false;
+  const results = await Promise.all(permissionCodes.map((code) => hasPermission(userId, code)));
+  return results.some(Boolean);
+}
+
+export async function isSuperAdmin(userId: string): Promise<boolean> {
+  if (!userId) return false;
+  return await hasPermission(userId, "SUPER_ADMIN");
 }

@@ -14,10 +14,21 @@ export type ModuleCode =
   | "ORG_BUDGET"
   | "DASHBOARDS"
   | "AMC"
-  | "AUDIT_LENS";
+  | "AUDIT_LENS"
+  | "CHANDAK_MESSENGER";
 
 export interface ModuleScope {
-  type: "all" | "projects" | "departments" | "departments_projects" | "workspaces" | "vehicles" | "companies";
+  type:
+    | "all"
+    | "projects"
+    | "departments"
+    | "departments_projects"
+    | "workspaces"
+    | "vehicles"
+    | "companies"
+    | "assigned_only"
+    | "created_only"
+    | "none";
   project_ids?: (string | number)[];
   sub_project_ids?: string[];
   department_ids?: string[];
@@ -56,10 +67,11 @@ interface ModuleRoleDef {
 const CANONICAL_ROLE_ALIASES: Record<string, Record<string, string>> = {
   CHANDAK_MEET: { PARTICIPANT: "STANDARD" },
   TASK_WORKFLOW: { MEMBER: "STANDARD" },
-  VEHICLE_DESK: { REQUESTER: "STANDARD" },
-  DESIGN_TRACKING: { CONTRIBUTOR: "STANDARD" },
+  VEHICLE_DESK: { REQUESTER: "STANDARD", FLEET_STAFF: "STANDARD", FLEET_DISPATCHER: "FLEET_LEAD", FLEET_VIEWER: "VIEWER" },
+  DESIGN_TRACKING: { CONTRIBUTOR: "STANDARD", DESIGN_COORDINATOR: "DESIGN_LEAD", DESIGN_ARCHITECT: "DESIGN_LEAD" },
   ORG_BUDGET: { VIEWER: "STANDARD" },
   DASHBOARDS: { VIEWER: "STANDARD" },
+  CHANDAK_MESSENGER: { MEMBER: "STANDARD" },
 };
 
 // Global in-memory cache for static module roles (24 rows)
@@ -124,11 +136,6 @@ const PERMISSION_OWNER_CACHE: Map<string, ModuleCode[]> = (() => {
       if (!prev.includes(code)) map.set(p.code, [...prev, code]);
     }
   }
-  // AMC permissions are also accessible within TASK_WORKFLOW when explicitly granted by a Task role
-  const amcView = map.get("AMC_VIEW") || ["AMC"];
-  if (!amcView.includes("TASK_WORKFLOW")) map.set("AMC_VIEW", [...amcView, "TASK_WORKFLOW"]);
-  const amcManage = map.get("AMC_MANAGE") || ["AMC"];
-  if (!amcManage.includes("TASK_WORKFLOW")) map.set("AMC_MANAGE", [...amcManage, "TASK_WORKFLOW"]);
   return map;
 })();
 
@@ -156,7 +163,8 @@ const PREFIX_MODULE_OWNERS: Array<[string, ModuleCode[]]> = [
   ["INCURRED_", ["ORG_BUDGET"]],
   ["DASH_", ["DASHBOARDS"]],
   ["AUDIT_", ["AUDIT_LENS"]],
-  ["AMC_", ["AMC", "TASK_WORKFLOW"]],
+  ["AMC_", ["AMC"]],
+  ["MESSENGER_", ["CHANDAK_MESSENGER"]],
   ["WORKSPACES_", ["TASK_WORKFLOW"]],
   ["ENROLLED_WORKSPACES_", ["TASK_WORKFLOW"]],
   ["TASKS_", ["TASK_WORKFLOW"]],
@@ -367,6 +375,7 @@ export async function getUserModuleEntitlements(userId: string): Promise<{
   const ctx = await loadUserModuleContext(userId);
   const assignedModules = new Set<ModuleCode>();
   for (const mr of ctx.modules.values()) {
+    if (String(mr.scope?.type || "all").toLowerCase() === "none") continue;
     assignedModules.add(mr.module_code);
   }
   return {
@@ -424,6 +433,11 @@ export async function can(
     return false;
   }
 
+  // Scope NONE ("No Access") denies every permission unconditionally
+  if (String(access.scope?.type || "all").toLowerCase() === "none") {
+    return false;
+  }
+
   // 3. Permission String Verification
   if (!access.permissions.includes(action)) {
     return false;
@@ -450,30 +464,30 @@ export async function can(
 
   if (scope.type === "departments" && record.department_id) {
     const allowedDepts = (scope.department_ids || []).map(String);
-    if (allowedDepts.length === 0) return true;
+    if (allowedDepts.length === 0) return false;
     return allowedDepts.includes(String(record.department_id));
   }
 
   if (scope.type === "departments_projects") {
     const allowedDepts = (scope.department_ids || []).map(String);
     const allowedProjects = (scope.project_ids || []).map(String);
-    if (record.department_id && allowedDepts.length > 0 && !allowedDepts.includes(String(record.department_id))) {
+    if (record.department_id && (allowedDepts.length === 0 || !allowedDepts.includes(String(record.department_id)))) {
       return false;
     }
-    if (record.project_id !== undefined && record.project_id !== null && allowedProjects.length > 0 && !allowedProjects.includes(String(record.project_id))) {
+    if (record.project_id !== undefined && record.project_id !== null && (allowedProjects.length === 0 || !allowedProjects.includes(String(record.project_id)))) {
       return false;
     }
     return true;
   }
 
   if (scope.type === "workspaces" && record.workspace_id) {
-    const allowedWorkspaces = scope.workspace_ids || [];
-    return allowedWorkspaces.includes(record.workspace_id);
+    const allowedWorkspaces = (scope.workspace_ids || []).map(String);
+    return allowedWorkspaces.includes(String(record.workspace_id));
   }
 
   if (scope.type === "vehicles" && record.vehicle_id) {
-    const allowedVehicles = scope.vehicle_ids || [];
-    return allowedVehicles.includes(record.vehicle_id);
+    const allowedVehicles = (scope.vehicle_ids || []).map(String);
+    return allowedVehicles.includes(String(record.vehicle_id));
   }
 
   if (scope.type === "companies" && record.company_id !== undefined && record.company_id !== null) {
@@ -552,4 +566,30 @@ export async function requireModulePermission(
   if (!allowed) {
     throw new Error(`Unauthorized: User lacks "${action}" permission on ${moduleCode}`);
   }
+}
+
+export async function isSuperAdmin(userId: string): Promise<boolean> {
+  if (!userId) return false;
+  const ctx = await loadUserModuleContext(userId);
+  return ctx.isSuperAdmin;
+}
+
+export async function hasModuleAccess(userId: string, moduleCode: ModuleCode): Promise<boolean> {
+  if (!userId) return false;
+  const ctx = await loadUserModuleContext(userId);
+  if (ctx.isSuperAdmin) {
+    if (ctx.modules.size === 0) return true;
+    const role = ctx.modules.get(moduleCode);
+    if (role && role.scope?.type === "none") return false;
+    return ctx.modules.has(moduleCode);
+  }
+  const role = await getModuleRole(userId, moduleCode);
+  return Boolean(role && role.scope?.type !== "none");
+}
+
+export async function getUserModuleAccess(
+  userId: string,
+  moduleCode: ModuleCode
+): Promise<UserModuleRole | null> {
+  return getModuleRole(userId, moduleCode);
 }

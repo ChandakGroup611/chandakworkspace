@@ -378,11 +378,20 @@ export async function requestTaskExtension(input: {
 
     const { data: task } = await supabaseAdmin
       .from("meet_tasks")
-      .select("due_date, revised_due_date, owner_id")
+      .select("due_date, revised_due_date, owner_id, session_id")
       .eq("id", input.taskId)
       .single();
 
     if (!task) return { success: false, error: "Task not found" };
+
+    const { isSuperAdmin } = await import("@/lib/permissions/module-access");
+    const superUser = await isSuperAdmin(user.id);
+    if (!superUser && task.owner_id !== user.id) {
+      const auth = await requireMeet("MEET_TASK_MANAGE", { sessionId: task.session_id || undefined });
+      if (!auth.allowed) {
+        return { success: false, error: auth.error || "Forbidden: Only the task owner or meeting manager can request an extension." };
+      }
+    }
 
     const oldDue = task.revised_due_date || task.due_date;
 

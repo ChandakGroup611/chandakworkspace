@@ -320,8 +320,8 @@ export default function SelectModulePage() {
               <AppButton variant="outline" size="sm" onClick={() => loadModules()}>
                 Retry
               </AppButton>
-              <AppButton variant="primary" size="sm" onClick={() => handleEnterWorkspace("TASK_WORKFLOW")}>
-                Go to Task Workflow
+              <AppButton variant="primary" size="sm" onClick={() => router.replace("/no-access")}>
+                View access status
               </AppButton>
             </div>
           </div>

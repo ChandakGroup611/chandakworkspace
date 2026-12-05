@@ -2,6 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { cookies } from "next/headers";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
+import { getVisibleTickets } from "@/lib/repositories/tickets";
+import { getVisibleTasks } from "@/lib/repositories/tasks";
+import { getVisibleRequirements } from "@/lib/repositories/requirements";
+import { getUserModuleAccess, hasModuleAccess, isSuperAdmin } from "@/lib/permissions/module-access";
+import { hasAnyPermission, hasPermission } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 
@@ -26,45 +31,101 @@ export async function GET(request: NextRequest) {
     }
 
     const sanitizedTerm = `%${query.replace(/[%_]/g, "\\$&")}%`;
+    const lowerQuery = query.toLowerCase();
 
-    // Perform scoped search across Tickets, Tasks, Requirements, Vehicles, Meetings, and Budgets
-    const [ticketsRes, tasksRes, reqsRes, vehiclesRes, meetingsRes, budgetsRes] = await Promise.all([
-      supabaseAdmin
-        .from("tickets")
-        // status / priority live in status_master / priority_master (there are no status / priority columns)
-        .select("id, code, title, status:status_master(status_name), priority:priority_master(priority_name), department:departments(name)")
-        .or(`title.ilike.${sanitizedTerm},code.ilike.${sanitizedTerm}`)
-        .eq("is_deleted", false)
-        .limit(6),
-      supabaseAdmin
-        .from("tasks")
-        // tasks use "subject" (not title); workspaces use workspace_name
-        .select("id, code, subject, status:status_master(status_name), priority:priority_master(priority_name), workspace:workspaces(workspace_name)")
-        .or(`subject.ilike.${sanitizedTerm},code.ilike.${sanitizedTerm}`)
-        .eq("is_deleted", false)
-        .limit(6),
-      supabaseAdmin
-        .from("requirements")
-        .select("id, code, title, status:status_master(status_name), priority:priority_master!requirements_priority_id_fkey(priority_name)")
-        .or(`title.ilike.${sanitizedTerm},code.ilike.${sanitizedTerm}`)
-        .eq("is_deleted", false)
-        .limit(6),
-      supabaseAdmin
-        .from("vehicles")
-        .select("id, registration_number, make, model, variant, status, vin_chassis_number, registered_owner")
-        .or(`registration_number.ilike.${sanitizedTerm},make.ilike.${sanitizedTerm},model.ilike.${sanitizedTerm},vin_chassis_number.ilike.${sanitizedTerm}`)
-        .limit(6),
-      supabaseAdmin
-        .from("meet_meetings")
-        .select("id, title")
-        .ilike("title", sanitizedTerm)
-        .limit(6),
-      supabaseAdmin
-        .from("budget_projects")
-        .select("id, name, code")
-        .or(`name.ilike.${sanitizedTerm},code.ilike.${sanitizedTerm}`)
-        .limit(6),
+    const superUser = await isSuperAdmin(user.id);
+    const [
+      canTasks,
+      canTickets,
+      canReqs,
+      canVehicleMod,
+      canVehicleView,
+      canMeetMod,
+      canMeetView,
+      canBudgetMod,
+      canBudgetView,
+      vehicleAccess,
+    ] = await Promise.all([
+      superUser || hasAnyPermission(user.id, ["TASKS_VIEW", "WORKSPACES_VIEW"]),
+      superUser || hasPermission(user.id, "TICKETS_VIEW"),
+      superUser || hasPermission(user.id, "REQUIREMENTS_VIEW"),
+      superUser || hasModuleAccess(user.id, "VEHICLE_DESK"),
+      superUser || hasAnyPermission(user.id, ["VEHICLES_VIEW", "TRIPS_VIEW"]),
+      superUser || hasModuleAccess(user.id, "CHANDAK_MEET"),
+      superUser || hasPermission(user.id, "MEETINGS_VIEW"),
+      superUser || hasModuleAccess(user.id, "ORG_BUDGET"),
+      superUser || hasPermission(user.id, "BUDGET_VIEW"),
+      getUserModuleAccess(user.id, "VEHICLE_DESK"),
     ]);
+
+    const vehicleIdsScope = Array.isArray(vehicleAccess?.scope?.vehicle_ids)
+      ? (vehicleAccess!.scope!.vehicle_ids as string[])
+      : null;
+
+    // Scoped search across authorized modules & caller's visible records only
+    const [visibleTickets, visibleTasks, visibleReqs, vehiclesRes, meetingsRes, budgetsRes] = await Promise.all([
+      canTickets
+        ? getVisibleTickets(
+            user.id,
+            "id, code, title, status:status_master(status_name), priority:priority_master(priority_name), department:departments(name)"
+          )
+        : Promise.resolve([]),
+      canTasks
+        ? getVisibleTasks(
+            user.id,
+            "id, code, subject, status:status_master(status_name), priority:priority_master(priority_name), workspace:workspaces(workspace_name)"
+          )
+        : Promise.resolve([]),
+      canReqs
+        ? getVisibleRequirements(
+            user.id,
+            "id, code, title, status:status_master(status_name), priority:priority_master!requirements_priority_id_fkey(priority_name)"
+          )
+        : Promise.resolve([]),
+      canVehicleMod && canVehicleView
+        ? (() => {
+            let vq = supabaseAdmin
+              .from("vehicles")
+              .select("id, registration_number, make, model, variant, status, vin_chassis_number, registered_owner")
+              .or(`registration_number.ilike.${sanitizedTerm},make.ilike.${sanitizedTerm},model.ilike.${sanitizedTerm},vin_chassis_number.ilike.${sanitizedTerm}`)
+              .limit(6);
+            if (!superUser && vehicleIdsScope && vehicleIdsScope.length > 0) {
+              vq = vq.in("id", vehicleIdsScope);
+            }
+            return vq;
+          })()
+        : Promise.resolve({ data: [] as any[] }),
+      canMeetMod && canMeetView
+        ? supabase
+            .from("meet_meetings")
+            .select("id, title")
+            .ilike("title", sanitizedTerm)
+            .limit(6)
+        : Promise.resolve({ data: [] as any[] }),
+      canBudgetMod && canBudgetView
+        ? supabase
+            .from("budget_projects")
+            .select("id, name, code")
+            .or(`name.ilike.${sanitizedTerm},code.ilike.${sanitizedTerm}`)
+            .limit(6)
+        : Promise.resolve({ data: [] as any[] }),
+    ]);
+
+    const ticketsRes = {
+      data: (visibleTickets as any[])
+        .filter((t) => `${t.title || ""} ${t.code || ""}`.toLowerCase().includes(lowerQuery))
+        .slice(0, 6),
+    };
+    const tasksRes = {
+      data: (visibleTasks as any[])
+        .filter((t) => `${t.subject || ""} ${t.code || ""}`.toLowerCase().includes(lowerQuery))
+        .slice(0, 6),
+    };
+    const reqsRes = {
+      data: (visibleReqs as any[])
+        .filter((r) => `${r.title || ""} ${r.code || ""}`.toLowerCase().includes(lowerQuery))
+        .slice(0, 6),
+    };
 
     const results: any[] = [];
 

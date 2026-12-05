@@ -57,9 +57,12 @@ export async function POST(req: NextRequest) {
   });
 
   const { data: { user } } = await supabase.auth.getUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
-  const callerId = user?.id || "poc-authenticated-test-caller";
-  const callerEmail = user?.email || "developer@chandak.internal";
+  const callerId = user.id;
+  const callerEmail = user.email || "";
 
   // 4. Construct Native Web Streams ReadableStream
   const encoder = new TextEncoder();

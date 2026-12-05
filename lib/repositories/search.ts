@@ -2,6 +2,8 @@ import { getVisibleTickets } from './tickets';
 import { getVisibleTasks } from './tasks';
 import { getVisibleRequirements } from './requirements';
 import { supabaseAdmin } from '@/lib/supabase/service_role';
+import { getUserModuleAccess, hasModuleAccess, isSuperAdmin } from '@/lib/permissions/module-access';
+import { hasAnyPermission, hasPermission } from '@/lib/permissions';
 
 export interface SearchResult {
   id: string;
@@ -15,19 +17,49 @@ export interface SearchResult {
 
 /**
  * Enterprise Global Search
- * Strictly enforces scoped visibility by querying authorized repositories FIRST,
- * then performing in-memory filtering. 
- * Prevents unauthorized data leakage natively.
+ * Strictly enforces scoped visibility by checking module/feature permissions
+ * and querying authorized repositories FIRST, then filtering in memory.
  */
 export async function executeGlobalSearch(userId: string, query: string): Promise<SearchResult[]> {
   const searchTerm = query.toLowerCase().trim();
   if (!searchTerm) return [];
 
+  const superUser = await isSuperAdmin(userId);
+  const [canTickets, canTasks, canReqs, canVehicleMod, canVehicleView, vehicleAccess] = await Promise.all([
+    superUser || hasPermission(userId, 'TICKETS_VIEW'),
+    superUser || hasAnyPermission(userId, ['TASKS_VIEW', 'WORKSPACES_VIEW']),
+    superUser || hasPermission(userId, 'REQUIREMENTS_VIEW'),
+    superUser || hasModuleAccess(userId, 'VEHICLE_DESK'),
+    superUser || hasAnyPermission(userId, ['VEHICLES_VIEW', 'TRIPS_VIEW']),
+    getUserModuleAccess(userId, 'VEHICLE_DESK'),
+  ]);
+
+  const vehicleIdsScope = Array.isArray(vehicleAccess?.scope?.vehicle_ids)
+    ? (vehicleAccess!.scope!.vehicle_ids as string[])
+    : null;
+
   const [tickets, tasks, requirements, vehiclesRes] = await Promise.all([
-    getVisibleTickets(userId, 'id, title, code, description, status:status_master(status_name)'),
-    getVisibleTasks(userId, 'id, subject, task_code, description, status:status_master(status_name)'),
-    getVisibleRequirements(userId, 'id, title, code, objective, requirement_details, status:status_master(status_name)'),
-    supabaseAdmin.from('vehicles').select('id, registration_number, make, model, variant, status, fuel_type').limit(100)
+    canTickets
+      ? getVisibleTickets(userId, 'id, title, code, description, status:status_master(status_name)')
+      : Promise.resolve([]),
+    canTasks
+      ? getVisibleTasks(userId, 'id, subject, task_code, description, status:status_master(status_name)')
+      : Promise.resolve([]),
+    canReqs
+      ? getVisibleRequirements(userId, 'id, title, code, objective, requirement_details, status:status_master(status_name)')
+      : Promise.resolve([]),
+    canVehicleMod && canVehicleView
+      ? (() => {
+          let vq = supabaseAdmin
+            .from('vehicles')
+            .select('id, registration_number, make, model, variant, status, fuel_type')
+            .limit(100);
+          if (!superUser && vehicleIdsScope && vehicleIdsScope.length > 0) {
+            vq = vq.in('id', vehicleIdsScope);
+          }
+          return vq;
+        })()
+      : Promise.resolve({ data: [] as any[] })
   ]);
 
   const results: SearchResult[] = [];

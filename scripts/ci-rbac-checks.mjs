@@ -1,0 +1,134 @@
+#!/usr/bin/env node
+/**
+ * CI Gate: Permanent Enterprise RBAC & Permission Governance Verifier
+ *
+ * Enforces:
+ * 1. All module manifests conform to hierarchical RBAC & dependency standards.
+ * 2. Zero permission fallback leaks (e.g., TRAVELER default, DMS "any" / view:true,
+ *    TASK_WORKFLOW -> AMC leakage, View auto-expansion on Create/Edit/Delete).
+ * 3. Critical server actions and API routes do not bypass caller RBAC/auth.
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const rootDir = path.resolve(__dirname, "..");
+
+let failures = 0;
+
+function fail(scope, message) {
+  console.error(`❌ [${scope}] ${message}`);
+  failures++;
+}
+
+function readRel(relPath) {
+  const full = path.join(rootDir, relPath);
+  if (!fs.existsSync(full)) {
+    fail("FILES", `Missing expected governance file: ${relPath}`);
+    return "";
+  }
+  return fs.readFileSync(full, "utf8");
+}
+
+function assertAbsent(relPath, pattern, description) {
+  const src = readRel(relPath);
+  if (!src) return;
+  if (typeof pattern === "string" ? src.includes(pattern) : pattern.test(src)) {
+    fail(relPath, `RBAC regression detected — ${description}`);
+  }
+}
+
+function assertPresent(relPath, pattern, description) {
+  const src = readRel(relPath);
+  if (!src) return;
+  const ok = typeof pattern === "string" ? src.includes(pattern) : pattern.test(src);
+  if (!ok) {
+    fail(relPath, `Missing required safeguard — ${description}`);
+  }
+}
+
+// 1. Manifest hierarchy & completeness check (9 modules)
+const manifestsDir = path.join(rootDir, "lib", "modules", "manifests");
+const manifestFiles = fs.existsSync(manifestsDir)
+  ? fs.readdirSync(manifestsDir).filter((f) => f.endsWith(".manifest.ts")).sort()
+  : [];
+
+if (manifestFiles.length < 9) {
+  fail("MANIFESTS", `Expected at least 9 module manifests, found ${manifestFiles.length}.`);
+}
+
+for (const file of manifestFiles) {
+  const rel = path.join("lib", "modules", "manifests", file);
+  assertPresent(rel, /submodules\s*:/, "Manifest must declare hierarchical submodules[]");
+  assertPresent(rel, /code:\s*["']STANDARD["']/, "Manifest must declare STANDARD system role");
+  assertPresent(rel, /defaultPolicies\s*:/, "Manifest must declare defaultPolicies");
+}
+
+// 2. Central dependency rules & no-implicit-VIEW-expansion guarantees
+assertPresent(
+  "lib/permissions/dependency-rules.ts",
+  /validateFlatPermissionsAgainstManifest/,
+  "Shared RBAC dependency engine must export validateFlatPermissionsAgainstManifest"
+);
+assertAbsent(
+  "lib/permissions/index.ts",
+  /endsWith\(["']_CREATE["']\)|\.endsWith\(["']_DELETE["']\)/,
+  "Central permission expansion must not auto-grant _VIEW from CREATE/DELETE"
+);
+assertAbsent(
+  "components/providers/PermissionsProvider.tsx",
+  /endsWith\(["']_CREATE["']\)|\.endsWith\(["']_DELETE["']\)/,
+  "Client permission expansion must not auto-grant _VIEW from CREATE/DELETE"
+);
+assertPresent(
+  "components/providers/PermissionsProvider.tsx",
+  /user_permission_versions/,
+  "Client PermissionsProvider must subscribe to user_permission_versions for live revocation"
+);
+
+// 3. Zero privilege fallback / cross-module bypass checks
+assertAbsent("hooks/useFleetPermissions.ts", /return\s+["']TRAVELER["']/, "useFleetPermissions must not default unassigned users to TRAVELER");
+assertAbsent("hooks/useFleetPermissions.ts", /["']ROLE_ADMIN["']/, "useFleetPermissions must not treat ROLE_ADMIN as Super Admin");
+assertAbsent("lib/dms/access.ts", /requireDesign\(["']any["']\)/, "dmsActor must not fall back to requireDesign('any')");
+assertAbsent("lib/dms/access.ts", /\bview:\s*true\b/, "dmsActor must not hardcode view: true");
+assertAbsent("lib/dms/access.ts", /\bexport:\s*true\b/, "dmsActor must not hardcode export: true");
+assertAbsent("lib/actions/vehicle.ts", /ANTIGRAVITY_TEST_RUNNER/, "vehicle actions must not contain test-runner bypass");
+assertAbsent("lib/actions/tickets.ts", /isUnassigned\s*=/, "ticket mutations must not allow unowned edits on unassigned tickets");
+assertAbsent("app/api/copilot/poc-stream/route.ts", /poc-authenticated-test-caller/, "copilot poc-stream must require authenticated user");
+assertAbsent("lib/budget/actions.ts", /supabaseAdmin\.rpc\(\s*["']budget_delete_project["']/, "budget deleteProject must not fall back to supabaseAdmin RPC");
+assertAbsent("lib/budget/masters-actions.ts", /supabaseAdmin\.rpc\(\s*["']budget_delete_project["']/, "budget deleteProjectMaster must not fall back to supabaseAdmin RPC");
+assertAbsent("app/amc/layout.tsx", /TASK_WORKFLOW/, "AMC layout must not inherit TASK_WORKFLOW entitlement");
+assertAbsent("components/layout/MobileBottomNav.tsx", /modCode\s*===\s*["']AMC["']\s*&&\s*assignedModules\.includes\(\s*["']TASK_WORKFLOW["']\s*\)/, "MobileBottomNav must not inherit TASK_WORKFLOW entitlement for AMC");
+
+// 4. Required API, table allowlist & DMS QA safeguards
+assertPresent("app/api/revalidate-iam/route.ts", /401|403/, "revalidate-iam route must require authentication & permission");
+assertPresent("app/api/masters/scopes/route.ts", /401|403/, "masters/scopes route must require authentication & permission");
+assertPresent("app/api/sla/route.ts", /status:\s*403/, "SLA API must enforce 403 for callers lacking SLA_VIEW");
+assertPresent("app/api/search/route.ts", /getVisibleTasks/, "Global search route must use scoped task repositories");
+assertPresent("lib/actions/amc.ts", /isAmcTable/, "AMC actions must validate table name via allowlist");
+assertPresent("lib/actions/masters.ts", /ALLOWED_MASTER_TABLES/, "Masters actions must validate table name via allowlist");
+assertPresent("lib/actions/dms-core.ts", /fn_dms_qa_pending_folders/, "DMS QC queue must include fn_dms_qa_pending_folders");
+assertPresent("Design_Tracking/src/components/DmsBinAndQcViews.tsx", /submitFolderQaDecisionAction/, "DMS QC queue UI must support folder QA verification decisions");
+
+// 5. Verify no unguarded Admin fallback in permission matrix engine or guard
+assertPresent(
+  "lib/actions/module-rbac.ts",
+  /saveUniversalModuleRbacBatchAction/,
+  "Universal batch RBAC save action must exist"
+);
+assertPresent(
+  "components/rbac/UniversalRbacConsole.tsx",
+  /saveUniversalModuleRbacBatchAction/,
+  "Universal RBAC console must save atomically via saveUniversalModuleRbacBatchAction"
+);
+
+if (failures > 0) {
+  console.error(`\n[RBAC CI Check] FAILED with ${failures} violation(s).`);
+  process.exit(1);
+}
+
+console.log(`[RBAC CI Check] All ${manifestFiles.length} manifests & security invariants verified cleanly. PASSED.`);
+process.exit(0);

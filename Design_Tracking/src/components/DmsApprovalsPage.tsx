@@ -55,6 +55,9 @@ export const DmsApprovalsPage: React.FC = () => {
           <DmsQcQueueView
             workspaceId={workspaceId}
             onChanged={() => {}}
+            onOpenFolder={(folderId) => {
+              router.push(`/design/dms?folder=${encodeURIComponent(folderId)}`);
+            }}
             onOpen={(item) => {
               router.push(`/design/dms?doc=${encodeURIComponent(item.documentId)}&folder=${encodeURIComponent(item.folderId)}`);
             }}

@@ -1,7 +1,7 @@
 "use server";
 
 import { supabaseAdmin } from "@/lib/supabase/service_role";
-import { requireDesign } from "@/lib/permissions/design-guard";
+import { requireDesign, resolveDesignProjectScope } from "@/lib/permissions/design-guard";
 import { hasPermission } from "@/lib/permissions";
 
 export interface ExpectedDeliverableRow {
@@ -78,18 +78,7 @@ export interface DesignCockpitData {
 }
 
 async function getUserScopeFilter(userId: string): Promise<{ unrestricted: boolean; projectIds: string[]; towerIds: string[] }> {
-  if (await hasPermission(userId, "SUPER_ADMIN")) return { unrestricted: true, projectIds: [], towerIds: [] };
-  const { data: access } = await supabaseAdmin.from("design_user_access").select("*").eq("user_id", userId).maybeSingle();
-  if (!access) return { unrestricted: true, projectIds: [], towerIds: [] };
-  const isAdmin = String(access.design_role || "").toUpperCase() === "DESIGN_ADMIN";
-  if (isAdmin || String(access.project_access_type || "ALL").toUpperCase() !== "SPECIFIC") {
-    return { unrestricted: true, projectIds: [], towerIds: [] };
-  }
-  return {
-    unrestricted: false,
-    projectIds: access.assigned_project_ids || [],
-    towerIds: access.assigned_sub_project_ids || [],
-  };
+  return resolveDesignProjectScope(userId);
 }
 
 export async function fetchExpectedDeliverablesAction(): Promise<{

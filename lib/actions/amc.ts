@@ -10,18 +10,37 @@ import { supabaseAdmin } from "@/lib/supabase/service_role";
  * Handles software_amc, amc_allocations, amc_invoices, amc_renewals, amc_transactions
  */
 
+const ALLOWED_AMC_TABLES = new Set([
+  "software_amc",
+  "amc_license_allocations",
+  "amc_invoices",
+  "amc_renewals",
+  "amc_transactions",
+]);
+
+function isAmcTable(tableName: string): boolean {
+  return ALLOWED_AMC_TABLES.has(tableName);
+}
+
 export async function saveAMCEntity(tableName: string, payload: any, editId?: string) {
-  const isSuperAdmin = await checkServerPermission("SUPER_ADMIN");
+  if (!isAmcTable(tableName)) {
+    return { success: false, error: "Invalid AMC table target." };
+  }
+  const { isSuperAdmin, hasModuleAccess } = await import("@/lib/permissions/module-access");
+  const cookieStore = await cookies();
+  const supabase = createClient(cookieStore);
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: "Unauthorized" };
+
+  const superUser = await isSuperAdmin(user.id);
+  const hasMod = superUser || (await hasModuleAccess(user.id, "AMC"));
   const hasSpecificPerm = editId
     ? (await checkServerPermission("AMC_EDIT") || await checkServerPermission("AMC_UPDATE") || await checkServerPermission("AMC_MANAGE"))
     : (await checkServerPermission("AMC_CREATE") || await checkServerPermission("AMC_MANAGE"));
 
-  if (!isSuperAdmin && !hasSpecificPerm) {
+  if (!superUser && (!hasMod || !hasSpecificPerm)) {
     return { success: false, error: "Unauthorized: Missing AMC mutation capability." };
   }
-
-  const cookieStore = await cookies();
-  const supabase = createClient(cookieStore);
 
   // Prevent setting updated_at on tables that don't have this column
   const tablesWithoutUpdatedAt = [
@@ -57,14 +76,21 @@ export async function saveAMCEntity(tableName: string, payload: any, editId?: st
 }
 
 export async function deleteAMCEntity(tableName: string, id: string, hardDelete = false) {
-  const isSuperAdmin = await checkServerPermission("SUPER_ADMIN");
-  const hasDeletePerm = (await checkServerPermission("AMC_DELETE")) || (await checkServerPermission("AMC_MANAGE"));
-  if (!isSuperAdmin && !hasDeletePerm) {
-    return { success: false, error: "Unauthorized: Missing AMC delete capability." };
+  if (!isAmcTable(tableName)) {
+    return { success: false, error: "Invalid AMC table target." };
   }
-
+  const { isSuperAdmin, hasModuleAccess } = await import("@/lib/permissions/module-access");
   const cookieStore = await cookies();
   const supabase = createClient(cookieStore);
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: "Unauthorized" };
+
+  const superUser = await isSuperAdmin(user.id);
+  const hasMod = superUser || (await hasModuleAccess(user.id, "AMC"));
+  const hasDeletePerm = (await checkServerPermission("AMC_DELETE")) || (await checkServerPermission("AMC_MANAGE"));
+  if (!superUser && (!hasMod || !hasDeletePerm)) {
+    return { success: false, error: "Unauthorized: Missing AMC delete capability." };
+  }
 
   // Prevent setting updated_at on tables that don't have this column
   const tablesWithoutUpdatedAt = [

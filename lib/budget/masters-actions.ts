@@ -160,14 +160,6 @@ export async function deleteProjectMaster(id: number): Promise<Result> {
     refresh();
     return { ok: true };
   }
-  if (error.message?.includes("permission") || error.code === "42501") {
-    const { error: adminErr } = await supabaseAdmin.rpc("budget_delete_project", { p_project: id });
-    if (!adminErr) {
-      refresh();
-      return { ok: true };
-    }
-    return fail(adminErr.message);
-  }
   return fail(error.message);
 }
 

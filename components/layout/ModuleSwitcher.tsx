@@ -18,7 +18,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 import * as Popover from "@radix-ui/react-popover";
-import { FolderKanban, Car, Compass, Layers, LineChart, Video, Wallet, ShieldCheck, ChevronsUpDown, Check, Star, Loader2, ExternalLink } from "lucide-react";
+import { FolderKanban, Car, Compass, Layers, LineChart, Video, Wallet, ShieldCheck, MessageSquare, ChevronsUpDown, Check, Star, Loader2, ExternalLink } from "lucide-react";
 import type { UserModulesResult } from "@/lib/actions/module-switcher";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +30,8 @@ const ICONS: Record<string, React.ElementType> = {
   CHANDAK_MEET: Video,
   ORG_BUDGET: Wallet,
   AUDIT_LENS: ShieldCheck,
+  AMC: ShieldCheck,
+  CHANDAK_MESSENGER: MessageSquare,
 };
 const FALLBACK_NAMES: Record<string, string> = {
   TASK_WORKFLOW: "Task Workflow",
@@ -39,6 +41,8 @@ const FALLBACK_NAMES: Record<string, string> = {
   CHANDAK_MEET: "Chandak Meet",
   ORG_BUDGET: "Organization Budget",
   AUDIT_LENS: "Chandak Audit Lens",
+  AMC: "AMC & Subscriptions",
+  CHANDAK_MESSENGER: "Chandak Messenger",
 };
 const FALLBACK_ROUTES: Record<string, string> = {
   TASK_WORKFLOW: "/",
@@ -48,13 +52,18 @@ const FALLBACK_ROUTES: Record<string, string> = {
   CHANDAK_MEET: "/meet",
   ORG_BUDGET: "/budget",
   AUDIT_LENS: "/audit",
+  AMC: "/amc",
+  CHANDAK_MESSENGER: "/messenger",
 };
 const CORE = new Set(Object.keys(ICONS));
 
 let modulesCache: Promise<UserModulesResult | null> | null = null;
-function loadModules() {
-  if (!modulesCache) {
-    modulesCache = fetch("/api/modules")
+function invalidateModulesCache() {
+  modulesCache = null;
+}
+function loadModules(force = false) {
+  if (force || !modulesCache) {
+    modulesCache = fetch("/api/modules", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null);
   }
@@ -68,6 +77,8 @@ function moduleFromPath(pathname: string) {
   if (pathname.startsWith("/meet")) return "CHANDAK_MEET";
   if (pathname.startsWith("/budget")) return "ORG_BUDGET";
   if (pathname.startsWith("/audit")) return "AUDIT_LENS";
+  if (pathname.startsWith("/amc")) return "AMC";
+  if (pathname.startsWith("/messenger")) return "CHANDAK_MESSENGER";
   if (pathname.startsWith("/settings") || pathname === "/profile") {
     if (typeof document !== "undefined") {
       const m = document.cookie.match(/(?:^|; )active_module=([^;]*)/);
@@ -85,6 +96,8 @@ const SHORT_NAMES: Record<string, string> = {
   CHANDAK_MEET: "Meet",
   ORG_BUDGET: "Budget",
   AUDIT_LENS: "Audit",
+  AMC: "AMC",
+  CHANDAK_MESSENGER: "Messenger",
 };
 
 export default function ModuleSwitcher({ isCompact = false, onCloseMobile, className = "", variant = "menu" }: { isCompact?: boolean; onCloseMobile?: () => void; className?: string; /** "tiles": app-style grid on the phone More page (1 Dec 2026) */ variant?: "menu" | "tiles" }) {
@@ -96,10 +109,32 @@ export default function ModuleSwitcher({ isCompact = false, onCloseMobile, class
 
   useEffect(() => {
     let alive = true;
-    loadModules().then((res) => {
-      if (alive && res) setData({ ...res, modules: (res.modules || []).filter((m) => CORE.has(m.code)) });
-    });
-    return () => { alive = false; };
+    const refresh = (force = false) => {
+      if (force) invalidateModulesCache();
+      loadModules(force).then((res) => {
+        if (alive && res) setData({ ...res, modules: (res.modules || []).filter((m) => CORE.has(m.code)) });
+      });
+    };
+    refresh(false);
+
+    const onModulesSync = () => refresh(true);
+    window.addEventListener("chandak:modules-sync", onModulesSync);
+    window.addEventListener("chandak:rbac-updated", onModulesSync);
+
+    let bc: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== "undefined") {
+        bc = new BroadcastChannel("chandak_rbac_sync");
+        bc.onmessage = () => refresh(true);
+      }
+    } catch { /* ignore */ }
+
+    return () => {
+      alive = false;
+      window.removeEventListener("chandak:modules-sync", onModulesSync);
+      window.removeEventListener("chandak:rbac-updated", onModulesSync);
+      if (bc) bc.close();
+    };
   }, []);
 
   // keep the cookie in sync when the user crosses module boundaries (do not overwrite on shared preference routes)

@@ -25,7 +25,7 @@ export function PageHeader({ title, description, icon, badge, actions, breadcrum
   return (
     // The title column keeps at least 18rem; when the actions need more room they move to the next
     // line instead of squeezing the description to one word per line (Workspaces, 30 Nov 2026).
-    <div className="mb-5 flex shrink-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+    <div className="mb-4 flex shrink-0 flex-col gap-3 border-b border-border pb-3.5 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
       <div className="min-w-0 flex-1 space-y-1 sm:basis-[18rem]">
         {breadcrumbs && breadcrumbs.length > 0 && (
           <nav aria-label="Breadcrumb">
@@ -51,3 +51,5 @@ export function PageHeader({ title, description, icon, badge, actions, breadcrum
     </div>
   );
 }
+
+export const UniversalPageHeader = PageHeader;

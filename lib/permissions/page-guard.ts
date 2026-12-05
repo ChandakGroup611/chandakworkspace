@@ -43,3 +43,33 @@ export async function requirePageModuleAccess(
 
   return user;
 }
+
+/**
+ * Hierarchical Sub-module / Transaction page guard:
+ * Validates authentication, parent module entitlement, and sub-module/transaction permission(s).
+ */
+export async function requireTransactionAccess(options: {
+  moduleCode: ModuleCode;
+  anyPermissions?: string[];
+  allPermissions?: string[];
+  noAccessModuleCode?: string;
+}) {
+  const { moduleCode, anyPermissions, allPermissions, noAccessModuleCode } = options;
+  const user = await requirePageModuleAccess(
+    [moduleCode],
+    anyPermissions,
+    noAccessModuleCode || moduleCode
+  );
+
+  if (allPermissions && allPermissions.length > 0) {
+    const entitlements = await getUserModuleEntitlements(user.id);
+    if (!entitlements.isSuperAdmin) {
+      const results = await Promise.all(allPermissions.map((p) => hasPermission(user.id, p)));
+      if (!results.every(Boolean)) {
+        redirect(`/no-access?module=${encodeURIComponent(noAccessModuleCode || moduleCode)}&reason=missing_permission`);
+      }
+    }
+  }
+
+  return user;
+}

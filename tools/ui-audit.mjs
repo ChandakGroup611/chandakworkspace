@@ -52,6 +52,9 @@ const RULES = [
   ["mobile-nowrap-row", "WARN", /["'`](?=[^"'`\n]*(?<![\w-])flex(?![\w-]))(?=[^"'`\n]*(?<![\w-])gap-\d)(?=[^"'`\n]*(?<![\w:-])shrink-0(?![\w-]))(?![^"'`\n]*(?<![\w-])flex-(?:wrap|col)(?![\w-]))[^"'`\n]*["'`]/g, "Action row that cannot wrap (flex + shrink-0, no flex-wrap): buttons get cut off on phones", "flex flex-wrap items-center gap-2 sm:shrink-0"],
   ["mobile-fixed-width", "WARN", /(?<=["'`\s])(?:min-)?w-\[(?:3[5-9]\d|[4-9]\d\d|\d{4,})px\](?![\w-])/g, "Fixed width wider than a phone, without a breakpoint prefix", "w-full sm:w-[…px] / max-w-full, or put it inside an overflow-x-auto wrapper"],
   ["old-hover-token", "ERROR", /hover:opacity-90\/10|(?<![-\w])bg-hover\b|border-border-subtle\b|ring-focus-ring\b|shadow-\[var\(--shadow-ambient\)\]/g, "Class that resolves to nothing", "See UI_STANDARDS.md token list"],
+  ["unicode-search-glyph", "WARN", />⌕<|"⌕"|'⌕'/g, "Raw Unicode search symbol instead of Lucide Search icon", "Use UniversalFilterBar or <Search /> from lucide-react"],
+  ["rainbow-filter-prop", "WARN", /\bcolorTheme=["'](?:amber|emerald|blue|purple|rose|teal)["']/g, "Multi-color filter dropdown trigger", "Use neutral surface/accent styling (DesignMultiSelectDropdown / UniversalFilterBar)"],
+  ["nested-main", "WARN", /<main\b/g, "Secondary <main> landmark (WorkspaceShell already provides #main-content)", "Use PageContainer / section / div instead (documented exception: WorkspaceShell)"],
 ];
 
 const MODULES = [
@@ -134,6 +137,8 @@ function auditFile(file) {
         const cls = src.slice(Math.max(0, m.index - 160), m.index + 40);
         if (/bg-(primary|danger-solid|danger|success|info|warning|sidebar|accent)\b/.test(cls)) continue;
       }
+      // WorkspaceShell owns the single canonical <main id="main-content">
+      if (id === "nested-main" && /WorkspaceShell\.tsx$/.test(rel)) continue;
       // dates kept as ISO for storage, inputs, file names and chart axes aren't display formatting
       if (id === "date-format") {
         const around = src.slice(Math.max(0, m.index - 40), m.index + 60);

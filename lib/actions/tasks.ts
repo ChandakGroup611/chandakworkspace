@@ -2505,6 +2505,19 @@ export async function moveTasksInBulk(payload: {
 
     const { taskIds, targetWorkspaceId, targetSubWorkspaceId, targetParentTaskId, newOwnerId, newParticipantIds } = payload;
 
+    const { hasAnyPermission, canAccessTask, isSuperAdmin } = await import('@/lib/permissions');
+    const isSuper = await isSuperAdmin(user.id);
+    if (!isSuper) {
+      const canEditTasks = await hasAnyPermission(user.id, ['TASKS_UPDATE', 'TASKS_MANAGE', 'WORKSPACES_MANAGE']);
+      if (!canEditTasks) {
+        return { error: "Forbidden: You lack permission to move tasks." };
+      }
+      const accessChecks = await Promise.all(taskIds.map((id) => canAccessTask(user.id, id)));
+      if (accessChecks.some((ok) => !ok)) {
+        return { error: "Forbidden: One or more selected tasks are outside your access scope." };
+      }
+    }
+
     // Recursive fetch of all task IDs including children
     let allTaskIdsToMove = new Set<string>(taskIds);
     let currentBatch = [...taskIds];
@@ -2832,6 +2845,18 @@ export async function acknowledgeTaskAmendment(taskId: string) {
     const supabase = createClient(cookieStore);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return { error: "Unauthenticated" };
+
+    const { hasAnyPermission, canAccessTask, isSuperAdmin } = await import('@/lib/permissions');
+    const isSuper = await isSuperAdmin(user.id);
+    if (!isSuper) {
+      const [canAccess, canMutate] = await Promise.all([
+        canAccessTask(user.id, taskId),
+        hasAnyPermission(user.id, ['TASKS_UPDATE', 'TASKS_MANAGE', 'WORKSPACES_MANAGE']),
+      ]);
+      if (!canAccess || !canMutate) {
+        return { error: "Forbidden: You do not have permission to acknowledge amendments for this task." };
+      }
+    }
 
     const { data: task } = await supabaseAdmin.from('tasks').select('id, description, custom_fields').eq('id', taskId).single();
     if (!task) return { error: "Task not found" };

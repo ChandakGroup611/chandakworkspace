@@ -8,7 +8,9 @@ import {
   fetchRecycleBinAction,
   purgeDocumentAction,
   restoreDocumentAction,
+  submitFolderQaDecisionAction,
   submitQcDecisionAction,
+  type DmsQaFolderItem,
   type DmsQcItem,
   type DmsRecycleItem,
 } from "@/lib/actions/dms-core";
@@ -155,15 +157,18 @@ export function DmsQcQueueView({
   folderId,
   folderName,
   onOpen,
+  onOpenFolder,
   onChanged,
 }: {
   workspaceId: string;
   folderId?: string;
   folderName?: string;
   onOpen: (item: DmsQcItem) => void;
+  onOpenFolder?: (folderId: string) => void;
   onChanged?: () => void;
 }) {
   const [items, setItems] = useState<DmsQcItem[] | null>(null);
+  const [qaFolders, setQaFolders] = useState<DmsQaFolderItem[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkComment, setBulkComment] = useState("");
   const [rejectingId, setRejectingId] = useState<string | null>(null);
@@ -177,10 +182,13 @@ export function DmsQcQueueView({
 
   const load = useCallback(() => {
     fetchQcQueueAction(workspaceId).then((res) => {
-      if (res.success) setItems(res.items);
-      else {
+      if (res.success) {
+        setItems(res.items);
+        setQaFolders(res.qaFolders || []);
+      } else {
         toast.error(res.error);
         setItems([]);
+        setQaFolders([]);
       }
     });
   }, [workspaceId]);
@@ -189,12 +197,86 @@ export function DmsQcQueueView({
     load();
   }, [load]);
 
-  if (!items) return <p className="py-12 text-center text-xs text-muted-foreground">Loading document approval queue…</p>;
+  if (!items) return <p className="py-12 text-center text-xs text-muted-foreground">Loading document &amp; folder approval queue…</p>;
 
   const visibleItems = scopeFolderOnly && folderId ? items.filter((x) => x.folderId === folderId) : items;
+  const visibleQaFolders = scopeFolderOnly && folderId ? qaFolders.filter((f) => f.folderId === folderId) : qaFolders;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
+      {visibleQaFolders.length > 0 && (
+        <div className="rounded-lg border border-border bg-surface/40 overflow-hidden">
+          <div className="px-3 py-2 border-b border-border bg-sunken/50 flex items-center justify-between">
+            <span className="text-xs font-semibold text-foreground">
+              Folders Pending QA Sign-Off ({visibleQaFolders.length})
+            </span>
+            <span className="text-[11px] text-muted-foreground">
+              Folders marked for QC verification awaiting completion
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-surface/50 border-b border-border text-muted-foreground font-semibold text-[11px]">
+                <tr>
+                  <th className="py-2 px-3">Folder</th>
+                  <th className="py-2 px-3">QA Assignee</th>
+                  <th className="py-2 px-3">Pending Docs</th>
+                  <th className="py-2 px-3">Updated</th>
+                  <th className="py-2 px-3 text-right">Folder QA Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {visibleQaFolders.map((f) => (
+                  <tr key={f.folderId} className="hover:bg-surface/60">
+                    <td className="py-2 px-3">
+                      <div className="font-semibold text-foreground">{f.name}</div>
+                      <div className="text-[11px] text-muted-foreground font-mono truncate max-w-xs">{f.path}</div>
+                    </td>
+                    <td className="py-2 px-3">{f.qaAssigneeName}</td>
+                    <td className="py-2 px-3 tabular-nums">
+                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${f.pendingDocCount > 0 ? "bg-warning-soft text-warning-text" : "bg-info-soft text-info-text"}`}>
+                        {f.pendingDocCount} pending
+                      </span>
+                    </td>
+                    <td className="py-2 px-3 text-muted-foreground">{when(f.updatedAt)}</td>
+                    <td className="py-2 px-3 text-right space-x-1.5 whitespace-nowrap">
+                      <button
+                        type="button"
+                        disabled={busy || f.pendingDocCount > 0}
+                        title={f.pendingDocCount > 0 ? "Approve pending documents inside folder first" : "Mark folder QA verification completed"}
+                        onClick={async () => {
+                          setBusy(true);
+                          const res = await submitFolderQaDecisionAction({ folderId: f.folderId, decision: "COMPLETED" });
+                          setBusy(false);
+                          if (res.success) {
+                            toast.success(`Folder "${f.name}" QA completed.`);
+                            load();
+                            onChanged?.();
+                          } else {
+                            toast.error(res.error);
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded bg-theme-btn-primary text-theme-btn-primary-text hover:opacity-90 text-[11px] font-semibold disabled:opacity-50"
+                      >
+                        Approve Folder QA
+                      </button>
+                      {onOpenFolder && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenFolder(f.folderId)}
+                          className="px-2.5 py-1 rounded border border-border bg-surface text-[11px] font-medium hover:bg-sunken"
+                        >
+                          Open
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
       {folderId && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-1.5">

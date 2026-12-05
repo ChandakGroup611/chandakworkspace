@@ -101,7 +101,7 @@ export async function searchDocumentsAction(
       p_offset: Math.max(page.offset || 0, 0),
     });
     if (error) throw error;
-    const rows = (matches as { document_id: string; rank: number; matched_in: string | null; total: number }[]) || [];
+    const rows = (matches as { document_id: string; rank: number; match_source?: string | null; matched_in?: string | null; total_count?: number; total?: number }[]) || [];
     if (!rows.length) return { success: true, hits: [], total: 0 };
 
     const ids = rows.map((r) => r.document_id);
@@ -125,11 +125,11 @@ export async function searchDocumentsAction(
       const folder = Array.isArray(d.dms_folders) ? d.dms_folders[0] : d.dms_folders;
       hits.push({
         ...summarize(d, rights.get(r.document_id), actor.id, names),
-        matchedIn: (r.matched_in as DmsSearchHit["matchedIn"]) || null,
+        matchedIn: ((r.match_source || r.matched_in) as DmsSearchHit["matchedIn"]) || null,
         folderName: folder?.name || "",
       });
     }
-    return { success: true, hits, total: Number(rows[0]?.total || hits.length) };
+    return { success: true, hits, total: Number(rows[0]?.total_count ?? rows[0]?.total ?? hits.length) };
   } catch (err: any) {
     return { success: false, error: dmsError(err, "Search failed. Try again.") };
   }

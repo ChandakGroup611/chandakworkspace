@@ -220,7 +220,7 @@ export async function middleware(request: NextRequest) {
             ? Promise.resolve(null)
             : fetch(`${supaUrl}/rest/v1/design_user_access?user_id=eq.${encodeURIComponent(user.id)}&select=design_role&limit=1`, { headers: srHeaders, cache: "no-store" }),
           shouldCheckModuleGate
-            ? fetch(`${supaUrl}/rest/v1/user_module_access?user_id=eq.${encodeURIComponent(user.id)}&select=module_code`, { headers: srHeaders, cache: "no-store" })
+            ? fetch(`${supaUrl}/rest/v1/user_module_access?user_id=eq.${encodeURIComponent(user.id)}&select=module_code,scope`, { headers: srHeaders, cache: "no-store" })
             : Promise.resolve(null),
           shouldCheckModuleGate
             ? fetch(`${supaUrl}/rest/v1/user_modules?user_id=eq.${encodeURIComponent(user.id)}&select=module:modules_master(code)`, { headers: srHeaders, cache: "no-store" })
@@ -265,7 +265,10 @@ export async function middleware(request: NextRequest) {
             const umaRows = umaRes && umaRes.ok ? await umaRes.json().catch(() => []) : [];
             if (Array.isArray(umaRows) && umaRows.length > 0) {
               for (const r of umaRows) {
-                if (r?.module_code) assigned.add(String(r.module_code));
+                const scopeType = String(r?.scope?.type || "all").toLowerCase();
+                if (r?.module_code && scopeType !== "none") {
+                  assigned.add(String(r.module_code));
+                }
               }
             } else {
               const legRows = legacyModRes && legacyModRes.ok ? await legacyModRes.json().catch(() => []) : [];
@@ -362,8 +365,8 @@ export async function middleware(request: NextRequest) {
       const { isSuperAdmin, assignedModules } = userModuleEntitlement;
       const hasRestrictedSuper = isSuperAdmin && assignedModules.size > 0;
       const allowed = isSuperAdmin
-        ? (!hasRestrictedSuper || assignedModules.has(targetModule) || (targetModule === "AMC" && assignedModules.has("TASK_WORKFLOW")))
-        : (assignedModules.has(targetModule) || (targetModule === "AMC" && assignedModules.has("TASK_WORKFLOW")));
+        ? (!hasRestrictedSuper || assignedModules.has(targetModule))
+        : assignedModules.has(targetModule);
 
       if (!allowed) {
         const denyUrl = request.nextUrl.clone();

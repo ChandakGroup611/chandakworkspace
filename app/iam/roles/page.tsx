@@ -12,7 +12,18 @@ import { fetchRoles, fetchPermissions, fetchRolePermissions, createRole, updateR
 import { toast } from "react-toastify";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 
-const OWN_ACCESS_MODULES = new Set(["DASHBOARDS", "FLEET & VEHICLES", "VEHICLE DESK", "CHANDAK MEET", "DESIGN TRACKING", "ORGANIZATION BUDGET", "CHANDAK AUDIT LENS", "AUDIT LENS"]);
+const OWN_ACCESS_MODULES = new Set([
+  "DASHBOARDS",
+  "FLEET & VEHICLES",
+  "VEHICLE DESK",
+  "CHANDAK MEET",
+  "DESIGN TRACKING",
+  "ORGANIZATION BUDGET",
+  "CHANDAK AUDIT LENS",
+  "AUDIT LENS",
+  "AMC",
+  "CHANDAK MESSENGER",
+]);
 
 export default function IAMRoleBuilder() {
   const [roles, setRoles] = useState<any[]>([]);
@@ -99,10 +110,35 @@ export default function IAMRoleBuilder() {
     }
   };
 
-  const togglePermission = (permId: string) => {
-    setSelectedRolePerms(prev => 
-      prev.includes(permId) ? prev.filter(p => p !== permId) : [...prev, permId]
-    );
+  const togglePermission = (permId: string, modulePerms?: any[]) => {
+    setSelectedRolePerms((prev) => {
+      const target = permissions.find((p) => p.id === permId);
+      const isChecked = prev.includes(permId);
+      const groupList =
+        modulePerms ||
+        permissions.filter((p) => (p.module || "General") === (target?.module || "General"));
+      const viewPerms = groupList.filter((p) => String(p.code || "").endsWith("_VIEW"));
+      const isViewPerm = String(target?.code || "").endsWith("_VIEW");
+
+      if (isChecked) {
+        // Rule 2: Turning View OFF automatically clears dependent actions in that sub-group
+        if (isViewPerm) {
+          const remainingViews = viewPerms.filter((v) => v.id !== permId && prev.includes(v.id));
+          if (remainingViews.length === 0) {
+            const groupIds = new Set(groupList.map((p) => p.id));
+            return prev.filter((id) => !groupIds.has(id));
+          }
+        }
+        return prev.filter((id) => id !== permId);
+      }
+
+      // Turning ON a dependent action requires at least one _VIEW permission in the group
+      if (!isViewPerm && viewPerms.length > 0 && !viewPerms.some((v) => prev.includes(v.id))) {
+        toast.info("Enable View permission first before granting Create/Edit/Delete.");
+        return prev;
+      }
+      return [...prev, permId];
+    });
   };
   
   const toggleModulePermissions = (moduleId: string, modulePermIds: string[]) => {
@@ -270,19 +306,26 @@ export default function IAMRoleBuilder() {
                         <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                           {perms.map(p => {
                             const isChecked = selectedRolePerms.includes(p.id);
+                            const isViewPerm = String(p.code || "").endsWith("_VIEW");
+                            const viewIdsInGroup = perms.filter((x) => String(x.code || "").endsWith("_VIEW")).map((x) => x.id);
+                            const hasAnyViewInGroup = viewIdsInGroup.length === 0 || viewIdsInGroup.some((vid) => selectedRolePerms.includes(vid));
+                            const disabledByView = !isViewPerm && !hasAnyViewInGroup;
                             return (
                               <div 
                                 key={p.id} 
-                                onClick={() => togglePermission(p.id)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}
-                                className={`flex items-start gap-3 p-3 rounded-lg border transition-all cursor-pointer ${
-                                  isChecked 
-                                    ? "bg-accent-soft border-border-active dark:bg-accent-soft dark:border-border-active" 
-                                    : "bg-surface border-border dark:border-border hover:border-border-active"
+                                onClick={() => !disabledByView && togglePermission(p.id, perms)} role="button" tabIndex={disabledByView ? -1 : 0} onKeyDown={(e) => { if (!disabledByView && e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}
+                                className={`flex items-start gap-3 p-3 rounded-lg border transition-all ${
+                                  disabledByView
+                                    ? "opacity-45 cursor-not-allowed bg-sunken border-border"
+                                    : isChecked 
+                                    ? "cursor-pointer bg-accent-soft border-border-active dark:bg-accent-soft dark:border-border-active" 
+                                    : "cursor-pointer bg-surface border-border dark:border-border hover:border-border-active"
                                 }`}
                               >
                                 <input 
                                   type="checkbox" 
                                   checked={isChecked} 
+                                  disabled={disabledByView}
                                   readOnly 
                                   className="mt-1 shrink-0 w-4 h-4 text-accent-soft-text border-border rounded focus:ring-ring"
                                 />

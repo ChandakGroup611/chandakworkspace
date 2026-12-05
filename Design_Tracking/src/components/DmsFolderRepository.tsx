@@ -54,6 +54,7 @@ import {
   deleteDocumentAction,
   bulkDeleteDocumentsAction,
   uploadDocumentVersionAction,
+  fetchDmsQaReviewersAction,
   type DmsRights
 } from "@/lib/actions/dms-core";
 import { isUploadedWithin24Hours } from "@/lib/dms/filename-rules";
@@ -124,6 +125,8 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
   const [showCreateFolderModal, setShowCreateFolderModal] = useState<boolean>(false);
   const [newFolderName, setNewFolderName] = useState<string>("");
   const [newFolderApprovalRequired, setNewFolderApprovalRequired] = useState<boolean>(true);
+  const [newFolderQaAssigneeId, setNewFolderQaAssigneeId] = useState<string>("");
+  const [qaReviewerOptions, setQaReviewerOptions] = useState<{ id: string; fullName: string; email: string }[]>([]);
   const [replicateFromFolderId, setReplicateFromFolderId] = useState<string>("");
   const [isCreatingFolder, setIsCreatingFolder] = useState<boolean>(false);
   const [editingRenamePattern, setEditingRenamePattern] = useState<boolean>(false);
@@ -166,17 +169,22 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
   const handledDeepLinkRef = useRef<string>("");
 
   const flatFolders = useMemo(() => {
-    const out: { id: string; name: string }[] = [];
+    const out: { id: string; name: string; canOpen: boolean }[] = [];
     const walk = (nodes: DmsFolderNode[], prefix = "") => {
       for (const n of nodes) {
         const label = prefix ? `${prefix} / ${n.name}` : n.name;
-        out.push({ id: n.id, name: label });
+        out.push({ id: n.id, name: label, canOpen: n.canOpen !== false });
         if (n.children?.length) walk(n.children, label);
       }
     };
     walk(folders);
     return out;
   }, [folders]);
+
+  const openableFlatFolders = useMemo(
+    () => flatFolders.filter((f) => f.canOpen),
+    [flatFolders]
+  );
 
   const folderBreadcrumb = useMemo(() => {
     if (!selectedFolder) return [] as DmsFolderNode[];
@@ -208,6 +216,9 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
   useEffect(() => {
     fetchFavouriteIdsAction().then((res) => {
       if (res.success) setFavouriteIds(new Set(res.ids));
+    });
+    fetchDmsQaReviewersAction().then((res) => {
+      if (res.success && res.reviewers) setQaReviewerOptions(res.reviewers);
     });
   }, []);
 
@@ -374,12 +385,14 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
         parentId,
         name: newFolderName.trim(),
         approvalRequired: newFolderApprovalRequired,
+        qaAssigneeId: newFolderApprovalRequired && newFolderQaAssigneeId ? newFolderQaAssigneeId : null,
         replicateFromFolderId: replicateFromFolderId || undefined,
       });
 
       if (res.success && res.folder) {
         setShowCreateFolderModal(false);
         setNewFolderName("");
+        setNewFolderQaAssigneeId("");
         setReplicateFromFolderId("");
         if (parentId) {
           setExpandedFolderIds((prev) => new Set([...prev, parentId, res.folder!.id]));
@@ -783,7 +796,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                   }}
                   className="text-xs rounded-lg bg-surface border border-border px-2.5 py-1 text-foreground min-w-0 max-w-full flex-1 sm:flex-none sm:max-w-[240px]"
                 >
-                  {flatFolders.map((f) => (
+                  {openableFlatFolders.map((f) => (
                     <option key={f.id} value={f.id}>{f.name}</option>
                   ))}
                 </select>
@@ -972,11 +985,35 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                         QA testing pending{(selectedFolder.pendingQcCount || 0) > 0 ? ` (${selectedFolder.pendingQcCount})` : ""}
                       </span>
                     )}
-                    {selectedFolder.qaAssigneeName && (
+                    {(folderRights?.admin || folderRights?.manage) ? (
+                      <label className="inline-flex items-center gap-1 rounded-full bg-sunken border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
+                        <span>QA:</span>
+                        <select
+                          aria-label="Folder QA Reviewer"
+                          value={selectedFolder.qaAssigneeId || ""}
+                          onChange={async (e) => {
+                            const nextId = e.target.value || null;
+                            const res = await updateFolderAction({ folderId: selectedFolder.id, qaAssigneeId: nextId });
+                            if (res.success) {
+                              toast.success("Folder QA reviewer updated.");
+                              await loadFolderTree();
+                            } else {
+                              toast.error(res.error || "Could not update QA reviewer.");
+                            }
+                          }}
+                          className="bg-transparent text-foreground font-medium outline-none cursor-pointer max-w-[140px]"
+                        >
+                          <option value="">Unassigned</option>
+                          {qaReviewerOptions.map((u) => (
+                            <option key={u.id} value={u.id}>{u.fullName}</option>
+                          ))}
+                        </select>
+                      </label>
+                    ) : selectedFolder.qaAssigneeName ? (
                       <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-sunken border border-border text-muted-foreground">
                         QA: {selectedFolder.qaAssigneeName}
                       </span>
-                    )}
+                    ) : null}
                   </>
                 )}
               </div>
@@ -1802,6 +1839,26 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                 />
               </div>
 
+              {newFolderApprovalRequired && (
+                <div>
+                  <label className="text-xs font-semibold text-muted-foreground">
+                    QA Reviewer (optional)
+                  </label>
+                  <select
+                    value={newFolderQaAssigneeId}
+                    onChange={(e) => setNewFolderQaAssigneeId(e.target.value)}
+                    className="w-full mt-1 text-xs rounded-lg bg-surface border border-border p-2 text-foreground"
+                  >
+                    <option value="">Any folder QC reviewer / admin</option>
+                    {qaReviewerOptions.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.fullName} ({u.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div>
                 <label className="text-xs font-semibold text-muted-foreground">
                   Copy settings from folder (optional)
@@ -1812,7 +1869,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                   className="w-full mt-1 text-xs rounded-lg bg-surface border border-border p-2 text-foreground"
                 >
                   <option value="">None (start with defaults)</option>
-                  {flatFolders.map((f) => (
+                  {openableFlatFolders.map((f) => (
                     <option key={f.id} value={f.id}>
                       {f.name}
                     </option>

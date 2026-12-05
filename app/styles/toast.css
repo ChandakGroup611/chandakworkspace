@@ -14,9 +14,15 @@
   --toastify-icon-color-error: var(--danger);
   --toastify-font-family: var(--font-sans);
   --toastify-z-index: var(--z-toast);
-  --toastify-toast-min-height: 52px;
+  --toastify-toast-min-height: 48px;
+  --toastify-toast-top: 4.5rem;
+  --toastify-toast-bottom: 5.25rem;
+}
+.Toastify__toast-container {
+  pointer-events: none;
 }
 .Toastify__toast {
+  pointer-events: auto;
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
   box-shadow: var(--elevation-lg);

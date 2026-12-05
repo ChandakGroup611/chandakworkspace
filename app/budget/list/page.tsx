@@ -70,17 +70,25 @@ export default async function AllBudgets({ searchParams }: { searchParams?: Prom
 
   return (
     <Shell me={me} projects={projects} project={null} versions={[]} version={null} tab="list">
-      <section className="panel">
-        <div className="panel-head">
-          <div><h2 className="sr-only">All budgets</h2><p className="sub">Every budget and revision of every project. Click a row for details, or Open to go to the budget. Amounts in crores.</p></div>
-          {canCreate && <Link href="/budget/create" className="btn-action primary big">+ Create budget</Link>}
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-border pb-3.5">
+          <div className="min-w-0 space-y-1">
+            <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading leading-tight">
+              All budgets
+            </h1>
+            <p className="text-[13.5px] text-muted">
+              Every budget and revision of every project. Click a row for details, or Open to go to the budget. Amounts in crores.
+            </p>
+          </div>
+          {canCreate && (
+            <div className="flex items-center gap-2 shrink-0">
+              <Link href="/budget/create" className="btn-action primary big">
+                + Create budget
+              </Link>
+            </div>
+          )}
         </div>
-        <div className="br-kpis compact">
-          <div className="br-kpi"><span>Budgets</span><b>{versions.length}</b><small>{projects.length} projects</small></div>
-          <div className="br-kpi warn"><span>Drafts</span><b>{count("draft")}</b><small>being prepared</small></div>
-          <div className="br-kpi accent"><span>Under sign-off</span><b>{count("in_review")}</b><small><Link href="/budget/approvals">Open approvals</Link></small></div>
-          <div className="br-kpi good"><span>Approved</span><b>{count("approved")}</b><small>locked</small></div>
-        </div>
+
         <RecordList
           columns={[{ label: "Project", className: "label" }, { label: "Version" }, { label: "Status" }, { label: "Period" }, { label: "Initial", className: "n" },
             { label: "CTC", className: "n" }, { label: "Incurred", className: "n" }, { label: "Balance", className: "n" }, { label: "Utilised", className: "n" }, { label: "Prepared by" }]}
@@ -88,6 +96,13 @@ export default async function AllBudgets({ searchParams }: { searchParams?: Prom
           initialFilters={sp.project ? { project: sp.project } : sp.status ? { status: sp.status } : undefined}
           highlight={sp.created ?? null}
           searchPlaceholder="Search project, version, reason, preparer…"
+          countLabel="budgets"
+          metricSummaries={[
+            { id: "total", label: "Budgets", value: versions.length, sublabel: `${projects.length} projects`, tone: "neutral" },
+            { id: "drafts", label: "Drafts", value: count("draft"), sublabel: "Being prepared", tone: "warning" },
+            { id: "in-review", label: "Under sign-off", value: count("in_review"), sublabel: <Link href="/budget/approvals" className="underline">Open approvals</Link>, tone: "accent" },
+            { id: "approved", label: "Approved", value: count("approved"), sublabel: "Locked", tone: "success" },
+          ]}
           filters={[
             { key: "project", label: "Project", options: projects.map((p): [string, string] => [String(p.id), p.name]) },
             { key: "status", label: "Status", options: [["draft", "Draft"], ["in_review", "Under sign-off"], ["approved", "Approved"]] },
@@ -96,7 +111,7 @@ export default async function AllBudgets({ searchParams }: { searchParams?: Prom
           ]}
           empty={<>No budgets yet. {canCreate && <Link href="/budget/create">Create the first one</Link>}</>}
         />
-      </section>
+      </div>
     </Shell>
   );
 }

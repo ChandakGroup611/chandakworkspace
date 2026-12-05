@@ -1,21 +1,15 @@
 "use server";
 
 import { supabaseAdmin } from "@/lib/supabase/service_role";
-import { requireDesign } from "@/lib/permissions/design-guard";
+import { requireDesign, resolveDesignProjectScope } from "@/lib/permissions/design-guard";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { hasPermission } from "@/lib/permissions";
 import { notifyDrawingEvent } from "@/lib/dmac/notify";
 import { processDueDrawingCoordinationTasksAndSlaAction } from "@/lib/actions/drawing-coordination";
 
 async function getUserScope(userId: string): Promise<{ unrestricted: boolean; projectIds: string[] }> {
-  if (await hasPermission(userId, "SUPER_ADMIN")) return { unrestricted: true, projectIds: [] };
-  const { data: access } = await supabaseAdmin.from("design_user_access").select("*").eq("user_id", userId).maybeSingle();
-  if (!access) return { unrestricted: true, projectIds: [] };
-  const isAdmin = String(access.design_role || "").toUpperCase() === "DESIGN_ADMIN";
-  if (isAdmin || String(access.project_access_type || "ALL").toUpperCase() !== "SPECIFIC") {
-    return { unrestricted: true, projectIds: [] };
-  }
-  return { unrestricted: false, projectIds: access.assigned_project_ids || [] };
+  const scope = await resolveDesignProjectScope(userId);
+  return { unrestricted: scope.unrestricted, projectIds: scope.projectIds };
 }
 
 // ============================================================================

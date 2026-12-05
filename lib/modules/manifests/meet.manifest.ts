@@ -1,10 +1,6 @@
 import type { ModuleManifest } from "../types";
 
-/**
- * Chandak Meet — Module Manifest
- * Governance: Master Architecture Blueprint v2.0 (Phase 4 Pilot Module)
- */
-export const meetManifest: ModuleManifest = {
+const meetManifest: ModuleManifest = {
   code: "CHANDAK_MEET",
   name: "Chandak Meet",
   description: "Enterprise meeting governance, agendas, live sessions, MOM, and action tracking",
@@ -108,15 +104,62 @@ export const meetManifest: ModuleManifest = {
       isSensitive: true,
     },
   ],
+  submodules: [
+    {
+      code: "MEET_SESSIONS",
+      name: "Meetings & Live Sessions",
+      routePrefix: "/meet/meetings",
+      transactions: [
+        {
+          code: "MEET_SCHEDULE",
+          name: "Meeting Schedule & Series",
+          isSensitive: true,
+          actions: {
+            view: ["MEETINGS_VIEW"],
+            create: ["MEETINGS_CREATE"],
+            edit: ["MEETINGS_UPDATE", "SESSIONS_START_RUN"],
+            delete: ["MEETINGS_DELETE"],
+          },
+        },
+        {
+          code: "MEET_AGENDA_MOM",
+          name: "Agenda Points, Decisions & MoM",
+          actions: {
+            view: ["MEETINGS_VIEW"],
+            create: ["AGENDA_ADD_POINTS"],
+            approve: ["MOM_RECORD_PUBLISH"],
+          },
+        },
+      ],
+    },
+    {
+      code: "MEET_ACTIONS_ADMIN",
+      name: "Action Items & Meet Governance",
+      routePrefix: "/meet/tasks",
+      transactions: [
+        {
+          code: "MEET_TASKS",
+          name: "Meeting Action Items",
+          actions: {
+            view: ["MEETINGS_VIEW"],
+            edit: ["ACTION_ITEMS_UPDATE", "ACTION_ITEMS_ASSIGN"],
+          },
+        },
+        {
+          code: "MEET_RBAC_CONFIG",
+          name: "Rooms, Automations & Meet RBAC",
+          isSensitive: true,
+          actions: {
+            view: ["MEETINGS_VIEW"],
+            edit: ["MEET_SETTINGS"],
+          },
+        },
+      ],
+    },
+  ],
   defaultPolicies: {
-    STANDARD: [
-      "MEETINGS_VIEW",
-      "AGENDA_ADD_POINTS",
-      "ACTION_ITEMS_UPDATE",
-    ],
-    VIEWER: [
-      "MEETINGS_VIEW",
-    ],
+    STANDARD: ["MEETINGS_VIEW", "AGENDA_ADD_POINTS", "ACTION_ITEMS_UPDATE"],
+    VIEWER: ["MEETINGS_VIEW"],
     ORGANISER: [
       "MEETINGS_VIEW",
       "MEETINGS_CREATE",

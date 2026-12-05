@@ -6,6 +6,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as A from "@/lib/budget/actions";
 import { useAction } from "./forms";
 import { usePersistentFilters } from "@/hooks/usePersistentFilters";
+import { UniversalFilterBar } from "@/components/ui/UniversalFilterBar";
+import { MetricStrip, type MetricItem } from "@/components/ui/MetricStrip";
+import { AppPagination } from "@/components/ui/AppPagination";
 
 /**
  * One list-page standard for every budget record (budgets, bills, cost entries, masters):
@@ -37,11 +40,21 @@ export interface RecordRow {
   tone?: "" | "warn" | "bad" | "good";
 }
 
+export interface MetricSummaryCard {
+  id: string;
+  label: string;
+  value: React.ReactNode;
+  sublabel?: React.ReactNode;
+  tone?: "neutral" | "info" | "success" | "warning" | "danger" | "accent";
+}
+
 export function RecordList({
   columns, rows, filters = [], searchPlaceholder = "Search…", empty = "Nothing here yet.", toolbar, initialFilters, footer, highlight,
+  metricSummaries, countLabel = "records", enablePagination = true,
 }: {
   columns: RecordColumn[]; rows: RecordRow[]; filters?: RecordFilter[]; searchPlaceholder?: string; empty?: React.ReactNode;
   toolbar?: React.ReactNode; initialFilters?: Record<string, string>; footer?: React.ReactNode; highlight?: string | null;
+  metricSummaries?: MetricSummaryCard[]; countLabel?: string; enablePagination?: boolean;
 }) {
   const pathname = usePathname() || "/budget";
   const hasExplicitInitial = Boolean(initialFilters && Object.values(initialFilters).some(Boolean));
@@ -55,14 +68,30 @@ export function RecordList({
   const setF = (updater: (prev: Record<string, string>) => Record<string, string>) =>
     setPersisted((prev) => ({ ...prev, f: updater(prev.f) }));
   const [open, setOpen] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const shown = useMemo(() => rows.filter((r) => {
     if (q && !r.search.includes(q.trim().toLowerCase())) return false;
     for (const [k, v] of Object.entries(f)) if (v && (r.filters?.[k] ?? "") !== v) return false;
     return true;
   }), [rows, q, f]);
-  const active = Object.values(f).filter(Boolean).length + (q ? 1 : 0);
+  const activeFilterOnlyCount = Object.values(f).filter(Boolean).length;
+  const totalActiveCount = activeFilterOnlyCount + (q ? 1 : 0);
+  const pagedRows = useMemo(() => {
+    if (!enablePagination || pageSize <= 0) return shown;
+    const start = (page - 1) * pageSize;
+    return shown.slice(start, start + pageSize);
+  }, [shown, enablePagination, page, pageSize]);
   const current = rows.find((r) => r.id === open) ?? null;
   const hasActions = rows.some((r) => r.actions || r.href);
+
+  const metricItems: MetricItem[] = (metricSummaries || []).map((m) => ({
+    id: m.id,
+    label: m.label,
+    value: m.value,
+    sublabel: m.sublabel,
+    tone: m.tone || "neutral",
+  }));
 
   useEffect(() => {
     if (!open) return;
@@ -72,34 +101,66 @@ export function RecordList({
   }, [open]);
 
   return (
-    <div className="rl">
-      <div className="rl-toolbar">
-        <div className="rl-search">
-          <span aria-hidden>⌕</span>
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={searchPlaceholder} aria-label="Search" />
-        </div>
-        {filters.map((fl) => (
-          <label key={fl.key} className="rl-filter">
-            <span>{fl.label}</span>
-            <select value={f[fl.key] ?? ""} onChange={(e) => setF((x) => ({ ...x, [fl.key]: e.target.value }))}>
-              <option value="">All</option>
-              {fl.options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-            </select>
-          </label>
-        ))}
-        {active > 0 && <button type="button" className="btn-action" onClick={resetFilters}>Reset filters</button>}
-        <span className="rl-count">Showing <b>{shown.length}</b> of {rows.length}</span>
-        {toolbar && <div className="rl-tools">{toolbar}</div>}
-      </div>
+    <div className="rl space-y-4">
+      <UniversalFilterBar
+        searchValue={q}
+        onSearchChange={(val) => {
+          setPage(1);
+          setQ(val);
+        }}
+        searchPlaceholder={searchPlaceholder}
+        searchAriaLabel="Search records"
+        searchRight={toolbar}
+        activeFilterCount={totalActiveCount}
+        onResetFilters={() => {
+          setPage(1);
+          resetFilters();
+        }}
+        showingCount={shown.length}
+        totalCount={rows.length}
+        countLabel={countLabel}
+        filters={
+          <>
+            {filters.map((fl) => (
+              <div key={fl.key} className="inline-flex items-center gap-1.5">
+                <label
+                  htmlFor={`rl-f-${fl.key}`}
+                  className="text-xs font-medium text-muted whitespace-nowrap"
+                >
+                  {fl.label}:
+                </label>
+                <select
+                  id={`rl-f-${fl.key}`}
+                  value={f[fl.key] ?? ""}
+                  onChange={(e) => {
+                    setPage(1);
+                    setF((x) => ({ ...x, [fl.key]: e.target.value }));
+                  }}
+                  className="h-10 sm:h-9 min-w-[140px] max-w-[220px] rounded-[var(--radius-input)] border border-input bg-surface px-2.5 text-xs font-medium text-foreground focus:outline-none focus:border-primary"
+                >
+                  <option value="">All</option>
+                  {fl.options.map(([v, t]) => (
+                    <option key={v} value={v}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))}
+          </>
+        }
+      />
 
-      <div className="scroll rl-table">
+      {metricItems.length > 0 && <MetricStrip items={metricItems} columns={4} />}
+
+      <div className="scroll rl-table overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface">
         <table>
           <thead><tr>
             {columns.map((c, i) => <th key={i} className={c.className}>{c.label}</th>)}
             {hasActions && <th className="actions-col">Actions</th>}
           </tr></thead>
           <tbody>
-            {shown.map((r) => (
+            {pagedRows.map((r) => (
               <tr key={r.id} className={`rl-row ${r.tone ? `tone-${r.tone}` : ""}`} data-highlight={highlight === r.id || undefined}
                 tabIndex={0} onClick={(e) => { if (!e.currentTarget.contains(e.target as Node)) return; /* clicks inside a dialog portal opened from this row */ if ((e.target as HTMLElement).closest("a,button,input,select,textarea,label,[role=dialog]")) return; setOpen(r.id); }}
                 onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) setOpen(r.id); }}>
@@ -114,6 +175,17 @@ export function RecordList({
           </tbody>
           {footer && shown.length === rows.length && shown.length > 0 && <tfoot>{footer}</tfoot>}
         </table>
+        {enablePagination && shown.length > 0 && (
+          <AppPagination
+            mode="paged"
+            page={page}
+            pageSize={pageSize}
+            totalItems={shown.length}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            label={countLabel}
+          />
+        )}
       </div>
 
       {current && (

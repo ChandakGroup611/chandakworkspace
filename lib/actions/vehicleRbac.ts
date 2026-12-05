@@ -21,7 +21,7 @@ async function verifyAdminOrFleetLead() {
     .single();
 
   const roleCode = (profile?.role as any)?.code || "";
-  const isAdmin = ["SUPER_ADMIN", "ROLE_ADMIN", "ADMIN_ROLE", "ADMIN"].includes(String(roleCode).toUpperCase());
+  const isAdmin = ["SUPER_ADMIN", "ROLE_SUPER_ADMIN"].includes(String(roleCode).toUpperCase());
 
   if (isAdmin) return { user, isAdmin: true };
 
@@ -53,6 +53,7 @@ export async function fetchFleetWorkspaceUsersAction(): Promise<{
   error?: string;
 }> {
   try {
+    await verifyAdminOrFleetLead();
     const [
       usersRes,
       deptRes,
@@ -390,7 +391,7 @@ export async function fetchMyFleetAccessAction(): Promise<{
     ]);
 
     const globalRoleCode = (profileRes.data?.role as any)?.code || "";
-    const isSuperAdmin = ["SUPER_ADMIN", "ROLE_ADMIN", "ADMIN_ROLE", "ADMIN"].includes(globalRoleCode.toUpperCase());
+    const isSuperAdmin = ["SUPER_ADMIN", "ROLE_SUPER_ADMIN"].includes(globalRoleCode.toUpperCase());
 
     let fleetAccess: FleetUserAccessRecord | null = null;
     if (fleetAccessRes.data) {
@@ -452,6 +453,14 @@ export async function fetchFleetRbacPoliciesAction(): Promise<{
   error?: string;
 }> {
   try {
+    const { user } = await getCachedUser();
+    if (!user) return { success: false, error: "Unauthenticated request" };
+    const { isSuperAdmin, hasModuleAccess } = await import("@/lib/permissions/module-access");
+    const superUser = await isSuperAdmin(user.id);
+    if (!superUser && !(await hasModuleAccess(user.id, "VEHICLE_DESK"))) {
+      return { success: false, error: "Forbidden: Vehicle Desk access required" };
+    }
+
     const { data, error } = await supabaseAdmin
       .from("fleet_rbac_policies")
       .select("*")

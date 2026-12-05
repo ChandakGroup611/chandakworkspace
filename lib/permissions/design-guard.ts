@@ -32,7 +32,7 @@ const CAP_COLUMN: Record<Exclude<DesignCap, "any" | "admin">, string> = {
   dms_upload: "can_drawings_upload",
   dms_qc: "can_drawings_approve_gfc",
   dms_masters: "can_masters_manage",
-  dms_settings: "can_masters_manage",
+  dms_settings: "dms_settings_strict",
 };
 const CAP_LABEL: Record<DesignCap, string> = {
   any: "use Design Tracking",
@@ -189,9 +189,14 @@ export async function requireDesign(
 
   if (!access) throw new Error("You don't have access to Design Tracking. Ask a Design administrator to add you.");
   const isDesignAdmin = String(access.design_role || "").toUpperCase() === "DESIGN_ADMIN";
-  if (cap === "admin" && !isDesignAdmin) throw new Error(`Only a Design administrator can ${CAP_LABEL.admin}.`);
-  if (!isDesignAdmin && cap !== "any" && cap !== "admin" && cap !== "dms_view" && !access[CAP_COLUMN[cap]]) {
-    throw new Error(`Your Design access doesn't allow you to ${CAP_LABEL[cap]}.`);
+  if ((cap === "admin" || cap === "dms_settings") && !isDesignAdmin) {
+    throw new Error(`Only a Design administrator can ${CAP_LABEL[cap]}.`);
+  }
+  if (!isDesignAdmin && cap !== "any" && cap !== "admin") {
+    const col = CAP_COLUMN[cap];
+    if (!col || !access[col]) {
+      throw new Error(`Your Design access doesn't allow you to ${CAP_LABEL[cap]}.`);
+    }
   }
   if (!isDesignAdmin && ids.length && String(access.project_access_type || "ALL").toUpperCase() === "SPECIFIC") {
     const allowed: string[] = access.assigned_project_ids || [];
@@ -218,6 +223,54 @@ export function isDesignStoragePath(bucket: string, path: string): boolean {
 
 // One path segment for storage keys: letters, digits, dash and underscore only.
 export function safeStorageSegment(value: string | null | undefined, fallback: string): string {
-  const cleaned = String(value || "").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80);
-  return cleaned.replace(/^_+$/, "") ? cleaned : fallback;
+  const s = String(value || "")
+    .replace(/[^a-zA-Z0-9._-]+/g, "_")
+    .replace(/^[_.]+/, "")
+    .slice(0, 64);
+  return s || fallback;
+}
+
+/**
+ * Resolve fail-closed Design Tracking project/tower scope from both unified
+ * `user_module_access` and legacy `design_user_access`.
+ */
+export async function resolveDesignProjectScope(userId: string): Promise<{
+  unrestricted: boolean;
+  projectIds: string[];
+  towerIds: string[];
+}> {
+  if (await isSuperAdminCached(userId)) {
+    return { unrestricted: true, projectIds: [], towerIds: [] };
+  }
+  const { getUserModuleAccess } = await import("@/lib/permissions/module-access");
+  const [uma, access] = await Promise.all([
+    getUserModuleAccess(userId, "DESIGN_TRACKING"),
+    loadDesignAccess(userId),
+  ]);
+  if (!uma && !access) {
+    return { unrestricted: false, projectIds: [], towerIds: [] };
+  }
+  if (uma?.scope?.type === "none" || String(access?.design_role || "").toUpperCase() === "NONE") {
+    return { unrestricted: false, projectIds: [], towerIds: [] };
+  }
+
+  const umaRestricted = uma?.scope?.type === "projects" && Array.isArray(uma.scope.project_ids);
+  const accessRestricted =
+    access &&
+    String(access.design_role || "").toUpperCase() !== "DESIGN_ADMIN" &&
+    String(access.project_access_type || "ALL").toUpperCase() === "SPECIFIC";
+
+  const projectIds = umaRestricted
+    ? (uma!.scope!.project_ids as string[])
+    : accessRestricted
+      ? (access!.assigned_project_ids || [])
+      : [];
+
+  const towerIds = accessRestricted ? (access!.assigned_sub_project_ids || []) : [];
+
+  return {
+    unrestricted: !umaRestricted && !accessRestricted,
+    projectIds,
+    towerIds,
+  };
 }

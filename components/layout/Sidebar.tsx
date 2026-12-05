@@ -127,7 +127,7 @@ const taskNavGroups: NavGroup[] = [
         ]
       },
       { label: "Users", href: "/users", icon: Users, permission: "USERS_VIEW" },
-      { label: "RBAC access policies", href: "/rbac", icon: Key, permission: "USERS_VIEW" },
+      { label: "RBAC access policies", href: "/rbac", icon: Key, permission: ["USERS_MANAGE", "IAM_VIEW", "VEHICLES_MANAGE", "DESIGN_SETTINGS", "MEET_SETTINGS", "BUDGET_SETTINGS", "AUDIT_SETTINGS", "DASH_ADM_VIEW"] },
       { label: "IAM controls", href: "/iam", icon: UserCheck, permission: "IAM_VIEW" },
       { label: "Learning hub", href: "/learning", icon: BookOpen, permission: ["WORKSPACES_VIEW", "TASKS_VIEW", "TICKETS_VIEW", "REQUIREMENTS_VIEW"] },
     ]
@@ -205,7 +205,7 @@ const dashboardsNavGroups: NavGroup[] = [
   {
     label: "Dashboards",
     items: [
-      { label: "All dashboards", href: "/dashboards", icon: LayoutDashboard },
+      { label: "All dashboards", href: "/dashboards", icon: LayoutDashboard, permission: ["DASH_IT_VIEW", "DASH_MKT_VIEW", "DASH_ADM_VIEW", "DASH_ENGG_VIEW", "DASH_SFDC_VIEW", "DASH_CWS_VIEW"] },
       { label: "IT budget and expense", href: "/dashboards/it", icon: LineChart, permission: "DASH_IT_VIEW" },
       { label: "Marketing budget", href: "/dashboards/mkt", icon: LineChart, permission: "DASH_MKT_VIEW" },
       { label: "Admin access", href: "/dashboards/adm", icon: LineChart, permission: "DASH_ADM_VIEW" },
@@ -773,7 +773,7 @@ export default function Sidebar({ isOpenMobile, onCloseMobile }: { isOpenMobile?
               return item;
             }
             if (activeModuleCode === "DASHBOARDS") {
-              if (item.href === "/dashboards") return item;
+              if (item.href === "/dashboards") return checkPerm(item.permission) ? item : null;
               if (item.href === "/budget") {
                 return isSuperAdmin || assignedModules.includes("ORG_BUDGET") ? item : null;
               }

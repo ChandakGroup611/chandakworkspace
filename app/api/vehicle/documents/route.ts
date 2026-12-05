@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { getCachedUser } from "@/lib/auth/cached-user";
+import { getUserModuleAccess, hasModuleAccess, isSuperAdmin } from "@/lib/permissions/module-access";
+import { hasAnyPermission } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 
@@ -29,8 +31,30 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, documents: [], error: "Unauthenticated" }, { status: 401 });
     }
 
+    const superUser = await isSuperAdmin(user.id);
+    if (!superUser) {
+      const [hasMod, hasPerm] = await Promise.all([
+        hasModuleAccess(user.id, "VEHICLE_DESK"),
+        hasAnyPermission(user.id, ["VEHICLES_VIEW", "TRIPS_VIEW"]),
+      ]);
+      if (!hasMod || !hasPerm) {
+        return NextResponse.json({ success: false, documents: [], error: "Forbidden" }, { status: 403 });
+      }
+    }
+
     const searchParams = request.nextUrl.searchParams;
     const vehicleId = searchParams.get("vehicleId");
+
+    const access = superUser ? null : await getUserModuleAccess(user.id, "VEHICLE_DESK");
+    const allowedVehicleIds = Array.isArray(access?.scope?.vehicle_ids)
+      ? (access!.scope!.vehicle_ids as string[])
+      : null;
+
+    if (!superUser && allowedVehicleIds && allowedVehicleIds.length > 0 && vehicleId && vehicleId !== "ALL") {
+      if (!allowedVehicleIds.includes(vehicleId)) {
+        return NextResponse.json({ success: false, documents: [], error: "Forbidden: Vehicle out of scope" }, { status: 403 });
+      }
+    }
 
     let query = supabaseAdmin
       .from("vehicle_documents")
@@ -39,6 +63,8 @@ export async function GET(request: NextRequest) {
 
     if (vehicleId && vehicleId !== "ALL") {
       query = query.eq("vehicle_id", vehicleId);
+    } else if (!superUser && allowedVehicleIds && allowedVehicleIds.length > 0) {
+      query = query.in("vehicle_id", allowedVehicleIds);
     }
 
     const { data, error } = await query;

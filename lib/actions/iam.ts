@@ -198,9 +198,12 @@ export async function syncRolePermissions(roleId: string, permissionIds: string[
     uMasterRes.data?.forEach(u => userIds.add(u.id));
     uRolesRes.data?.forEach(u => userIds.add(u.user_id));
 
-    for (const uid of userIds) {
+    const uids = Array.from(userIds);
+    for (const uid of uids) {
       await supabase.rpc("refresh_single_user_permissions_snapshot", { p_user_id: uid });
     }
+    const { invalidateAllAuthorizationCaches } = await import("@/lib/permissions");
+    await invalidateAllAuthorizationCaches({ userIds: uids });
   } catch (refErr) {
     console.warn("[IAM] Snapshot refresh notice:", refErr);
   }
@@ -238,9 +241,12 @@ export async function toggleRolePermission(roleId: string, permissionId: string,
     uMasterRes.data?.forEach(u => userIds.add(u.id));
     uRolesRes.data?.forEach(u => userIds.add(u.user_id));
 
-    for (const uid of userIds) {
+    const uids = Array.from(userIds);
+    for (const uid of uids) {
       await supabase.rpc("refresh_single_user_permissions_snapshot", { p_user_id: uid });
     }
+    const { invalidateAllAuthorizationCaches } = await import("@/lib/permissions");
+    await invalidateAllAuthorizationCaches({ userIds: uids });
   } catch (refErr) {
     console.warn("[IAM] Snapshot refresh notice:", refErr);
   }
@@ -486,6 +492,7 @@ export async function killSession(sessionId: string) {
 }
 
 export async function fetchAccessMatrixData() {
+  await checkIAMAuthorization("IAM_VIEW");
   const supabase = supabaseAdmin;
   const [rolesRes, usersRes] = await Promise.all([
     supabase

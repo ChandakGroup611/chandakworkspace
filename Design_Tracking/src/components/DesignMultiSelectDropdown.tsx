@@ -102,67 +102,16 @@ export const DesignMultiSelectDropdown: React.FC<DesignMultiSelectDropdownProps>
     onChange([]);
   };
 
-  // Compute theme styles
+  // Standard neutral token styling (preserves colorTheme prop API without rainbow filter chrome)
   const themeClasses = useMemo(() => {
-    switch (colorTheme) {
-      case "emerald":
-        return {
-          icon: "text-success-text",
-          activeBg: "bg-success-soft border-success-border text-success-text",
-          badge: "bg-success text-white",
-          checkbox: "text-success-text",
-          itemActive: "bg-success-soft text-success-text font-semibold"
-        };
-      case "purple":
-        return {
-          icon: "text-accent-soft-text",
-          activeBg: "bg-surface border-border text-foreground dark:text-muted-foreground",
-          badge: "bg-primary text-white",
-          checkbox: "text-accent-soft-text",
-          itemActive: "bg-surface dark:bg-surface text-accent-soft-text font-semibold"
-        };
-      case "amber":
-        return {
-          icon: "text-warning-text",
-          activeBg: "bg-warning-soft border-warning-border text-warning-text",
-          badge: "bg-warning text-white",
-          checkbox: "text-warning-text",
-          itemActive: "bg-warning-soft text-warning-text font-semibold"
-        };
-      case "teal":
-        return {
-          icon: "text-info-text",
-          activeBg: "bg-info-soft border-border text-info-text",
-          badge: "bg-info text-white",
-          checkbox: "text-info-text",
-          itemActive: "bg-info-soft text-info-text font-semibold"
-        };
-      case "rose":
-        return {
-          icon: "text-danger-text",
-          activeBg: "bg-danger-soft border-danger-border text-danger-text",
-          badge: "bg-danger-solid text-white",
-          checkbox: "text-danger-text",
-          itemActive: "bg-danger-soft text-danger-text font-semibold"
-        };
-      case "slate":
-        return {
-          icon: "text-subtle",
-          activeBg: "bg-sunken border-border text-foreground",
-          badge: "bg-foreground text-background",
-          checkbox: "text-foreground",
-          itemActive: "bg-sunken text-foreground font-semibold"
-        };
-      case "blue":
-      default:
-        return {
-          icon: "text-info-text",
-          activeBg: "bg-info-soft border-info-border text-info-text",
-          badge: "bg-info text-white",
-          checkbox: "text-info-text",
-          itemActive: "bg-info-soft text-info-text font-semibold"
-        };
-    }
+    void colorTheme;
+    return {
+      icon: "text-accent-soft-text",
+      activeBg: "bg-accent-soft border-border-active text-accent-soft-text",
+      badge: "bg-primary text-primary-foreground",
+      checkbox: "text-primary",
+      itemActive: "bg-accent-soft text-accent-soft-text font-semibold",
+    };
   }, [colorTheme]);
 
   // Trigger button display text
@@ -192,7 +141,7 @@ export const DesignMultiSelectDropdown: React.FC<DesignMultiSelectDropdownProps>
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className={`h-9 px-3 rounded-lg border text-xs font-semibold inline-flex items-center justify-between gap-2 transition-all cursor-pointer select-none max-w-[240px] sm:max-w-[280px] shadow-2xs ${
+        className={`h-10 sm:h-9 px-3 rounded-[var(--radius-input)] border text-xs font-medium inline-flex items-center justify-between gap-2 transition-colors cursor-pointer select-none max-w-[240px] sm:max-w-[260px] ${
           isFiltered
             ? `${themeClasses.activeBg} font-semibold shadow-xs`
             : "border-border bg-surface hover:bg-sunken text-foreground"

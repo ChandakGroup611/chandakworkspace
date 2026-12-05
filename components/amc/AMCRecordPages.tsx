@@ -22,6 +22,7 @@ import { ContractDetailDrawer } from "./ContractDetailDrawer";
 import { AMCShell } from "./AMCShell";
 import { useAMCData, amcRecordHref } from "./useAMCData";
 import { BACK_BUTTON_CLASS, markReturningBack } from "@/lib/navigation/list-state";
+import { usePermissions } from "@/hooks/usePermissions";
 
 type Kind = "amc" | "subscription";
 const sectionOf = (kind: Kind) => (kind === "subscription" ? "/amc/subscriptions" : "/amc/contracts");
@@ -51,6 +52,11 @@ function NotFound({ kind }: { kind: Kind }) {
 /** Create (no id) or edit (id) as a full page. */
 export function AMCRecordFormPage({ kind, id }: { kind: Kind; id?: string }) {
   const router = useRouter();
+  const { hasPermission, roleCode, loading: permsLoading } = usePermissions();
+  const isSuperAdmin = ["SUPER_ADMIN", "ROLE_SUPER_ADMIN"].includes((roleCode || "").toUpperCase()) || hasPermission("SUPER_ADMIN");
+  const canAccessForm = isSuperAdmin || (id
+    ? (hasPermission("AMC_UPDATE") || hasPermission("AMC_EDIT") || hasPermission("AMC_MANAGE"))
+    : (hasPermission("AMC_CREATE") || hasPermission("AMC_MANAGE")));
   const { records, vendors, departments, users, loading } = useAMCData();
   const navigated = useRef(false);
   const section = sectionOf(kind);
@@ -79,7 +85,8 @@ export function AMCRecordFormPage({ kind, id }: { kind: Kind; id?: string }) {
   ];
 
   let body: React.ReactNode;
-  if (loading) body = <Loading />;
+  if (loading || permsLoading) body = <Loading />;
+  else if (!canAccessForm) body = <NotFound kind={kind} />;
   else if (id && !record) body = <NotFound kind={kind} />;
   else {
     const common = { variant: "page" as const, isOpen: true, onClose, onSaved, initialRecord: record || null, vendors, departments, users };

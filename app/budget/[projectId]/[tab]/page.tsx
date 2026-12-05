@@ -40,6 +40,41 @@ export default async function BudgetScreen({ params, searchParams }: {
   if (!project) redirect(`/budget?needProject=${encodeURIComponent(tab)}`);
   const versions = await D.getVersions(sb, project.id);
   const version = versions.find((v) => String(v.number) === search.v) ?? versions[versions.length - 1] ?? null;
+
+  // Enforce explicit tab-level RBAC gate so viewers/unauthorized roles cannot deep-link protected routes
+  const canOpenTab = (() => {
+    if (tab === "setup") return D.can(me, "project.setup", project.id);
+    if (["create", "edit", "start", "entry", "workings", "schedules", "import"].includes(tab)) {
+      return (
+        D.can(me, "budget.edit", project.id) ||
+        D.can(me, "version.open", project.id) ||
+        D.can(me, "budget.import", project.id) ||
+        D.can(me, "project.setup", project.id)
+      );
+    }
+    if (tab === "incurred") {
+      return D.can(me, "cost.enter", project.id) || D.can(me, "cost.import", project.id) || D.can(me, "cost.view", project.id);
+    }
+    return (
+      D.can(me, "budget.view", project.id) ||
+      D.can(me, "project.view", project.id) ||
+      D.can(me, "report.view", project.id) ||
+      D.can(me, "version.view", project.id)
+    );
+  })();
+
+  if (!canOpenTab) {
+    return (
+      <Shell me={me} projects={projects} project={project} versions={versions} version={version} tab={tab}>
+        <section className="panel">
+          <p className="text-sm font-medium text-danger-text">
+            Access denied: you do not have permission to open this budget screen for {project.name}.
+          </p>
+        </section>
+      </Shell>
+    );
+  }
+
   const ctx: V.Ctx = { sb, me, projects, project, versions, version, names, search };
 
   // One record, one page: an existing budget is opened on its own page and changed in Edit budget,

@@ -26,16 +26,16 @@ type Tab = {
 
 const TABS: Record<string, Tab[]> = {
   task: [
-    { label: "Home", href: "/", icon: LayoutDashboard, match: (p) => p === "/" },
+    { label: "Home", href: "/", icon: LayoutDashboard, match: (p) => p === "/", permission: ["WORKSPACES_VIEW", "TASKS_VIEW", "TICKETS_VIEW", "REQUIREMENTS_VIEW"] },
     { label: "Tasks", href: "/workspaces/tasks", icon: FolderKanban, match: (p) => p.startsWith("/workspaces") || p.startsWith("/tasks"), permission: ["TASKS_VIEW", "WORKSPACES_VIEW"] },
     { label: "Tickets", href: "/tickets", icon: Ticket, match: (p) => p.startsWith("/tickets") || p.startsWith("/support"), permission: "TICKETS_VIEW" },
     // Requirements moved to More (1 Dec 2026) to make room for + in the middle
   ],
   vehicle: [
-    { label: "Fleet", href: "/vehicle", icon: LayoutDashboard, match: (p) => p === "/vehicle" || p === "/vehicle/dashboard" },
-    { label: "Vehicles", href: "/vehicle/inventory", icon: Car, match: (p) => p.startsWith("/vehicle/inventory") },
-    { label: "Trips", href: "/vehicle/trips", icon: Calendar, match: (p) => p.startsWith("/vehicle/trips") },
-    { label: "Service", href: "/vehicle/maintenance", icon: Wrench, match: (p) => p.startsWith("/vehicle/maintenance") },
+    { label: "Fleet", href: "/vehicle", icon: LayoutDashboard, match: (p) => p === "/vehicle" || p === "/vehicle/dashboard", permission: ["VEHICLES_VIEW", "TRIPS_VIEW", "DRIVERS_VIEW", "FLEET_MAINTENANCE_VIEW"] },
+    { label: "Vehicles", href: "/vehicle/inventory", icon: Car, match: (p) => p.startsWith("/vehicle/inventory"), permission: "VEHICLES_VIEW" },
+    { label: "Trips", href: "/vehicle/trips", icon: Calendar, match: (p) => p.startsWith("/vehicle/trips"), permission: "TRIPS_VIEW" },
+    { label: "Service", href: "/vehicle/maintenance", icon: Wrench, match: (p) => p.startsWith("/vehicle/maintenance"), permission: "FLEET_MAINTENANCE_VIEW" },
   ],
   design: [
     { label: "Matrix", href: "/design/matrix", icon: Layers, match: (p) => p === "/design" || p.startsWith("/design/matrix"), permission: ["DESIGN_PROJECTS_VIEW", "MATRIX_EDIT"] },
@@ -44,7 +44,7 @@ const TABS: Record<string, Tab[]> = {
     { label: "Reports", href: "/design/reports", icon: LineChart, match: (p) => p.startsWith("/design/reports"), permission: "DESIGN_PROJECTS_VIEW" },
   ],
   dashboards: [
-    { label: "All", href: "/dashboards", icon: LayoutDashboard, match: (p) => p === "/dashboards" },
+    { label: "All", href: "/dashboards", icon: LayoutDashboard, match: (p) => p === "/dashboards", permission: ["DASH_IT_VIEW", "DASH_MKT_VIEW", "DASH_ADM_VIEW", "DASH_ENGG_VIEW", "DASH_SFDC_VIEW", "DASH_CWS_VIEW"] },
     { label: "IT", href: "/dashboards/it", icon: LineChart, match: (p) => p.startsWith("/dashboards/it"), permission: "DASH_IT_VIEW" },
     { label: "Marketing", href: "/dashboards/mkt", icon: LineChart, match: (p) => p.startsWith("/dashboards/mkt"), permission: "DASH_MKT_VIEW" },
   ],
@@ -152,8 +152,8 @@ export default function MobileBottomNav({ onOpenMobileMenu }: { onOpenMobileMenu
   const hasModuleAccess =
     !permsLoading &&
     (isSuperAdmin
-      ? assignedModules.length === 0 || assignedModules.includes(modCode) || (modCode === "AMC" && assignedModules.includes("TASK_WORKFLOW"))
-      : assignedModules.includes(modCode) || (modCode === "AMC" && assignedModules.includes("TASK_WORKFLOW")));
+      ? assignedModules.length === 0 || assignedModules.includes(modCode)
+      : assignedModules.includes(modCode));
 
   if (!hasModuleAccess) return null;
 

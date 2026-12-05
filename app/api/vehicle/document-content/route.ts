@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { getCachedUser } from "@/lib/auth/cached-user";
+import { getUserModuleAccess, hasModuleAccess, isSuperAdmin } from "@/lib/permissions/module-access";
+import { hasAnyPermission } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +29,17 @@ export async function GET(request: NextRequest) {
     const { user } = await getCachedUser();
     if (!user) {
       return NextResponse.json({ success: false, error: "Unauthenticated" }, { status: 401 });
+    }
+
+    const superUser = await isSuperAdmin(user.id);
+    if (!superUser) {
+      const [hasMod, hasPerm] = await Promise.all([
+        hasModuleAccess(user.id, "VEHICLE_DESK"),
+        hasAnyPermission(user.id, ["VEHICLES_VIEW", "TRIPS_VIEW"]),
+      ]);
+      if (!hasMod || !hasPerm) {
+        return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+      }
     }
 
     const searchParams = request.nextUrl.searchParams;
@@ -78,6 +91,16 @@ export async function GET(request: NextRequest) {
 
     if (!docData) {
       return NextResponse.json({ success: false, error: "Document not found" }, { status: 404 });
+    }
+
+    if (!superUser && docData.vehicle_id) {
+      const access = await getUserModuleAccess(user.id, "VEHICLE_DESK");
+      const allowedVehicleIds = Array.isArray(access?.scope?.vehicle_ids)
+        ? (access!.scope!.vehicle_ids as string[])
+        : null;
+      if (allowedVehicleIds && allowedVehicleIds.length > 0 && !allowedVehicleIds.includes(docData.vehicle_id)) {
+        return NextResponse.json({ success: false, error: "Forbidden: Vehicle out of scope" }, { status: 403 });
+      }
     }
 
     return NextResponse.json({

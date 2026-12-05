@@ -118,7 +118,7 @@ export function useFleetPermissions(initialAccess?: FleetUserAccessRecord | null
 
   const isGlobalSuperAdmin = useMemo(() => {
     const code = (globalRoleCode || "").toUpperCase();
-    return ["SUPER_ADMIN", "ROLE_SUPER_ADMIN", "ADMIN_ROLE", "ROLE_ADMIN", "ADMIN"].includes(code) || hasPermission("SUPER_ADMIN");
+    return ["SUPER_ADMIN", "ROLE_SUPER_ADMIN"].includes(code) || hasPermission("SUPER_ADMIN") || hasPermission("SUPER_ADMIN_ACCESS");
   }, [globalRoleCode, hasPermission]);
 
   const userAccessRecord = useMemo(() => {
@@ -134,10 +134,12 @@ export function useFleetPermissions(initialAccess?: FleetUserAccessRecord | null
     if (isGlobalSuperAdmin) {
       return "FLEET_ADMIN";
     }
-    return "TRAVELER";
+    return "NONE" as FleetRoleCode;
   }, [userAccessRecord, isGlobalSuperAdmin]);
 
   const policies = storeState.rbacPolicies;
+
+  const hasExplicitFleetDeny = (effectiveFleetRole as string) === "NONE";
 
   const canReadModule = useCallback((moduleCode: FleetFunctionalModule): boolean => {
     if (userAccessRecord && (userAccessRecord.fleetRole as any) === "NONE") return false;
@@ -153,19 +155,20 @@ export function useFleetPermissions(initialAccess?: FleetUserAccessRecord | null
     if (moduleCode === "PARTS" && (hasPermission("FLEET_MAINTENANCE_VIEW") || hasPermission("FLEET_PARTS_VIEW") || userAccessRecord?.canManageMaintenance)) return true;
     if (moduleCode === "VENDORS" && (hasPermission("FLEET_VENDORS_VIEW") || hasPermission("FLEET_MAINTENANCE_VIEW") || userAccessRecord?.canManageMaintenance)) return true;
     if (moduleCode === "ALERTS" && (hasPermission("FLEET_ALERTS_VIEW") || userAccessRecord?.canManageVehicles || userAccessRecord?.canManageMaintenance)) return true;
-    if (moduleCode === "MY_GARAGE") return true;
-    if (moduleCode === "LEARNING") return true;
+    if (moduleCode === "MY_GARAGE" && (!hasExplicitFleetDeny || hasPermission("VEHICLES_VIEW") || hasPermission("TRIPS_VIEW"))) return true;
+    if (moduleCode === "LEARNING" && (!hasExplicitFleetDeny || hasPermission("VEHICLES_VIEW") || hasPermission("TRIPS_VIEW"))) return true;
     if (moduleCode === "REPORTS" && (hasPermission("FLEET_REPORTS_VIEW") || hasPermission("VEHICLES_MANAGE") || userAccessRecord?.canViewReports)) return true;
     if (moduleCode === "SALES" && (hasPermission("VEHICLES_VIEW") || hasPermission("VEHICLES_MANAGE") || userAccessRecord?.canManageVehicles || effectiveFleetRole === "FLEET_ADMIN")) return true;
     if (moduleCode === "RBAC" && (hasPermission("USERS_VIEW") || effectiveFleetRole === "FLEET_ADMIN")) return true;
     if (moduleCode === "SETTINGS" && (hasPermission("SETTINGS_MANAGE") || userAccessRecord?.canManageSettings || effectiveFleetRole === "FLEET_ADMIN")) return true;
 
+    if (hasExplicitFleetDeny) return false;
     const pol = policies.find(p => p.roleCode === effectiveFleetRole && (p.module === moduleCode || p.module === "ALL"));
     if (pol) {
       return pol.canRead;
     }
     return effectiveFleetRole === "FLEET_ADMIN";
-  }, [policies, effectiveFleetRole, userAccessRecord, isGlobalSuperAdmin, hasPermission]);
+  }, [policies, effectiveFleetRole, userAccessRecord, isGlobalSuperAdmin, hasPermission, hasExplicitFleetDeny]);
 
   const canCreateModule = useCallback((moduleCode: FleetFunctionalModule): boolean => {
     if (userAccessRecord && (userAccessRecord.fleetRole as any) === "NONE") return false;
@@ -180,12 +183,13 @@ export function useFleetPermissions(initialAccess?: FleetUserAccessRecord | null
     if (moduleCode === "PARTS" && (hasPermission("FLEET_MAINTENANCE_CREATE") || hasPermission("FLEET_MAINTENANCE_MANAGE") || userAccessRecord?.canManageMaintenance)) return true;
     if (moduleCode === "VENDORS" && (hasPermission("FLEET_VENDORS_CREATE") || hasPermission("FLEET_MAINTENANCE_MANAGE") || userAccessRecord?.canManageMaintenance)) return true;
     if (moduleCode === "SALES" && (hasPermission("VEHICLES_MANAGE") || userAccessRecord?.canManageVehicles || effectiveFleetRole === "FLEET_ADMIN")) return true;
-    if (moduleCode === "MY_GARAGE") return true;
+    if (moduleCode === "MY_GARAGE" && (!hasExplicitFleetDeny || hasPermission("VEHICLES_VIEW") || hasPermission("TRIPS_VIEW"))) return true;
 
+    if (hasExplicitFleetDeny) return false;
     const pol = policies.find(p => p.roleCode === effectiveFleetRole && (p.module === moduleCode || p.module === "ALL"));
     if (pol) return pol.canCreate;
     return effectiveFleetRole === "FLEET_ADMIN";
-  }, [policies, effectiveFleetRole, userAccessRecord, isGlobalSuperAdmin, hasPermission]);
+  }, [policies, effectiveFleetRole, userAccessRecord, isGlobalSuperAdmin, hasPermission, hasExplicitFleetDeny]);
 
   const canUpdateModule = useCallback((moduleCode: FleetFunctionalModule): boolean => {
     if (userAccessRecord && (userAccessRecord.fleetRole as any) === "NONE") return false;
@@ -199,10 +203,11 @@ export function useFleetPermissions(initialAccess?: FleetUserAccessRecord | null
     if (moduleCode === "VENDORS" && (hasPermission("FLEET_VENDORS_UPDATE") || hasPermission("FLEET_MAINTENANCE_MANAGE") || userAccessRecord?.canManageMaintenance)) return true;
     if (moduleCode === "SALES" && (hasPermission("VEHICLES_UPDATE") || hasPermission("VEHICLES_EDIT") || hasPermission("VEHICLES_MANAGE") || userAccessRecord?.canManageVehicles || effectiveFleetRole === "FLEET_ADMIN")) return true;
 
+    if (hasExplicitFleetDeny) return false;
     const pol = policies.find(p => p.roleCode === effectiveFleetRole && (p.module === moduleCode || p.module === "ALL"));
     if (pol) return pol.canUpdate;
     return effectiveFleetRole === "FLEET_ADMIN";
-  }, [policies, effectiveFleetRole, userAccessRecord, isGlobalSuperAdmin, hasPermission]);
+  }, [policies, effectiveFleetRole, userAccessRecord, isGlobalSuperAdmin, hasPermission, hasExplicitFleetDeny]);
 
   const canDeleteModule = useCallback((moduleCode: FleetFunctionalModule): boolean => {
     if (userAccessRecord && (userAccessRecord.fleetRole as any) === "NONE") return false;
@@ -216,19 +221,21 @@ export function useFleetPermissions(initialAccess?: FleetUserAccessRecord | null
     if (moduleCode === "VENDORS" && (hasPermission("FLEET_VENDORS_DELETE") || hasPermission("FLEET_MAINTENANCE_MANAGE"))) return true;
     if (moduleCode === "SALES" && (hasPermission("VEHICLES_DELETE") || hasPermission("VEHICLES_MANAGE") || effectiveFleetRole === "FLEET_ADMIN")) return true;
 
+    if (hasExplicitFleetDeny) return false;
     const pol = policies.find(p => p.roleCode === effectiveFleetRole && (p.module === moduleCode || p.module === "ALL"));
     if (pol) return pol.canDelete;
     return effectiveFleetRole === "FLEET_ADMIN";
-  }, [policies, effectiveFleetRole, userAccessRecord, isGlobalSuperAdmin, hasPermission]);
+  }, [policies, effectiveFleetRole, userAccessRecord, isGlobalSuperAdmin, hasPermission, hasExplicitFleetDeny]);
 
   const canApproveModule = useCallback((moduleCode: FleetFunctionalModule): boolean => {
     if (userAccessRecord && (userAccessRecord.fleetRole as any) === "NONE") return false;
     if (isGlobalSuperAdmin) return true;
+    if (hasExplicitFleetDeny) return false;
 
     const pol = policies.find(p => p.roleCode === effectiveFleetRole && (p.module === moduleCode || p.module === "ALL"));
     if (pol) return pol.canApprove;
     return effectiveFleetRole === "FLEET_ADMIN";
-  }, [policies, effectiveFleetRole, userAccessRecord, isGlobalSuperAdmin]);
+  }, [policies, effectiveFleetRole, userAccessRecord, isGlobalSuperAdmin, hasExplicitFleetDeny]);
 
   const canExportModule = useCallback((moduleCode: FleetFunctionalModule): boolean => {
     if (userAccessRecord && (userAccessRecord.fleetRole as any) === "NONE") return false;
@@ -241,21 +248,34 @@ export function useFleetPermissions(initialAccess?: FleetUserAccessRecord | null
     if (moduleCode === "PARTS" && (hasPermission("FLEET_PARTS_EXPORT") || hasPermission("FLEET_MAINTENANCE_MANAGE") || userAccessRecord?.canManageMaintenance || effectiveFleetRole === "FLEET_ADMIN")) return true;
     if (moduleCode === "SALES" && (hasPermission("VEHICLES_EXPORT") || hasPermission("VEHICLES_MANAGE") || userAccessRecord?.canManageVehicles || effectiveFleetRole === "FLEET_ADMIN")) return true;
 
+    if (hasExplicitFleetDeny) return false;
     const pol = policies.find(p => p.roleCode === effectiveFleetRole && (p.module === moduleCode || p.module === "ALL"));
     if (pol) return pol.canExport;
     return effectiveFleetRole === "FLEET_ADMIN";
-  }, [policies, effectiveFleetRole, userAccessRecord, isGlobalSuperAdmin, hasPermission]);
+  }, [policies, effectiveFleetRole, userAccessRecord, isGlobalSuperAdmin, hasPermission, hasExplicitFleetDeny]);
 
   const getMovementScope = useCallback((moduleCode: FleetFunctionalModule): FleetMovementAccessScope => {
+    if (hasExplicitFleetDeny && !isGlobalSuperAdmin) return "ASSIGNED_ONLY";
     const pol = policies.find(p => p.roleCode === effectiveFleetRole && (p.module === moduleCode || p.module === "ALL"));
     return pol?.movementAccessScope || (effectiveFleetRole === "FLEET_ADMIN" ? "ALL" : "ASSIGNED_ONLY");
-  }, [policies, effectiveFleetRole]);
+  }, [policies, effectiveFleetRole, hasExplicitFleetDeny, isGlobalSuperAdmin]);
 
   const hasAnyFleetAccess = useMemo(() => {
     if (userAccessRecord && (userAccessRecord.fleetRole as any) === "NONE") return false;
     if (isGlobalSuperAdmin || effectiveFleetRole === "FLEET_ADMIN") return true;
+    if (
+      hasPermission("VEHICLES_VIEW") ||
+      hasPermission("TRIPS_VIEW") ||
+      hasPermission("DRIVERS_VIEW") ||
+      hasPermission("FLEET_MAINTENANCE_VIEW") ||
+      hasPermission("FLEET_REPORTS_VIEW") ||
+      hasPermission("FLEET_ALERTS_VIEW")
+    ) {
+      return true;
+    }
+    if (hasExplicitFleetDeny) return false;
     return policies.some(p => p.roleCode === effectiveFleetRole && p.canRead);
-  }, [userAccessRecord, isGlobalSuperAdmin, effectiveFleetRole, policies]);
+  }, [userAccessRecord, isGlobalSuperAdmin, effectiveFleetRole, policies, hasPermission, hasExplicitFleetDeny]);
 
   return {
     userId,

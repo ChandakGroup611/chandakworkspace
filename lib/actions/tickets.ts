@@ -227,9 +227,8 @@ export async function changeTicketStatus(
   const isOwnerOrAssignee = ticket.creator_id === userId || ticket.assignee_id === userId || ticket.queue_owner_id === userId;
   const canAccess = await canAccessTicket(userId, ticketId);
   const hasUpdatePerm = (await hasPermission(userId, "TICKETS_UPDATE")) || (await hasPermission(userId, "TICKETS_MANAGE")) || (await hasPermission(userId, "TICKETS_EDIT"));
-  const isUnassigned = !ticket.assignee_id;
 
-  if (!isSuperAdmin && !isOwnerOrAssignee && !canAccess && !hasUpdatePerm && !isUnassigned) {
+  if (!isSuperAdmin && !isOwnerOrAssignee && !canAccess && !hasUpdatePerm) {
     return { success: false, error: "Unauthorized: You do not have permission to transition this ticket status." };
   }
 
@@ -403,9 +402,8 @@ export async function updateTicketDetails(ticketId: string, payload: {
       existingTicket.creator_id === user.id ||
       existingTicket.assignee_id === user.id ||
       existingTicket.queue_owner_id === user.id;
-    const isUnassigned = !existingTicket.assignee_id;
 
-    const canEdit = isSuperAdmin || hasUpdatePerm || isOwnerOrAssignee || isUnassigned;
+    const canEdit = isSuperAdmin || hasUpdatePerm || isOwnerOrAssignee;
     if (!canEdit) {
       return { success: false, error: "You don't have permission to update this ticket." };
     }
@@ -1309,6 +1307,18 @@ export async function linkTicket(sourceId: string, targetCode: string, relationT
 
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) throw new Error("Unauthenticated.");
+
+  const { hasAnyPermission, canAccessTicket, isSuperAdmin } = await import('@/lib/permissions');
+  const superUser = await isSuperAdmin(user.id);
+  if (!superUser) {
+    const [canAccess, canMutate] = await Promise.all([
+      canAccessTicket(user.id, sourceId),
+      hasAnyPermission(user.id, ['TICKETS_UPDATE', 'TICKETS_MANAGE', 'TICKETS_EDIT']),
+    ]);
+    if (!canAccess || !canMutate) {
+      throw new Error("Forbidden: You do not have permission to link this ticket.");
+    }
+  }
 
   // Find target ticket by code
   const { data: targetTicket, error: targetError } = await supabase

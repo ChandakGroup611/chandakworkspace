@@ -1,9 +1,11 @@
 "use client";
 
 import React, { createContext, useContext, ReactNode, useCallback, useEffect, useMemo } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createClient } from "@/utils/supabase/client";
 import { fetchServerPermissions } from "@/lib/actions/auth-permissions";
+import { moduleOfPath } from "@/lib/module-gate";
 
 const supabase = createClient();
 
@@ -36,13 +38,14 @@ function expandPermissions(perms: string[]): string[] {
         expanded.add("SYSTEM_MASTERS_DELETE");
         expanded.add("SYSTEM_MASTERS_MANAGE");
       }
-    } else if (p.endsWith("_CREATE") || p.endsWith("_UPDATE") || p.endsWith("_EDIT") || p.endsWith("_DELETE")) {
-      const base = p.slice(0, p.lastIndexOf("_"));
-      expanded.add(`${base}_VIEW`);
+    } else if (p.endsWith("_UPDATE") || p.endsWith("_EDIT")) {
+      // Normalize UPDATE / EDIT aliases without implicitly expanding _VIEW
       if (p.endsWith("_UPDATE")) {
+        const base = p.slice(0, p.lastIndexOf("_"));
         expanded.add(`${base}_EDIT`);
       }
       if (p.endsWith("_EDIT")) {
+        const base = p.slice(0, p.lastIndexOf("_"));
         expanded.add(`${base}_UPDATE`);
       }
     }
@@ -83,45 +86,73 @@ interface UnifiedAuthData {
 }
 
   const queryClient = useQueryClient();
+  const pathname = usePathname() || "/";
+  const router = useRouter();
 
   useEffect(() => {
+    const triggerInstantSync = (reason: string) => {
+      console.log(`[IAM] ${reason}. Instantly invalidating permission cache.`);
+      queryClient.invalidateQueries({ queryKey: ["global_auth_context"] });
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("chandak:modules-sync"));
+      }
+      router.refresh();
+    };
+
     // 1. Listen for Auth State Changes (Login, Logout, User Profile Updates)
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
       if (
-        event === "SIGNED_IN" || 
-        event === "SIGNED_OUT" || 
+        event === "SIGNED_IN" ||
+        event === "SIGNED_OUT" ||
         event === "USER_UPDATED"
       ) {
-        queryClient.invalidateQueries({ queryKey: ["global_auth_context"] });
+        triggerInstantSync(`Auth event: ${event}`);
       }
     });
 
-    // 2. Real-Time IAM Network Invalidation
-    // Listen for any capability or role modifications and instantly update all connected sessions globally
+    // 2. Real-Time IAM & Module Network Invalidation (includes user_permission_versions, user_module_access, module_roles)
     const channel = supabase.channel('iam_global_permissions_sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'user_permission_versions' }, () => {
+        triggerInstantSync("Permission version bumped");
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'user_module_access' }, () => {
+        triggerInstantSync("Module access updated");
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'module_roles' }, () => {
+        triggerInstantSync("Module role definitions updated");
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'role_permissions' }, () => {
-        console.log("[IAM] Role permissions modified globally. Instantly invalidating cache.");
-        queryClient.invalidateQueries({ queryKey: ["global_auth_context"] });
+        triggerInstantSync("Role permissions modified globally");
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'roles' }, () => {
-        console.log("[IAM] Role metadata modified globally. Instantly invalidating cache.");
-        queryClient.invalidateQueries({ queryKey: ["global_auth_context"] });
+        triggerInstantSync("Role metadata modified globally");
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'user_master' }, () => {
-        console.log("[IAM] User profile/role modified globally. Instantly invalidating cache.");
-        queryClient.invalidateQueries({ queryKey: ["global_auth_context"] });
+        triggerInstantSync("User profile/role modified globally");
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'user_roles' }, () => {
-        console.log("[IAM] User secondary roles modified globally. Instantly invalidating cache.");
-        queryClient.invalidateQueries({ queryKey: ["global_auth_context"] });
+        triggerInstantSync("User secondary roles modified globally");
       })
       .subscribe();
+
+    const onLocalSync = () => triggerInstantSync("Local RBAC update broadcast");
+    window.addEventListener("chandak:rbac-updated", onLocalSync);
+
+    let bc: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== "undefined") {
+        bc = new BroadcastChannel("chandak_rbac_sync");
+        bc.onmessage = () => triggerInstantSync("Cross-tab RBAC sync broadcast");
+      }
+    } catch { /* ignore */ }
 
     return () => {
       subscription.unsubscribe();
       supabase.removeChannel(channel);
+      window.removeEventListener("chandak:rbac-updated", onLocalSync);
+      if (bc) bc.close();
     };
-  }, [queryClient]);
+  }, [queryClient, router]);
 
   const { data, isLoading } = useQuery({
     queryKey: ['global_auth_context'],
@@ -286,10 +317,10 @@ interface UnifiedAuthData {
 
       return { profile, permissions: perms, roleCode: finalRoleCode, tickedDashboards, assignedModules };
     },
-    staleTime: 300000, // 5 minutes fresh cache
+    staleTime: 60000, // 60 seconds + instant Realtime/BroadcastChannel invalidation
     gcTime: 600000,    // 10 minutes garbage collection
     retry: 1,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: true,
   });
 
   const loading = isLoading;
@@ -300,6 +331,28 @@ interface UnifiedAuthData {
   const assignedModules = useMemo(() => data?.assignedModules || [], [data?.assignedModules]);
 
   const isSuper = roleCode === "SUPER_ADMIN" || roleCode === "ROLE_SUPER_ADMIN" || permissions.includes("SUPER_ADMIN") || permissions.includes("SUPER_ADMIN_ACCESS");
+
+  // Live session lockout: if active module access is revoked while user is on a module route, redirect immediately
+  useEffect(() => {
+    if (loading || !profile?.id || isSuper) return;
+    if (
+      pathname.startsWith("/no-access") ||
+      pathname.startsWith("/login") ||
+      pathname.startsWith("/select-module") ||
+      pathname.startsWith("/auth") ||
+      pathname.startsWith("/change-password")
+    ) {
+      return;
+    }
+    if (assignedModules.length === 0) {
+      router.replace("/no-access");
+      return;
+    }
+    const activeMod = moduleOfPath(pathname);
+    if (activeMod && !assignedModules.includes(activeMod)) {
+      router.replace(`/no-access?module=${encodeURIComponent(activeMod)}`);
+    }
+  }, [loading, isSuper, profile?.id, assignedModules, pathname, router]);
 
   const hasPermission = useCallback((permissionCode: string) => {
     if (loading) return false;

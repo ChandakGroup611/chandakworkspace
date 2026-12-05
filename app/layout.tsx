@@ -92,7 +92,7 @@ export default function RootLayout({
               <AppScreensaver />
               <GlobalAutoRefresh />
               <WorkspaceShell>{children}</WorkspaceShell>
-              <ToastContainer position="bottom-right" theme="light" hideProgressBar newestOnTop closeOnClick pauseOnFocusLoss={false} autoClose={4000} />
+              <ToastContainer position="top-center" theme="light" hideProgressBar newestOnTop closeOnClick pauseOnFocusLoss={false} autoClose={4000} />
             </ThemeProvider>
           </PermissionsProvider>
         </QueryProvider>

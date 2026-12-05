@@ -507,21 +507,11 @@ export async function updateProject(projectId: number, p: { name: string; code: 
 export async function deleteProject(projectId: number): Promise<Result> {
   const { sb } = await getEffectiveClient();
 
-  // Primary: Execute Postgres RPC function with full security & cascade checks
+  // Primary: Execute Postgres RPC function under the caller's session with full security & cascade checks
   const { error } = await sb.rpc("budget_delete_project", { p_project: projectId });
   if (!error) {
     refresh();
     return { ok: true };
-  }
-
-  // Fallback to admin client if standard user client lacked elevated execution
-  if (error.message.includes("permission") || error.code === "42501") {
-    const { error: adminErr } = await supabaseAdmin.rpc("budget_delete_project", { p_project: projectId });
-    if (!adminErr) {
-      refresh();
-      return { ok: true };
-    }
-    return fail(adminErr.message);
   }
 
   return fail(error.message);

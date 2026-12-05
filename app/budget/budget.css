@@ -249,12 +249,12 @@
   color: var(--ink);
 }
 
-.budget-app select,
-.budget-app input[type=text],
-.budget-app input[type=number],
-.budget-app input[type=date],
-.budget-app input[type=month],
-.budget-app textarea {
+.budget-app select:not([data-uds] select),
+.budget-app input[type=text]:not([data-uds] input),
+.budget-app input[type=number]:not([data-uds] input),
+.budget-app input[type=date]:not([data-uds] input),
+.budget-app input[type=month]:not([data-uds] input),
+.budget-app textarea:not([data-uds] textarea) {
   background: var(--input);
   border: 1px solid var(--line-strong);
   border-radius: 6px;
@@ -278,7 +278,7 @@
 }
 
 /* Buttons */
-.budget-app button {
+.budget-app button:not([data-uds] button) {
   cursor: pointer;
   border-radius: 6px;
   border: 1px solid var(--line-strong);

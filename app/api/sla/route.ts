@@ -13,9 +13,11 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     
-    const canView = await hasPermission(user.id, "SLA_VIEW");
+    const { isSuperAdmin } = await import("@/lib/permissions/module-access");
+    const isSuper = await isSuperAdmin(user.id);
+    const canView = isSuper || await hasPermission(user.id, "SLA_VIEW");
     if (!canView) {
-      // return NextResponse.json({ error: "Forbidden: SLA View access required" }, { status: 403 }); // Temporarily lenient for dev
+      return NextResponse.json({ error: "Forbidden: SLA View access required" }, { status: 403 });
     }
 
     const { supabaseAdmin } = await import("@/lib/supabase/service_role");

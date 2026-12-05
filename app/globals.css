@@ -122,6 +122,8 @@
   --radius-card: 10px;
   --radius-modal: 12px;
   --radius-pill: 999px;
+  --control-h-desktop: 2.25rem;
+  --section-gap: 1rem;
 
   /* One z-index scale. Popovers sit ABOVE modals/drawers so selects inside a
      modal are visible (previously drawer = 999999, popover = 100). */

@@ -54,10 +54,15 @@ export async function dmsActor(): Promise<DmsActor> {
   try {
     user = await requireDesign("dms_view");
   } catch {
-    user = await requireDesign("any");
+    try {
+      user = await requireDesign("dms_qc");
+    } catch {
+      user = await requireDesign("dms_upload");
+    }
   }
-  const [admin, drawings, gfc, masters, dmsUpload, dmsQc, dmsMasters, dmsSettings] = await Promise.all([
+  const [admin, dmsView, drawings, gfc, masters, dmsUpload, dmsQc, dmsMasters, dmsSettings] = await Promise.all([
     has("admin"),
+    has("dms_view"),
     has("drawings"),
     has("gfc"),
     has("masters"),
@@ -67,6 +72,7 @@ export async function dmsActor(): Promise<DmsActor> {
     has("dms_settings"),
   ]);
   const isFullAdmin = admin || dmsSettings;
+  const canView = isFullAdmin || dmsView || drawings || dmsUpload || dmsQc || dmsMasters;
   const canUpload = isFullAdmin || dmsUpload || drawings;
   const canQc = isFullAdmin || dmsQc || gfc;
   const canMasters = isFullAdmin || dmsMasters || masters;
@@ -75,12 +81,12 @@ export async function dmsActor(): Promise<DmsActor> {
     email: user.email || "",
     base: {
       admin: isFullAdmin,
-      view: true,
+      view: canView,
       create: canUpload,
       modify: canUpload,
       delete: isFullAdmin || dmsUpload || drawings,
       purge: isFullAdmin,
-      export: true,
+      export: isFullAdmin || gfc || dmsQc || drawings,
       qc: canQc,
       masters: canMasters,
     },

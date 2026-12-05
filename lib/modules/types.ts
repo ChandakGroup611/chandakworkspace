@@ -45,6 +45,33 @@ export interface RoleDeclaration {
   isSystem: boolean; // Mandatory 'STANDARD' must have isSystem: true
 }
 
+export interface TransactionActionsDeclaration {
+  view?: string[];
+  create?: string[];
+  edit?: string[];
+  delete?: string[];
+  approve?: string[];
+  export?: string[];
+}
+
+export interface ModuleTransactionDeclaration {
+  code: string;
+  name: string;
+  description?: string;
+  routePath?: string;
+  defaultScope?: ScopeType | "assigned_only" | "created_only" | "none";
+  isSensitive?: boolean;
+  actions: TransactionActionsDeclaration;
+}
+
+export interface ModuleSubModuleDeclaration {
+  code: string;
+  name: string;
+  description?: string;
+  routePrefix: string;
+  transactions: ModuleTransactionDeclaration[];
+}
+
 export interface ModuleManifest {
   code: string;
   name: string;
@@ -57,6 +84,8 @@ export interface ModuleManifest {
   rbacAdminRoute?: string;
   roles: RoleDeclaration[]; // MUST contain STANDARD
   permissions: PermissionDeclaration[];
+  /** Hierarchical Module -> Sub-module -> Transaction -> Action matrix */
+  submodules?: ModuleSubModuleDeclaration[];
   defaultPolicies: Record<string, string[]>; // role_code -> permission codes
 }
 

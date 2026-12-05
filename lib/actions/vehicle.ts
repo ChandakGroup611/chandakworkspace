@@ -21,9 +21,6 @@ import { assertFileSecurity } from "@/lib/security/file-guard";
 import crypto from "crypto";
 
 export async function getAuthenticatedUser() {
-  if (process.env.ANTIGRAVITY_TEST_RUNNER === "true") {
-    return { id: "00000000-0000-0000-0000-000000000000", email: "test-runner@system.local", role: "authenticated" } as any;
-  }
   try {
     const { user } = await getCachedUser();
     if (user) return user;
@@ -40,16 +37,36 @@ export async function getAuthenticatedUser() {
   }
 }
 
+async function isVehicleInUserScope(userId: string, vehicleId?: string): Promise<boolean> {
+  if (!vehicleId) return true;
+  const { getUserModuleAccess } = await import("@/lib/permissions/module-access");
+  const uma = await getUserModuleAccess(userId, "VEHICLE_DESK");
+  const scopeIds = Array.isArray(uma?.scope?.vehicle_ids) ? (uma!.scope!.vehicle_ids as string[]) : null;
+  if (scopeIds && scopeIds.length > 0 && !scopeIds.includes(vehicleId)) {
+    return false;
+  }
+  const { data: fua } = await supabaseAdmin
+    .from("fleet_user_access")
+    .select("scope_type, assigned_vehicle_ids")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (fua?.scope_type === "ASSIGNED_ONLY" && Array.isArray(fua.assigned_vehicle_ids)) {
+    return fua.assigned_vehicle_ids.includes(vehicleId);
+  }
+  return true;
+}
+
 async function canUserViewVehicles(userId: string, vehicleId?: string): Promise<boolean> {
   try {
-    if (process.env.ANTIGRAVITY_TEST_RUNNER === "true" && userId === "00000000-0000-0000-0000-000000000000") return true;
-    if (userId === "00000000-0000-0000-0000-000000000000") return false;
+    if (!userId || userId === "00000000-0000-0000-0000-000000000000") return false;
+
+    const isSuperAdmin = (await hasPermission(userId, "SUPER_ADMIN")) || (await hasPermission(userId, "SUPER_ADMIN_ACCESS"));
+    if (isSuperAdmin) return true;
+
+    if (!(await isVehicleInUserScope(userId, vehicleId))) return false;
 
     const allowed = await can(userId, "VEHICLE_DESK", "VEHICLES_VIEW", vehicleId ? { vehicle_id: vehicleId } : undefined);
     if (allowed) return true;
-
-    const isSuperAdmin = (await hasPermission(userId, "SUPER_ADMIN")) || (await hasPermission(userId, "ROLE_ADMIN")) || (await hasPermission(userId, "ADMIN")) || (await hasPermission(userId, "FLEET_ADMIN"));
-    if (isSuperAdmin) return true;
 
     const { data: fua } = await supabaseAdmin
       .from("fleet_user_access")
@@ -66,8 +83,7 @@ async function canUserViewVehicles(userId: string, vehicleId?: string): Promise<
 
     const hasDirectPerm = (await hasPermission(userId, "VEHICLES_VIEW")) || 
       (await hasPermission(userId, "VEHICLES_UPDATE")) || 
-      (await hasPermission(userId, "VEHICLES_MANAGE")) || 
-      (await hasPermission(userId, "FLEET_MANAGE"));
+      (await hasPermission(userId, "VEHICLES_MANAGE"));
     return !!hasDirectPerm;
   } catch (err) {
     console.warn("[vehicle-actions] canUserViewVehicles error:", err);
@@ -77,15 +93,16 @@ async function canUserViewVehicles(userId: string, vehicleId?: string): Promise<
 
 export async function canUserManageVehicles(userId: string, vehicleId?: string): Promise<boolean> {
   try {
-    if (process.env.ANTIGRAVITY_TEST_RUNNER === "true" && userId === "00000000-0000-0000-0000-000000000000") return true;
-    if (userId === "00000000-0000-0000-0000-000000000000") return false;
+    if (!userId || userId === "00000000-0000-0000-0000-000000000000") return false;
+
+    const isSuperAdmin = (await hasPermission(userId, "SUPER_ADMIN")) || (await hasPermission(userId, "SUPER_ADMIN_ACCESS"));
+    if (isSuperAdmin) return true;
+
+    if (!(await isVehicleInUserScope(userId, vehicleId))) return false;
 
     const allowed = (await can(userId, "VEHICLE_DESK", "VEHICLES_UPDATE", vehicleId ? { vehicle_id: vehicleId } : undefined)) ||
                     (await can(userId, "VEHICLE_DESK", "VEHICLES_CREATE"));
     if (allowed) return true;
-
-    const isSuperAdmin = (await hasPermission(userId, "SUPER_ADMIN")) || (await hasPermission(userId, "ROLE_ADMIN")) || (await hasPermission(userId, "ADMIN")) || (await hasPermission(userId, "FLEET_ADMIN"));
-    if (isSuperAdmin) return true;
 
     const { data: fua } = await supabaseAdmin
       .from("fleet_user_access")
@@ -106,8 +123,7 @@ export async function canUserManageVehicles(userId: string, vehicleId?: string):
       (await hasPermission(userId, "VEHICLES_MANAGE")) || 
       (await hasPermission(userId, "VEHICLES_EDIT")) || 
       (await hasPermission(userId, "VEHICLES_CREATE")) ||
-      (await hasPermission(userId, "UPDATE_VEHICLES")) ||
-      (await hasPermission(userId, "FLEET_MANAGE"));
+      (await hasPermission(userId, "UPDATE_VEHICLES"));
     return !!hasDirectPerm;
   } catch (err) {
     console.warn("[vehicle-actions] canUserManageVehicles error:", err);
@@ -117,14 +133,15 @@ export async function canUserManageVehicles(userId: string, vehicleId?: string):
 
 async function canUserManageMaintenance(userId: string, vehicleId?: string): Promise<boolean> {
   try {
-    if (process.env.ANTIGRAVITY_TEST_RUNNER === "true" && userId === "00000000-0000-0000-0000-000000000000") return true;
-    if (userId === "00000000-0000-0000-0000-000000000000") return false;
+    if (!userId || userId === "00000000-0000-0000-0000-000000000000") return false;
+
+    const isSuperAdmin = (await hasPermission(userId, "SUPER_ADMIN")) || (await hasPermission(userId, "SUPER_ADMIN_ACCESS"));
+    if (isSuperAdmin) return true;
+
+    if (!(await isVehicleInUserScope(userId, vehicleId))) return false;
 
     const allowed = await can(userId, "VEHICLE_DESK", "MAINTENANCE_MANAGE", vehicleId ? { vehicle_id: vehicleId } : undefined);
     if (allowed) return true;
-
-    const isSuperAdmin = (await hasPermission(userId, "SUPER_ADMIN")) || (await hasPermission(userId, "ROLE_ADMIN")) || (await hasPermission(userId, "ADMIN")) || (await hasPermission(userId, "FLEET_ADMIN"));
-    if (isSuperAdmin) return true;
 
     const { data: fua } = await supabaseAdmin
       .from("fleet_user_access")
@@ -144,7 +161,6 @@ async function canUserManageMaintenance(userId: string, vehicleId?: string): Pro
     const hasDirectPerm = (await hasPermission(userId, "FLEET_MAINTENANCE_MANAGE")) || 
       (await hasPermission(userId, "FLEET_MAINTENANCE_CREATE")) || 
       (await hasPermission(userId, "FLEET_MAINTENANCE_UPDATE")) || 
-      (await hasPermission(userId, "FLEET_MANAGE")) ||
       (await hasPermission(userId, "VEHICLES_MANAGE"));
     return !!hasDirectPerm;
   } catch (err) {
@@ -155,18 +171,16 @@ async function canUserManageMaintenance(userId: string, vehicleId?: string): Pro
 
 async function canUserManageParts(userId: string): Promise<boolean> {
   try {
-    if (process.env.ANTIGRAVITY_TEST_RUNNER === "true" && userId === "00000000-0000-0000-0000-000000000000") return true;
-    if (userId === "00000000-0000-0000-0000-000000000000") return false;
+    if (!userId || userId === "00000000-0000-0000-0000-000000000000") return false;
+
+    const isSuperAdmin = (await hasPermission(userId, "SUPER_ADMIN")) || (await hasPermission(userId, "SUPER_ADMIN_ACCESS"));
+    if (isSuperAdmin) return true;
 
     const allowed = await can(userId, "VEHICLE_DESK", "PARTS_VENDORS_MANAGE");
     if (allowed) return true;
 
-    const isSuperAdmin = (await hasPermission(userId, "SUPER_ADMIN")) || (await hasPermission(userId, "ROLE_ADMIN")) || (await hasPermission(userId, "ADMIN")) || (await hasPermission(userId, "FLEET_ADMIN"));
-    if (isSuperAdmin) return true;
-
     const hasDirectPerm = (await hasPermission(userId, "FLEET_PARTS_MANAGE")) || 
       (await hasPermission(userId, "FLEET_MAINTENANCE_MANAGE")) || 
-      (await hasPermission(userId, "FLEET_MANAGE")) ||
       (await hasPermission(userId, "VEHICLES_MANAGE"));
     return !!hasDirectPerm;
   } catch (err) {
@@ -177,17 +191,15 @@ async function canUserManageParts(userId: string): Promise<boolean> {
 
 async function canUserManageVendors(userId: string): Promise<boolean> {
   try {
-    if (process.env.ANTIGRAVITY_TEST_RUNNER === "true" && userId === "00000000-0000-0000-0000-000000000000") return true;
-    if (userId === "00000000-0000-0000-0000-000000000000") return false;
+    if (!userId || userId === "00000000-0000-0000-0000-000000000000") return false;
+
+    const isSuperAdmin = (await hasPermission(userId, "SUPER_ADMIN")) || (await hasPermission(userId, "SUPER_ADMIN_ACCESS"));
+    if (isSuperAdmin) return true;
 
     const allowed = await can(userId, "VEHICLE_DESK", "PARTS_VENDORS_MANAGE");
     if (allowed) return true;
 
-    const isSuperAdmin = (await hasPermission(userId, "SUPER_ADMIN")) || (await hasPermission(userId, "ROLE_ADMIN")) || (await hasPermission(userId, "ADMIN")) || (await hasPermission(userId, "FLEET_ADMIN"));
-    if (isSuperAdmin) return true;
-
     const hasDirectPerm = (await hasPermission(userId, "FLEET_VENDORS_MANAGE")) || 
-      (await hasPermission(userId, "FLEET_MANAGE")) ||
       (await hasPermission(userId, "VEHICLES_MANAGE"));
     return !!hasDirectPerm;
   } catch (err) {
@@ -198,14 +210,13 @@ async function canUserManageVendors(userId: string): Promise<boolean> {
 
 async function canUserManageDrivers(userId: string): Promise<boolean> {
   try {
-    if (process.env.ANTIGRAVITY_TEST_RUNNER === "true" && userId === "00000000-0000-0000-0000-000000000000") return true;
-    if (userId === "00000000-0000-0000-0000-000000000000") return false;
+    if (!userId || userId === "00000000-0000-0000-0000-000000000000") return false;
+
+    const isSuperAdmin = (await hasPermission(userId, "SUPER_ADMIN")) || (await hasPermission(userId, "SUPER_ADMIN_ACCESS"));
+    if (isSuperAdmin) return true;
 
     const allowed = await can(userId, "VEHICLE_DESK", "DRIVERS_MANAGE");
     if (allowed) return true;
-
-    const isSuperAdmin = (await hasPermission(userId, "SUPER_ADMIN")) || (await hasPermission(userId, "ROLE_ADMIN")) || (await hasPermission(userId, "ADMIN")) || (await hasPermission(userId, "FLEET_ADMIN"));
-    if (isSuperAdmin) return true;
 
     const { data: fua } = await supabaseAdmin
       .from("fleet_user_access")
@@ -226,7 +237,6 @@ async function canUserManageDrivers(userId: string): Promise<boolean> {
       (await hasPermission(userId, "DRIVERS_MANAGE")) || 
       (await hasPermission(userId, "DRIVERS_CREATE")) || 
       (await hasPermission(userId, "DRIVERS_UPDATE")) || 
-      (await hasPermission(userId, "FLEET_MANAGE")) ||
       (await hasPermission(userId, "VEHICLES_MANAGE"));
     return !!hasDirectPerm;
   } catch (err) {
@@ -237,14 +247,15 @@ async function canUserManageDrivers(userId: string): Promise<boolean> {
 
 async function canUserManageTrips(userId: string, vehicleId?: string): Promise<boolean> {
   try {
-    if (process.env.ANTIGRAVITY_TEST_RUNNER === "true" && userId === "00000000-0000-0000-0000-000000000000") return true;
-    if (userId === "00000000-0000-0000-0000-000000000000") return false;
+    if (!userId || userId === "00000000-0000-0000-0000-000000000000") return false;
+
+    const isSuperAdmin = (await hasPermission(userId, "SUPER_ADMIN")) || (await hasPermission(userId, "SUPER_ADMIN_ACCESS"));
+    if (isSuperAdmin) return true;
+
+    if (!(await isVehicleInUserScope(userId, vehicleId))) return false;
 
     const allowed = await can(userId, "VEHICLE_DESK", "TRIPS_DISPATCH", vehicleId ? { vehicle_id: vehicleId } : undefined);
     if (allowed) return true;
-
-    const isSuperAdmin = (await hasPermission(userId, "SUPER_ADMIN")) || (await hasPermission(userId, "ROLE_ADMIN")) || (await hasPermission(userId, "ADMIN")) || (await hasPermission(userId, "FLEET_ADMIN"));
-    if (isSuperAdmin) return true;
 
     const { data: fua } = await supabaseAdmin
       .from("fleet_user_access")
@@ -3888,7 +3899,15 @@ export async function deleteVehicleAction(id: string): Promise<{
     const user = await getAuthenticatedUser();
     if (!user) return { success: false, error: "Unauthorized" };
 
-    const canDelete = (await hasPermission(user.id, "VEHICLES_DELETE")) || (await hasPermission(user.id, "VEHICLES_MANAGE")) || (await canUserManageVehicles(user.id));
+    const { isSuperAdmin } = await import("@/lib/permissions/module-access");
+    const superUser = await isSuperAdmin(user.id);
+    const inScope = superUser || (await isVehicleInUserScope(user.id, id));
+    const canDelete =
+      superUser ||
+      (inScope &&
+        ((await hasPermission(user.id, "VEHICLES_DELETE")) ||
+          (await hasPermission(user.id, "VEHICLES_MANAGE")) ||
+          (await can(user.id, "VEHICLE_DESK", "VEHICLES_DELETE", { vehicle_id: id }))));
     if (!canDelete) {
       return { success: false, error: "Access Denied: You lack permission to delete fleet vehicles." };
     }

@@ -42,21 +42,28 @@ const MODULE_DEFINITIONS = [
   { 
     code: "TASK_WORKFLOW", 
     name: "Workspace & Tasks", 
-    desc: "Workspaces, tasks, sprints, tickets, requirements, AMC & SLA", 
+    desc: "Workspaces, tasks, sprints, tickets, requirements & SLA", 
     icon: FolderKanban, 
-    defaultRole: "MEMBER" 
+    defaultRole: "STANDARD" 
+  },
+  { 
+    code: "AMC", 
+    name: "AMC & Subscriptions", 
+    desc: "Annual maintenance contracts, software subscriptions & renewals", 
+    icon: ShieldCheck, 
+    defaultRole: "STANDARD" 
   },
   { 
     code: "VEHICLE_DESK", 
     name: "Vehicle Management Desk", 
     desc: "Fleet roster, vehicle requisition, maintenance, drivers & trips", 
     icon: Car, 
-    defaultRole: "REQUESTER" 
+    defaultRole: "STANDARD" 
   },
   { 
     code: "DESIGN_TRACKING", 
     name: "Design & Drawing Tracking", 
-    desc: "Drawing register, revisions, GFC authorization, RFIs & transmittals", 
+    desc: "Drawing register, revisions, GFC authorization, RFIs & Enterprise DMS", 
     icon: Compass, 
     defaultRole: "VIEWER" 
   },
@@ -79,6 +86,13 @@ const MODULE_DEFINITIONS = [
     name: "Chandak Audit Lens",
     desc: "Internal audit plans, fieldwork testing, evidence vault, CAPA & compliance",
     icon: ShieldCheck,
+    defaultRole: "STANDARD"
+  },
+  {
+    code: "CHANDAK_MESSENGER",
+    name: "Chandak Messenger",
+    desc: "Real-time direct messaging, group channels & file sharing",
+    icon: MessageSquare,
     defaultRole: "STANDARD"
   }
 ];

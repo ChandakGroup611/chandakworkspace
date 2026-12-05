@@ -217,8 +217,8 @@ export default function UserMasterPage() {
   const [inviteRole, setInviteRole] = useState<string>("");
   const [inviteDepartment, setInviteDepartment] = useState<string>("");
   const [inviteDesignation, setInviteDesignation] = useState<string>("");
-  const [inviteSelectedModules, setInviteSelectedModules] = useState<string[]>(["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING"]);
-  const [inviteDefaultModule, setInviteDefaultModule] = useState<string>("TASK_WORKFLOW");
+  const [inviteSelectedModules, setInviteSelectedModules] = useState<string[]>([]);
+  const [inviteDefaultModule, setInviteDefaultModule] = useState<string>("");
   const [inviteSelectedDashboards, setInviteSelectedDashboards] = useState<string[]>([]);
   const [inviteLoading, setInviteLoading] = useState(false);
 
@@ -250,8 +250,8 @@ export default function UserMasterPage() {
       setInviteRole("");
       setInviteDepartment("");
       setInviteDesignation("");
-      setInviteSelectedModules(["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING"]);
-      setInviteDefaultModule("TASK_WORKFLOW");
+      setInviteSelectedModules([]);
+      setInviteDefaultModule("");
       fetchUsersDirectory();
     } else {
       triggerToast(res.error || "Failed to send invitation.", true);
@@ -262,8 +262,8 @@ export default function UserMasterPage() {
   // Module Assign Modal States
   const [moduleModalOpen, setModuleModalOpen] = useState(false);
   const [moduleModalUser, setModuleModalUser] = useState<AppUserItem | null>(null);
-  const [modalSelectedCodes, setModalSelectedCodes] = useState<string[]>(["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING"]);
-  const [modalDefaultCode, setModalDefaultCode] = useState<string>("TASK_WORKFLOW");
+  const [modalSelectedCodes, setModalSelectedCodes] = useState<string[]>([]);
+  const [modalDefaultCode, setModalDefaultCode] = useState<string>("");
   const [modalSelectedDashboards, setModalSelectedDashboards] = useState<string[]>([]);
   const [moduleModalLoading, setModuleModalLoading] = useState(false);
   const [moduleModalSaving, setModuleModalSaving] = useState(false);
@@ -283,18 +283,18 @@ export default function UserMasterPage() {
           const mod = Array.isArray(m.module) ? m.module[0] : m.module;
           return mod?.code;
         }).filter(Boolean);
-        setModalSelectedCodes(codes.length > 0 ? codes : ["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING"]);
+        setModalSelectedCodes(codes);
         const def = userMods.find((m: any) => m.is_default);
         const defObj = def ? (Array.isArray(def.module) ? def.module[0] : def.module) : null;
-        setModalDefaultCode(defObj?.code || codes[0] || "TASK_WORKFLOW");
+        setModalDefaultCode(defObj?.code || codes[0] || "");
       } else {
-        setModalSelectedCodes(["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING"]);
-        setModalDefaultCode("TASK_WORKFLOW");
+        setModalSelectedCodes([]);
+        setModalDefaultCode("");
       }
     } catch (e) {
       console.error("[handleOpenModuleModal] Error:", e);
-      setModalSelectedCodes(["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING"]);
-      setModalDefaultCode("TASK_WORKFLOW");
+      setModalSelectedCodes([]);
+      setModalDefaultCode("");
     } finally {
       setModuleModalLoading(false);
     }

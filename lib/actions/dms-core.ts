@@ -164,6 +164,19 @@ export interface DmsQcItem {
   ownUpload: boolean;
 }
 
+export interface DmsQaFolderItem {
+  folderId: string;
+  name: string;
+  path: string;
+  approvalRequired: boolean;
+  qaAssigneeId: string | null;
+  qaAssigneeName: string;
+  qaStatus: string;
+  pendingDocCount: number;
+  createdByName: string;
+  updatedAt: string;
+}
+
 type Result<T = {}> = ({ success: true } & T) | { success: false; error: string };
 
 const MAX_FILE_BYTES = 28 * 1024 * 1024; // the server action body limit is 30 MB
@@ -1308,22 +1321,39 @@ export async function purgeDocumentAction(documentId: string, reason: string): P
 
 // ---------- QC ----------
 
-export async function fetchQcQueueAction(workspaceId?: string): Promise<Result<{ items: DmsQcItem[] }>> {
+export async function fetchQcQueueAction(
+  workspaceId?: string
+): Promise<Result<{ items: DmsQcItem[]; qaFolders: DmsQaFolderItem[] }>> {
   try {
     const actor = await dmsActor();
     const wsId = await resolveWorkspaceId(workspaceId);
-    if (!wsId) return { success: true, items: [] };
-    const { data: rows, error } = await supabaseAdmin
-      .from("dms_documents")
-      .select("id, title, folder_id, current_version_no, workspace_id, dms_folders!dms_documents_folder_id_fkey ( name )")
-      .eq("workspace_id", wsId)
-      .eq("approval_status", "PENDING")
-      .is("deleted_at", null)
-      .order("updated_at", { ascending: true })
-      .limit(500);
+    if (!wsId) return { success: true, items: [], qaFolders: [] };
+
+    const [{ data: rows, error }, { data: pendingFoldersRaw, error: qfErr }] = await Promise.all([
+      supabaseAdmin
+        .from("dms_documents")
+        .select("id, title, folder_id, current_version_no, workspace_id, dms_folders!dms_documents_folder_id_fkey ( name )")
+        .eq("workspace_id", wsId)
+        .eq("approval_status", "PENDING")
+        .is("deleted_at", null)
+        .order("updated_at", { ascending: true })
+        .limit(500),
+      supabaseAdmin.rpc("fn_dms_qa_pending_folders", {
+        p_user: actor.id,
+        p_base: actor.base,
+        p_workspace: wsId,
+      }),
+    ]);
     if (error) throw error;
+    if (qfErr) throw qfErr;
+
     const rights = await documentRightsMany(actor, (rows || []).map((r: any) => r.id));
     const mine = (rows || []).filter((r: any) => rights.get(r.id)?.qc);
+    const pendingCountByFolder = new Map<string, number>();
+    for (const r of rows || []) {
+      pendingCountByFolder.set(r.folder_id, (pendingCountByFolder.get(r.folder_id) || 0) + 1);
+    }
+
     const { data: versions } = await supabaseAdmin
       .from("dms_document_versions")
       .select("document_id, version_no, uploaded_by, created_at")
@@ -1333,7 +1363,14 @@ export async function fetchQcQueueAction(workspaceId?: string): Promise<Result<{
         .filter((v: any) => mine.some((r: any) => r.id === v.document_id && r.current_version_no === v.version_no))
         .map((v: any) => [v.document_id, v])
     );
-    const names = await namesFor([...current.values()].map((v: any) => v.uploaded_by));
+
+    const qaFoldersRows = (pendingFoldersRaw as any[]) || [];
+    const nameIds = [
+      ...[...current.values()].map((v: any) => v.uploaded_by),
+      ...qaFoldersRows.flatMap((f: any) => [f.qa_assignee_id, f.created_by]),
+    ];
+    const names = await namesFor(nameIds);
+
     return {
       success: true,
       items: mine.map((r: any) => {
@@ -1350,9 +1387,119 @@ export async function fetchQcQueueAction(workspaceId?: string): Promise<Result<{
           ownUpload: v?.uploaded_by === actor.id,
         };
       }),
+      qaFolders: qaFoldersRows.map((f: any) => ({
+        folderId: f.id,
+        name: f.name,
+        path: f.path || f.name,
+        approvalRequired: !!f.approval_required,
+        qaAssigneeId: f.qa_assignee_id || null,
+        qaAssigneeName: f.qa_assignee_id ? names.get(f.qa_assignee_id) || "Assigned Reviewer" : "Unassigned",
+        qaStatus: f.qa_status || "PENDING",
+        pendingDocCount: pendingCountByFolder.get(f.id) || 0,
+        createdByName: names.get(f.created_by) || "",
+        updatedAt: f.updated_at || f.created_at || "",
+      })),
     };
   } catch (err: any) {
     return { success: false, error: dmsError(err, "Could not load the QC queue.") };
+  }
+}
+
+export async function submitFolderQaDecisionAction(params: {
+  folderId: string;
+  decision: "COMPLETED" | "REJECTED";
+  comment?: string;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    const actor = await dmsActor();
+    if (!isUuid(params.folderId)) return { success: false, error: "Invalid folder ID." };
+    const fr = await folderRights(actor, params.folderId);
+    if (!fr.admin && !fr.manage && !fr.qc) {
+      return { success: false, error: "Forbidden: You are not authorized to perform QA verification on this folder." };
+    }
+
+    const { data: folder, error: fErr } = await supabaseAdmin
+      .from("dms_folders")
+      .select("id, workspace_id, name, qa_status")
+      .eq("id", params.folderId)
+      .is("deleted_at", null)
+      .maybeSingle();
+    if (fErr || !folder) return { success: false, error: "Folder not found." };
+
+    if (params.decision === "COMPLETED") {
+      const { count: pendingDocs } = await supabaseAdmin
+        .from("dms_documents")
+        .select("id", { count: "exact", head: true })
+        .eq("folder_id", params.folderId)
+        .eq("approval_status", "PENDING")
+        .is("deleted_at", null);
+
+      if ((pendingDocs || 0) > 0) {
+        return {
+          success: false,
+          error: `This folder still has ${pendingDocs} pending document(s). Approve or reject those documents before completing folder QA.`,
+        };
+      }
+    }
+
+    const now = new Date().toISOString();
+    const { error: uErr } = await supabaseAdmin
+      .from("dms_folders")
+      .update(
+        params.decision === "COMPLETED"
+          ? { qa_status: "COMPLETED", qa_completed_at: now, qa_completed_by: actor.id, updated_at: now }
+          : { qa_status: "PENDING", qa_completed_at: null, qa_completed_by: null, updated_at: now }
+      )
+      .eq("id", params.folderId);
+    if (uErr) throw uErr;
+
+    await supabaseAdmin.from("dms_activity_log").insert({
+      workspace_id: folder.workspace_id,
+      folder_id: params.folderId,
+      actor_id: actor.id,
+      actor_email: actor.email || null,
+      action: params.decision === "COMPLETED" ? "FOLDER_QA_APPROVED" : "FOLDER_QA_RETURNED",
+      details: { folderName: folder.name, comment: params.comment || null },
+    });
+
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: dmsError(err, "Could not update folder QA status.") };
+  }
+}
+
+export async function fetchDmsQaReviewersAction(): Promise<
+  Result<{ reviewers: { id: string; fullName: string; email: string }[] }>
+> {
+  try {
+    await dmsActor();
+    const [{ data: umaUsers }, { data: duaUsers }] = await Promise.all([
+      supabaseAdmin.from("user_module_access").select("user_id").eq("module_code", "DESIGN_TRACKING"),
+      supabaseAdmin.from("design_user_access").select("user_id, design_role").neq("design_role", "NONE"),
+    ]);
+    const idSet = new Set<string>();
+    (umaUsers || []).forEach((r: any) => r.user_id && idSet.add(r.user_id));
+    (duaUsers || []).forEach((r: any) => r.user_id && idSet.add(r.user_id));
+    if (idSet.size === 0) return { success: true, reviewers: [] };
+
+    const { data: users, error } = await supabaseAdmin
+      .from("user_master")
+      .select("id, full_name, email")
+      .in("id", Array.from(idSet))
+      .eq("is_active", true)
+      .eq("is_deleted", false)
+      .order("full_name", { ascending: true });
+    if (error) throw error;
+    return {
+      success: true,
+      reviewers: (users || []).map((u: any) => ({
+        id: u.id,
+        fullName: u.full_name || u.email || "User",
+        email: u.email || "",
+      })),
+    };
+  } catch (err: any) {
+    return { success: false, error: dmsError(err, "Could not load QA reviewers.") };
   }
 }
 

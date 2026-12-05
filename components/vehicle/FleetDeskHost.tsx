@@ -131,6 +131,9 @@ import {
 } from "@/components/ui/AppTable";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import { AppSkeleton, AppTableSkeleton, AppCardSkeleton } from "@/components/ui/AppSkeleton";
+import { UniversalFilterBar } from "@/components/ui/UniversalFilterBar";
+import { MetricStrip } from "@/components/ui/MetricStrip";
+import { AppPagination } from "@/components/ui/AppPagination";
 import {
   fetchVehicleDashboardStats,
   fetchVehiclesList,
@@ -1088,6 +1091,8 @@ export default function FleetDeskHost({
   const [isColumnOptionsOpen, setIsColumnOptionsOpen] = useState<boolean>(false);
   // Inventory layout: table (list), picture cards (grid) or one-at-a-time showroom; remembered per browser
   const [inventoryView, setInventoryView] = useState<"list" | "grid" | "showroom">("list");
+  const [inventoryPage, setInventoryPage] = useState<number>(1);
+  const [inventoryPageSize, setInventoryPageSize] = useState<number>(25);
   useEffect(() => {
     try { const v = localStorage.getItem("fleet_inventory_view"); if (v === "grid" || v === "list" || v === "showroom") setInventoryView(v); } catch { /* ignore */ }
   }, []);
@@ -8702,6 +8707,12 @@ export default function FleetDeskHost({
     });
   }, [vehicles, searchQuery, selectedStatus]);
 
+  const pagedVehicles = useMemo(() => {
+    if (inventoryPageSize <= 0) return filteredVehicles;
+    const start = (inventoryPage - 1) * inventoryPageSize;
+    return filteredVehicles.slice(start, start + inventoryPageSize);
+  }, [filteredVehicles, inventoryPage, inventoryPageSize]);
+
   const filteredDrivers = useMemo(() => {
     return drivers.filter(d => {
       const q = (searchQuery || "").toLowerCase().trim();
@@ -9941,17 +9952,34 @@ export default function FleetDeskHost({
           iconBg: "bg-success-soft text-success-text border-success/30",
           title: "Vehicle inventory & fleet registry",
           description: "Central vehicle master, technical specifications, registration documents & operational statuses",
-          actionBtn: canCreateVehicle ? (
-            <AppButton
-              variant="primary"
-              size="sm"
-              onClick={() => router.push("/vehicle/register")}
-              className="bg-theme-btn-primary hover:bg-theme-btn-primary-secondary text-theme-btn-primary-text text-xs h-9 font-semibold gap-1.5 shadow-xs"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Add vehicle</span>
-            </AppButton>
-          ) : null,
+          actionBtn: (
+            <div className="flex flex-wrap items-center gap-2">
+              {canExportVehicles && (
+                <AppButton
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={exportVehiclesCSV}
+                  className="text-xs h-9 px-3 gap-1.5 font-medium"
+                  title="Export fleet register as CSV spreadsheet"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Export CSV</span>
+                </AppButton>
+              )}
+              {canCreateVehicle && (
+                <AppButton
+                  variant="primary"
+                  size="sm"
+                  onClick={() => router.push("/vehicle/register")}
+                  className="bg-theme-btn-primary hover:bg-theme-btn-primary-secondary text-theme-btn-primary-text text-xs h-9 font-semibold gap-1.5 shadow-xs"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Add vehicle</span>
+                </AppButton>
+              )}
+            </div>
+          ),
           kpis: [
             {
               title: "Total fleet",
@@ -10096,17 +10124,34 @@ export default function FleetDeskHost({
           iconBg: "bg-success-soft text-success-text border-success/30",
           title: "Fleet",
           description: "Central fleet master, real-time driver allocation, trip dispatch & maintenance records",
-          actionBtn: canCreateVehicle ? (
-            <AppButton
-              variant="primary"
-              size="sm"
-              onClick={() => router.push("/vehicle/register")}
-              className="bg-theme-btn-primary hover:bg-theme-btn-primary-secondary text-theme-btn-primary-text text-xs h-9 font-semibold gap-1.5 shadow-xs"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Add vehicle</span>
-            </AppButton>
-          ) : null,
+          actionBtn: (
+            <div className="flex flex-wrap items-center gap-2">
+              {canExportVehicles && (
+                <AppButton
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={exportVehiclesCSV}
+                  className="text-xs h-9 px-3 gap-1.5 font-medium"
+                  title="Export fleet register as CSV spreadsheet"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Export CSV</span>
+                </AppButton>
+              )}
+              {canCreateVehicle && (
+                <AppButton
+                  variant="primary"
+                  size="sm"
+                  onClick={() => router.push("/vehicle/register")}
+                  className="bg-theme-btn-primary hover:bg-theme-btn-primary-secondary text-theme-btn-primary-text text-xs h-9 font-semibold gap-1.5 shadow-xs"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Add vehicle</span>
+                </AppButton>
+              )}
+            </div>
+          ),
           kpis: [
             {
               title: "Total fleet",
@@ -10303,7 +10348,7 @@ export default function FleetDeskHost({
       {activeTab !== "register" && activeTab !== "rbac" && !isAnyTransactionFormOpen && (
         <>
           {/* Top Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/50 pb-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-3.5">
             <div>
               <div className="flex items-center gap-3">
                 <div className="h-10 w-10 rounded-lg flex items-center justify-center bg-accent-soft text-accent-soft-text">
@@ -10338,8 +10383,8 @@ export default function FleetDeskHost({
             </div>
           </div>
 
-          {/* Dynamic Module KPI Cards (Interactive Drill-Downs) — Rendered on sub-module tabs */}
-          {activeTab !== "dashboard" && (moduleMeta?.kpis || []).length > 0 && (
+          {/* Dynamic Module KPI Cards (Interactive Drill-Downs) — Rendered on sub-module tabs (inventory renders its unified MetricStrip below UniversalFilterBar) */}
+          {activeTab !== "dashboard" && activeTab !== "inventory" && (moduleMeta?.kpis || []).length > 0 && (
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               {(moduleMeta?.kpis || []).map((kpi, idx) => {
                 const IconComp = kpi?.icon || LayoutDashboard;
@@ -14456,246 +14501,180 @@ export default function FleetDeskHost({
       {!isAnyTransactionFormOpen && activeTab === "inventory" && (
         <FleetErrorBoundary tabName="Vehicle Inventory & Master Registry" onReset={() => loadAllData(true)}>
           <div className="space-y-4">
-            {/* 5-Card Fleet Quotation & Financials Summary Ribbon */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
-              {/* 1. Total Fleet Units */}
-              <div className="p-4 rounded-2xl border border-border/80 bg-surface shadow-xs space-y-1 relative overflow-hidden group">
-                <div className="flex items-center justify-between text-muted-foreground">
-                  <span className="text-xs font-bold">Fleet registry</span>
-                  <Car className="h-4 w-4 text-info-text" />
-                </div>
-                <div className="text-2xl font-semibold text-foreground font-mono">
-                  {vehicles.length}
-                </div>
-                <div className="text-[11px] text-muted-foreground flex items-center gap-1 font-medium">
-                  <span className="inline-block h-2 w-2 rounded-full bg-success"></span>
-                  <span>{vehicles.filter(v => v.status === "IN_STOCK" || v.status === "IN_SERVICE").length} Active units</span>
-                </div>
-              </div>
+            <UniversalFilterBar
+              searchValue={searchQuery}
+              onSearchChange={(val) => {
+                setInventoryPage(1);
+                setSearchQuery(val);
+              }}
+              searchPlaceholder="Search plate, make, model, nickname, VIN or driver…"
+              searchAriaLabel="Search fleet vehicles"
+              activeFilterCount={(selectedStatus !== "ALL" ? 1 : 0) + (searchQuery.trim() ? 1 : 0)}
+              onResetFilters={() => {
+                setSelectedStatus("ALL");
+                setSearchQuery("");
+                setInventoryPage(1);
+              }}
+              showingCount={filteredVehicles.length}
+              totalCount={vehicles.length}
+              countLabel="vehicles"
+              searchRight={
+                <>
+                  {/* List / grid / showroom view */}
+                  <div className="inline-flex items-center gap-0.5 rounded-[var(--radius-input)] border border-border bg-sunken p-0.5" role="radiogroup" aria-label="Inventory view">
+                    {([["list", "List", ListIcon], ["grid", "Grid", LayoutGrid], ["showroom", "Showroom", GalleryHorizontal]] as const).map(([mode, label, Icon]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        role="radio"
+                        aria-checked={inventoryView === mode}
+                        onClick={() => changeInventoryView(mode)}
+                        title={`${label} view`}
+                        className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors cursor-pointer ${inventoryView === mode ? "bg-surface font-semibold text-foreground shadow-sm" : "text-muted hover:text-foreground"}`}
+                      >
+                        <Icon className="h-3.5 w-3.5" aria-hidden />
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
 
-              {/* 2. Total Net On-Road Valuation */}
-              <div className="p-4 rounded-2xl border border-success/30 bg-success-soft/20 dark:bg-success-soft shadow-xs space-y-1 relative overflow-hidden">
-                <div className="flex items-center justify-between text-success-text">
-                  <span className="text-xs font-bold">Net on-road asset value</span>
-                  <IndianRupee className="h-4 w-4 text-success-text" />
+                  {/* Column Options Selector (table only) */}
+                  {inventoryView === "list" && (
+                    <div className="relative">
+                      <AppButton
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setIsColumnOptionsOpen(!isColumnOptionsOpen)}
+                        className={`text-xs h-10 sm:h-9 px-3 gap-1.5 font-medium ${
+                          isColumnOptionsOpen ? "border-primary text-accent-soft-text bg-accent-soft" : ""
+                        }`}
+                        title="Customise table columns"
+                      >
+                        <Columns className="h-3.5 w-3.5" />
+                        <span>Columns</span>
+                      </AppButton>
+                      {isColumnOptionsOpen && (
+                        <div className="absolute right-0 mt-1.5 w-64 bg-surface border border-border rounded-xl shadow-xl p-3 z-30 space-y-2 text-xs">
+                          <div className="font-bold text-foreground pb-1.5 border-b border-border flex items-center justify-between">
+                            <span className="flex items-center gap-1.5">
+                              <Columns className="h-3.5 w-3.5 text-theme-btn-primary" />
+                              <span>Visible columns</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setIsColumnOptionsOpen(false)} aria-label="Close column options" className="text-muted-foreground hover:text-foreground p-0.5"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          <label className="flex items-center gap-2 cursor-pointer hover:bg-sunken dark:hover:bg-surface p-1.5 rounded-lg text-xs transition-colors">
+                            <input type="checkbox" checked={showExShowroomCol} onChange={(e) => setShowExShowroomCol(e.target.checked)} className="rounded border-border text-theme-btn-primary focus:ring-theme-btn-primary h-3.5 w-3.5" />
+                            <span className="font-medium text-foreground">Ex-showroom base (₹)</span>
+                          </label>
+                          <label className="flex items-center gap-2 cursor-pointer hover:bg-sunken dark:hover:bg-surface p-1.5 rounded-lg text-xs transition-colors">
+                            <input type="checkbox" checked={showRtoCol} onChange={(e) => setShowRtoCol(e.target.checked)} className="rounded border-border text-theme-btn-primary focus:ring-theme-btn-primary h-3.5 w-3.5" />
+                            <span className="font-medium text-foreground">RTO &amp; taxes (₹)</span>
+                          </label>
+                          <label className="flex items-center gap-2 cursor-pointer hover:bg-sunken dark:hover:bg-surface p-1.5 rounded-lg text-xs transition-colors">
+                            <input type="checkbox" checked={showOtherCol} onChange={(e) => setShowOtherCol(e.target.checked)} className="rounded border-border text-theme-btn-primary focus:ring-theme-btn-primary h-3.5 w-3.5" />
+                            <span className="font-medium text-foreground">Other &amp; fitments (₹)</span>
+                          </label>
+                          <label className="flex items-center gap-2 cursor-pointer hover:bg-sunken dark:hover:bg-surface p-1.5 rounded-lg text-xs transition-colors">
+                            <input type="checkbox" checked={showOnRoadCol} onChange={(e) => setShowOnRoadCol(e.target.checked)} className="rounded border-border text-theme-btn-primary focus:ring-theme-btn-primary h-3.5 w-3.5" />
+                            <span className="font-medium text-foreground">Net on-road price (₹)</span>
+                          </label>
+                          <label className="flex items-center gap-2 cursor-pointer hover:bg-sunken dark:hover:bg-surface p-1.5 rounded-lg text-xs transition-colors">
+                            <input type="checkbox" checked={showDocsCol} onChange={(e) => setShowDocsCol(e.target.checked)} className="rounded border-border text-theme-btn-primary focus:ring-theme-btn-primary h-3.5 w-3.5" />
+                            <span className="font-medium text-foreground">Attached documents vault</span>
+                          </label>
+                          <label className="flex items-center gap-2 cursor-pointer hover:bg-sunken dark:hover:bg-surface p-1.5 rounded-lg text-xs transition-colors">
+                            <input type="checkbox" checked={showInventoryRelations} onChange={(e) => setShowInventoryRelations(e.target.checked)} className="rounded border-border text-theme-btn-primary focus:ring-theme-btn-primary h-3.5 w-3.5" />
+                            <span className="font-medium text-foreground">Service, parts &amp; docs badges</span>
+                          </label>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  <ModelPicturesButton vehicles={vehicles} />
+                </>
+              }
+              filters={
+                <div className="inline-flex items-center gap-1.5">
+                  <label htmlFor="fleet-status-filter" className="text-xs font-medium text-muted whitespace-nowrap">
+                    Status:
+                  </label>
+                  <select
+                    id="fleet-status-filter"
+                    value={selectedStatus}
+                    onChange={(e) => {
+                      setInventoryPage(1);
+                      setSelectedStatus(e.target.value);
+                    }}
+                    className="h-10 sm:h-9 rounded-[var(--radius-input)] border border-input bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:border-primary"
+                  >
+                    <option value="ALL">All status</option>
+                    <option value="IN_STOCK">Available (In Stock)</option>
+                    <option value="IN_SERVICE">On route / in service</option>
+                    <option value="MAINTENANCE">In workshop / maintenance</option>
+                    <option value="RESERVED">Reserved</option>
+                  </select>
                 </div>
-                <div className="text-2xl font-semibold text-success-text font-mono">
-                  ₹{vehicles.reduce((acc, v) => acc + Number(v.on_road_price || v.purchase_price || v.purchase_cost || 0), 0).toLocaleString("en-IN")}
-                </div>
-                <div className="text-[11px] text-muted-foreground">
-                  Capitalized total fleet acquisition
-                </div>
-              </div>
+              }
+            />
 
-              {/* 3. Total Ex-Showroom Base */}
-              <div className="p-4 rounded-2xl border border-border/80 bg-surface shadow-xs space-y-1">
-                <div className="flex items-center justify-between text-muted-foreground">
-                  <span className="text-xs font-bold">Ex-showroom base</span>
-                  <Building2 className="h-4 w-4 text-theme-icon" />
-                </div>
-                <div className="text-xl font-bold text-foreground font-mono">
-                  ₹{vehicles.reduce((acc, v) => acc + Number(v.ex_showroom_price || v.purchase_price || 0), 0).toLocaleString("en-IN")}
-                </div>
-                <div className="text-[11px] text-muted-foreground">
-                  Catalogue base acquisition
-                </div>
-              </div>
-
-              {/* 4. Total Statutory RTO & Taxes */}
-              <div className="p-4 rounded-2xl border border-border/80 bg-surface shadow-xs space-y-1">
-                <div className="flex items-center justify-between text-muted-foreground">
-                  <span className="text-xs font-bold">Statutory RTO &amp; taxes</span>
-                  <ShieldCheck className="h-4 w-4 text-info-text" />
-                </div>
-                <div className="text-xl font-bold text-foreground font-mono">
-                  ₹{vehicles.reduce((acc, v) => acc + Number(v.rto_road_tax || 0) + Number(v.tcs_amount || 0) + Number(v.gst_amount || 0) + Number(v.cess_amount || 0), 0).toLocaleString("en-IN")}
-                </div>
-                <div className="text-[11px] text-muted-foreground">
-                  Road tax, GST, cess &amp; TCS 1%
-                </div>
-              </div>
-
-              {/* 5. Total Other, Insurance & Fitments */}
-              <div className="p-4 rounded-2xl border border-border bg-surface/20 dark:bg-surface shadow-xs space-y-1">
-                <div className="flex items-center justify-between text-theme-icon dark:text-muted-foreground">
-                  <span className="text-xs font-bold">Other, ins &amp; fitments</span>
-                  <Sparkles className="h-4 w-4 text-theme-icon dark:text-muted-foreground" />
-                </div>
-                <div className="text-xl font-bold text-foreground dark:text-muted-foreground font-mono">
-                  ₹{vehicles.reduce((acc, v) => acc + Number(v.other_charges || 0) + Number(v.insurance_cost || 0) + Number(v.accessories_cost || 0) + Number(v.extended_warranty_cost || 0) + Number(v.fastag_charges || 0) + Number(v.hsrp_smart_card_fee || 0), 0).toLocaleString("en-IN")}
-                </div>
-                <div className="text-[11px] text-muted-foreground">
-                  Incidental, warranty &amp; add-ons
-                </div>
-              </div>
-            </div>
+            <MetricStrip
+              columns={5}
+              items={[
+                {
+                  id: "fleet-registry",
+                  label: "Fleet registry",
+                  value: vehicles.length,
+                  sublabel: `${vehicles.filter(v => v.status === "IN_STOCK" || v.status === "IN_SERVICE").length} Active units`,
+                  tone: "info",
+                  icon: <Car className="h-4 w-4" />,
+                  active: selectedStatus === "ALL",
+                  onClick: () => {
+                    setInventoryPage(1);
+                    setSelectedStatus("ALL");
+                  },
+                },
+                {
+                  id: "net-on-road",
+                  label: "Net on-road asset value",
+                  value: `₹${vehicles.reduce((acc, v) => acc + Number(v.on_road_price || v.purchase_price || v.purchase_cost || 0), 0).toLocaleString("en-IN")}`,
+                  sublabel: "Capitalized total fleet acquisition",
+                  tone: "success",
+                  icon: <IndianRupee className="h-4 w-4" />,
+                },
+                {
+                  id: "ex-showroom",
+                  label: "Ex-showroom base",
+                  value: `₹${vehicles.reduce((acc, v) => acc + Number(v.ex_showroom_price || v.purchase_price || 0), 0).toLocaleString("en-IN")}`,
+                  sublabel: "Catalogue base acquisition",
+                  tone: "neutral",
+                  icon: <Building2 className="h-4 w-4" />,
+                },
+                {
+                  id: "statutory-rto",
+                  label: "Statutory RTO & taxes",
+                  value: `₹${vehicles.reduce((acc, v) => acc + Number(v.rto_road_tax || 0) + Number(v.tcs_amount || 0) + Number(v.gst_amount || 0) + Number(v.cess_amount || 0), 0).toLocaleString("en-IN")}`,
+                  sublabel: "Road tax, GST, cess & TCS 1%",
+                  tone: "info",
+                  icon: <ShieldCheck className="h-4 w-4" />,
+                },
+                {
+                  id: "other-fitments",
+                  label: "Other, ins & fitments",
+                  value: `₹${vehicles.reduce((acc, v) => acc + Number(v.other_charges || 0) + Number(v.insurance_cost || 0) + Number(v.accessories_cost || 0) + Number(v.extended_warranty_cost || 0) + Number(v.fastag_charges || 0) + Number(v.hsrp_smart_card_fee || 0), 0).toLocaleString("en-IN")}`,
+                  sublabel: "Incidental, warranty & add-ons",
+                  tone: "neutral",
+                  icon: <Sparkles className="h-4 w-4" />,
+                },
+              ]}
+            />
 
             <AppCard className="border-border shadow-xs overflow-hidden">
-          <AppCardHeader className="bg-surface/50 pb-4 border-b border-border/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div>
-              <AppCardTitle className="text-lg">Fleet master inventory</AppCardTitle>
-            </div>
-
-            <div className="flex items-center gap-2.5 w-full sm:w-auto flex-wrap">
-              <div className="relative flex-1 sm:w-64">
-                <Search className="h-4 w-4 absolute left-3 top-2.5 text-muted-foreground pointer-events-none" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-border bg-surface text-foreground focus:outline-none focus:border-theme-btn-primary shadow-2xs"
-                />
-              </div>
-
-              <select
-                value={selectedStatus}
-                onChange={(e) => setSelectedStatus(e.target.value)}
-                className="text-xs py-1.5 px-2.5 rounded-lg border border-border bg-surface text-foreground focus:outline-none focus:border-theme-btn-primary shadow-2xs"
-              >
-                <option value="ALL">All status</option>
-                <option value="IN_STOCK">Available (In Stock)</option>
-                <option value="IN_SERVICE">On route / in service</option>
-                <option value="MAINTENANCE">In workshop / maintenance</option>
-                <option value="RESERVED">Reserved</option>
-              </select>
-
-              {/* List / grid / showroom view */}
-              <div className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-sunken p-0.5" role="radiogroup" aria-label="Inventory view">
-                {([["list", "List", ListIcon], ["grid", "Grid", LayoutGrid], ["showroom", "Showroom", GalleryHorizontal]] as const).map(([mode, label, Icon]) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    role="radio"
-                    aria-checked={inventoryView === mode}
-                    onClick={() => changeInventoryView(mode)}
-                    title={`${label} view`}
-                    className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors ${inventoryView === mode ? "bg-surface font-semibold text-foreground shadow-sm" : "text-muted hover:text-foreground"}`}
-                  >
-                    <Icon className="h-3.5 w-3.5" aria-hidden />
-                    <span>{label}</span>
-                  </button>
-                ))}
-              </div>
-
-              {/* Column Options Selector (table only) */}
-              {inventoryView === "list" && (
-              <div className="relative">
-                <AppButton
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setIsColumnOptionsOpen(!isColumnOptionsOpen)}
-                  className={`text-xs h-8 px-2.5 gap-1.5 font-semibold ${
-                    isColumnOptionsOpen ? "border-theme-btn-primary text-theme-btn-primary bg-accent-soft" : ""
-                  }`}
-                  title="Customise table columns"
-                >
-                  <Columns className="h-3.5 w-3.5" />
-                  <span>Columns</span>
-                </AppButton>
-                {isColumnOptionsOpen && (
-                  <div className="absolute right-0 mt-1.5 w-64 bg-surface border border-border rounded-xl shadow-xl p-3 z-30 space-y-2 text-xs">
-                    <div className="font-bold text-foreground pb-1.5 border-b border-border flex items-center justify-between">
-                      <span className="flex items-center gap-1.5">
-                        <Columns className="h-3.5 w-3.5 text-theme-btn-primary" />
-                        <span>Visible columns</span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setIsColumnOptionsOpen(false)} aria-label="Close column options" className="text-muted-foreground hover:text-foreground p-0.5"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    <label className="flex items-center gap-2 cursor-pointer hover:bg-sunken dark:hover:bg-surface p-1.5 rounded-lg text-xs transition-colors">
-                      <input
-                        type="checkbox"
-                        checked={showExShowroomCol}
-                        onChange={(e) => setShowExShowroomCol(e.target.checked)}
-                        className="rounded border-border text-theme-btn-primary focus:ring-theme-btn-primary h-3.5 w-3.5"
-                      />
-                      <span className="font-medium text-foreground">Ex-showroom base (₹)</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer hover:bg-sunken dark:hover:bg-surface p-1.5 rounded-lg text-xs transition-colors">
-                      <input
-                        type="checkbox"
-                        checked={showRtoCol}
-                        onChange={(e) => setShowRtoCol(e.target.checked)}
-                        className="rounded border-border text-theme-btn-primary focus:ring-theme-btn-primary h-3.5 w-3.5"
-                      />
-                      <span className="font-medium text-foreground">RTO &amp; taxes (₹)</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer hover:bg-sunken dark:hover:bg-surface p-1.5 rounded-lg text-xs transition-colors">
-                      <input
-                        type="checkbox"
-                        checked={showOtherCol}
-                        onChange={(e) => setShowOtherCol(e.target.checked)}
-                        className="rounded border-border text-theme-btn-primary focus:ring-theme-btn-primary h-3.5 w-3.5"
-                      />
-                      <span className="font-medium text-foreground">Other &amp; fitments (₹)</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer hover:bg-sunken dark:hover:bg-surface p-1.5 rounded-lg text-xs transition-colors">
-                      <input
-                        type="checkbox"
-                        checked={showOnRoadCol}
-                        onChange={(e) => setShowOnRoadCol(e.target.checked)}
-                        className="rounded border-border text-theme-btn-primary focus:ring-theme-btn-primary h-3.5 w-3.5"
-                      />
-                      <span className="font-medium text-foreground">Net on-road price (₹)</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer hover:bg-sunken dark:hover:bg-surface p-1.5 rounded-lg text-xs transition-colors">
-                      <input
-                        type="checkbox"
-                        checked={showDocsCol}
-                        onChange={(e) => setShowDocsCol(e.target.checked)}
-                        className="rounded border-border text-theme-btn-primary focus:ring-theme-btn-primary h-3.5 w-3.5"
-                      />
-                      <span className="font-medium text-foreground">Attached documents vault</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer hover:bg-sunken dark:hover:bg-surface p-1.5 rounded-lg text-xs transition-colors">
-                      <input
-                        type="checkbox"
-                        checked={showInventoryRelations}
-                        onChange={(e) => setShowInventoryRelations(e.target.checked)}
-                        className="rounded border-border text-theme-btn-primary focus:ring-theme-btn-primary h-3.5 w-3.5"
-                      />
-                      <span className="font-medium text-foreground">Service, parts &amp; docs badges</span>
-                    </label>
-                  </div>
-                )}
-              </div>
-              )}
-
-              {/* Standard picture per vehicle model (admins / fleet managers only) */}
-              <ModelPicturesButton vehicles={vehicles} />
-
-              {canExportVehicles && (
-                <AppButton
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={exportVehiclesCSV}
-                  className="text-xs h-8 px-2.5 gap-1.5 font-semibold text-foreground hover:border-theme-btn-primary/50"
-                  title="Export fleet register as CSV spreadsheet"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span>Export CSV</span>
-                </AppButton>
-              )}
-
-              {canCreateVehicle && (
-                <AppButton
-                  variant="primary"
-                  size="sm"
-                  onClick={() => router.push("/vehicle/register")}
-                  className="bg-theme-btn-primary hover:bg-theme-btn-primary-secondary text-theme-btn-primary-text text-xs h-8 font-semibold gap-1.5 shadow-xs shrink-0"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Register vehicle</span>
-                </AppButton>
-              )}
-            </div>
-          </AppCardHeader>
 
           {inventoryView === "showroom" && filteredVehicles.length > 0 ? (
           <AppCardContent className="p-4">
@@ -14725,7 +14704,7 @@ export default function FleetDeskHost({
               )
             ) : (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                {filteredVehicles.map((veh) => {
+                {pagedVehicles.map((veh) => {
                   const vDocs = computeVehicleAggregatedDocs(veh, maintenance, parts, trips, drivers);
                   const open = (tab: any) => { setViewingVehicle(veh); setVehicleDossierTab(tab); };
                   const statusTone = veh.status === "IN_SERVICE" ? "bg-success-soft text-success-text border-success-border" : veh.status === "IN_STOCK" ? "bg-info-soft text-info-text border-info-border" : "bg-warning-soft text-warning-text border-warning-border";
@@ -14868,7 +14847,7 @@ export default function FleetDeskHost({
                       </AppTableCell>
                     </AppTableRow>
                   ) : (
-                    filteredVehicles.map((veh) => {
+                    pagedVehicles.map((veh) => {
                       const norm = (s?: string | null) => (s || "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
                       const targetId = veh.id;
                       const targetPlate = norm(veh.registration_number);
@@ -15331,6 +15310,17 @@ export default function FleetDeskHost({
               </AppTable>
             </AppTableContainer>
           </AppCardContent>
+          )}
+          {inventoryView !== "showroom" && filteredVehicles.length > 0 && (
+            <AppPagination
+              mode="paged"
+              page={inventoryPage}
+              pageSize={inventoryPageSize}
+              totalItems={filteredVehicles.length}
+              onPageChange={setInventoryPage}
+              onPageSizeChange={setInventoryPageSize}
+              label="vehicles"
+            />
           )}
         </AppCard>
           </div>

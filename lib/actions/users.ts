@@ -544,6 +544,18 @@ export async function fetchUsersDashboardData() {
  */
 export async function fetchUserModulesAction(targetUserId: string) {
   noStore();
+  const cookieStore = await cookies();
+  const supabase = createServerClient(cookieStore);
+  const { data: { user: authUser } } = await supabase.auth.getUser();
+  if (!authUser) throw new Error("Unauthorized");
+  if (authUser.id !== targetUserId) {
+    const { hasPermission } = await import("@/lib/permissions");
+    const canView =
+      (await hasPermission(authUser.id, "SUPER_ADMIN")) ||
+      (await hasPermission(authUser.id, "USERS_VIEW")) ||
+      (await hasPermission(authUser.id, "USERS_MANAGE"));
+    if (!canView) throw new Error("Unauthorized: Missing USERS_VIEW permission.");
+  }
   const { data, error } = await supabaseAdmin
     .from("user_modules")
     .select("module_id, is_default, module:modules_master(id, code, name, icon)")
@@ -735,10 +747,10 @@ export async function inviteUserAction(
   const departmentId = payload.departmentId || null;
   const designationId = payload.designationId || null;
   const managerId = payload.managerId || null;
-  const moduleCodes = payload.moduleCodes && payload.moduleCodes.length > 0 
-    ? payload.moduleCodes 
-    : ["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING"];
-  const defaultModuleCode = payload.defaultModuleCode || moduleCodes[0] || "TASK_WORKFLOW";
+  const moduleCodes = payload.moduleCodes && payload.moduleCodes.length > 0
+    ? payload.moduleCodes
+    : [];
+  const defaultModuleCode = payload.defaultModuleCode || moduleCodes[0] || "";
 
   const adminClient = getAdminClient();
 
@@ -920,6 +932,18 @@ export async function fetchUserDashboardsAction(targetUserId: string): Promise<s
  */
 export async function fetchUserModuleAccessAction(targetUserId: string) {
   noStore();
+  const cookieStore = await cookies();
+  const supabase = createServerClient(cookieStore);
+  const { data: { user: authUser } } = await supabase.auth.getUser();
+  if (!authUser) throw new Error("Unauthorized");
+  if (authUser.id !== targetUserId) {
+    const { hasPermission } = await import("@/lib/permissions");
+    const canView =
+      (await hasPermission(authUser.id, "SUPER_ADMIN")) ||
+      (await hasPermission(authUser.id, "USERS_VIEW")) ||
+      (await hasPermission(authUser.id, "USERS_MANAGE"));
+    if (!canView) throw new Error("Unauthorized: Missing USERS_VIEW permission.");
+  }
   const { data, error } = await getAdminClient()
     .from("user_module_access")
     .select("module_code, role_code, dashboard_key, scope, is_default")
@@ -972,6 +996,7 @@ export async function saveUserModuleAccessAction(
   const activeCodes: string[] = [];
 
   for (const item of moduleAccess) {
+    if (String(item.scope?.type || "all").toLowerCase() === "none") continue;
     activeCodes.push(item.module_code);
     rowsToInsert.push({
       user_id: targetUserId,
@@ -1060,10 +1085,10 @@ export async function saveUserModuleAccessAction(
     console.warn("[saveUserModuleAccessAction] Legacy sync warning:", syncErr);
   }
 
-  // 4. Invalidate permission cache
+  // 4. Unified cache invalidation & Postgres permission version bump
   try {
-    const { invalidateModuleAccessCache } = await import("@/lib/permissions/module-access");
-    invalidateModuleAccessCache(targetUserId);
+    const { invalidateAllAuthorizationCaches } = await import("@/lib/permissions");
+    await invalidateAllAuthorizationCaches({ userId: targetUserId, actorId: authUser.id });
   } catch (e) {}
 
   revalidatePath("/users");
