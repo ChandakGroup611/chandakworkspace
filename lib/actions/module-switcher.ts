@@ -480,19 +480,29 @@ export async function assignUserModules(
           .maybeSingle();
 
         if (!existingAccess) {
+          const { data: umaDesign } = await supabaseAdmin
+            .from("user_module_access")
+            .select("role_code, scope")
+            .eq("user_id", targetUserId)
+            .eq("module_code", "DESIGN_TRACKING")
+            .maybeSingle();
+          const rc = String(umaDesign?.role_code || "STANDARD").toUpperCase();
+          const isAdmin = rc === "DESIGN_ADMIN";
+          const isLead = isAdmin || rc === "DESIGN_LEAD";
+          const isContrib = isLead || rc === "STANDARD" || rc === "CONTRIBUTOR";
           await supabaseAdmin
             .from("design_user_access")
             .insert({
               user_id: targetUserId,
-              design_role: "DESIGN_COORDINATOR",
-              project_access_type: "ALL",
-              assigned_project_ids: [],
-              can_matrix_edit: true,
-              can_drawings_upload: true,
-              can_drawings_approve_gfc: false,
-              can_transmittals_create: true,
-              can_rfis_manage: true,
-              can_masters_manage: false,
+              design_role: isAdmin ? "DESIGN_ADMIN" : isLead ? "DESIGN_LEAD" : isContrib ? "STANDARD" : "VIEWER",
+              project_access_type: umaDesign?.scope?.type === "projects" ? "SPECIFIC" : "ALL",
+              assigned_project_ids: Array.isArray(umaDesign?.scope?.project_ids) ? umaDesign.scope.project_ids : [],
+              can_matrix_edit: isContrib,
+              can_drawings_upload: isContrib,
+              can_drawings_approve_gfc: isLead,
+              can_transmittals_create: isContrib,
+              can_rfis_manage: isContrib,
+              can_masters_manage: isAdmin,
               updated_at: new Date().toISOString(),
               updated_by: "Module Assignment Sync"
             });
@@ -561,17 +571,27 @@ export async function assignUserModules(
           .maybeSingle();
 
         if (!existingFleet) {
+          const { data: umaFleet } = await supabaseAdmin
+            .from("user_module_access")
+            .select("role_code, scope")
+            .eq("user_id", targetUserId)
+            .eq("module_code", "VEHICLE_DESK")
+            .maybeSingle();
+          const rc = String(umaFleet?.role_code || "VIEWER").toUpperCase();
+          const isAdmin = rc === "FLEET_ADMIN";
+          const isLead = isAdmin || rc === "FLEET_LEAD";
+          const isStandard = isLead || rc === "STANDARD" || rc === "FLEET_WORKSHOP";
           await supabaseAdmin
             .from("fleet_user_access")
             .insert({
               user_id: targetUserId,
-              fleet_role: "FLEET_STAFF",
-              scope_type: "ALL_VEHICLES",
-              assigned_vehicle_ids: [],
-              can_manage_vehicles: true,
-              can_manage_drivers: true,
-              can_dispatch_trips: true,
-              can_manage_maintenance: true,
+              fleet_role: rc,
+              scope_type: umaFleet?.scope?.type === "vehicles" ? "ASSIGNED_ONLY" : "ALL_VEHICLES",
+              assigned_vehicle_ids: Array.isArray(umaFleet?.scope?.vehicle_ids) ? umaFleet.scope.vehicle_ids : [],
+              can_manage_vehicles: isAdmin,
+              can_manage_drivers: isLead,
+              can_dispatch_trips: isLead,
+              can_manage_maintenance: isStandard,
               can_view_reports: true,
               can_manage_settings: false,
               updated_at: new Date().toISOString()

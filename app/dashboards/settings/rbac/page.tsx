@@ -12,7 +12,7 @@ export const metadata = {
 export default async function DashboardsSettingsRbacPage() {
   await requireTransactionAccess({
     moduleCode: "DASHBOARDS",
-    anyPermissions: ["ADMIN", "SUPER_ADMIN"],
+    anyPermissions: ["DASH_ADMIN", "SUPER_ADMIN"],
     noAccessModuleCode: "DASHBOARDS",
   });
 

@@ -127,7 +127,7 @@ const taskNavGroups: NavGroup[] = [
         ]
       },
       { label: "Users", href: "/users", icon: Users, permission: "USERS_VIEW" },
-      { label: "RBAC access policies", href: "/rbac", icon: Key, permission: ["USERS_MANAGE", "IAM_VIEW", "VEHICLES_MANAGE", "DESIGN_SETTINGS", "MEET_SETTINGS", "BUDGET_SETTINGS", "AUDIT_SETTINGS", "DASH_ADM_VIEW"] },
+      { label: "RBAC access policies", href: "/rbac", icon: Key, permission: ["IAM_VIEW", "IAM_MANAGE", "WORKSPACES_SHARE", "FLEET_SETTINGS", "DESIGN_SETTINGS", "DMS_SETTINGS", "MEET_SETTINGS", "BUDGET_SETTINGS", "AUDIT_SETTINGS", "AMC_MANAGE", "DASH_ADMIN"] },
       { label: "IAM controls", href: "/iam", icon: UserCheck, permission: "IAM_VIEW" },
       { label: "Learning hub", href: "/learning", icon: BookOpen, permission: ["WORKSPACES_VIEW", "TASKS_VIEW", "TICKETS_VIEW", "REQUIREMENTS_VIEW"] },
     ]
@@ -212,7 +212,7 @@ const dashboardsNavGroups: NavGroup[] = [
       { label: "Engineering budget", href: "/dashboards/engg", icon: LineChart, permission: "DASH_ENGG_VIEW" },
       { label: "Sales (Salesforce)", href: "/dashboards/sfdc", icon: LineChart, permission: "DASH_SFDC_VIEW" },
       { label: "Workspace admin", href: "/dashboards/cws", icon: LineChart, permission: "DASH_CWS_VIEW" },
-      { label: "RBAC access policies", href: "/rbac?module=DASHBOARDS", icon: Key, permission: "DASH_ADM_VIEW" },
+      { label: "RBAC access policies", href: "/dashboards/settings/rbac", icon: Key, permission: ["DASH_ADMIN", "DASH_ADM_VIEW"] },
     ]
   }
 ];

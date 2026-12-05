@@ -30,37 +30,37 @@ const dashboardsManifest: ModuleManifest = {
   ],
   permissions: [
     {
-      code: "VIEW",
+      code: "DASH_VIEW",
       name: "View Dashboard",
       category: "VIEW",
       description: "View summary KPI cards and performance trends",
     },
     {
-      code: "DETAILS",
+      code: "DASH_DETAILS",
       name: "View Details",
       category: "VIEW",
       description: "View granular tabular records and item breakdowns",
     },
     {
-      code: "EXPORT",
+      code: "DASH_EXPORT",
       name: "Export Data",
       category: "EXPORT",
       description: "Export datasets to Excel, CSV, and PDF reports",
     },
     {
-      code: "SCHEDULE",
+      code: "DASH_SCHEDULE",
       name: "Schedule Reports",
       category: "CREATE",
       description: "Configure automated email delivery schedules",
     },
     {
-      code: "CHAT",
+      code: "DASH_CHAT",
       name: "AI Analytics Assistant",
       category: "VIEW",
       description: "Ask conversational analytical questions via AI",
     },
     {
-      code: "ADMIN",
+      code: "DASH_ADMIN",
       name: "Dashboard Administration",
       category: "CONFIGURE",
       description: "Configure data connections and module RBAC",
@@ -77,16 +77,16 @@ const dashboardsManifest: ModuleManifest = {
           code: "DASH_OVERVIEW",
           name: "KPI Gallery & Exports",
           actions: {
-            view: ["VIEW"],
-            create: ["SCHEDULE"],
-            export: ["EXPORT"],
+            view: ["DASH_VIEW"],
+            create: ["DASH_SCHEDULE"],
+            export: ["DASH_EXPORT"],
           },
         },
         {
           code: "DASH_DETAILS_DRILLDOWN",
           name: "Tabular Details & AI Chat",
           actions: {
-            view: ["DETAILS", "CHAT"],
+            view: ["DASH_DETAILS", "DASH_CHAT"],
           },
         },
         {
@@ -94,16 +94,16 @@ const dashboardsManifest: ModuleManifest = {
           name: "Dashboard Settings & RBAC",
           isSensitive: true,
           actions: {
-            view: ["VIEW"],
-            edit: ["ADMIN"],
+            view: ["DASH_VIEW"],
+            edit: ["DASH_ADMIN"],
           },
         },
       ],
     },
   ],
   defaultPolicies: {
-    STANDARD: ["VIEW", "DETAILS"],
-    EDITOR: ["VIEW", "DETAILS", "EXPORT", "SCHEDULE", "CHAT"],
+    STANDARD: ["DASH_VIEW", "DASH_DETAILS"],
+    EDITOR: ["DASH_VIEW", "DASH_DETAILS", "DASH_EXPORT", "DASH_SCHEDULE", "DASH_CHAT"],
   },
 };
 

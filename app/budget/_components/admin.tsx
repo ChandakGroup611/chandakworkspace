@@ -424,7 +424,7 @@ export function AccessSettings({
       <UniversalRbacConsole
         initialModule="ORG_BUDGET"
         lockModule={true}
-        title="Organization Budget â€” Access & Permissions"
+        title="Organization Budget — Access & Permissions"
         extraTab={{
           id: "budget-dept-scopes",
           label: "Department & Project Scopes",

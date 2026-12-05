@@ -95,7 +95,7 @@ export async function GET(request: Request) {
           .maybeSingle();
         
         const roleCode = String(roleData?.code || '').toUpperCase();
-        isSuperAdmin = ['SUPER_ADMIN', 'ROLE_SUPER_ADMIN', 'ADMIN_ROLE', 'ROLE_ADMIN', 'ADMIN'].includes(roleCode);
+        isSuperAdmin = ['SUPER_ADMIN', 'ROLE_SUPER_ADMIN'].includes(roleCode);
       }
 
       // Step 3: Fetch authoritative assigned modules from user_modules

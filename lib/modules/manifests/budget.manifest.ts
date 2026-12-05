@@ -8,7 +8,7 @@ const budgetManifest: ModuleManifest = {
   routePath: "/budget",
   displayOrder: 6,
   status: "ACTIVE",
-  rbacAdminRoute: "/budget/settings/rbac",
+  rbacAdminRoute: "/budget/admin/access",
   scopeConfig: {
     supportedTypes: ["all", "projects"],
     defaultType: "all",

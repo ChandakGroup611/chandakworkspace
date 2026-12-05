@@ -222,6 +222,88 @@ assertPresent(
   "getMeetSettings must enforce MEET_VIEW"
 );
 
+// 7. Batch P1 RBAC collision, privilege escalation & UI consolidation invariants
+assertAbsent(
+  "lib/modules/manifests/dashboards.manifest.ts",
+  /code:\s*["'](VIEW|DETAILS|EXPORT|SCHEDULE|CHAT|ADMIN)["']/,
+  "DASHBOARDS manifest permissions must be DASH_* prefixed to prevent cross-module collision"
+);
+assertPresent(
+  "lib/modules/manifests/dashboards.manifest.ts",
+  /code:\s*["']DASH_ADMIN["']/,
+  "DASHBOARDS manifest must declare DASH_ADMIN"
+);
+assertAbsent(
+  "lib/actions/module-rbac.ts",
+  /hasPermission\s*\(\s*user\.id\s*,\s*["']USERS_MANAGE["']\s*\)/,
+  "authorizeAdmin must never allow global USERS_MANAGE to bypass per-module RBAC admin checks"
+);
+assertAbsent(
+  "app/rbac/page.tsx",
+  /["']USERS_MANAGE["']|["']ADMIN["']/,
+  "/rbac page must never grant global access via USERS_MANAGE or bare ADMIN"
+);
+assertAbsent(
+  "lib/budget/actions.ts",
+  /["']ROLE_ADMIN["']|["']ADMIN["']/,
+  "budget actions must never treat legacy ROLE_ADMIN/ADMIN as Super Admin"
+);
+assertAbsent(
+  "lib/budget/manual-actions.ts",
+  /["']ROLE_ADMIN["']|["']ADMIN["']/,
+  "budget manual-actions must never treat legacy ROLE_ADMIN/ADMIN as Super Admin"
+);
+assertAbsent(
+  "lib/budget/wizard-actions.ts",
+  /["']ROLE_ADMIN["']|["']ADMIN["']/,
+  "budget wizard-actions must never treat legacy ROLE_ADMIN/ADMIN as Super Admin"
+);
+assertAbsent(
+  "lib/actions/vehicleRbac.ts",
+  /globalRole\?\.code\s*===\s*["']ROLE_ADMIN["']/,
+  "vehicleRbac must never treat ROLE_ADMIN as Super Admin"
+);
+assertAbsent(
+  "lib/actions/module-switcher.ts",
+  /fleet_role:\s*["']FLEET_STAFF["']|design_role:\s*["']DESIGN_COORDINATOR["']/,
+  "assignUserModules must never auto-grant FLEET_STAFF or DESIGN_COORDINATOR write roles"
+);
+assertPresent(
+  "lib/actions/designTracking.ts",
+  /uma\.role_code\s*===\s*["']STANDARD["']/,
+  "designTracking access list must honor canonical STANDARD role"
+);
+assertPresent(
+  "app/api/vehicle/documents/route.ts",
+  /isVehicleScoped\s*&&\s*\(!allowedVehicleIds\s*\|\|\s*allowedVehicleIds\.length\s*===\s*0\)/,
+  "vehicle documents API must fail closed when vehicle_ids scope is empty"
+);
+assertPresent(
+  "components/iam/IAMGovernanceCockpit.tsx",
+  /Save Changes/,
+  "IAMGovernanceCockpit must batch permission changes under Save Changes (zero per-click auto-save)"
+);
+assertPresent(
+  "components/iam/IAMGovernanceCockpit.tsx",
+  /chandak_rbac_sync/,
+  "IAMGovernanceCockpit must broadcast chandak_rbac_sync on save"
+);
+assertPresent(
+  "app/audit/settings/rbac/page.tsx",
+  /UniversalRbacConsole/,
+  "Audit RBAC page must use UniversalRbacConsole"
+);
+assertPresent(
+  "app/meet/settings/rbac/page.tsx",
+  /UniversalRbacConsole/,
+  "Meet RBAC page must use UniversalRbacConsole"
+);
+assertPresent(
+  "app/iam/roles/page.tsx",
+  /redirect\(["']\/rbac["']\)/,
+  "Legacy /iam/roles route must redirect to /rbac"
+);
+
 if (failures > 0) {
   console.error(`\n[RBAC CI Check] FAILED with ${failures} violation(s).`);
   process.exit(1);

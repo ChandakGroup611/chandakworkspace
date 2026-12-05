@@ -93,6 +93,21 @@ interface UserContextCache {
 const userAccessCache = new Map<string, UserContextCache>();
 const USER_CACHE_TTL_MS = 5_000; // 5-second max memory buffer
 
+const DASHBOARD_LEGACY_PERM_MAP: Record<string, string> = {
+  VIEW: "DASH_VIEW",
+  DETAILS: "DASH_DETAILS",
+  EXPORT: "DASH_EXPORT",
+  SCHEDULE: "DASH_SCHEDULE",
+  CHAT: "DASH_CHAT",
+  ADMIN: "DASH_ADMIN",
+};
+
+export function normalizeModulePermissionList(moduleCode: string, perms: unknown): string[] {
+  const list = Array.isArray(perms) ? perms.map((p) => String(p)) : [];
+  if (moduleCode !== "DASHBOARDS") return list;
+  return Array.from(new Set(list.map((p) => DASHBOARD_LEGACY_PERM_MAP[p.toUpperCase()] || p)));
+}
+
 /**
  * Fetch and cache all module role definitions.
  */
@@ -117,7 +132,7 @@ export async function getModuleRoleRegistry(): Promise<Map<string, ModuleRoleDef
       module_code: row.module_code,
       role_code: row.role_code,
       name: row.name,
-      permissions: Array.isArray(row.permissions) ? row.permissions : [],
+      permissions: normalizeModulePermissionList(row.module_code, row.permissions),
     });
   }
 

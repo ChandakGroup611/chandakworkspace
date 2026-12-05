@@ -17,20 +17,18 @@ interface RbacPageProps {
   searchParams?: Promise<{ module?: string }>;
 }
 
-const RBAC_ADMIN_PERMS = [
-  "SUPER_ADMIN",
-  "USERS_MANAGE",
-  "IAM_VIEW",
-  "IAM_MANAGE",
-  "WORKSPACES_SHARE",
-  "FLEET_SETTINGS",
-  "DESIGN_SETTINGS",
-  "DMS_SETTINGS",
-  "MEET_SETTINGS",
-  "BUDGET_SETTINGS",
-  "AUDIT_SETTINGS",
-  "AMC_MANAGE",
-  "ADMIN",
+const MODULE_PERMISSION_TO_CODE: Array<[string, string]> = [
+  ["WORKSPACES_SHARE", "TASK_WORKFLOW"],
+  ["FLEET_SETTINGS", "VEHICLE_DESK"],
+  ["DESIGN_SETTINGS", "DESIGN_TRACKING"],
+  ["DMS_SETTINGS", "DESIGN_TRACKING"],
+  ["MEET_SETTINGS", "CHANDAK_MEET"],
+  ["BUDGET_SETTINGS", "ORG_BUDGET"],
+  ["BUDGET_PROJECT_MANAGE", "ORG_BUDGET"],
+  ["AUDIT_SETTINGS", "AUDIT_LENS"],
+  ["AMC_MANAGE", "AMC"],
+  ["DASH_ADMIN", "DASHBOARDS"],
+  ["MESSENGER_GROUP_MANAGE", "CHANDAK_MESSENGER"],
 ];
 
 export default async function RbacPage({ searchParams }: RbacPageProps) {
@@ -40,29 +38,51 @@ export default async function RbacPage({ searchParams }: RbacPageProps) {
   }
 
   const entitlements = await getUserModuleEntitlements(user.id);
-  let authorized = entitlements.isSuperAdmin;
-  if (!authorized) {
-    const checks = await Promise.all(RBAC_ADMIN_PERMS.map((p) => hasPermission(user.id, p)));
-    authorized = checks.some(Boolean);
+  const isPlatformIamAdmin =
+    entitlements.isSuperAdmin ||
+    (await hasPermission(user.id, "IAM_MANAGE")) ||
+    (await hasPermission(user.id, "IAM_VIEW"));
+
+  const permittedModules: string[] = [];
+  if (!entitlements.isSuperAdmin) {
+    const checks = await Promise.all(
+      MODULE_PERMISSION_TO_CODE.map(async ([perm, mod]) => ({
+        mod,
+        ok: await hasPermission(user.id, perm),
+      }))
+    );
+    for (const c of checks) {
+      if (c.ok && !permittedModules.includes(c.mod)) permittedModules.push(c.mod);
+    }
   }
+
+  const authorized = isPlatformIamAdmin || permittedModules.length > 0;
   if (!authorized) {
     redirect("/no-access?module=IAM&reason=missing_permission");
   }
 
   const sp = searchParams ? await searchParams : {};
-  const requestedModule = (sp.module || "TASK_WORKFLOW").toUpperCase();
+  const requestedRaw = (sp.module || permittedModules[0] || "TASK_WORKFLOW").toUpperCase();
+  const requestedModule =
+    entitlements.isSuperAdmin || permittedModules.includes(requestedRaw)
+      ? requestedRaw
+      : permittedModules[0] || "TASK_WORKFLOW";
 
   return (
     <div className="w-full flex-1 flex flex-col min-w-0 space-y-6">
       <UniversalRbacConsole
         initialModule={requestedModule}
-        lockModule={false}
+        lockModule={!entitlements.isSuperAdmin && permittedModules.length <= 1}
         title="Enterprise Universal RBAC Console"
-        extraTab={{
-          id: "platform-iam",
-          label: "Platform Core IAM",
-          content: <IAMGovernanceCockpit />,
-        }}
+        extraTab={
+          isPlatformIamAdmin
+            ? {
+                id: "platform-iam",
+                label: "Platform Core IAM",
+                content: <IAMGovernanceCockpit />,
+              }
+            : undefined
+        }
       />
     </div>
   );

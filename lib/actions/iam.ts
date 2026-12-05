@@ -203,7 +203,7 @@ export async function syncRolePermissions(roleId: string, permissionIds: string[
       await supabase.rpc("refresh_single_user_permissions_snapshot", { p_user_id: uid });
     }
     const { invalidateAllAuthorizationCaches } = await import("@/lib/permissions");
-    await invalidateAllAuthorizationCaches({ userIds: uids });
+    await invalidateAllAuthorizationCaches({ userIds: uids.length > 0 ? uids : undefined });
   } catch (refErr) {
     console.warn("[IAM] Snapshot refresh notice:", refErr);
   }
@@ -246,7 +246,7 @@ export async function toggleRolePermission(roleId: string, permissionId: string,
       await supabase.rpc("refresh_single_user_permissions_snapshot", { p_user_id: uid });
     }
     const { invalidateAllAuthorizationCaches } = await import("@/lib/permissions");
-    await invalidateAllAuthorizationCaches({ userIds: uids });
+    await invalidateAllAuthorizationCaches({ userIds: uids.length > 0 ? uids : undefined });
   } catch (refErr) {
     console.warn("[IAM] Snapshot refresh notice:", refErr);
   }
@@ -508,6 +508,7 @@ export async function killSession(sessionId: string) {
 
 export async function fetchAccessMatrixData() {
   await checkIAMAuthorization("IAM_VIEW");
+  const { normalizeModulePermissionList } = await import("@/lib/permissions/module-access");
   const supabase = supabaseAdmin;
   const [rolesRes, usersRes] = await Promise.all([
     supabase
@@ -523,7 +524,10 @@ export async function fetchAccessMatrixData() {
   ]);
 
   return {
-    moduleRoles: rolesRes.data || [],
+    moduleRoles: (rolesRes.data || []).map((r: any) => ({
+      ...r,
+      permissions: normalizeModulePermissionList(r.module_code, r.permissions),
+    })),
     users: (usersRes.data || []).map((u: any) => ({
       id: u.id,
       email: u.email,

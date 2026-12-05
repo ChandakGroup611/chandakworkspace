@@ -4,6 +4,7 @@ import { getCachedUser } from "@/lib/auth/cached-user";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { invalidateAllAuthorizationCaches } from "@/lib/permissions";
 import { validateFlatPermissionsAgainstManifest, normalizeDataScope } from "@/lib/permissions/dependency-rules";
+import { normalizeModulePermissionList } from "@/lib/permissions/module-access";
 import { getModuleManifest, MODULE_REGISTRY } from "@/lib/modules/registry.generated";
 import { revalidatePath } from "next/cache";
 
@@ -40,47 +41,58 @@ export interface ModuleSummaryData {
   hasStandardRole: boolean;
 }
 
+const MODULE_ADMIN_PERMISSIONS: Record<string, string[]> = {
+  TASK_WORKFLOW: ["WORKSPACES_SHARE"],
+  VEHICLE_DESK: ["FLEET_SETTINGS"],
+  DESIGN_TRACKING: ["DESIGN_SETTINGS", "DMS_SETTINGS"],
+  CHANDAK_MEET: ["MEET_SETTINGS"],
+  ORG_BUDGET: ["BUDGET_SETTINGS", "BUDGET_PROJECT_MANAGE"],
+  DASHBOARDS: ["DASH_ADMIN"],
+  AMC: ["AMC_MANAGE"],
+  AUDIT_LENS: ["AUDIT_SETTINGS"],
+  CHANDAK_MESSENGER: ["MESSENGER_GROUP_MANAGE"],
+};
+
+async function getAdministeredModules(userId: string): Promise<"ALL" | string[]> {
+  const { checkIsSuperAdmin } = await import("@/lib/repositories/users");
+  if (await checkIsSuperAdmin(userId)) {
+    return "ALL";
+  }
+
+  const { can } = await import("@/lib/permissions/module-access");
+  const allowed: string[] = [];
+  for (const [mod, perms] of Object.entries(MODULE_ADMIN_PERMISSIONS)) {
+    for (const perm of perms) {
+      if (await can(userId, mod as any, perm)) {
+        allowed.push(mod);
+        break;
+      }
+    }
+  }
+  return allowed;
+}
+
 /**
  * Authorize the caller: must be Super Admin or have module-specific admin rights.
+ * Global USERS_MANAGE grants user administration on /users, never cross-module RBAC edits.
  */
-async function authorizeAdmin(moduleCode?: string): Promise<{ userId: string; isSuperAdmin: boolean }> {
+async function authorizeAdmin(moduleCode?: string): Promise<{ userId: string; isSuperAdmin: boolean; administeredModules: "ALL" | string[] }> {
   const { user } = await getCachedUser();
   if (!user) {
     throw new Error("Authentication required.");
   }
 
-  const { checkIsSuperAdmin } = await import("@/lib/repositories/users");
-  const isSuper = await checkIsSuperAdmin(user.id);
-  if (isSuper) {
-    return { userId: user.id, isSuperAdmin: true };
+  const administeredModules = await getAdministeredModules(user.id);
+  if (administeredModules === "ALL") {
+    return { userId: user.id, isSuperAdmin: true, administeredModules: "ALL" };
   }
-
-  const { hasPermission } = await import("@/lib/permissions");
-  const canManageUsers = await hasPermission(user.id, "USERS_MANAGE");
-  if (canManageUsers) {
-    return { userId: user.id, isSuperAdmin: false };
-  }
-
-  const MODULE_ADMIN_PERMISSIONS: Record<string, string[]> = {
-    TASK_WORKFLOW: ["WORKSPACES_SHARE", "USERS_MANAGE"],
-    VEHICLE_DESK: ["FLEET_SETTINGS"],
-    DESIGN_TRACKING: ["DESIGN_SETTINGS", "DMS_SETTINGS"],
-    CHANDAK_MEET: ["MEET_SETTINGS"],
-    ORG_BUDGET: ["BUDGET_SETTINGS", "BUDGET_PROJECT_MANAGE"],
-    DASHBOARDS: ["ADMIN"],
-    AMC: ["AMC_MANAGE"],
-    AUDIT_LENS: ["AUDIT_SETTINGS"],
-    CHANDAK_MESSENGER: ["MESSENGER_GROUP_MANAGE"],
-  };
 
   if (moduleCode) {
-    const { can } = await import("@/lib/permissions/module-access");
-    const adminPerms = MODULE_ADMIN_PERMISSIONS[moduleCode] || [];
-    for (const perm of adminPerms) {
-      if (await can(user.id, moduleCode as any, perm)) {
-        return { userId: user.id, isSuperAdmin: false };
-      }
+    if (administeredModules.includes(moduleCode)) {
+      return { userId: user.id, isSuperAdmin: false, administeredModules };
     }
+  } else if (administeredModules.length > 0) {
+    return { userId: user.id, isSuperAdmin: false, administeredModules };
   }
 
   throw new Error("Unauthorized: Super Admin or Module Administrator privileges required.");
@@ -124,7 +136,7 @@ export async function getModuleRbacDataAction(moduleCode: string): Promise<Modul
         role_code: r.role_code,
         name: r.name,
         description: r.description || "",
-        permissions: Array.isArray(r.permissions) ? r.permissions : [],
+        permissions: normalizeModulePermissionList(moduleCode, r.permissions),
         is_system: Boolean(r.is_system),
         policy_version: r.policy_version || 1,
         is_customized: Boolean(r.is_customized),
@@ -364,9 +376,11 @@ export async function getAllModulesRbacSummaryAction(): Promise<{
   modules?: ModuleSummaryData[];
 }> {
   try {
-    await authorizeAdmin();
+    const { administeredModules } = await authorizeAdmin();
 
-    const manifests = Object.values(MODULE_REGISTRY);
+    const manifests = Object.values(MODULE_REGISTRY).filter(
+      (m) => administeredModules === "ALL" || administeredModules.includes(m.code)
+    );
 
     // Fetch all module_roles
     const { data: allRoles } = await supabaseAdmin
@@ -545,7 +559,7 @@ export async function getUniversalModuleRbacAction(
         role_code: r.role_code,
         name: r.name,
         description: r.description || "",
-        permissions: Array.isArray(r.permissions) ? r.permissions : [],
+        permissions: normalizeModulePermissionList(moduleCode, r.permissions),
         is_system: Boolean(r.is_system),
         policy_version: r.policy_version || 1,
         is_customized: Boolean(r.is_customized),

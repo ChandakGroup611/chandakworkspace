@@ -147,7 +147,7 @@ export async function GET(request: NextRequest) {
     const [umaRes, legacyRes] = await Promise.all([
       supabaseAdmin
         .from("user_module_access")
-        .select("module_code, is_default")
+        .select("module_code, is_default, scope")
         .eq("user_id", targetUserId),
       supabaseAdmin
         .from("user_modules")
@@ -157,8 +157,11 @@ export async function GET(request: NextRequest) {
 
     if (umaRes.data && umaRes.data.length > 0) {
       for (const row of umaRes.data) {
-        if (row.module_code) assignedModuleCodes.add(row.module_code);
-        if (row.is_default) defaultModuleCode = row.module_code;
+        const scopeType = String((row.scope as any)?.type || "all").toLowerCase();
+        if (row.module_code && scopeType !== "none") {
+          assignedModuleCodes.add(row.module_code);
+          if (row.is_default) defaultModuleCode = row.module_code;
+        }
       }
     } else if (legacyRes.data && legacyRes.data.length > 0) {
       for (const row of legacyRes.data) {

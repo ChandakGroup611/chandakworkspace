@@ -87,18 +87,23 @@ export async function getDashboardAccess(userId: string, def: DashboardDef): Pro
 
   // 3. User has this dashboard ticked. Now evaluate permitted actions inside this dashboard.
   const moduleRole = await getModuleRole(userId, "DASHBOARDS", def.key);
-  const canViewByModule = await can(userId, "DASHBOARDS", "VIEW", { dashboard_key: def.key });
+  const canViewByModule =
+    (await can(userId, "DASHBOARDS", "DASH_VIEW", { dashboard_key: def.key })) ||
+    (await can(userId, "DASHBOARDS", "VIEW", { dashboard_key: def.key }));
   const rolePerms = moduleRole ? moduleRole.permissions.map(p => p.toUpperCase()) : [];
 
   const manage = await hasPermission(userId, `${def.permissionPrefix}_MANAGE`);
 
   const perms: DashboardPermission[] = ["view"]; // Base view permission granted by user-wise tick
-  if (rolePerms.includes("DETAILS") || canViewByModule) perms.push("details");
+  if (rolePerms.includes("DASH_DETAILS") || rolePerms.includes("DETAILS") || canViewByModule) perms.push("details");
 
   for (const p of DASHBOARD_PERMISSIONS) {
     if (p === "view" || perms.includes(p)) continue;
     const permSuffix = PERM_SUFFIX[p];
-    const hasRolePerm = rolePerms.includes(permSuffix) || (await hasPermission(userId, `${def.permissionPrefix}_${permSuffix}`));
+    const hasRolePerm =
+      rolePerms.includes(`DASH_${permSuffix}`) ||
+      rolePerms.includes(permSuffix) ||
+      (await hasPermission(userId, `${def.permissionPrefix}_${permSuffix}`));
     if (manage || hasRolePerm) {
       perms.push(p);
     } else if (legacyRes.data && (p === "details" || p === "export" || p === "chat" || p === "schedule")) {

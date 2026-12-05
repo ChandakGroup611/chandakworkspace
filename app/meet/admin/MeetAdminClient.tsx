@@ -10,20 +10,16 @@ import {
   CheckSquare, Square, FileText, Download, RotateCcw, Sparkles
 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
+import { UniversalRbacConsole } from "@/components/rbac/UniversalRbacConsole";
 import {
   saveMeetingType, savePointCategory, saveMeetingRoom,
   saveMeetingTemplate, saveMeetSettings,
-  saveMeetRoleMatrix,
 } from "@/lib/actions/meet/masters";
 import { saveMeetProject } from "@/lib/actions/meet/projects";
 import { saveAlertRule, saveNotificationTemplate, acknowledgeEscalation } from "@/lib/actions/meet/sla";
 import { toast } from "react-toastify";
 import {
-  MEET_RESOURCES,
-  MEET_ROLES,
-  DEFAULT_MEET_ROLE_MATRIX,
   type MeetRoleMatrix,
-  type MeetResourcePermission,
   type MeetingType,
   type PointCategory,
   type MeetingRoom,
@@ -107,15 +103,6 @@ export default function MeetAdminClient({
   const [alertRules, setAlertRules] = useState<any[]>(initialAlertRules);
   const [emailTemplates, setEmailTemplates] = useState<MeetNotificationTemplate[]>(initialTemplates);
 
-  // RBAC Role Matrix State
-  const [roleMatrix, setRoleMatrix] = useState<MeetRoleMatrix>(
-    initialRoleMatrix && Object.keys(initialRoleMatrix).length > 0
-      ? initialRoleMatrix
-      : DEFAULT_MEET_ROLE_MATRIX
-  );
-  const [selectedRole, setSelectedRole] = useState<string>("meet_admin");
-  const [isSavingMatrix, setIsSavingMatrix] = useState(false);
-
   // Settings State
   const [workingDays, setWorkingDays] = useState<number[]>(initialSettings?.working_days || [1, 2, 3, 4, 5, 6]);
   const [carryEscalationCount, setCarryEscalationCount] = useState<number>(initialSettings?.carry_escalation_count || 3);
@@ -168,90 +155,6 @@ export default function MeetAdminClient({
       .replace(/\{\{tat_days\}\}/g, "3 working days")
       .replace(/\{\{summary\}\}/g, "All operational targets, plant compliance checklists, and capital allocation proposals were reviewed and finalized.")
       .replace(/\{\{agenda\}\}/g, "1. Q3 Capex Allocations · 2. Plant Safety Compliance · 3. Vendor SLA Turnaround");
-  };
-
-  // RBAC Permission Handlers
-  const handleToggleMatrixPerm = (
-    roleKey: string,
-    resKey: string,
-    action: "create" | "read" | "update" | "delete"
-  ) => {
-    setRoleMatrix((prev) => {
-      const currentRole = prev[roleKey] || {};
-      const currentRes = currentRole[resKey] || { create: false, read: false, update: false, delete: false };
-      return {
-        ...prev,
-        [roleKey]: {
-          ...currentRole,
-          [resKey]: {
-            ...currentRes,
-            [action]: !currentRes[action],
-          },
-        },
-      };
-    });
-  };
-
-  const handleToggleRowAll = (roleKey: string, resKey: string) => {
-    setRoleMatrix((prev) => {
-      const currentRole = prev[roleKey] || {};
-      const currentRes = currentRole[resKey] || { create: false, read: false, update: false, delete: false };
-      const allTrue = currentRes.create && currentRes.read && currentRes.update && currentRes.delete;
-      const target = !allTrue;
-      return {
-        ...prev,
-        [roleKey]: {
-          ...currentRole,
-          [resKey]: {
-            create: target,
-            read: target,
-            update: target,
-            delete: target,
-          },
-        },
-      };
-    });
-  };
-
-  const handleToggleRoleAll = (roleKey: string, grant: boolean) => {
-    setRoleMatrix((prev) => {
-      const updatedRole: Record<string, MeetResourcePermission> = {};
-      MEET_RESOURCES.forEach((r) => {
-        updatedRole[r.key] = {
-          create: grant,
-          read: grant,
-          update: grant,
-          delete: grant,
-        };
-      });
-      return {
-        ...prev,
-        [roleKey]: updatedRole,
-      };
-    });
-  };
-
-  const handleResetMatrix = async () => {
-    if (await confirmAction("Reset Chandak Meet permissions to the recommended defaults?")) {
-      setRoleMatrix(DEFAULT_MEET_ROLE_MATRIX);
-      toast.info("Permissions reset to defaults. Click 'Save RBAC Matrix' to persist.");
-    }
-  };
-
-  const handleSaveMatrix = async () => {
-    try {
-      setIsSavingMatrix(true);
-      const res = await saveMeetRoleMatrix(roleMatrix);
-      if (res.success) {
-        toast.success("Chandak Meet RBAC Matrix saved successfully");
-      } else {
-        toast.error(res.error || "Failed to save RBAC matrix");
-      }
-    } catch (err: any) {
-      toast.error(err.message || "Failed to save RBAC matrix");
-    } finally {
-      setIsSavingMatrix(false);
-    }
   };
 
   // New Template Handlers
@@ -609,309 +512,25 @@ export default function MeetAdminClient({
         </div>
       )}
 
-      {/* TAB 1: Roles & Access (Section E1) - Granular Interactive RBAC Matrix */}
+      {/* TAB 1: Roles & Access — Consolidated onto UniversalRbacConsole */}
       {activeTab === "roles" && (
-        <div className="space-y-6">
-          {/* RBAC Header & Actions */}
-          <div className="p-5 rounded-xl border border-border bg-elevated">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-border">
-              <div>
-                <div className="flex items-center gap-2">
-                  <Key className="w-5 h-5 text-primary" />
-                  <h3 className="text-base font-bold text-foreground">
-                    Chandak Meet Granular RBAC Permissions Matrix
-                  </h3>
-                </div>
-                <p className="text-xs text-muted mt-1 max-w-2xl">
-                  Module-scoped role governance. Define granular Create, Read/View, Update/Edit, and Delete permissions across all 10 Meet operational domains for each role.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-                <Link href="/meet/settings/rbac">
-                  <AppButton
-                    variant="outline"
-                    size="sm"
-                    className="font-semibold text-xs gap-1.5 border-theme-btn-primary/40 text-theme-btn-primary hover:bg-theme-btn-primary/10"
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    Module access policy
-                  </AppButton>
-                </Link>
-                <button
-                  type="button"
-                  onClick={handleResetMatrix}
-                  className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-border bg-surface hover:bg-sunken text-muted hover:text-foreground flex items-center gap-1.5 transition-colors"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Reset Defaults
-                </button>
-                <AppButton
-                  variant="primary"
-                  size="sm"
-                  onClick={handleSaveMatrix}
-                  isLoading={isSavingMatrix}
-                  className="font-bold shadow-sm"
-                >
-                  Save RBAC Matrix
-                </AppButton>
-              </div>
-            </div>
-
-            {/* Role Selector Tabs */}
-            <div className="mt-4">
-              <span className="text-[12.5px] font-semibold text-muted uppercase tracking-wider block mb-2">
-                Select Role to Configure Permissions
-              </span>
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
-                {MEET_ROLES.map((r) => {
-                  const isSelected = selectedRole === r.key;
-                  const perms = roleMatrix[r.key] || {};
-                  let activeCount = 0;
-                  Object.values(perms).forEach((p) => {
-                    if (p.create) activeCount++;
-                    if (p.read) activeCount++;
-                    if (p.update) activeCount++;
-                    if (p.delete) activeCount++;
-                  });
-
-                  return (
-                    <button
-                      key={r.key}
-                      type="button"
-                      onClick={() => setSelectedRole(r.key)}
-                      className={`text-left p-3 rounded-lg border transition-all ${
-                        isSelected
-                          ? "bg-theme-btn-primary/10 border-theme-btn-primary shadow-xs ring-1 ring-theme-btn-primary/30"
-                          : "bg-surface border-border hover:bg-elevated hover:border-border/80"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1 mb-1">
-                        <span className="text-xs font-bold text-foreground truncate">
-                          {r.label}
-                        </span>
-                      </div>
-                      <span className="inline-block text-[12px] font-semibold px-1.5 py-0.5 rounded bg-sunken text-muted mb-1.5">
-                        {r.badge}
-                      </span>
-                      <div className="flex items-center justify-between text-[12px]">
-                        <span className="text-muted">Active CRUD:</span>
-                        <span className={`font-mono font-bold ${activeCount > 0 ? "text-success-text" : "text-subtle"}`}>
-                          {activeCount} / 40
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Quick Batch Actions for Selected Role */}
-            {(() => {
-              const currentRoleObj = MEET_ROLES.find((r) => r.key === selectedRole);
-              const perms = roleMatrix[selectedRole] || {};
-              let activeCount = 0;
-              Object.values(perms).forEach((p) => {
-                if (p.create) activeCount++;
-                if (p.read) activeCount++;
-                if (p.update) activeCount++;
-                if (p.delete) activeCount++;
-              });
-
-              return (
-                <div className="mt-4 p-3 rounded-lg bg-surface border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 text-theme-btn-primary" />
-                    <div>
-                      <span className="text-xs font-bold text-foreground">
-                        {currentRoleObj?.label} ({currentRoleObj?.badge})
-                      </span>
-                      <span className="text-[12.5px] text-muted ml-2">
-                        {currentRoleObj?.description}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="text-muted text-[12.5px] mr-1">
-                      {activeCount} of 40 permissions granted
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleRoleAll(selectedRole, true)}
-                      className="px-2.5 py-1 text-[12.5px] font-semibold rounded bg-success-soft text-success-text border border-success-border hover:bg-success-soft"
-                    >
-                      Grant All
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleRoleAll(selectedRole, false)}
-                      className="px-2.5 py-1 text-[12.5px] font-semibold rounded bg-danger-soft text-danger-text border border-danger-border hover:bg-danger-soft"
-                    >
-                      Revoke All
-                    </button>
-                  </div>
-                </div>
-              );
-            })()}
-
-            {/* Granular CRUD Permissions Table */}
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="border-b border-border bg-surface text-muted">
-                    <th className="py-2.5 px-3 font-semibold w-2/5">Meet Resource Domain</th>
-                    <th className="py-2.5 px-3 font-semibold text-center w-28">Create [C]</th>
-                    <th className="py-2.5 px-3 font-semibold text-center w-28">Read/View [R]</th>
-                    <th className="py-2.5 px-3 font-semibold text-center w-28">Update/Edit [U]</th>
-                    <th className="py-2.5 px-3 font-semibold text-center w-28">Delete [D]</th>
-                    <th className="py-2.5 px-3 font-semibold text-center w-24">Row Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {MEET_RESOURCES.map((resource) => {
-                    const rolePerms = roleMatrix[selectedRole] || {};
-                    const resPerm = rolePerms[resource.key] || {
-                      create: false,
-                      read: false,
-                      update: false,
-                      delete: false,
-                    };
-                    const allChecked =
-                      resPerm.create && resPerm.read && resPerm.update && resPerm.delete;
-
-                    return (
-                      <tr key={resource.key} className="hover:bg-surface/50 transition-colors">
-                        <td className="py-2.5 px-3">
-                          <span className="font-bold text-foreground block">
-                            {resource.label}
-                          </span>
-                          <span className="text-[12.5px] text-muted">
-                            {resource.description}
-                          </span>
-                        </td>
-
-                        {/* Create [C] */}
-                        <td className="py-2.5 px-3 text-center">
-                          <label className="inline-flex items-center justify-center cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={resPerm.create}
-                              onChange={() =>
-                                handleToggleMatrixPerm(selectedRole, resource.key, "create")
-                              }
-                              className="h-4 w-4 rounded border-border text-theme-btn-primary focus:ring-theme-btn-primary cursor-pointer accent-theme-btn-primary"
-                            />
-                            <span className={`ml-1.5 text-[12.5px] font-semibold ${resPerm.create ? "text-success-text" : "text-muted"}`}>
-                              Create
-                            </span>
-                          </label>
-                        </td>
-
-                        {/* Read/View [R] */}
-                        <td className="py-2.5 px-3 text-center">
-                          <label className="inline-flex items-center justify-center cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={resPerm.read}
-                              onChange={() =>
-                                handleToggleMatrixPerm(selectedRole, resource.key, "read")
-                              }
-                              className="h-4 w-4 rounded border-border text-theme-btn-primary focus:ring-theme-btn-primary cursor-pointer accent-theme-btn-primary"
-                            />
-                            <span className={`ml-1.5 text-[12.5px] font-semibold ${resPerm.read ? "text-accent-soft-text" : "text-muted"}`}>
-                              View
-                            </span>
-                          </label>
-                        </td>
-
-                        {/* Update/Edit [U] */}
-                        <td className="py-2.5 px-3 text-center">
-                          <label className="inline-flex items-center justify-center cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={resPerm.update}
-                              onChange={() =>
-                                handleToggleMatrixPerm(selectedRole, resource.key, "update")
-                              }
-                              className="h-4 w-4 rounded border-border text-theme-btn-primary focus:ring-theme-btn-primary cursor-pointer accent-theme-btn-primary"
-                            />
-                            <span className={`ml-1.5 text-[12.5px] font-semibold ${resPerm.update ? "text-warning-text" : "text-muted"}`}>
-                              Edit
-                            </span>
-                          </label>
-                        </td>
-
-                        {/* Delete [D] */}
-                        <td className="py-2.5 px-3 text-center">
-                          <label className="inline-flex items-center justify-center cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={resPerm.delete}
-                              onChange={() =>
-                                handleToggleMatrixPerm(selectedRole, resource.key, "delete")
-                              }
-                              className="h-4 w-4 rounded border-border text-theme-btn-primary focus:ring-theme-btn-primary cursor-pointer accent-theme-btn-primary"
-                            />
-                            <span className={`ml-1.5 text-[12.5px] font-semibold ${resPerm.delete ? "text-danger-text" : "text-muted"}`}>
-                              Delete
-                            </span>
-                          </label>
-                        </td>
-
-                        {/* Row Actions */}
-                        <td className="py-2.5 px-3 text-center">
-                          <button
-                            type="button"
-                            onClick={() => handleToggleRowAll(selectedRole, resource.key)}
-                            className="px-2 py-0.5 text-[12px] rounded font-medium border border-border hover:bg-sunken text-muted hover:text-foreground"
-                          >
-                            {allChecked ? "Clear" : "All"}
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-elevated px-4 py-3">
+            <p className="text-xs text-muted">
+              Chandak Meet roles, permissions, and user scopes are governed by the standardized Universal RBAC Console.
+            </p>
+            <Link href="/meet/settings/rbac">
+              <AppButton variant="outline" size="sm" className="font-semibold text-xs gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Open Full RBAC Page
+              </AppButton>
+            </Link>
           </div>
-
-          {/* People in Chandak Meet */}
-          <div className="p-4 rounded-xl border border-border bg-elevated">
-            <h3 className="text-sm font-bold text-foreground mb-1">Active Users in Chandak Meet</h3>
-            <p className="text-xs text-muted mb-4">Assign dedicated module roles and operational scopes.</p>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="border-b border-border bg-surface text-muted">
-                    <th className="py-2.5 px-3 font-semibold">User</th>
-                    <th className="py-2.5 px-3 font-semibold">Email</th>
-                    <th className="py-2.5 px-3 font-semibold">Current Meet Role</th>
-                    <th className="py-2.5 px-3 font-semibold">Scope</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {(initialMasters.users || []).slice(0, 8).map((u: any) => (
-                    <tr key={u.id} className="hover:bg-surface/50">
-                      <td className="py-2 px-3 font-semibold text-foreground">{u.full_name}</td>
-                      <td className="py-2 px-3 text-muted">{u.email}</td>
-                      <td className="py-2 px-3">
-                        <select className="bg-surface border border-border rounded px-2 py-1 text-xs text-foreground">
-                          <option>Meet User</option>
-                          <option>Department Head</option>
-                          <option>Plant Supervisor</option>
-                          <option>Meet Admin</option>
-                        </select>
-                      </td>
-                      <td className="py-2 px-3 text-muted">All Companies</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <UniversalRbacConsole
+            initialModule="CHANDAK_MEET"
+            lockModule={true}
+            title="Chandak Meet — Access & Permissions"
+          />
         </div>
       )}
 

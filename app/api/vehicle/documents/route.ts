@@ -46,9 +46,17 @@ export async function GET(request: NextRequest) {
     const vehicleId = searchParams.get("vehicleId");
 
     const access = superUser ? null : await getUserModuleAccess(user.id, "VEHICLE_DESK");
+    const isVehicleScoped = !superUser && access?.scope?.type === "vehicles";
     const allowedVehicleIds = Array.isArray(access?.scope?.vehicle_ids)
       ? (access!.scope!.vehicle_ids as string[])
       : null;
+
+    if (isVehicleScoped && (!allowedVehicleIds || allowedVehicleIds.length === 0)) {
+      if (vehicleId && vehicleId !== "ALL") {
+        return NextResponse.json({ success: false, documents: [], error: "Forbidden: Vehicle out of scope" }, { status: 403 });
+      }
+      return NextResponse.json({ success: true, documents: [], count: 0 });
+    }
 
     if (!superUser && allowedVehicleIds && allowedVehicleIds.length > 0 && vehicleId && vehicleId !== "ALL") {
       if (!allowedVehicleIds.includes(vehicleId)) {
@@ -63,6 +71,8 @@ export async function GET(request: NextRequest) {
 
     if (vehicleId && vehicleId !== "ALL") {
       query = query.eq("vehicle_id", vehicleId);
+    } else if (isVehicleScoped && allowedVehicleIds && allowedVehicleIds.length > 0) {
+      query = query.in("vehicle_id", allowedVehicleIds);
     } else if (!superUser && allowedVehicleIds && allowedVehicleIds.length > 0) {
       query = query.in("vehicle_id", allowedVehicleIds);
     }

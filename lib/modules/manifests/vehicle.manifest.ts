@@ -8,7 +8,7 @@ const vehicleManifest: ModuleManifest = {
   routePath: "/vehicle",
   displayOrder: 2,
   status: "ACTIVE",
-  rbacAdminRoute: "/vehicle/settings/rbac",
+  rbacAdminRoute: "/vehicle/rbac",
   scopeConfig: {
     supportedTypes: ["all", "vehicles"],
     defaultType: "all",

@@ -48,13 +48,15 @@ interface AccessMatrixClientProps {
 }
 
 const MODULE_META: Record<string, { name: string; icon: any; standardRole: string }> = {
-  TASK_WORKFLOW: { name: "Workspace & Tasks", icon: FolderKanban, standardRole: "MEMBER" },
-  VEHICLE_DESK: { name: "Vehicle Management Desk", icon: Car, standardRole: "REQUESTER" },
-  DESIGN_TRACKING: { name: "Design & Drawing Tracking", icon: Compass, standardRole: "VIEWER" },
-  CHANDAK_MEET: { name: "Chandak Meet", icon: Video, standardRole: "PARTICIPANT" },
-  ORG_BUDGET: { name: "Organization Budget", icon: Landmark, standardRole: "VIEWER" },
-  DASHBOARDS: { name: "Executive Dashboards", icon: LineChart, standardRole: "VIEWER" },
-  CHANDAK_MESSENGER: { name: "Enterprise Messenger", icon: MessageSquare, standardRole: "MEMBER" },
+  TASK_WORKFLOW: { name: "Workspace & Tasks", icon: FolderKanban, standardRole: "STANDARD" },
+  VEHICLE_DESK: { name: "Vehicle Management Desk", icon: Car, standardRole: "STANDARD" },
+  DESIGN_TRACKING: { name: "Design & Drawing Tracking", icon: Compass, standardRole: "STANDARD" },
+  CHANDAK_MEET: { name: "Chandak Meet", icon: Video, standardRole: "STANDARD" },
+  ORG_BUDGET: { name: "Organization Budget", icon: Landmark, standardRole: "STANDARD" },
+  DASHBOARDS: { name: "Executive Dashboards", icon: LineChart, standardRole: "STANDARD" },
+  AMC: { name: "AMC & Subscriptions", icon: ShieldCheck, standardRole: "STANDARD" },
+  AUDIT_LENS: { name: "Chandak Audit Lens", icon: Layers, standardRole: "STANDARD" },
+  CHANDAK_MESSENGER: { name: "Enterprise Messenger", icon: MessageSquare, standardRole: "STANDARD" },
 };
 
 export default function AccessMatrixClient({ moduleRoles, users }: AccessMatrixClientProps) {

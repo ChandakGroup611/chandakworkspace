@@ -8,7 +8,7 @@ const designManifest: ModuleManifest = {
   routePath: "/design/matrix",
   displayOrder: 3,
   status: "ACTIVE",
-  rbacAdminRoute: "/design/settings/rbac",
+  rbacAdminRoute: "/design/rbac",
   scopeConfig: {
     supportedTypes: ["all", "projects"],
     defaultType: "all",

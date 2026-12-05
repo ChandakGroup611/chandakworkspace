@@ -142,7 +142,7 @@ export async function fetchFleetWorkspaceUsersAction(): Promise<{
 
     const workspaceUsers: FleetWorkspaceUser[] = usersData.map((u: any) => {
       const globalRole = roleMap.get(u.role_id);
-      const isGlobalAdmin = globalRole?.code === "SUPER_ADMIN" || globalRole?.code === "ROLE_ADMIN";
+      const isGlobalAdmin = globalRole?.code === "SUPER_ADMIN" || globalRole?.code === "ROLE_SUPER_ADMIN";
       const hasAccess = isGlobalAdmin || usersWithModuleAccess.has(u.id);
 
       return {

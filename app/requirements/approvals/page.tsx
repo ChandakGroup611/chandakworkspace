@@ -106,7 +106,7 @@ export default function RequirementsPage() {
          .from('user_roles')
          .select('roles(code)')
          .eq('user_id', user.id);
-       setIsSuperAdmin(userRoles?.some((ur: any) => ['SUPER_ADMIN', 'ROLE_SUPER_ADMIN', 'ADMIN_ROLE', 'ROLE_ADMIN'].includes(ur.roles?.code)) ?? false);
+       setIsSuperAdmin(userRoles?.some((ur: any) => ['SUPER_ADMIN', 'ROLE_SUPER_ADMIN'].includes(ur.roles?.code)) ?? false);
        setCurrentUserId(user.id);
        
        const { data: userData } = await supabase.from('user_master').select('department_id').eq('id', user.id).single();

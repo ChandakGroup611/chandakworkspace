@@ -3643,22 +3643,27 @@ export async function deleteVehicleDocumentAction(documentId: string): Promise<{
       return { success: false, error: "Unauthenticated" };
     }
 
-    const canManage = await canUserManageVehicles(user.id);
-    if (!canManage) {
-      return { success: false, error: "Access Denied: You lack permissions to delete vehicle documents." };
-    }
     if (!documentId) {
       return { success: false, error: "Document ID is required" };
     }
 
+    const { data: docData } = await supabaseAdmin
+      .from("vehicle_documents")
+      .select("vehicle_id, file_url")
+      .eq("id", documentId)
+      .maybeSingle();
+
+    if (!docData) {
+      return { success: false, error: "Vehicle document not found" };
+    }
+
+    const canManage = await canUserManageVehicles(user.id, docData.vehicle_id || undefined);
+    if (!canManage) {
+      return { success: false, error: "Access Denied: You lack permissions to delete vehicle documents." };
+    }
+
     // Attempt to remove file from Supabase storage bucket if applicable
     try {
-      const { data: docData } = await supabaseAdmin
-        .from("vehicle_documents")
-        .select("file_url")
-        .eq("id", documentId)
-        .maybeSingle();
-
       if (docData?.file_url?.startsWith("storage:")) {
         const parts = docData.file_url.replace("storage:", "").split(":");
         const bucket = parts[0];
@@ -3713,12 +3718,12 @@ export async function createVehicleDocumentAction(
       return { success: false, error: "Unauthenticated" };
     }
 
-    const canManage = await canUserManageVehicles(user.id);
-    if (!canManage) {
-      return { success: false, error: "Access Denied: You lack permissions to upload vehicle documents." };
-    }
     if (!vehicleId) {
       return { success: false, error: "Vehicle ID is required" };
+    }
+    const canManage = await canUserManageVehicles(user.id, vehicleId);
+    if (!canManage) {
+      return { success: false, error: "Access Denied: You lack permissions to upload vehicle documents." };
     }
     if (!doc.file_name || !doc.file_url) {
       return { success: false, error: "File name and file content are required" };
@@ -3821,12 +3826,26 @@ export async function updateVehicleDocumentAction(
       return { success: false, error: "Unauthenticated" };
     }
 
-    const canManage = await canUserManageVehicles(user.id);
-    if (!canManage) {
-      return { success: false, error: "Access Denied: You lack permissions to upload vehicle documents." };
-    }
     if (!documentId) {
       return { success: false, error: "Document ID is required" };
+    }
+
+    const { data: existingDoc } = await supabaseAdmin
+      .from("vehicle_documents")
+      .select("vehicle_id")
+      .eq("id", documentId)
+      .maybeSingle();
+
+    if (!existingDoc) {
+      return { success: false, error: "Vehicle document not found" };
+    }
+
+    const canManageCurrent = await canUserManageVehicles(user.id, existingDoc.vehicle_id || undefined);
+    const canManageTarget = updates.vehicle_id && updates.vehicle_id !== existingDoc.vehicle_id
+      ? await canUserManageVehicles(user.id, updates.vehicle_id)
+      : true;
+    if (!canManageCurrent || !canManageTarget) {
+      return { success: false, error: "Access Denied: You lack permissions to update vehicle documents." };
     }
 
     const updatePayload: Record<string, any> = {};

@@ -111,7 +111,7 @@ export async function fetchFullDesignTrackingState() {
         if (!existingUserIds.has(uma.user_id)) {
           const isDesignAdmin = uma.role_code === "DESIGN_ADMIN";
           const isDesignLead = uma.role_code === "DESIGN_LEAD";
-          const isContributor = uma.role_code === "CONTRIBUTOR";
+          const isContributor = uma.role_code === "CONTRIBUTOR" || uma.role_code === "STANDARD";
           const projScope = uma.scope?.type === "projects" ? (uma.scope.project_ids || []) : [];
           userAccessList.push({
             id: `uma-${uma.user_id}`,
@@ -1364,7 +1364,7 @@ export async function fetchDesignWorkspaceUsersAction(): Promise<{
         if (!accessMap.has(uma.user_id)) {
           const isDesignAdmin = uma.role_code === "DESIGN_ADMIN";
           const isDesignLead = uma.role_code === "DESIGN_LEAD";
-          const isContributor = uma.role_code === "CONTRIBUTOR";
+          const isContributor = uma.role_code === "CONTRIBUTOR" || uma.role_code === "STANDARD";
           const projScope = uma.scope?.type === "projects" ? (uma.scope.project_ids || []) : [];
           const subProjScope = uma.scope?.type === "projects" ? (uma.scope.sub_project_ids || []) : [];
           accessMap.set(uma.user_id, {

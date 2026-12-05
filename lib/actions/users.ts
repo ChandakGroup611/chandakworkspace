@@ -1136,6 +1136,34 @@ export async function saveUserModuleAccessAction(
     } else {
       await adminClient.from("design_user_access").delete().eq("user_id", targetUserId);
     }
+
+    const fleetMod = moduleAccess.find((m) => m.module_code === "VEHICLE_DESK");
+    if (fleetMod && String(fleetMod.scope?.type || "all").toLowerCase() !== "none") {
+      const fsc = fleetMod.scope || { type: "all" };
+      const vehicleIds: string[] = fsc.type === "vehicles" && Array.isArray(fsc.vehicle_ids) ? fsc.vehicle_ids.map(String) : [];
+      const frc = String(fleetMod.role_code || "STANDARD").toUpperCase();
+      const isFAdmin = frc === "FLEET_ADMIN";
+      const isFLead = isFAdmin || frc === "FLEET_LEAD";
+      const isFMaint = isFLead || frc === "FLEET_WORKSHOP" || frc === "STANDARD";
+      await adminClient.from("fleet_user_access").upsert(
+        {
+          user_id: targetUserId,
+          fleet_role: frc,
+          scope_type: fsc.type === "vehicles" ? "ASSIGNED_ONLY" : "ALL_VEHICLES",
+          assigned_vehicle_ids: vehicleIds,
+          can_manage_vehicles: isFAdmin,
+          can_manage_drivers: isFLead,
+          can_dispatch_trips: isFLead,
+          can_manage_maintenance: isFMaint,
+          can_view_reports: true,
+          can_manage_settings: isFAdmin,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "user_id" }
+      );
+    } else {
+      await adminClient.from("fleet_user_access").delete().eq("user_id", targetUserId);
+    }
   } catch (syncErr) {
     console.warn("[saveUserModuleAccessAction] Legacy sync warning:", syncErr);
   }

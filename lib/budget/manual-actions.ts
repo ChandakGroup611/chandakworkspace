@@ -24,7 +24,7 @@ async function client() {
     const { data: um } = await supabaseAdmin.from("user_master").select("role:roles(code)").eq("id", user.id).maybeSingle();
     const role = um?.role as { code?: string } | { code?: string }[] | null | undefined;
     const code = (Array.isArray(role) ? role[0]?.code : role?.code)?.toUpperCase();
-    if ((code && ["SUPER_ADMIN", "ROLE_SUPER_ADMIN", "ROLE_ADMIN", "ADMIN", "SUPERADMIN"].includes(code))) return supabaseAdmin;
+    if ((code && ["SUPER_ADMIN", "ROLE_SUPER_ADMIN"].includes(code))) return supabaseAdmin;
   } catch {}
   return sbUser;
 }

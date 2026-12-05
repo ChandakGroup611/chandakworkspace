@@ -68,6 +68,8 @@ export default function IAMGovernanceCockpit({
   const [permissionsList, setPermissionsList] = useState<any[]>(resolvedPermissions);
   const [activeRoleID, setActiveRoleID] = useState<string | null>(null);
   const [activeRolePerms, setActiveRolePerms] = useState<string[]>([]);
+  const [baselineRolePerms, setBaselineRolePerms] = useState<string[]>([]);
+  const [saveNotice, setSaveNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   
   // Search and View States
   const [searchQuery, setSearchQuery] = useState("");
@@ -119,6 +121,8 @@ export default function IAMGovernanceCockpit({
         try {
           const perms = await fetchRolePermissions(activeRoleID!);
           setActiveRolePerms(perms);
+          setBaselineRolePerms(perms);
+          setSaveNotice(null);
         } catch (err) {
           console.error("Failed to load role permissions:", err);
         } finally {
@@ -128,8 +132,16 @@ export default function IAMGovernanceCockpit({
       loadRolePerms();
     } else {
       setActiveRolePerms([]);
+      setBaselineRolePerms([]);
+      setSaveNotice(null);
     }
   }, [activeRoleID]);
+
+  const hasUnsavedChanges = useMemo(() => {
+    if (activeRolePerms.length !== baselineRolePerms.length) return true;
+    const baseSet = new Set(baselineRolePerms);
+    return activeRolePerms.some((id) => !baseSet.has(id));
+  }, [activeRolePerms, baselineRolePerms]);
 
   // Role Filtering logic
   const filteredRoles = useMemo(() => {
@@ -221,7 +233,7 @@ export default function IAMGovernanceCockpit({
       const modName = p.module ? p.module.toUpperCase() : "GENERAL";
       const codeParts = p.code.split("_");
       const lastPart = codeParts[codeParts.length - 1];
-      if (["VIEW", "CREATE", "UPDATE", "DELETE", "MANAGE"].includes(lastPart?.toUpperCase())) {
+      if (["VIEW", "CREATE", "UPDATE", "EDIT", "DELETE", "APPROVE", "EXPORT", "MANAGE"].includes(lastPart?.toUpperCase())) {
         codeParts.pop();
       }
       const baseCode = codeParts.join("_");
@@ -248,89 +260,111 @@ export default function IAMGovernanceCockpit({
     }).sort((a, b) => a.name.localeCompare(b.name));
   }, [workspacePermissions, permSearchQuery, selectedModule]);
 
-  const handleTogglePermissionByCode = async (permissionId: string, action: string) => {
+  const handleSelectRole = async (nextRoleId: string) => {
+    if (nextRoleId === activeRoleID) return;
+    if (hasUnsavedChanges) {
+      const ok = await confirmAction("You have unsaved permission changes. Discard pending changes and switch roles?");
+      if (!ok) return;
+    }
+    setActiveRoleID(nextRoleId);
+  };
+
+  const handleTogglePermissionByCode = (permissionId: string, action: string) => {
     if (!activeRoleID || isRoleLoading || isSaving) return;
 
     const permission = permissionsList.find((p: any) => p.id === permissionId);
     if (!permission) return;
 
+    const normAct = action.toUpperCase() === "EDIT" ? "UPDATE" : action.toUpperCase();
     const isCurrentlyEnabled = activeRolePerms.includes(permission.id);
     let newPermIds = [...activeRolePerms];
 
-    const modulePerms = permissionsList.filter((p: any) => 
-      p.module?.toUpperCase() === permission.module?.toUpperCase() && 
+    const modulePerms = permissionsList.filter((p: any) =>
+      p.module?.toUpperCase() === permission.module?.toUpperCase() &&
       (p.submodule || 'Core') === (permission.submodule || 'Core')
     );
-    const viewPerm = modulePerms.find((p: any) => p.action?.toUpperCase() === "VIEW");
-    const createPerm = modulePerms.find((p: any) => p.action?.toUpperCase() === "CREATE");
-    const updatePerm = modulePerms.find((p: any) => p.action?.toUpperCase() === "UPDATE");
-    const deletePerm = modulePerms.find((p: any) => p.action?.toUpperCase() === "DELETE");
-    const managePerm = modulePerms.find((p: any) => p.action?.toUpperCase() === "MANAGE");
+    const getAction = (code: string) => {
+      const part = String(code || "").split("_").pop()?.toUpperCase() || "";
+      return part === "EDIT" ? "UPDATE" : part;
+    };
+    const viewPerm = modulePerms.find((p: any) => (p.action?.toUpperCase() || getAction(p.code)) === "VIEW");
+    const dependentPerms = modulePerms.filter((p: any) => {
+      const act = p.action?.toUpperCase() || getAction(p.code);
+      return ["CREATE", "UPDATE", "DELETE", "APPROVE", "EXPORT", "MANAGE"].includes(act);
+    });
+    const createPerm = modulePerms.find((p: any) => (p.action?.toUpperCase() || getAction(p.code)) === "CREATE");
+    const updatePerm = modulePerms.find((p: any) => (p.action?.toUpperCase() || getAction(p.code)) === "UPDATE");
+    const deletePerm = modulePerms.find((p: any) => (p.action?.toUpperCase() || getAction(p.code)) === "DELETE");
+    const approvePerm = modulePerms.find((p: any) => (p.action?.toUpperCase() || getAction(p.code)) === "APPROVE");
+    const exportPerm = modulePerms.find((p: any) => (p.action?.toUpperCase() || getAction(p.code)) === "EXPORT");
+    const managePerm = modulePerms.find((p: any) => (p.action?.toUpperCase() || getAction(p.code)) === "MANAGE");
 
     if (!isCurrentlyEnabled) {
+      // Dependent action requires View to be active first when a View permission exists
+      if (normAct !== "VIEW" && viewPerm && !newPermIds.includes(viewPerm.id)) {
+        return;
+      }
       newPermIds.push(permission.id);
 
-      if (["CREATE", "UPDATE", "DELETE", "MANAGE"].includes(action) && viewPerm) {
-        if (!newPermIds.includes(viewPerm.id)) newPermIds.push(viewPerm.id);
-      }
-
-      if (action === "MANAGE") {
+      if (normAct === "MANAGE") {
+        if (viewPerm && !newPermIds.includes(viewPerm.id)) newPermIds.push(viewPerm.id);
         if (createPerm && !newPermIds.includes(createPerm.id)) newPermIds.push(createPerm.id);
         if (updatePerm && !newPermIds.includes(updatePerm.id)) newPermIds.push(updatePerm.id);
         if (deletePerm && !newPermIds.includes(deletePerm.id)) newPermIds.push(deletePerm.id);
+        if (approvePerm && !newPermIds.includes(approvePerm.id)) newPermIds.push(approvePerm.id);
+        if (exportPerm && !newPermIds.includes(exportPerm.id)) newPermIds.push(exportPerm.id);
       }
     } else {
       newPermIds = newPermIds.filter(id => id !== permission.id);
 
-      if (action === "VIEW") {
-        if (createPerm) newPermIds = newPermIds.filter(id => id !== createPerm.id);
-        if (updatePerm) newPermIds = newPermIds.filter(id => id !== updatePerm.id);
-        if (deletePerm) newPermIds = newPermIds.filter(id => id !== deletePerm.id);
-        if (managePerm) newPermIds = newPermIds.filter(id => id !== managePerm.id);
+      if (normAct === "VIEW") {
+        const depIds = new Set(dependentPerms.map((p: any) => p.id));
+        newPermIds = newPermIds.filter(id => !depIds.has(id));
       }
 
-      if (["CREATE", "UPDATE", "DELETE"].includes(action) && managePerm) {
+      if (["CREATE", "UPDATE", "DELETE", "APPROVE", "EXPORT"].includes(normAct) && managePerm) {
         newPermIds = newPermIds.filter(id => id !== managePerm.id);
       }
     }
 
-    newPermIds = Array.from(new Set(newPermIds));
-    const previousPerms = activeRolePerms;
-    setActiveRolePerms(newPermIds);
-    
-    setIsSaving(true);
-    try {
-      await syncRolePermissions(activeRoleID, newPermIds);
-    } catch (err) {
-      console.error("Failed to sync permissions:", err);
-      setActiveRolePerms(previousPerms);
-    } finally {
-      setIsSaving(false);
-    }
+    setSaveNotice(null);
+    setActiveRolePerms(Array.from(new Set(newPermIds)));
   };
 
-  // Database Actions
-  const handleTogglePermission = async (permissionId: string) => {
+  const handleSetNoAccessDraft = () => {
     if (!activeRoleID || isRoleLoading || isSaving) return;
-    
-    const isAdding = !activeRolePerms.includes(permissionId);
-    let newPerms: string[];
-    if (isAdding) {
-      newPerms = [...activeRolePerms, permissionId];
-    } else {
-      newPerms = activeRolePerms.filter(id => id !== permissionId);
-    }
-    
-    // Optimistic update
-    const previousPerms = activeRolePerms;
-    setActiveRolePerms(newPerms);
-    
+    setSaveNotice(null);
+    // Clear only IAM workspace permissions, preserving permissions owned by standalone modules
+    setActiveRolePerms((prev) => prev.filter((id) => !workspacePermIds.has(id)));
+  };
+
+  const handleDiscardDraft = () => {
+    setSaveNotice(null);
+    setActiveRolePerms(baselineRolePerms);
+  };
+
+  const handleSaveRolePermissions = async () => {
+    if (!activeRoleID || isSaving || !hasUnsavedChanges) return;
     setIsSaving(true);
+    setSaveNotice(null);
     try {
-      await syncRolePermissions(activeRoleID, newPerms);
-    } catch (err) {
-      console.error("Failed to sync permissions:", err);
-      setActiveRolePerms(previousPerms);
+      await syncRolePermissions(activeRoleID, activeRolePerms);
+      setBaselineRolePerms(activeRolePerms);
+      try {
+        if (typeof window !== "undefined" && "BroadcastChannel" in window) {
+          const ch = new BroadcastChannel("chandak_rbac_sync");
+          ch.postMessage({ type: "RBAC_UPDATED", moduleCode: "PLATFORM_IAM", ts: Date.now() });
+          ch.close();
+        }
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("chandak:rbac-updated", { detail: { moduleCode: "PLATFORM_IAM" } }));
+        }
+      } catch {
+        // Non-critical cross-tab notification
+      }
+      setSaveNotice({ type: "ok", text: "Role permissions saved atomically and active sessions synchronized." });
+    } catch (err: any) {
+      setSaveNotice({ type: "err", text: err?.message || "Failed to save role permissions." });
     } finally {
       setIsSaving(false);
     }
@@ -514,7 +548,7 @@ export default function IAMGovernanceCockpit({
                 return (
                   <div 
                     key={role.id}
-                    onClick={() => setActiveRoleID(role.id)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}
+                    onClick={() => handleSelectRole(role.id)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}
                     className={cn("group relative px-3 py-2.5 rounded-lg border transition-colors cursor-pointer",
                       isSelected
                         ? ("bg-accent-soft border-border-active shadow-xs")
@@ -597,7 +631,38 @@ export default function IAMGovernanceCockpit({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {hasPermission("IAM_MANAGE") && (
+                        <>
+                          <AppButton
+                            type="button"
+                            onClick={handleSetNoAccessDraft}
+                            disabled={isSaving}
+                            variant="outline"
+                            className="h-9 px-3 text-[13px] font-medium text-danger-text border-danger-border hover:bg-danger-soft"
+                          >
+                            No Access
+                          </AppButton>
+                          <AppButton
+                            type="button"
+                            onClick={handleDiscardDraft}
+                            disabled={!hasUnsavedChanges || isSaving}
+                            variant="outline"
+                            className="h-9 px-3 text-[13px] font-medium"
+                          >
+                            Discard
+                          </AppButton>
+                          <AppButton
+                            type="button"
+                            onClick={handleSaveRolePermissions}
+                            disabled={!hasUnsavedChanges || isSaving}
+                            variant="primary"
+                            className="h-9 px-4 text-[13px] font-semibold"
+                          >
+                            {isSaving ? "Saving..." : "Save Changes"}
+                          </AppButton>
+                        </>
+                      )}
                       {hasPermission("IAM_UPDATE") && (
                         <AppButton
                           onClick={() => handleToggleStatus(activeRole)}
@@ -639,6 +704,20 @@ export default function IAMGovernanceCockpit({
                     </div>
                   </div>
                 </div>
+
+                {saveNotice && (
+                  <div
+                    role={saveNotice.type === "err" ? "alert" : "status"}
+                    className={cn(
+                      "mx-5 mt-3 rounded-lg border px-3 py-2 text-xs font-medium",
+                      saveNotice.type === "err"
+                        ? "border-danger-border bg-danger-soft text-danger-text"
+                        : "border-success-border bg-success-soft text-success-text"
+                    )}
+                  >
+                    {saveNotice.text}
+                  </div>
+                )}
 
                 {/* Module list (left on laptops, wrapping chips on phones) + search and matrix (right) */}
                 <div className="flex flex-col 2xl:flex-row">
@@ -699,6 +778,8 @@ export default function IAMGovernanceCockpit({
                             <AppTableHead className="text-center">Create</AppTableHead>
                             <AppTableHead className="text-center">Edit</AppTableHead>
                             <AppTableHead className="text-center">Delete</AppTableHead>
+                            <AppTableHead className="text-center">Approve</AppTableHead>
+                            <AppTableHead className="text-center">Export</AppTableHead>
                             <AppTableHead className="text-center">Manage</AppTableHead>
                           </AppTableRow>
                         </AppTableHeader>
@@ -713,23 +794,28 @@ export default function IAMGovernanceCockpit({
                             return Object.keys(groupedByModule).sort().map(moduleName => (
                               <React.Fragment key={moduleName}>
                                 <AppTableRow className={cn("border-y", "bg-accent-soft")}>
-                                  <AppTableCell colSpan={6} className="py-2">
+                                  <AppTableCell colSpan={8} className="py-2">
                                     <span className="text-[12.5px] font-semibold text-accent-soft-text">
                                       {moduleLabel(moduleName.toUpperCase())}
                                     </span>
                                   </AppTableCell>
                                 </AppTableRow>
                                 {groupedByModule[moduleName].sort((a, b) => a.submodule.localeCompare(b.submodule)).map((m) => {
-                                  const isSuperAdmin = activeRole?.code?.toUpperCase() === "SUPER_ADMIN";
-
-
-                                  const getPermIdByAction = (action: string) => m.perms.find(p => p.action?.toUpperCase() === action.toUpperCase())?.id;
+                                  const getPermIdByAction = (action: string) => {
+                                    const targets = action === "UPDATE" ? ["UPDATE", "EDIT"] : [action.toUpperCase()];
+                                    return m.perms.find(p => {
+                                      const pa = String(p.action || String(p.code || "").split("_").pop() || "").toUpperCase();
+                                      return targets.includes(pa);
+                                    })?.id;
+                                  };
                                   const isActionChecked = (action: string) => {
                                     const id = getPermIdByAction(action);
                                     return id ? activeRolePerms.includes(id) : false;
                                   };
+                                  const viewPermId = getPermIdByAction("VIEW");
+                                  const hasViewChecked = !viewPermId || activeRolePerms.includes(viewPermId);
 
-                                  const actions = ["VIEW", "CREATE", "UPDATE", "DELETE", "MANAGE"];
+                                  const actions = ["VIEW", "CREATE", "UPDATE", "DELETE", "APPROVE", "EXPORT", "MANAGE"];
 
                                   return (
                                     <AppTableRow 
@@ -751,19 +837,20 @@ export default function IAMGovernanceCockpit({
                                       </AppTableCell>
                                       {actions.map((act) => {
                                         const checked = isActionChecked(act);
-                                        const exists = !!getPermIdByAction(act);
+                                        const permId = getPermIdByAction(act);
+                                        const exists = !!permId;
+                                        const depBlocked = act !== "VIEW" && Boolean(viewPermId) && !hasViewChecked;
                                         return (
                                           <AppTableCell key={act} className="text-center">
                                             {exists ? (
                                               <div className="flex justify-center">
                                                 <button
                                                   type="button"
-                                                  disabled={isSaving}
+                                                  disabled={isSaving || depBlocked}
                                                   aria-label={`${act.charAt(0) + act.slice(1).toLowerCase()} – ${m.submodule}`}
                                                   aria-pressed={checked}
-                                                  title={`${act.charAt(0) + act.slice(1).toLowerCase()} – ${m.submodule}`}
+                                                  title={depBlocked ? `Enable View first to grant ${act.toLowerCase()}` : `${act.charAt(0) + act.slice(1).toLowerCase()} – ${m.submodule}`}
                                                   onClick={() => {
-                                                    const permId = getPermIdByAction(act);
                                                     if (permId) {
                                                       handleTogglePermissionByCode(permId, act);
                                                     }
@@ -773,7 +860,7 @@ export default function IAMGovernanceCockpit({
                                                     checked
                                                       ? "bg-success border-success text-white shadow-sm"
                                                       : "bg-surface border-border",
-                                                    "cursor-pointer hover:border-primary disabled:opacity-50 disabled:cursor-not-allowed"
+                                                    "cursor-pointer hover:border-primary disabled:opacity-40 disabled:cursor-not-allowed"
                                                   )}
                                                 >
                                                   {checked && <span className="text-white text-[12px] font-semibold">✓</span>}
@@ -815,7 +902,7 @@ export default function IAMGovernanceCockpit({
 
             {/* Matrix Footer */}
             <div className={cn("px-5 py-3 border-t text-[12.5px] text-muted", "border-border")}>
-              Ticks take effect for everyone with this role straight away, without signing them out. System roles can&apos;t be deleted.
+              Configure permissions and click Save Changes once. Active sessions synchronize immediately upon saving without requiring sign-out. System roles can&apos;t be deleted.
             </div>
           </AppCard>
         </div>

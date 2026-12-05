@@ -210,7 +210,7 @@ interface UnifiedAuthData {
 
         if (clientUser) {
           try {
-            const [clientProfileRes, clientRolesRes, clientSnapRes] = await Promise.all([
+            const [clientProfileRes, clientRolesRes, clientSnapRes, clientUmaRes] = await Promise.all([
               supabase
                 .from("user_master")
                 .select("id, full_name, email, profile_photo, is_deleted, created_at, role_id, role:roles(code, role_permissions(permissions(code)))")
@@ -223,7 +223,11 @@ interface UnifiedAuthData {
               supabase
                 .from("user_permissions_snapshot")
                 .select("permission_code")
-                .eq("user_id", clientUser.id)
+                .eq("user_id", clientUser.id),
+              supabase
+                .from("user_module_access")
+                .select("module_code, dashboard_key, scope")
+                .eq("user_id", clientUser.id),
             ]);
 
             if (clientProfileRes.data) {
@@ -234,6 +238,21 @@ interface UnifiedAuthData {
             }
             if (clientSnapRes.data) {
               snapshotPerms = clientSnapRes.data.map((s: any) => s.permission_code);
+            }
+            if (clientUmaRes.data && clientUmaRes.data.length > 0) {
+              const mods = new Set<string>();
+              const dashes = new Set<string>();
+              for (const row of clientUmaRes.data as any[]) {
+                const st = String(row?.scope?.type || "all").toLowerCase();
+                if (row?.module_code && st !== "none") {
+                  mods.add(row.module_code);
+                  if (row.module_code === "DASHBOARDS" && row.dashboard_key) {
+                    dashes.add(row.dashboard_key);
+                  }
+                }
+              }
+              assignedModules = Array.from(mods);
+              if (dashes.size > 0) tickedDashboards = Array.from(dashes);
             }
           } catch (cErr) {
             console.warn("[PermissionsProvider] Client fallback query notice:", cErr);
