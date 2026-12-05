@@ -78,10 +78,28 @@ export async function getVisibleRequirements(
 }
 
 export async function getRequirementById(requirementId: string, userId: string) {
-  const visible = await getVisibleRequirements(userId);
-  const found = visible.find((r: any) => r.id === requirementId);
-  if (!found) throw new Error("Requirement not found or access denied");
-  return found;
+  const { canAccessRequirementRecord } = await import("@/lib/security/attachment-access");
+  const allowed = await canAccessRequirementRecord(userId, requirementId);
+  if (!allowed) throw new Error("Requirement not found or access denied");
+
+  const { data, error } = await supabaseAdmin
+    .from('requirements')
+    .select(`
+      *,
+      department:departments(name),
+      status:status_master(status_name, status_color),
+      priority:priority_master(priority_name, priority_color),
+      creator:user_master!created_by(full_name, profile_photo),
+      analyst:user_master!assigned_analyst_id(full_name, profile_photo),
+      watchers:requirement_watchers(user_id),
+      approvers:requirement_approvals(approver_id, status)
+    `)
+    .eq('id', requirementId)
+    .eq('is_deleted', false)
+    .maybeSingle();
+
+  if (error || !data) throw new Error("Requirement not found or access denied");
+  return data;
 }
 
 export async function canModifyRequirement(requirementId: string, userId: string): Promise<boolean> {

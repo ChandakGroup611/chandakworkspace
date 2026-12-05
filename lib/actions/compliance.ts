@@ -105,7 +105,8 @@ export async function fetchComplianceWorkspaces(isDeleted: boolean = false) {
     .from('workspaces')
     .select('id, workspace_name, workspace_code, is_deleted, created_at, updated_at, deleted_by, deleted_at, delete_batch_id')
     .eq('is_deleted', isDeleted)
-    .order('updated_at', { ascending: false });
+    .order('updated_at', { ascending: false })
+    .limit(500);
 
   if (error) {
     console.error("Error fetching workspaces for compliance:", error);
@@ -123,7 +124,8 @@ export async function fetchComplianceTasks(isDeleted: boolean = false) {
     .from('tasks')
     .select('id, task_code, subject, description, is_deleted, created_at, updated_at, workspace_id, deleted_by, deleted_at, delete_batch_id')
     .eq('is_deleted', isDeleted)
-    .order('updated_at', { ascending: false });
+    .order('updated_at', { ascending: false })
+    .limit(500);
 
   if (error) {
     console.error("Error fetching tasks for compliance:", error);
@@ -141,7 +143,8 @@ export async function fetchComplianceRequirements(isDeleted: boolean = false) {
     .from('requirements')
     .select('id, title, code, is_deleted, created_at, updated_at, deleted_by, deleted_at, delete_batch_id')
     .eq('is_deleted', isDeleted)
-    .order('updated_at', { ascending: false });
+    .order('updated_at', { ascending: false })
+    .limit(500);
 
   if (error) {
     console.error("Error fetching requirements for compliance:", error);
@@ -159,7 +162,8 @@ export async function fetchComplianceTickets(isDeleted: boolean = false) {
     .from('tickets')
     .select('id, code, title, is_deleted, created_at, updated_at, deleted_by, deleted_at, delete_batch_id')
     .eq('is_deleted', isDeleted)
-    .order('updated_at', { ascending: false });
+    .order('updated_at', { ascending: false })
+    .limit(500);
 
   if (error) {
     console.error("Error fetching tickets for compliance:", error);
@@ -425,60 +429,83 @@ export async function moveTasksBatchOperation(
   const { data: { user } } = await supabase.auth.getUser();
   const userId = user?.id;
 
-  for (const taskId of taskIds) {
-    const { data: task } = await supabaseAdmin.from('tasks').select('*').eq('id', taskId).single();
-    if (!task) continue;
+  const uniqueTaskIds = Array.from(new Set(taskIds.filter(Boolean)));
+  if (uniqueTaskIds.length === 0) return { success: true };
 
-    const reassignment = reassignments[taskId] || {};
-    let newExecutive = task.assigned_to;
-    if (reassignment.newExecutive !== undefined) {
-      newExecutive = reassignment.newExecutive;
-    }
-    const newWatchers = reassignment.newWatchers;
+  const { data: existingTasks, error: fetchErr } = await supabaseAdmin
+    .from('tasks')
+    .select('id, assigned_to')
+    .in('id', uniqueTaskIds);
+  if (fetchErr) {
+    throw new Error(`Failed to load tasks for workspace move: ${fetchErr.message}`);
+  }
+  const existingMap = new Map((existingTasks || []).map((t: any) => [t.id, t]));
+  const nowIso = new Date().toISOString();
 
-    const { error: taskError } = await supabaseAdmin
-      .from('tasks')
-      .update({
-        workspace_id: targetWorkspaceId,
-        assigned_to: newExecutive,
-        updated_at: new Date().toISOString()
-      })
-      .eq('id', taskId);
+  const activityLogs: any[] = [];
+  const commentRows: any[] = [];
+  const tasksToResetWatchers: string[] = [];
+  const newWatcherRows: any[] = [];
 
-    if (taskError) {
-      console.error(`Failed to update workspace for task ${taskId}:`, taskError);
-      throw new Error(`Failed to update workspace for task ${taskId}: ${taskError.message}`);
-    }
+  await Promise.all(
+    uniqueTaskIds.map(async (taskId) => {
+      const task = existingMap.get(taskId);
+      if (!task) return;
 
-    if (newWatchers !== undefined) {
-      await supabaseAdmin.from('task_participants').delete().eq('task_id', taskId);
-      if (newWatchers.length > 0) {
-        await supabaseAdmin.from('task_participants').insert(
-          newWatchers.map(uid => ({
-            task_id: taskId,
-            user_id: uid,
-            participation_role: 'WATCHER'
-          }))
-        );
+      const reassignment = reassignments[taskId] || {};
+      const newExecutive = reassignment.newExecutive !== undefined ? reassignment.newExecutive : task.assigned_to;
+      const newWatchers = reassignment.newWatchers;
+
+      const { error: taskError } = await supabaseAdmin
+        .from('tasks')
+        .update({
+          workspace_id: targetWorkspaceId,
+          assigned_to: newExecutive,
+          updated_at: nowIso
+        })
+        .eq('id', taskId);
+
+      if (taskError) {
+        console.error(`Failed to update workspace for task ${taskId}:`, taskError);
+        throw new Error(`Failed to update workspace for task ${taskId}: ${taskError.message}`);
       }
-    }
 
-    await supabaseAdmin.from('task_activity_logs').insert([{
-      task_id: taskId,
-      actor_id: userId,
-      action: 'WORKSPACE_CHANGE',
-      new_state: {
-        workspace_id: targetWorkspaceId,
-        assigned_to: newExecutive,
-        watchers: newWatchers !== undefined ? newWatchers : 'kept existing'
+      if (newWatchers !== undefined) {
+        tasksToResetWatchers.push(taskId);
+        for (const uid of newWatchers) {
+          newWatcherRows.push({ task_id: taskId, user_id: uid, participation_role: 'WATCHER' });
+        }
       }
-    }]);
 
-    await supabaseAdmin.from('task_comments').insert([{
-      task_id: taskId,
-      author_id: userId,
-      content: `System: Task moved to a new workspace.`
-    }]);
+      activityLogs.push({
+        task_id: taskId,
+        actor_id: userId,
+        action: 'WORKSPACE_CHANGE',
+        new_state: {
+          workspace_id: targetWorkspaceId,
+          assigned_to: newExecutive,
+          watchers: newWatchers !== undefined ? newWatchers : 'kept existing'
+        }
+      });
+      commentRows.push({
+        task_id: taskId,
+        author_id: userId,
+        content: `System: Task moved to a new workspace.`
+      });
+    })
+  );
+
+  if (tasksToResetWatchers.length > 0) {
+    await supabaseAdmin.from('task_participants').delete().in('task_id', tasksToResetWatchers);
+    if (newWatcherRows.length > 0) {
+      await supabaseAdmin.from('task_participants').insert(newWatcherRows);
+    }
+  }
+  if (activityLogs.length > 0) {
+    await supabaseAdmin.from('task_activity_logs').insert(activityLogs);
+  }
+  if (commentRows.length > 0) {
+    await supabaseAdmin.from('task_comments').insert(commentRows);
   }
 
   revalidatePath('/compliance');

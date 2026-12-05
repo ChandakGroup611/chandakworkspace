@@ -304,6 +304,28 @@ assertPresent(
   "Legacy /iam/roles route must redirect to /rbac"
 );
 
+// 8. Batch P2 RLS, DB bloat & query bound invariants
+assertPresent(
+  "supabase/migrations/20261206000000_p2_rls_hardening.sql",
+  /p2_backup_service_only/,
+  "P2 RLS hardening migration must lock backup_* tables"
+);
+assertPresent(
+  "supabase/migrations/20261206010000_p2_performance_indexes.sql",
+  /idx_p2_task_comments_task_deleted_created/,
+  "P2 performance index migration must index task_comments"
+);
+assertAbsent(
+  "lib/actions/vehicle.ts",
+  /return base64DataUrl;/,
+  "vehicle.ts must not fall back to storing raw base64 blobs in DB"
+);
+assertPresent(
+  "lib/repositories/requirements.ts",
+  /canAccessRequirementRecord/,
+  "getRequirementById must check record-level access directly without loading 1000 rows"
+);
+
 if (failures > 0) {
   console.error(`\n[RBAC CI Check] FAILED with ${failures} violation(s).`);
   process.exit(1);

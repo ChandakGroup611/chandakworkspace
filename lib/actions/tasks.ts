@@ -340,28 +340,27 @@ export async function createTask(payload: {
       const attachmentData = await Promise.all(payload.attachments.map(async (att) => {
         let finalFileUrl = att.file_url;
         if (finalFileUrl && finalFileUrl.startsWith("data:")) {
-          try {
-            const commaIdx = finalFileUrl.indexOf(",");
-            if (commaIdx !== -1) {
-              const meta = finalFileUrl.slice(0, commaIdx);
-              const b64 = finalFileUrl.slice(commaIdx + 1);
-              const mimeMatch = meta.match(/data:([^;]+)/);
-              const detectedMime = mimeMatch ? mimeMatch[1] : (att.file_type || "application/octet-stream");
-              const buffer = Buffer.from(b64, "base64");
-              const cleanFileName = (att.file_name || "attachment").replace(/[^a-zA-Z0-9._-]/g, "_");
-              const storagePath = `tasks/${task.id}/${Date.now()}_${cleanFileName}`;
-
-              const { error: upErr } = await supabaseAdmin.storage
-                .from("ticket-attachments")
-                .upload(storagePath, buffer, { contentType: detectedMime, upsert: true });
-
-              if (!upErr) {
-                finalFileUrl = `storage:ticket-attachments:${storagePath}`;
-              }
-            }
-          } catch (uploadErr) {
-            console.warn("[createTask] attachment storage upload fallback:", uploadErr);
+          const commaIdx = finalFileUrl.indexOf(",");
+          if (commaIdx === -1) {
+            throw new Error(`Invalid attachment payload for ${att.file_name}`);
           }
+          const meta = finalFileUrl.slice(0, commaIdx);
+          const b64 = finalFileUrl.slice(commaIdx + 1);
+          const mimeMatch = meta.match(/data:([^;]+)/);
+          const detectedMime = mimeMatch ? mimeMatch[1] : (att.file_type || "application/octet-stream");
+          const buffer = Buffer.from(b64, "base64");
+          const cleanFileName = (att.file_name || "attachment").replace(/[^a-zA-Z0-9._-]/g, "_");
+          const storagePath = `tasks/${task.id}/${Date.now()}_${cleanFileName}`;
+
+          const { error: upErr } = await supabaseAdmin.storage
+            .from("ticket-attachments")
+            .upload(storagePath, buffer, { contentType: detectedMime, upsert: true });
+
+          if (upErr) {
+            console.error("[createTask] Storage upload failed:", upErr.message);
+            throw new Error(`Attachment storage upload failed (${upErr.message}). Base64 database fallback is disabled.`);
+          }
+          finalFileUrl = `storage:ticket-attachments:${storagePath}`;
         }
 
         return {
@@ -1411,28 +1410,27 @@ export async function createTaskAttachment(taskId: string, fileName: string, bas
 
     let finalFileUrl = base64Url;
     if (finalFileUrl && finalFileUrl.startsWith("data:")) {
-      try {
-        const commaIdx = finalFileUrl.indexOf(",");
-        if (commaIdx !== -1) {
-          const meta = finalFileUrl.slice(0, commaIdx);
-          const b64 = finalFileUrl.slice(commaIdx + 1);
-          const mimeMatch = meta.match(/data:([^;]+)/);
-          const detectedMime = mimeMatch ? mimeMatch[1] : "application/octet-stream";
-          const buffer = Buffer.from(b64, "base64");
-          const cleanFileName = fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
-          const storagePath = `tasks/${taskId}/${Date.now()}_${cleanFileName}`;
-
-          const { error: upErr } = await supabaseAdmin.storage
-            .from("ticket-attachments")
-            .upload(storagePath, buffer, { contentType: detectedMime, upsert: true });
-
-          if (!upErr) {
-            finalFileUrl = `storage:ticket-attachments:${storagePath}`;
-          }
-        }
-      } catch (uploadErr) {
-        console.warn("[createTaskAttachment] storage upload fallback:", uploadErr);
+      const commaIdx = finalFileUrl.indexOf(",");
+      if (commaIdx === -1) {
+        return { error: "Invalid attachment payload." };
       }
+      const meta = finalFileUrl.slice(0, commaIdx);
+      const b64 = finalFileUrl.slice(commaIdx + 1);
+      const mimeMatch = meta.match(/data:([^;]+)/);
+      const detectedMime = mimeMatch ? mimeMatch[1] : "application/octet-stream";
+      const buffer = Buffer.from(b64, "base64");
+      const cleanFileName = fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
+      const storagePath = `tasks/${taskId}/${Date.now()}_${cleanFileName}`;
+
+      const { error: upErr } = await supabaseAdmin.storage
+        .from("ticket-attachments")
+        .upload(storagePath, buffer, { contentType: detectedMime, upsert: true });
+
+      if (upErr) {
+        console.error("[createTaskAttachment] Storage upload failed:", upErr.message);
+        return { error: `Attachment storage upload failed (${upErr.message}). Base64 database fallback is disabled.` };
+      }
+      finalFileUrl = `storage:ticket-attachments:${storagePath}`;
     }
 
     const { data, error } = await supabaseAdmin

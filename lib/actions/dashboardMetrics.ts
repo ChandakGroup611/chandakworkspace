@@ -40,13 +40,17 @@ export async function fetchLiveDashboardMetrics() {
       userScopeChunks.push(userIdsForScope.slice(i, i + 100));
     }
 
-    for (const uChunk of userScopeChunks) {
-      const { data: wsCreated } = await supabase
-        .from("workspaces")
-        .select("id")
-        .in("created_by", uChunk)
-        .eq("is_deleted", false);
-
+    const wsCreatedResults = await Promise.all(
+      userScopeChunks.map((uChunk) =>
+        supabase
+          .from("workspaces")
+          .select("id")
+          .in("created_by", uChunk)
+          .eq("is_deleted", false)
+          .limit(500)
+      )
+    );
+    for (const { data: wsCreated } of wsCreatedResults) {
       if (wsCreated) {
         wsCreated.forEach(w => {
           if (!workspaceIds.includes(w.id)) workspaceIds.push(w.id);
@@ -56,24 +60,31 @@ export async function fetchLiveDashboardMetrics() {
 
     // Get tasks where user is a participant (for scope & personal "Enrolled me" filter)
     const myEnrolledTaskIds = new Set<string>();
-    const { data: myTaskParticipants } = await supabase
-      .from("task_participants")
-      .select("task_id, tasks!inner(id)")
-      .eq("user_id", userId)
-      .eq("tasks.is_deleted", false);
+    const [{ data: myTaskParticipants }, partTaskResults] = await Promise.all([
+      supabase
+        .from("task_participants")
+        .select("task_id, tasks!inner(id)")
+        .eq("user_id", userId)
+        .eq("tasks.is_deleted", false)
+        .limit(1000),
+      Promise.all(
+        userScopeChunks.map((uChunk) =>
+          supabase
+            .from("task_participants")
+            .select("task_id, tasks!inner(id)")
+            .in("user_id", uChunk)
+            .eq("tasks.is_deleted", false)
+            .limit(1000)
+        )
+      ),
+    ]);
     if (myTaskParticipants) {
       myTaskParticipants.forEach((p: any) => myEnrolledTaskIds.add(p.task_id));
     }
 
     const myEnrolledWsIds = new Set<string>(wsMembers?.map((m: any) => m.workspace_id) || []);
 
-    for (const uChunk of userScopeChunks) {
-      const { data: taskParticipants } = await supabase
-        .from("task_participants")
-        .select("task_id, tasks!inner(id)")
-        .in("user_id", uChunk)
-        .eq("tasks.is_deleted", false);
-
+    for (const { data: taskParticipants } of partTaskResults) {
       if (taskParticipants) {
         taskParticipants.forEach(p => {
           if (!participantTaskIds.includes(p.task_id)) participantTaskIds.push(p.task_id);
@@ -91,8 +102,8 @@ export async function fetchLiveDashboardMetrics() {
         .limit(1000)
         .then(res => ({ data: res.data || [], error: res.error }));
     } else {
-      const createdPromise = supabaseAdmin.from("tasks").select(`id, task_code, created_at, updated_at, created_by, assigned_to, subject, status_id, status_master(status_name), priority_id, priority:priority_master(priority_name), end_date, parent_task_id, workspace_id`).in('created_by', userIdsForScope).eq("is_deleted", false);
-      const assignedPromise = supabaseAdmin.from("tasks").select(`id, task_code, created_at, updated_at, created_by, assigned_to, subject, status_id, status_master(status_name), priority_id, priority:priority_master(priority_name), end_date, parent_task_id, workspace_id`).in('assigned_to', userIdsForScope).eq("is_deleted", false);
+      const createdPromise = supabaseAdmin.from("tasks").select(`id, task_code, created_at, updated_at, created_by, assigned_to, subject, status_id, status_master(status_name), priority_id, priority:priority_master(priority_name), end_date, parent_task_id, workspace_id`).in('created_by', userIdsForScope).eq("is_deleted", false).order("created_at", { ascending: false }).limit(1000);
+      const assignedPromise = supabaseAdmin.from("tasks").select(`id, task_code, created_at, updated_at, created_by, assigned_to, subject, status_id, status_master(status_name), priority_id, priority:priority_master(priority_name), end_date, parent_task_id, workspace_id`).in('assigned_to', userIdsForScope).eq("is_deleted", false).order("created_at", { ascending: false }).limit(1000);
 
       const partTaskChunks: any[] = [];
       if (participantTaskIds.length > 0) {
@@ -139,8 +150,8 @@ export async function fetchLiveDashboardMetrics() {
         .limit(1000)
         .then(res => ({ data: res.data || [], error: res.error }));
     } else {
-      const createdSubPromise = supabaseAdmin.from("sub_tasks").select(`id, created_at, updated_at, created_by, assigned_to, subject, status, task_id`).in('created_by', userIdsForScope).eq("is_deleted", false);
-      const assignedSubPromise = supabaseAdmin.from("sub_tasks").select(`id, created_at, updated_at, created_by, assigned_to, subject, status, task_id`).in('assigned_to', userIdsForScope).eq("is_deleted", false);
+      const createdSubPromise = supabaseAdmin.from("sub_tasks").select(`id, created_at, updated_at, created_by, assigned_to, subject, status, task_id`).in('created_by', userIdsForScope).eq("is_deleted", false).order("created_at", { ascending: false }).limit(1000);
+      const assignedSubPromise = supabaseAdmin.from("sub_tasks").select(`id, created_at, updated_at, created_by, assigned_to, subject, status, task_id`).in('assigned_to', userIdsForScope).eq("is_deleted", false).order("created_at", { ascending: false }).limit(1000);
 
       subTasksPromise = Promise.all([createdSubPromise, assignedSubPromise]).then(([cRes, aRes]) => {
         if (cRes.error) return { data: null, error: cRes.error };
@@ -161,8 +172,8 @@ export async function fetchLiveDashboardMetrics() {
         .limit(1000)
         .then(res => ({ data: res.data || [], error: res.error }));
     } else {
-      const createdTkPromise = supabaseAdmin.from("tickets").select(`id, code, created_at, updated_at, creator_id, title, status_id, status_master(status_name), priority_id, priority:priority_master(priority_name), due_date, assignee_id`).in('creator_id', userIdsForScope).eq("is_deleted", false);
-      const assignedTkPromise = supabaseAdmin.from("tickets").select(`id, code, created_at, updated_at, creator_id, title, status_id, status_master(status_name), priority_id, priority:priority_master(priority_name), due_date, assignee_id`).in('assignee_id', userIdsForScope).eq("is_deleted", false);
+      const createdTkPromise = supabaseAdmin.from("tickets").select(`id, code, created_at, updated_at, creator_id, title, status_id, status_master(status_name), priority_id, priority:priority_master(priority_name), due_date, assignee_id`).in('creator_id', userIdsForScope).eq("is_deleted", false).order("created_at", { ascending: false }).limit(1000);
+      const assignedTkPromise = supabaseAdmin.from("tickets").select(`id, code, created_at, updated_at, creator_id, title, status_id, status_master(status_name), priority_id, priority:priority_master(priority_name), due_date, assignee_id`).in('assignee_id', userIdsForScope).eq("is_deleted", false).order("created_at", { ascending: false }).limit(1000);
 
       ticketsPromise = Promise.all([createdTkPromise, assignedTkPromise]).then(([cRes, aRes]) => {
         if (cRes.error) return { data: null, error: cRes.error };
@@ -187,7 +198,8 @@ export async function fetchLiveDashboardMetrics() {
         .select(`id, code, created_at, updated_at, creator_id, title, status_id, approval_status, status_master(status_name), due_date`)
         .eq("is_deleted", false)
         .in('creator_id', userIdsForScope)
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false })
+        .limit(1000);
     }
 
     let workspacesPromise: any;
@@ -205,7 +217,8 @@ export async function fetchLiveDashboardMetrics() {
         .select(`id, workspace_code, created_at, updated_at, workspace_name, parent_workspace_id, status_id, status_master(status_name), end_date, workspace_owner_id, created_by`)
         .in('id', idsToFetch)
         .eq('is_deleted', false)
-        .order("created_at", { ascending: false }) : Promise.resolve({ data: [], error: null });
+        .order("created_at", { ascending: false })
+        .limit(500) : Promise.resolve({ data: [], error: null });
     }
 
     // Execute parallel groups

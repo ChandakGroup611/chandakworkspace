@@ -3492,36 +3492,33 @@ async function uploadBase64ToVehicleStorage(
   if (!base64DataUrl || !base64DataUrl.startsWith("data:")) {
     return base64DataUrl || "";
   }
-  try {
-    const commaIdx = base64DataUrl.indexOf(",");
-    if (commaIdx === -1) return base64DataUrl;
-
-    const meta = base64DataUrl.slice(0, commaIdx);
-    const rawBase64 = base64DataUrl.slice(commaIdx + 1);
-    const mimeMatch = meta.match(/data:([^;]+)/);
-    const mimeType = mimeMatch ? mimeMatch[1] : resolveMimeFromName(fileName);
-    const buffer = Buffer.from(rawBase64, "base64");
-
-    const cleanFileName = (fileName || "document.pdf").replace(/[^a-zA-Z0-9._-]/g, "_");
-    const storagePath = `documents/${vehicleId || "general"}/${docId}_${cleanFileName}`;
-
-    const { error: upErr } = await supabaseAdmin.storage
-      .from("vehicle-documents")
-      .upload(storagePath, buffer, {
-        contentType: mimeType,
-        upsert: true
-      });
-
-    if (upErr) {
-      console.warn("[vehicle-actions] Supabase Storage upload warning:", upErr.message);
-      return base64DataUrl;
-    }
-
-    return `storage:vehicle-documents:${storagePath}`;
-  } catch (err) {
-    console.error("[vehicle-actions] uploadBase64ToVehicleStorage error:", err);
-    return base64DataUrl;
+  const commaIdx = base64DataUrl.indexOf(",");
+  if (commaIdx === -1) {
+    throw new Error("Invalid file data URL payload.");
   }
+
+  const meta = base64DataUrl.slice(0, commaIdx);
+  const rawBase64 = base64DataUrl.slice(commaIdx + 1);
+  const mimeMatch = meta.match(/data:([^;]+)/);
+  const mimeType = mimeMatch ? mimeMatch[1] : resolveMimeFromName(fileName);
+  const buffer = Buffer.from(rawBase64, "base64");
+
+  const cleanFileName = (fileName || "document.pdf").replace(/[^a-zA-Z0-9._-]/g, "_");
+  const storagePath = `documents/${vehicleId || "general"}/${docId}_${cleanFileName}`;
+
+  const { error: upErr } = await supabaseAdmin.storage
+    .from("vehicle-documents")
+    .upload(storagePath, buffer, {
+      contentType: mimeType,
+      upsert: true
+    });
+
+  if (upErr) {
+    console.error("[vehicle-actions] Storage upload failed:", upErr.message);
+    throw new Error(`Storage upload failed (${upErr.message}). Base64 database fallback is disabled.`);
+  }
+
+  return `storage:vehicle-documents:${storagePath}`;
 }
 
 /**

@@ -262,15 +262,15 @@ export async function createLiveTransmittalAction(payload: {
     }
 
     const nowIso = new Date().toISOString();
+    const trackersToUpdate: string[] = [];
+    const auditLogsToInsert: any[] = [];
+    const notifDrawingIds: string[] = [];
+
     for (const did of payload.drawingIds) {
       const tr = trackerMap.get(did);
       if (tr) {
-        await supabaseAdmin
-          .from("drawing_coordination_tracker")
-          .update({ last_handover_at: nowIso, updated_at: nowIso })
-          .eq("id", tr.id);
-
-        await supabaseAdmin.from("drawing_coordination_audit_logs").insert({
+        trackersToUpdate.push(tr.id);
+        auditLogsToInsert.push({
           tracker_id: tr.id,
           drawing_id: did,
           drawing_number: tr.drawing_number,
@@ -284,10 +284,27 @@ export async function createLiveTransmittalAction(payload: {
           details: { transmittalNumber, purpose: payload.purpose, recipientEmail: payload.recipientEmail },
         });
       }
-      await notifyDrawingEvent("Drawing Transmittal Issued", did, user.id, {
-        transmittal_number: transmittalNumber,
-        recipient_email: payload.recipientEmail,
-      }).catch(() => {});
+      notifDrawingIds.push(did);
+    }
+
+    if (trackersToUpdate.length > 0) {
+      await supabaseAdmin
+        .from("drawing_coordination_tracker")
+        .update({ last_handover_at: nowIso, updated_at: nowIso })
+        .in("id", trackersToUpdate);
+    }
+    if (auditLogsToInsert.length > 0) {
+      await supabaseAdmin.from("drawing_coordination_audit_logs").insert(auditLogsToInsert);
+    }
+    if (notifDrawingIds.length > 0) {
+      await Promise.allSettled(
+        notifDrawingIds.map((did) =>
+          notifyDrawingEvent("Drawing Transmittal Issued", did, user.id, {
+            transmittal_number: transmittalNumber,
+            recipient_email: payload.recipientEmail,
+          })
+        )
+      );
     }
 
     return { success: true, transmittalNumber };
@@ -331,35 +348,52 @@ export async function acknowledgeLiveTransmittalAction(transmittalId: string, no
       .select("drawing_id, tracker_id")
       .eq("transmittal_id", transmittalId);
 
-    for (const it of items || []) {
-      if (it.tracker_id && it.drawing_id) {
-        const { data: tr } = await supabaseAdmin
-          .from("drawing_coordination_tracker")
-          .select("id, drawing_number, current_rev_no, active_task_id, coordination_status_code")
-          .eq("id", it.tracker_id)
-          .maybeSingle();
+    const itemRows = items || [];
+    const trackerIds = Array.from(new Set(itemRows.map((it: any) => it.tracker_id).filter(Boolean))) as string[];
+    const trackerMap = new Map<string, any>();
 
-        if (tr) {
-          await supabaseAdmin.from("drawing_coordination_audit_logs").insert({
-            tracker_id: tr.id,
-            drawing_id: it.drawing_id,
-            drawing_number: tr.drawing_number,
-            rev_no: tr.current_rev_no,
-            task_id: tr.active_task_id,
-            previous_status: tr.coordination_status_code,
-            new_status: tr.coordination_status_code,
-            action: "TRANSMITTAL_ACKNOWLEDGED",
-            actor_id: user.id,
-            actor_email: user.email,
-            details: { transmittalNumber: trm.transmittal_number, notes: notes || null },
-          });
-        }
+    if (trackerIds.length > 0) {
+      const { data: trackers } = await supabaseAdmin
+        .from("drawing_coordination_tracker")
+        .select("id, drawing_number, current_rev_no, active_task_id, coordination_status_code")
+        .in("id", trackerIds);
+      for (const t of trackers || []) trackerMap.set(t.id, t);
+    }
+
+    const ackAuditLogs: any[] = [];
+    const ackDrawingIds: string[] = [];
+
+    for (const it of itemRows) {
+      const tr = it.tracker_id ? trackerMap.get(it.tracker_id) : null;
+      if (tr && it.drawing_id) {
+        ackAuditLogs.push({
+          tracker_id: tr.id,
+          drawing_id: it.drawing_id,
+          drawing_number: tr.drawing_number,
+          rev_no: tr.current_rev_no,
+          task_id: tr.active_task_id,
+          previous_status: tr.coordination_status_code,
+          new_status: tr.coordination_status_code,
+          action: "TRANSMITTAL_ACKNOWLEDGED",
+          actor_id: user.id,
+          actor_email: user.email,
+          details: { transmittalNumber: trm.transmittal_number, notes: notes || null },
+        });
       }
-      if (it.drawing_id) {
-        await notifyDrawingEvent("Drawing Transmittal Acknowledged", it.drawing_id, user.id, {
-          transmittal_number: trm.transmittal_number,
-        }).catch(() => {});
-      }
+      if (it.drawing_id) ackDrawingIds.push(it.drawing_id);
+    }
+
+    if (ackAuditLogs.length > 0) {
+      await supabaseAdmin.from("drawing_coordination_audit_logs").insert(ackAuditLogs);
+    }
+    if (ackDrawingIds.length > 0) {
+      await Promise.allSettled(
+        ackDrawingIds.map((did) =>
+          notifyDrawingEvent("Drawing Transmittal Acknowledged", did, user.id, {
+            transmittal_number: trm.transmittal_number,
+          })
+        )
+      );
     }
 
     return { success: true };
