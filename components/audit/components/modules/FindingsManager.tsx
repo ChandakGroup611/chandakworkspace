@@ -226,19 +226,19 @@ export const FindingsManager: React.FC = () => {
                 <div style={{ fontSize: '0.725rem', color: 'var(--text-secondary)' }}>Approved SOPs, DOA policies & MahaRERA regulations</div>
               </div>
               <div style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)', borderRadius: 6, padding: '10px 12px' }}>
-                <div style={{ fontSize: '0.675rem', fontWeight: 700, color: '#FBBF24', marginBottom: 2 }}>2. CONDITION</div>
+                <div style={{ fontSize: '0.675rem', fontWeight: 700, color: 'var(--risk-medium)', marginBottom: 2 }}>2. CONDITION</div>
                 <div style={{ fontSize: '0.725rem', color: 'var(--text-secondary)' }}>Factual discrepancy observed during substantive testing</div>
               </div>
               <div style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)', borderRadius: 6, padding: '10px 12px' }}>
-                <div style={{ fontSize: '0.675rem', fontWeight: 700, color: '#FB923C', marginBottom: 2 }}>3. CAUSE (5-WHYS)</div>
+                <div style={{ fontSize: '0.675rem', fontWeight: 700, color: 'var(--risk-high)', marginBottom: 2 }}>3. CAUSE (5-WHYS)</div>
                 <div style={{ fontSize: '0.725rem', color: 'var(--text-secondary)' }}>Root cause diagnostic & IT control breakdown</div>
               </div>
               <div style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)', borderRadius: 6, padding: '10px 12px' }}>
-                <div style={{ fontSize: '0.675rem', fontWeight: 700, color: '#FB7185', marginBottom: 2 }}>4. CONSEQUENCE</div>
+                <div style={{ fontSize: '0.675rem', fontWeight: 700, color: 'var(--risk-critical)', marginBottom: 2 }}>4. CONSEQUENCE</div>
                 <div style={{ fontSize: '0.725rem', color: 'var(--text-secondary)' }}>Quantified financial leakage & statutory penalty risk</div>
               </div>
               <div style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)', borderRadius: 6, padding: '10px 12px' }}>
-                <div style={{ fontSize: '0.675rem', fontWeight: 700, color: '#34D399', marginBottom: 2 }}>5. CORRECTIVE ACTION</div>
+                <div style={{ fontSize: '0.675rem', fontWeight: 700, color: 'var(--status-pass)', marginBottom: 2 }}>5. CORRECTIVE ACTION</div>
                 <div style={{ fontSize: '0.725rem', color: 'var(--text-secondary)' }}>Targeted CAPA plan with assigned owner & SLA date</div>
               </div>
             </div>
@@ -404,8 +404,8 @@ export const FindingsManager: React.FC = () => {
             <div style={{ padding: '20px 24px', maxHeight: '68vh', overflowY: 'auto' }}>
               {/* AI Duplicate Similarity Score Bar */}
               <div style={{
-                background: 'rgba(13, 148, 136, 0.08)',
-                border: '1px solid rgba(13, 148, 136, 0.3)',
+                background: 'color-mix(in srgb, var(--accent-teal) 8%, transparent)',
+                border: '1px solid color-mix(in srgb, var(--accent-teal) 30%, transparent)',
                 padding: '10px 14px',
                 borderRadius: 'var(--radius-sm)',
                 marginBottom: 16,
@@ -450,7 +450,7 @@ export const FindingsManager: React.FC = () => {
                 </div>
 
                 <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 14px', borderRadius: 'var(--radius-sm)' }}>
-                  <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#FB923C', textTransform: 'uppercase' }}>
+                  <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--risk-high)', textTransform: 'uppercase' }}>
                     4. Consequence (Business Impact & Financial Exposure)
                   </div>
                   <div style={{ fontSize: '0.825rem', marginTop: 4, lineHeight: 1.5 }}>
@@ -615,8 +615,8 @@ export const FindingsManager: React.FC = () => {
 
                 {selectedFinding.managementResponse ? (
                   <div style={{
-                    background: 'rgba(212, 175, 55, 0.08)',
-                    border: '1px solid rgba(212, 175, 55, 0.3)',
+                    background: 'color-mix(in srgb, var(--accent-gold) 8%, transparent)',
+                    border: '1px solid color-mix(in srgb, var(--accent-gold) 30%, transparent)',
                     padding: 14,
                     borderRadius: 'var(--radius-sm)'
                   }}>

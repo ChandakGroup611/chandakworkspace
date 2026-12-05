@@ -348,7 +348,7 @@ export const EvidenceVault: React.FC = () => {
                       <span>Computing SHA-256 Cryptographic Checksum...</span>
                       <span>{hashProgress}%</span>
                     </div>
-                    <div style={{ width: '100%', height: 6, background: 'rgba(255, 255, 255, 0.08)', borderRadius: 3, overflow: 'hidden' }}>
+                    <div style={{ width: '100%', height: 6, background: 'color-mix(in srgb, var(--foreground) 8%, transparent)', borderRadius: 3, overflow: 'hidden' }}>
                       <div style={{ width: `${hashProgress}%`, height: '100%', background: 'var(--accent-teal)', transition: 'width 0.2s ease' }} />
                     </div>
                   </div>
@@ -358,8 +358,8 @@ export const EvidenceVault: React.FC = () => {
               {/* SHA-256 Custody Hash if submitted */}
               {activeReq.submittedFileName && (
                 <div style={{
-                  background: 'rgba(13, 148, 136, 0.08)',
-                  border: '1px solid rgba(13, 148, 136, 0.3)',
+                  background: 'color-mix(in srgb, var(--accent-teal) 8%, transparent)',
+                  border: '1px solid color-mix(in srgb, var(--accent-teal) 30%, transparent)',
                   padding: 14,
                   borderRadius: 'var(--radius-sm)',
                   marginBottom: 16
@@ -468,7 +468,7 @@ export const EvidenceVault: React.FC = () => {
                 alignItems: 'center',
                 justifyContent: 'center',
                 transform: 'rotate(-25deg)',
-                color: 'rgba(255, 255, 255, 0.04)',
+                color: 'color-mix(in srgb, var(--foreground) 4%, transparent)',
                 fontSize: '2.5rem',
                 fontWeight: 900,
                 fontFamily: 'var(--font-heading)',

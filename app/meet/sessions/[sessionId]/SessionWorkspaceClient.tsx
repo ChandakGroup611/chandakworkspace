@@ -569,7 +569,7 @@ export default function SessionWorkspaceClient({
                 href={sanitizeTeamsUrl(currentVideoLink, (attendees || []).map((a) => (a as any).user?.email || a.guest_email).filter(Boolean), session.meeting?.title) || currentVideoLink}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#4B53BC]/40 bg-[#4B53BC]/10 px-3 py-1.5 font-semibold text-[#4B53BC] dark:text-[#8B93FF] hover:bg-[#4B53BC]/20 transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-md border border-info-border bg-info-soft px-3 py-1.5 font-semibold text-info-text hover:opacity-90 transition-colors"
                 title="Join Microsoft Teams Meeting"
               >
                 <Video className="h-3.5 w-3.5" /> Join Teams Meeting <ExternalLink className="h-3 w-3" />
@@ -978,11 +978,13 @@ export default function SessionWorkspaceClient({
 
       {/* Reschedule Modal */}
       {isRescheduleOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4">
           <div className="w-full max-w-sm max-h-[90vh] overflow-y-auto rounded-xl border border-border bg-surface p-5 shadow-2xl">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-[15px] font-semibold text-heading">Reschedule</h3>
               <button
+                type="button"
+                aria-label="Close reschedule modal"
                 onClick={() => setIsRescheduleOpen(false)}
                 className="text-muted hover:text-foreground"
               >
@@ -1055,13 +1057,15 @@ export default function SessionWorkspaceClient({
 
       {/* Cancel Session Modal */}
       {isCancelOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4">
           <div className="w-full max-w-sm max-h-[90vh] overflow-y-auto rounded-xl border border-border bg-surface p-5 shadow-2xl">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-[15px] font-semibold text-danger-text flex items-center gap-2">
                 <AlertTriangle className="h-4 w-4" /> Cancel Review Session
               </h3>
               <button
+                type="button"
+                aria-label="Close cancel session modal"
                 onClick={() => setIsCancelOpen(false)}
                 className="text-muted hover:text-foreground"
               >
@@ -1113,11 +1117,13 @@ export default function SessionWorkspaceClient({
 
       {/* Add Agenda Item Modal */}
       {isAddAgendaOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4">
           <div className="w-full max-w-sm max-h-[90vh] overflow-y-auto rounded-xl border border-border bg-surface p-5 shadow-2xl">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-[15px] font-semibold text-heading">Add agenda item</h3>
               <button
+                type="button"
+                aria-label="Close add agenda modal"
                 onClick={() => setIsAddAgendaOpen(false)}
                 className="text-muted hover:text-foreground"
               >
@@ -1199,13 +1205,15 @@ export default function SessionWorkspaceClient({
 
       {/* Edit Point Modal */}
       {editingPoint && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4">
           <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl border border-border bg-surface p-5 shadow-2xl">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-[15px] font-semibold text-heading">
                 Edit Point ({editingPoint.code})
               </h3>
               <button
+                type="button"
+                aria-label="Close edit point modal"
                 onClick={() => setEditingPoint(null)}
                 className="text-muted hover:text-foreground"
               >
@@ -1300,13 +1308,15 @@ export default function SessionWorkspaceClient({
 
       {/* Closure Remarks Modal (Spec P6) */}
       {closingPoint && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4">
           <div className="w-full max-w-sm max-h-[90vh] overflow-y-auto rounded-xl border border-border bg-surface p-5 shadow-2xl">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-[15px] font-semibold text-heading flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-success-text" /> Close Point ({closingPoint.code})
               </h3>
               <button
+                type="button"
+                aria-label="Close closure remarks modal"
                 onClick={() => setClosingPoint(null)}
                 className="text-muted hover:text-foreground"
               >

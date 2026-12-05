@@ -38,6 +38,7 @@ import {
 import { MultiSelectFilter } from "@/components/ui/MultiSelectFilter";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/feedback/States";
 import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
+import { ResultCount } from "@/components/ui/ResultCount";
 import { usePermissions } from "@/hooks/usePermissions";
 import { generateTicketReportData, type TicketReportRow } from "@/lib/actions/ticket_reports";
 import { cn } from "@/lib/utils";
@@ -78,14 +79,14 @@ function formatDate(value: string | null | undefined): string {
   if (!value) return "—";
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+  return new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).format(d);
 }
 
 function istDay(value: string | null | undefined): string {
   if (!value) return "";
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(d);
 }
 
 function cellText(col: ReportColumn, row: TicketReportRow): string {
@@ -440,7 +441,7 @@ export default function TicketReportsClient() {
     } catch { /* ignore */ }
   };
 
-  const fileStamp = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const fileStamp = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
 
   const getExportDataset = (): TicketReportRow[] => {
     if (exportScope === "SELECTED" && selectedIds.size > 0) {
@@ -539,7 +540,7 @@ export default function TicketReportsClient() {
           className={cn(
             "p-3 rounded-lg border text-left transition-all",
             kpiCard === "OPEN"
-              ? "bg-info-soft border-info-border shadow-xs ring-2 ring-sky-500/30"
+              ? "bg-info-soft border-info-border shadow-xs ring-2 ring-info-border"
               : "bg-surface/60 border-border hover:bg-surface hover:border-border-active"
           )}
         >
@@ -554,7 +555,7 @@ export default function TicketReportsClient() {
           className={cn(
             "p-3 rounded-lg border text-left transition-all",
             kpiCard === "CLOSED"
-              ? "bg-success-soft border-success-border shadow-xs ring-2 ring-emerald-500/30"
+              ? "bg-success-soft border-success-border shadow-xs ring-2 ring-success-border"
               : "bg-surface/60 border-border hover:bg-surface hover:border-border-active"
           )}
         >
@@ -569,7 +570,7 @@ export default function TicketReportsClient() {
           className={cn(
             "p-3 rounded-lg border text-left transition-all",
             kpiCard === "OVERDUE"
-              ? "bg-danger-soft border-danger-border shadow-xs ring-2 ring-rose-500/30"
+              ? "bg-danger-soft border-danger-border shadow-xs ring-2 ring-danger-border"
               : "bg-surface/60 border-border hover:bg-surface hover:border-border-active"
           )}
         >
@@ -584,7 +585,7 @@ export default function TicketReportsClient() {
           className={cn(
             "p-3 rounded-lg border text-left transition-all",
             kpiCard === "UNASSIGNED"
-              ? "bg-warning-soft border-warning-border shadow-xs ring-2 ring-amber-500/30"
+              ? "bg-warning-soft border-warning-border shadow-xs ring-2 ring-warning-border"
               : "bg-surface/60 border-border hover:bg-surface hover:border-border-active"
           )}
         >
@@ -618,8 +619,10 @@ export default function TicketReportsClient() {
 
           <ResetFiltersButton hasFilters={hasFilters} onReset={resetFilters} />
 
+          <ResultCount showing={filtered.length} total={rows.length} label="tickets" />
+
           {/* Actions: Columns & Export */}
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center gap-2">
             <div className="relative">
               <AppButton
                 variant="outline"
@@ -666,7 +669,7 @@ export default function TicketReportsClient() {
                   <div className="absolute right-0 z-40 mt-1 w-64 rounded-md border border-border bg-elevated p-3 shadow-lg">
                     <div className="flex items-center justify-between pb-2 border-b border-border/60">
                       <span className="text-xs font-semibold text-foreground">Export Scope Indicator</span>
-                      <button type="button" onClick={() => setExportOpen(false)} className="text-muted hover:text-foreground">
+                      <button type="button" aria-label="Close export popover" onClick={() => setExportOpen(false)} className="text-muted hover:text-foreground">
                         <X className="h-3.5 w-3.5" />
                       </button>
                     </div>
@@ -722,7 +725,7 @@ export default function TicketReportsClient() {
 
         {/* Date Filter Controls */}
         <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-border/50 text-xs">
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
             <Calendar className="h-3.5 w-3.5 text-muted" aria-hidden />
             <span className="font-semibold text-subtle text-[11px]">Date Filter:</span>
             <select
@@ -737,7 +740,7 @@ export default function TicketReportsClient() {
           </div>
 
           {(dateMode === "CREATED" || dateMode === "BOTH") && (
-            <div className="flex items-center gap-1.5 shrink-0 bg-sunken/40 px-2 py-0.5 rounded border border-border/40">
+            <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0 bg-sunken/40 px-2 py-0.5 rounded border border-border/40">
               <span className="text-[11px] text-muted">Created:</span>
               <input
                 type="date"
@@ -757,6 +760,7 @@ export default function TicketReportsClient() {
               {(createdFrom || createdTo) && (
                 <button
                   type="button"
+                  aria-label="Clear created dates"
                   onClick={() => {
                     setCreatedFrom("");
                     setCreatedTo("");
@@ -770,7 +774,7 @@ export default function TicketReportsClient() {
           )}
 
           {(dateMode === "DUE" || dateMode === "BOTH") && (
-            <div className="flex items-center gap-1.5 shrink-0 bg-sunken/40 px-2 py-0.5 rounded border border-border/40">
+            <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0 bg-sunken/40 px-2 py-0.5 rounded border border-border/40">
               <span className="text-[11px] text-muted">Due:</span>
               <input
                 type="date"
@@ -790,6 +794,7 @@ export default function TicketReportsClient() {
               {(dueFrom || dueTo) && (
                 <button
                   type="button"
+                  aria-label="Clear due dates"
                   onClick={() => {
                     setDueFrom("");
                     setDueTo("");
@@ -819,7 +824,7 @@ export default function TicketReportsClient() {
           {query && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-accent-soft text-accent-soft-text border border-border">
               Search: &ldquo;{query}&rdquo;
-              <button type="button" onClick={() => setQuery("")} className="hover:text-danger">
+              <button type="button" aria-label="Remove search filter" onClick={() => setQuery("")} className="hover:text-danger">
                 <X className="h-3 w-3" />
               </button>
             </span>
@@ -828,7 +833,7 @@ export default function TicketReportsClient() {
           {kpiCard && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20">
               Card: {kpiCard}
-              <button type="button" onClick={() => setKpiCard(null)} className="hover:text-danger">
+              <button type="button" aria-label="Remove card filter" onClick={() => setKpiCard(null)} className="hover:text-danger">
                 <X className="h-3 w-3" />
               </button>
             </span>
@@ -837,7 +842,7 @@ export default function TicketReportsClient() {
           {scopes.map((s) => (
             <span key={s} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-accent-soft text-accent-soft-text border border-border">
               Scope: {s}
-              <button type="button" onClick={() => setScopes((p) => p.filter((x) => x !== s))} className="hover:text-danger">
+              <button type="button" aria-label={`Remove scope filter ${s}`} onClick={() => setScopes((p) => p.filter((x) => x !== s))} className="hover:text-danger">
                 <X className="h-3 w-3" />
               </button>
             </span>
@@ -846,7 +851,7 @@ export default function TicketReportsClient() {
           {statuses.map((s) => (
             <span key={s} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-accent-soft text-accent-soft-text border border-border">
               Status: {s}
-              <button type="button" onClick={() => setStatuses((p) => p.filter((x) => x !== s))} className="hover:text-danger">
+              <button type="button" aria-label={`Remove status filter ${s}`} onClick={() => setStatuses((p) => p.filter((x) => x !== s))} className="hover:text-danger">
                 <X className="h-3 w-3" />
               </button>
             </span>
@@ -855,7 +860,7 @@ export default function TicketReportsClient() {
           {priorities.map((p) => (
             <span key={p} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-accent-soft text-accent-soft-text border border-border">
               Priority: {p}
-              <button type="button" onClick={() => setPriorities((prev) => prev.filter((x) => x !== p))} className="hover:text-danger">
+              <button type="button" aria-label={`Remove priority filter ${p}`} onClick={() => setPriorities((prev) => prev.filter((x) => x !== p))} className="hover:text-danger">
                 <X className="h-3 w-3" />
               </button>
             </span>
@@ -864,7 +869,7 @@ export default function TicketReportsClient() {
           {departments.map((d) => (
             <span key={d} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-accent-soft text-accent-soft-text border border-border">
               Dept: {d}
-              <button type="button" onClick={() => setDepartments((p) => p.filter((x) => x !== d))} className="hover:text-danger">
+              <button type="button" aria-label={`Remove department filter ${d}`} onClick={() => setDepartments((p) => p.filter((x) => x !== d))} className="hover:text-danger">
                 <X className="h-3 w-3" />
               </button>
             </span>
@@ -873,7 +878,7 @@ export default function TicketReportsClient() {
           {categories.map((c) => (
             <span key={c} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-accent-soft text-accent-soft-text border border-border">
               Category: {c}
-              <button type="button" onClick={() => setCategories((p) => p.filter((x) => x !== c))} className="hover:text-danger">
+              <button type="button" aria-label={`Remove category filter ${c}`} onClick={() => setCategories((p) => p.filter((x) => x !== c))} className="hover:text-danger">
                 <X className="h-3 w-3" />
               </button>
             </span>
@@ -882,7 +887,7 @@ export default function TicketReportsClient() {
           {assignees.map((a) => (
             <span key={a} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-accent-soft text-accent-soft-text border border-border">
               Assignee: {a}
-              <button type="button" onClick={() => setAssignees((p) => p.filter((x) => x !== a))} className="hover:text-danger">
+              <button type="button" aria-label={`Remove assignee filter ${a}`} onClick={() => setAssignees((p) => p.filter((x) => x !== a))} className="hover:text-danger">
                 <X className="h-3 w-3" />
               </button>
             </span>
@@ -893,6 +898,7 @@ export default function TicketReportsClient() {
               Created: {createdFrom || "start"} → {createdTo || "now"}
               <button
                 type="button"
+                aria-label="Remove created date range filter"
                 onClick={() => {
                   setCreatedFrom("");
                   setCreatedTo("");
@@ -909,6 +915,7 @@ export default function TicketReportsClient() {
               Due: {dueFrom || "start"} → {dueTo || "now"}
               <button
                 type="button"
+                aria-label="Remove due date range filter"
                 onClick={() => {
                   setDueFrom("");
                   setDueTo("");

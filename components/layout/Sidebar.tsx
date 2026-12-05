@@ -803,7 +803,14 @@ export default function Sidebar({ isOpenMobile, onCloseMobile }: { isOpenMobile?
   // Phone "More" page (approved 1 Dec 2026, board 13): the same permitted items as grouped cards
   // with coloured icon tiles, like a phone app's settings screen.
   const { data: profile } = useProfile();
-  const TILE_HUES = ["#4f46e5", "#db2777", "#059669", "#d97706", "#0284c7", "#7c3aed", "#e11d48", "#0d9488"];
+  const TILE_HUES = [
+    "var(--primary)",
+    "var(--info)",
+    "var(--success)",
+    "var(--warning)",
+    "var(--danger)",
+    "var(--accent-soft-text)",
+  ];
   let tileIndex = 0;
   const renderMoreNav = () => (
     <nav aria-label="Main navigation" className="flex flex-col gap-5">
@@ -976,7 +983,7 @@ export default function Sidebar({ isOpenMobile, onCloseMobile }: { isOpenMobile?
             <Dialog.Title className="sr-only">More</Dialog.Title>
             <Dialog.Description className="sr-only">Your profile, modules and every page you can open</Dialog.Description>
             <div className="flex h-14 shrink-0 items-center justify-between px-4">
-              <span className="text-[22px] font-extrabold tracking-[-0.02em] text-heading">More</span>
+              <span className="text-[22px] font-semibold tracking-[-0.02em] text-heading">More</span>
               <Dialog.Close aria-label="Close" className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-surface text-muted shadow-[var(--elevation-sm)] hover:text-foreground">
                 <X className="h-5 w-5" aria-hidden />
               </Dialog.Close>
@@ -984,7 +991,7 @@ export default function Sidebar({ isOpenMobile, onCloseMobile }: { isOpenMobile?
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(24px+env(safe-area-inset-bottom))]">
               <div className="flex flex-col gap-5">
                 <Link href="/profile" prefetch={false} onClick={() => onCloseMobile?.()} className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-3.5 shadow-[var(--elevation-sm)]">
-                  <span className="app-hero inline-flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[15px] text-[15px] font-bold text-white">
+                  <span className="app-hero inline-flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[15px] text-[15px] font-bold text-primary-foreground">
                     {profile?.profile_photo ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={profile.profile_photo} alt="" className="h-full w-full object-cover" />

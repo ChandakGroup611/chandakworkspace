@@ -220,7 +220,7 @@ export const CorrectiveActions: React.FC = () => {
                   </td>
                   <td style={{ width: 120 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <div style={{ flex: 1, height: 6, background: 'rgba(255, 255, 255, 0.08)', borderRadius: 3, overflow: 'hidden' }}>
+                      <div style={{ flex: 1, height: 6, background: 'color-mix(in srgb, var(--foreground) 8%, transparent)', borderRadius: 3, overflow: 'hidden' }}>
                         <div style={{
                           width: `${act.progressPercent}%`,
                           height: '100%',
@@ -241,7 +241,7 @@ export const CorrectiveActions: React.FC = () => {
                         fontSize: '0.675rem',
                         fontWeight: 700,
                         background: 'var(--risk-critical-subtle)',
-                        color: '#FB7185'
+                        color: 'var(--risk-critical)'
                       }}>
                         {act.escalationLevel.replace(/_/g, ' ')}
                       </span>

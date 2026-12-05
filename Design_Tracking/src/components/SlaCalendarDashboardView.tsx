@@ -24,6 +24,8 @@ import {
 import { AppCard, AppCardContent, AppCardHeader, AppCardTitle } from "@/components/ui/AppCard";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { designDate } from "../utils/designDate";
+import { MetricStrip } from "@/components/ui/MetricStrip";
+import { formatDate, formatDateTime } from "@/components/ui/data";
 
 export function SlaCalendarDashboardView() {
   const [loading, setLoading] = useState(true);
@@ -167,19 +169,22 @@ export function SlaCalendarDashboardView() {
       </div>
 
       {error && (
-        <div className="rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-700 dark:text-rose-300">
+        <div className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger-text">
           {error}
         </div>
       )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        <AppCard><AppCardContent className="pt-4"><p className="text-xs text-muted-foreground">Active Trackers</p><p className="text-xl font-semibold tabular-nums mt-1">{summary.totalActive}</p></AppCardContent></AppCard>
-        <AppCard><AppCardContent className="pt-4"><p className="text-xs text-muted-foreground">Within SLA</p><p className="text-xl font-semibold tabular-nums mt-1 text-emerald-600 dark:text-emerald-400">{summary.withinSla}</p></AppCardContent></AppCard>
-        <AppCard><AppCardContent className="pt-4"><p className="text-xs text-muted-foreground">Due Soon</p><p className="text-xl font-semibold tabular-nums mt-1 text-amber-600 dark:text-amber-400">{summary.dueSoon}</p></AppCardContent></AppCard>
-        <AppCard><AppCardContent className="pt-4"><p className="text-xs text-muted-foreground">Breached</p><p className="text-xl font-semibold tabular-nums mt-1 text-rose-600 dark:text-rose-400">{summary.breached}</p></AppCardContent></AppCard>
-        <AppCard><AppCardContent className="pt-4"><p className="text-xs text-muted-foreground">SLA Paused</p><p className="text-xl font-semibold tabular-nums mt-1 text-sky-600 dark:text-sky-400">{summary.paused}</p></AppCardContent></AppCard>
-        <AppCard><AppCardContent className="pt-4"><p className="text-xs text-muted-foreground">Holidays ({year})</p><p className="text-xl font-semibold tabular-nums mt-1">{summary.holidayCount}</p></AppCardContent></AppCard>
-      </div>
+      <MetricStrip
+        columns={6}
+        items={[
+          { id: "active", label: "Active Trackers", value: summary.totalActive, tone: "neutral" },
+          { id: "within", label: "Within SLA", value: summary.withinSla, tone: "success" },
+          { id: "soon", label: "Due Soon", value: summary.dueSoon, tone: "warning" },
+          { id: "breached", label: "Breached", value: summary.breached, tone: "danger" },
+          { id: "paused", label: "SLA Paused", value: summary.paused, tone: "info" },
+          { id: "holidays", label: `Holidays (${year})`, value: summary.holidayCount, tone: "neutral" },
+        ]}
+      />
 
       <AppCard>
         <AppCardHeader>
@@ -214,23 +219,23 @@ export function SlaCalendarDashboardView() {
                       <td className="py-2.5 pr-3">{t.projectName}</td>
                       <td className="py-2.5 pr-3 whitespace-nowrap">
                         {t.slaPaused ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 text-sky-700 dark:text-sky-300 px-2 py-0.5 text-xs font-medium">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-info-soft text-info-text border border-info-border px-2 py-0.5 text-xs font-medium">
                             <PauseCircle className="w-3.5 h-3.5" />
                             Paused
                           </span>
                         ) : t.slaStatusCode === "SLA_BREACHED" ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 text-rose-700 dark:text-rose-300 px-2 py-0.5 text-xs font-medium">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-danger-soft text-danger-text border border-danger-border px-2 py-0.5 text-xs font-medium">
                             <AlertTriangle className="w-3.5 h-3.5" />
                             Breached
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-xs font-medium">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-success-soft text-success-text border border-success-border px-2 py-0.5 text-xs font-medium">
                             {t.slaStatusCode.replace(/_/g, " ")}
                           </span>
                         )}
                       </td>
                       <td className="py-2.5 pr-3 text-xs whitespace-nowrap">
-                        {t.slaDueAt ? new Date(t.slaDueAt).toLocaleDateString("en-IN") : "—"}
+                        {formatDate(t.slaDueAt)}
                       </td>
                       <td className="py-2.5 pr-3 text-xs tabular-nums">
                         {t.slaTotalPausedMinutes > 0 ? `${Math.round(t.slaTotalPausedMinutes / 60)}h` : "0h"}
@@ -341,7 +346,7 @@ export function SlaCalendarDashboardView() {
                     <button
                       type="button"
                       onClick={() => void handleDeleteHoliday(h.id)}
-                      className="p-1.5 text-rose-600 hover:bg-rose-500/10 rounded"
+                      className="p-1.5 text-danger-text hover:bg-danger-soft rounded"
                       aria-label="Delete holiday"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -369,7 +374,7 @@ export function SlaCalendarDashboardView() {
                         {l.drawingNumber} · {l.action}
                       </span>
                       <span className="text-muted-foreground">
-                        {new Date(l.createdAt).toLocaleString("en-IN")}
+                        {formatDateTime(l.createdAt)}
                       </span>
                     </div>
                     <p className="text-muted-foreground">
@@ -385,7 +390,7 @@ export function SlaCalendarDashboardView() {
       </div>
 
       {pauseTarget && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-[var(--overlay)] flex items-center justify-center p-4">
           <div className="bg-surface border border-border rounded-lg w-full max-w-md p-5 space-y-4">
             <h3 className="text-base font-semibold">Pause SLA — {pauseTarget.drawingNumber}</h3>
             <p className="text-xs text-muted-foreground">

@@ -177,15 +177,15 @@ export const Engagements: React.FC = () => {
                         height: 28,
                         borderRadius: 4,
                         background: isCompleted ? 'var(--status-pass)' :
-                                   isCurrent ? 'linear-gradient(135deg, var(--accent-gold), #B8860B)' : 'rgba(255, 255, 255, 0.05)',
-                        color: isCompleted || isCurrent ? '#080D1A' : 'var(--text-muted)',
+                                   isCurrent ? 'linear-gradient(135deg, var(--accent-gold), var(--warning))' : 'color-mix(in srgb, var(--foreground) 5%, transparent)',
+                        color: isCompleted || isCurrent ? 'var(--background)' : 'var(--text-muted)',
                         fontSize: '0.65rem',
                         fontWeight: 700,
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         cursor: 'default',
-                        boxShadow: isCurrent ? '0 0 10px rgba(212, 175, 55, 0.4)' : 'none'
+                        boxShadow: isCurrent ? '0 0 10px color-mix(in srgb, var(--accent-gold) 40%, transparent)' : 'none'
                       }}
                     >
                       {s.number}
@@ -401,7 +401,7 @@ export const Engagements: React.FC = () => {
               </div>
 
               <div style={{
-                background: 'rgba(212, 175, 55, 0.08)',
+                background: 'color-mix(in srgb, var(--accent-gold) 8%, transparent)',
                 padding: '10px 14px',
                 borderRadius: 'var(--radius-sm)',
                 fontSize: '0.725rem',

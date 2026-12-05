@@ -158,7 +158,7 @@ export const AuditPlan: React.FC = () => {
               <strong>Rajesh Shenoy (Lead Auditor)</strong>
               <span style={{ color: 'var(--risk-high)', fontWeight: 700 }}>88% Allocated</span>
             </div>
-            <div style={{ width: '100%', height: 6, background: 'rgba(255, 255, 255, 0.08)', borderRadius: 3, overflow: 'hidden' }}>
+            <div style={{ width: '100%', height: 6, background: 'color-mix(in srgb, var(--foreground) 8%, transparent)', borderRadius: 3, overflow: 'hidden' }}>
               <div style={{ width: '88%', height: '100%', background: 'var(--risk-high)' }} />
             </div>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 4 }}>
@@ -171,7 +171,7 @@ export const AuditPlan: React.FC = () => {
               <strong>Ananya Deshmukh (Auditor)</strong>
               <span style={{ color: 'var(--risk-critical)', fontWeight: 700 }}>94% Allocated</span>
             </div>
-            <div style={{ width: '100%', height: 6, background: 'rgba(255, 255, 255, 0.08)', borderRadius: 3, overflow: 'hidden' }}>
+            <div style={{ width: '100%', height: 6, background: 'color-mix(in srgb, var(--foreground) 8%, transparent)', borderRadius: 3, overflow: 'hidden' }}>
               <div style={{ width: '94%', height: '100%', background: 'var(--risk-critical)' }} />
             </div>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 4 }}>
@@ -184,7 +184,7 @@ export const AuditPlan: React.FC = () => {
               <strong>Pooja Iyer (Audit Manager)</strong>
               <span style={{ color: 'var(--status-pass)', fontWeight: 700 }}>72% Allocated</span>
             </div>
-            <div style={{ width: '100%', height: 6, background: 'rgba(255, 255, 255, 0.08)', borderRadius: 3, overflow: 'hidden' }}>
+            <div style={{ width: '100%', height: 6, background: 'color-mix(in srgb, var(--foreground) 8%, transparent)', borderRadius: 3, overflow: 'hidden' }}>
               <div style={{ width: '72%', height: '100%', background: 'var(--status-pass)' }} />
             </div>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 4 }}>
@@ -318,9 +318,9 @@ export const AuditPlan: React.FC = () => {
                               <div
                                 style={{
                                   background: isCurrentQuarter
-                                    ? 'linear-gradient(90deg, var(--accent-gold), #B8860B)'
-                                    : 'linear-gradient(90deg, var(--accent-teal), #0F766E)',
-                                  color: isCurrentQuarter ? '#080D1A' : '#FFFFFF',
+                                    ? 'linear-gradient(90deg, var(--accent-gold), var(--warning))'
+                                    : 'linear-gradient(90deg, var(--accent-teal), var(--accent-teal))',
+                                  color: isCurrentQuarter ? 'var(--background)' : 'var(--foreground)',
                                   borderRadius: 6,
                                   padding: '6px 10px',
                                   fontSize: '0.7rem',

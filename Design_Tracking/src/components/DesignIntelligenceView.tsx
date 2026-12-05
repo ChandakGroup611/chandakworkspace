@@ -10,11 +10,12 @@ import {
 } from "@/lib/actions/design-intelligence";
 import { AppCard, AppCardContent, AppCardHeader, AppCardTitle } from "@/components/ui/AppCard";
 import { EmptyState } from "@/components/ui/feedback/States";
+import { MetricStrip } from "@/components/ui/MetricStrip";
 
 const SEV_CLASS = {
-  CRITICAL: "bg-rose-500/10 text-rose-700 dark:text-rose-300",
-  HIGH: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  MEDIUM: "bg-sky-500/10 text-sky-700 dark:text-sky-300",
+  CRITICAL: "bg-danger-soft text-danger-text border border-danger-border",
+  HIGH: "bg-warning-soft text-warning-text border border-warning-border",
+  MEDIUM: "bg-info-soft text-info-text border border-info-border",
 };
 
 export function DesignIntelligenceView() {
@@ -91,7 +92,7 @@ export function DesignIntelligenceView() {
       </div>
 
       {error && (
-        <div className="rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-700 dark:text-rose-300">
+        <div className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger-text">
           {error}
         </div>
       )}
@@ -100,46 +101,39 @@ export function DesignIntelligenceView() {
         <p className="text-sm text-muted-foreground py-8 text-center">Analyzing portfolio design intelligence...</p>
       ) : (
         <>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <AppCard>
-              <AppCardContent className="pt-4">
-                <p className="text-xs text-muted-foreground">GFC Readiness Index</p>
-                <p className="text-2xl font-semibold tabular-nums mt-1 text-emerald-600 dark:text-emerald-400">
-                  {data.gfcReadinessPct}%
-                </p>
-                <p className="text-[11px] text-muted-foreground mt-0.5">
-                  {data.gfcApprovedCount} / {data.totalDrawings} drawings ready
-                </p>
-              </AppCardContent>
-            </AppCard>
-            <AppCard>
-              <AppCardContent className="pt-4">
-                <p className="text-xs text-muted-foreground">High Revision Churn</p>
-                <p className="text-2xl font-semibold tabular-nums mt-1 text-amber-600 dark:text-amber-400">
-                  {data.highChurnCount}
-                </p>
-                <p className="text-[11px] text-muted-foreground mt-0.5">Drawings with 2+ revisions</p>
-              </AppCardContent>
-            </AppCard>
-            <AppCard>
-              <AppCardContent className="pt-4">
-                <p className="text-xs text-muted-foreground">Stalled Trackers</p>
-                <p className="text-2xl font-semibold tabular-nums mt-1 text-sky-600 dark:text-sky-400">
-                  {data.stalledCount}
-                </p>
-                <p className="text-[11px] text-muted-foreground mt-0.5">Idle 7+ days</p>
-              </AppCardContent>
-            </AppCard>
-            <AppCard>
-              <AppCardContent className="pt-4">
-                <p className="text-xs text-muted-foreground">Overdue Expected</p>
-                <p className="text-2xl font-semibold tabular-nums mt-1 text-rose-600 dark:text-rose-400">
-                  {data.overdueExpectedCount}
-                </p>
-                <p className="text-[11px] text-muted-foreground mt-0.5">Unmatched past due date</p>
-              </AppCardContent>
-            </AppCard>
-          </div>
+          <MetricStrip
+            columns={4}
+            items={[
+              {
+                id: "gfc",
+                label: "GFC Readiness Index",
+                value: `${data.gfcReadinessPct}%`,
+                sublabel: `${data.gfcApprovedCount} / ${data.totalDrawings} drawings ready`,
+                tone: "success",
+              },
+              {
+                id: "churn",
+                label: "High Revision Churn",
+                value: data.highChurnCount,
+                sublabel: "Drawings with 2+ revisions",
+                tone: data.highChurnCount > 0 ? "warning" : "neutral",
+              },
+              {
+                id: "stalled",
+                label: "Stalled Trackers",
+                value: data.stalledCount,
+                sublabel: "Idle 7+ days",
+                tone: data.stalledCount > 0 ? "info" : "neutral",
+              },
+              {
+                id: "overdue",
+                label: "Overdue Expected",
+                value: data.overdueExpectedCount,
+                sublabel: "Unmatched past due date",
+                tone: data.overdueExpectedCount > 0 ? "danger" : "neutral",
+              },
+            ]}
+          />
 
           <AppCard>
             <AppCardHeader>

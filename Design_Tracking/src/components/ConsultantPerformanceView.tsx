@@ -2,19 +2,21 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Award, RefreshCw, Search, Users } from "lucide-react";
+import { RefreshCw, Users } from "lucide-react";
 import {
   fetchConsultantPerformanceAction,
   type ConsultantScorecardRow,
 } from "@/lib/actions/design-operations";
 import { AppCard, AppCardContent, AppCardHeader, AppCardTitle } from "@/components/ui/AppCard";
 import { EmptyState } from "@/components/ui/feedback/States";
+import { UniversalFilterBar } from "@/components/ui/UniversalFilterBar";
+import { MetricStrip } from "@/components/ui/MetricStrip";
 
 const TIER_BADGE: Record<ConsultantScorecardRow["tier"], string> = {
-  EXEMPLARY: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  ON_TRACK: "bg-sky-500/10 text-sky-700 dark:text-sky-300",
-  NEEDS_ATTENTION: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  CRITICAL: "bg-rose-500/10 text-rose-700 dark:text-rose-300",
+  EXEMPLARY: "bg-success-soft text-success-text border border-success-border",
+  ON_TRACK: "bg-info-soft text-info-text border border-info-border",
+  NEEDS_ATTENTION: "bg-warning-soft text-warning-text border border-warning-border",
+  CRITICAL: "bg-danger-soft text-danger-text border border-danger-border",
 };
 
 export function ConsultantPerformanceView() {
@@ -59,22 +61,36 @@ export function ConsultantPerformanceView() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search consultant or specialty..."
-              className="pl-9 pr-3 py-2 min-h-11 rounded-md border border-border bg-surface text-sm w-64 max-w-full"
-            />
+      <UniversalFilterBar
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search consultant or specialty..."
+        searchAriaLabel="Search consultant or specialty"
+        searchRight={
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/design/consultants"
+              className="inline-flex items-center gap-1.5 px-3 min-h-10 sm:h-9 rounded-[var(--radius-button)] border border-border bg-surface hover:bg-sunken text-xs font-medium"
+            >
+              <Users className="w-3.5 h-3.5 text-primary" />
+              <span>Directory</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => void loadData()}
+              className="inline-flex items-center gap-1.5 px-3 min-h-10 sm:h-9 rounded-[var(--radius-button)] border border-border bg-surface text-xs font-medium hover:bg-sunken cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Refresh
+            </button>
           </div>
+        }
+        filters={
           <select
             value={projectFilter}
             onChange={(e) => setProjectFilter(e.target.value)}
-            className="px-3 py-2 min-h-11 rounded-md border border-border bg-surface text-sm"
+            aria-label="Filter by project"
+            className="px-3 min-h-10 sm:h-9 rounded-[var(--radius-input)] border border-border bg-surface text-xs font-medium text-foreground"
           >
             <option value="">All Projects</option>
             {projects.map((p) => (
@@ -83,38 +99,33 @@ export function ConsultantPerformanceView() {
               </option>
             ))}
           </select>
-          <Link
-            href="/design/consultants"
-            className="inline-flex items-center gap-1.5 px-3 py-2 min-h-11 rounded-md border border-border bg-surface hover:bg-sunken text-sm font-medium"
-          >
-            <Users className="w-4 h-4 text-primary" />
-            <span>Directory</span>
-          </Link>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => void loadData()}
-          className="inline-flex items-center gap-1.5 px-3 py-2 min-h-11 rounded-md border border-border bg-surface text-sm hover:bg-elevated"
-        >
-          <RefreshCw className="w-4 h-4" />
-          Refresh
-        </button>
-      </div>
+        }
+        activeFilterCount={(search.trim() ? 1 : 0) + (projectFilter ? 1 : 0)}
+        onResetFilters={() => {
+          setSearch("");
+          setProjectFilter("");
+        }}
+        showingCount={filtered.length}
+        totalCount={scorecards.length}
+        countLabel="consultants"
+      />
 
       {error && (
-        <div className="rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-700 dark:text-rose-300">
+        <div className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger-text">
           {error}
         </div>
       )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        <AppCard><AppCardContent className="pt-4"><p className="text-xs text-muted-foreground">Consultants</p><p className="text-xl font-semibold tabular-nums mt-1">{summary.totalConsultants}</p></AppCardContent></AppCard>
-        <AppCard><AppCardContent className="pt-4"><p className="text-xs text-muted-foreground">Average Score</p><p className="text-xl font-semibold tabular-nums mt-1">{summary.avgScore}/100</p></AppCardContent></AppCard>
-        <AppCard><AppCardContent className="pt-4"><p className="text-xs text-muted-foreground">Exemplary</p><p className="text-xl font-semibold tabular-nums mt-1 text-emerald-600 dark:text-emerald-400">{summary.exemplaryCount}</p></AppCardContent></AppCard>
-        <AppCard><AppCardContent className="pt-4"><p className="text-xs text-muted-foreground">At Risk</p><p className="text-xl font-semibold tabular-nums mt-1 text-rose-600 dark:text-rose-400">{summary.atRiskCount}</p></AppCardContent></AppCard>
-        <AppCard><AppCardContent className="pt-4"><p className="text-xs text-muted-foreground">Avg First-Time Approval</p><p className="text-xl font-semibold tabular-nums mt-1">{summary.avgFirstTimeApprovalPct}%</p></AppCardContent></AppCard>
-      </div>
+      <MetricStrip
+        columns={5}
+        items={[
+          { id: "total", label: "Consultants", value: summary.totalConsultants, tone: "neutral" },
+          { id: "avg", label: "Average Score", value: `${summary.avgScore}/100`, tone: "neutral" },
+          { id: "exemplary", label: "Exemplary", value: summary.exemplaryCount, tone: "success" },
+          { id: "risk", label: "At Risk", value: summary.atRiskCount, tone: summary.atRiskCount > 0 ? "danger" : "neutral" },
+          { id: "fta", label: "Avg First-Time Approval", value: `${summary.avgFirstTimeApprovalPct}%`, tone: "neutral" },
+        ]}
+      />
 
       <AppCard>
         <AppCardHeader>
@@ -156,7 +167,7 @@ export function ConsultantPerformanceView() {
                       <td className="py-2.5 pr-3 text-right tabular-nums">{c.firstTimeApprovalPct}%</td>
                       <td className="py-2.5 pr-3 text-right tabular-nums">{c.avgRevisionsPerDrawing}</td>
                       <td className="py-2.5 pr-3 text-right tabular-nums">{c.avgTurnaroundDays}d</td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums text-rose-600 dark:text-rose-400">{c.slaBreachedCount}</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums text-danger-text">{c.slaBreachedCount}</td>
                       <td className="py-2.5 pr-3 text-right tabular-nums">{c.openRfisCount}</td>
                       <td className="py-2.5 pr-3 text-right font-semibold tabular-nums">{c.performanceScore}</td>
                       <td className="py-2.5 whitespace-nowrap">

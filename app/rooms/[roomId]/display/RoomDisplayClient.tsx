@@ -12,6 +12,7 @@ import {
   getRoomDisplayData,
 } from "@/lib/actions/meet/rooms";
 import { toast } from "react-toastify";
+import { confirmAction } from "@/components/ui/feedback/confirm";
 
 interface Props {
   initialData: any;
@@ -65,8 +66,8 @@ export default function RoomDisplayClient({ initialData, roomId }: Props) {
     });
   };
 
-  const handleEndEarly = () => {
-    if (!confirm("End current meeting and make room available immediately?")) return;
+  const handleEndEarly = async () => {
+    if (!(await confirmAction("End current meeting and make room available immediately?"))) return;
     startTransition(async () => {
       const res = await endEarlyFromDisplay(roomId);
       if (res.success) {
@@ -335,7 +336,7 @@ export default function RoomDisplayClient({ initialData, roomId }: Props) {
               <h4 className="text-sm font-bold text-white flex items-center gap-1.5">
                 <AlertCircle className="w-4 h-4 text-amber-400" /> Report Room Issue
               </h4>
-              <button onClick={() => setIsReportOpen(false)} className="text-slate-400 hover:text-white">
+              <button type="button" aria-label="Close report issue modal" onClick={() => setIsReportOpen(false)} className="text-slate-400 hover:text-white">
                 <X className="w-4 h-4" />
               </button>
             </div>

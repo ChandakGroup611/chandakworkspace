@@ -102,10 +102,10 @@ export default function JoinScreen({ ctx, initials }: { ctx: JoinContext; initia
 
   const start = new Date(ctx.scheduledStart);
   const timeLabel =
-    start.toLocaleDateString("en-IN", { timeZone: IST, weekday: "short", day: "numeric", month: "short" }) +
+    new Intl.DateTimeFormat("en-IN", { timeZone: IST, weekday: "short", day: "numeric", month: "short" }).format(start) +
     ", " +
-    start.toLocaleTimeString("en-IN", { timeZone: IST, hour: "numeric", minute: "2-digit" }) +
-    (ctx.scheduledEnd ? ` – ${new Date(ctx.scheduledEnd).toLocaleTimeString("en-IN", { timeZone: IST, hour: "numeric", minute: "2-digit" })}` : "");
+    new Intl.DateTimeFormat("en-IN", { timeZone: IST, hour: "numeric", minute: "2-digit" }).format(start) +
+    (ctx.scheduledEnd ? ` – ${new Intl.DateTimeFormat("en-IN", { timeZone: IST, hour: "numeric", minute: "2-digit" }).format(new Date(ctx.scheduledEnd))}` : "");
 
   const ended = ["mom_published", "published", "cancelled"].includes(ctx.status);
 
@@ -118,7 +118,7 @@ export default function JoinScreen({ ctx, initials }: { ctx: JoinContext; initia
       <div className="flex flex-wrap items-center justify-center gap-10">
         {/* Preview */}
         <div className="w-full max-w-[680px] flex-[1_1_480px] space-y-4">
-          <div className="relative aspect-video overflow-hidden rounded-2xl bg-[#1E2235]">
+          <div className="relative aspect-video overflow-hidden rounded-2xl border border-border bg-sunken">
             <video
               ref={videoRef}
               autoPlay
@@ -129,20 +129,20 @@ export default function JoinScreen({ ctx, initials }: { ctx: JoinContext; initia
             />
             {(!camOn || camError) && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
-                <span className="inline-flex h-24 w-24 items-center justify-center rounded-full bg-[#E0E7FF] text-[30px] font-bold text-[#3730A3]">{initials}</span>
+                <span className="inline-flex h-24 w-24 items-center justify-center rounded-full bg-accent-soft text-[30px] font-bold text-accent-soft-text">{initials}</span>
                 {!previewStarted && !camError ? (
                   <>
                     <button
                       type="button"
                       onClick={startPreview}
-                      className="inline-flex h-10 items-center rounded-lg bg-white px-4 text-[14px] font-semibold text-[#0F172A] hover:bg-[#F1F3F8] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       Check camera and mic
                     </button>
-                    <span className="text-[12.5px] text-[#C9CEE0]">Optional. You can join without it.</span>
+                    <span className="text-[12.5px] text-muted">Optional. You can join without it.</span>
                   </>
                 ) : (
-                  <span className="text-[14px] text-[#C9CEE0]">{camError || "Camera is off"}</span>
+                  <span className="text-[14px] text-muted">{camError || "Camera is off"}</span>
                 )}
               </div>
             )}
@@ -152,7 +152,7 @@ export default function JoinScreen({ ctx, initials }: { ctx: JoinContext; initia
                 onClick={() => setMicOn((v) => !v)}
                 aria-pressed={!micOn}
                 aria-label={micOn ? "Turn microphone off" : "Turn microphone on"}
-                className={`inline-flex h-12 w-12 items-center justify-center rounded-full text-white ${micOn ? "bg-[#2D3352] hover:bg-[#3B4266]" : "bg-danger"}`}
+                className={`inline-flex h-12 w-12 items-center justify-center rounded-full ${micOn ? "border border-border bg-elevated text-foreground hover:bg-surface-hover" : "bg-danger text-primary-foreground"}`}
               >
                 {micOn ? <Mic className="h-5 w-5" aria-hidden /> : <MicOff className="h-5 w-5" aria-hidden />}
               </button>
@@ -161,7 +161,7 @@ export default function JoinScreen({ ctx, initials }: { ctx: JoinContext; initia
                 onClick={() => (camError ? startPreview().then(() => setCamOn(true)) : setCamOn((v) => !v))}
                 aria-pressed={!camOn}
                 aria-label={camOn ? "Turn camera off" : "Turn camera on"}
-                className={`inline-flex h-12 w-12 items-center justify-center rounded-full text-white ${camOn && !camError ? "bg-[#2D3352] hover:bg-[#3B4266]" : "bg-danger"}`}
+                className={`inline-flex h-12 w-12 items-center justify-center rounded-full ${camOn && !camError ? "border border-border bg-elevated text-foreground hover:bg-surface-hover" : "bg-danger text-primary-foreground"}`}
               >
                 {camOn && !camError ? <Video className="h-5 w-5" aria-hidden /> : <VideoOff className="h-5 w-5" aria-hidden />}
               </button>

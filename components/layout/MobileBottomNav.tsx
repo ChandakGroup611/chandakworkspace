@@ -84,10 +84,10 @@ function getBudgetTabs(projectId?: string | null): Tab[] {
 
 // What + creates (1 Dec 2026): the same choices as "New item" on Home
 const CREATE = [
-  { label: "New task", href: "/workspaces/tasks?create=true", icon: FolderKanban, hue: "#4f46e5", permission: "TASKS_CREATE" },
-  { label: "New ticket", href: "/tickets?create=true", icon: Ticket, hue: "#db2777", permission: "TICKETS_CREATE" },
-  { label: "New requirement", href: "/requirements?create=true", icon: FileCheck2, hue: "#059669", permission: "REQUIREMENTS_CREATE" },
-  { label: "New workspace", href: "/workspaces?create=true", icon: FolderPlus, hue: "#d97706", permission: "WORKSPACES_CREATE" },
+  { label: "New task", href: "/workspaces/tasks?create=true", icon: FolderKanban, hue: "var(--primary)", permission: "TASKS_CREATE" },
+  { label: "New ticket", href: "/tickets?create=true", icon: Ticket, hue: "var(--info)", permission: "TICKETS_CREATE" },
+  { label: "New requirement", href: "/requirements?create=true", icon: FileCheck2, hue: "var(--success)", permission: "REQUIREMENTS_CREATE" },
+  { label: "New workspace", href: "/workspaces?create=true", icon: FolderPlus, hue: "var(--warning)", permission: "WORKSPACES_CREATE" },
 ];
 
 function moduleCodeForNavKey(key: string): string {
@@ -194,7 +194,7 @@ export default function MobileBottomNav({ onOpenMobileMenu }: { onOpenMobileMenu
               type="button"
               onClick={() => setCreateOpen(true)}
               aria-label="Create new"
-              className="app-hero -mt-4 inline-flex h-14 w-14 items-center justify-center rounded-[18px] text-white"
+              className="app-hero -mt-4 inline-flex h-14 w-14 items-center justify-center rounded-[18px] text-primary-foreground"
             >
               <Plus className="h-7 w-7" aria-hidden />
             </button>

@@ -515,7 +515,7 @@ export const ContinuousAnalytics: React.FC = () => {
                     <React.Fragment key={idx}>
                       <span style={{
                         padding: '6px 12px',
-                        background: 'rgba(212, 175, 55, 0.1)',
+                        background: 'color-mix(in srgb, var(--accent-gold) 10%, transparent)',
                         border: '1px solid var(--accent-gold)',
                         borderRadius: 6,
                         fontSize: '0.8rem',
