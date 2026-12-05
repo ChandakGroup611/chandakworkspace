@@ -154,7 +154,7 @@ const taskNavGroups: NavGroup[] = [
         permission: "SETTINGS_MANAGE",
         subItems: [
           { label: "Design gallery", href: "/settings", permission: "SETTINGS_THEME_VIEW" },
-          { label: "Identity and access", href: "/settings/identity", permission: "SETTINGS_IDENTITY_VIEW" },
+          { label: "Microsoft & identity", href: "/settings/identity", permission: "SETTINGS_IDENTITY_VIEW" },
           { label: "Communication centre", href: "/settings/communication", permission: "SETTINGS_COMMUNICATION_VIEW" },
           { label: "Notifications", href: "/settings/notifications", permission: "SETTINGS_NOTIFICATIONS_VIEW" },
           { label: "Billing and subscription", href: "/subscription", permission: "SETTINGS_MANAGE" }
@@ -320,7 +320,6 @@ const meetNavGroups: NavGroup[] = [
           { label: "Meeting templates", href: "/meet/admin?section=templates", permission: "MEET_SETTINGS" },
           { label: "Rooms and door screens", href: "/meet/admin?section=rooms", permission: "MEET_SETTINGS" },
           { label: "Email sending (SMTP)", href: "/meet/admin?section=email", permission: "MEET_SETTINGS" },
-          { label: "Teams & Azure Keys", href: "/meet/admin?section=teams", permission: "MEET_SETTINGS" },
         ],
       },
       {

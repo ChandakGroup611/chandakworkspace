@@ -1,0 +1,327 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { checkServerPermission } from "@/lib/permissions";
+import { getCachedUser } from "@/lib/auth/cached-user";
+import { supabaseAdmin } from "@/lib/supabase/service_role";
+import {
+  acquireMicrosoftGraphToken,
+  readIdentityAzureConfig,
+  readMeetAzure,
+} from "@/lib/utils/meet-azure";
+import { syncExistingUserFromMicrosoft } from "@/lib/auth/microsoft-graph";
+
+export interface MicrosoftIdentityFormState {
+  is_active: boolean;
+  tenant_id: string;
+  client_id: string;
+  authority_url: string;
+  force_sso: boolean;
+  auto_provision_users: boolean;
+  hasClientSecret: boolean;
+  hasEnvFallback: boolean;
+  migratedFromMeet: boolean;
+}
+
+async function hasIdentityViewAccess(): Promise<boolean> {
+  const [a, b, c] = await Promise.all([
+    checkServerPermission("SETTINGS_IDENTITY_VIEW"),
+    checkServerPermission("SYSTEM_SETTINGS_VIEW"),
+    checkServerPermission("SUPER_ADMIN"),
+  ]);
+  return a || b || c;
+}
+
+async function hasIdentityManageAccess(): Promise<boolean> {
+  const [a, b, c] = await Promise.all([
+    checkServerPermission("SETTINGS_IDENTITY_MANAGE"),
+    checkServerPermission("SYSTEM_SETTINGS_MANAGE"),
+    checkServerPermission("SUPER_ADMIN"),
+  ]);
+  return a || b || c;
+}
+
+function envFallbackPresent(): boolean {
+  return !!(
+    (process.env.AZURE_TENANT_ID || process.env.MICROSOFT_TENANT_ID) &&
+    (process.env.AZURE_CLIENT_ID || process.env.MICROSOFT_CLIENT_ID) &&
+    (process.env.AZURE_CLIENT_SECRET || process.env.MICROSOFT_CLIENT_SECRET)
+  );
+}
+
+/** Loads central Microsoft Entra / 365 settings, pre-seeding legacy Meet Azure keys if central is empty. */
+export async function getMicrosoftConfigAction(): Promise<{
+  success: boolean;
+  config?: MicrosoftIdentityFormState;
+  error?: string;
+}> {
+  if (!(await hasIdentityViewAccess())) {
+    return { success: false, error: "Permission denied." };
+  }
+
+  const [central, legacyMeet] = await Promise.all([readIdentityAzureConfig(), readMeetAzure()]);
+  const hasCentralCreds = !!(central?.tenant_id || central?.client_id || central?.client_secret_encrypted);
+  const usingLegacySeed = !hasCentralCreds && !!(legacyMeet?.tenant_id || legacyMeet?.client_id);
+
+  return {
+    success: true,
+    config: {
+      is_active: central ? central.is_active : !!legacyMeet?.active,
+      tenant_id: central?.tenant_id || legacyMeet?.tenant_id || "",
+      client_id: central?.client_id || legacyMeet?.client_id || "",
+      authority_url: central?.authority_url || "https://login.microsoftonline.com/common",
+      force_sso: central?.force_sso ?? false,
+      auto_provision_users: central?.auto_provision_users ?? false,
+      hasClientSecret: !!(central?.client_secret_encrypted || legacyMeet?.client_secret),
+      hasEnvFallback: envFallbackPresent(),
+      migratedFromMeet: usingLegacySeed,
+    },
+  };
+}
+
+/** Saves centralized Microsoft Entra / Azure keys used across SSO, Profile sync, Teams, Calendar & Messenger. */
+export async function saveMicrosoftConfigAction(input: {
+  is_active: boolean;
+  tenant_id: string;
+  client_id: string;
+  client_secret?: string;
+  authority_url?: string;
+  force_sso?: boolean;
+  auto_provision_users?: boolean;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    if (!(await hasIdentityManageAccess())) {
+      return { success: false, error: "Only administrators with Identity Manage access can save Microsoft configuration." };
+    }
+
+    const [central, legacyMeet] = await Promise.all([readIdentityAzureConfig(), readMeetAzure()]);
+    const keptSecret =
+      String(input.client_secret || "").trim() ||
+      central?.client_secret_encrypted ||
+      legacyMeet?.client_secret ||
+      "";
+
+    const tenantId = String(input.tenant_id || "").trim().slice(0, 120);
+    const clientId = String(input.client_id || "").trim().slice(0, 120);
+    const authorityUrl =
+      String(input.authority_url || "").trim() ||
+      (tenantId ? `https://login.microsoftonline.com/${tenantId}` : "https://login.microsoftonline.com/common");
+
+    if (input.is_active && (!tenantId || !clientId || !keptSecret)) {
+      return {
+        success: false,
+        error: "Enter Azure Tenant ID, Client ID, and Client Secret before enabling Microsoft integration.",
+      };
+    }
+
+    const payload = {
+      provider_type: "AZURE_AD",
+      tenant_id: tenantId,
+      client_id: clientId,
+      client_secret_encrypted: keptSecret,
+      authority_url: authorityUrl,
+      is_active: !!input.is_active,
+      force_sso: !!input.force_sso,
+      auto_provision_users: !!input.auto_provision_users,
+      updated_at: new Date().toISOString(),
+    };
+
+    if (central?.id) {
+      const { error } = await supabaseAdmin
+        .from("identity_provider_config")
+        .update(payload)
+        .eq("id", central.id);
+      if (error) return { success: false, error: error.message };
+    } else {
+      const { error } = await supabaseAdmin
+        .from("identity_provider_config")
+        .upsert(payload, { onConflict: "provider_type" });
+      if (error) return { success: false, error: error.message };
+    }
+
+    revalidatePath("/settings/identity");
+    revalidatePath("/meet/admin");
+    revalidatePath("/meet/automations");
+    revalidatePath("/users");
+    revalidatePath("/profile");
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Failed to save Microsoft configuration." };
+  }
+}
+
+/** Tests token exchange + directory user-read capability against Microsoft Graph. */
+export async function testMicrosoftConfigAction(input: {
+  tenant_id: string;
+  client_id: string;
+  client_secret?: string;
+}): Promise<{
+  success: boolean;
+  roles?: string[];
+  directoryReadOk?: boolean;
+  sampleUser?: string | null;
+  error?: string;
+}> {
+  try {
+    if (!(await hasIdentityViewAccess()) && !(await hasIdentityManageAccess())) {
+      return { success: false, error: "Permission denied." };
+    }
+
+    const [central, legacyMeet] = await Promise.all([readIdentityAzureConfig(), readMeetAzure()]);
+    const secret =
+      String(input.client_secret || "").trim() ||
+      central?.client_secret_encrypted ||
+      legacyMeet?.client_secret ||
+      "";
+    const tenantId = String(input.tenant_id || "").trim();
+    const clientId = String(input.client_id || "").trim();
+
+    if (!tenantId || !clientId || !secret) {
+      return { success: false, error: "Tenant ID, Client ID, and Client Secret are required to test." };
+    }
+
+    const { token, roles, error } = await acquireMicrosoftGraphToken({ tenantId, clientId, clientSecret: secret });
+    if (!token) {
+      return { success: false, error: error || "Could not acquire Microsoft Graph token." };
+    }
+
+    // Verify whether Graph directory user profile read works (User.Read.All)
+    let directoryReadOk = false;
+    let sampleUser: string | null = null;
+    try {
+      const probe = await fetch(
+        "https://graph.microsoft.com/v1.0/users?$top=1&$select=id,displayName,userPrincipalName",
+        {
+          headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+          cache: "no-store",
+        }
+      );
+      if (probe.ok) {
+        directoryReadOk = true;
+        const json = await probe.json();
+        const first = Array.isArray(json?.value) ? json.value[0] : null;
+        if (first) sampleUser = first.displayName || first.userPrincipalName || null;
+      }
+    } catch {
+      // Non-fatal: token still succeeded
+    }
+
+    return { success: true, roles, directoryReadOk, sampleUser };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Microsoft connection test failed." };
+  }
+}
+
+/** Fetches a single user's profile & photo as-is from Microsoft Graph and updates user_master. */
+export async function syncSingleUserFromMicrosoftAction(targetUserId?: string): Promise<{
+  success: boolean;
+  userRecord?: any;
+  error?: string;
+}> {
+  try {
+    const { user } = await getCachedUser();
+    if (!user) return { success: false, error: "Not authenticated." };
+
+    const effectiveUserId = targetUserId || user.id;
+    const isSelf = effectiveUserId === user.id;
+    if (!isSelf) {
+      const [canUsers, canIdentity, isAdmin] = await Promise.all([
+        checkServerPermission("USERS_MANAGE"),
+        checkServerPermission("SETTINGS_IDENTITY_MANAGE"),
+        checkServerPermission("SUPER_ADMIN"),
+      ]);
+      if (!(canUsers || canIdentity || isAdmin)) {
+        return { success: false, error: "Permission denied to sync another user's Microsoft profile." };
+      }
+    }
+
+    const { token, error: tokErr } = await acquireMicrosoftGraphToken();
+    if (!token) {
+      return {
+        success: false,
+        error: tokErr || "Microsoft configuration is not active. Ask your admin to configure Microsoft in System Base -> Microsoft & Identity.",
+      };
+    }
+
+    const { data: userRow, error: userErr } = await supabaseAdmin
+      .from("user_master")
+      .select("id, email, user_principal_name, microsoft_id, department_id, designation_id")
+      .eq("id", effectiveUserId)
+      .maybeSingle();
+
+    if (userErr || !userRow) {
+      return { success: false, error: "User record not found." };
+    }
+
+    const result = await syncExistingUserFromMicrosoft(userRow, token);
+    if (!result.updated) {
+      return {
+        success: false,
+        error: result.reason || "Could not fetch Microsoft profile for this user. Ensure User.Read.All permission is granted in Microsoft Entra.",
+      };
+    }
+
+    revalidatePath("/profile");
+    revalidatePath("/users");
+    revalidatePath(`/users/${effectiveUserId}`);
+    return { success: true, userRecord: result.userRecord };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Microsoft profile sync failed." };
+  }
+}
+
+/** Syncs all active Chandak Workspace users against Microsoft Graph user profiles as-is. */
+export async function syncAllUsersFromMicrosoftAction(): Promise<{
+  success: boolean;
+  total?: number;
+  synced?: number;
+  skipped?: number;
+  error?: string;
+}> {
+  try {
+    const [canIdentity, canUsers, isAdmin] = await Promise.all([
+      checkServerPermission("SETTINGS_IDENTITY_MANAGE"),
+      checkServerPermission("USERS_MANAGE"),
+      checkServerPermission("SUPER_ADMIN"),
+    ]);
+    if (!(canIdentity || canUsers || isAdmin)) {
+      return { success: false, error: "Permission denied." };
+    }
+
+    const { token, error: tokErr } = await acquireMicrosoftGraphToken();
+    if (!token) {
+      return {
+        success: false,
+        error: tokErr || "Microsoft credentials must be active before syncing user profiles.",
+      };
+    }
+
+    const { data: users, error: listErr } = await supabaseAdmin
+      .from("user_master")
+      .select("id, email, user_principal_name, microsoft_id, department_id, designation_id")
+      .eq("is_deleted", false)
+      .eq("is_active", true);
+
+    if (listErr) return { success: false, error: listErr.message };
+    const rows = users || [];
+
+    let synced = 0;
+    let skipped = 0;
+    const chunkSize = 5;
+    for (let i = 0; i < rows.length; i += chunkSize) {
+      const batch = rows.slice(i, i + chunkSize);
+      const settled = await Promise.all(batch.map((r) => syncExistingUserFromMicrosoft(r, token)));
+      for (const r of settled) {
+        if (r.updated) synced++;
+        else skipped++;
+      }
+    }
+
+    revalidatePath("/users");
+    revalidatePath("/profile");
+    revalidatePath("/settings/identity");
+    return { success: true, total: rows.length, synced, skipped };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Directory sync failed." };
+  }
+}

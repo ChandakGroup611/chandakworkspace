@@ -9,10 +9,8 @@ import { readMeetProjects } from "@/lib/utils/meet-projects";
 import { graceMinutes } from "@/lib/utils/meet-attendance";
 import AttendanceRulesCard from "@/components/meet/AttendanceRulesCard";
 import MeetMailServerCard from "@/components/meet/MeetMailServerCard";
-import MeetAzureConfigCard from "@/components/meet/MeetAzureConfigCard";
 import { getMeetSmtpForm } from "@/lib/actions/meet/mail-server";
-import { getMeetAzureForm } from "@/lib/actions/meet/azure-config";
-import { ShieldAlert } from "lucide-react";
+import { ShieldAlert, KeyRound, ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { AppButton } from "@/components/ui/AppButton";
 
@@ -63,27 +61,48 @@ export default async function MeetAdminPage({ searchParams }: { searchParams: Pr
   return (
     <div className="space-y-6">
       <MeetHeader
-        title={isAzure ? "Teams and Azure keys" : "Settings"}
+        title={isAzure ? "Microsoft configuration moved" : "Settings"}
         description={section ? "Chandak Meet settings. Other sections are under Settings in the menu on the left." : "Pick a section under Settings in the menu on the left."}
         breadcrumbs={[{ label: "Settings" }]}
       />
 
-      {/* "Teams & Azure Keys" in the menu opens only the Azure card (it used to fall back to Meeting rules) */}
-      {!isAzure && <MeetAdminClient
-        initialMasters={masters}
-        initialSettings={settings}
-        initialRoleMatrix={roleMatrix}
-        initialSLAPolicies={slaPolicies}
-        initialSLAInstances={slaInstances}
-        initialAlertRules={alertRules}
-        initialTemplates={templates}
-        initialProjects={projects}
-        section={section}
-      />}
-      {(!section || section === "policies") && <AttendanceRulesCard grace={await graceMinutes()} />}
-      {(!section || section === "policies" || isAzure) && (
-        <MeetAzureConfigCard initial={await getMeetAzureForm()} />
+      {isAzure ? (
+        <section className="theme-card-structural p-6 space-y-3">
+          <div className="flex items-start gap-3">
+            <div className="p-2.5 rounded-lg bg-accent-soft text-accent-soft-text shrink-0">
+              <KeyRound className="h-5 w-5" />
+            </div>
+            <div className="space-y-1">
+              <h2 className="text-[15px] font-semibold text-heading">
+                Microsoft &amp; Azure configuration now lives in Central System Settings
+              </h2>
+              <p className="text-[13px] text-muted max-w-2xl">
+                Microsoft Tenant ID, Client ID, Client Secret, Graph profile sync, and Teams integration are now managed centrally under <strong>System Base &rarr; Settings &rarr; Microsoft &amp; identity</strong>.
+              </p>
+            </div>
+          </div>
+          <div>
+            <Link href="/settings/identity">
+              <AppButton variant="primary" size="sm" rightIcon={<ArrowRight className="h-4 w-4" />}>
+                Open Microsoft &amp; Identity Settings
+              </AppButton>
+            </Link>
+          </div>
+        </section>
+      ) : (
+        <MeetAdminClient
+          initialMasters={masters}
+          initialSettings={settings}
+          initialRoleMatrix={roleMatrix}
+          initialSLAPolicies={slaPolicies}
+          initialSLAInstances={slaInstances}
+          initialAlertRules={alertRules}
+          initialTemplates={templates}
+          initialProjects={projects}
+          section={section}
+        />
       )}
+      {(!section || section === "policies") && <AttendanceRulesCard grace={await graceMinutes()} />}
       {section === "email" && <MeetMailServerCard initial={await getMeetSmtpForm()} />}
     </div>
   );

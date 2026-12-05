@@ -7,8 +7,9 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { AppCard, AppCardHeader, AppCardTitle, AppCardContent } from "@/components/ui/AppCard";
 import { AppInput } from "@/components/ui/AppInput";
 import { AppButton } from "@/components/ui/AppButton";
-import { Camera, Check, Briefcase, Mail, User, Shield, Key, ChevronRight, Lock, Loader2, AlertCircle, Building, Users, ChevronDown, BadgeCheck, Building2 } from "lucide-react";
+import { Camera, Check, Briefcase, Mail, User, Shield, Key, ChevronRight, Lock, Loader2, AlertCircle, Building, Users, ChevronDown, BadgeCheck, Building2, RefreshCw } from "lucide-react";
 import { updateMyProfile } from "@/lib/actions/settings";
+import { syncSingleUserFromMicrosoftAction } from "@/lib/actions/microsoft-identity";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 
 interface UserProfile {
@@ -82,6 +83,26 @@ export default function UserProfileEditor() {
   // Notifications
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [syncingMicrosoft, setSyncingMicrosoft] = useState(false);
+
+  const handleSyncFromMicrosoft = async () => {
+    setSyncingMicrosoft(true);
+    setSuccessMsg(null);
+    setErrorMsg(null);
+    try {
+      const res = await syncSingleUserFromMicrosoftAction();
+      if (!res.success || !res.userRecord) {
+        setErrorMsg(res.error || "Could not sync profile from Microsoft 365");
+      } else {
+        await loadUserProfile();
+        setSuccessMsg("Profile synced from Microsoft 365");
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Microsoft sync failed");
+    } finally {
+      setSyncingMicrosoft(false);
+    }
+  };
 
   useEffect(() => {
     loadUserProfile();
@@ -387,16 +408,33 @@ export default function UserProfileEditor() {
         <div className="lg:col-span-8 space-y-6 pb-20">
           <AppCard className="border-0 shadow-lg bg-card/60">
             <AppCardHeader className="pb-4 border-b border-border">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-lg bg-accent-soft text-accent-soft-text">
-                  <User className="h-5 w-5" />
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-lg bg-accent-soft text-accent-soft-text">
+                    <User className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <AppCardTitle className="text-lg">Personal information</AppCardTitle>
+                    <p className="text-xs text-muted mt-0.5">
+                      Profile details and attributes synced from Microsoft 365.
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <AppCardTitle className="text-lg">Personal information</AppCardTitle>
-                  <p className="text-xs text-muted mt-0.5">
-                    Your personal details are securely managed via Single Sign-On (SSO).
-                  </p>
-                </div>
+                <AppButton
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleSyncFromMicrosoft}
+                  disabled={syncingMicrosoft}
+                  className="min-h-11 sm:min-h-9 shrink-0"
+                >
+                  {syncingMicrosoft ? (
+                    <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-4 w-4 mr-1.5" />
+                  )}
+                  {syncingMicrosoft ? "Syncing..." : "Sync from Microsoft"}
+                </AppButton>
               </div>
             </AppCardHeader>
             <AppCardContent className="pt-6 space-y-6">
@@ -432,7 +470,7 @@ export default function UserProfileEditor() {
 
               {MICROSOFT_FIELDS.some(({ key }) => profile?.[key]) && (
                 <div className="space-y-3">
-                  <p className="text-[11px] font-semibold text-muted">From your Microsoft account (updated each time you sign in with Microsoft)</p>
+                  <p className="text-[11px] font-semibold text-muted">From Microsoft 365 (synced as-is from Microsoft Entra)</p>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {MICROSOFT_FIELDS.filter(({ key }) => profile?.[key]).map(({ key, label }) => (
                       <div key={key} className="space-y-2">

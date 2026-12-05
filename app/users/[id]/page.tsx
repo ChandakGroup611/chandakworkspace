@@ -7,6 +7,7 @@ import { AppButton } from "@/components/ui/AppButton";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { createClient } from "@/utils/supabase/client";
 import { saveUserAction, fetchUsersDashboardData, fetchUserModulesAction, fetchUserDashboardsAction } from "@/lib/actions/users";
+import { syncSingleUserFromMicrosoftAction } from "@/lib/actions/microsoft-identity";
 import { DASHBOARDS } from "@/lib/dashboards/registry";
 import { assignUserModules } from "@/lib/actions/module-switcher";
 import ChandakLoader from "@/components/ui/ChandakLoader";
@@ -103,8 +104,38 @@ export default function UserFormPage() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [syncingMicrosoft, setSyncingMicrosoft] = useState(false);
   const [errorAlert, setErrorAlert] = useState<string | null>(null);
   const [successAlert, setSuccessAlert] = useState<string | null>(null);
+
+  const handleSyncFromMicrosoft = async () => {
+    if (!isEditingMode) return;
+    setSyncingMicrosoft(true);
+    setErrorAlert(null);
+    setSuccessAlert(null);
+    try {
+      const res = await syncSingleUserFromMicrosoftAction(id);
+      if (!res.success || !res.userRecord) {
+        setErrorAlert(res.error || "Could not fetch user profile from Microsoft 365.");
+        return;
+      }
+      const rec = res.userRecord;
+      if (rec.full_name) setFormFullName(rec.full_name);
+      if (rec.department_id) setFormDeptId(rec.department_id);
+      if (rec.designation_id) setFormDesigId(rec.designation_id);
+      if (rec.profile_photo) setFormPhoto(rec.profile_photo);
+
+      const refreshed = await fetchUsersDashboardData();
+      if (refreshed?.departments) setDepartments(refreshed.departments);
+      if (refreshed?.designations) setDesignations(refreshed.designations);
+
+      setSuccessAlert("User profile synced as-is from Microsoft 365.");
+    } catch (err: any) {
+      setErrorAlert(err?.message || "Microsoft profile sync failed.");
+    } finally {
+      setSyncingMicrosoft(false);
+    }
+  };
 
   // Lookups
   const [departments, setDepartments] = useState<any[]>([]);
@@ -655,9 +686,24 @@ export default function UserFormPage() {
             {/* SECTION 1: Personal Identity */}
             <AppCard className={`overflow-hidden transition-all border-border`}>
               <AppCardHeader className={"bg-surface/50 pb-4"}>
-                <div className="flex items-center gap-2">
-                  <User className="h-5 w-5 text-accent-soft-text" />
-                  <AppCardTitle className="text-lg">Personal identity</AppCardTitle>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <User className="h-5 w-5 text-accent-soft-text" />
+                    <AppCardTitle className="text-lg">Personal identity</AppCardTitle>
+                  </div>
+                  {isEditingMode && (isSuperAdmin || id === currentUserId) && (
+                    <AppButton
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleSyncFromMicrosoft}
+                      disabled={syncingMicrosoft || saving}
+                      className="min-h-11 sm:min-h-9"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${syncingMicrosoft ? "animate-spin" : ""}`} />
+                      {syncingMicrosoft ? "Fetching..." : "Fetch from Microsoft"}
+                    </AppButton>
+                  )}
                 </div>
               </AppCardHeader>
               <AppCardContent className="p-6 space-y-8">

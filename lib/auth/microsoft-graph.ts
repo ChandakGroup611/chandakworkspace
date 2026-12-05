@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase/service_role";
+import { acquireMicrosoftGraphToken } from "@/lib/utils/meet-azure";
 
 export interface MicrosoftGraphProfile {
   microsoftId?: string;
@@ -15,79 +16,105 @@ export interface MicrosoftGraphProfile {
   companyName?: string;
 }
 
-/**
- * Safely fetches the authenticated user's profile from Microsoft Graph.
- * Handles missing, null, or inaccessible fields gracefully.
- */
-export async function fetchMicrosoftProfile(accessToken: string): Promise<MicrosoftGraphProfile | null> {
-  if (!accessToken) return null;
+const GRAPH_USER_SELECT =
+  "id,displayName,givenName,surname,mail,userPrincipalName,jobTitle,department,officeLocation,mobilePhone,businessPhones,companyName";
 
+function mapGraphUserResponse(data: any): MicrosoftGraphProfile {
+  return {
+    microsoftId: data?.id || undefined,
+    displayName: data?.displayName || undefined,
+    firstName: data?.givenName || undefined,
+    lastName: data?.surname || undefined,
+    email: data?.mail || undefined,
+    userPrincipalName: data?.userPrincipalName || undefined,
+    jobTitle: data?.jobTitle || undefined,
+    department: data?.department || undefined,
+    officeLocation: data?.officeLocation || undefined,
+    mobilePhone: data?.mobilePhone || undefined,
+    businessPhone: Array.isArray(data?.businessPhones) && data.businessPhones.length > 0 ? data.businessPhones[0] : undefined,
+    companyName: data?.companyName || undefined,
+  };
+}
+
+async function fetchGraphJson(url: string, accessToken: string): Promise<any | null> {
+  if (!accessToken) return null;
   try {
-    const res = await fetch("https://graph.microsoft.com/v1.0/me", {
+    const res = await fetch(url, {
       headers: {
         Authorization: `Bearer ${accessToken}`,
         Accept: "application/json",
       },
       cache: "no-store",
     });
-
     if (!res.ok) {
-      console.warn(`[Microsoft Graph] /me returned status ${res.status}`);
+      console.warn(`[Microsoft Graph] ${url} returned status ${res.status}`);
       return null;
     }
-
-    const data = await res.json();
-    return {
-      microsoftId: data.id || undefined,
-      displayName: data.displayName || undefined,
-      firstName: data.givenName || undefined,
-      lastName: data.surname || undefined,
-      email: data.mail || undefined,
-      userPrincipalName: data.userPrincipalName || undefined,
-      jobTitle: data.jobTitle || undefined,
-      department: data.department || undefined,
-      officeLocation: data.officeLocation || undefined,
-      mobilePhone: data.mobilePhone || undefined,
-      businessPhone: Array.isArray(data.businessPhones) && data.businessPhones.length > 0 ? data.businessPhones[0] : undefined,
-      companyName: data.companyName || undefined,
-    };
+    return await res.json();
   } catch (err) {
-    console.warn("[Microsoft Graph] Failed to fetch /me profile:", err);
+    console.warn(`[Microsoft Graph] Failed to fetch ${url}:`, err);
+    return null;
+  }
+}
+
+async function fetchGraphPhotoFromUrl(url: string, accessToken: string): Promise<{ buffer: Buffer; contentType: string } | null> {
+  if (!accessToken) return null;
+  try {
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: "no-store",
+    });
+    if (res.status === 404 || res.status === 403 || !res.ok) return null;
+    const contentType = res.headers.get("content-type") || "image/jpeg";
+    const arrayBuffer = await res.arrayBuffer();
+    return { buffer: Buffer.from(arrayBuffer), contentType };
+  } catch (err) {
+    console.warn("[Microsoft Graph] Failed to fetch profile photo:", err);
     return null;
   }
 }
 
 /**
- * Safely fetches the authenticated user's profile photo from Microsoft Graph.
- * Returns binary Buffer if photo is found, or null if not found (404/403) without error.
+ * Safely fetches the authenticated user's profile from Microsoft Graph (/me).
+ */
+export async function fetchMicrosoftProfile(accessToken: string): Promise<MicrosoftGraphProfile | null> {
+  const data = await fetchGraphJson(`https://graph.microsoft.com/v1.0/me?$select=${GRAPH_USER_SELECT}`, accessToken);
+  return data ? mapGraphUserResponse(data) : null;
+}
+
+/**
+ * Safely fetches the authenticated user's profile photo from Microsoft Graph (/me/photo/$value).
  */
 export async function fetchMicrosoftProfilePhoto(accessToken: string): Promise<{ buffer: Buffer; contentType: string } | null> {
-  if (!accessToken) return null;
+  return fetchGraphPhotoFromUrl("https://graph.microsoft.com/v1.0/me/photo/$value", accessToken);
+}
 
-  try {
-    const res = await fetch("https://graph.microsoft.com/v1.0/me/photo/$value", {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-      cache: "no-store",
-    });
+/**
+ * App-only Graph fetch for any user in Microsoft Entra ID by object ID, UPN, or email.
+ */
+export async function fetchMicrosoftUserByIdentifier(
+  appAccessToken: string,
+  identifier: string
+): Promise<MicrosoftGraphProfile | null> {
+  const id = String(identifier || "").trim();
+  if (!appAccessToken || !id) return null;
+  const data = await fetchGraphJson(
+    `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(id)}?$select=${GRAPH_USER_SELECT}`,
+    appAccessToken
+  );
+  return data ? mapGraphUserResponse(data) : null;
+}
 
-    if (res.status === 404 || res.status === 403 || !res.ok) {
-      // 404: No profile photo uploaded in Microsoft account
-      // 403: Insufficient permissions (e.g. tenant admin restricted photo access)
-      return null;
-    }
-
-    const contentType = res.headers.get("content-type") || "image/jpeg";
-    const arrayBuffer = await res.arrayBuffer();
-    return {
-      buffer: Buffer.from(arrayBuffer),
-      contentType,
-    };
-  } catch (err) {
-    console.warn("[Microsoft Graph] Failed to fetch profile photo:", err);
-    return null;
-  }
+export async function fetchMicrosoftUserPhotoByIdentifier(
+  appAccessToken: string,
+  identifier: string
+): Promise<{ buffer: Buffer; contentType: string } | null> {
+  const id = String(identifier || "").trim();
+  if (!appAccessToken || !id) return null;
+  return fetchGraphPhotoFromUrl(
+    `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(id)}/photo/$value`,
+    appAccessToken
+  );
 }
 
 /**
@@ -142,6 +169,80 @@ export interface SyncMicrosoftUserParams {
  * 4. Resolves department_id and designation_id if currently unassigned and match exists.
  * 5. Handles missing Graph data or permission restrictions safely without breaking login.
  */
+async function resolveDepartmentAndDesignation(
+  departmentName?: string | null,
+  jobTitle?: string | null,
+  currentDeptId?: string | null,
+  currentDesigId?: string | null
+): Promise<{ departmentId: string | null; designationId: string | null }> {
+  let departmentId = currentDeptId || null;
+  let designationId = currentDesigId || null;
+
+  if (!departmentId && departmentName) {
+    const { data: matchedDept } = await supabaseAdmin
+      .from("departments")
+      .select("id")
+      .ilike("name", departmentName.trim())
+      .eq("is_deleted", false)
+      .maybeSingle();
+    if (matchedDept?.id) departmentId = matchedDept.id;
+  }
+
+  if (!designationId && jobTitle) {
+    const { data: matchedDesig } = await supabaseAdmin
+      .from("designations")
+      .select("id")
+      .ilike("name", jobTitle.trim())
+      .eq("is_deleted", false)
+      .maybeSingle();
+    if (matchedDesig?.id) designationId = matchedDesig.id;
+  }
+
+  return { departmentId, designationId };
+}
+
+function buildMicrosoftUpdatePayload(params: {
+  nowIso: string;
+  lastLogin?: boolean;
+  fullName?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  msId?: string | null;
+  upn?: string | null;
+  jobTitle?: string | null;
+  departmentName?: string | null;
+  officeLocation?: string | null;
+  mobilePhone?: string | null;
+  businessPhone?: string | null;
+  companyName?: string | null;
+  photoUrl?: string | null;
+  resolvedDepartmentId?: string | null;
+  existingDepartmentId?: string | null;
+  resolvedDesignationId?: string | null;
+  existingDesignationId?: string | null;
+}): Record<string, any> {
+  const payload: Record<string, any> = {
+    updated_at: params.nowIso,
+    ms_profile_synced_at: params.nowIso,
+  };
+  if (params.lastLogin) payload.last_login_at = params.nowIso;
+  if (params.fullName) payload.full_name = params.fullName;
+  if (params.firstName) payload.first_name = params.firstName;
+  if (params.lastName) payload.last_name = params.lastName;
+  if (params.msId) payload.microsoft_id = params.msId;
+  if (params.upn) payload.user_principal_name = params.upn;
+  if (params.jobTitle) payload.job_title = params.jobTitle;
+  if (params.departmentName) payload.department_name = params.departmentName;
+  if (params.officeLocation) payload.office_location = params.officeLocation;
+  if (params.mobilePhone) payload.mobile_phone = params.mobilePhone;
+  if (params.businessPhone) payload.business_phone = params.businessPhone;
+  if (params.companyName) payload.company_name = params.companyName;
+  if (params.resolvedDepartmentId && !params.existingDepartmentId) payload.department_id = params.resolvedDepartmentId;
+  if (params.resolvedDesignationId && !params.existingDesignationId) payload.designation_id = params.resolvedDesignationId;
+  if (params.photoUrl) payload.profile_photo = params.photoUrl;
+  return payload;
+}
+
 export async function syncMicrosoftUserToMaster({
   authUserId,
   email,
@@ -153,7 +254,7 @@ export async function syncMicrosoftUserToMaster({
   isNewUser: boolean;
 }> {
   try {
-    // Step 1: Extract Graph Profile if provider_token is available
+    // Step 1: Extract Graph Profile from providerToken (/me), or fall back to app-only Graph using configured Azure keys
     let graphProfile: MicrosoftGraphProfile | null = null;
     let photoUrl: string | null = null;
 
@@ -166,6 +267,21 @@ export async function syncMicrosoftUserToMaster({
 
       if (photoResult) {
         photoUrl = await uploadProfilePhoto(authUserId, photoResult);
+      }
+    }
+
+    if (!graphProfile) {
+      const lookupId = userMetadata?.oid || userMetadata?.preferred_username || email || userMetadata?.email;
+      if (lookupId) {
+        const { token: appToken } = await acquireMicrosoftGraphToken();
+        if (appToken) {
+          const [profileResult, photoResult] = await Promise.all([
+            fetchMicrosoftUserByIdentifier(appToken, String(lookupId)),
+            photoUrl ? Promise.resolve(null) : fetchMicrosoftUserPhotoByIdentifier(appToken, String(lookupId)),
+          ]);
+          if (profileResult) graphProfile = profileResult;
+          if (photoResult) photoUrl = await uploadProfilePhoto(authUserId, photoResult);
+        }
       }
     }
 
@@ -220,67 +336,39 @@ export async function syncMicrosoftUserToMaster({
       existingUser = userByEmail;
     }
 
-    // Step 4: Department & Designation auto-resolution (if currently unassigned)
-    let resolvedDepartmentId = existingUser?.department_id || null;
-    let resolvedDesignationId = existingUser?.designation_id || null;
-
-    if (!resolvedDepartmentId && departmentName) {
-      const { data: matchedDept } = await supabaseAdmin
-        .from("departments")
-        .select("id")
-        .ilike("name", departmentName.trim())
-        .eq("is_deleted", false)
-        .maybeSingle();
-
-      if (matchedDept?.id) {
-        resolvedDepartmentId = matchedDept.id;
-      }
-    }
-
-    if (!resolvedDesignationId && jobTitle) {
-      const { data: matchedDesig } = await supabaseAdmin
-        .from("designations")
-        .select("id")
-        .ilike("name", jobTitle.trim())
-        .eq("is_deleted", false)
-        .maybeSingle();
-
-      if (matchedDesig?.id) {
-        resolvedDesignationId = matchedDesig.id;
-      }
-    }
+    // Step 4: Department & Designation matching (if currently unassigned)
+    const { departmentId: resolvedDepartmentId, designationId: resolvedDesignationId } =
+      await resolveDepartmentAndDesignation(
+        departmentName,
+        jobTitle,
+        existingUser?.department_id,
+        existingUser?.designation_id
+      );
 
     const nowIso = new Date().toISOString();
 
     // Step 5: Update Existing User or Provision New User
     if (existingUser) {
-      const updatePayload: Record<string, any> = {
-        last_login_at: nowIso,
-        updated_at: nowIso,
-        ms_profile_synced_at: nowIso,
-      };
-
-      if (fullName && (!existingUser.full_name || existingUser.full_name === "New Personnel" || existingUser.full_name === "New User")) {
-        updatePayload.full_name = fullName;
-      }
-      if (firstName && !existingUser.first_name) updatePayload.first_name = firstName;
-      if (lastName && !existingUser.last_name) updatePayload.last_name = lastName;
-      if (msId && !existingUser.microsoft_id) updatePayload.microsoft_id = msId;
-      if (upn && !existingUser.user_principal_name) updatePayload.user_principal_name = upn;
-      if (jobTitle && !existingUser.job_title) updatePayload.job_title = jobTitle;
-      if (departmentName && !existingUser.department_name) updatePayload.department_name = departmentName;
-      if (officeLocation && !existingUser.office_location) updatePayload.office_location = officeLocation;
-      if (mobilePhone && !existingUser.mobile_phone) updatePayload.mobile_phone = mobilePhone;
-      if (businessPhone && !existingUser.business_phone) updatePayload.business_phone = businessPhone;
-      if (companyName && !existingUser.company_name) updatePayload.company_name = companyName;
-
-      if (resolvedDepartmentId && !existingUser.department_id) updatePayload.department_id = resolvedDepartmentId;
-      if (resolvedDesignationId && !existingUser.designation_id) updatePayload.designation_id = resolvedDesignationId;
-
-      // Update profile photograph if a fresh one was retrieved from Microsoft Graph
-      if (photoUrl) {
-        updatePayload.profile_photo = photoUrl;
-      }
+      const updatePayload = buildMicrosoftUpdatePayload({
+        nowIso,
+        lastLogin: true,
+        fullName,
+        firstName,
+        lastName,
+        msId,
+        upn,
+        jobTitle,
+        departmentName,
+        officeLocation,
+        mobilePhone,
+        businessPhone,
+        companyName,
+        photoUrl,
+        resolvedDepartmentId,
+        existingDepartmentId: existingUser.department_id,
+        resolvedDesignationId,
+        existingDesignationId: existingUser.designation_id,
+      });
 
       const { data: updatedRecord, error: updateError } = await supabaseAdmin
         .from("user_master")
@@ -364,4 +452,88 @@ export async function syncMicrosoftUserToMaster({
     console.error("[Microsoft Graph] syncMicrosoftUserToMaster error:", err);
     return { success: false, userRecord: null, isNewUser: false };
   }
+}
+
+/**
+ * Fetches a user's Microsoft Graph profile + photo using the centrally configured
+ * Azure app token and syncs all Microsoft attributes as-is into `user_master`.
+ */
+export async function syncExistingUserFromMicrosoft(
+  userRow: {
+    id: string;
+    email?: string | null;
+    user_principal_name?: string | null;
+    microsoft_id?: string | null;
+    department_id?: string | null;
+    designation_id?: string | null;
+  },
+  appToken: string
+): Promise<{ updated: boolean; profile?: MicrosoftGraphProfile | null; userRecord?: any; reason?: string }> {
+  const candidates = Array.from(
+    new Set(
+      [userRow.microsoft_id, userRow.user_principal_name, userRow.email]
+        .map((s) => String(s || "").trim())
+        .filter(Boolean)
+    )
+  );
+  if (candidates.length === 0) {
+    return { updated: false, reason: "No Microsoft ID, UPN, or email on record" };
+  }
+
+  let graphProfile: MicrosoftGraphProfile | null = null;
+  let matchedIdentifier: string | null = null;
+  for (const id of candidates) {
+    graphProfile = await fetchMicrosoftUserByIdentifier(appToken, id);
+    if (graphProfile) {
+      matchedIdentifier = id;
+      break;
+    }
+  }
+  if (!graphProfile || !matchedIdentifier) {
+    return { updated: false, reason: "User not found in Microsoft Entra directory" };
+  }
+
+  const photoResult = await fetchMicrosoftUserPhotoByIdentifier(appToken, graphProfile.microsoftId || matchedIdentifier);
+  const photoUrl = photoResult ? await uploadProfilePhoto(userRow.id, photoResult) : null;
+
+  const { departmentId: resolvedDepartmentId, designationId: resolvedDesignationId } =
+    await resolveDepartmentAndDesignation(
+      graphProfile.department,
+      graphProfile.jobTitle,
+      userRow.department_id,
+      userRow.designation_id
+    );
+
+  const nowIso = new Date().toISOString();
+  const updatePayload = buildMicrosoftUpdatePayload({
+    nowIso,
+    fullName: graphProfile.displayName,
+    firstName: graphProfile.firstName,
+    lastName: graphProfile.lastName,
+    msId: graphProfile.microsoftId,
+    upn: graphProfile.userPrincipalName ? graphProfile.userPrincipalName.toLowerCase() : null,
+    jobTitle: graphProfile.jobTitle,
+    departmentName: graphProfile.department,
+    officeLocation: graphProfile.officeLocation,
+    mobilePhone: graphProfile.mobilePhone,
+    businessPhone: graphProfile.businessPhone,
+    companyName: graphProfile.companyName,
+    photoUrl,
+    resolvedDepartmentId,
+    existingDepartmentId: userRow.department_id,
+    resolvedDesignationId,
+    existingDesignationId: userRow.designation_id,
+  });
+
+  const { data: updatedRecord, error } = await supabaseAdmin
+    .from("user_master")
+    .update(updatePayload)
+    .eq("id", userRow.id)
+    .select()
+    .single();
+
+  if (error) {
+    return { updated: false, reason: error.message };
+  }
+  return { updated: true, profile: graphProfile, userRecord: updatedRecord };
 }

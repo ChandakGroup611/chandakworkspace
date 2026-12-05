@@ -86,7 +86,14 @@ export default async function AutomationsPage() {
             <div className="mt-3 rounded-lg bg-sunken p-3 text-[13px] text-subtle">
               <p className="font-semibold text-foreground">For the Microsoft 365 admin</p>
               <ol className="mt-1 list-decimal space-y-1 pl-5">
-                {!teams.configured && <li>Register an app in Microsoft Entra and add its tenant ID, client ID and secret to the server settings.</li>}
+                {!teams.configured && (
+                  <li>
+                    Register an app in Microsoft Entra and add its tenant ID, client ID and secret in{" "}
+                    <Link href="/settings/identity" className="font-semibold text-primary hover:underline">
+                      System Base &rarr; Microsoft &amp; Identity
+                    </Link>.
+                  </li>
+                )}
                 <li>
                   Give the app these Microsoft Graph application permissions and grant admin consent:{" "}
                   <span className="font-mono text-[12.5px] text-foreground">{teams.missing.join(", ")}</span>

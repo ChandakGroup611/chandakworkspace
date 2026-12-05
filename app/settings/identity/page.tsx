@@ -3,13 +3,15 @@ import React from "react";
 import { Metadata } from "next";
 import IdentityProviderForm from "@/components/settings/IdentityProviderForm";
 import { AccessRestricted } from "@/components/errors/AccessRestricted";
+import { PageContainer } from "@/components/layout/PageContainer";
+import { PageHeader } from "@/components/layout/PageHeader";
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: "Identity & access · Chandak Workspace",
-  description: "Configure Microsoft 365 single sign-on and enterprise authentication policies.",
+  title: "Microsoft & Identity · Chandak Workspace",
+  description: "Configure central Microsoft Entra ID (Azure AD) credentials, SSO, and Microsoft Graph user profile synchronization.",
 };
 
 export default async function IdentitySettingsPage() {
@@ -19,22 +21,19 @@ export default async function IdentitySettingsPage() {
       <AccessRestricted
         requiredRole="Super Admin"
         requiredPermission="SETTINGS_IDENTITY_VIEW"
-        moduleName="Identity & Access"
+        moduleName="Microsoft & Identity"
       />
     );
   }
 
   return (
-    <div className="w-full max-w-5xl mx-auto space-y-8 pb-12">
-      <header className="border-b border-border pb-4 animate-in fade-in duration-150">
-        <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading ">
-          Identity & access management
-        </h1>
-        </header>
+    <PageContainer size="narrow">
+      <PageHeader
+        title="Microsoft & Identity"
+        description="Central Microsoft Entra ID (Azure AD) keys powering SSO, Microsoft Graph user profile sync, Microsoft Teams, Outlook Calendar, and Messenger."
+      />
 
-      <div className="space-y-8">
-        <IdentityProviderForm />
-      </div>
-    </div>
+      <IdentityProviderForm />
+    </PageContainer>
   );
 }

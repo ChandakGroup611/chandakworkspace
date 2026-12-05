@@ -1,261 +1,438 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { AppButton } from '@/components/ui/AppButton';
-import { CheckCircle, Shield, Key, Link2, Users, Save, Loader2, AlertCircle } from "lucide-react";
-import { saveSettingsEntity } from "@/lib/actions/settings";
-import { createClient } from "@/utils/supabase/client";
+import React, { useState, useEffect, useTransition } from "react";
+import { toast } from "react-toastify";
+import { AppButton } from "@/components/ui/AppButton";
+import { Shield, Key, Link2, Users, Save, Plug, RefreshCw, AlertCircle, CheckCircle2 } from "lucide-react";
 import { usePermissions } from "@/hooks/usePermissions";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import { AccessRestricted } from "@/components/errors/AccessRestricted";
+import {
+  getMicrosoftConfigAction,
+  saveMicrosoftConfigAction,
+  testMicrosoftConfigAction,
+  syncAllUsersFromMicrosoftAction,
+  type MicrosoftIdentityFormState,
+} from "@/lib/actions/microsoft-identity";
+
+const EMPTY_FORM: MicrosoftIdentityFormState = {
+  is_active: false,
+  tenant_id: "",
+  client_id: "",
+  authority_url: "https://login.microsoftonline.com/common",
+  force_sso: false,
+  auto_provision_users: false,
+  hasClientSecret: false,
+  hasEnvFallback: false,
+  migratedFromMeet: false,
+};
 
 export default function IdentityProviderForm() {
-  const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
-  const [toastMsg, setToastMsg] = useState<{type: "success" | "error", text: string} | null>(null);
-  const { hasPermission, loading: permsLoading } = usePermissions();
+  const [form, setForm] = useState<MicrosoftIdentityFormState>(EMPTY_FORM);
+  const [clientSecretInput, setClientSecretInput] = useState("");
+  const [pending, startTransition] = useTransition();
+  const [syncingUsers, setSyncingUsers] = useState(false);
+  const [testResult, setTestResult] = useState<{
+    ok: boolean;
+    message: string;
+    roles?: string[];
+  } | null>(null);
 
-  const triggerToast = (text: string, type: "success" | "error" = "success") => {
-    setToastMsg({ text, type });
-    setTimeout(() => setToastMsg(null), 3000);
-  };
-
-  const [config, setConfig] = useState<any>({
-    provider_type: "AZURE_AD",
-    tenant_id: "",
-    client_id: "",
-    client_secret_encrypted: "",
-    authority_url: "https://login.microsoftonline.com/common",
-    is_active: false,
-    force_sso: false,
-    auto_provision_users: false
-  });
-
-  const supabase = createClient();
+  const { hasPermission, roleCode, loading: permsLoading } = usePermissions();
+  const canView =
+    roleCode === "SUPER_ADMIN" ||
+    hasPermission("SETTINGS_IDENTITY_VIEW") ||
+    hasPermission("SYSTEM_SETTINGS_VIEW");
+  const canManage =
+    roleCode === "SUPER_ADMIN" ||
+    hasPermission("SETTINGS_IDENTITY_MANAGE") ||
+    hasPermission("SYSTEM_SETTINGS_MANAGE");
 
   useEffect(() => {
-    async function loadConfig() {
-      try {
-        const { data, error } = await supabase
-          .from("identity_provider_config")
-          .select("*")
-          .eq("provider_type", "AZURE_AD")
-          .single();
-        
-        if (data && !error) {
-          setConfig(data);
-        }
-      } catch (err) {
-        // Ignore, likely no record exists yet
-      } finally {
-        setFetching(false);
+    let active = true;
+    async function load() {
+      const res = await getMicrosoftConfigAction();
+      if (!active) return;
+      if (res.success && res.config) {
+        setForm(res.config);
       }
+      setFetching(false);
     }
-    loadConfig();
-  }, [supabase]);
+    void load();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const handleSave = async () => {
-    setLoading(true);
-    try {
-      const { data: existing } = await supabase
-        .from("identity_provider_config")
-        .select("id")
-        .eq("provider_type", "AZURE_AD")
-        .single();
+  const handleSave = () => {
+    startTransition(async () => {
+      const res = await saveMicrosoftConfigAction({
+        is_active: form.is_active,
+        tenant_id: form.tenant_id,
+        client_id: form.client_id,
+        client_secret: clientSecretInput,
+        authority_url: form.authority_url,
+        force_sso: form.force_sso,
+        auto_provision_users: form.auto_provision_users,
+      });
 
-      if (existing?.id) {
-        const res = await saveSettingsEntity("identity_provider_config", config, existing.id);
-        if (!res.success) throw new Error(res.error);
-      } else {
-        const res = await saveSettingsEntity("identity_provider_config", config);
-        if (!res.success) throw new Error(res.error);
+      if (!res.success) {
+        toast.error(res.error || "Failed to save Microsoft configuration.");
+        return;
       }
 
-      triggerToast("Identity provider configuration saved", "success");
-    } catch (err: any) {
-      triggerToast(err.message || "Failed to save configuration", "error");
+      toast.success("Microsoft & Entra ID configuration saved centrally.");
+      setClientSecretInput("");
+      const refreshed = await getMicrosoftConfigAction();
+      if (refreshed.success && refreshed.config) {
+        setForm(refreshed.config);
+      }
+    });
+  };
+
+  const handleTest = () => {
+    setTestResult(null);
+    startTransition(async () => {
+      const res = await testMicrosoftConfigAction({
+        tenant_id: form.tenant_id,
+        client_id: form.client_id,
+        client_secret: clientSecretInput,
+      });
+
+      if (!res.success) {
+        setTestResult({ ok: false, message: res.error || "Connection test failed." });
+        toast.error(res.error || "Microsoft connection test failed.");
+        return;
+      }
+
+      const dirStatus = res.directoryReadOk
+        ? `User directory read verified${res.sampleUser ? ` (sample: ${res.sampleUser})` : ""}.`
+        : "Token acquired, but User.Read.All admin consent was not detected for directory profile sync.";
+
+      setTestResult({
+        ok: true,
+        message: `Connected cleanly. ${dirStatus}`,
+        roles: res.roles || [],
+      });
+      toast.success("Microsoft Entra connection succeeded.");
+    });
+  };
+
+  const handleSyncAllUsers = async () => {
+    setSyncingUsers(true);
+    try {
+      const res = await syncAllUsersFromMicrosoftAction();
+      if (!res.success) {
+        toast.error(res.error || "Failed to sync user profiles from Microsoft.");
+        return;
+      }
+      toast.success(`Synced ${res.synced ?? 0} of ${res.total ?? 0} user profile(s) from Microsoft 365.`);
     } finally {
-      setLoading(false);
+      setSyncingUsers(false);
     }
   };
 
   if (fetching || permsLoading) {
     return (
       <div className="flex justify-center py-12">
-        <ChandakLoader size="md" title="Loading identity provider…" />
+        <ChandakLoader size="md" title="Loading Microsoft configuration…" />
       </div>
     );
   }
 
-  if (!hasPermission("SETTINGS_IDENTITY_VIEW")) {
+  if (!canView) {
     return (
       <AccessRestricted
         requiredRole="Super Admin"
         requiredPermission="SETTINGS_IDENTITY_VIEW"
-        moduleName="Identity & Access"
+        moduleName="Microsoft & Identity"
       />
     );
   }
 
   return (
     <div className="space-y-6 animate-in fade-in duration-150">
-      
-      {/* Overview Card */}
-      <div className="bg-surface border border-border rounded-lg p-6 shadow-sm">
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center space-x-3">
+      {form.migratedFromMeet && (
+        <div className="flex items-start gap-3 rounded-lg border border-info-border bg-info-soft p-4 text-sm text-info-text">
+          <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-semibold">Legacy Chandak Meet Azure keys detected and pre-filled</p>
+            <p className="text-xs mt-0.5 opacity-90">
+              Azure keys were shifted here so SSO, User Profile sync, Teams links, Outlook Calendar, Tickets, and Messenger all use one central configuration. Click <strong>Save Configuration</strong> to finalize central storage.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Microsoft Entra ID (Azure AD) App Keys */}
+      <div className="bg-surface border border-border rounded-lg p-6 shadow-sm space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
             <div className="p-2 bg-accent-soft text-accent-soft-text rounded-lg">
               <Shield className="w-6 h-6" />
             </div>
             <div>
-              <h2 className="text-xl font-semibold text-heading">Microsoft Entra ID (Azure AD)</h2>
+              <h2 className="text-lg font-semibold text-heading">Microsoft Entra ID (Azure AD) &amp; 365</h2>
+              <p className="text-xs text-muted mt-0.5">
+                Central Azure credentials powering Microsoft SSO, Graph user profile sync, Teams meetings, and Outlook calendar sync.
+              </p>
             </div>
           </div>
-          <div className="flex items-center space-x-2">
+          <label className="flex items-center gap-2.5 cursor-pointer">
             <span className="text-sm font-medium text-muted">Status</span>
-            <button 
+            <button
               type="button"
               role="switch"
-              aria-checked={config.is_active}
-              aria-label="Toggle Entra ID status"
-              onClick={() => setConfig({ ...config, is_active: !config.is_active })}
-              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${config.is_active ? 'bg-primary' : 'bg-sunken border border-border'}`}
+              aria-checked={form.is_active}
+              aria-label="Toggle Microsoft integration status"
+              disabled={!canManage}
+              onClick={() => setForm((prev) => ({ ...prev, is_active: !prev.is_active }))}
+              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                form.is_active ? "bg-primary" : "bg-sunken border border-border"
+              }`}
             >
-              <span className={`inline-block h-4 w-4 transform rounded-full bg-surface transition-transform ${config.is_active ? 'translate-x-6' : 'translate-x-1'}`} />
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-surface transition-transform ${
+                  form.is_active ? "translate-x-6" : "translate-x-1"
+                }`}
+              />
             </button>
-          </div>
+            <span className="text-xs font-semibold text-foreground">{form.is_active ? "On" : "Off"}</span>
+          </label>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-subtle">Tenant ID</label>
-            <input 
-              type="text" 
-              value={config.tenant_id || ""}
-              onChange={(e) => setConfig({ ...config, tenant_id: e.target.value })}
-              className="w-full bg-surface border border-input rounded-lg px-4 py-2.5 text-foreground focus:outline-none focus:border-border-active"
-              placeholder="e.g. 8eaef023-…"
-            />
-          </div>
-          
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-subtle">Client ID (Application ID)</label>
-            <input 
-              type="text" 
-              value={config.client_id || ""}
-              onChange={(e) => setConfig({ ...config, client_id: e.target.value })}
-              className="w-full bg-surface border border-input rounded-lg px-4 py-2.5 text-foreground focus:outline-none focus:border-border-active"
-              placeholder="e.g. d2a2b023-…"
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="space-y-1.5">
+            <label htmlFor="ms-tenant-id" className="text-sm font-medium text-subtle">
+              Azure Tenant ID
+            </label>
+            <input
+              id="ms-tenant-id"
+              type="text"
+              value={form.tenant_id}
+              onChange={(e) => setForm((prev) => ({ ...prev, tenant_id: e.target.value }))}
+              disabled={!canManage}
+              className="w-full h-10 bg-surface border border-input rounded-lg px-3.5 text-sm text-foreground focus:outline-none focus:border-border-active"
+              placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+              autoComplete="off"
             />
           </div>
 
-          <div className="space-y-2 md:col-span-2">
-            <label className="text-sm font-medium text-subtle">Client secret (encrypted)</label>
+          <div className="space-y-1.5">
+            <label htmlFor="ms-client-id" className="text-sm font-medium text-subtle">
+              Azure Client ID (Application ID)
+            </label>
+            <input
+              id="ms-client-id"
+              type="text"
+              value={form.client_id}
+              onChange={(e) => setForm((prev) => ({ ...prev, client_id: e.target.value }))}
+              disabled={!canManage}
+              className="w-full h-10 bg-surface border border-input rounded-lg px-3.5 text-sm text-foreground focus:outline-none focus:border-border-active"
+              placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+              autoComplete="off"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="ms-client-secret" className="text-sm font-medium text-subtle">
+              Azure Client Secret
+            </label>
             <div className="relative">
-              <input 
-                type="password" 
-                value={config.client_secret_encrypted || ""}
-                onChange={(e) => setConfig({ ...config, client_secret_encrypted: e.target.value })}
-                className="w-full bg-surface border border-input rounded-lg px-4 py-2.5 text-foreground focus:outline-none focus:border-border-active pl-10"
-                placeholder="Enter client secret value"
+              <input
+                id="ms-client-secret"
+                type="password"
+                value={clientSecretInput}
+                onChange={(e) => setClientSecretInput(e.target.value)}
+                disabled={!canManage}
+                className="w-full h-10 bg-surface border border-input rounded-lg pl-9 pr-3.5 text-sm text-foreground focus:outline-none focus:border-border-active"
+                placeholder={
+                  form.hasClientSecret
+                    ? "Saved. Enter a new secret only to replace it"
+                    : "Enter Azure Client Secret"
+                }
+                autoComplete="new-password"
               />
-              <Key className="w-4 h-4 text-muted absolute left-3 top-3.5" />
+              <Key className="w-4 h-4 text-muted absolute left-3 top-3" />
             </div>
           </div>
 
-          <div className="space-y-2 md:col-span-2">
-            <label className="text-sm font-medium text-subtle">Authority URL</label>
+          <div className="space-y-1.5">
+            <label htmlFor="ms-authority-url" className="text-sm font-medium text-subtle">
+              Authority URL
+            </label>
             <div className="relative">
-              <input 
-                type="text" 
-                value={config.authority_url || ""}
-                onChange={(e) => setConfig({ ...config, authority_url: e.target.value })}
-                className="w-full bg-surface border border-input rounded-lg px-4 py-2.5 text-foreground focus:outline-none focus:border-border-active pl-10"
+              <input
+                id="ms-authority-url"
+                type="text"
+                value={form.authority_url}
+                onChange={(e) => setForm((prev) => ({ ...prev, authority_url: e.target.value }))}
+                disabled={!canManage}
+                className="w-full h-10 bg-surface border border-input rounded-lg pl-9 pr-3.5 text-sm text-foreground focus:outline-none focus:border-border-active"
                 placeholder="https://login.microsoftonline.com/common"
               />
-              <Link2 className="w-4 h-4 text-muted absolute left-3 top-3.5" />
+              <Link2 className="w-4 h-4 text-muted absolute left-3 top-3" />
             </div>
           </div>
         </div>
+
+        <div className="rounded-md bg-sunken border border-border px-3.5 py-2.5 text-xs text-subtle flex flex-wrap items-center justify-between gap-2">
+          <span>
+            {form.is_active
+              ? "Active: Graph user profile fetch, Teams meetings, Outlook sync & SSO read from these settings."
+              : "Off: Server environment fallback is used if configured."}
+            {form.hasEnvFallback && " (Environment fallback detected)"}
+          </span>
+          <span className="font-mono text-[11px] text-muted">
+            Recommended Graph app permissions: User.Read.All, OnlineMeetings.ReadWrite.All, Calendars.ReadWrite
+          </span>
+        </div>
+
+        {testResult && (
+          <div
+            className={`rounded-md border p-3 text-xs space-y-1.5 ${
+              testResult.ok
+                ? "border-success-border bg-success-soft text-success-text"
+                : "border-danger-border bg-danger-soft text-danger-text"
+            }`}
+          >
+            <div className="flex items-center gap-2 font-semibold">
+              {testResult.ok ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <AlertCircle className="h-4 w-4 shrink-0" />}
+              <span>{testResult.message}</span>
+            </div>
+            {testResult.roles && testResult.roles.length > 0 && (
+              <div className="flex flex-wrap gap-1 pt-1">
+                {testResult.roles.map((r) => (
+                  <span key={r} className="rounded border border-border bg-surface px-2 py-0.5 font-mono text-[11px] text-foreground">
+                    {r}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Auto Provisioning Settings */}
-      <div className="bg-surface border border-border rounded-lg p-6 shadow-sm">
-        <div className="flex items-center space-x-3 mb-6">
-          <div className="p-2 bg-accent-soft text-accent-soft-text rounded-lg">
-            <Users className="w-6 h-6" />
+      {/* Auto Provisioning & Profile Sync */}
+      <div className="bg-surface border border-border rounded-lg p-6 shadow-sm space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-accent-soft text-accent-soft-text rounded-lg">
+              <Users className="w-6 h-6" />
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold text-heading">User Provisioning &amp; Microsoft Profile Sync</h2>
+              <p className="text-xs text-muted mt-0.5">
+                Sync Chandak Workspace profiles (full name, job title, department, office, phones &amp; photo) as-is from Microsoft Entra ID.
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-xl font-semibold text-heading">Auto-provisioning settings</h2>
-          </div>
+
+          {canManage && (
+            <AppButton
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={syncingUsers || pending || !form.tenant_id || !form.client_id}
+              onClick={handleSyncAllUsers}
+              leftIcon={<RefreshCw className={`h-4 w-4 ${syncingUsers ? "animate-spin" : ""}`} />}
+            >
+              {syncingUsers ? "Syncing all users..." : "Sync User Profiles Now"}
+            </AppButton>
+          )}
         </div>
 
         <div className="space-y-4">
           <label className="flex items-center space-x-3 cursor-pointer group">
-            <button 
+            <button
               type="button"
               role="switch"
-              aria-checked={config.auto_provision_users}
+              aria-checked={form.auto_provision_users}
               aria-label="Enable JIT provisioning"
-              onClick={() => setConfig({ ...config, auto_provision_users: !config.auto_provision_users })}
-              className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${config.auto_provision_users ? 'bg-primary' : 'bg-sunken border border-border'}`}
+              disabled={!canManage}
+              onClick={() => setForm((prev) => ({ ...prev, auto_provision_users: !prev.auto_provision_users }))}
+              className={`relative inline-flex shrink-0 h-5 w-9 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                form.auto_provision_users ? "bg-primary" : "bg-sunken border border-border"
+              }`}
             >
-              <span className={`inline-block h-3 w-3 transform rounded-full bg-surface transition-transform ${config.auto_provision_users ? 'translate-x-5' : 'translate-x-1'}`} />
+              <span
+                className={`inline-block h-3 w-3 transform rounded-full bg-surface transition-transform ${
+                  form.auto_provision_users ? "translate-x-5" : "translate-x-1"
+                }`}
+              />
             </button>
             <div className="flex flex-col">
-              <span className="text-sm font-medium text-foreground group-hover:text-primary transition-colors">Enable JIT (just-in-time) provisioning</span>
-              <span className="text-xs text-muted">Automatically create user accounts in the system if they authenticate successfully via Azure AD.</span>
+              <span className="text-sm font-medium text-foreground group-hover:text-primary transition-colors">
+                Enable JIT (just-in-time) provisioning
+              </span>
+              <span className="text-xs text-muted">
+                Automatically create and sync user accounts from Microsoft Graph on first SSO sign-in.
+              </span>
             </div>
           </label>
 
           <label className="flex items-center space-x-3 cursor-pointer group">
-            <button 
+            <button
               type="button"
               role="switch"
-              aria-checked={config.force_sso}
+              aria-checked={form.force_sso}
               aria-label="Force SSO"
-              onClick={() => setConfig({ ...config, force_sso: !config.force_sso })}
-              className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${config.force_sso ? 'bg-danger-solid' : 'bg-sunken border border-border'}`}
+              disabled={!canManage}
+              onClick={() => setForm((prev) => ({ ...prev, force_sso: !prev.force_sso }))}
+              className={`relative inline-flex shrink-0 h-5 w-9 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                form.force_sso ? "bg-danger-solid" : "bg-sunken border border-border"
+              }`}
             >
-              <span className={`inline-block h-3 w-3 transform rounded-full bg-surface transition-transform ${config.force_sso ? 'translate-x-5' : 'translate-x-1'}`} />
+              <span
+                className={`inline-block h-3 w-3 transform rounded-full bg-surface transition-transform ${
+                  form.force_sso ? "translate-x-5" : "translate-x-1"
+                }`}
+              />
             </button>
             <div className="flex flex-col">
-              <span className="text-sm font-medium text-foreground group-hover:text-primary transition-colors">Force SSO (disable password login)</span>
-              <span className="text-xs text-muted">If enabled, standard password login will be hidden and all users MUST use Microsoft SSO.</span>
+              <span className="text-sm font-medium text-foreground group-hover:text-primary transition-colors">
+                Force SSO (disable password login)
+              </span>
+              <span className="text-xs text-muted">
+                Require Microsoft Entra SSO for all sign-ins across the organization.
+              </span>
             </div>
           </label>
         </div>
 
-        {config.auto_provision_users && (
-          <div className="mt-6 p-4 rounded-lg bg-info-soft border border-info-border text-info-text flex items-start space-x-3">
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-            <p className="text-sm leading-relaxed">
-              When JIT provisioning is enabled, Supabase Auth will instantly map the incoming Azure AD profile to the `user_master` table. Ensure your default organizational policies in the Azure Portal restrict access to the correct Security Groups.
+        {form.auto_provision_users && (
+          <div className="p-3.5 rounded-lg bg-info-soft border border-info-border text-info-text flex items-start space-x-3">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <p className="text-xs leading-relaxed">
+              On every Microsoft login (and via &ldquo;Sync User Profiles Now&rdquo; / user edit &ldquo;Fetch from Microsoft&rdquo;), Microsoft Graph directory fields and profile photos are synced as-is into User Master without altering assigned RBAC roles or module access.
             </p>
           </div>
         )}
       </div>
 
-      <div className="flex justify-end pt-4">
-        <AppButton
-          variant="primary"
-          onClick={handleSave}
-          disabled={loading || !hasPermission("SETTINGS_IDENTITY_MANAGE")}
-          className="flex items-center space-x-2"
-          leftIcon={loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-        >
-          <span>{loading ? "Saving..." : "Save Configuration"}</span>
-        </AppButton>
-      </div>
-
-      {/* Local Toast Notification */}
-      {toastMsg && (
-        <div className={`fixed bottom-6 right-6 z-[var(--z-toast)] flex items-center gap-2 rounded-lg px-4 py-3 shadow-lg animate-in slide-in-from-bottom-5 duration-300 ${toastMsg.type === 'error' ? 'bg-danger-solid text-white' : 'bg-success text-white'}`}>
-          {toastMsg.type === 'success' ? <CheckCircle className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
-          <span className="text-xs font-semibold">{toastMsg.text}</span>
+      {canManage && (
+        <div className="flex flex-wrap justify-end gap-2 pt-2">
+          <AppButton
+            type="button"
+            variant="outline"
+            onClick={handleTest}
+            disabled={pending || !form.tenant_id || !form.client_id}
+            leftIcon={<Plug className="w-4 h-4" />}
+          >
+            Test Connection
+          </AppButton>
+          <AppButton
+            type="button"
+            variant="primary"
+            onClick={handleSave}
+            disabled={pending}
+            leftIcon={<Save className="w-4 h-4" />}
+          >
+            {pending ? "Saving..." : "Save Configuration"}
+          </AppButton>
         </div>
       )}
-
     </div>
   );
 }
