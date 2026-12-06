@@ -1136,6 +1136,26 @@ export async function saveUserModuleAccessAction(
       const isLeadOrAdmin = mappedRole === "DESIGN_ADMIN" || mappedRole === "DESIGN_LEAD";
       const isContrib = mappedRole === "CONSULTANT_CONTRIBUTOR" || isLeadOrAdmin;
 
+      const { resolveDesignDepartmentIdForCoreDepartment } = await import("@/lib/dmac/design-users-internal");
+      const { data: existingDesign } = await adminClient
+        .from("design_user_access")
+        .select("design_department_id")
+        .eq("user_id", targetUserId)
+        .maybeSingle();
+      const explicitDesignDeptId =
+        typeof sc.design_department_id === "string" && sc.design_department_id.trim()
+          ? sc.design_department_id.trim()
+          : null;
+      let resolvedDesignDeptId = explicitDesignDeptId || existingDesign?.design_department_id || null;
+      if (!resolvedDesignDeptId) {
+        const { data: targetUm } = await adminClient
+          .from("user_master")
+          .select("department_id")
+          .eq("id", targetUserId)
+          .maybeSingle();
+        resolvedDesignDeptId = await resolveDesignDepartmentIdForCoreDepartment(targetUm?.department_id || null);
+      }
+
       await adminClient.from("design_user_access").upsert(
         {
           user_id: targetUserId,
@@ -1143,6 +1163,7 @@ export async function saveUserModuleAccessAction(
           project_access_type: projectIds.length > 0 ? "SPECIFIC" : "ALL",
           assigned_project_ids: projectIds,
           assigned_sub_project_ids: subProjectIds,
+          design_department_id: resolvedDesignDeptId,
           can_matrix_edit: isContrib,
           can_drawings_upload: isContrib,
           can_drawings_approve_gfc: isLeadOrAdmin,

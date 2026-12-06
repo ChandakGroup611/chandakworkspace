@@ -2,6 +2,7 @@
 
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { dmsActor, dmsError, isUuid, resolveWorkspaceId } from "@/lib/dms/access";
+import { getDesignModuleUsers } from "@/lib/dmac/design-users-internal";
 
 export interface DmsShareSettings {
   folder: {
@@ -189,9 +190,11 @@ export async function fetchDmsDepartmentsAction(): Promise<{
   try {
     await dmsActor();
     const { data, error } = await supabaseAdmin
-      .from("departments")
+      .from("design_departments")
       .select("id, code, name")
-      .or("is_deleted.is.null,is_deleted.eq.false")
+      .eq("is_deleted", false)
+      .eq("is_active", true)
+      .order("sort_order")
       .order("name");
     if (error) throw error;
     return {
@@ -219,7 +222,7 @@ export async function fetchDmsGroupsAction(): Promise<{
     const actor = await dmsActor();
     const wsId = await requireWorkspaceId();
 
-    const [{ data: groups, error: gErr }, { data: depts }, { data: users }] = await Promise.all([
+    const [{ data: groups, error: gErr }, { data: depts }, designUsers] = await Promise.all([
       supabaseAdmin
         .from("dms_groups")
         .select("id, workspace_id, name, code, description, department_id, is_active, created_by, created_at, updated_by, updated_at")
@@ -227,15 +230,13 @@ export async function fetchDmsGroupsAction(): Promise<{
         .is("deleted_at", null)
         .order("name"),
       supabaseAdmin
-        .from("departments")
+        .from("design_departments")
         .select("id, code, name")
-        .or("is_deleted.is.null,is_deleted.eq.false")
+        .eq("is_deleted", false)
+        .eq("is_active", true)
+        .order("sort_order")
         .order("name"),
-      supabaseAdmin
-        .from("user_master")
-        .select("id, full_name, email, department_id, is_active")
-        .or("is_active.is.null,is_active.eq.true")
-        .order("full_name"),
+      getDesignModuleUsers(),
     ]);
     if (gErr) throw gErr;
 
@@ -269,11 +270,11 @@ export async function fetchDmsGroupsAction(): Promise<{
       success: true,
       canManage: canManageGroups(actor),
       departments: (depts || []).map((d: any) => ({ id: d.id, code: d.code || "", name: d.name })),
-      users: (users || []).map((u: any) => ({
+      users: designUsers.map((u) => ({
         id: u.id,
-        fullName: u.full_name || u.email || u.id,
-        email: u.email || "",
-        departmentId: u.department_id || null,
+        fullName: u.fullName,
+        email: u.email,
+        departmentId: u.designDepartmentId,
       })),
       groups: (groups || []).map((g: any) => {
         const members = membersByGroup.get(g.id) || [];
@@ -342,12 +343,12 @@ export async function createDmsGroupAction(params: {
     const departmentId = isUuid(params.departmentId) ? params.departmentId! : null;
     if (departmentId) {
       const { data: dept } = await supabaseAdmin
-        .from("departments")
+        .from("design_departments")
         .select("id")
         .eq("id", departmentId)
-        .or("is_deleted.is.null,is_deleted.eq.false")
+        .eq("is_deleted", false)
         .maybeSingle();
-      if (!dept) return { success: false, error: "Selected department does not exist." };
+      if (!dept) return { success: false, error: "Selected Design department does not exist." };
     }
 
     const validMembers = await validateActiveUserIds(params.memberIds || []);

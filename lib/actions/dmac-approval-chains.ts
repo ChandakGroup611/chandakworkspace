@@ -3,6 +3,7 @@
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { requireDesign, designScopeIdForDmacProject } from "@/lib/permissions/design-guard";
 import { getCachedUser } from "@/lib/auth/cached-user";
+import { getDesignModuleUsers } from "@/lib/dmac/design-users-internal";
 
 // Approval chains (multi-stage, parallel reviewers) and review delegations.
 // Chains are set per project, optionally per discipline. Design administrators manage them.
@@ -68,9 +69,9 @@ export async function fetchApprovalChainSetupAction(): Promise<Result<ChainSetup
             .order("start_date", { ascending: false }),
       supabaseAdmin.from("dmac_projects").select("id, name").order("name"),
       supabaseAdmin.from("dmac_departments").select("id, name").order("name"),
-      supabaseAdmin.from("user_master").select("id, full_name, email, is_active").order("full_name"),
+      getDesignModuleUsers(),
     ]);
-    const uName = new Map((users.data || []).map((u: any) => [u.id, u.full_name || u.email]));
+    const uName = new Map(users.map((u) => [u.id, u.fullName || u.email]));
     const pName = new Map((projects.data || []).map((p: any) => [p.id, p.name]));
     const dName = new Map((depts.data || []).map((d: any) => [d.id, d.name]));
     return {
@@ -80,7 +81,7 @@ export async function fetchApprovalChainSetupAction(): Promise<Result<ChainSetup
         currentUserId: user.id,
         projects: (projects.data || []).map((p: any) => ({ id: p.id, name: p.name })),
         departments: (depts.data || []).map((d: any) => ({ id: d.id, name: d.name })),
-        users: (users.data || []).filter((u: any) => u.is_active !== false).map((u: any) => ({ id: u.id, name: u.full_name || u.email })),
+        users: users.filter((u) => u.isActive).map((u) => ({ id: u.id, name: u.fullName || u.email })),
         chains: (chains.data || []).map((c: any) => ({
           id: c.id,
           projectId: c.project_id,

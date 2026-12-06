@@ -31,6 +31,7 @@ export type ActiveTabType =
   | "REPORTS" 
   | "RBAC"
   | "MASTERS"
+  | "TRASH"
   | "LEARNING";
 
 // First path segment after /design → screen. Older link spellings are kept as aliases.
@@ -65,6 +66,7 @@ export const DESIGN_ROUTE_TABS: Record<string, ActiveTabType> = {
   handover: "GFC_HANDOVER", gfc: "GFC_HANDOVER",
   consultants: "CONSULTANTS", directory: "CONSULTANTS",
   reports: "REPORTS", analytics: "REPORTS",
+  trash: "TRASH", "drawing-trash": "TRASH", bin: "TRASH",
 };
 
 // Page heading = the screen's name, worded as in the side menu (was "Design & engineering tracking" on every screen)
@@ -93,6 +95,7 @@ export const SCREEN_TITLE: Record<ActiveTabType, string> = {
   REPORTS: "Design analytics",
   RBAC: "Users and access",
   MASTERS: "Masters setup",
+  TRASH: "Drawing trash",
   PROJECTS: "Projects",
   SUB_PROJECTS: "Sub-projects",
   PACKAGES: "Packages",

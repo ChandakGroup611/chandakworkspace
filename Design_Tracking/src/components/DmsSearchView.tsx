@@ -52,7 +52,7 @@ export function DmsSearchView({
   const fieldDefs = (docTypes.find((d) => d.id === filters.docTypeId) || docTypes[0])?.fieldDefinitions || [];
 
   useEffect(() => {
-    fetchDocTypesAndFieldsAction(workspaceId).then((r) => r.success && setDocTypes(r.docTypes || []));
+    fetchDocTypesAndFieldsAction(workspaceId, { filterForDepartment: true }).then((r) => r.success && setDocTypes(r.docTypes || []));
     fetchSavedSearchesAction(workspaceId).then((r) => r.success && setSaved(r.searches));
   }, [workspaceId]);
 

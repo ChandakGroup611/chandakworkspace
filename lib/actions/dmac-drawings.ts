@@ -1173,28 +1173,13 @@ export async function releaseDrawingGfcAction(drawingRef: string): Promise<Actio
   }
 }
 
-/** Remove a drawing from the register. History stays (soft delete); Design admins only. */
+/** Super-Admin-only trash delete (soft-delete + full cascade under delete_batches). */
 export async function deleteDmacDrawingAction(drawingRef: string, reason: string): Promise<ActionResult> {
-  try {
-    const d = await resolveDrawing(drawingRef);
-    const user = await requireDesign("admin", [scopeOf(d)]);
-    if (!String(reason || "").trim()) throw new Error("Give a reason for removing this drawing.");
-    if (d.current_status === "GFC") throw new Error("A drawing released for construction can't be removed.");
-    const { error } = await supabaseAdmin
-      .from("dmac_drawings").update({ deleted_at: new Date().toISOString() }).eq("id", d.id);
-    if (error) throw error;
-    await supabaseAdmin.rpc("fn_dmac_audit", {
-      p_actor: user.id,
-      p_email: user.email || null,
-      p_action: "DELETE",
-      p_entity: "DRAWING",
-      p_id: d.id,
-      p_details: { drawingNumber: d.drawing_number, reason: String(reason).trim() },
-    });
-    return { success: true, data: undefined };
-  } catch (err) {
-    return fail(err, "Failed to remove drawing");
-  }
+  const { trashDesignDrawingAction } = await import("@/lib/actions/design-trash");
+  const res = await trashDesignDrawingAction(drawingRef, reason);
+  return res.success
+    ? { success: true, data: undefined }
+    : { success: false, error: res.error || "Failed to move drawing to trash." };
 }
 
 // ---------- markups and comment threads ----------

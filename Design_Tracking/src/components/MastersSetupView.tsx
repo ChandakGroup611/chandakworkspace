@@ -33,8 +33,12 @@ import {
   Edit2,
   Search,
   FolderTree,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Activity
 } from "lucide-react";
+import { DesignDepartmentAndUsersMasterView } from "./masters/DesignDepartmentAndUsersMasterView";
+import { DesignStatusMasterView } from "./masters/DesignStatusMasterView";
+import { fetchDesignDepartmentsAction, type DesignDepartmentMasterRow } from "@/lib/actions/design-masters";
 import { ProjectMasterView } from "./masters/ProjectMasterView";
 import { SubProjectMasterView } from "./masters/SubProjectMasterView";
 import { ConsultantMasterView } from "./masters/ConsultantMasterView";
@@ -49,7 +53,8 @@ import { AppButton } from "@/components/ui/AppButton";
 import { 
   DmsDocTypeItem, 
   fetchDocTypesAndFieldsAction, 
-  createDocTypeAction 
+  createDocTypeAction,
+  saveDocTypeDepartmentsAction
 } from "@/lib/actions/dms-core";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { DrawingCoordinationMastersView } from "./DrawingCoordinationMastersView";
@@ -58,6 +63,8 @@ export type MasterSubTab =
   | "PROJECTS" 
   | "SUB_PROJECTS" 
   | "CONSULTANTS" 
+  | "DEPARTMENTS"
+  | "STATUSES"
   | "PACKAGES" 
   | "SUB_PACKAGES" 
   | "CATEGORIES" 
@@ -138,19 +145,30 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
 
   // Document Type Master State (Doc Sets)
   const [docTypes, setDocTypes] = useState<DmsDocTypeItem[]>([]);
+  const [designDepartments, setDesignDepartments] = useState<DesignDepartmentMasterRow[]>([]);
   const [docTypeSearch, setDocTypeSearch] = useState<string>("");
+  const [docTypeDeptFilter, setDocTypeDeptFilter] = useState<string>("ALL");
   const [isNewDocTypeModalOpen, setIsNewDocTypeModalOpen] = useState<boolean>(false);
   const [newDocTypeName, setNewDocTypeName] = useState<string>("");
   const [newDocTypeCode, setNewDocTypeCode] = useState<string>("");
   const [newDocTypeDesc, setNewDocTypeDesc] = useState<string>("");
+  const [newDocTypeCommon, setNewDocTypeCommon] = useState<boolean>(false);
+  const [newDocTypeDeptIds, setNewDocTypeDeptIds] = useState<string[]>([]);
+  const [editingDocTypeMap, setEditingDocTypeMap] = useState<DmsDocTypeItem | null>(null);
+  const [editMapCommon, setEditMapCommon] = useState<boolean>(false);
+  const [editMapDeptIds, setEditMapDeptIds] = useState<string[]>([]);
+  const [savingDocTypeMap, setSavingDocTypeMap] = useState<boolean>(false);
   const [isCreatingDocType, setIsCreatingDocType] = useState<boolean>(false);
 
-  useEffect(() => {
-    fetchDocTypesAndFieldsAction().then((res) => {
-      if (res.success && res.docTypes) {
-        setDocTypes(res.docTypes);
-      }
+  const loadDocTypesAndDepts = () => {
+    Promise.all([fetchDocTypesAndFieldsAction(), fetchDesignDepartmentsAction()]).then(([dtRes, ddRes]) => {
+      if (dtRes.success && dtRes.docTypes) setDocTypes(dtRes.docTypes);
+      if (ddRes.success && ddRes.departments) setDesignDepartments(ddRes.departments);
     });
+  };
+
+  useEffect(() => {
+    loadDocTypesAndDepts();
   }, []);
 
   const handleCreateDocType = async (e?: React.FormEvent) => {
@@ -165,6 +183,8 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
         name: newDocTypeName.trim(),
         code: newDocTypeCode.trim() || undefined,
         description: newDocTypeDesc.trim() || undefined,
+        departmentIds: newDocTypeDeptIds,
+        isCommon: newDocTypeCommon,
       });
       if (res.success && res.docType) {
         setDocTypes((prev) => {
@@ -176,6 +196,8 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
         setNewDocTypeName("");
         setNewDocTypeCode("");
         setNewDocTypeDesc("");
+        setNewDocTypeCommon(false);
+        setNewDocTypeDeptIds([]);
       } else {
         toast.error(res.error || "Failed to create document type");
       }
@@ -184,6 +206,25 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
     } finally {
       setIsCreatingDocType(false);
     }
+  };
+
+  const handleSaveDocTypeMap = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingDocTypeMap) return;
+    setSavingDocTypeMap(true);
+    const res = await saveDocTypeDepartmentsAction({
+      docTypeId: editingDocTypeMap.id,
+      departmentIds: editMapDeptIds,
+      isCommon: editMapCommon,
+    });
+    setSavingDocTypeMap(false);
+    if (!res.success) {
+      toast.error(res.error || "Failed to update department mapping.");
+      return;
+    }
+    toast.success("Department mapping updated.");
+    setEditingDocTypeMap(null);
+    loadDocTypesAndDepts();
   };
 
   const categories = DesignMasterStore.getPackagesMaster();
@@ -285,6 +326,8 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
                 { id: "PROJECTS" as MasterSubTab, label: "Projects", icon: Building2, count: parentProjects.length, color: "text-success-text" },
                 { id: "SUB_PROJECTS" as MasterSubTab, label: "Sub-projects / wings", icon: FolderTree, count: storeState.towers.length, color: "text-accent-soft-text" },
                 { id: "CONSULTANTS" as MasterSubTab, label: "Consultants", icon: Users, count: storeState.consultants.length, color: "text-info-text" },
+                { id: "DEPARTMENTS" as MasterSubTab, label: "Departments", icon: Building2, count: designDepartments.length, color: "text-primary" },
+                { id: "STATUSES" as MasterSubTab, label: "Statuses", icon: Activity, color: "text-warning-text" },
                 { id: "PACKAGES" as MasterSubTab, label: "Package Master", icon: Tag, count: categories.length, color: "text-accent-soft-text" },
                 { id: "SUB_PACKAGES" as MasterSubTab, label: "Sub-Packages", icon: Layers, count: storeState.packages.length, color: "text-info-text" },
                 { id: "AUTHORITIES" as MasterSubTab, label: "Authorities", icon: ShieldCheck, count: storeState.authorities.length, color: "text-warning-text" },
@@ -583,13 +626,24 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h4 className="text-sm font-semibold text-foreground">Document types & doc sets master</h4>
+              <h4 className="text-sm font-semibold text-foreground">Document types &amp; department mapping</h4>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Classifications and folder indexing schemas for drawing sets, specifications, and dossiers.
+                Map each document type to one or more Design Departments so users only see types relevant to their department.
               </p>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <div className="relative w-48 sm:w-60">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <select
+                aria-label="Filter document types by department"
+                value={docTypeDeptFilter}
+                onChange={e => setDocTypeDeptFilter(e.target.value)}
+                className="text-xs rounded-lg bg-surface border border-border px-2.5 py-1.5 text-foreground"
+              >
+                <option value="ALL">All Departments</option>
+                {designDepartments.map(dd => (
+                  <option key={dd.id} value={dd.id}>{dd.name}</option>
+                ))}
+              </select>
+              <div className="relative w-48 sm:w-56">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                 <input
                   type="text"
@@ -613,6 +667,10 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3.5 w-full">
             {docTypes
               .filter(dt => {
+                if (docTypeDeptFilter !== "ALL") {
+                  const matchesDept = (dt.departmentIds || []).includes(docTypeDeptFilter) || dt.isCommon;
+                  if (!matchesDept) return false;
+                }
                 if (!docTypeSearch.trim()) return true;
                 const q = docTypeSearch.toLowerCase();
                 return dt.name.toLowerCase().includes(q) || dt.code.toLowerCase().includes(q);
@@ -620,22 +678,56 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
               .map(dt => (
                 <div
                   key={dt.id}
-                  className="p-3.5 rounded-lg border border-border bg-surface hover:border-border-active shadow-xs transition-all flex items-start justify-between gap-3"
+                  className="p-3.5 rounded-lg border border-border bg-surface hover:border-border-active shadow-xs transition-all flex flex-col justify-between gap-3"
                 >
-                  <div className="space-y-1 min-w-0">
-                    <span className="text-[11px] font-mono font-semibold px-1.5 py-0.2 rounded bg-accent-soft text-accent-soft-text border border-border">
-                      {dt.code}
-                    </span>
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-mono font-semibold px-1.5 py-0.5 rounded bg-accent-soft text-accent-soft-text border border-border">
+                        {dt.code}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingDocTypeMap(dt);
+                          setEditMapCommon(Boolean(dt.isCommon));
+                          setEditMapDeptIds(dt.departmentIds || []);
+                        }}
+                        className="text-[11px] font-semibold text-primary hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
+                      >
+                        <Edit2 className="h-3 w-3" />
+                        <span>Map depts</span>
+                      </button>
+                    </div>
                     <h5 className="text-xs font-semibold text-foreground truncate">{dt.name}</h5>
                     <p className="text-[11px] text-muted-foreground line-clamp-2">
                       {dt.description || "Core DMS classification set"}
                     </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1 pt-2 border-t border-border/60">
+                    {dt.isCommon && (
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-info-soft text-info-text border border-info-border">
+                        All Departments (Common)
+                      </span>
+                    )}
+                    {(dt.departmentNames || []).map((dn) => (
+                      <span key={dn} className="text-[10px] px-1.5 py-0.5 rounded bg-sunken text-foreground border border-border">
+                        {dn}
+                      </span>
+                    ))}
+                    {!dt.isCommon && (!dt.departmentNames || dt.departmentNames.length === 0) && (
+                      <span className="text-[10px] text-warning-text">No department mapped</span>
+                    )}
                   </div>
                 </div>
               ))}
           </div>
         </div>
       )}
+
+      {activeSubTab === "DEPARTMENTS" && <DesignDepartmentAndUsersMasterView />}
+
+      {activeSubTab === "STATUSES" && <DesignStatusMasterView />}
 
       {/* Sub-tab 7: RBAC Governance */}
       {activeSubTab === "RBAC" && (
@@ -1004,6 +1096,42 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
                 />
               </div>
 
+              <div className="space-y-2 pt-1">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-foreground cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newDocTypeCommon}
+                    onChange={(e) => setNewDocTypeCommon(e.target.checked)}
+                  />
+                  <span>Visible to all departments (Common)</span>
+                </label>
+                <div className="text-[11px] font-semibold text-muted-foreground">Mapped Design Departments</div>
+                <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-2 rounded-lg border border-border bg-sunken/30">
+                  {designDepartments.map((dd) => {
+                    const checked = newDocTypeDeptIds.includes(dd.id);
+                    return (
+                      <label
+                        key={dd.id}
+                        className={`inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] border cursor-pointer ${
+                          checked ? "border-primary bg-primary/10 text-primary font-semibold" : "border-border bg-surface"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setNewDocTypeDeptIds((prev) =>
+                              checked ? prev.filter((x) => x !== dd.id) : [...prev, dd.id]
+                            )
+                          }
+                        />
+                        <span>{dd.name}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
                 <button
                   type="button"
@@ -1019,6 +1147,85 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>{isCreatingDocType ? "Saving..." : "Create Master"}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MAP DEPARTMENTS TO DOCUMENT TYPE MODAL */}
+      {editingDocTypeMap && (
+        <div className="fixed inset-0 z-70 bg-[var(--overlay)] flex items-center justify-center p-4">
+          <div className="bg-surface border border-border rounded-lg shadow-lg max-w-md w-full overflow-hidden animate-in zoom-in-95">
+            <div className="p-4 border-b border-border flex items-center justify-between">
+              <div className="flex items-center gap-2 min-w-0">
+                <Tag className="h-4 w-4 text-primary shrink-0" />
+                <h3 className="text-sm font-semibold text-foreground truncate">
+                  Map Departments: {editingDocTypeMap.name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setEditingDocTypeMap(null)}
+                className="p-1 hover:bg-sunken rounded-md text-muted-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveDocTypeMap} className="p-4 space-y-4">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-foreground cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editMapCommon}
+                  onChange={(e) => setEditMapCommon(e.target.checked)}
+                />
+                <span>Visible to all departments (Common)</span>
+              </label>
+
+              <div className="space-y-1.5">
+                <div className="text-xs font-semibold text-muted-foreground">Design Departments</div>
+                <div className="flex flex-wrap gap-1.5 max-h-56 overflow-y-auto p-2.5 rounded-lg border border-border bg-sunken/30">
+                  {designDepartments.map((dd) => {
+                    const checked = editMapDeptIds.includes(dd.id);
+                    return (
+                      <label
+                        key={dd.id}
+                        className={`inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs border cursor-pointer ${
+                          checked ? "border-primary bg-primary/10 text-primary font-semibold" : "border-border bg-surface"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setEditMapDeptIds((prev) =>
+                              checked ? prev.filter((x) => x !== dd.id) : [...prev, dd.id]
+                            )
+                          }
+                        />
+                        <span>{dd.name}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setEditingDocTypeMap(null)}
+                  className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-border text-muted-foreground"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingDocTypeMap}
+                  className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-primary text-primary-foreground disabled:opacity-50"
+                >
+                  {savingDocTypeMap ? "Saving…" : "Save Mapping"}
                 </button>
               </div>
             </form>

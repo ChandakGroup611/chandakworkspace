@@ -49,9 +49,9 @@ export async function fetchDesignIntelligenceAction(projectIdFilter?: string): P
     const scope = await getUserScope(user.id);
 
     const [drawRes, trkRes, expRes, projRes] = await Promise.all([
-      supabaseAdmin.from("dmac_drawings").select("id, drawing_number, title, project_id, current_status, latest_rev_no, updated_at"),
-      supabaseAdmin.from("drawing_coordination_tracker").select("*").eq("is_closed", false),
-      supabaseAdmin.from("design_expected_deliverables").select("*"),
+      supabaseAdmin.from("dmac_drawings").select("id, drawing_number, title, project_id, current_status, latest_rev_no, updated_at").is("deleted_at", null),
+      supabaseAdmin.from("drawing_coordination_tracker").select("*").eq("is_closed", false).eq("is_deleted", false),
+      supabaseAdmin.from("design_expected_deliverables").select("*").eq("is_deleted", false),
       supabaseAdmin.from("dmac_projects").select("id, name"),
     ]);
 

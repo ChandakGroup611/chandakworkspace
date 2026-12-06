@@ -3887,19 +3887,33 @@ export class DesignMasterStore {
     }
   }
 
-  public static async deleteDrawing(id: string): Promise<{ success: boolean; error?: string }> {
+  public static async deleteDrawing(
+    id: string,
+    reason?: string
+  ): Promise<{
+    success: boolean;
+    error?: string;
+    counts?: {
+      trackers: number;
+      tasks: number;
+      dmacTransmittals: number;
+      designTransmittals: number;
+      rfis: number;
+      deliverables: number;
+    };
+  }> {
     const state = this.getState();
     state.drawings = (state.drawings || []).filter(d => d.id !== id);
     this.notify();
     try {
-      const res = await deleteDrawingAction(id);
+      const res = await deleteDrawingAction(id, reason);
       if (!res.success) {
         console.error("Drawing not removed:", res.error);
         await this.refreshDrawings();
         return { success: false, error: res.error || "Could not remove drawing." };
       }
       await this.refreshDrawings();
-      return { success: true };
+      return { success: true, counts: res.counts };
     } catch (err: any) {
       console.error("Failed to sync Drawing delete to database:", err);
       await this.refreshDrawings();

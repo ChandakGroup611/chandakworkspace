@@ -5,6 +5,7 @@ import { PDFDocument } from "pdf-lib";
 import { safeStorageSegment } from "@/lib/permissions/design-guard";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { readDmsShareSettings, type DmsShareSettings } from "@/lib/actions/dms-groups";
+import { getDesignModuleUsers, resolveUserDesignDepartmentId } from "@/lib/dmac/design-users-internal";
 import {
   dmsActor,
   dmsError,
@@ -116,6 +117,9 @@ export interface DmsDocTypeItem {
   code: string;
   name: string;
   description?: string;
+  isCommon?: boolean;
+  departmentIds?: string[];
+  departmentNames?: string[];
   fieldDefinitions?: DmsFieldDefinitionItem[];
 }
 
@@ -703,24 +707,57 @@ export async function fetchDocumentDetailAction(documentId: string): Promise<
   }
 }
 
-export async function fetchDocTypesAndFieldsAction(workspaceId?: string): Promise<{
+export async function fetchDocTypesAndFieldsAction(
+  workspaceId?: string,
+  opts?: { filterForDepartment?: boolean }
+): Promise<{
   success: boolean;
   docTypes?: DmsDocTypeItem[];
+  allDocTypes?: DmsDocTypeItem[];
+  departments?: { id: string; code: string; name: string }[];
+  userDepartmentId?: string | null;
+  userDepartmentName?: string | null;
+  isAdmin?: boolean;
   error?: string;
 }> {
   try {
     const actor = await dmsActor();
     const wsId = await resolveWorkspaceId(workspaceId);
-    const [{ data: types, error }, { data: fields }, hidden] = await Promise.all([
-      supabaseAdmin.from("dms_doc_types").select("id, code, name, description").eq("is_active", true).is("deleted_at", null).order("name"),
+    const [{ data: types, error }, { data: fields }, hidden, { data: deptMaps }, { data: depts }, userDeptId] = await Promise.all([
+      supabaseAdmin
+        .from("dms_doc_types")
+        .select("id, code, name, description, is_common")
+        .eq("is_active", true)
+        .is("deleted_at", null)
+        .order("name"),
       supabaseAdmin
         .from("dms_field_definitions")
         .select("id, field_key, field_label, data_type, is_required, default_value, dropdown_options")
         .is("deleted_at", null)
         .order("field_label"),
       wsId ? hiddenFieldIds(actor, wsId) : Promise.resolve(new Set<string>()),
+      supabaseAdmin.from("dms_doc_type_departments").select("doc_type_id, department_id"),
+      supabaseAdmin
+        .from("design_departments")
+        .select("id, code, name")
+        .eq("is_deleted", false)
+        .eq("is_active", true)
+        .order("sort_order")
+        .order("name"),
+      resolveUserDesignDepartmentId(actor.id),
     ]);
     if (error) throw error;
+
+    const deptById = new Map<string, { id: string; code: string; name: string }>(
+      (depts || []).map((d: any) => [String(d.id), { id: d.id, code: d.code || "", name: d.name }])
+    );
+    const deptIdsByDocType = new Map<string, string[]>();
+    for (const m of deptMaps || []) {
+      const list = deptIdsByDocType.get(m.doc_type_id) || [];
+      list.push(m.department_id);
+      deptIdsByDocType.set(m.doc_type_id, list);
+    }
+
     const defs: DmsFieldDefinitionItem[] = (fields || [])
       .filter((f: any) => !hidden.has(f.id))
       .map((f: any) => ({
@@ -732,9 +769,38 @@ export async function fetchDocTypesAndFieldsAction(workspaceId?: string): Promis
         defaultValue: f.default_value || undefined,
         dropdownOptions: Array.isArray(f.dropdown_options) ? f.dropdown_options : [],
       }));
+
+    const allDocTypes: DmsDocTypeItem[] = (types || []).map((t: any) => {
+      const mappedIds = deptIdsByDocType.get(t.id) || [];
+      return {
+        id: t.id,
+        code: t.code,
+        name: t.name,
+        description: t.description,
+        isCommon: Boolean(t.is_common),
+        departmentIds: mappedIds,
+        departmentNames: mappedIds.map((did) => deptById.get(did)?.name).filter(Boolean) as string[],
+        fieldDefinitions: defs,
+      };
+    });
+
+    const filteredDocTypes =
+      opts?.filterForDepartment && !actor.base.admin
+        ? allDocTypes.filter((dt) => {
+            if (dt.isCommon) return true;
+            if (!userDeptId) return false;
+            return (dt.departmentIds || []).includes(userDeptId);
+          })
+        : allDocTypes;
+
     return {
       success: true,
-      docTypes: (types || []).map((t: any) => ({ id: t.id, code: t.code, name: t.name, description: t.description, fieldDefinitions: defs })),
+      docTypes: filteredDocTypes,
+      allDocTypes,
+      departments: (depts || []).map((d: any) => ({ id: d.id, code: d.code || "", name: d.name })),
+      userDepartmentId: userDeptId,
+      userDepartmentName: userDeptId ? deptById.get(userDeptId)?.name || null : null,
+      isAdmin: actor.base.admin,
     };
   } catch (err: any) {
     return { success: false, error: dmsError(err, "Could not load document types."), docTypes: [] };
@@ -746,6 +812,8 @@ export async function createDocTypeAction(params: {
   code?: string;
   description?: string;
   workspaceId?: string;
+  departmentIds?: string[];
+  isCommon?: boolean;
 }): Promise<{ success: boolean; docType?: DmsDocTypeItem; error?: string }> {
   try {
     const actor = await dmsActor();
@@ -754,25 +822,96 @@ export async function createDocTypeAction(params: {
     if (!name) return { success: false, error: "Document type name is required." };
     const code = (params.code?.trim() || name).toUpperCase().replace(/[^A-Z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 32);
     if (!code) return { success: false, error: "Give the document type a code using letters or numbers." };
+
+    const validDeptIds = Array.from(new Set((params.departmentIds || []).filter((id) => isUuid(id))));
+    const isCommon = Boolean(params.isCommon);
+
     const { data, error } = await supabaseAdmin
       .from("dms_doc_types")
-      .insert({ name, code, description: params.description?.trim() || null, is_active: true })
-      .select("id, code, name, description")
+      .insert({ name, code, description: params.description?.trim() || null, is_active: true, is_common: isCommon })
+      .select("id, code, name, description, is_common")
       .single();
     if (error) {
       if (error.code === "23505") return { success: false, error: `A document type with code ${code} already exists.` };
       throw error;
     }
+
+    if (validDeptIds.length > 0) {
+      await supabaseAdmin.from("dms_doc_type_departments").insert(
+        validDeptIds.map((departmentId) => ({ doc_type_id: data.id, department_id: departmentId }))
+      );
+    }
+
+    const { data: deptRows } = validDeptIds.length
+      ? await supabaseAdmin.from("design_departments").select("id, name").in("id", validDeptIds)
+      : { data: [] as any[] };
+
     await supabaseAdmin.rpc("fn_dms_audit", {
       p_actor: actor.id,
       p_action: "DOC_TYPE_CREATED",
       p_entity_type: "DOC_TYPE",
       p_entity_id: data.id,
-      p_details: { code, name },
+      p_details: { code, name, isCommon, departmentIds: validDeptIds },
     });
-    return { success: true, docType: { ...data, fieldDefinitions: [] } };
+    return {
+      success: true,
+      docType: {
+        id: data.id,
+        code: data.code,
+        name: data.name,
+        description: data.description,
+        isCommon: Boolean(data.is_common),
+        departmentIds: validDeptIds,
+        departmentNames: (deptRows || []).map((d: any) => d.name),
+        fieldDefinitions: [],
+      },
+    };
   } catch (err: any) {
     return { success: false, error: dmsError(err, "Could not create the document type.") };
+  }
+}
+
+/** Updates the Design Departments mapped to a DMS Document Type (and its Common-for-All flag). */
+export async function saveDocTypeDepartmentsAction(params: {
+  docTypeId: string;
+  departmentIds: string[];
+  isCommon: boolean;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    const actor = await dmsActor();
+    if (!actor.base.masters) {
+      return { success: false, error: "Your Design access doesn't allow you to manage Design masters." };
+    }
+    if (!isUuid(params.docTypeId)) {
+      return { success: false, error: "Invalid document type ID." };
+    }
+    const validDeptIds = Array.from(new Set((params.departmentIds || []).filter((id) => isUuid(id))));
+    const isCommon = Boolean(params.isCommon);
+
+    const { error: uErr } = await supabaseAdmin
+      .from("dms_doc_types")
+      .update({ is_common: isCommon })
+      .eq("id", params.docTypeId);
+    if (uErr) throw uErr;
+
+    await supabaseAdmin.from("dms_doc_type_departments").delete().eq("doc_type_id", params.docTypeId);
+    if (validDeptIds.length > 0) {
+      const { error: iErr } = await supabaseAdmin
+        .from("dms_doc_type_departments")
+        .insert(validDeptIds.map((departmentId) => ({ doc_type_id: params.docTypeId, department_id: departmentId })));
+      if (iErr) throw iErr;
+    }
+
+    await supabaseAdmin.rpc("fn_dms_audit", {
+      p_actor: actor.id,
+      p_action: "DOC_TYPE_DEPARTMENTS_UPDATED",
+      p_entity_type: "DOC_TYPE",
+      p_entity_id: params.docTypeId,
+      p_details: { isCommon, departmentIds: validDeptIds },
+    });
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: dmsError(err, "Could not update document type department mapping.") };
   }
 }
 
@@ -1558,9 +1697,11 @@ export async function fetchFolderPermissionsAction(folderId: string): Promise<{
         .or("is_active.is.null,is_active.eq.true")
         .order("name"),
       supabaseAdmin
-        .from("departments")
+        .from("design_departments")
         .select("id, code, name")
-        .or("is_deleted.is.null,is_deleted.eq.false")
+        .eq("is_deleted", false)
+        .eq("is_active", true)
+        .order("sort_order")
         .order("name"),
     ]);
     const deptMap = new Map<string, string>((departments || []).map((d: any) => [d.id, d.name]));
@@ -1836,9 +1977,11 @@ export async function fetchFolderEligiblePrincipalsAction(folderId: string): Pro
         .or("is_active.is.null,is_active.eq.true")
         .order("name"),
       supabaseAdmin
-        .from("departments")
+        .from("design_departments")
         .select("id, code, name")
-        .or("is_deleted.is.null,is_deleted.eq.false")
+        .eq("is_deleted", false)
+        .eq("is_active", true)
+        .order("sort_order")
         .order("name"),
     ]);
     const groupMap = new Map<string, string>((groups || []).map((g: any) => [g.id, g.name]));
@@ -1859,21 +2002,19 @@ export async function fetchFolderEligiblePrincipalsAction(folderId: string): Pro
       cur = cur.parent_id ? byId.get(cur.parent_id) : null;
     }
 
-    const [{ data: fPerms }, { data: designAccess }] = await Promise.all([
+    const [{ data: fPerms }, designModuleUsers] = await Promise.all([
       chain.length
         ? supabaseAdmin.from("dms_folder_permissions").select("*").in("folder_id", chain).eq("can_view", true)
         : Promise.resolve({ data: [] as any[] }),
-      supabaseAdmin.from("design_user_access").select("user_id, design_role"),
+      getDesignModuleUsers(),
     ]);
 
-    const userLookupIds = Array.from(
-      new Set((designAccess || []).map((a: any) => a.user_id).concat((fPerms || []).map((p: any) => p.user_id).filter(Boolean)))
+    const uMap = new Map<string, { id: string; full_name: string; email: string }>(
+      designModuleUsers.map((u) => [u.id, { id: u.id, full_name: u.fullName, email: u.email }])
     );
-    const { data: users } = userLookupIds.length
-      ? await supabaseAdmin.from("user_master").select("id, full_name, email, is_active").in("id", userLookupIds)
-      : { data: [] as any[] };
-    const uMap = new Map<string, any>((users || []).filter((u: any) => u.is_active !== false).map((u: any) => [u.id, u]));
-    const roleByUser = new Map<string, string>((designAccess || []).map((a: any) => [a.user_id, String(a.design_role || "").toUpperCase()]));
+    const roleByUser = new Map<string, string>(
+      designModuleUsers.map((u) => [u.id, String(u.roleCode || "").toUpperCase()])
+    );
 
     const restricted = stopInherit || (fPerms || []).length > 0;
     const out = new Map<string, DmsEligiblePrincipal>();
@@ -1893,15 +2034,13 @@ export async function fetchFolderEligiblePrincipalsAction(folderId: string): Pro
         out.set(`ROLE:${r.code}`, { key: `ROLE:${r.code}`, kind: "ROLE", roleCode: r.code, label: `Role: ${r.label}` });
       }
       if (shareSettings.document.userWise) {
-        for (const a of designAccess || []) {
-          const u = uMap.get(a.user_id);
-          if (!u) continue;
-          out.set(`USER:${u.id}`, {
-            key: `USER:${u.id}`,
+        for (const du of designModuleUsers) {
+          out.set(`USER:${du.id}`, {
+            key: `USER:${du.id}`,
             kind: "USER",
-            userId: u.id,
-            label: u.full_name || u.email || u.id,
-            email: u.email,
+            userId: du.id,
+            label: du.fullName || du.email || du.id,
+            email: du.email,
           });
         }
       }
@@ -1998,7 +2137,7 @@ export async function fetchDocumentPermissionsAction(documentId: string): Promis
     const [{ data: users }, { data: groups }, { data: depts }] = await Promise.all([
       uids.length ? supabaseAdmin.from("user_master").select("id, full_name, email").in("id", uids) : Promise.resolve({ data: [] as any[] }),
       gids.length ? supabaseAdmin.from("dms_groups").select("id, name").in("id", gids) : Promise.resolve({ data: [] as any[] }),
-      dids.length ? supabaseAdmin.from("departments").select("id, name").in("id", dids) : Promise.resolve({ data: [] as any[] }),
+      dids.length ? supabaseAdmin.from("design_departments").select("id, name").in("id", dids) : Promise.resolve({ data: [] as any[] }),
     ]);
 
     const uMap = new Map<string, any>((users || []).map((u: any) => [u.id, u]));

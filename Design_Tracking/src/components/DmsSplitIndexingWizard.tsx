@@ -90,6 +90,12 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
 }) => {
   const [mode, setMode] = useState<IndexingMode>("SINGLE");
   const [docTypes, setDocTypes] = useState<DmsDocTypeItem[]>([]);
+  const [allDocTypes, setAllDocTypes] = useState<DmsDocTypeItem[]>([]);
+  const [designDepartments, setDesignDepartments] = useState<{ id: string; code: string; name: string }[]>([]);
+  const [userDepartmentId, setUserDepartmentId] = useState<string | null>(null);
+  const [userDepartmentName, setUserDepartmentName] = useState<string | null>(null);
+  const [isAdminUser, setIsAdminUser] = useState<boolean>(false);
+  const [selectedDeptFilter, setSelectedDeptFilter] = useState<string>("MINE");
   const [selectedDocTypeId, setSelectedDocTypeId] = useState<string>("");
   const [stagedFiles, setStagedFiles] = useState<StagedFileItem[]>([]);
   const [activeFileIndex, setActiveFileIndex] = useState<number>(0);
@@ -99,6 +105,8 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
   const [newDocTypeName, setNewDocTypeName] = useState<string>("");
   const [newDocTypeCode, setNewDocTypeCode] = useState<string>("");
   const [newDocTypeDesc, setNewDocTypeDesc] = useState<string>("");
+  const [newDocTypeCommon, setNewDocTypeCommon] = useState<boolean>(false);
+  const [newDocTypeDeptIds, setNewDocTypeDeptIds] = useState<string[]>([]);
   const [isCreatingDocType, setIsCreatingDocType] = useState<boolean>(false);
 
   // Dynamic Metadata Form State
@@ -129,12 +137,33 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
     if (isOpen) {
       const loadSchema = async () => {
         const [res, elig] = await Promise.all([
-          fetchDocTypesAndFieldsAction(workspaceId),
+          fetchDocTypesAndFieldsAction(workspaceId, { filterForDepartment: true }),
           targetFolder?.id ? fetchFolderEligiblePrincipalsAction(targetFolder.id) : Promise.resolve(null),
         ]);
-        if (res.success && res.docTypes && res.docTypes.length > 0) {
-          setDocTypes(res.docTypes);
-          setSelectedDocTypeId(res.docTypes[0].id);
+        if (res.success) {
+          const all = res.allDocTypes || res.docTypes || [];
+          const scoped = res.docTypes || [];
+          setAllDocTypes(all);
+          setDesignDepartments(res.departments || []);
+          setUserDepartmentId(res.userDepartmentId || null);
+          setUserDepartmentName(res.userDepartmentName || null);
+          setIsAdminUser(Boolean(res.isAdmin));
+          const initialDeptMode = res.userDepartmentId ? "MINE" : "ALL";
+          setSelectedDeptFilter(initialDeptMode);
+          if (res.userDepartmentId) {
+            setNewDocTypeDeptIds([res.userDepartmentId]);
+          }
+          const initialList =
+            res.isAdmin && initialDeptMode === "MINE" && res.userDepartmentId
+              ? all.filter((dt) => dt.isCommon || (dt.departmentIds || []).includes(res.userDepartmentId!))
+              : scoped;
+          setDocTypes(initialList);
+          if (initialList.length > 0) {
+            setSelectedDocTypeId(initialList[0].id);
+          } else if (scoped.length > 0) {
+            setDocTypes(scoped);
+            setSelectedDocTypeId(scoped[0].id);
+          }
         }
         if (elig && elig.success) {
           setEligiblePrincipals(elig.principals || []);
@@ -146,6 +175,21 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
       loadSchema();
     }
   }, [isOpen, workspaceId, targetFolder?.id]);
+
+  // Keep visible doc types synchronized when Admin switches department filter
+  const visibleDocTypes = React.useMemo(() => {
+    if (!isAdminUser) return docTypes;
+    if (selectedDeptFilter === "ALL") return allDocTypes;
+    const deptId = selectedDeptFilter === "MINE" ? userDepartmentId : selectedDeptFilter;
+    if (!deptId) return allDocTypes;
+    return allDocTypes.filter((dt) => dt.isCommon || (dt.departmentIds || []).includes(deptId));
+  }, [isAdminUser, docTypes, allDocTypes, selectedDeptFilter, userDepartmentId]);
+
+  useEffect(() => {
+    if (visibleDocTypes.length > 0 && !visibleDocTypes.some((d) => d.id === selectedDocTypeId)) {
+      setSelectedDocTypeId(visibleDocTypes[0].id);
+    }
+  }, [visibleDocTypes, selectedDocTypeId]);
 
   // Handle Quick Create Document Type Master
   const handleCreateDocTypeMaster = async (e?: React.FormEvent) => {
@@ -159,11 +203,14 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
         code: newDocTypeCode.trim() || undefined,
         description: newDocTypeDesc.trim() || undefined,
         workspaceId,
+        departmentIds: newDocTypeDeptIds,
+        isCommon: newDocTypeCommon,
       });
 
       if (res.success && res.docType) {
         const created = res.docType;
         // 1. Immediately reflect in dropdown list
+        setAllDocTypes((prev) => (prev.some((d) => d.id === created.id) ? prev : [...prev, created]));
         setDocTypes((prev) => {
           const exists = prev.some((d) => d.id === created.id || d.code === created.code);
           return exists ? prev : [...prev, created];
@@ -183,6 +230,8 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
         setNewDocTypeName("");
         setNewDocTypeCode("");
         setNewDocTypeDesc("");
+        setNewDocTypeCommon(false);
+        setNewDocTypeDeptIds(userDepartmentId ? [userDepartmentId] : []);
       } else {
         toast.info(res.error || "Failed to create document type master");
       }
@@ -817,27 +866,54 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
             {/* Core Metadata Fields */}
             <div className="space-y-4">
               <div>
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-muted-foreground">
-                    Document type set *
-                  </label>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <label className="text-xs font-semibold text-muted-foreground">
+                      Document type set *
+                    </label>
+                    {userDepartmentName && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-accent-soft text-accent-soft-text border border-border truncate">
+                        {userDepartmentName}
+                      </span>
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={() => setShowAddDocTypeModal(true)}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline hover:brightness-110 cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline hover:brightness-110 cursor-pointer shrink-0"
                     title="Add new document type master"
                   >
                     <Plus className="h-3 w-3 stroke-[2.5]" />
                     <span>Add master</span>
                   </button>
                 </div>
+                {isAdminUser && designDepartments.length > 0 && (
+                  <div className="mt-1.5">
+                    <select
+                      aria-label="Filter document type set by department"
+                      value={selectedDeptFilter}
+                      onChange={(e) => setSelectedDeptFilter(e.target.value)}
+                      className="w-full text-[11px] rounded-md bg-surface border border-border px-2 py-1 text-muted-foreground"
+                    >
+                      {userDepartmentId && (
+                        <option value="MINE">My Department ({userDepartmentName})</option>
+                      )}
+                      <option value="ALL">All Departments (Admin View)</option>
+                      {designDepartments.map((dd) => (
+                        <option key={dd.id} value={dd.id}>
+                          Department: {dd.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <div className="flex items-center gap-1.5 mt-1.5">
                   <select
                     value={selectedDocTypeId}
                     onChange={(e) => setSelectedDocTypeId(e.target.value)}
                     className="flex-1 text-xs font-medium rounded-lg bg-surface border border-border p-2.5 text-foreground focus:ring-1 focus:ring-ring"
                   >
-                    {docTypes.map((dt) => (
+                    {visibleDocTypes.map((dt) => (
                       <option key={dt.id} value={dt.id}>
                         {dt.name} ({dt.code})
                       </option>
@@ -852,6 +928,11 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                     <Plus className="h-4 w-4 text-primary" />
                   </button>
                 </div>
+                {!isAdminUser && !userDepartmentId && (
+                  <p className="text-[11px] text-warning-text mt-1">
+                    No Design department is assigned to your account yet — showing common document types only.
+                  </p>
+                )}
               </div>
 
               {activeStagedFile && (
@@ -1438,6 +1519,44 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                   className="w-full mt-1.5 text-xs rounded-lg bg-surface border border-border p-2.5 text-foreground focus:ring-1 focus:ring-ring resize-none"
                 />
               </div>
+
+              {designDepartments.length > 0 && (
+                <div className="space-y-2">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-foreground cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newDocTypeCommon}
+                      onChange={(e) => setNewDocTypeCommon(e.target.checked)}
+                    />
+                    <span>Visible to all departments (Common)</span>
+                  </label>
+                  <div className="text-[11px] font-semibold text-muted-foreground">Map to Design Departments</div>
+                  <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-2 rounded-lg border border-border bg-sunken/30">
+                    {designDepartments.map((dd) => {
+                      const checked = newDocTypeDeptIds.includes(dd.id);
+                      return (
+                        <label
+                          key={dd.id}
+                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] border cursor-pointer ${
+                            checked ? "border-primary bg-primary/10 text-primary font-semibold" : "border-border bg-surface"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setNewDocTypeDeptIds((prev) =>
+                                checked ? prev.filter((x) => x !== dd.id) : [...prev, dd.id]
+                              )
+                            }
+                          />
+                          <span>{dd.name}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
                 <button

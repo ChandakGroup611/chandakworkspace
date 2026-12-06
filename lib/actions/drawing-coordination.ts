@@ -5,6 +5,7 @@ import { requireDesign, getAllowedDmacProjectIds, designScopeIdForDmacProject } 
 import { hasPermission } from "@/lib/permissions";
 import { notifyDrawingEvent } from "@/lib/dmac/notify";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
+import { getDesignModuleUsers, resolveUserDesignDepartmentId } from "@/lib/dmac/design-users-internal";
 import {
   appendAudit,
   computeNextDate,
@@ -110,15 +111,8 @@ async function assertDepartmentOrAdmin(userId: string, departmentId: string | nu
   if (!departmentId) {
     throw new Error("No receiving department is set for this drawing. Ask a Design administrator to set it on the coordination schedule.");
   }
-  const { data: um } = await supabaseAdmin.from("user_master").select("department_id").eq("id", userId).maybeSingle();
-  if (um?.department_id === departmentId) return;
-  const { data: uda } = await supabaseAdmin
-    .from("user_department_access")
-    .select("department_id")
-    .eq("user_id", userId)
-    .eq("department_id", departmentId)
-    .maybeSingle();
-  if (uda) return;
+  const userDesignDeptId = await resolveUserDesignDepartmentId(userId);
+  if (userDesignDeptId === departmentId) return;
   throw new Error("Only members of the receiving department or Design Administrators can confirm this action.");
 }
 
@@ -424,10 +418,10 @@ export async function updateCoordinationScheduleAction(params: {
     let nextDept = t.receiving_department_id;
     if (UUID_RE.test(params.receivingDepartmentId || "")) {
       const { data: dept } = await supabaseAdmin
-        .from("departments")
+        .from("design_departments")
         .select("id")
         .eq("id", params.receivingDepartmentId!)
-        .or("is_deleted.is.null,is_deleted.eq.false")
+        .eq("is_deleted", false)
         .maybeSingle();
       if (!dept) throw new Error("That receiving department doesn't exist.");
       nextDept = dept.id;
@@ -478,14 +472,14 @@ export async function fetchDrawingCoordinationTrackersAction(): Promise<{
   try {
     const viewer = await requireDesign("any");
     const allowedProjects = await getAllowedDmacProjectIds(viewer.id);
-    const [trRes, projRes, depRes, deptRes, stRes, slaRes, usersRes] = await Promise.all([
-      fetchAllRows(() => supabaseAdmin.from("drawing_coordination_tracker").select("*").order("updated_at", { ascending: false }).order("id")),
+    const [trRes, projRes, depRes, deptRes, stRes, slaRes, usersList] = await Promise.all([
+      fetchAllRows(() => supabaseAdmin.from("drawing_coordination_tracker").select("*").eq("is_deleted", false).order("updated_at", { ascending: false }).order("id")),
       supabaseAdmin.from("dmac_projects").select("id, name"),
       supabaseAdmin.from("dmac_departments").select("id, name"),
-      supabaseAdmin.from("departments").select("id, code, name").or("is_deleted.is.null,is_deleted.eq.false").order("name"),
+      supabaseAdmin.from("design_departments").select("id, code, name").eq("is_deleted", false).eq("is_active", true).order("sort_order").order("name"),
       supabaseAdmin.from("drawing_coordination_statuses").select("code, name"),
       supabaseAdmin.from("drawing_sla_statuses").select("code, name"),
-      fetchAllRows(() => supabaseAdmin.from("user_master").select("id, full_name, email").order("id")),
+      getDesignModuleUsers({ includeInactive: true }),
     ]);
     if (trRes.error) throw trRes.error;
     // Only trackers for the person's own projects
@@ -496,7 +490,7 @@ export async function fetchDrawingCoordinationTrackersAction(): Promise<{
     const deptMap = new Map((deptRes.data || []).map((d: any) => [d.id, d.name]));
     const stMap = new Map((stRes.data || []).map((s: any) => [s.code, s.name]));
     const slaMap = new Map((slaRes.data || []).map((s: any) => [s.code, s.name]));
-    const uMap = new Map((usersRes.data || []).map((u: any) => [u.id, u.full_name || u.email]));
+    const uMap = new Map(usersList.map((u) => [u.id, u.fullName || u.email]));
 
     const taskIds = Array.from(new Set((trRes.data || []).map((r: any) => r.active_task_id).filter(Boolean)));
     const { data: taskRows } = taskIds.length
@@ -784,11 +778,11 @@ export async function fetchLiveTenderMatrixAction(): Promise<{
       supabaseAdmin.from("dmac_buildings").select("id, code, name"),
       fetchAllRows(() => supabaseAdmin.from("dmac_drawings").select("id, project_id, building_id, department_id, drawing_number, reference_number, title, sub_package, consultant_name, current_status, latest_rev_no, legacy_drawing_id").is("deleted_at", null).order("id")),
       fetchAllRows(() => supabaseAdmin.from("design_drawings").select("id, status, code").order("id")),
-      fetchAllRows(() => supabaseAdmin.from("drawing_coordination_tracker").select("*").order("id")),
+      fetchAllRows(() => supabaseAdmin.from("drawing_coordination_tracker").select("*").eq("is_deleted", false).order("id")),
       supabaseAdmin.from("drawing_coordination_statuses").select("code, name"),
       supabaseAdmin.from("drawing_sla_statuses").select("code, name"),
-      supabaseAdmin.from("departments").select("id, name"),
-      fetchAllRows(() => supabaseAdmin.from("user_master").select("id, full_name, email").order("id")),
+      supabaseAdmin.from("design_departments").select("id, name").eq("is_deleted", false),
+      getDesignModuleUsers({ includeInactive: true }),
     ]);
 
     if (dmacDrwRes.error) throw dmacDrwRes.error;
@@ -813,7 +807,7 @@ export async function fetchLiveTenderMatrixAction(): Promise<{
     const coordStMap = new Map((coordStRes.data || []).map((s: any) => [s.code, s.name]));
     const slaStMap = new Map((slaStRes.data || []).map((s: any) => [s.code, s.name]));
     const deptMap = new Map((deptRes.data || []).map((d: any) => [d.id, d.name]));
-    const userMap = new Map((userRes.data || []).map((u: any) => [u.id, u.full_name || u.email]));
+    const userMap = new Map(userRes.map((u) => [u.id, u.fullName || u.email]));
 
     const taskIds = Array.from(new Set((trackerRes.data || []).map((t: any) => t.active_task_id).filter(Boolean)));
     const { data: taskRows } = taskIds.length

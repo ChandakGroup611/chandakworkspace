@@ -35,6 +35,7 @@ import dynamic from "next/dynamic";
 import { useFlashHighlight } from "@/components/ui/record";
 import { AppTableSkeleton } from "@/components/ui/AppSkeleton";
 import { toast } from "react-toastify";
+import { usePermissions } from "@/hooks/usePermissions";
 import { fetchDrawingDetailAction } from "@/lib/actions/dmac-drawings";
 import type { UploadDrawingPrefill } from "../../Design_Tracking/src/components/UploadDrawingModal";
 import type { DrawingCommentItem } from "../../Design_Tracking/src/components/DrawingMarkupViewer";
@@ -136,6 +137,10 @@ const MastersSetupView = dynamic(() => import("../../Design_Tracking/src/compone
   loading: () => <AppTableSkeleton rows={8} />
 });
 const DesignRbacGovernance = dynamic(() => import("../../Design_Tracking/src/components/DesignRbacGovernance").then(m => m.DesignRbacGovernance), {
+  ssr: false,
+  loading: () => <AppTableSkeleton rows={8} />
+});
+const DesignTrashView = dynamic(() => import("../../Design_Tracking/src/components/DesignTrashView").then(m => m.DesignTrashView), {
   ssr: false,
   loading: () => <AppTableSkeleton rows={8} />
 });
@@ -274,6 +279,7 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
       REPORTS: "/design/reports",
       RBAC: "/design/rbac",
       MASTERS: "/design/masters",
+      TRASH: "/design/trash",
       LEARNING: "/design/learning"
     };
     router.push(routeMap[tab]);
@@ -320,13 +326,24 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
     comments: DrawingCommentItem[];
   } | null>(null);
 
+  const { hasPermission, roleCode: liveRoleCode } = usePermissions();
+
+  const isCurrentUserSuperAdmin = useMemo(() => {
+    const codeUpper = String(liveRoleCode || currentUser?.roleCode || "").toUpperCase();
+    return (
+      ["SUPER_ADMIN", "ROLE_SUPER_ADMIN"].includes(codeUpper) ||
+      hasPermission("SUPER_ADMIN") ||
+      hasPermission("SUPER_ADMIN_ACCESS")
+    );
+  }, [liveRoleCode, currentUser?.roleCode, hasPermission]);
+
   const isCurrentUserDesignAdmin = useMemo(() => {
-    if (currentUser?.isAdmin) return true;
+    if (isCurrentUserSuperAdmin || currentUser?.isAdmin) return true;
     const roleUpper = String(currentUser?.roleCode || "").toUpperCase();
     if (roleUpper === "DESIGN_ADMIN" || roleUpper === "SUPER_ADMIN") return true;
     const access = (storeState.userAccessList || []).find((u) => u.userId === currentUser?.id);
     return access?.designRole === "DESIGN_ADMIN" || access?.designRole === "SUPER_ADMIN";
-  }, [currentUser?.id, currentUser?.isAdmin, currentUser?.roleCode, storeState.userAccessList]);
+  }, [isCurrentUserSuperAdmin, currentUser?.id, currentUser?.isAdmin, currentUser?.roleCode, storeState.userAccessList]);
 
   const handleOpenUploadWithPrefill = (prefill?: UploadDrawingPrefill | null) => {
     setUploadPrefill(prefill || null);
@@ -653,7 +670,7 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
               onOpenReviewModal={(drawing) => setSelectedDrawingForReview(drawing)}
               onOpenUploadModal={() => handleOpenUploadWithPrefill(null)}
               onOpenMarkupStudio={(drawing) => void handleOpenMarkupStudio(drawing)}
-              canDelete={isCurrentUserDesignAdmin}
+              canDelete={isCurrentUserSuperAdmin}
               highlightId={newDrawingId}
             />
           )}
@@ -664,6 +681,7 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
               drawings={accessibleDrawings}
               onOpenReviewModal={(drawing) => setSelectedDrawingForReview(drawing)}
               onOpenMarkupStudio={(drawing) => void handleOpenMarkupStudio(drawing)}
+              canDelete={isCurrentUserSuperAdmin}
             />
           )}
 
@@ -741,6 +759,11 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
           {/* Tab 15: Masters Setup View */}
           {activeTab === "MASTERS" && (
             <MastersSetupView initialSubTab="PROJECTS" />
+          )}
+
+          {/* Tab 15b: Super-Admin Drawing Trash Bin */}
+          {activeTab === "TRASH" && (
+            <DesignTrashView onChanged={() => DesignMasterStore.refreshDrawings()} />
           )}
 
           {/* Tab 16: Learning, Architecture & Lifecycle Guide */}

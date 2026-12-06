@@ -253,6 +253,7 @@ const designNavGroups: NavGroup[] = [
       { label: "Consultant directory", href: "/design/consultants", icon: Users, permission: "DESIGN_PROJECTS_VIEW" },
       { label: "Consultant scorecard", href: "/design/consultant-performance", icon: Award, permission: "DESIGN_PROJECTS_VIEW" },
       { label: "Design analytics", href: "/design/reports", icon: LineChart, permission: "DESIGN_PROJECTS_VIEW" },
+      { label: "Drawing trash", href: "/design/trash", icon: Trash2, permission: "SUPER_ADMIN" },
       { label: "Users and access", href: "/design/rbac", icon: Key, permission: ["DESIGN_SETTINGS", "USERS_VIEW"] },
       { 
         label: "Masters setup", 

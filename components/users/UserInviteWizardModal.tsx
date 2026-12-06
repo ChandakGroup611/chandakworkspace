@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { AppCard } from "@/components/ui/AppCard";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppInput } from "@/components/ui/AppInput";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { inviteUserAction, InviteUserPayload } from "@/lib/actions/users";
+import { fetchDesignDepartmentsAction, type DesignDepartmentMasterRow } from "@/lib/actions/design-masters";
 import { lookupMicrosoftUserPreviewAction } from "@/lib/actions/microsoft-identity";
 import type { MicrosoftGraphProfile } from "@/lib/auth/microsoft-graph";
 import { DASHBOARDS } from "@/lib/dashboards/registry";
@@ -130,6 +131,8 @@ export function UserInviteWizardModal({
 }: UserInviteWizardModalProps) {
   const [designProjectIds, setDesignProjectIds] = useState<string[]>([]);
   const [designSubProjectIds, setDesignSubProjectIds] = useState<string[]>([]);
+  const [designDepartmentId, setDesignDepartmentId] = useState<string>("");
+  const [designDepartments, setDesignDepartments] = useState<DesignDepartmentMasterRow[]>([]);
   const [auditDepartmentIds, setAuditDepartmentIds] = useState<string[]>([]);
   const [auditProjectIds, setAuditProjectIds] = useState<string[]>([]);
   // Wizard State
@@ -142,6 +145,26 @@ export function UserInviteWizardModal({
   const [email, setEmail] = useState("");
   const [departmentId, setDepartmentId] = useState("");
   const [designationId, setDesignationId] = useState("");
+
+  useEffect(() => {
+    if (!isOpen) return;
+    fetchDesignDepartmentsAction().then((res) => {
+      if (res.success && res.departments) {
+        setDesignDepartments(res.departments);
+      }
+    });
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!departmentId || designDepartments.length === 0 || designDepartmentId) return;
+    const core = departments.find((d) => d.id === departmentId);
+    if (!core) return;
+    const targetName = core.name.trim().toUpperCase();
+    const matched = designDepartments.find(
+      (dd) => dd.name.trim().toUpperCase() === targetName || dd.code.trim().toUpperCase() === targetName
+    );
+    if (matched) setDesignDepartmentId(matched.id);
+  }, [departmentId, departments, designDepartments, designDepartmentId]);
   const [managerId, setManagerId] = useState("");
   const [msLookupLoading, setMsLookupLoading] = useState(false);
   const [msLookupDoneFor, setMsLookupDoneFor] = useState("");
@@ -251,11 +274,19 @@ export function UserInviteWizardModal({
         setErrorMsg("Please provide a valid corporate email address.");
         return false;
       }
+      if (!departmentId) {
+        setErrorMsg("Please select a department when creating the user.");
+        return false;
+      }
       return true;
     }
     if (step === 3) {
       if (enabledModules.length === 0 && enabledDashboards.length === 0 && platformRole !== "SUPER_ADMIN") {
         setErrorMsg("Please select at least one module for the user.");
+        return false;
+      }
+      if (moduleConfigs["DESIGN_TRACKING"]?.enabled && designDepartments.length > 0 && !designDepartmentId) {
+        setErrorMsg("Select a Design & Tracking department for this user.");
         return false;
       }
       const auditCfg = moduleConfigs["AUDIT_LENS"];
@@ -317,8 +348,18 @@ export function UserInviteWizardModal({
           module_code: modCode,
           role_code: cfg.role_code,
           scope:
-            modCode === "DESIGN_TRACKING" && cfg.scopeType === "projects"
-              ? { type: "projects", project_ids: designProjectIds, sub_project_ids: designSubProjectIds }
+            modCode === "DESIGN_TRACKING"
+              ? cfg.scopeType === "projects"
+                ? {
+                    type: "projects",
+                    project_ids: designProjectIds,
+                    sub_project_ids: designSubProjectIds,
+                    ...(designDepartmentId ? { design_department_id: designDepartmentId } : {}),
+                  }
+                : {
+                    type: cfg.scopeType || "all",
+                    ...(designDepartmentId ? { design_department_id: designDepartmentId } : {}),
+                  }
               : modCode === "AUDIT_LENS" && cfg.scopeType !== "all"
               ? {
                   type: cfg.scopeType,
@@ -541,7 +582,7 @@ export function UserInviteWizardModal({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                 <div>
                   <label className="text-xs font-semibold mb-1 block text-foreground">
-                    Department
+                    Department <span className="text-danger-text">*</span>
                   </label>
                   <select
                     className="w-full text-xs bg-surface border border-border rounded-lg px-3 py-2 outline-none focus:border-primary"
@@ -835,6 +876,29 @@ export function UserInviteWizardModal({
                               </div>
                             </div>
                           )}
+                        </div>
+                      )}
+
+                      {cfg.enabled && mod.code === "DESIGN_TRACKING" && (
+                        <div className="ml-6 mt-2.5 p-2.5 rounded-lg border border-border bg-surface space-y-2 text-[11px]">
+                          <div className="space-y-1">
+                            <label className="font-semibold text-foreground block">
+                              Design &amp; Tracking Department <span className="text-danger-text">*</span>
+                            </label>
+                            <select
+                              aria-label="Design and Tracking department"
+                              value={designDepartmentId}
+                              onChange={(e) => setDesignDepartmentId(e.target.value)}
+                              className="w-full text-xs bg-surface-elevated border border-border rounded-md px-2.5 py-1.5"
+                            >
+                              <option value="">Select Design department…</option>
+                              {designDepartments.map((dd) => (
+                                <option key={dd.id} value={dd.id}>
+                                  {dd.name} ({dd.code})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                         </div>
                       )}
 

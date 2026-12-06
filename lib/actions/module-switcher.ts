@@ -486,6 +486,11 @@ export async function assignUserModules(
             .eq("user_id", targetUserId)
             .eq("module_code", "DESIGN_TRACKING")
             .maybeSingle();
+          const [{ data: targetUm }, { resolveDesignDepartmentIdForCoreDepartment }] = await Promise.all([
+            supabaseAdmin.from("user_master").select("department_id").eq("id", targetUserId).maybeSingle(),
+            import("@/lib/dmac/design-users-internal"),
+          ]);
+          const resolvedDesignDeptId = await resolveDesignDepartmentIdForCoreDepartment(targetUm?.department_id || null);
           const rc = String(umaDesign?.role_code || "STANDARD").toUpperCase();
           const isAdmin = rc === "DESIGN_ADMIN";
           const isLead = isAdmin || rc === "DESIGN_LEAD";
@@ -497,6 +502,7 @@ export async function assignUserModules(
               design_role: isAdmin ? "DESIGN_ADMIN" : isLead ? "DESIGN_LEAD" : isContrib ? "STANDARD" : "VIEWER",
               project_access_type: umaDesign?.scope?.type === "projects" ? "SPECIFIC" : "ALL",
               assigned_project_ids: Array.isArray(umaDesign?.scope?.project_ids) ? umaDesign.scope.project_ids : [],
+              design_department_id: resolvedDesignDeptId,
               can_matrix_edit: isContrib,
               can_drawings_upload: isContrib,
               can_drawings_approve_gfc: isLead,

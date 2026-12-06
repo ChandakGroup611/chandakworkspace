@@ -90,8 +90,8 @@ export async function fetchFullDesignTrackingState() {
       fetchAllRows(() => byProject(supabase.from("design_look_aheads").select("*").order("planned_date").order("id"))),
       fetchAllRows(() => byProject(supabase.from("design_statutory_clearances").select("*").order("id"))),
       fetchAllRows(() => byProject(supabase.from("design_drawings").select("*").order("created_at", { ascending: false }).order("id"))),
-      fetchAllRows(() => byProject(supabase.from("design_transmittals").select("*").order("issue_date", { ascending: false }).order("id"))),
-      fetchAllRows(() => byProject(supabase.from("design_rfis").select("*").order("raised_date", { ascending: false }).order("id"))),
+      fetchAllRows(() => byProject(supabase.from("design_transmittals").select("*").eq("is_deleted", false).order("issue_date", { ascending: false }).order("id"))),
+      fetchAllRows(() => byProject(supabase.from("design_rfis").select("*").eq("is_deleted", false).order("raised_date", { ascending: false }).order("id"))),
       byProject(supabase.from("design_matrix_audit_logs").select("*").order("timestamp", { ascending: false }).limit(150)),
       supabase.from("design_rbac_policies").select("*"),
       // Everyone's access list is for Design administrators only; others get their own entry
@@ -776,10 +776,24 @@ export async function saveDrawingAction(drawing: DrawingItem): Promise<{
   }
 }
 
-export async function deleteDrawingAction(drawingId: string): Promise<{ success: boolean; error?: string }> {
-  const { deleteDmacDrawingAction } = await import("@/lib/actions/dmac-drawings");
-  const res = await deleteDmacDrawingAction(drawingId, "Removed from the drawing register");
-  return res.success ? { success: true } : { success: false, error: res.error };
+export async function deleteDrawingAction(
+  drawingId: string,
+  reason = "Removed from the drawing register"
+): Promise<{
+  success: boolean;
+  error?: string;
+  batchId?: string;
+  counts?: {
+    trackers: number;
+    tasks: number;
+    dmacTransmittals: number;
+    designTransmittals: number;
+    rfis: number;
+    deliverables: number;
+  };
+}> {
+  const { trashDesignDrawingAction } = await import("@/lib/actions/design-trash");
+  return trashDesignDrawingAction(drawingId, reason);
 }
 
 export async function saveDrawingRevisionAction(revision: DrawingRevision): Promise<{
@@ -1299,7 +1313,7 @@ export async function fetchDesignWorkspaceUsersAction(): Promise<{
         .select("id, full_name, email, user_code, profile_photo, is_active, last_login_at, role_id, department_id, designation_id")
         .eq("is_deleted", false)
         .order("full_name", { ascending: true }),
-      supabase.from("departments").select("id, code, name").eq("is_deleted", false),
+      supabase.from("design_departments").select("id, code, name").eq("is_deleted", false).eq("is_active", true),
       supabase.from("designations").select("id, code, name").eq("is_deleted", false),
       supabase.from("roles").select("id, code, name").eq("is_deleted", false),
       supabase.from("modules_master").select("id, code").eq("code", "DESIGN_TRACKING").maybeSingle(),
@@ -1387,13 +1401,41 @@ export async function fetchDesignWorkspaceUsersAction(): Promise<{
       }
     }
 
-    const mergedUsers: DesignWorkspaceUser[] = usersData.map(u => {
+    const designDeptByCoreId = new Map<string, string>();
+    const designDeptByCodeOrName = new Map((deptRes.data || []).flatMap((d: any) => [
+      [String(d.code || "").toUpperCase(), d],
+      [String(d.name || "").toUpperCase(), d],
+    ]));
+    const { data: coreDepts } = await supabase.from("departments").select("id, code, name").eq("is_deleted", false);
+    for (const cd of coreDepts || []) {
+      const codeKey = String(cd.code || "").toUpperCase() === "INTERNAL AUDIT" ? "AUDIT" : String(cd.code || "").toUpperCase();
+      const matched = designDeptByCodeOrName.get(codeKey) || designDeptByCodeOrName.get(String(cd.name || "").toUpperCase());
+      if (matched) designDeptByCoreId.set(cd.id, matched.id);
+    }
+
+    const designDeptByUser = new Map<string, string>();
+    if (designAccessRes.data) {
+      for (const row of designAccessRes.data) {
+        if (row.design_department_id) {
+          designDeptByUser.set(row.user_id, row.design_department_id);
+        }
+      }
+    }
+
+    const mergedUsers: DesignWorkspaceUser[] = usersData
+      .filter(u => {
+        const role = u.role_id ? roleMap.get(u.role_id) : undefined;
+        const isGlobalAdmin = role?.code === "SUPER_ADMIN" || role?.code === "ROLE_SUPER_ADMIN";
+        return isGlobalAdmin || usersWithModuleAccess.has(u.id) || accessMap.has(u.id);
+      })
+      .map(u => {
       const role = u.role_id ? roleMap.get(u.role_id) : undefined;
       const isGlobalAdmin = role?.code === "SUPER_ADMIN" || role?.code === "ROLE_SUPER_ADMIN";
       const hasModule = isGlobalAdmin || usersWithModuleAccess.has(u.id);
       const access = accessMap.get(u.id) || null;
       const uma = umaMap.get(u.id);
       const hasAccess = hasModule || !!access;
+      const resolvedDesignDeptId = designDeptByUser.get(u.id) || (u.department_id ? designDeptByCoreId.get(u.department_id) : undefined);
 
       let inviteStatus: "PENDING_INVITE" | "ACTIVE" | "DEACTIVATED" | "REVOKED" = "ACTIVE";
       if (u.is_active === false) {
@@ -1414,8 +1456,8 @@ export async function fetchDesignWorkspaceUsersAction(): Promise<{
         roleId: u.role_id || undefined,
         roleName: role?.name,
         roleCode: role?.code,
-        departmentId: u.department_id || undefined,
-        departmentName: u.department_id ? deptMap.get(u.department_id) : undefined,
+        departmentId: resolvedDesignDeptId || undefined,
+        departmentName: resolvedDesignDeptId ? deptMap.get(resolvedDesignDeptId) : undefined,
         designationId: u.designation_id || undefined,
         designationName: u.designation_id ? desigMap.get(u.designation_id) : undefined,
         hasModuleAccess: hasAccess,

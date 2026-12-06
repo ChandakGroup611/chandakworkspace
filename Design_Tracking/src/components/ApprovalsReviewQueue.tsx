@@ -18,8 +18,11 @@ import {
   Stamp, 
   MessageSquare,
   PenTool,
+  Trash2,
   X
 } from "lucide-react";
+import { toast } from "react-toastify";
+import { DesignTrashConfirmModal } from "./DesignTrashConfirmModal";
 import { DesignMultiSelectDropdown, DropdownOption } from "./DesignMultiSelectDropdown";
 import { DesignMasterStore } from "../services/designMasterStore";
 import { designDate } from "../utils/designDate";
@@ -31,13 +34,38 @@ interface ApprovalsReviewQueueProps {
   drawings: DrawingItem[];
   onOpenReviewModal: (drawing: DrawingItem) => void;
   onOpenMarkupStudio?: (drawing: DrawingItem) => void;
+  canDelete?: boolean;
 }
 
 export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
   drawings,
   onOpenReviewModal,
   onOpenMarkupStudio,
+  canDelete = false,
 }) => {
+  const [trashTarget, setTrashTarget] = useState<DrawingItem | null>(null);
+  const [trashing, setTrashing] = useState(false);
+
+  const handleConfirmTrashDrawing = async (reason: string) => {
+    if (!trashTarget) return;
+    setTrashing(true);
+    const res = await DesignMasterStore.deleteDrawing(trashTarget.id, reason);
+    setTrashing(false);
+    if (!res.success) {
+      toast.error(res.error || "Could not move drawing to trash.");
+      return;
+    }
+    const c = res.counts;
+    const refTotal = c
+      ? c.trackers + c.tasks + c.dmacTransmittals + c.designTransmittals + c.rfis + c.deliverables
+      : 0;
+    toast.success(
+      refTotal > 0
+        ? `Drawing moved to Trash along with ${refTotal} linked reference(s).`
+        : "Drawing moved to Trash."
+    );
+    setTrashTarget(null);
+  };
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStatusFilters, setSelectedStatusFilters] = useState<string[]>([]);
   const [selectedDisciplineFilters, setSelectedDisciplineFilters] = useState<string[]>([]);
@@ -425,6 +453,17 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
                       : "Resubmit Next Revision"}
                   </span>
                 </button>
+                {canDelete && (
+                  <button
+                    type="button"
+                    onClick={() => setTrashTarget(drawing)}
+                    className="h-8 px-2.5 rounded-lg border border-danger-border bg-danger-soft text-danger-text text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    title="Move drawing to trash (Super Admin)"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Trash</span>
+                  </button>
+                )}
               </div>
             </div>
           ))
@@ -440,6 +479,13 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
           onPageSizeChange={setPageSize}
         />
       )}
+
+      <DesignTrashConfirmModal
+        drawing={trashTarget}
+        busy={trashing}
+        onClose={() => !trashing && setTrashTarget(null)}
+        onConfirm={handleConfirmTrashDrawing}
+      />
     </div>
   );
 };

@@ -74,13 +74,13 @@ export async function fetchLiveTransmittalsAction(projectIdFilter?: string): Pro
     const scope = await getUserScope(user.id);
 
     const [trmRes, itemRes, projRes, deptRes, drawRes, revRes, trackerRes] = await Promise.all([
-      supabaseAdmin.from("dmac_transmittals").select("*").order("issued_at", { ascending: false }).limit(200),
+      supabaseAdmin.from("dmac_transmittals").select("*").eq("is_deleted", false).order("issued_at", { ascending: false }).limit(200),
       fetchAllRows(() => supabaseAdmin.from("dmac_transmittal_items").select("*").order("id")),
       supabaseAdmin.from("dmac_projects").select("id, name"),
-      supabaseAdmin.from("departments").select("id, name").order("name"),
-      supabaseAdmin.from("dmac_drawings").select("id, drawing_number, title, project_id, latest_rev_no, current_status").order("created_at", { ascending: false }).limit(400),
+      supabaseAdmin.from("design_departments").select("id, name").eq("is_deleted", false).eq("is_active", true).order("sort_order").order("name"),
+      supabaseAdmin.from("dmac_drawings").select("id, drawing_number, title, project_id, latest_rev_no, current_status").is("deleted_at", null).order("created_at", { ascending: false }).limit(400),
       fetchAllRows(() => supabaseAdmin.from("dmac_drawing_revisions").select("id, drawing_id, rev_no").order("rev_no", { ascending: false }).order("id")),
-      fetchAllRows(() => supabaseAdmin.from("drawing_coordination_tracker").select("id, drawing_id").order("id")),
+      fetchAllRows(() => supabaseAdmin.from("drawing_coordination_tracker").select("id, drawing_id").eq("is_deleted", false).order("id")),
     ]);
 
     if (trmRes.error) throw trmRes.error;
@@ -790,7 +790,7 @@ export async function fetchDesignNotificationsAction(filter: "ALL" | "UNREAD" = 
         .limit(120),
       supabaseAdmin.from("dmac_sla_escalation_rules").select("*").limit(50),
       supabaseAdmin.from("dmac_projects").select("id, name"),
-      supabaseAdmin.from("departments").select("id, name"),
+      supabaseAdmin.from("design_departments").select("id, name").eq("is_deleted", false),
       supabaseAdmin.from("users").select("id, full_name, email"),
     ]);
 
@@ -967,10 +967,10 @@ export async function fetchConsultantPerformanceAction(projectIdFilter?: string)
 
     const [consRes, expRes, drawRes, trkRes, rfiRes, projRes] = await Promise.all([
       supabaseAdmin.from("design_consultants").select("id, firm_name, discipline, email").order("firm_name"),
-      supabaseAdmin.from("design_expected_deliverables").select("id, consultant_id, project_id, planned_submission_date, matched_drawing_id"),
-      supabaseAdmin.from("dmac_drawings").select("id, project_id, consultant_name, current_status, latest_rev_no, created_at, updated_at"),
-      supabaseAdmin.from("drawing_coordination_tracker").select("drawing_id, sla_status_code, sla_breached_at, last_returned_at, closed_at, created_at"),
-      supabaseAdmin.from("design_rfis").select("id, assigned_consultant, status"),
+      supabaseAdmin.from("design_expected_deliverables").select("id, consultant_id, project_id, planned_submission_date, matched_drawing_id").eq("is_deleted", false),
+      supabaseAdmin.from("dmac_drawings").select("id, project_id, consultant_name, current_status, latest_rev_no, created_at, updated_at").is("deleted_at", null),
+      supabaseAdmin.from("drawing_coordination_tracker").select("drawing_id, sla_status_code, sla_breached_at, last_returned_at, closed_at, created_at").eq("is_deleted", false),
+      supabaseAdmin.from("design_rfis").select("id, assigned_consultant, status").eq("is_deleted", false),
       supabaseAdmin.from("dmac_projects").select("id, name"),
     ]);
 

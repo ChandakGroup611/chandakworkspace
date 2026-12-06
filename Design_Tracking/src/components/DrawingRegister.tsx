@@ -34,6 +34,7 @@ import { AppButton } from "@/components/ui/AppButton";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { fetchDesignDrawingSignedUrlAction } from "@/lib/actions/design";
 import { confirmAction } from "@/components/ui/feedback/confirm";
+import { DesignTrashConfirmModal } from "./DesignTrashConfirmModal";
 import { designDate } from "../utils/designDate";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { UniversalFilterBar } from "@/components/ui/UniversalFilterBar";
@@ -64,6 +65,29 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
   const [previewDrawing, setPreviewDrawing] = useState<DrawingItem | null>(null);
   // Record standard: a saved drawing opens in the same form it was registered with.
   const [drawingForm, setDrawingForm] = useState<{ drawing: DrawingItem; mode: "view" | "edit" } | null>(null);
+  const [trashTarget, setTrashTarget] = useState<DrawingItem | null>(null);
+  const [trashing, setTrashing] = useState(false);
+
+  const handleConfirmTrashDrawing = async (reason: string) => {
+    if (!trashTarget) return;
+    setTrashing(true);
+    const res = await DesignMasterStore.deleteDrawing(trashTarget.id, reason);
+    setTrashing(false);
+    if (!res.success) {
+      toast.error(res.error || "Could not move drawing to trash.");
+      return;
+    }
+    const c = res.counts;
+    const refTotal = c
+      ? c.trackers + c.tasks + c.dmacTransmittals + c.designTransmittals + c.rfis + c.deliverables
+      : 0;
+    toast.success(
+      refTotal > 0
+        ? `Drawing moved to Trash along with ${refTotal} linked reference(s).`
+        : "Drawing moved to Trash."
+    );
+    setTrashTarget(null);
+  };
   const [editedId, setEditedId] = useFlashHighlight();
 
   useEffect(() => {
@@ -534,7 +558,7 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                   </div>
                 </div>
               </button>
-              <div className="grid grid-cols-3 gap-2 mt-3">
+              <div className={`grid ${canDelete ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"} gap-2 mt-3`}>
                 <button
                   type="button"
                   onClick={() => handleViewDrawing(item)}
@@ -556,6 +580,15 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                 >
                   <ShieldCheck className="h-3.5 w-3.5" /> Review
                 </button>
+                {canDelete && (
+                  <button
+                    type="button"
+                    onClick={() => setTrashTarget(item)}
+                    className="h-11 rounded-lg border border-danger-border bg-danger-soft text-danger-text text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Trash
+                  </button>
+                )}
               </div>
             </div>
           ))
@@ -736,17 +769,11 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                           <span>Review</span>
                         </button>
                         {canDelete && (
-                          <button aria-label="Delete drawing"
+                          <button aria-label="Move drawing to trash"
                             type="button"
-                            onClick={async () => {
-                              if (await confirmAction(`Delete drawing ${item.code} from the register?`)) {
-                                const res = await DesignMasterStore.deleteDrawing(item.id);
-                                if (res.success) toast.success(`Deleted ${item.code}.`);
-                                else toast.error(res.error || "Could not delete drawing.");
-                              }
-                            }}
+                            onClick={() => setTrashTarget(item)}
                             className="h-7 w-7 rounded-lg hover:bg-danger-soft text-muted-foreground hover:text-danger-text inline-flex items-center justify-center transition-colors cursor-pointer"
-                            title="Delete drawing"
+                            title="Move drawing to trash (Super Admin)"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -911,6 +938,13 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
           </div>
         </WorkingDocumentLayout>
       )}
+
+      <DesignTrashConfirmModal
+        drawing={trashTarget}
+        busy={trashing}
+        onClose={() => !trashing && setTrashTarget(null)}
+        onConfirm={handleConfirmTrashDrawing}
+      />
     </div>
   );
 };

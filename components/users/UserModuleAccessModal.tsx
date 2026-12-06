@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { fetchUserModuleAccessAction, saveUserModuleAccessAction } from "@/lib/actions/users";
+import { fetchDesignDepartmentsAction, type DesignDepartmentMasterRow } from "@/lib/actions/design-masters";
 import { DASHBOARDS } from "@/lib/dashboards/registry";
 import { 
   X, 
@@ -113,6 +114,8 @@ export function UserModuleAccessModal({
   const [designSubProjectIds, setDesignSubProjectIds] = useState<string[]>([]);
   const [auditDepartmentIds, setAuditDepartmentIds] = useState<string[]>([]);
   const [auditProjectIds, setAuditProjectIds] = useState<string[]>([]);
+  const [designDepartmentId, setDesignDepartmentId] = useState<string>("");
+  const [designDepartments, setDesignDepartments] = useState<DesignDepartmentMasterRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -133,8 +136,14 @@ export function UserModuleAccessModal({
 
     async function loadData() {
       try {
-        const rows = await fetchUserModuleAccessAction(user!.id);
+        const [rows, deptRes] = await Promise.all([
+          fetchUserModuleAccessAction(user!.id),
+          fetchDesignDepartmentsAction(),
+        ]);
         if (!isMounted) return;
+        if (deptRes.success && deptRes.departments) {
+          setDesignDepartments(deptRes.departments);
+        }
 
         const newModConfigs: Record<string, { enabled: boolean; role_code: string; scopeType: string }> = {};
         // Initialize defaults
@@ -150,6 +159,7 @@ export function UserModuleAccessModal({
         let defaultFound = "TASK_WORKFLOW";
         let loadedDesignProjectIds: string[] = [];
         let loadedDesignSubProjectIds: string[] = [];
+        let loadedDesignDepartmentId = "";
         let loadedAuditDepartmentIds: string[] = [];
         let loadedAuditProjectIds: string[] = [];
 
@@ -174,6 +184,7 @@ export function UserModuleAccessModal({
             if (r.module_code === "DESIGN_TRACKING" && r.scope) {
               loadedDesignProjectIds = Array.isArray((r.scope as any).project_ids) ? (r.scope as any).project_ids : [];
               loadedDesignSubProjectIds = Array.isArray((r.scope as any).sub_project_ids) ? (r.scope as any).sub_project_ids : [];
+              loadedDesignDepartmentId = typeof (r.scope as any).design_department_id === "string" ? (r.scope as any).design_department_id : "";
             }
             if (r.module_code === "AUDIT_LENS" && r.scope) {
               loadedAuditDepartmentIds = Array.isArray((r.scope as any).department_ids) ? (r.scope as any).department_ids : [];
@@ -185,6 +196,7 @@ export function UserModuleAccessModal({
 
         setDesignProjectIds(loadedDesignProjectIds);
         setDesignSubProjectIds(loadedDesignSubProjectIds);
+        setDesignDepartmentId(loadedDesignDepartmentId);
         setAuditDepartmentIds(loadedAuditDepartmentIds);
         setAuditProjectIds(loadedAuditProjectIds);
         setModuleConfigs(newModConfigs);
@@ -233,8 +245,18 @@ export function UserModuleAccessModal({
           module_code: modCode,
           role_code: cfg.role_code,
           scope:
-            modCode === "DESIGN_TRACKING" && cfg.scopeType === "projects"
-              ? { type: "projects", project_ids: designProjectIds, sub_project_ids: designSubProjectIds }
+            modCode === "DESIGN_TRACKING"
+              ? cfg.scopeType === "projects"
+                ? {
+                    type: "projects",
+                    project_ids: designProjectIds,
+                    sub_project_ids: designSubProjectIds,
+                    ...(designDepartmentId ? { design_department_id: designDepartmentId } : {}),
+                  }
+                : {
+                    type: cfg.scopeType || "all",
+                    ...(designDepartmentId ? { design_department_id: designDepartmentId } : {}),
+                  }
               : modCode === "AUDIT_LENS" && cfg.scopeType !== "all"
               ? {
                   type: cfg.scopeType,
@@ -472,6 +494,27 @@ export function UserModuleAccessModal({
                                 </div>
                               </div>
                             )}
+                          </div>
+                        )}
+
+                        {cfg.enabled && mod.code === "DESIGN_TRACKING" && (
+                          <div className="ml-6 mt-2.5 p-2.5 rounded-lg border border-border bg-surface space-y-2 text-[11px]">
+                            <div className="space-y-1">
+                              <label className="font-semibold text-foreground block">Design &amp; Tracking Department</label>
+                              <select
+                                aria-label="Design and Tracking department"
+                                value={designDepartmentId}
+                                onChange={(e) => setDesignDepartmentId(e.target.value)}
+                                className="w-full text-xs bg-surface-elevated border border-border rounded-md px-2.5 py-1.5"
+                              >
+                                <option value="">Auto-match from profile department…</option>
+                                {designDepartments.map((dd) => (
+                                  <option key={dd.id} value={dd.id}>
+                                    {dd.name} ({dd.code})
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
                           </div>
                         )}
 
