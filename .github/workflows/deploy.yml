@@ -158,7 +158,7 @@ jobs:
               continue
             fi
             echo "Running access audit: $test_file"
-            node "$test_file"
+            npx tsx "$test_file"
           done
 
   secrets:
