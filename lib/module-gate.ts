@@ -37,8 +37,8 @@ export function moduleOfPath(path: string): string | null {
   if (path.startsWith("/budget")) return "ORG_BUDGET";
   if (path.startsWith("/audit")) return "AUDIT_LENS";
   if (path.startsWith("/amc")) return "AMC";
-  if (path.startsWith("/messenger")) return "CHANDAK_MESSENGER";
   if (
+    path.startsWith("/messenger") ||
     path.startsWith("/settings") ||
     path.startsWith("/rbac") ||
     path.startsWith("/iam") ||

@@ -96,13 +96,6 @@ const MODULE_DEFINITIONS = [
     desc: "Internal audit plans, fieldwork testing, evidence vault, CAPA & compliance",
     icon: ShieldCheck,
     defaultRole: "STANDARD"
-  },
-  {
-    code: "CHANDAK_MESSENGER",
-    name: "Chandak Messenger",
-    desc: "Real-time direct messaging, group channels & file sharing",
-    icon: MessageSquare,
-    defaultRole: "STANDARD"
   }
 ];
 
@@ -223,8 +216,7 @@ export function UserInviteWizardModal({
     DESIGN_TRACKING: { enabled: false, role_code: "VIEWER", scopeType: "all" },
     CHANDAK_MEET: { enabled: false, role_code: "STANDARD", scopeType: "all" },
     ORG_BUDGET: { enabled: false, role_code: "VIEWER", scopeType: "all" },
-    AUDIT_LENS: { enabled: false, role_code: "STANDARD", scopeType: "all" },
-    CHANDAK_MESSENGER: { enabled: false, role_code: "STANDARD", scopeType: "all" }
+    AUDIT_LENS: { enabled: false, role_code: "STANDARD", scopeType: "all" }
   });
 
   // Step 4: Dashboards

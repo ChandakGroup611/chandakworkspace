@@ -88,13 +88,6 @@ const MODULE_DEFINITIONS = [
     desc: "Internal audit plans, fieldwork testing, evidence vault, CAPA & compliance",
     icon: ShieldCheck,
     defaultRole: "STANDARD"
-  },
-  {
-    code: "CHANDAK_MESSENGER",
-    name: "Chandak Messenger",
-    desc: "Real-time direct messaging, group channels & file sharing",
-    icon: MessageSquare,
-    defaultRole: "STANDARD"
   }
 ];
 

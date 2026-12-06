@@ -56,7 +56,6 @@ const MODULE_META: Record<string, { name: string; icon: any; standardRole: strin
   DASHBOARDS: { name: "Executive Dashboards", icon: LineChart, standardRole: "STANDARD" },
   AMC: { name: "AMC & Subscriptions", icon: ShieldCheck, standardRole: "STANDARD" },
   AUDIT_LENS: { name: "Chandak Audit Lens", icon: Layers, standardRole: "STANDARD" },
-  CHANDAK_MESSENGER: { name: "Enterprise Messenger", icon: MessageSquare, standardRole: "STANDARD" },
 };
 
 export default function AccessMatrixClient({ moduleRoles, users }: AccessMatrixClientProps) {
@@ -98,12 +97,13 @@ export default function AccessMatrixClient({ moduleRoles, users }: AccessMatrixC
   }, [selectedUserId]);
 
   const uniqueModules = useMemo(() => {
-    const list = Array.from(new Set(moduleRoles.map((r) => r.module_code)));
+    const list = Array.from(new Set(moduleRoles.map((r) => r.module_code))).filter((c) => c !== "CHANDAK_MESSENGER");
     return ["ALL", ...list];
   }, [moduleRoles]);
 
   const filteredRoles = useMemo(() => {
     return moduleRoles.filter((r) => {
+      if (r.module_code === "CHANDAK_MESSENGER") return false;
       const matchMod = selectedModule === "ALL" || r.module_code === selectedModule;
       const matchSearch =
         matrixSearch === "" ||

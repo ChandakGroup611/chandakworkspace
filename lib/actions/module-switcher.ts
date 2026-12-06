@@ -40,7 +40,6 @@ const ALLOWED_CORE_MODULE_CODES = new Set([
   "ORG_BUDGET",
   "AUDIT_LENS",
   "AMC",
-  "CHANDAK_MESSENGER",
 ]);
 
 const DEFAULT_FALLBACK_MODULES: ModuleInfo[] = [
@@ -197,6 +196,7 @@ export async function getUserAllowedModules(targetUserId?: string): Promise<User
 
     if (umaRes.data && umaRes.data.length > 0) {
       for (const row of umaRes.data) {
+        if (!ALLOWED_CORE_MODULE_CODES.has(row.module_code)) continue;
         const scopeType = String((row as any)?.scope?.type || "all").toLowerCase();
         if (scopeType === "none") continue;
         assignedModuleCodes.add(row.module_code);
@@ -205,7 +205,8 @@ export async function getUserAllowedModules(targetUserId?: string): Promise<User
     } else if (legacyRes.data && legacyRes.data.length > 0) {
       for (const row of legacyRes.data) {
         const code = (row.module as any)?.code || row.module_id;
-        if (code) assignedModuleCodes.add(code);
+        if (!code || !ALLOWED_CORE_MODULE_CODES.has(code)) continue;
+        assignedModuleCodes.add(code);
         if (row.is_default) defaultModuleCode = code;
       }
       if (umaRes.error) {

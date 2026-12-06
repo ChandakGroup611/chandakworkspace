@@ -22,7 +22,6 @@ const MAIN_MODULE_CATALOG: {
   { code: "AMC", name: "AMC & Subscriptions", description: "Contracts, Software Renewals & License Allocations" },
   { code: "AUDIT_LENS", name: "Audit Lens", description: "Audit Plans, Checklists, Findings, CAPA & RERA" },
   { code: "DASHBOARDS", name: "Dashboards", description: "Executive & Department KPI Analytics" },
-  { code: "CHANDAK_MESSENGER", name: "Chandak Messenger", description: "Internal Direct Chats & Channels" },
 ];
 
 export interface ModuleRoleOption {
@@ -81,7 +80,7 @@ export async function fetchModuleScopedUsersAction(moduleCode: ModuleCode): Prom
   }
 }
 
-/** Loads Module User Master across all 9 main modules + candidate employees list. */
+/** Loads Module User Master across all 8 assignable main modules + candidate employees list. */
 export async function getModuleUserMasterBootstrapAction(): Promise<{
   success: boolean;
   canManage?: boolean;
