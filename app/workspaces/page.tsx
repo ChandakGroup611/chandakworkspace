@@ -6,7 +6,7 @@ import WorkspacesLoading from "./loading";
 
 export const dynamic = 'force-dynamic';
 
-export default async function WorkspacesPage({ searchParams }: { searchParams: Promise<{ task?: string; workspace?: string }> }) {
+export default async function WorkspacesPage({ searchParams }: { searchParams: Promise<{ task?: string; workspace?: string; workspaceId?: string; entityType?: string }> }) {
   const sp = await searchParams;
   return (
     <Suspense fallback={<WorkspacesLoading />}>
@@ -15,8 +15,8 @@ export default async function WorkspacesPage({ searchParams }: { searchParams: P
   );
 }
 
-async function WorkspacesDataFetcher({ searchParams }: { searchParams: { task?: string; workspace?: string } }) {
-  let targetWorkspaceId: string | null = searchParams?.workspace || null;
+async function WorkspacesDataFetcher({ searchParams }: { searchParams: { task?: string; workspace?: string; workspaceId?: string; entityType?: string } }) {
+  let targetWorkspaceId: string | null = searchParams?.workspace || searchParams?.workspaceId || null;
   
   if (searchParams?.task) {
     try {

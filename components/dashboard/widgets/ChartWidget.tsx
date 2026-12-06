@@ -2,9 +2,16 @@
 
 import React, { useMemo } from "react";
 import { LineChart, Activity } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { toast } from "react-toastify";
 import { BaseWidget } from "./BaseWidget";
-import { isItemResolved } from "@/lib/dashboard/metric-filters";
+import {
+  getDashboardDrilldownHref,
+  getModuleListHref,
+  getRequiredPermissionForRecord,
+  isItemResolved,
+} from "@/lib/dashboard/metric-filters";
+import { usePermissions } from "@/hooks/usePermissions";
 import {
   BarChart,
   Bar,
@@ -26,6 +33,25 @@ interface ChartWidgetProps {
 
 export function ChartWidget({ metrics = [] }: ChartWidgetProps) {
   const router = useRouter();
+  const pathname = usePathname();
+  const { hasPermission, hasAnyPermission } = usePermissions();
+
+  const handleModuleBreakdownClick = (moduleName: string) => {
+    const reqPerm = getRequiredPermissionForRecord({ module: moduleName });
+    const allowed = !reqPerm
+      ? true
+      : Array.isArray(reqPerm)
+      ? hasAnyPermission(reqPerm)
+      : hasPermission(reqPerm);
+    if (!allowed) {
+      toast.info(`You do not have permission to view ${moduleName}.`);
+      return;
+    }
+    router.push(
+      getModuleListHref(moduleName) ||
+        getDashboardDrilldownHref({ module: moduleName, title: `${moduleName} Deliverables` }, pathname)
+    );
+  };
   const burndownData = useMemo(() => {
     const days: Record<string, { tasksT: number; tasksR: number; wsT: number; wsR: number; ticT: number; ticR: number; reqT: number; reqR: number; }> = {};
     const now = new Date();
@@ -151,7 +177,7 @@ export function ChartWidget({ metrics = [] }: ChartWidgetProps) {
         subtitle="14-day cumulative workload"
         icon={<Activity className="w-5 h-5 text-info-text" />}
         collapsible={true}
-        headerRight={<span onClick={() => router.push("/dashboards/details?slice=open")} role="button" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); router.push("/dashboards/details?slice=open"); } }} className="text-xs text-primary hover:text-primary/80 cursor-pointer font-semibold transition-colors">View details</span>}
+        headerRight={<span onClick={() => router.push(getDashboardDrilldownHref({ slice: "open" }, pathname))} role="button" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); router.push(getDashboardDrilldownHref({ slice: "open" }, pathname)); } }} className="text-xs text-primary hover:text-primary/80 cursor-pointer font-semibold transition-colors">View details</span>}
         overflowHidden
       >
         <div className="flex-1 w-full h-full pt-4 min-h-[280px] pb-2">
@@ -178,7 +204,7 @@ export function ChartWidget({ metrics = [] }: ChartWidgetProps) {
         subtitle="Deliverables segmented by module"
         icon={<LineChart className="w-5 h-5 text-success-text" />}
         collapsible={true}
-        headerRight={<span onClick={() => router.push("/dashboards/details?slice=all")} role="button" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); router.push("/dashboards/details?slice=all"); } }} className="text-xs text-primary hover:text-primary/80 cursor-pointer font-semibold transition-colors">All items ({total})</span>}
+        headerRight={<span onClick={() => router.push(getDashboardDrilldownHref({ slice: "all" }, pathname))} role="button" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); router.push(getDashboardDrilldownHref({ slice: "all" }, pathname)); } }} className="text-xs text-primary hover:text-primary/80 cursor-pointer font-semibold transition-colors">All items ({total})</span>}
         overflowHidden
       >
         <div className="flex flex-col sm:flex-row items-center gap-4 flex-1 w-full h-full min-h-[280px] pt-2 pb-2">
@@ -208,7 +234,7 @@ export function ChartWidget({ metrics = [] }: ChartWidgetProps) {
               <button
                 key={i}
                 type="button"
-                onClick={() => router.push(`/dashboards/details?module=${encodeURIComponent(d.name)}&title=${encodeURIComponent(`${d.name} Deliverables`)}`)}
+                onClick={() => handleModuleBreakdownClick(d.name)}
                 className="w-full flex items-center justify-between gap-2 group rounded-md px-2 py-1 hover:bg-surface-hover transition-colors text-left"
               >
                 <div className="flex items-center gap-2.5 min-w-0">

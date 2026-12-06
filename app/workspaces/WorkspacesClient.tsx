@@ -132,6 +132,22 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
       setCreatingTaskWorkspaceId(null); // Force user to select workspace if not context aware, or it will default to selected inside component
       setCreatingTaskParentId(null);
     }
+    const entityTypeParam = searchParams?.get("entityType");
+    if (entityTypeParam === "WORKSPACES" || entityTypeParam === "SUB_WORKSPACES" || entityTypeParam === "TASKS") {
+      setFilters((prev) => ({
+        ...prev,
+        entityType: entityTypeParam,
+        entityTypes: [entityTypeParam],
+      }));
+      setShowFilters(true);
+      if (typeof window !== "undefined") {
+        try {
+          const cleanUrl = new URL(window.location.href);
+          cleanUrl.searchParams.delete("entityType");
+          window.history.replaceState({}, "", cleanUrl.pathname + (cleanUrl.searchParams.toString() ? `?${cleanUrl.searchParams.toString()}` : ""));
+        } catch { /* ignore */ }
+      }
+    }
   }, [searchParams]);
 
   useEffect(() => {
@@ -181,13 +197,22 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
   useEffect(() => {
     try {
       const raw = window.sessionStorage.getItem("chandak_workspaces_list_filter_state_v1");
+      const urlEntityType = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("entityType") : null;
       if (raw) {
         const p = JSON.parse(raw);
         if (p && typeof p === "object") {
           if (typeof p.searchQuery === "string") setSearchQuery(p.searchQuery);
           if (p.hierarchyScope) setHierarchyScope(p.hierarchyScope);
           if (typeof p.selectedDepartmentName === "string") setSelectedDepartmentName(p.selectedDepartmentName);
-          if (p.filters && typeof p.filters === "object") setFilters((prev) => ({ ...prev, ...p.filters }));
+          if (p.filters && typeof p.filters === "object") {
+            setFilters((prev) => ({
+              ...prev,
+              ...p.filters,
+              ...(urlEntityType === "WORKSPACES" || urlEntityType === "SUB_WORKSPACES" || urlEntityType === "TASKS"
+                ? { entityType: urlEntityType, entityTypes: [urlEntityType] }
+                : {}),
+            }));
+          }
         }
       }
     } catch { /* ignore */ }
@@ -612,7 +637,7 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
   // Auto-expand hierarchy path to prefetched workspace or restored hierarchy state
   const autoExpandedPathsRef = useRef<Set<string>>(new Set());
   const restoredThisMount = useRef(false);
-  const workspaceParam = searchParams?.get('workspace');
+  const workspaceParam = searchParams?.get('workspace') || searchParams?.get('workspaceId');
   const restoreHierarchyParam = searchParams?.get('restoreHierarchy');
   const focusParam = searchParams?.get('focus');
 
@@ -765,6 +790,7 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
             const cleanUrl = new URL(window.location.href);
             cleanUrl.searchParams.delete('restoreHierarchy');
             cleanUrl.searchParams.delete('workspace');
+            cleanUrl.searchParams.delete('workspaceId');
             cleanUrl.searchParams.delete('focus');
             window.history.replaceState({}, '', cleanUrl.pathname + (cleanUrl.searchParams.toString() ? `?${cleanUrl.searchParams.toString()}` : ''));
           } catch (e) { }

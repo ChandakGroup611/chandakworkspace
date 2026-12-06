@@ -2,11 +2,18 @@
 
 import React, { useMemo } from "react";
 import { Target, FolderOpen, LayoutDashboard, CheckCircle, Clock, FileText, Layers, GitMerge, AlertTriangle, CalendarClock, UserX, ShieldAlert, CheckCircle2, Activity } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { toast } from "react-toastify";
 import { BaseWidget } from "./BaseWidget";
 import { DrillDownFilter } from "./MetricsListModal";
 import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
-import { computeOperationalHealth } from "@/lib/dashboard/metric-filters";
+import {
+  computeOperationalHealth,
+  getDashboardDrilldownHref,
+  getModuleListHref,
+  getRequiredPermissionForRecord,
+} from "@/lib/dashboard/metric-filters";
+import { usePermissions } from "@/hooks/usePermissions";
 
 interface ExecutiveKPIWidgetProps {
   metrics?: any[];
@@ -17,16 +24,31 @@ interface ExecutiveKPIWidgetProps {
 
 export function ExecutiveKPIWidget({ metrics = [], analytics, kpis: globalKpis }: ExecutiveKPIWidgetProps) {
   const router = useRouter();
+  const pathname = usePathname();
+  const { hasPermission, hasAnyPermission } = usePermissions();
   const kpis = globalKpis || analytics?.kpis || analytics || {};
 
   const health = useMemo(() => computeOperationalHealth(metrics), [metrics]);
 
   const openSlice = (slice: string, title: string) => {
-    router.push(`/dashboards/details?slice=${encodeURIComponent(slice)}&title=${encodeURIComponent(title)}`);
+    router.push(getDashboardDrilldownHref({ slice, title }, pathname));
   };
 
   const handleCardClick = (moduleName: string, title: string) => {
-    router.push(`/dashboards/details?module=${encodeURIComponent(moduleName)}&title=${encodeURIComponent(`${title} Deliverables`)}`);
+    const reqPerm = getRequiredPermissionForRecord({ module: moduleName });
+    const allowed = !reqPerm
+      ? true
+      : Array.isArray(reqPerm)
+      ? hasAnyPermission(reqPerm)
+      : hasPermission(reqPerm);
+    if (!allowed) {
+      toast.info(`You do not have permission to view ${title}.`);
+      return;
+    }
+    const targetHref =
+      getModuleListHref(moduleName) ||
+      getDashboardDrilldownHref({ module: moduleName, title: `${title} Deliverables` }, pathname);
+    router.push(targetHref);
   };
 
   const totalCount = (kpis.workspaces?.total || 0) + (kpis.sub_workspaces?.total || 0) + (kpis.tasks?.total || 0) + (kpis.sub_tasks?.total || 0) + (kpis.requirements?.total || 0) + (kpis.tickets?.total || 0);

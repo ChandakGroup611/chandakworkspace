@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { AppButton } from '@/components/ui/AppButton';
 import { Users, ArrowUpRight, FileSpreadsheet } from "lucide-react";
 import { AppTable, AppTableHeader, AppTableRow, AppTableHead, AppTableBody, AppTableCell, AppTableContainer } from "@/components/ui/AppTable";
 import { BaseWidget } from "./BaseWidget";
 import { UserPerformanceWorkingSheetModal } from "../performance/UserPerformanceWorkingSheetModal";
+import { getDashboardDrilldownHref } from "@/lib/dashboard/metric-filters";
 
 interface PerformanceWidgetProps {
   metrics?: any[];
@@ -15,6 +16,7 @@ interface PerformanceWidgetProps {
 
 export function PerformanceWidget({ metrics = [], onOpenList }: PerformanceWidgetProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const [selectedUser, setSelectedUser] = useState<string | null>(null);
   const [isSheetOpen, setIsSheetOpen] = useState<boolean>(false);
   
@@ -135,7 +137,7 @@ export function PerformanceWidget({ metrics = [], onOpenList }: PerformanceWidge
         noPadding
         headerRight={
           <AppButton variant="ghost" 
-            onClick={() => router.push("/dashboards/details?slice=all&title=Team%20Deliverables")}
+            onClick={() => router.push(getDashboardDrilldownHref({ slice: "all", title: "Team Deliverables" }, pathname))}
             className="text-xs text-primary hover:text-primary/80 cursor-pointer font-semibold transition-colors flex items-center gap-1 bg-transparent border-0 p-0"
           >
             View details <ArrowUpRight className="w-3.5 h-3.5" />
@@ -167,7 +169,14 @@ export function PerformanceWidget({ metrics = [], onOpenList }: PerformanceWidge
                 return (
                   <AppTableRow 
                     key={i} 
-                    onClick={() => router.push(`/dashboards/details?user=${encodeURIComponent(u.name)}&title=${encodeURIComponent(`${u.name} Deliverables`)}`)}
+                    onClick={() =>
+                      router.push(
+                        getDashboardDrilldownHref(
+                          { user: u.name, title: `${u.name} Deliverables` },
+                          pathname
+                        )
+                      )
+                    }
                     className="hover:bg-primary/5 dark:hover:bg-primary/10 transition-colors border-b border-border/40 last:border-0 group cursor-pointer"
                     title={`Click to view ${u.name}'s detailed deliverables`}
                   >

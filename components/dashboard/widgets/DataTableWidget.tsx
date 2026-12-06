@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ListChecks, ArrowUpRight } from "lucide-react";
 import {
   AppTable,
@@ -17,6 +17,7 @@ import { BaseWidget } from "./BaseWidget";
 import { formatDate } from "@/components/ui/data";
 import {
   DashboardSliceKey,
+  getDashboardDrilldownHref,
   getDaysUntilDue,
   getRecordHref,
   getRequiredPermissionForRecord,
@@ -43,6 +44,7 @@ const ACTION_TABS: Array<{ key: DashboardSliceKey; label: string }> = [
 
 export function DataTableWidget({ metrics = [] }: DataTableWidgetProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const { hasPermission, hasAnyPermission } = usePermissions();
   const [activeTab, setActiveTab] = useState<DashboardSliceKey>("overdue");
 
@@ -95,7 +97,7 @@ export function DataTableWidget({ metrics = [] }: DataTableWidgetProps) {
       headerRight={
         <button
           type="button"
-          onClick={() => router.push(`/dashboards/details?slice=${activeTab}`)}
+          onClick={() => router.push(getDashboardDrilldownHref({ slice: activeTab }, pathname))}
           className="inline-flex items-center gap-1 text-xs text-primary hover:underline font-semibold cursor-pointer"
         >
           View full table <ArrowUpRight className="h-3.5 w-3.5" />

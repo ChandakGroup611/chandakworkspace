@@ -596,6 +596,8 @@ function isSubActive(href: string, pathname: string, sp: URLSearchParams | null)
     return Boolean(currentAction && hrefAction && currentAction === hrefAction);
   }
   const view = sp?.get("view"), from = sp?.get("from"), ws = sp?.get("workspaceId");
+  if (href === "/?view=overview" && pathname === "/deliverables") return true;
+  if (href === "/" && pathname === "/deliverables") return true;
   if (href.startsWith("/?view=")) {
     const target = href.split("view=")[1];
     return pathname === "/" && (view === target || (!view && target === "overview"));

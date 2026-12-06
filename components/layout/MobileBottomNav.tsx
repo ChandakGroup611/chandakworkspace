@@ -26,7 +26,7 @@ type Tab = {
 
 const TABS: Record<string, Tab[]> = {
   task: [
-    { label: "Home", href: "/", icon: LayoutDashboard, match: (p) => p === "/", permission: ["WORKSPACES_VIEW", "TASKS_VIEW", "TICKETS_VIEW", "REQUIREMENTS_VIEW"] },
+    { label: "Home", href: "/", icon: LayoutDashboard, match: (p) => p === "/" || p.startsWith("/deliverables"), permission: ["WORKSPACES_VIEW", "TASKS_VIEW", "TICKETS_VIEW", "REQUIREMENTS_VIEW"] },
     { label: "Tasks", href: "/workspaces/tasks", icon: FolderKanban, match: (p) => p.startsWith("/workspaces") || p.startsWith("/tasks"), permission: ["TASKS_VIEW", "WORKSPACES_VIEW"] },
     { label: "Tickets", href: "/tickets", icon: Ticket, match: (p) => p.startsWith("/tickets") || p.startsWith("/support"), permission: "TICKETS_VIEW" },
     // Requirements moved to More (1 Dec 2026) to make room for + in the middle

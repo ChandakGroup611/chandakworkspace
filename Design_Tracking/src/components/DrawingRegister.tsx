@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { DrawingItem, DrawingStatus } from "../types";
 import { 
   FileText, 
@@ -65,6 +65,20 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
   // Record standard: a saved drawing opens in the same form it was registered with.
   const [drawingForm, setDrawingForm] = useState<{ drawing: DrawingItem; mode: "view" | "edit" } | null>(null);
   const [editedId, setEditedId] = useFlashHighlight();
+
+  useEffect(() => {
+    if (typeof window === "undefined" || drawings.length === 0) return;
+    const params = new URLSearchParams(window.location.search);
+    const deepId = params.get("id");
+    if (!deepId) return;
+    const matched = drawings.find((d) => d.id === deepId || d.code === deepId);
+    if (matched) {
+      setDrawingForm({ drawing: matched, mode: "view" });
+      params.delete("id");
+      const next = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
+      window.history.replaceState({}, "", next);
+    }
+  }, [drawings]);
 
   const disciplines = useMemo(() => {
     const fromMasters = (DesignMasterStore.getState().disciplines || []).map(d => d.name);

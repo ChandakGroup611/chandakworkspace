@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Building2, ArrowUpRight } from "lucide-react";
 import { BaseWidget } from "./BaseWidget";
 import {
@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/AppTable";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { DrillDownFilter } from "./MetricsListModal";
-import { isItemResolved } from "@/lib/dashboard/metric-filters";
+import { getDashboardDrilldownHref, isItemResolved } from "@/lib/dashboard/metric-filters";
 
 interface DepartmentalHealthWidgetProps {
   metrics?: any[];
@@ -24,6 +24,7 @@ interface DepartmentalHealthWidgetProps {
 
 export function DepartmentalHealthWidget({ metrics = [] }: DepartmentalHealthWidgetProps) {
   const router = useRouter();
+  const pathname = usePathname();
 
   const departmentStats = useMemo(() => {
     const deptMap: Record<string, {
@@ -115,7 +116,10 @@ export function DepartmentalHealthWidget({ metrics = [] }: DepartmentalHealthWid
                   key={dept.name}
                   onClick={() =>
                     router.push(
-                      `/dashboards/details?department=${encodeURIComponent(dept.name)}&title=${encodeURIComponent(`${dept.name} Department`)}`
+                      getDashboardDrilldownHref(
+                        { department: dept.name, title: `${dept.name} Department` },
+                        pathname
+                      )
                     )
                   }
                   className="cursor-pointer hover:bg-surface-hover/60 transition-colors"

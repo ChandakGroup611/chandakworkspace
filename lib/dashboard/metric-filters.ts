@@ -112,12 +112,66 @@ export function getRequiredPermissionForRecord(m: any): string | string[] | null
   return null;
 }
 
+export function getModuleListHref(moduleName: string, slice?: DashboardSliceKey | string | null): string | null {
+  const mod = String(moduleName || "").trim().toLowerCase();
+  const s = slice && slice !== "all" ? String(slice) : "";
+  if (mod === "workspaces") return "/workspaces?entityType=WORKSPACES";
+  if (mod === "sub workspaces") return "/workspaces?entityType=SUB_WORKSPACES";
+  if (mod === "tasks") return s ? `/workspaces/tasks?slice=${encodeURIComponent(s)}` : "/workspaces/tasks";
+  if (mod === "sub tasks") return s ? `/workspaces/tasks?type=sub_tasks&slice=${encodeURIComponent(s)}` : "/workspaces/tasks?type=sub_tasks";
+  if (mod === "requirements") return s ? `/requirements?slice=${encodeURIComponent(s)}` : "/requirements";
+  if (mod === "tickets") return s ? `/tickets?slice=${encodeURIComponent(s)}` : "/tickets";
+  if (mod === "drawings" || mod === "design") return "/design/drawings";
+  if (mod === "dms") return "/design/dms";
+  if (mod === "amc") return "/amc/contracts";
+  if (mod === "subscriptions") return "/amc/subscriptions";
+  if (mod === "meet" || mod === "meetings") return "/meet/meetings";
+  if (mod === "decisions") return "/meet/decisions";
+  if (mod === "budget") return "/budget/list";
+  if (mod === "audit") return "/audit/engagements";
+  if (mod === "vehicle" || mod === "fleet") return "/vehicle/inventory";
+  if (mod === "trips") return "/vehicle/trips";
+  if (mod === "maintenance") return "/vehicle/maintenance";
+  return null;
+}
+
+export function getDashboardDrilldownHref(
+  params: {
+    slice?: string | null;
+    module?: string | null;
+    department?: string | null;
+    user?: string | null;
+    title?: string | null;
+  },
+  currentPathname?: string | null
+): string {
+  if (params.module && !params.department && !params.user) {
+    const directHref = getModuleListHref(params.module, params.slice);
+    if (directHref) return directHref;
+  }
+
+  const qs = new URLSearchParams();
+  if (params.slice) qs.set("slice", params.slice);
+  if (params.module) qs.set("module", params.module);
+  if (params.department) qs.set("department", params.department);
+  if (params.user) qs.set("user", params.user);
+  if (params.title) qs.set("title", params.title);
+
+  // Stay inside Chandak Workspace (/deliverables) unless already in the DASHBOARDS module
+  const base = currentPathname && currentPathname.startsWith("/dashboards")
+    ? "/dashboards/details"
+    : "/deliverables";
+  const str = qs.toString();
+  return str ? `${base}?${str}` : base;
+}
+
 export function getRecordHref(m: any, returnTo?: string | null): string {
   if (!m?.id) return "/";
   const mod = String(m.module || "").toLowerCase();
   let base = "/";
   if (mod === "tickets") base = `/tickets/${m.id}`;
-  else if (mod === "tasks" || mod === "sub tasks") base = `/tasks/${m.id}`;
+  else if (mod === "tasks") base = `/tasks/${m.id}`;
+  else if (mod === "sub tasks") base = `/tasks/${m.parentTaskId || m.id}`;
   else if (mod === "requirements") base = `/requirements/${m.id}`;
   else if (mod === "workspaces" || mod === "sub workspaces") base = `/workspaces?workspaceId=${encodeURIComponent(String(m.id))}`;
   else if (mod === "drawings" || mod === "design") base = `/design/drawings?id=${encodeURIComponent(String(m.id))}`;

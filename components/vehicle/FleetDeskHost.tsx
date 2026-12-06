@@ -3480,6 +3480,41 @@ export default function FleetDeskHost({
     insuranceVendors.length
   ]);
 
+  // Deep-link ?id= record inspector support (/vehicle/inventory?id=..., /trips?id=..., /maintenance?id=...)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const deepId = params.get("id");
+    if (!deepId) return;
+
+    let handled = false;
+    if (activeTab === "inventory" && vehicles.length > 0) {
+      const match = vehicles.find((v) => v.id === deepId);
+      if (match) {
+        setViewingVehicle(match);
+        handled = true;
+      }
+    } else if (activeTab === "trips" && trips.length > 0) {
+      const match = trips.find((t) => t.id === deepId);
+      if (match) {
+        setViewingTrip(match);
+        handled = true;
+      }
+    } else if (activeTab === "maintenance" && maintenance.length > 0) {
+      const match = maintenance.find((m) => m.id === deepId);
+      if (match) {
+        setSelectedMaintenanceForView(match);
+        handled = true;
+      }
+    }
+
+    if (handled) {
+      params.delete("id");
+      const next = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
+      window.history.replaceState({}, "", next);
+    }
+  }, [activeTab, vehicles, trips, maintenance]);
+
   // Toast banner triggers
   const triggerToast = (msg: string, isError = false) => {
     let displayMsg = msg || (isError ? "An error occurred. Please try again." : "Operation completed successfully.");

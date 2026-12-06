@@ -1,10 +1,11 @@
-import React from "react";
+import React, { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
 import { fetchLiveDashboardMetrics } from "@/lib/actions/dashboardMetrics";
 import { PageContainer } from "@/components/layout/PageContainer";
 import DashboardDetailsClient from "@/components/dashboard/DashboardDetailsClient";
+import { ListPageSkeleton } from "@/components/ui/AppSkeleton";
 
 export const metadata = {
   title: "Dashboard Details · Chandak Workspace",
@@ -38,9 +39,13 @@ export default async function DashboardDetailsPage() {
 
   return (
     <PageContainer strict={true} className="p-4 sm:p-6">
-      <DashboardDetailsClient
-        initialMetrics={result.data || []}
-      />
+      <Suspense fallback={<ListPageSkeleton />}>
+        <DashboardDetailsClient
+          initialMetrics={result.data || []}
+          backHref="/dashboards"
+          backLabel="Back to Dashboards"
+        />
+      </Suspense>
     </PageContainer>
   );
 }

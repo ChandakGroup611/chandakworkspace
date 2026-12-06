@@ -19,7 +19,7 @@ import {
   AppTableHead,
   AppTableCell
 } from "@/components/ui/AppTable";
-import { Loader2, Eye, Filter, Search, Users, Calendar, ArrowLeft, Download, FileText, FileSpreadsheet, Edit2, Trash2, Paperclip, Shield, Globe, Building2, UserCheck, MoreVertical } from "lucide-react";
+import { Loader2, Eye, Filter, Search, Users, Calendar, ArrowLeft, Download, FileText, FileSpreadsheet, Edit2, Trash2, Paperclip, Shield, Globe, Building2, UserCheck, MoreVertical, GitMerge } from "lucide-react";
 import Link from "next/link";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import { deleteTask, getTaskStatuses, updateTaskStatusInline, getDepartments, executeTaskBatchOperation, createTask } from "@/lib/actions/tasks";
@@ -356,6 +356,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
   const [openDropdown, setOpenDropdown] = useState<'workspace' | 'subworkspace' | 'status' | 'priority' | 'department' | 'assignee' | null>(null);
   const [kpiFilter, setKpiFilter] = useState<string | null>(null);
   const [showEscalatedOnly, setShowEscalatedOnly] = useState<boolean>(false);
+  const [showSubTasksOnly, setShowSubTasksOnly] = useState<boolean>(false);
   const [dateFrom, setDateFrom] = useState<string>("");
   const [dateTo, setDateTo] = useState<string>("");
   const [viewState, setViewState] = useState<any>(null);
@@ -489,11 +490,38 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
           if (Array.isArray(p.selectedPriorities)) setSelectedPriorities(p.selectedPriorities);
           if (Array.isArray(p.selectedAssigneeIds)) setSelectedAssigneeIds(p.selectedAssigneeIds);
           if (p.showEscalatedOnly !== undefined) setShowEscalatedOnly(Boolean(p.showEscalatedOnly));
+          if (p.showSubTasksOnly !== undefined) setShowSubTasksOnly(Boolean(p.showSubTasksOnly));
           if (typeof p.dateFrom === "string") setDateFrom(p.dateFrom);
           if (typeof p.dateTo === "string") setDateTo(p.dateTo);
         }
       }
     } catch { /* ignore */ }
+
+    // Apply explicit URL deep-link filters cleanly after sessionStorage hydration
+    if (typeof window !== "undefined") {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const typeParam = params.get("type");
+        const sliceParam = params.get("slice");
+        let changed = false;
+        if (typeParam === "sub_tasks") {
+          setShowSubTasksOnly(true);
+          params.delete("type");
+          changed = true;
+        }
+        if (sliceParam) {
+          if (sliceParam === "open") setKpiFilter("Open");
+          else if (sliceParam === "in_progress") setKpiFilter("In Progress");
+          else if (sliceParam === "completed" || sliceParam === "on_time") setKpiFilter("Completed");
+          else if (sliceParam === "overdue") setShowEscalatedOnly(true);
+          params.delete("slice");
+          changed = true;
+        }
+        if (changed) {
+          window.history.replaceState({}, "", `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`);
+        }
+      } catch { /* ignore */ }
+    }
     isFilterHydratedRef.current = true;
   }, []);
 
@@ -519,6 +547,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
           selectedPriorities,
           selectedAssigneeIds,
           showEscalatedOnly,
+          showSubTasksOnly,
           dateFrom,
           dateTo,
         })
@@ -541,6 +570,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
     selectedPriorities,
     selectedAssigneeIds,
     showEscalatedOnly,
+    showSubTasksOnly,
     dateFrom,
     dateTo,
   ]);
@@ -847,9 +877,10 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
     count += selectedDepartmentNames.length;
     count += selectedAssigneeIds.length;
     if (showEscalatedOnly) count++;
+    if (showSubTasksOnly) count++;
     if (dateFrom || dateTo) count++;
     return count;
-  }, [selectedWorkspaceIds, selectedWorkspaceId, selectedSubWorkspaceIds, selectedStatuses, selectedStatus, selectedPriorities, selectedPriority, selectedDepartmentNames, selectedAssigneeIds, showEscalatedOnly, dateFrom, dateTo]);
+  }, [selectedWorkspaceIds, selectedWorkspaceId, selectedSubWorkspaceIds, selectedStatuses, selectedStatus, selectedPriorities, selectedPriority, selectedDepartmentNames, selectedAssigneeIds, showEscalatedOnly, showSubTasksOnly, dateFrom, dateTo]);
 
   const handleResetAllFilters = () => {
     setSelectedStatus("");
@@ -862,6 +893,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
     setSelectedDepartmentNames([]);
     setSelectedAssigneeIds([]);
     setShowEscalatedOnly(false);
+    setShowSubTasksOnly(false);
     setDateFrom("");
     setDateTo("");
     setColumnFilters({});
@@ -958,6 +990,8 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
         if (!selectedAssigneeIds.includes(aId)) return false;
       }
 
+      if (showSubTasksOnly && !t.parent_task_id) return false;
+
       if (showEscalatedOnly) {
         const sName = t.status?.name?.toLowerCase() || "";
         const isStatusEscalated = sName.includes("escalat") || sName.includes("block");
@@ -1042,7 +1076,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
 
       return true;
     });
-  }, [tasks, scope, hierarchyScope, selectedDepartmentName, userScope, managedDepts, query, currentUserId, selectedWorkspaceId, selectedWorkspaceIds, selectedSubWorkspaceIds, selectedStatus, selectedStatuses, selectedPriority, selectedPriorities, selectedDepartmentNames, selectedAssigneeIds, showEscalatedOnly, dateFrom, dateTo, columnFilters, combinedFields]);
+  }, [tasks, scope, hierarchyScope, selectedDepartmentName, userScope, managedDepts, query, currentUserId, selectedWorkspaceId, selectedWorkspaceIds, selectedSubWorkspaceIds, selectedStatus, selectedStatuses, selectedPriority, selectedPriorities, selectedDepartmentNames, selectedAssigneeIds, showEscalatedOnly, showSubTasksOnly, dateFrom, dateTo, columnFilters, combinedFields]);
 
   const kpis = useMemo(() => {
     const total = baseFiltered.length;
@@ -1723,6 +1757,23 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
           </div>
 
           <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+            {/* Sub-tasks quick filter pill */}
+            <button
+              type="button"
+              onClick={() => setShowSubTasksOnly((prev) => !prev)}
+              aria-pressed={showSubTasksOnly}
+              className={cn(
+                "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors",
+                showSubTasksOnly
+                  ? "border-primary/40 bg-accent-soft text-accent-soft-text font-semibold"
+                  : "border-border bg-surface text-muted hover:text-foreground hover:bg-surface-hover"
+              )}
+            >
+              <GitMerge className="h-3.5 w-3.5" aria-hidden />
+              <span>Sub tasks</span>
+              {showSubTasksOnly && <X className="h-3 w-3" aria-hidden />}
+            </button>
+
             <ResetFiltersButton
               hasFilters={Boolean(
                 totalActiveFilterCount > 0 ||

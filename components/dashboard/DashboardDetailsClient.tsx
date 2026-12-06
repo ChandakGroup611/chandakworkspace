@@ -22,6 +22,7 @@ import { usePersistentFilters } from "@/hooks/usePersistentFilters";
 import {
   DashboardSliceKey,
   getDaysUntilDue,
+  getModuleListHref,
   getRecordHref,
   getRequiredPermissionForRecord,
   isItemResolved,
@@ -52,7 +53,15 @@ interface DashboardDetailsFilterState {
   slice: DashboardSliceKey;
 }
 
-export default function DashboardDetailsClient({ initialMetrics }: { initialMetrics: any[] }) {
+export default function DashboardDetailsClient({
+  initialMetrics,
+  backHref = "/",
+  backLabel = "Back to Workspace",
+}: {
+  initialMetrics: any[];
+  backHref?: string;
+  backLabel?: string;
+}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { hasPermission, hasAnyPermission } = usePermissions();
@@ -171,20 +180,21 @@ export default function DashboardDetailsClient({ initialMetrics }: { initialMetr
   };
 
   const pageTitle = urlTitle || SLICE_LABELS[filters.slice] || "Dashboard Deliverables";
+  const singleModuleHref = filters.modules.length === 1 ? getModuleListHref(filters.modules[0], filters.slice) : null;
 
   return (
     <div className="w-full space-y-4">
-      {/* Header with Back to Dashboard Navigation */}
+      {/* Header with Back Navigation */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 min-w-0">
           <AppButton
             variant="outline"
             size="sm"
-            onClick={() => router.push("/")}
+            onClick={() => router.push(backHref)}
             leftIcon={<ArrowLeft className="h-4 w-4" />}
             className="min-h-11 sm:min-h-8 shrink-0"
           >
-            Back to Dashboard
+            {backLabel}
           </AppButton>
           <div className="min-w-0">
             <h1 className="text-[18px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading truncate">
@@ -196,16 +206,29 @@ export default function DashboardDetailsClient({ initialMetrics }: { initialMetr
           </div>
         </div>
 
-        <AppButton
-          variant="outline"
-          size="sm"
-          onClick={handleExportCSV}
-          disabled={filtered.length === 0}
-          leftIcon={<Download className="h-4 w-4" />}
-          className="min-h-11 sm:min-h-8 shrink-0"
-        >
-          Export CSV
-        </AppButton>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {singleModuleHref && (
+            <AppButton
+              variant="primary"
+              size="sm"
+              onClick={() => router.push(singleModuleHref)}
+              rightIcon={<ExternalLink className="h-3.5 w-3.5" />}
+              className="min-h-11 sm:min-h-8 shrink-0"
+            >
+              Open in {filters.modules[0]}
+            </AppButton>
+          )}
+          <AppButton
+            variant="outline"
+            size="sm"
+            onClick={handleExportCSV}
+            disabled={filtered.length === 0}
+            leftIcon={<Download className="h-4 w-4" />}
+            className="min-h-11 sm:min-h-8 shrink-0"
+          >
+            Export CSV
+          </AppButton>
+        </div>
       </div>
 
       {/* Full-Width Equal Summary KPIs */}

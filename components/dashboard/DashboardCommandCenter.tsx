@@ -15,10 +15,10 @@ import { AppButton } from "@/components/ui/AppButton";
 import { Download, Plus, LayoutDashboard, Briefcase, Sparkles, Building2, Users, UserCheck, Printer, UserPlus, Settings2, SlidersHorizontal } from "lucide-react";
 import { MultiSelectFilter } from "@/components/ui/MultiSelectFilter";
 import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
-import { useSearchParams, useRouter } from "next/navigation";
+import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { BottomSheet } from "@/components/ui/BottomSheet";
-import { computeOperationalHealth } from "@/lib/dashboard/metric-filters";
+import { computeOperationalHealth, getDashboardDrilldownHref } from "@/lib/dashboard/metric-filters";
 
 const SCOPE_OPTIONS = [
   { value: "Tickets", label: "Tickets" },
@@ -539,7 +539,8 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
   const heroDone = Math.max(0, heroTotal - heroHealth.open);
   const heroOnTrack = Math.max(0, heroHealth.open - heroHealth.overdue);
   const heroPct = (n: number) => (heroTotal > 0 ? `${(n / heroTotal) * 100}%` : "0%");
-  const openSlice = (slice: string, title: string) => router.push(`/dashboards/details?slice=${encodeURIComponent(slice)}&title=${encodeURIComponent(title)}`);
+  const openSlice = (slice: string, title: string) =>
+    router.push(getDashboardDrilldownHref({ slice, title }, typeof window !== "undefined" ? window.location.pathname : null));
 
   return (
     <ExperienceProvider mode="executive">

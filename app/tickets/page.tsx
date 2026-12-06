@@ -98,7 +98,7 @@ function TicketsPageContent() {
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
 
   // Interactive KPI Filter Card
-  const [selectedCard, setSelectedCard] = useState<null | "OPEN" | "IN_PROGRESS" | "RESOLVED">(null);
+  const [selectedCard, setSelectedCard] = useState<null | "OPEN" | "IN_PROGRESS" | "RESOLVED" | "OVERDUE">(null);
 
   // Date Filtering Mode & Inputs
   const [dateMode, setDateMode] = useState<"CREATED" | "DUE" | "BOTH">("CREATED");
@@ -211,6 +211,20 @@ function TicketsPageContent() {
   useEffect(() => {
     if (searchParams?.get("create") === "true") {
       setShowWizard(true);
+    }
+    const sliceParam = searchParams?.get("slice");
+    if (sliceParam) {
+      if (sliceParam === "open") setSelectedCard("OPEN");
+      else if (sliceParam === "in_progress") setSelectedCard("IN_PROGRESS");
+      else if (sliceParam === "resolved" || sliceParam === "on_time") setSelectedCard("RESOLVED");
+      else if (sliceParam === "overdue") setSelectedCard("OVERDUE");
+      if (typeof window !== "undefined") {
+        try {
+          const cleanUrl = new URL(window.location.href);
+          cleanUrl.searchParams.delete("slice");
+          window.history.replaceState({}, "", cleanUrl.pathname + (cleanUrl.searchParams.toString() ? `?${cleanUrl.searchParams.toString()}` : ""));
+        } catch { /* ignore */ }
+      }
     }
   }, [searchParams]);
 
@@ -424,6 +438,8 @@ function TicketsPageContent() {
         if (tone !== "accent" && tone !== "warning") return false;
       } else if (selectedCard === "RESOLVED") {
         if (statusTone(t.statusObj?.name) !== "success" && !t.statusObj?.is_terminal) return false;
+      } else if (selectedCard === "OVERDUE") {
+        if (!isOverdue(t)) return false;
       }
 
       // 3. Scopes Multi-Select

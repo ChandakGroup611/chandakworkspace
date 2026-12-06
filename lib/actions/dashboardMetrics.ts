@@ -405,6 +405,7 @@ export async function fetchLiveDashboardMetrics() {
       allItems.push({
         module: "Sub Tasks",
         id: t.id,
+        parentTaskId: t.task_id || null,
         code: `SUB-${t.id.substring(0, 6).toUpperCase()}`,
         title: t.subject || "Untitled Sub Task",
         status: status,

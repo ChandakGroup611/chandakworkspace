@@ -253,6 +253,21 @@ function RequirementsPageContent() {
     if (searchParams?.get("create") === "true") {
       setShowWizard(true);
     }
+    const sliceParam = searchParams?.get("slice");
+    if (sliceParam) {
+      if (sliceParam === "pending_approval") setKpiCard("PENDING");
+      else if (sliceParam === "approved" || sliceParam === "on_time") setKpiCard("APPROVED");
+      else if (sliceParam === "in_progress" || sliceParam === "open") setKpiCard("IN_PROGRESS");
+      else if (sliceParam === "rejected") setKpiCard("REJECTED");
+      else if (sliceParam === "overdue") setKpiCard("OVERDUE");
+      if (typeof window !== "undefined") {
+        try {
+          const cleanUrl = new URL(window.location.href);
+          cleanUrl.searchParams.delete("slice");
+          window.history.replaceState({}, "", cleanUrl.pathname + (cleanUrl.searchParams.toString() ? `?${cleanUrl.searchParams.toString()}` : ""));
+        } catch { /* ignore */ }
+      }
+    }
   }, [searchParams]);
 
   useEffect(() => {
