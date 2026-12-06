@@ -56,17 +56,11 @@ export function AMCAllocationsTab({ amcId, isLightMode, onUpdate }: AMCAllocatio
       setAllocations(allocData || []);
 
       const assignedUserIds = (allocData || []).map((a: any) => a.user_master?.id);
-      
-      let userQuery = supabase
-        .from('user_master')
-        .select('id, full_name, email')
-        .eq('is_active', true)
-        .order('full_name');
-        
-      const { data: userData } = await userQuery;
-      
-      if (userData) {
-        setUsers(userData.filter(u => !assignedUserIds.includes(u.id)));
+
+      const { fetchModuleScopedUsersAction } = await import("@/lib/actions/module-users");
+      const uRes = await fetchModuleScopedUsersAction("AMC");
+      if (uRes.success) {
+        setUsers(uRes.users.filter((u) => !assignedUserIds.includes(u.id)));
       }
     } catch (e) {
       console.error(e);

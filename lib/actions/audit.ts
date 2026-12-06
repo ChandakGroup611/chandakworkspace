@@ -73,7 +73,7 @@ export async function fetchAuditBootstrapAction() {
     deptRes,
     auditProjRes,
     designProjRes,
-    usersRes,
+    auditScopedUsers,
     sopsRes,
     clausesRes,
     controlsRes,
@@ -104,13 +104,7 @@ export async function fetchAuditBootstrapAction() {
     supabaseAdmin.from("departments").select("id, code, name, is_deleted").eq("is_deleted", false).order("name").limit(300),
     supabaseAdmin.from("audit_projects").select("*").eq("is_deleted", false).order("name").limit(300),
     supabaseAdmin.from("design_projects").select("id, code, name, location, rera_number, project_status").order("name").limit(300),
-    supabaseAdmin
-      .from("user_master")
-      .select("id, full_name, email, department_id, user_code, is_active")
-      .eq("is_deleted", false)
-      .eq("is_active", true)
-      .order("full_name")
-      .limit(500),
+    import("@/lib/permissions/module-users").then((m) => m.getModuleScopedUsers("AUDIT_LENS", { limit: 500 })),
     supabaseAdmin.from("audit_sop_documents").select("*").order("created_at", { ascending: false }).limit(500),
     supabaseAdmin.from("audit_sop_clauses").select("*").order("clause_number").limit(500),
     supabaseAdmin.from("audit_controls").select("*").order("code").limit(500),
@@ -452,10 +446,10 @@ export async function fetchAuditBootstrapAction() {
     auth,
     departments,
     projects,
-    users: (usersRes.data || []).map((u: any) => ({
+    users: (auditScopedUsers || []).map((u) => ({
       id: u.id,
       name: u.full_name,
-      email: u.email,
+      email: u.email || "",
       departmentId: u.department_id,
       userCode: u.user_code,
     })),

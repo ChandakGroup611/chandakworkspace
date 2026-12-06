@@ -152,9 +152,10 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
 
   useEffect(() => {
     if (!initialData?.allUsers || initialData.allUsers.length === 0) {
-      const supabase = createClient();
-      supabase.from('user_master').select('id, full_name, user_code, email').eq('is_active', true).eq('is_deleted', false).order('full_name').then(({ data }) => {
-        if (data && data.length > 0) setAllUsers(data);
+      import("@/lib/actions/module-users").then(({ fetchModuleScopedUsersAction }) => {
+        fetchModuleScopedUsersAction("TASK_WORKFLOW").then((res) => {
+          if (res.success && res.users.length > 0) setAllUsers(res.users);
+        });
       });
     }
   }, [initialData?.allUsers]);

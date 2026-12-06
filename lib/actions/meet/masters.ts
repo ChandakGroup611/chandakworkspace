@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { getCachedUser } from "@/lib/auth/cached-user";
 import { revalidatePath } from "next/cache";
 import { requireMeet } from "@/lib/permissions/meet";
+import { getModuleScopedUsers } from "@/lib/permissions/module-users";
 import { readMeetProjects } from "@/lib/utils/meet-projects";
 import {
   DEFAULT_MEET_ROLE_MATRIX,
@@ -17,13 +18,13 @@ import {
 export async function getMeetingMasters() {
   await requireMeet("MEET_VIEW");
   try {
-    const [typesRes, catsRes, roomsRes, templatesRes, deptsRes, usersRes, projectsRes] = await Promise.all([
+    const [typesRes, catsRes, roomsRes, templatesRes, deptsRes, scopedUsers, projectsRes] = await Promise.all([
       supabaseAdmin.from("meet_meeting_types").select("*").eq("is_active", true).order("sort_order"),
       supabaseAdmin.from("meet_point_categories").select("*").eq("is_active", true).order("name"),
       supabaseAdmin.from("meet_rooms").select("*").eq("is_active", true).order("name"),
       supabaseAdmin.from("meet_templates").select("*").eq("is_active", true).order("name"),
       supabaseAdmin.from("departments").select("id, name, code").eq("is_deleted", false).order("name"),
-      supabaseAdmin.from("user_master").select("id, full_name, email, user_code, profile_photo, department_id").eq("is_deleted", false).eq("is_active", true).order("full_name"),
+      getModuleScopedUsers("CHANDAK_MEET"),
       readMeetProjects(),
     ]);
 
@@ -33,7 +34,14 @@ export async function getMeetingMasters() {
       rooms: (roomsRes.data || []) as MeetingRoom[],
       templates: (templatesRes.data || []) as MeetingTemplate[],
       departments: deptsRes.data || [],
-      users: usersRes.data || [],
+      users: scopedUsers.map((u) => ({
+        id: u.id,
+        full_name: u.full_name,
+        email: u.email || "",
+        user_code: u.user_code || undefined,
+        profile_photo: u.profile_photo || undefined,
+        department_id: u.department_id || undefined,
+      })),
       // Chandak Meet's own project master (Settings › Projects), not Workspace task projects
       projects: (projectsRes || []).filter((p) => p.active !== false).map((p) => ({ id: p.id, name: p.name, code: p.code })),
     };

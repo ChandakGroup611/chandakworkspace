@@ -605,8 +605,10 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
     supabase.auth.getUser().then(({ data }) => {
       if (data?.user?.id) setCurrentUserId(data.user.id);
     });
-    supabase.from('user_master').select('id, full_name, email, user_code').eq('is_active', true).eq('is_deleted', false).order('full_name').then(({ data }) => {
-      if (data) setMasterAssignees(data);
+    import("@/lib/actions/module-users").then(({ fetchModuleScopedUsersAction }) => {
+      fetchModuleScopedUsersAction("TASK_WORKFLOW").then((res) => {
+        if (res.success) setMasterAssignees(res.users);
+      });
     });
   }, []);
 

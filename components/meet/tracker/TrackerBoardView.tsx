@@ -36,6 +36,7 @@ interface TrackerBoardViewProps {
   statuses: TrackerStatusRow[];
   mode: "RED_FLAG" | "READINESS_MILESTONE";
   canManage: boolean;
+  currentUserId?: string;
   onMoveStatus: (item: TrackerItemRow, nextStatusCode: string) => Promise<void>;
   onOpenTimeline: (item: TrackerItemRow) => void;
 }
@@ -69,6 +70,7 @@ export function TrackerBoardView({
   statuses,
   mode,
   canManage,
+  currentUserId,
   onMoveStatus,
   onOpenTimeline,
 }: TrackerBoardViewProps) {
@@ -76,9 +78,17 @@ export function TrackerBoardView({
   const [movingId, setMovingId] = useState<string | null>(null);
   const todayIso = todayIsoLocal();
 
+  const canMoveItem = (item: TrackerItemRow) =>
+    canManage ||
+    (Boolean(currentUserId) &&
+      (item.ownerId === currentUserId ||
+        item.secondaryOwnerId === currentUserId ||
+        item.raisedById === currentUserId));
+
   const orderedStatuses = useMemo(() => {
-    const base = statuses.length > 0
-      ? [...statuses].sort((a, b) => a.sortOrder - b.sortOrder).map((s) => ({ code: s.code, name: s.name }))
+    const active = statuses.filter((s) => s.isActive !== false);
+    const base = active.length > 0
+      ? [...active].sort((a, b) => a.sortOrder - b.sortOrder).map((s) => ({ code: s.code, name: s.name }))
       : DEFAULT_BOARD_COLUMNS;
     return base.filter((st) => st.code !== "DROPPED" || items.some((i) => i.statusCode === "DROPPED"));
   }, [statuses, items]);
@@ -118,7 +128,6 @@ export function TrackerBoardView({
 
   const handleDragEnd = async (event: DragEndEvent) => {
     setActiveId(null);
-    if (!canManage) return;
     const { active, over } = event;
     if (!over) return;
 
@@ -135,7 +144,7 @@ export function TrackerBoardView({
     }
 
     const draggedItem = items.find((i) => i.id === draggedId);
-    if (!draggedItem || !nextStatusCode || draggedItem.statusCode === nextStatusCode) return;
+    if (!draggedItem || !canMoveItem(draggedItem) || !nextStatusCode || draggedItem.statusCode === nextStatusCode) return;
 
     setMovingId(draggedItem.id);
     try {
@@ -146,7 +155,7 @@ export function TrackerBoardView({
   };
 
   const handleQuickMove = async (item: TrackerItemRow, nextStatusCode: string) => {
-    if (!canManage || !nextStatusCode || item.statusCode === nextStatusCode) return;
+    if (!canMoveItem(item) || !nextStatusCode || item.statusCode === nextStatusCode) return;
     setMovingId(item.id);
     try {
       await onMoveStatus(item, nextStatusCode);
@@ -169,7 +178,7 @@ export function TrackerBoardView({
               key={col.code}
               column={col}
               statusOptions={orderedStatuses}
-              canManage={canManage}
+              canMoveItem={canMoveItem}
               movingId={movingId}
               todayIso={todayIso}
               onQuickMove={handleQuickMove}
@@ -199,7 +208,7 @@ export function TrackerBoardView({
 function BoardColumn({
   column,
   statusOptions,
-  canManage,
+  canMoveItem,
   movingId,
   todayIso,
   onQuickMove,
@@ -207,7 +216,7 @@ function BoardColumn({
 }: {
   column: { code: string; name: string; rows: TrackerItemRow[] };
   statusOptions: { code: string; name: string }[];
-  canManage: boolean;
+  canMoveItem: (item: TrackerItemRow) => boolean;
   movingId: string | null;
   todayIso: string;
   onQuickMove: (item: TrackerItemRow, nextStatusCode: string) => Promise<void>;
@@ -240,7 +249,7 @@ function BoardColumn({
               key={item.id}
               item={item}
               statusOptions={statusOptions}
-              canManage={canManage}
+              canManage={canMoveItem(item)}
               moving={movingId === item.id}
               todayIso={todayIso}
               onQuickMove={onQuickMove}
@@ -251,7 +260,7 @@ function BoardColumn({
 
         {column.rows.length === 0 && (
           <div className="flex h-24 items-center justify-center rounded-lg border border-border bg-surface/50 text-[12px] text-muted">
-            {canManage ? "Drop record here" : "No items"}
+            Drop record here
           </div>
         )}
       </div>

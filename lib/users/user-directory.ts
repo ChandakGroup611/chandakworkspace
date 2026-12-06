@@ -1,4 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabase/service_role";
+import type { ModuleCode } from "@/lib/permissions/module-access";
+import { getModuleScopedUsers } from "@/lib/permissions/module-users";
 
 export interface DirectoryUser {
   id: string;
@@ -13,8 +15,26 @@ export interface DirectoryUser {
 /**
  * Fetches only active, non-deleted users eligible for NEW assignments,
  * enrollments, approvals, watchers, and operational pickers.
+ * When `moduleCode` is supplied (defaults to TASK_WORKFLOW for legacy callers),
+ * restricts results strictly to users granted access to that module.
  */
-export async function getActiveEligibleUsers(limit = 500): Promise<DirectoryUser[]> {
+export async function getActiveEligibleUsers(
+  limit = 500,
+  moduleCode: ModuleCode | "ALL" = "TASK_WORKFLOW"
+): Promise<DirectoryUser[]> {
+  if (moduleCode !== "ALL") {
+    const scoped = await getModuleScopedUsers(moduleCode, { limit });
+    return scoped.map((u) => ({
+      id: u.id,
+      full_name: u.full_name,
+      user_code: u.user_code,
+      email: u.email,
+      profile_photo: u.profile_photo,
+      is_active: true,
+      is_deleted: false,
+    }));
+  }
+
   const { data, error } = await supabaseAdmin
     .from("user_master")
     .select("id, full_name, user_code, email, profile_photo, is_active, is_deleted")

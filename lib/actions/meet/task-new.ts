@@ -2,6 +2,7 @@
 
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { requireMeet } from "@/lib/permissions/meet";
+import { getModuleScopedUsers } from "@/lib/permissions/module-users";
 import { getMyMeetScope, getHiddenConfidentialMeetingIds } from "@/lib/utils/meet-scope";
 import { createTask } from "@/lib/actions/meet/tasks";
 
@@ -15,15 +16,15 @@ export async function getNewTaskFormData(pointId?: string) {
   const [{ meetingIds }, hidden] = await Promise.all([getMyMeetScope(auth.userId), getHiddenConfidentialMeetingIds(auth.userId, isAdmin)]);
   let mq = supabaseAdmin.from("meet_meetings").select("id, code, title").eq("is_deleted", false).neq("status", "archived").order("title").limit(400);
   if (!isAdmin) mq = meetingIds.size ? mq.in("id", Array.from(meetingIds)) : mq.eq("id", "00000000-0000-0000-0000-000000000000");
-  const [{ data: meetings }, { data: people }, pointRes] = await Promise.all([
+  const [{ data: meetings }, scopedUsers, pointRes] = await Promise.all([
     mq,
-    supabaseAdmin.from("user_master").select("id, full_name, email").eq("is_deleted", false).eq("is_active", true).order("full_name").limit(2000),
+    getModuleScopedUsers("CHANDAK_MEET", { limit: 2000 }),
     pointId ? supabaseAdmin.from("meet_points").select("id, code, title, meeting_id, category:meet_point_categories(default_tat_days)").eq("id", pointId).maybeSingle() : Promise.resolve({ data: null } as any),
   ]);
   const p = (pointRes as any).data;
   return {
     meetings: ((meetings || []) as any[]).filter((m) => !hidden.has(m.id)).map((m) => ({ id: m.id, label: `${m.code ? m.code + " · " : ""}${m.title}` })),
-    people: ((people || []) as any[]).map((u) => ({ id: u.id, full_name: u.full_name || u.email || "—", email: u.email || null })),
+    people: scopedUsers.map((u) => ({ id: u.id, full_name: u.full_name, email: u.email })),
     point: p ? { id: p.id, code: p.code, title: p.title, meetingId: p.meeting_id, defaultDays: one(p.category)?.default_tat_days || 3 } : null,
   };
 }

@@ -45,6 +45,8 @@ export default async function MeetTrackerDetailPage({
         categories={res.categories || []}
         impacts={res.impacts || []}
         statuses={res.statuses || []}
+        targetModes={res.targetModes || []}
+        itemKinds={res.itemKinds || []}
         users={res.users || []}
       />
     </div>

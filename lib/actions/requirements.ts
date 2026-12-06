@@ -738,13 +738,17 @@ export async function generateApprovalFlow(reqId: string, performedBy: string) {
   if (!impacts || impacts.length === 0) return { error: "No impacted departments defined" };
   const deptIds = impacts.map(i => i.department_id);
   const { data: matrix } = await supabaseAdmin.from('requirement_approval_matrix').select('*').in('department_id', deptIds);
+  const { getModuleScopedUsers } = await import('@/lib/permissions/module-users');
+  const taskModuleUsers = await getModuleScopedUsers('TASK_WORKFLOW');
   let flowEntries = [];
   let currentGlobalLevel = 1;
   for (const impact of impacts) {
     const deptMatrix = matrix?.filter(m => m.department_id === impact.department_id).sort((a, b) => a.level - b.level) || [];
     for (const m of deptMatrix) {
-      const { data: eligibleUsers } = await supabaseAdmin.from('user_master').select('id').eq('department_id', m.department_id).eq('designation_id', m.designation_id).eq('is_active', true).eq('is_deleted', false);
-      if (eligibleUsers && eligibleUsers.length > 0) {
+      const eligibleUsers = taskModuleUsers.filter(
+        (u) => u.department_id === m.department_id && u.designation_id === m.designation_id
+      );
+      if (eligibleUsers.length > 0) {
         for (const user of eligibleUsers) flowEntries.push({ requirement_id: reqId, level: currentGlobalLevel, department_id: m.department_id, approver_designation_id: m.designation_id, approver_id: user.id, status: 'PENDING' });
         currentGlobalLevel++;
       }

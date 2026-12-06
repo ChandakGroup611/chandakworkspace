@@ -163,8 +163,9 @@ export function AMCImplementationTab({
 
   const fetchUsers = async () => {
     try {
-      const { data } = await supabase.from("user_master").select("id, full_name, email").eq("is_active", true).order("full_name");
-      if (data) setUsers(data);
+      const { fetchModuleScopedUsersAction } = await import("@/lib/actions/module-users");
+      const res = await fetchModuleScopedUsersAction("AMC");
+      if (res.success) setUsers(res.users);
     } catch (e) {
       console.error("Failed to load users", e);
     }

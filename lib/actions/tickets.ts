@@ -769,7 +769,7 @@ export async function fetchTicketDashboardData(filters?: { searchQuery?: string,
   // Masters are read fresh on every call (no in-memory cache): a status, priority or category saved in
   // Master data must show in Tickets immediately. Filter by scope first; de-duplicate by code only when no
   // scope is selected (de-duplicating first dropped the other scopes' entries that share a code).
-  const [deptRes, prioRes, stateRes, catRes, subcatRes, typeRes, scopeRes, usersRes] = await Promise.all([
+  const [deptRes, prioRes, stateRes, catRes, subcatRes, typeRes, scopeRes, scopedUsers] = await Promise.all([
     supabaseAdmin.from("departments").select("*").eq("is_deleted", false),
     supabaseAdmin.from("priority_master").select("*, name:priority_name, code:priority_code").eq("is_deleted", false),
     supabaseAdmin.from("status_master").select("*, name:status_name, code:status_code"),
@@ -777,7 +777,7 @@ export async function fetchTicketDashboardData(filters?: { searchQuery?: string,
     supabaseAdmin.from("ticket_subcategories").select("*").eq("is_deleted", false),
     supabaseAdmin.from("issue_types").select("*").eq("is_deleted", false),
     supabaseAdmin.from("ticket_scopes").select("*"),
-    supabaseAdmin.from("user_master").select("id, full_name, email").eq("is_deleted", false).order("full_name")
+    import("@/lib/permissions/module-users").then((m) => m.getModuleScopedUsers("TASK_WORKFLOW")),
   ]);
 
   const ticketScopeIds = new Set((scopeRes.data || []).map((s: any) => s.id));
@@ -827,7 +827,7 @@ export async function fetchTicketDashboardData(filters?: { searchQuery?: string,
     subcategories: subcategories || [],
     issueTypes: issueTypes || [],
     scopes: metadata.scopes || [],
-    users: usersRes.data || []
+    users: scopedUsers.map((u) => ({ id: u.id, full_name: u.full_name, email: u.email }))
   };
 }
 
@@ -975,13 +975,11 @@ export async function createEnterpriseTicket(payload: any) {
   // Smart Routing / Auto-Assignment
   let finalAssigneeId = assignee_id;
   if (!finalAssigneeId && finalDeptId && !isRequirement) {
-    const { data: deptUsers } = await supabaseAdmin
-      .from('user_master')
-      .select('id')
-      .eq('department_id', finalDeptId)
-      .eq('is_deleted', false);
+    const { getModuleScopedUsers } = await import("@/lib/permissions/module-users");
+    const taskModuleUsers = await getModuleScopedUsers("TASK_WORKFLOW");
+    const deptUsers = taskModuleUsers.filter((u) => u.department_id === finalDeptId);
 
-    if (deptUsers && deptUsers.length > 0) {
+    if (deptUsers.length > 0) {
       // Fetch open tickets for these users to find the one with the lowest workload
       const { data: openTickets } = await supabaseAdmin
         .from('tickets')

@@ -2,6 +2,7 @@
 
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { requireMeet } from "@/lib/permissions/meet";
+import { getModuleScopedUsers } from "@/lib/permissions/module-users";
 import { getMyMeetScope, getHiddenConfidentialMeetingIds } from "@/lib/utils/meet-scope";
 
 /**
@@ -38,8 +39,8 @@ async function meetingOptions(ids: string[] | null): Promise<Opt[]> {
 }
 
 async function userOptions(): Promise<Opt[]> {
-  const { data } = await supabaseAdmin.from("user_master").select("id, full_name").eq("is_deleted", false).eq("is_active", true).order("full_name").limit(1000);
-  return (data || []).map((u: any) => ({ id: u.id, label: u.full_name || "—" }));
+  const scoped = await getModuleScopedUsers("CHANDAK_MEET", { limit: 1000 });
+  return scoped.map((u) => ({ id: u.id, label: u.full_name || "—" }));
 }
 
 /* ------------------------------------------------------------------ Points */

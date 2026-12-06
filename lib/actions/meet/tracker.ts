@@ -80,6 +80,23 @@ export interface TrackerStatusRow {
   isActive: boolean;
 }
 
+export interface TrackerTargetModeRow {
+  id: string;
+  code: string;
+  name: string;
+  requiresDate: boolean;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface TrackerItemKindRow {
+  id: string;
+  code: string;
+  name: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
 export interface TrackerUserOption {
   id: string;
   fullName: string;
@@ -157,25 +174,13 @@ export interface TrackerTimelineLogRow {
 }
 
 async function getMeetScopedUsers(): Promise<TrackerUserOption[]> {
-  const { data: uma } = await supabaseAdmin
-    .from("user_module_access")
-    .select("user_id, role_code")
-    .eq("module_code", "CHANDAK_MEET");
-  const ids = Array.from(new Set((uma || []).map((r: any) => r.user_id).filter(Boolean)));
-  if (ids.length === 0) return [];
-  const roleById = new Map<string, string>((uma || []).map((r: any) => [r.user_id, String(r.role_code || "STANDARD")]));
-  const { data: users } = await supabaseAdmin
-    .from("user_master")
-    .select("id, full_name, email, is_active, is_deleted")
-    .in("id", ids)
-    .eq("is_active", true)
-    .eq("is_deleted", false)
-    .order("full_name", { ascending: true });
-  return (users || []).map((u: any) => ({
+  const { getModuleScopedUsers } = await import("@/lib/permissions/module-users");
+  const scoped = await getModuleScopedUsers("CHANDAK_MEET", { limit: 1500 });
+  return scoped.map((u) => ({
     id: u.id,
-    fullName: u.full_name || u.email || "User",
+    fullName: u.full_name,
     email: u.email || "",
-    roleCode: roleById.get(u.id) || "STANDARD",
+    roleCode: u.role_code || "STANDARD",
   }));
 }
 
@@ -190,6 +195,8 @@ export async function getTaskTrackerBootstrapAction(): Promise<{
   categories?: TrackerCategoryRow[];
   impacts?: TrackerImpactRow[];
   statuses?: TrackerStatusRow[];
+  targetModes?: TrackerTargetModeRow[];
+  itemKinds?: TrackerItemKindRow[];
   users?: TrackerUserOption[];
   items?: TrackerItemRow[];
   mailConfig?: TrackerMailConfig;
@@ -218,7 +225,10 @@ export async function getTaskTrackerBootstrapAction(): Promise<{
       catsRes,
       impRes,
       stRes,
+      tmRes,
+      ikRes,
       users,
+      allNamesRes,
       itemsRes,
       subsRes,
       revsRes,
@@ -229,7 +239,10 @@ export async function getTaskTrackerBootstrapAction(): Promise<{
       supabaseAdmin.from("meet_tracker_categories").select("*").eq("is_deleted", false).order("sort_order").order("name"),
       supabaseAdmin.from("meet_tracker_impacts").select("*").eq("is_deleted", false).order("sort_order"),
       supabaseAdmin.from("meet_tracker_statuses").select("*").eq("is_deleted", false).order("sort_order"),
+      supabaseAdmin.from("meet_tracker_target_modes").select("*").eq("is_deleted", false).order("sort_order"),
+      supabaseAdmin.from("meet_tracker_item_kinds").select("*").eq("is_deleted", false).order("sort_order"),
       getMeetScopedUsers(),
+      supabaseAdmin.from("user_master").select("id, full_name").limit(3000),
       supabaseAdmin
         .from("meet_tracker_items")
         .select("*")
@@ -249,7 +262,10 @@ export async function getTaskTrackerBootstrapAction(): Promise<{
       readTrackerMailConfig(),
     ]);
 
-    const uName = new Map<string, string>(users.map((u) => [u.id, u.fullName]));
+    const uName = new Map<string, string>([
+      ...(allNamesRes.data || []).map((u: any): [string, string] => [u.id, u.full_name || "User"]),
+      ...users.map((u): [string, string] => [u.id, u.fullName]),
+    ]);
     const siteMap = new Map<string, any>((sitesRes.data || []).map((s: any) => [s.id, s]));
     const teamMap = new Map<string, any>((teamsRes.data || []).map((t: any) => [t.id, t]));
     const catMap = new Map<string, any>((catsRes.data || []).map((c: any) => [c.id, c]));
@@ -397,6 +413,21 @@ export async function getTaskTrackerBootstrapAction(): Promise<{
         sortOrder: Number(st.sort_order ?? 10),
         isActive: st.is_active !== false,
       })),
+      targetModes: (tmRes.data || []).map((tm: any) => ({
+        id: tm.id,
+        code: tm.code,
+        name: tm.name,
+        requiresDate: Boolean(tm.requires_date),
+        sortOrder: Number(tm.sort_order ?? 10),
+        isActive: tm.is_active !== false,
+      })),
+      itemKinds: (ikRes.data || []).map((ik: any) => ({
+        id: ik.id,
+        code: ik.code,
+        name: ik.name,
+        sortOrder: Number(ik.sort_order ?? 10),
+        isActive: ik.is_active !== false,
+      })),
       users,
       items,
       mailConfig,
@@ -504,6 +535,8 @@ export async function getTrackerItemDetailAction(itemId: string): Promise<{
   categories?: TrackerCategoryRow[];
   impacts?: TrackerImpactRow[];
   statuses?: TrackerStatusRow[];
+  targetModes?: TrackerTargetModeRow[];
+  itemKinds?: TrackerItemKindRow[];
   users?: TrackerUserOption[];
   error?: string;
 }> {
@@ -547,6 +580,8 @@ export async function getTrackerItemDetailAction(itemId: string): Promise<{
       categories: boot.categories,
       impacts: boot.impacts,
       statuses: boot.statuses,
+      targetModes: boot.targetModes,
+      itemKinds: boot.itemKinds,
       users: boot.users,
     };
   } catch (err: any) {
@@ -980,7 +1015,7 @@ export async function saveTrackerItemAction(params: {
           "Team lead": [pTeam?.lead_user_id],
           "Site head": [site?.site_head_id],
         },
-        link: `/meet/tracker?item=${created.id}`,
+        link: `/meet/tracker/${created.id}`,
         data: {
           task_code: created.code,
           task_title: created.title,
@@ -989,7 +1024,7 @@ export async function saveTrackerItemAction(params: {
           impact_label: impactRow?.name || created.impact_code,
           due_date: created.current_target_date || created.target_mode,
           remarks: created.latest_remarks || "—",
-          link: `${SITE_URL}/meet/tracker?item=${created.id}`,
+          link: `${SITE_URL}/meet/tracker/${created.id}`,
         },
       });
 
@@ -1074,7 +1109,7 @@ export async function saveTrackerItemAction(params: {
             "Site head": [site?.site_head_id],
             "Escalation head": [pTeam?.escalation_user_id],
           },
-          link: `/meet/tracker?item=${prev.id}`,
+          link: `/meet/tracker/${prev.id}`,
           data: {
             task_code: prev.code,
             task_title: title,
@@ -1084,7 +1119,7 @@ export async function saveTrackerItemAction(params: {
             revision_count: revCount,
             slippage_days: slippageDays,
             reason: params.revisionReason?.trim() || "Updated schedule",
-            link: `${SITE_URL}/meet/tracker?item=${prev.id}`,
+            link: `${SITE_URL}/meet/tracker/${prev.id}`,
           },
         });
       }
@@ -1109,13 +1144,13 @@ export async function saveTrackerItemAction(params: {
             "Raised by": [prev.raised_by_id],
             "Tracker owner": [nextOwnerId],
           },
-          link: `/meet/tracker?item=${prev.id}`,
+          link: `/meet/tracker/${prev.id}`,
           data: {
             task_code: prev.code,
             task_title: title,
             site_name: site?.name || "",
             reason: params.revisionReason?.trim() || remarksTrim || "Completed",
-            link: `${SITE_URL}/meet/tracker?item=${prev.id}`,
+            link: `${SITE_URL}/meet/tracker/${prev.id}`,
           },
         });
       }
@@ -1135,7 +1170,7 @@ export async function saveTrackerItemAction(params: {
         entityId: prev.id,
         actorId: auth.userId,
         recipients: { "Tracker owner": [nextOwnerId], "Team lead": [pTeam?.lead_user_id] },
-        link: `/meet/tracker?item=${prev.id}`,
+        link: `/meet/tracker/${prev.id}`,
         data: {
           task_code: prev.code,
           task_title: title,
@@ -1144,7 +1179,7 @@ export async function saveTrackerItemAction(params: {
           impact_label: impactRow?.name || params.impactCode,
           due_date: cleanTarget || params.targetMode || "TBD",
           remarks: remarksTrim || "—",
-          link: `${SITE_URL}/meet/tracker?item=${prev.id}`,
+          link: `${SITE_URL}/meet/tracker/${prev.id}`,
         },
       });
     }
@@ -1410,33 +1445,165 @@ export async function saveTrackerTeamAction(params: {
   }
 }
 
-/** Saves an Impact SLA rule (remind before days & escalation trigger days). */
+/** Saves (creates or updates) an Impact SLA rule (remind before days & escalation trigger days). */
 export async function saveTrackerImpactAction(params: {
-  id: string;
+  id?: string;
+  code?: string;
   name: string;
   colorHex: string;
   remindBeforeDays: number;
   escalateAfterDays: number;
   digestFrequency: string;
+  sortOrder?: number;
+  isActive?: boolean;
 }): Promise<{ success: boolean; error?: string }> {
   try {
     await requireMeet("MEET_ADMIN", { requireAdmin: true });
-    const { error } = await supabaseAdmin
-      .from("meet_tracker_impacts")
-      .update({
-        name: params.name.trim(),
-        color_hex: params.colorHex,
-        remind_before_days: Math.max(0, Number(params.remindBeforeDays) || 0),
-        escalate_after_days: Math.max(0, Number(params.escalateAfterDays) || 0),
-        digest_frequency: params.digestFrequency || "WEEKLY",
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", params.id);
-    if (error) throw error;
+    const name = String(params.name || "").trim();
+    const code = String(params.code || name).trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_");
+    if (!name || !code) return { success: false, error: "Impact code and name are required." };
+
+    const row = {
+      code,
+      name,
+      color_hex: params.colorHex || "#EF4444",
+      remind_before_days: Math.max(0, Number(params.remindBeforeDays) || 0),
+      escalate_after_days: Math.max(0, Number(params.escalateAfterDays) || 0),
+      digest_frequency: params.digestFrequency || "WEEKLY",
+      sort_order: Number(params.sortOrder ?? 10),
+      is_active: params.isActive !== false,
+      updated_at: new Date().toISOString(),
+    };
+    if (params.id && UUID_RE.test(params.id)) {
+      const { error } = await supabaseAdmin.from("meet_tracker_impacts").update(row).eq("id", params.id);
+      if (error) throw error;
+    } else {
+      const { error } = await supabaseAdmin.from("meet_tracker_impacts").insert(row);
+      if (error) throw error;
+    }
     revalidatePath("/meet/tracker");
     return { success: true };
   } catch (err: any) {
     return { success: false, error: err?.message || "Failed to update Impact SLA rule." };
+  }
+}
+
+/** Creates or updates a Task Tracker Status master row. */
+export async function saveTrackerStatusAction(params: {
+  id?: string;
+  code: string;
+  name: string;
+  colorHex?: string;
+  isDefault?: boolean;
+  isTerminal?: boolean;
+  sortOrder?: number;
+  isActive?: boolean;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    await requireMeet("MEET_ADMIN", { requireAdmin: true });
+    const name = String(params.name || "").trim();
+    const code = String(params.code || name).trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_");
+    if (!name || !code) return { success: false, error: "Status code and name are required." };
+
+    if (params.isDefault) {
+      await supabaseAdmin.from("meet_tracker_statuses").update({ is_default: false }).eq("is_deleted", false);
+    }
+
+    const row = {
+      code,
+      name,
+      color_hex: params.colorHex || "#64748B",
+      is_default: Boolean(params.isDefault),
+      is_terminal: Boolean(params.isTerminal),
+      sort_order: Number(params.sortOrder ?? 20),
+      is_active: params.isActive !== false,
+      updated_at: new Date().toISOString(),
+    };
+    if (params.id && UUID_RE.test(params.id)) {
+      const { error } = await supabaseAdmin.from("meet_tracker_statuses").update(row).eq("id", params.id);
+      if (error) throw error;
+    } else {
+      const { error } = await supabaseAdmin.from("meet_tracker_statuses").insert(row);
+      if (error) throw error;
+    }
+    revalidatePath("/meet/tracker");
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Failed to save status master." };
+  }
+}
+
+/** Creates or updates a Task Tracker Target Mode master row. */
+export async function saveTrackerTargetModeAction(params: {
+  id?: string;
+  code: string;
+  name: string;
+  requiresDate?: boolean;
+  sortOrder?: number;
+  isActive?: boolean;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    const auth = await requireMeet("MEET_ADMIN", { requireAdmin: true });
+    const name = String(params.name || "").trim();
+    const code = String(params.code || name).trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_");
+    if (!name || !code) return { success: false, error: "Target mode code and name are required." };
+
+    const row = {
+      code,
+      name,
+      requires_date: Boolean(params.requiresDate),
+      sort_order: Number(params.sortOrder ?? 20),
+      is_active: params.isActive !== false,
+      updated_by: auth.userId,
+      updated_at: new Date().toISOString(),
+    };
+    if (params.id && UUID_RE.test(params.id)) {
+      const { error } = await supabaseAdmin.from("meet_tracker_target_modes").update(row).eq("id", params.id);
+      if (error) throw error;
+    } else {
+      const { error } = await supabaseAdmin.from("meet_tracker_target_modes").insert({ ...row, created_by: auth.userId });
+      if (error) throw error;
+    }
+    revalidatePath("/meet/tracker");
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Failed to save target mode master." };
+  }
+}
+
+/** Creates or updates a Task Tracker Record Kind / Item Type master row. */
+export async function saveTrackerItemKindAction(params: {
+  id?: string;
+  code: string;
+  name: string;
+  sortOrder?: number;
+  isActive?: boolean;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    const auth = await requireMeet("MEET_ADMIN", { requireAdmin: true });
+    const name = String(params.name || "").trim();
+    const code = String(params.code || name).trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_");
+    if (!name || !code) return { success: false, error: "Item type code and name are required." };
+
+    const row = {
+      code,
+      name,
+      sort_order: Number(params.sortOrder ?? 20),
+      is_active: params.isActive !== false,
+      updated_by: auth.userId,
+      updated_at: new Date().toISOString(),
+    };
+    if (params.id && UUID_RE.test(params.id)) {
+      const { error } = await supabaseAdmin.from("meet_tracker_item_kinds").update(row).eq("id", params.id);
+      if (error) throw error;
+    } else {
+      const { error } = await supabaseAdmin.from("meet_tracker_item_kinds").insert({ ...row, created_by: auth.userId });
+      if (error) throw error;
+    }
+    revalidatePath("/meet/tracker");
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Failed to save item type master." };
   }
 }
 

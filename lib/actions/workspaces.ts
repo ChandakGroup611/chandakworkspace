@@ -483,14 +483,14 @@ export async function fetchWorkspaceDashboardData(preferredWorkspaceId?: string 
 
 
     // 2. Fetch independent data concurrently to avoid waterfalls
-    const [profileRes, workspaces, managedDeptsRes, companies, priorities, taskStatuses, allUsersRes] = await Promise.all([
+    const [profileRes, workspaces, managedDeptsRes, companies, priorities, taskStatuses, allUsersScoped] = await Promise.all([
       supabase.from("user_master").select("id, full_name, email, role_id, department_id, designation_id, manager_id, is_active, created_at, updated_at").eq("id", user.id).single(),
       getVisibleWorkspaces(user.id), // Independent, can run concurrently
       supabase.from("departments").select("id").eq("manager_id", user.id),
       fetchCompanies(),
       fetchPriorities(),
       import('@/lib/actions/tasks').then(m => m.getTaskStatuses()),
-      supabaseAdmin.from("user_master").select("id, full_name, user_code, email").eq("is_active", true).eq("is_deleted", false).order("full_name", { ascending: true })
+      import('@/lib/permissions/module-users').then(m => m.getModuleScopedUsers("TASK_WORKFLOW"))
     ]);
 
     let profile: any = profileRes.data;
@@ -527,7 +527,12 @@ export async function fetchWorkspaceDashboardData(preferredWorkspaceId?: string 
       prefetchStakeholders: [], // DEFERRED TO LAZY LOAD
       masterHierarchy,
       taskStatuses,
-      allUsers: allUsersRes.data || []
+      allUsers: allUsersScoped.map((u) => ({
+        id: u.id,
+        full_name: u.full_name,
+        user_code: u.user_code,
+        email: u.email,
+      }))
     };
   } catch (err: any) {
     console.error("[fetchWorkspaceDashboardData] Error:", err?.message || String(err));
@@ -2271,17 +2276,18 @@ export async function fetchSidebarCounts() {
 
 export async function fetchAssignableUsers() {
   await requireUserId();
-  const { data, error } = await supabaseAdmin
-    .from("user_master")
-    .select("id, full_name, user_code")
-    .eq("is_deleted", false)
-    .order("full_name", { ascending: true });
-
-  if (error) {
+  try {
+    const { getModuleScopedUsers } = await import("@/lib/permissions/module-users");
+    const scoped = await getModuleScopedUsers("TASK_WORKFLOW");
+    return scoped.map((u) => ({
+      id: u.id,
+      full_name: u.full_name,
+      user_code: u.user_code,
+    }));
+  } catch (error) {
     console.error("[fetchAssignableUsers] Error:", error);
     return [];
   }
-  return data || [];
 }
 
 export async function createSprint(workspaceId: string, formData: any) {

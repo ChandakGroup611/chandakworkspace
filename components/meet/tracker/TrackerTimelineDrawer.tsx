@@ -6,10 +6,12 @@ import { toast } from "react-toastify";
 import type {
   TrackerCategoryRow,
   TrackerImpactRow,
+  TrackerItemKindRow,
   TrackerItemRow,
   TrackerSiteRow,
   TrackerStatusRow,
   TrackerSubItemRow,
+  TrackerTargetModeRow,
   TrackerTeamRow,
   TrackerTimelineLogRow,
   TrackerUserOption,
@@ -339,6 +341,8 @@ interface TrackerItemEditorDialogProps {
   categories: TrackerCategoryRow[];
   impacts: TrackerImpactRow[];
   statuses: TrackerStatusRow[];
+  targetModes?: TrackerTargetModeRow[];
+  itemKinds?: TrackerItemKindRow[];
   users: TrackerUserOption[];
   onSaved: () => Promise<void>;
 }
@@ -353,9 +357,34 @@ export function TrackerItemEditorDialog({
   categories,
   impacts,
   statuses,
+  targetModes = [],
+  itemKinds = [],
   users,
   onSaved,
 }: TrackerItemEditorDialogProps) {
+  const activeSites = useMemo(() => sites.filter((s) => s.isActive !== false), [sites]);
+  const activeTeams = useMemo(() => teams.filter((t) => t.isActive !== false), [teams]);
+  const activeCategories = useMemo(() => categories.filter((c) => c.isActive !== false), [categories]);
+  const activeImpacts = useMemo(() => impacts.filter((i) => i.isActive !== false), [impacts]);
+  const activeStatuses = useMemo(() => statuses.filter((s) => s.isActive !== false), [statuses]);
+  const activeTargetModes = useMemo(() => {
+    const active = targetModes.filter((tm) => tm.isActive !== false);
+    if (active.length > 0) return active;
+    return [
+      { id: "DATE", code: "DATE", name: "Scheduled Target Date", requiresDate: true, sortOrder: 10, isActive: true },
+      { id: "ACTION", code: "ACTION", name: "Action", requiresDate: false, sortOrder: 20, isActive: true },
+      { id: "INFO_ACTION", code: "INFO_ACTION", name: "Info & Action", requiresDate: false, sortOrder: 30, isActive: true },
+      { id: "TBD", code: "TBD", name: "TBD", requiresDate: false, sortOrder: 40, isActive: true },
+    ];
+  }, [targetModes]);
+  const activeItemKinds = useMemo(() => {
+    const active = itemKinds.filter((ik) => ik.isActive !== false);
+    if (active.length > 0) return active;
+    return [
+      { id: "RED_FLAG", code: "RED_FLAG", name: "Critical Red Flag", sortOrder: 10, isActive: true },
+      { id: "READINESS_MILESTONE", code: "READINESS_MILESTONE", name: "Project Readiness Milestone", sortOrder: 20, isActive: true },
+    ];
+  }, [itemKinds]);
   const [itemKind, setItemKind] = useState<"RED_FLAG" | "READINESS_MILESTONE">(defaultKind);
   const [siteId, setSiteId] = useState("");
   const [wingLabel, setWingLabel] = useState("");
@@ -413,9 +442,20 @@ export function TrackerItemEditorDialog({
     }
   }, [open, editingItem, defaultKind, sites, categories, teams]);
 
+  const selectedSiteWings = useMemo(
+    () => sites.find((s) => s.id === siteId)?.wings || [],
+    [sites, siteId]
+  );
+
+  const selectedTargetModeObj = useMemo(
+    () => activeTargetModes.find((tm) => tm.code === targetMode),
+    [activeTargetModes, targetMode]
+  );
+  const targetRequiresDate = selectedTargetModeObj ? selectedTargetModeObj.requiresDate : targetMode === "DATE";
+
   const targetChanged =
     !!editingItem &&
-    targetMode === "DATE" &&
+    targetRequiresDate &&
     !!currentTargetDate &&
     editingItem.currentTargetDate !== currentTargetDate;
 
@@ -483,14 +523,17 @@ export function TrackerItemEditorDialog({
                 className={fieldCls}
                 disabled={!!editingItem}
               >
-                <option value="RED_FLAG">Critical Red Flag</option>
-                <option value="READINESS_MILESTONE">Project Readiness Milestone</option>
+                {activeItemKinds.map((ik) => (
+                  <option key={ik.id} value={ik.code}>
+                    {ik.name}
+                  </option>
+                ))}
               </select>
             </div>
             <div>
               <label className="mb-1 block text-[12px] font-medium text-muted">Site / Cross-Site Track</label>
               <select value={siteId} onChange={(e) => setSiteId(e.target.value)} className={fieldCls}>
-                {sites.map((s) => (
+                {activeSites.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
                   </option>
@@ -504,17 +547,23 @@ export function TrackerItemEditorDialog({
               <label className="mb-1 block text-[12px] font-medium text-muted">Wing / Tower / Label</label>
               <input
                 type="text"
+                list="tracker-site-wings-list"
                 value={wingLabel}
                 onChange={(e) => setWingLabel(e.target.value)}
-                placeholder="e.g. Tower C / Wing A"
+                placeholder={selectedSiteWings.length > 0 ? `e.g. ${selectedSiteWings.join(", ")}` : "e.g. Tower C / Wing A"}
                 className={fieldCls}
               />
+              <datalist id="tracker-site-wings-list">
+                {selectedSiteWings.map((w) => (
+                  <option key={w} value={w} />
+                ))}
+              </datalist>
             </div>
             <div>
               <label className="mb-1 block text-[12px] font-medium text-muted">Category</label>
               <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={fieldCls}>
                 <option value="">— Select Category —</option>
-                {categories.map((c) => (
+                {activeCategories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
@@ -539,7 +588,7 @@ export function TrackerItemEditorDialog({
               <label className="mb-1 block text-[12px] font-medium text-muted">Primary Action Team</label>
               <select value={primaryTeamId} onChange={(e) => setPrimaryTeamId(e.target.value)} className={fieldCls}>
                 <option value="">— Team —</option>
-                {teams.map((t) => (
+                {activeTeams.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name}
                   </option>
@@ -550,7 +599,7 @@ export function TrackerItemEditorDialog({
               <label className="mb-1 block text-[12px] font-medium text-muted">Secondary Team (Optional)</label>
               <select value={secondaryTeamId} onChange={(e) => setSecondaryTeamId(e.target.value)} className={fieldCls}>
                 <option value="">— None —</option>
-                {teams.map((t) => (
+                {activeTeams.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name}
                   </option>
@@ -574,7 +623,7 @@ export function TrackerItemEditorDialog({
             <div>
               <label className="mb-1 block text-[12px] font-medium text-muted">Impact</label>
               <select value={impactCode} onChange={(e) => setImpactCode(e.target.value)} className={fieldCls}>
-                {impacts.map((imp) => (
+                {activeImpacts.map((imp) => (
                   <option key={imp.id} value={imp.code}>
                     {imp.name}
                   </option>
@@ -584,7 +633,7 @@ export function TrackerItemEditorDialog({
             <div>
               <label className="mb-1 block text-[12px] font-medium text-muted">Status</label>
               <select value={statusCode} onChange={(e) => setStatusCode(e.target.value)} className={fieldCls}>
-                {statuses.map((st) => (
+                {activeStatuses.map((st) => (
                   <option key={st.id} value={st.code}>
                     {st.name}
                   </option>
@@ -605,10 +654,11 @@ export function TrackerItemEditorDialog({
                 onChange={(e) => setTargetMode(e.target.value as "DATE" | "ACTION" | "INFO_ACTION" | "TBD")}
                 className={fieldCls}
               >
-                <option value="DATE">Scheduled Target Date</option>
-                <option value="ACTION">Action</option>
-                <option value="INFO_ACTION">Info &amp; Action</option>
-                <option value="TBD">TBD</option>
+                {activeTargetModes.map((tm) => (
+                  <option key={tm.id} value={tm.code}>
+                    {tm.name}
+                  </option>
+                ))}
               </select>
             </div>
             <div>
@@ -617,7 +667,7 @@ export function TrackerItemEditorDialog({
                 type="date"
                 value={currentTargetDate}
                 onChange={(e) => setCurrentTargetDate(e.target.value)}
-                disabled={targetMode !== "DATE"}
+                disabled={!targetRequiresDate}
                 className={fieldCls}
               />
             </div>
@@ -679,7 +729,9 @@ interface TrackerSubItemEditorDialogProps {
   onOpenChange: (open: boolean) => void;
   parentItem: TrackerItemRow | null;
   editingSub: TrackerSubItemRow | null;
+  sites?: TrackerSiteRow[];
   teams: TrackerTeamRow[];
+  statuses?: TrackerStatusRow[];
   users: TrackerUserOption[];
   onSaved: () => Promise<void>;
 }
@@ -689,7 +741,9 @@ export function TrackerSubItemEditorDialog({
   onOpenChange,
   parentItem,
   editingSub,
+  sites = [],
   teams,
+  statuses = [],
   users,
   onSaved,
 }: TrackerSubItemEditorDialogProps) {
@@ -774,11 +828,17 @@ export function TrackerSubItemEditorDialog({
             <label className="mb-1 block text-[12px] font-medium text-muted">Wing / Package Tag</label>
             <input
               type="text"
+              list="tracker-sub-wings-list"
               value={wingGroup}
               onChange={(e) => setWingGroup(e.target.value)}
               placeholder="e.g. Wing C / Lobby / Podium"
               className={fieldCls}
             />
+            <datalist id="tracker-sub-wings-list">
+              {(sites.find((s) => s.id === parentItem.siteId)?.wings || []).map((w) => (
+                <option key={w} value={w} />
+              ))}
+            </datalist>
           </div>
           <div>
             <label className="mb-1 block text-[12px] font-medium text-muted">Sub-Item Deliverable *</label>
@@ -795,7 +855,7 @@ export function TrackerSubItemEditorDialog({
               <label className="mb-1 block text-[12px] font-medium text-muted">Team</label>
               <select value={teamId} onChange={(e) => setTeamId(e.target.value)} className={fieldCls}>
                 <option value="">— Inherit Parent —</option>
-                {teams.map((t) => (
+                {teams.filter((t) => t.isActive !== false).map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name}
                   </option>
@@ -827,9 +887,18 @@ export function TrackerSubItemEditorDialog({
             <div>
               <label className="mb-1 block text-[12px] font-medium text-muted">Status</label>
               <select value={statusCode} onChange={(e) => setStatusCode(e.target.value)} className={fieldCls}>
-                <option value="OPEN">Open</option>
-                <option value="IN_PROGRESS">In Progress</option>
-                <option value="COMPLETED">Completed</option>
+                {(statuses.filter((s) => s.isActive !== false).length > 0
+                  ? statuses.filter((s) => s.isActive !== false)
+                  : [
+                      { id: "OPEN", code: "OPEN", name: "Open" },
+                      { id: "IN_PROGRESS", code: "IN_PROGRESS", name: "In Progress" },
+                      { id: "COMPLETED", code: "COMPLETED", name: "Completed" },
+                    ]
+                ).map((st) => (
+                  <option key={st.id} value={st.code}>
+                    {st.name}
+                  </option>
+                ))}
               </select>
             </div>
           </div>

@@ -19,10 +19,12 @@ import { toast } from "react-toastify";
 import type {
   TrackerCategoryRow,
   TrackerImpactRow,
+  TrackerItemKindRow,
   TrackerItemRow,
   TrackerSiteRow,
   TrackerStatusRow,
   TrackerSubItemRow,
+  TrackerTargetModeRow,
   TrackerTeamRow,
   TrackerUserOption,
 } from "@/lib/actions/meet/tracker";
@@ -54,6 +56,7 @@ const filterSelectCls =
   "h-11 md:h-9 w-full sm:w-auto min-w-0 max-w-full rounded-md border border-border bg-surface px-2.5 text-[16px] md:text-[13px] text-foreground focus:border-primary focus:outline-none";
 
 interface TaskTrackerShellProps {
+  initialCurrentUserId?: string;
   initialCanManage: boolean;
   initialCanAdmin: boolean;
   initialSites: TrackerSiteRow[];
@@ -61,6 +64,8 @@ interface TaskTrackerShellProps {
   initialCategories: TrackerCategoryRow[];
   initialImpacts: TrackerImpactRow[];
   initialStatuses: TrackerStatusRow[];
+  initialTargetModes?: TrackerTargetModeRow[];
+  initialItemKinds?: TrackerItemKindRow[];
   initialUsers: TrackerUserOption[];
   initialItems: TrackerItemRow[];
   initialMailConfig: TrackerMailConfig;
@@ -68,6 +73,7 @@ interface TaskTrackerShellProps {
 }
 
 export function TaskTrackerShell({
+  initialCurrentUserId = "",
   initialCanManage,
   initialCanAdmin,
   initialSites,
@@ -75,11 +81,14 @@ export function TaskTrackerShell({
   initialCategories,
   initialImpacts,
   initialStatuses,
+  initialTargetModes = [],
+  initialItemKinds = [],
   initialUsers,
   initialItems,
   initialMailConfig,
   initialItemId,
 }: TaskTrackerShellProps) {
+  const [currentUserId, setCurrentUserId] = useState(initialCurrentUserId);
   const [canManage, setCanManage] = useState(initialCanManage);
   const [canAdmin, setCanAdmin] = useState(initialCanAdmin);
   const [sites, setSites] = useState(initialSites);
@@ -87,6 +96,8 @@ export function TaskTrackerShell({
   const [categories, setCategories] = useState(initialCategories);
   const [impacts, setImpacts] = useState(initialImpacts);
   const [statuses, setStatuses] = useState(initialStatuses);
+  const [targetModes, setTargetModes] = useState(initialTargetModes);
+  const [itemKinds, setItemKinds] = useState(initialItemKinds);
   const [users, setUsers] = useState(initialUsers);
   const [items, setItems] = useState(initialItems);
   const [mailConfig, setMailConfig] = useState(initialMailConfig);
@@ -146,6 +157,7 @@ export function TaskTrackerShell({
       toast.error(res.error || "Could not refresh Task Tracker.");
       return;
     }
+    if (res.currentUserId) setCurrentUserId(res.currentUserId);
     setCanManage(!!res.canManage);
     setCanAdmin(!!res.canAdmin);
     if (res.sites) setSites(res.sites);
@@ -153,6 +165,8 @@ export function TaskTrackerShell({
     if (res.categories) setCategories(res.categories);
     if (res.impacts) setImpacts(res.impacts);
     if (res.statuses) setStatuses(res.statuses);
+    if (res.targetModes) setTargetModes(res.targetModes);
+    if (res.itemKinds) setItemKinds(res.itemKinds);
     if (res.users) setUsers(res.users);
     if (res.items) {
       setItems(res.items);
@@ -557,6 +571,7 @@ export function TaskTrackerShell({
               statuses={statuses}
               mode={activeTab === "MILESTONES" ? "READINESS_MILESTONE" : "RED_FLAG"}
               canManage={canManage}
+              currentUserId={currentUserId}
               onMoveStatus={handleMoveBoardStatus}
               onOpenTimeline={(item) => setTimelineItem(item)}
             />
@@ -586,6 +601,9 @@ export function TaskTrackerShell({
           teams={teams}
           categories={categories}
           impacts={impacts}
+          statuses={statuses}
+          targetModes={targetModes}
+          itemKinds={itemKinds}
           users={users}
           onRefresh={refreshData}
         />
@@ -622,6 +640,8 @@ export function TaskTrackerShell({
         categories={categories}
         impacts={impacts}
         statuses={statuses}
+        targetModes={targetModes}
+        itemKinds={itemKinds}
         users={users}
         onSaved={refreshData}
       />
@@ -631,7 +651,9 @@ export function TaskTrackerShell({
         onOpenChange={(open) => setSubEditorState((prev) => ({ ...prev, open }))}
         parentItem={subEditorState.parent}
         editingSub={subEditorState.sub}
+        sites={sites}
         teams={teams}
+        statuses={statuses}
         users={users}
         onSaved={refreshData}
       />

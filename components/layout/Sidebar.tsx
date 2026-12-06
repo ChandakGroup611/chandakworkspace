@@ -141,6 +141,7 @@ const taskNavGroups: NavGroup[] = [
         icon: Database,
         permission: "MASTERS_VIEW",
         subItems: [
+          { label: "Module user master", href: "/masters/module-users", permission: ["USERS_VIEW", "IAM_VIEW", "MASTERS_VIEW"] },
           { label: "Companies", href: "/masters/companies", permission: "COMPANIES_VIEW" },
           { label: "Vendors", href: "/masters/vendors", permission: "MASTERS_VIEW" },
           { label: "System masters", href: "/masters", permission: "SYSTEM_MASTERS_VIEW" }

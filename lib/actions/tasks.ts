@@ -830,13 +830,13 @@ import { unstable_noStore as noStore } from 'next/cache';
 
 export async function fetchUsers() {
   noStore();
-  const { data } = await supabaseAdmin
-    .from('user_master')
-    .select('id, full_name, user_code')
-    .eq('is_active', true)
-    .eq('is_deleted', false)
-    .order('full_name', { ascending: true });
-  return data || [];
+  const { getModuleScopedUsers } = await import("@/lib/permissions/module-users");
+  const scoped = await getModuleScopedUsers("TASK_WORKFLOW");
+  return scoped.map((u) => ({
+    id: u.id,
+    full_name: u.full_name,
+    user_code: u.user_code,
+  }));
 }
 
 export async function getTaskDetails(taskId: string) {

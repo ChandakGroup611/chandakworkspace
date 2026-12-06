@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { requireMeet } from "@/lib/permissions/meet";
+import { getModuleScopedUsers } from "@/lib/permissions/module-users";
 import { recordDecision } from "@/lib/actions/meet/decisions";
 import { createTask } from "@/lib/actions/meet/tasks";
 
@@ -34,7 +35,7 @@ export async function readDecisionMeta(id: string): Promise<DecisionMeta | null>
 export async function getDecisionFormData() {
   const auth = await requireMeet("MEET_VIEW");
   const isAdmin = auth.isSuperAdmin || auth.isMeetAdmin;
-  const [sRes, dRes, uRes] = await Promise.all([
+  const [sRes, dRes, scopedUsers] = await Promise.all([
     supabaseAdmin
       .from("meet_sessions")
       .select("id, code, scheduled_start, status, meeting:meet_meetings(id, title, code, organizer_id, chair_id, is_deleted)")
@@ -43,7 +44,7 @@ export async function getDecisionFormData() {
       .order("scheduled_start", { ascending: false })
       .limit(150),
     supabaseAdmin.from("departments").select("id, name").eq("is_deleted", false).order("name"),
-    supabaseAdmin.from("user_master").select("id, full_name, email").eq("is_deleted", false).eq("is_active", true).order("full_name").limit(2000),
+    getModuleScopedUsers("CHANDAK_MEET", { limit: 2000 }),
   ]);
   const sessions = ((sRes.data || []) as any[])
     .map((s) => ({ s, m: one(s.meeting) }))
@@ -56,7 +57,7 @@ export async function getDecisionFormData() {
   return {
     sessions,
     departments: ((dRes.data || []) as any[]).map((d) => ({ id: d.id, label: d.name })),
-    people: ((uRes.data || []) as any[]).map((u) => ({ id: u.id, full_name: u.full_name || u.email || "—", email: u.email || null })),
+    people: scopedUsers.map((u) => ({ id: u.id, full_name: u.full_name, email: u.email })),
   };
 }
 

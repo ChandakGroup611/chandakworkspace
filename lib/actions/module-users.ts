@@ -1,0 +1,347 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { getCachedUser } from "@/lib/auth/cached-user";
+import { hasPermission, invalidateAllAuthorizationCaches } from "@/lib/permissions";
+import type { ModuleCode } from "@/lib/permissions/module-access";
+import { getModuleScopedUsers, type ModuleScopedUser } from "@/lib/permissions/module-users";
+import { supabaseAdmin } from "@/lib/supabase/service_role";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const MAIN_MODULE_CATALOG: {
+  code: ModuleCode;
+  name: string;
+  description: string;
+}[] = [
+  { code: "TASK_WORKFLOW", name: "Task Workflow", description: "Workspaces, Tasks, Tickets, Requirements & SLA" },
+  { code: "CHANDAK_MEET", name: "Chandak Meet", description: "Meetings, Task Tracker, Points, MoM & Decisions" },
+  { code: "VEHICLE_DESK", name: "Vehicle Desk", description: "Fleet Inventory, Trips, Drivers, Sales & Maintenance" },
+  { code: "DESIGN_TRACKING", name: "Design Tracking", description: "DMS Folders, Drawings, RFIs, Submittals & Handover" },
+  { code: "ORG_BUDGET", name: "Org Budget", description: "Budget Books, Forecasts, Revisions & Approvals" },
+  { code: "AMC", name: "AMC & Subscriptions", description: "Contracts, Software Renewals & License Allocations" },
+  { code: "AUDIT_LENS", name: "Audit Lens", description: "Audit Plans, Checklists, Findings, CAPA & RERA" },
+  { code: "DASHBOARDS", name: "Dashboards", description: "Executive & Department KPI Analytics" },
+  { code: "CHANDAK_MESSENGER", name: "Chandak Messenger", description: "Internal Direct Chats & Channels" },
+];
+
+export interface ModuleRoleOption {
+  roleCode: string;
+  name: string;
+  description: string | null;
+}
+
+export interface ModuleUserMasterEntry {
+  code: ModuleCode;
+  name: string;
+  description: string;
+  roles: ModuleRoleOption[];
+  members: ModuleScopedUser[];
+}
+
+export interface ModuleUserMasterCandidate {
+  id: string;
+  fullName: string;
+  email: string;
+  userCode: string | null;
+  departmentName: string | null;
+}
+
+async function getCallerAuth() {
+  const { user } = await getCachedUser();
+  if (!user) throw new Error("Unauthenticated");
+  const isSuper = await hasPermission(user.id, "SUPER_ADMIN");
+  const canView =
+    isSuper ||
+    (await hasPermission(user.id, "USERS_VIEW")) ||
+    (await hasPermission(user.id, "IAM_VIEW")) ||
+    (await hasPermission(user.id, "MASTERS_VIEW")) ||
+    (await hasPermission(user.id, "SYSTEM_MASTERS_VIEW"));
+  const canManage =
+    isSuper ||
+    (await hasPermission(user.id, "USERS_MANAGE")) ||
+    (await hasPermission(user.id, "USERS_UPDATE")) ||
+    (await hasPermission(user.id, "IAM_MANAGE"));
+  return { userId: user.id, canView, canManage };
+}
+
+/** Authenticated server action for client components needing strict module-scoped user lists. */
+export async function fetchModuleScopedUsersAction(moduleCode: ModuleCode): Promise<{
+  success: boolean;
+  users: ModuleScopedUser[];
+  error?: string;
+}> {
+  try {
+    const { user } = await getCachedUser();
+    if (!user) return { success: false, users: [], error: "Please sign in." };
+    const users = await getModuleScopedUsers(moduleCode);
+    return { success: true, users };
+  } catch (err: any) {
+    return { success: false, users: [], error: err?.message || "Failed to load module users." };
+  }
+}
+
+/** Loads Module User Master across all 9 main modules + candidate employees list. */
+export async function getModuleUserMasterBootstrapAction(): Promise<{
+  success: boolean;
+  canManage?: boolean;
+  modules?: ModuleUserMasterEntry[];
+  allActiveUsers?: ModuleUserMasterCandidate[];
+  error?: string;
+}> {
+  try {
+    const caller = await getCallerAuth();
+    if (!caller.canView) {
+      return { success: false, error: "You do not have permission to view Module User Master." };
+    }
+
+    const [rolesRes, usersRes, ...scopedLists] = await Promise.all([
+      supabaseAdmin
+        .from("module_roles")
+        .select("module_code, role_code, name, description")
+        .order("role_code"),
+      supabaseAdmin
+        .from("user_master")
+        .select("id, full_name, email, user_code, department:departments(name)")
+        .eq("is_active", true)
+        .eq("is_deleted", false)
+        .order("full_name")
+        .limit(2000),
+      ...MAIN_MODULE_CATALOG.map((m) => getModuleScopedUsers(m.code)),
+    ]);
+
+    const rolesByMod = new Map<string, ModuleRoleOption[]>();
+    for (const r of rolesRes.data || []) {
+      const list = rolesByMod.get(r.module_code) || [];
+      list.push({ roleCode: r.role_code, name: r.name, description: r.description || null });
+      rolesByMod.set(r.module_code, list);
+    }
+
+    const modules: ModuleUserMasterEntry[] = MAIN_MODULE_CATALOG.map((m, idx) => ({
+      code: m.code,
+      name: m.name,
+      description: m.description,
+      roles: rolesByMod.get(m.code) || [{ roleCode: "STANDARD", name: "Standard", description: null }],
+      members: scopedLists[idx] || [],
+    }));
+
+    const allActiveUsers: ModuleUserMasterCandidate[] = (usersRes.data || []).map((u: any) => {
+      const deptObj = Array.isArray(u.department) ? u.department[0] : u.department;
+      return {
+        id: u.id,
+        fullName: u.full_name || u.email || "User",
+        email: u.email || "",
+        userCode: u.user_code || null,
+        departmentName: deptObj?.name || null,
+      };
+    });
+
+    return { success: true, canManage: caller.canManage, modules, allActiveUsers };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Failed to load Module User Master." };
+  }
+}
+
+async function syncSingleModuleLegacyRow(
+  moduleCode: ModuleCode,
+  userId: string,
+  grant: boolean,
+  roleCode: string
+) {
+  const { data: mod } = await supabaseAdmin
+    .from("modules_master")
+    .select("id")
+    .eq("code", moduleCode)
+    .maybeSingle();
+
+  if (mod?.id) {
+    if (grant) {
+      const { data: existing } = await supabaseAdmin
+        .from("user_modules")
+        .select("id")
+        .eq("user_id", userId)
+        .eq("module_id", mod.id)
+        .maybeSingle();
+      if (!existing) {
+        await supabaseAdmin.from("user_modules").insert({
+          user_id: userId,
+          module_id: mod.id,
+          is_default: false,
+        });
+      }
+    } else {
+      await supabaseAdmin
+        .from("user_modules")
+        .delete()
+        .eq("user_id", userId)
+        .eq("module_id", mod.id);
+    }
+  }
+
+  if (moduleCode === "DESIGN_TRACKING") {
+    if (grant) {
+      await supabaseAdmin.from("design_user_access").upsert(
+        { user_id: userId, role_code: roleCode || "STANDARD", is_active: true },
+        { onConflict: "user_id" }
+      );
+    } else {
+      await supabaseAdmin.from("design_user_access").update({ is_active: false }).eq("user_id", userId);
+    }
+  } else if (moduleCode === "VEHICLE_DESK") {
+    if (grant) {
+      await supabaseAdmin.from("fleet_user_access").upsert(
+        { user_id: userId, role_code: roleCode || "STANDARD", is_active: true },
+        { onConflict: "user_id" }
+      );
+    } else {
+      await supabaseAdmin.from("fleet_user_access").update({ is_active: false }).eq("user_id", userId);
+    }
+  }
+}
+
+/** Grants module access for one or more users inside Module User Master. */
+export async function addUsersToModuleMasterAction(params: {
+  moduleCode: ModuleCode;
+  userIds: string[];
+  roleCode: string;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    const caller = await getCallerAuth();
+    if (!caller.canManage) {
+      return { success: false, error: "Only administrators can grant module user access." };
+    }
+    const cleanIds = Array.from(new Set(params.userIds.filter((id) => UUID_RE.test(id))));
+    if (cleanIds.length === 0) return { success: false, error: "Select at least one user." };
+
+    const roleCode = String(params.roleCode || "STANDARD").trim() || "STANDARD";
+    const nowIso = new Date().toISOString();
+
+    for (const userId of cleanIds) {
+      await supabaseAdmin
+        .from("user_module_access")
+        .delete()
+        .eq("user_id", userId)
+        .eq("module_code", params.moduleCode);
+
+      if (params.moduleCode === "DASHBOARDS") {
+        await supabaseAdmin.from("user_module_access").insert({
+          user_id: userId,
+          module_code: "DASHBOARDS",
+          role_code: roleCode,
+          dashboard_key: "all",
+          scope: { type: "all" },
+          is_default: false,
+          granted_by: caller.userId,
+          granted_at: nowIso,
+        });
+      } else {
+        await supabaseAdmin.from("user_module_access").insert({
+          user_id: userId,
+          module_code: params.moduleCode,
+          role_code: roleCode,
+          scope: { type: "all" },
+          is_default: false,
+          granted_by: caller.userId,
+          granted_at: nowIso,
+        });
+      }
+
+      await syncSingleModuleLegacyRow(params.moduleCode, userId, true, roleCode);
+    }
+
+    await invalidateAllAuthorizationCaches({
+      userIds: cleanIds,
+      moduleCode: params.moduleCode,
+      actorId: caller.userId,
+    });
+    revalidatePath("/masters/module-users");
+    revalidatePath("/rbac");
+    revalidatePath("/meet/tracker");
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Failed to add users to module." };
+  }
+}
+
+/** Updates a user's role inside a module from Module User Master. */
+export async function updateModuleUserRoleAction(params: {
+  moduleCode: ModuleCode;
+  userId: string;
+  roleCode: string;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    const caller = await getCallerAuth();
+    if (!caller.canManage) {
+      return { success: false, error: "Only administrators can update module roles." };
+    }
+    if (!UUID_RE.test(params.userId)) return { success: false, error: "Invalid user ID." };
+    const roleCode = String(params.roleCode || "STANDARD").trim() || "STANDARD";
+
+    const { data: existing } = await supabaseAdmin
+      .from("user_module_access")
+      .select("id")
+      .eq("user_id", params.userId)
+      .eq("module_code", params.moduleCode);
+
+    if (existing && existing.length > 0) {
+      await supabaseAdmin
+        .from("user_module_access")
+        .update({ role_code: roleCode })
+        .eq("user_id", params.userId)
+        .eq("module_code", params.moduleCode);
+    } else {
+      await addUsersToModuleMasterAction({
+        moduleCode: params.moduleCode,
+        userIds: [params.userId],
+        roleCode,
+      });
+      return { success: true };
+    }
+
+    await syncSingleModuleLegacyRow(params.moduleCode, params.userId, true, roleCode);
+    await invalidateAllAuthorizationCaches({
+      userIds: [params.userId],
+      moduleCode: params.moduleCode,
+      roleCode,
+      actorId: caller.userId,
+    });
+    revalidatePath("/masters/module-users");
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Failed to update user role." };
+  }
+}
+
+/** Removes a user's access from a specific module inside Module User Master. */
+export async function removeUserFromModuleMasterAction(params: {
+  moduleCode: ModuleCode;
+  userId: string;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    const caller = await getCallerAuth();
+    if (!caller.canManage) {
+      return { success: false, error: "Only administrators can remove users from a module." };
+    }
+    if (!UUID_RE.test(params.userId)) return { success: false, error: "Invalid user ID." };
+
+    await supabaseAdmin
+      .from("user_module_access")
+      .delete()
+      .eq("user_id", params.userId)
+      .eq("module_code", params.moduleCode);
+
+    await syncSingleModuleLegacyRow(params.moduleCode, params.userId, false, "");
+
+    await invalidateAllAuthorizationCaches({
+      userIds: [params.userId],
+      moduleCode: params.moduleCode,
+      actorId: caller.userId,
+    });
+    revalidatePath("/masters/module-users");
+    revalidatePath("/rbac");
+    revalidatePath("/meet/tracker");
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Failed to remove user from module." };
+  }
+}

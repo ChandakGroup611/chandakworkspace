@@ -443,23 +443,20 @@ import { unstable_noStore as noStore } from 'next/cache';
 
 export async function fetchAssignees() {
   noStore();
-  const cookieStore = await cookies();
-  const isServiceRoleAvailable = !!process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const adminClient = getAdminClient();
-  const supabase = isServiceRoleAvailable ? adminClient : createServerClient(cookieStore);
-
-  const { data, error } = await supabase
-    .from("user_master")
-    .select("id, full_name, email, department_id, department:departments(name)")
-    .eq("is_active", true)
-    .eq("is_deleted", false)
-    .order("full_name");
-
-  if (error) {
-    console.error("[Server Action] Error fetching assignees:", error);
+  try {
+    const { getModuleScopedUsers } = await import("@/lib/permissions/module-users");
+    const scoped = await getModuleScopedUsers("TASK_WORKFLOW");
+    return scoped.map((u) => ({
+      id: u.id,
+      full_name: u.full_name,
+      email: u.email,
+      department_id: u.department_id,
+      department: u.department_name ? { name: u.department_name } : null,
+    }));
+  } catch (error) {
+    console.error("[Server Action] Error fetching module-scoped assignees:", error);
     return [];
   }
-  return data || [];
 }
 
 /**

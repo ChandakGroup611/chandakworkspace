@@ -28,10 +28,12 @@ import { toast } from "react-toastify";
 import type {
   TrackerCategoryRow,
   TrackerImpactRow,
+  TrackerItemKindRow,
   TrackerItemRow,
   TrackerSiteRow,
   TrackerStatusRow,
   TrackerSubItemRow,
+  TrackerTargetModeRow,
   TrackerTeamRow,
   TrackerTimelineLogRow,
   TrackerUserOption,
@@ -91,6 +93,8 @@ interface TrackerItemDetailClientProps {
   categories: TrackerCategoryRow[];
   impacts: TrackerImpactRow[];
   statuses: TrackerStatusRow[];
+  targetModes?: TrackerTargetModeRow[];
+  itemKinds?: TrackerItemKindRow[];
   users: TrackerUserOption[];
 }
 
@@ -105,6 +109,8 @@ export function TrackerItemDetailClient({
   categories,
   impacts,
   statuses,
+  targetModes = [],
+  itemKinds = [],
   users,
 }: TrackerItemDetailClientProps) {
   const router = useRouter();
@@ -150,6 +156,18 @@ export function TrackerItemDetailClient({
   const statusTone = getStatusBadgeTone(item.statusCode);
   const siteInfo = useMemo(() => sites.find((s) => s.id === item.siteId) || null, [sites, item.siteId]);
   const impactRule = useMemo(() => impacts.find((i) => i.code === item.impactCode) || null, [impacts, item.impactCode]);
+  const activeStatuses = useMemo(() => statuses.filter((s) => s.isActive !== false), [statuses]);
+  const activeTeams = useMemo(() => teams.filter((t) => t.isActive !== false), [teams]);
+  const activeTargetModes = useMemo(() => {
+    const active = targetModes.filter((tm) => tm.isActive !== false);
+    if (active.length > 0) return active;
+    return [
+      { id: "DATE", code: "DATE", name: "Scheduled Target Date", requiresDate: true, sortOrder: 10, isActive: true },
+      { id: "ACTION", code: "ACTION", name: "Action", requiresDate: false, sortOrder: 20, isActive: true },
+      { id: "INFO_ACTION", code: "INFO_ACTION", name: "Info & Action", requiresDate: false, sortOrder: 30, isActive: true },
+      { id: "TBD", code: "TBD", name: "TBD", requiresDate: false, sortOrder: 40, isActive: true },
+    ];
+  }, [targetModes]);
 
   // Compute TaskExecutionController-style Schedule Hero Meter
   const scheduleSummary = useMemo(() => {
@@ -637,7 +655,7 @@ export function TrackerItemDetailClient({
                       onChange={(e) => setPendingStatus(e.target.value)}
                       className="h-11 md:h-9 w-full sm:w-40 rounded-md border border-border bg-surface px-3 text-[16px] md:text-[13.5px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-60"
                     >
-                      {statuses.map((st) => (
+                      {activeStatuses.map((st) => (
                         <option key={st.id} value={st.code}>
                           {st.name}
                         </option>
@@ -658,7 +676,7 @@ export function TrackerItemDetailClient({
                       className="h-11 md:h-9 w-full sm:w-44 rounded-md border border-border bg-surface px-3 text-[16px] md:text-[13.5px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-60"
                     >
                       <option value="">— No team —</option>
-                      {teams.map((t) => (
+                      {activeTeams.map((t) => (
                         <option key={t.id} value={t.id}>
                           {t.name}
                         </option>
@@ -943,10 +961,11 @@ export function TrackerItemDetailClient({
                         onChange={(e) => setTargetMode(e.target.value as TrackerItemRow["targetMode"])}
                         className={fieldCls}
                       >
-                        <option value="DATE">Scheduled Target Date</option>
-                        <option value="ACTION">Action</option>
-                        <option value="INFO_ACTION">Info &amp; Action</option>
-                        <option value="TBD">TBD</option>
+                        {activeTargetModes.map((tm) => (
+                          <option key={tm.id} value={tm.code}>
+                            {tm.name}
+                          </option>
+                        ))}
                       </select>
                     </div>
 
@@ -1297,6 +1316,8 @@ export function TrackerItemDetailClient({
         categories={categories}
         impacts={impacts}
         statuses={statuses}
+        targetModes={targetModes}
+        itemKinds={itemKinds}
         users={users}
         onSaved={reloadDetail}
       />
@@ -1306,7 +1327,9 @@ export function TrackerItemDetailClient({
         onOpenChange={(open) => setSubModal((prev) => ({ ...prev, open }))}
         parentItem={item}
         editingSub={subModal.sub}
+        sites={sites}
         teams={teams}
+        statuses={statuses}
         users={users}
         onSaved={reloadDetail}
       />

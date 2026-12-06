@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "react-toastify";
 import { createClient } from "@/utils/supabase/client";
+import { fetchModuleScopedUsersAction } from "@/lib/actions/module-users";
 
 export function useAMCData() {
   const supabase = useMemo(() => createClient(), []);
@@ -36,13 +37,13 @@ export function useAMCData() {
         // vendor_master columns are name / contact_email / contact_name / tax_gstin / tax_pan; aliased to the names the AMC screens use
         supabase.from("vendor_master").select("id, vendor_name:name, email:contact_email, phone, contact_person:contact_name, gst_number:tax_gstin, pan_number:tax_pan").order("name"),
         supabase.from("departments").select("id, name").order("name"),
-        supabase.from("user_master").select("id, full_name, email").order("full_name"),
+        fetchModuleScopedUsersAction("AMC"),
       ]);
       if (vRes.error) console.error("Error loading vendors:", vRes.error);
       if (dRes.error) console.error("Error loading departments:", dRes.error);
       if (vRes.data) setVendors(vRes.data);
       if (dRes.data) setDepartments(dRes.data);
-      if (uRes.data) setUsers(uRes.data);
+      if (uRes.success) setUsers(uRes.users);
     } catch (err) {
       console.error("Error fetching dependencies:", err);
     }

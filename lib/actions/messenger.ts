@@ -117,6 +117,11 @@ export async function fetchWorkspaceUsersForMessenger(): Promise<WorkspaceUser[]
       return [];
     }
 
+    const { getModuleScopedUsers } = await import("@/lib/permissions/module-users");
+    const scoped = await getModuleScopedUsers("CHANDAK_MESSENGER");
+    const scopedIds = scoped.map((u) => u.id);
+    if (scopedIds.length === 0) return [];
+
     const { data, error } = await supabaseAdmin
       .from("user_master")
       .select(`
@@ -130,33 +135,21 @@ export async function fetchWorkspaceUsersForMessenger(): Promise<WorkspaceUser[]
         designations!fk_user_master_designation (name),
         roles!fk_user_master_role (name)
       `)
+      .in("id", scopedIds)
       .eq("is_active", true)
       .neq("is_deleted", true)
       .order("full_name", { ascending: true });
 
     if (error) {
       console.error("fetchWorkspaceUsersForMessenger primary query error:", error);
-      // Resilient fallback without foreign joins
-      const { data: fbData, error: fbError } = await supabaseAdmin
-        .from("user_master")
-        .select("id, full_name, email, profile_photo, last_login_at, is_active")
-        .eq("is_active", true)
-        .neq("is_deleted", true)
-        .order("full_name", { ascending: true });
-
-      if (fbError || !fbData) {
-        console.error("fetchWorkspaceUsersForMessenger fallback error:", fbError);
-        return [];
-      }
-
-      return fbData.map((u: any) => ({
+      return scoped.map((u) => ({
         id: u.id,
         full_name: u.full_name || "Unknown Colleague",
         email: u.email || "",
         profile_photo: u.profile_photo || null,
-        last_login_at: u.last_login_at || null,
-        is_active: u.is_active,
-        department_name: null,
+        last_login_at: null,
+        is_active: true,
+        department_name: u.department_name || null,
         designation_name: null,
         role_name: null,
       }));

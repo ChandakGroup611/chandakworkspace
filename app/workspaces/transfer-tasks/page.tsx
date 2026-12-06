@@ -55,11 +55,9 @@ export default async function TransferTasksPage() {
     console.error("Error fetching tasks for transfer:", error);
   }
 
-  // Also fetch users to use in assignee dropdowns
-  const { data: allUsers } = await supabase
-    .from('user_master')
-    .select('id, full_name, email')
-    .eq('is_active', true);
+  // Fetch ONLY active users granted TASK_WORKFLOW module access for assignee dropdowns
+  const { getModuleScopedUsers } = await import("@/lib/permissions/module-users");
+  const allUsers = await getModuleScopedUsers("TASK_WORKFLOW");
 
   // Fetch workspace members to know who is in what workspace
   const { data: wsMembers } = await supabase

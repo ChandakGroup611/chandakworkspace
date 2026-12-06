@@ -32,6 +32,7 @@ export default async function MeetTaskTrackerPage({
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1440px] pb-6">
       <TaskTrackerShell
+        initialCurrentUserId={boot.currentUserId || ""}
         initialCanManage={!!boot.canManage}
         initialCanAdmin={!!boot.canAdmin}
         initialSites={boot.sites || []}
@@ -39,6 +40,8 @@ export default async function MeetTaskTrackerPage({
         initialCategories={boot.categories || []}
         initialImpacts={boot.impacts || []}
         initialStatuses={boot.statuses || []}
+        initialTargetModes={boot.targetModes || []}
+        initialItemKinds={boot.itemKinds || []}
         initialUsers={boot.users || []}
         initialItems={boot.items || []}
         initialMailConfig={boot.mailConfig || DEFAULT_TRACKER_MAIL_CONFIG}
