@@ -394,12 +394,18 @@ export async function defineBuildingFloorsAction(input: {
       building = created;
     }
 
-    const floorsToUpsert: Array<{ building_id: string; code: string; name: string; floor_order: number }> = [];
+    const floorsToUpsert: Array<{
+      building_id: string;
+      code: string;
+      name: string;
+      floor_order: number;
+      deleted_at: null;
+    }> = [];
     if (input.includeBasement) {
-      floorsToUpsert.push({ building_id: building.id, code: "B1", name: "Basement 1", floor_order: -1 });
+      floorsToUpsert.push({ building_id: building.id, code: "B1", name: "Basement 1", floor_order: -1, deleted_at: null });
     }
     if (input.includeGround) {
-      floorsToUpsert.push({ building_id: building.id, code: "GF", name: "Ground Floor", floor_order: 0 });
+      floorsToUpsert.push({ building_id: building.id, code: "GF", name: "Ground Floor", floor_order: 0, deleted_at: null });
     }
     for (let i = 1; i <= count; i++) {
       floorsToUpsert.push({
@@ -407,6 +413,7 @@ export async function defineBuildingFloorsAction(input: {
         code: `${i}F`,
         name: `Floor ${i}`,
         floor_order: i,
+        deleted_at: null,
       });
     }
 
@@ -414,6 +421,52 @@ export async function defineBuildingFloorsAction(input: {
       .from("dmac_floors")
       .upsert(floorsToUpsert, { onConflict: "building_id,code" });
     if (fErr) throw fErr;
+
+    // Prune active excess/legacy floors (e.g. stale 3F..10F, F02, or GF when unchecked)
+    // unless referenced by an active non-deleted drawing.
+    const desiredCodes = new Set(floorsToUpsert.map((f) => f.code));
+    const { data: activeFloors } = await supabaseAdmin
+      .from("dmac_floors")
+      .select("id, code")
+      .eq("building_id", building.id)
+      .is("deleted_at", null);
+
+    const excessFloors = (activeFloors || []).filter((f: any) => !desiredCodes.has(f.code));
+    if (excessFloors.length > 0) {
+      const excessIds = excessFloors.map((f: any) => f.id);
+      const [primaryRefs, joinRefs] = await Promise.all([
+        supabaseAdmin
+          .from("dmac_drawings")
+          .select("primary_floor_id")
+          .eq("building_id", building.id)
+          .is("deleted_at", null)
+          .in("primary_floor_id", excessIds),
+        supabaseAdmin
+          .from("dmac_drawing_floors")
+          .select("floor_id, dmac_drawings!inner(id, building_id, deleted_at)")
+          .in("floor_id", excessIds)
+          .eq("dmac_drawings.building_id", building.id)
+          .is("dmac_drawings.deleted_at", null),
+      ]);
+
+      const referencedIds = new Set<string>();
+      for (const r of primaryRefs.data || []) {
+        if ((r as any).primary_floor_id) referencedIds.add((r as any).primary_floor_id);
+      }
+      for (const r of joinRefs.data || []) {
+        if ((r as any).floor_id) referencedIds.add((r as any).floor_id);
+      }
+
+      const prunableIds = excessIds.filter((id: string) => !referencedIds.has(id));
+      if (prunableIds.length > 0) {
+        const { error: pruneErr } = await supabaseAdmin
+          .from("dmac_floors")
+          .update({ deleted_at: new Date().toISOString() })
+          .eq("building_id", building.id)
+          .in("id", prunableIds);
+        if (pruneErr) throw pruneErr;
+      }
+    }
 
     return await fetchDmacSetupAction(project.id);
   } catch (err) {

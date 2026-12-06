@@ -135,6 +135,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
   const [floorGenCount, setFloorGenCount] = useState<string>("10");
   const [floorGenIncludeGround, setFloorGenIncludeGround] = useState<boolean>(true);
   const [generatingFloors, setGeneratingFloors] = useState<boolean>(false);
+  const lastSyncedFloorBuildingRef = useRef<string>("");
   const [creationMode, setCreationMode] = useState<"SINGLE_SHEET" | "PER_FLOOR" | "RECURRING_FLOORS">("SINGLE_SHEET");
   const [uploadTargetMode, setUploadTargetMode] = useState<"NEW_DRAWING" | "EXISTING_SCHEDULED">("NEW_DRAWING");
   const [pendingDrawings, setPendingDrawings] = useState<PendingScheduledDrawingItem[]>([]);
@@ -240,6 +241,29 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
   }, [setup?.buildings, masterTowersForProject]);
 
   const building = buildingOptions.find((b) => b.id === buildingId);
+
+  // Sync the inline floor-generator inputs with the newly selected building's actual floors
+  useEffect(() => {
+    if (!isOpen || !isCreate || !building) return;
+    if (lastSyncedFloorBuildingRef.current === building.id) return;
+    lastSyncedFloorBuildingRef.current = building.id;
+    const typical = (building.floors || []).filter(
+      (f) => f.code !== "GF" && f.code !== "B1" && f.code !== "SITE" && f.code !== "TR"
+    );
+    if (typical.length > 0) {
+      setFloorGenCount(String(typical.length));
+    } else {
+      const configured = masterTowersForProject.find(
+        (t) => t.id === (building.legacyId || building.id) || t.towerName === building.name
+      )?.totalFloors;
+      setFloorGenCount(String(configured && configured > 0 ? configured : 10));
+    }
+    if ((building.floors || []).length > 0) {
+      setFloorGenIncludeGround(building.floors.some((f) => f.code === "GF"));
+    } else {
+      setFloorGenIncludeGround(true);
+    }
+  }, [isOpen, isCreate, building, masterTowersForProject]);
 
   // Merge live DB departments with active Package/Category metadata
   const activeDept = setup?.departments.find((dep) => dep.id === departmentId);
@@ -464,10 +488,23 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
         res.data.buildings.find((b) => b.id === buildingId || b.legacyId === buildingId) ||
         res.data.buildings.find((b) => b.name === building?.name);
       if (updatedBld) {
+        lastSyncedFloorBuildingRef.current = updatedBld.id;
         setBuildingId(updatedBld.id);
         setFloorIds([]);
+        const desiredTotal = count + (floorGenIncludeGround ? 1 : 0);
+        const keptLegacyCount = Math.max(0, updatedBld.floors.length - desiredTotal);
+        if (keptLegacyCount > 0) {
+          toast.info(
+            `Set ${count} floor(s)${floorGenIncludeGround ? " + GF" : ""} for ${building?.name || "tower"}; kept ${keptLegacyCount} older floor(s) linked to existing drawings.`
+          );
+        } else {
+          toast.success(
+            `Set ${count} floor(s)${floorGenIncludeGround ? " + GF" : ""} for ${building?.name || "tower"}.`
+          );
+        }
+      } else {
+        toast.success(`Generated ${count} floors${floorGenIncludeGround ? " + GF" : ""} for ${building?.name || "tower"}.`);
       }
-      toast.success(`Generated ${count} floors${floorGenIncludeGround ? " + GF" : ""} for ${building?.name || "tower"}.`);
     } catch (err: any) {
       toast.error(err?.message || "Could not generate floors.");
     } finally {
@@ -1148,7 +1185,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                       <div className="flex items-center gap-2 text-[11px]">
                         <button
                           type="button"
-                          onClick={() => setFloorIds([...building.floors].reverse().map((f) => f.id))}
+                          onClick={() => setFloorIds([...building.floors].sort((a, b) => a.floorOrder - b.floorOrder).map((f) => f.id))}
                           className="font-semibold text-primary hover:underline cursor-pointer"
                         >
                           Select all ({building.floors.length})
@@ -1168,7 +1205,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
 
                   {building && building.floors.length > 0 ? (
                     <div className="flex flex-wrap gap-1.5">
-                      {[...building.floors].reverse().map((f) => {
+                      {[...building.floors].sort((a, b) => a.floorOrder - b.floorOrder).map((f) => {
                         const on = floorIds.includes(f.id);
                         return (
                           <button
