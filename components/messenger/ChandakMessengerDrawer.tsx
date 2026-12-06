@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import {
   X,
@@ -56,7 +56,7 @@ export function ChandakMessengerDrawer({
 
   const [mounted, setMounted] = useState(false);
   const [notifPerm, setNotifPerm] = useState<string>("default");
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
 
   useEffect(() => {
     setMounted(true);
@@ -146,18 +146,22 @@ export function ChandakMessengerDrawer({
     }
   }, [isOpen, loadData]);
 
-  // Global Realtime listener for incoming messages to refresh conversation previews & unread counts
+  // Scoped Realtime listener: subscribe only while drawer is open to avoid global fanout when idle
   useEffect(() => {
-    if (!currentUserId) return;
+    if (!currentUserId || !isOpen) return;
+
+    const convIds = conversations.map((c) => c.id).filter(Boolean).slice(0, 100);
+    const convFilter = convIds.length > 0 ? `conversation_id=in.(${convIds.join(",")})` : undefined;
 
     const channel = supabase
-      .channel("messenger_global_drawer")
+      .channel(`messenger_drawer_${currentUserId.slice(0, 8)}`)
       .on(
         "postgres_changes",
         {
           event: "INSERT",
           schema: "public",
           table: "messenger_messages",
+          ...(convFilter ? { filter: convFilter } : {}),
         },
         (payload) => {
           if (activeConversationRef.current?.id === payload.new.conversation_id) {
@@ -172,22 +176,12 @@ export function ChandakMessengerDrawer({
         {
           event: "INSERT",
           schema: "public",
-          table: "messenger_conversations",
+          table: "messenger_participants",
+          filter: `user_id=eq.${currentUserId}`,
         },
         () => {
           loadData();
           onUnreadChange?.();
-        }
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "messenger_participants",
-        },
-        () => {
-          loadData();
         }
       )
       .subscribe();
@@ -195,7 +189,7 @@ export function ChandakMessengerDrawer({
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [currentUserId, supabase, loadData, onUnreadChange]);
+  }, [currentUserId, isOpen, conversations, supabase, loadData, onUnreadChange]);
 
   if (!mounted || !isOpen) return null;
 

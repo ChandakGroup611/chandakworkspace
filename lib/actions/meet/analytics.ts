@@ -7,10 +7,11 @@ import { getHiddenConfidentialMeetingIds } from "@/lib/utils/meet-scope";
 import type { MeetDashboardKPIs, MeetingSession, MeetingPoint, MeetingTask } from "@/types/meet";
 
 export async function getMeetDashboardKPIs(): Promise<MeetDashboardKPIs> {
-  await requireMeet("MEET_VIEW");
+  const auth = await requireMeet("MEET_VIEW");
   try {
     const { user } = await getCachedUser();
     const userId = user?.id || null;
+    const hiddenMeetings = await getHiddenConfidentialMeetingIds(auth.userId, auth.isSuperAdmin || auth.isMeetAdmin);
     const todayStr = new Date().toISOString().split("T")[0];
 
     // Week boundaries (Monday to Sunday)
@@ -67,12 +68,13 @@ export async function getMeetDashboardKPIs(): Promise<MeetDashboardKPIs> {
         .lt("due_date", todayStr)
         .eq("is_deleted", false),
 
-      // 5. TAT Compliance stats
+      // 5. TAT Compliance stats (bounded)
       supabaseAdmin
         .from("meet_tasks")
         .select("tat_result")
         .eq("status", "completed")
-        .not("tat_result", "is", null),
+        .not("tat_result", "is", null)
+        .limit(2000),
 
       // 6. Repeatedly carried points (3+)
       supabaseAdmin
@@ -135,11 +137,12 @@ export async function getMeetDashboardKPIs(): Promise<MeetDashboardKPIs> {
             .limit(5)
         : Promise.resolve({ data: [] }),
 
-      // 11. Points by Status
+      // 11. Points by Status (bounded + meeting scoped)
       supabaseAdmin
         .from("meet_points")
-        .select("status, due_date")
-        .eq("is_deleted", false),
+        .select("status, due_date, meeting_id")
+        .eq("is_deleted", false)
+        .limit(2000),
     ]);
 
     // Calculate TAT % strictly from recorded tasks (avoid hardcoded fake defaults)
@@ -166,6 +169,7 @@ export async function getMeetDashboardKPIs(): Promise<MeetDashboardKPIs> {
     };
 
     for (const p of allPointsRes.data || []) {
+      if ((p as any).meeting_id && hiddenMeetings.has((p as any).meeting_id)) continue;
       statusCounts[p.status] = (statusCounts[p.status] || 0) + 1;
       if (p.status !== "closed" && p.status !== "dropped" && p.due_date < todayStr) {
         const diffDays = Math.round(
@@ -195,6 +199,10 @@ export async function getMeetDashboardKPIs(): Promise<MeetDashboardKPIs> {
       ...(myTasksRes.data || []),
     ].slice(0, 8);
 
+    const visibleUpcoming = ((upcomingRes.data || []) as any[]).filter(
+      (s) => !s?.meeting_id || !hiddenMeetings.has(s.meeting_id)
+    );
+
     return {
       meetingsThisWeek: meetingsWeekRes.count || 0,
       openPoints: openPointsRes.count || 0,
@@ -204,7 +212,7 @@ export async function getMeetDashboardKPIs(): Promise<MeetDashboardKPIs> {
       repeatedlyCarriedPoints: carriedRes.count || 0,
       pendingMoMApprovals: momPendingRes.count || 0,
       myPendingActions: myOpenItems.length,
-      upcomingSessions: (upcomingRes.data || []) as MeetingSession[],
+      upcomingSessions: visibleUpcoming as MeetingSession[],
       myOpenItems: myOpenItems as any[],
       pointsByStatus,
       overdueAgeing,

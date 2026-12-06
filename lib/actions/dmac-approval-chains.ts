@@ -67,10 +67,15 @@ export async function fetchApprovalChainSetupAction(): Promise<Result<ChainSetup
             .select("*")
             .or(`delegator_id.eq.${user.id},delegate_id.eq.${user.id}`)
             .order("start_date", { ascending: false }),
-      supabaseAdmin.from("dmac_projects").select("id, name").order("name"),
+      supabaseAdmin.from("dmac_projects").select("id, name").is("deleted_at", null).order("name"),
       supabaseAdmin.from("dmac_departments").select("id, name").order("name"),
       getDesignModuleUsers(),
     ]);
+    if (chains.error) throw chains.error;
+    if (steps.error) throw steps.error;
+    if (delegs.error) throw delegs.error;
+    if (projects.error) throw projects.error;
+    if (depts.error) throw depts.error;
     const uName = new Map(users.map((u) => [u.id, u.fullName || u.email]));
     const pName = new Map((projects.data || []).map((p: any) => [p.id, p.name]));
     const dName = new Map((depts.data || []).map((d: any) => [d.id, d.name]));
@@ -231,6 +236,29 @@ export async function saveDelegationAction(input: {
     const re = /^\d{4}-\d{2}-\d{2}$/;
     if (!re.test(input.startDate) || !re.test(input.endDate)) throw new Error("Enter both dates.");
     if (input.endDate < input.startDate) throw new Error("The end date is before the start date.");
+
+    const [{ data: delegateUser }, { data: overlapping }] = await Promise.all([
+      supabaseAdmin
+        .from("user_master")
+        .select("id, is_active, is_deleted")
+        .eq("id", input.delegateId)
+        .maybeSingle(),
+      supabaseAdmin
+        .from("dmac_approval_delegations")
+        .select("id, start_date, end_date")
+        .eq("delegator_id", delegator)
+        .eq("is_active", true)
+        .lte("start_date", input.endDate)
+        .gte("end_date", input.startDate)
+        .limit(1),
+    ]);
+    if (!delegateUser || delegateUser.is_deleted === true || delegateUser.is_active === false) {
+      throw new Error("Selected delegate user is inactive or removed.");
+    }
+    if (overlapping && overlapping.length > 0) {
+      throw new Error("An active delegation already overlaps this date range.");
+    }
+
     const { error } = await supabaseAdmin.from("dmac_approval_delegations").insert({
       delegator_id: delegator,
       delegate_id: input.delegateId,

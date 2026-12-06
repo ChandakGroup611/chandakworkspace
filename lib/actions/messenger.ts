@@ -275,29 +275,40 @@ export async function fetchMessengerConversations(): Promise<MessengerConversati
       partsByConv.set(p.conversation_id, list);
     });
 
-    // 4. Calculate unread counts for each conversation
-    // Query messages created after last_read_at
-    const results: MessengerConversation[] = [];
+    // 4. Batch-calculate unread counts in a single DB query (eliminating N+1 loop)
+    const earliestReadAt =
+      convData.every((c) => myPartMap.get(c.id)?.last_read_at)
+        ? convData.reduce<string>((min, c) => {
+            const lr = myPartMap.get(c.id)?.last_read_at || c.created_at;
+            return lr < min ? lr : min;
+          }, new Date().toISOString())
+        : null;
 
+    let unreadBatchQ = supabaseAdmin
+      .from("messenger_messages")
+      .select("conversation_id, created_at")
+      .in("conversation_id", conversationIds)
+      .neq("sender_id", currentUserId)
+      .eq("is_deleted", false)
+      .limit(5000);
+
+    if (earliestReadAt) {
+      unreadBatchQ = unreadBatchQ.gt("created_at", earliestReadAt);
+    }
+
+    const { data: unreadCandidates } = await unreadBatchQ;
+    const unreadCountByConv = new Map<string, number>();
+    for (const msg of unreadCandidates || []) {
+      const myPart = myPartMap.get(msg.conversation_id);
+      if (!myPart?.last_read_at || msg.created_at > myPart.last_read_at) {
+        unreadCountByConv.set(msg.conversation_id, (unreadCountByConv.get(msg.conversation_id) || 0) + 1);
+      }
+    }
+
+    const results: MessengerConversation[] = [];
     for (const conv of convData) {
       const myPart = myPartMap.get(conv.id);
-      const lastReadAt = myPart?.last_read_at || conv.created_at;
       const isPinned = myPart?.is_pinned || false;
-
-      // Count unread messages (not sent by self, not deleted, and after last_read_at)
-      let unreadQuery = supabaseAdmin
-        .from("messenger_messages")
-        .select("*", { count: "exact", head: true })
-        .eq("conversation_id", conv.id)
-        .neq("sender_id", currentUserId)
-        .eq("is_deleted", false);
-
-      if (myPart?.last_read_at) {
-        unreadQuery = unreadQuery.gt("created_at", myPart.last_read_at);
-      }
-
-      const { count } = await unreadQuery;
-
       const participants = partsByConv.get(conv.id) || [];
       let otherUser: WorkspaceUser | null = null;
 
@@ -322,7 +333,7 @@ export async function fetchMessengerConversations(): Promise<MessengerConversati
         created_at: conv.created_at,
         updated_at: conv.updated_at,
         participants,
-        unread_count: count || 0,
+        unread_count: unreadCountByConv.get(conv.id) || 0,
         other_user: otherUser,
         is_pinned: isPinned,
       });

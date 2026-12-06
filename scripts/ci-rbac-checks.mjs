@@ -357,6 +357,7 @@ assertPresent(
 const PUBLIC_OR_SIGNED_API_ROUTES = new Set([
   "app/api/version/route.ts",
   "app/api/build-info/route.ts",
+  "app/api/health/route.ts", // public readiness probe (DB ping only, no tenant/PII data)
   "app/api/share/[token]/file/[itemId]/route.ts", // signed HMAC share session cookie + DB token
   "app/api/log-http-error/route.ts", // anonymous/authenticated telemetry logger with payload bounds
   "app/api/cron/audit-auto-run/route.ts",

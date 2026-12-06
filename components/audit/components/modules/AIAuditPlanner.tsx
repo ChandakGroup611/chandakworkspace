@@ -209,31 +209,26 @@ export const AIAuditPlanner: React.FC = () => {
 
   // KRA Helper Handlers
   const handleLoadSampleKraOcr = (type: 'CSO' | 'AP_GM' | 'SITE_QS') => {
+    const resolvedUserId = allUsers[0]?.id || kraModalUserId;
     if (type === 'CSO') {
-      setKraModalUserId('USR-005');
-      setKraModalDocName('KRA_SureshMehta_CSO_FY27_OCR.pdf');
+      if (resolvedUserId) setKraModalUserId(resolvedUserId);
+      setKraModalDocName('KRA_Commercial_Sales_Template.txt');
       setKraModalConfidence(98.8);
-      setKraModalOcrText(`[OCR TRANSCRIPTION - CHANDAK GROUP HR & AUDIT KRA]
-NAME: Suresh Mehta | DESIGNATION: Chief Sales Officer (CSO) | DEPT: Sales & Marketing
-1. KRA-SLS-01 (Weightage: 35%): Tariff Rate Card & Pricing Governance. Target: Zero unapproved discounts beyond 2% without Managing Director written sign-off. Linked: SOP-SL-4.1.2.
+      setKraModalOcrText(`1. KRA-SLS-01 (Weightage: 35%): Tariff Rate Card & Pricing Governance. Target: Zero unapproved discounts beyond 2% without Managing Director written sign-off. Linked: SOP-SL-4.1.2.
 2. KRA-SLS-02 (Weightage: 30%): Channel Partner (CP) MahaRERA Compliance. Target: 100% Channel Partner brokerage disbursements to hold active MahaRERA certificate and registered Agreement for Sale. Linked: SOP-SL-7.2.4.
 3. KRA-SLS-03 (Weightage: 35%): Cancellation Earnest Money Forfeiture. Target: Mandatory 10% Earnest Money Deposit (EMD) forfeiture on customer-initiated booking cancellations per SOP-SL-07.`);
     } else if (type === 'AP_GM') {
-      setKraModalUserId('USR-006');
-      setKraModalDocName('KRA_KavitaRao_GM_AP_FY27_OCR.pdf');
+      if (resolvedUserId) setKraModalUserId(resolvedUserId);
+      setKraModalDocName('KRA_Accounts_Payable_Template.txt');
       setKraModalConfidence(99.4);
-      setKraModalOcrText(`[OCR TRANSCRIPTION - CHANDAK GROUP HR & AUDIT KRA]
-NAME: Kavita Rao | DESIGNATION: General Manager — Accounts Payable | DEPT: Accounts & Taxation
-1. KRA-ACC-01 (Weightage: 40%): Contractor RA Bill 3-Way Matching & JMR Verification. Target: Zero disbursement without Joint Measurement Record (JMR) and approved BOQ rate match. Linked: SOP-ACC-3.2.1.
+      setKraModalOcrText(`1. KRA-ACC-01 (Weightage: 40%): Contractor RA Bill 3-Way Matching & JMR Verification. Target: Zero disbursement without Joint Measurement Record (JMR) and approved BOQ rate match. Linked: SOP-ACC-3.2.1.
 2. KRA-ACC-02 (Weightage: 30%): Statutory Retention & BOCW Labour Cess Deduction. Target: 100% deduction of 5% Retention Money and 1% Building & Other Construction Workers Cess. Linked: SOP-ACC-5.1.1.
 3. KRA-ACC-03 (Weightage: 30%): Contractor Labour PF/ESIC ECR Compliance Audit. Target: Strict withholding of monthly payments until electronic challan returns (ECR) for PF/ESIC are verified.`);
     } else {
-      setKraModalUserId('USR-003');
-      setKraModalDocName('KRA_FarhanContractor_Design_QS_FY27_OCR.pdf');
+      if (resolvedUserId) setKraModalUserId(resolvedUserId);
+      setKraModalDocName('KRA_Design_QS_Template.txt');
       setKraModalConfidence(99.1);
-      setKraModalOcrText(`[OCR TRANSCRIPTION - CHANDAK GROUP HR & AUDIT KRA]
-NAME: Ar. Farhan Contractor | DESIGNATION: Head of Design & Site QS | DEPT: Design & Engineering
-1. KRA-DES-01 (Weightage: 50%): Good For Construction (GFC) Drawing Release & Obsolescence Recall. Target: 100% destruction of obsolete drawings on site within 24h. Linked: SOP-DES-2.1.
+      setKraModalOcrText(`1. KRA-DES-01 (Weightage: 50%): Good For Construction (GFC) Drawing Release & Obsolescence Recall. Target: 100% destruction of obsolete drawings on site within 24h. Linked: SOP-DES-2.1.
 2. KRA-DES-02 (Weightage: 50%): Structural Bar Bending Schedule (BBS) Optimization. Target: Maintain reinforcement rebar cutting & bending wastage under 2.5% per IS 1786 standard.`);
     }
   };
@@ -241,45 +236,50 @@ NAME: Ar. Farhan Contractor | DESIGNATION: Head of Design & Site QS | DEPT: Desi
   const handleUploadKraSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const userObj = allUsers.find(u => u.id === kraModalUserId);
-    const newKras: UserKRAItem[] = [
-      {
-        id: `KRA-EXT-${Date.now()}-1`,
-        kraCode: `KRA-${userObj?.role || 'EXEC'}-01`,
-        title: 'Primary Operational & Commercial Authorization Governance',
-        category: 'COMMERCIAL_GOVERNANCE',
-        weightagePercent: 50,
-        targetMetric: 'Strict compliance with assigned Delegation of Authority limits and SOP controls',
-        linkedControls: ['CTL-ACC-012', 'CTL-SALES-001'],
-        linkedSopClauses: ['SOP-SL-4.1.2', 'SOP-ACC-3.2.1'],
-        delegationLimitINR: 1000000,
-        auditTestingFocus: 'Audit sample of transactions approved by officer against DOA limits and documentary evidence.'
-      },
-      {
-        id: `KRA-EXT-${Date.now()}-2`,
-        kraCode: `KRA-${userObj?.role || 'EXEC'}-02`,
-        title: 'Statutory Compliance & Regulatory Checkpoint Adherence',
-        category: 'STATUTORY_COMPLIANCE',
-        weightagePercent: 50,
-        targetMetric: '100% compliance with RERA, BOCW Cess, and GST statutory mandates',
-        linkedControls: ['CTL-ACC-018'],
-        linkedSopClauses: ['SOP-SL-7.2.4'],
-        auditTestingFocus: 'Verify regulatory filing tokens, challan payments, and certification attachments.'
-      }
-    ];
+    if (!userObj) {
+      addToast('Select Employee', 'Please select a valid employee before ingesting KRA scope.', 'ERROR');
+      return;
+    }
+    const rawLines = kraModalOcrText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.length > 6 && !l.startsWith('NAME:') && !l.startsWith('['));
+    if (rawLines.length === 0) {
+      addToast('Missing KRA Details', 'Enter or paste at least one KRA objective line before saving.', 'WARNING');
+      return;
+    }
+    const equalWeight = Math.max(10, Math.round(100 / rawLines.length));
+    const nowStamp = Date.now();
+    const newKras: UserKRAItem[] = rawLines.map((line, idx) => {
+      const cleanedTitle = line.replace(/^\d+\.\s*/, '').slice(0, 140);
+      const weightMatch = line.match(/(\d{1,3})\s*%/);
+      const codeMatch = line.match(/KRA-[A-Z0-9-]+/i);
+      const sopMatches = Array.from(line.matchAll(/SOP-[A-Z0-9.-]+/gi)).map((m) => m[0].toUpperCase());
+      return {
+        id: `KRA-${nowStamp}-${idx + 1}`,
+        kraCode: codeMatch ? codeMatch[0].toUpperCase() : `KRA-${(userObj.role || 'EXEC').slice(0, 6)}-${String(idx + 1).padStart(2, '0')}`,
+        title: cleanedTitle,
+        category: /rera|cess|gst|pf|esic|statutory/i.test(line) ? 'STATUTORY_COMPLIANCE' : 'COMMERCIAL_GOVERNANCE',
+        weightagePercent: weightMatch ? Math.min(100, Number(weightMatch[1])) : equalWeight,
+        targetMetric: cleanedTitle,
+        linkedControls: [],
+        linkedSopClauses: sopMatches,
+        auditTestingFocus: `Verify documentary adherence and transaction samples for ${cleanedTitle}.`,
+      };
+    });
 
     const initialScope = [
-      `100% audit of transactions committed under ${userObj?.name}'s delegation limit.`,
-      `Verification of compliance with mandatory SOP controls and quarterly exceptions.`,
-      `Substantive testing of documentation accuracy for FY 2026-27.`
+      `Audit of ${newKras.length} KRA commitment(s) for ${userObj.name}.`,
+      ...newKras.slice(0, 3).map((k) => `Sample & control check: ${k.kraCode} — ${k.title}`),
     ];
 
     addUserKraRecord({
-      userId: kraModalUserId,
-      userName: userObj?.name || 'Department Officer',
-      userRole: userObj?.title || 'Executive',
-      departmentId: userObj?.departmentId || resolveAuditDepartmentId(departments, 'sales', 'crm'),
+      userId: userObj.id,
+      userName: userObj.name,
+      userRole: userObj.title || 'Executive',
+      departmentId: userObj.departmentId || resolveAuditDepartmentId(departments, 'sales', 'crm'),
       financialYear: 'FY 2026-27',
-      uploadedDocumentName: kraModalDocName,
+      uploadedDocumentName: kraModalDocName || `${userObj.name.replace(/\s+/g, '_')}_KRA.txt`,
       ocrConfidenceScore: kraModalConfidence,
       status: 'SCOPE_FINALIZED',
       auditorAssigned: 'Lead Auditor',
@@ -288,10 +288,10 @@ NAME: Ar. Farhan Contractor | DESIGNATION: Head of Design & Site QS | DEPT: Desi
       finalizedScope: initialScope
     });
 
-    setSelectedKraUserId(kraModalUserId);
+    setSelectedKraUserId(userObj.id);
     setShowUploadKraModal(false);
     setKraModalOcrText('');
-    addToast('KRA Ingested & Scoped', `KRAs for ${userObj?.name} parsed from OCR and audit scope drafted`, 'SUCCESS');
+    addToast('KRA Ingested & Scoped', `Parsed ${newKras.length} KRA item(s) for ${userObj.name}`, 'SUCCESS');
   };
 
   const handleAddScopeItem = () => {
