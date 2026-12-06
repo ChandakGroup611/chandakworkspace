@@ -12,7 +12,7 @@ export function fmtShortDate(iso: string | null | undefined): string {
 }
 
 export function todayIsoLocal(): string {
-  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
 }
 
 export function diffDays(fromIso: string | null | undefined, toIso: string | null | undefined): number | null {
@@ -36,33 +36,28 @@ export function isItemOverdue(item: TrackerItemRow, todayIso = todayIsoLocal()):
 export function getImpactBadgeTone(impactCode: string, statusCode?: string): {
   label: string;
   pillClass: string;
-  dotColor: string;
 } {
   if (statusCode === "CLOSED" || impactCode === "CLOSED") {
     return {
       label: "Closed",
       pillClass: "border-success-border bg-success-soft text-success-text",
-      dotColor: "#00B050",
     };
   }
   if (impactCode === "HIGH") {
     return {
       label: "High Impact",
       pillClass: "border-danger-border bg-danger-soft text-danger-text",
-      dotColor: "#DC2626",
     };
   }
   if (impactCode === "MEDIUM") {
     return {
       label: "Medium",
       pillClass: "border-warning-border bg-warning-soft text-warning-text",
-      dotColor: "#D97706",
     };
   }
   return {
     label: "Low",
     pillClass: "border-info-border bg-info-soft text-info-text",
-    dotColor: "#2563EB",
   };
 }
 

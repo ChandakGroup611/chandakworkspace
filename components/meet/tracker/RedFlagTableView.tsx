@@ -323,8 +323,7 @@ export function RedFlagTableView({
                                       )}
                                     >
                                       <span
-                                        className="h-2 w-2 rounded-full"
-                                        style={{ backgroundColor: impact.dotColor }}
+                                        className="h-2 w-2 rounded-full bg-current"
                                         aria-hidden
                                       />
                                       {impact.label}
@@ -530,7 +529,7 @@ export function RedFlagTableView({
                           </div>
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className={cn("inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium", impact.pillClass)}>
-                              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: impact.dotColor }} aria-hidden />
+                              <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden />
                               {impact.label}
                             </span>
                             <span className={cn("rounded border px-1.5 py-0.5 text-[11px] font-medium", status.pillClass)}>
