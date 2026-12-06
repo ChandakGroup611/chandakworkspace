@@ -38,7 +38,7 @@ export const DesignReportsAnalytics: React.FC<DesignReportsAnalyticsProps> = ({
     const cutoff = Date.now() - days * 86400000;
     return drawings.filter((d) => {
       const rawDate = d.submittedDate || d.approvedDate;
-      if (!rawDate) return false;
+      if (!rawDate) return true;
       const ms = new Date(rawDate).getTime();
       return Number.isFinite(ms) && ms >= cutoff;
     });
@@ -46,7 +46,9 @@ export const DesignReportsAnalytics: React.FC<DesignReportsAnalyticsProps> = ({
 
   // Summary Metrics
   const totalDrawings = filteredDrawings.length;
-  const approvedGfc = filteredDrawings.filter(d => d.status === "Approved (GFC)" || d.status === "Site Handed Over").length;
+  const approvedGfc = filteredDrawings.filter(
+    (d) => d.status === "Approved (GFC)" || d.status === "Approved" || d.status === "Site Handed Over"
+  ).length;
   const underReview = filteredDrawings.filter(d => d.status === "Under Review").length;
   const revisionRequested = filteredDrawings.filter(d => d.status === "Revision Requested").length;
 
@@ -283,9 +285,21 @@ export const DesignReportsAnalytics: React.FC<DesignReportsAnalyticsProps> = ({
                 </tr>
               ) : (
                 consultants.map((c) => {
-                  const liveSubmitted = filteredDrawings.filter(
+                  const consDrawings = filteredDrawings.filter(
                     (d) => (d.consultant || "").trim().toLowerCase() === c.name.trim().toLowerCase()
+                  );
+                  const liveSubmitted = consDrawings.length;
+                  const consDurations = consDrawings
+                    .filter((d) => d.submittedDate && d.approvedDate)
+                    .map((d) => (new Date(d.approvedDate!).getTime() - new Date(d.submittedDate).getTime()) / 86400000)
+                    .filter((days) => Number.isFinite(days) && days >= 0);
+                  const liveAvgTat = consDurations.length
+                    ? (consDurations.reduce((a, b) => a + b, 0) / consDurations.length).toFixed(1)
+                    : null;
+                  const approvedConsCount = consDrawings.filter(
+                    (d) => d.status === "Approved (GFC)" || d.status === "Approved" || d.status === "Site Handed Over"
                   ).length;
+                  const liveApprovalPct = liveSubmitted > 0 ? Math.round((approvedConsCount / liveSubmitted) * 100) : null;
                   return (
                   <tr key={c.id} className="hover:bg-sunken">
                     <td className="p-3 font-semibold text-foreground whitespace-nowrap min-w-[200px]">{c.name}</td>
@@ -296,13 +310,15 @@ export const DesignReportsAnalytics: React.FC<DesignReportsAnalyticsProps> = ({
                     </td>
                     <td className="p-3 text-muted-foreground whitespace-nowrap min-w-[160px]">{c.leadContact}</td>
                     <td className="p-3 text-center font-mono font-semibold text-foreground whitespace-nowrap min-w-[120px]">
-                      {liveSubmitted > 0 ? liveSubmitted : c.totalDrawingsSubmitted}
+                      {liveSubmitted}
                     </td>
-                    <td className="p-3 text-center font-mono text-foreground whitespace-nowrap min-w-[120px]">{c.averageTatDays} days</td>
+                    <td className="p-3 text-center font-mono text-foreground whitespace-nowrap min-w-[120px]">
+                      {liveAvgTat !== null ? `${liveAvgTat} days` : "—"}
+                    </td>
                     <td className="p-3 text-center whitespace-nowrap min-w-[120px]">
                       <span className="inline-flex items-center gap-1 font-semibold text-warning-text text-xs whitespace-nowrap">
                         <Star className="h-3.5 w-3.5 fill-warning" />
-                        <span>{c.rating}</span>
+                        <span>{liveApprovalPct !== null ? `${liveApprovalPct}% GFC` : c.rating}</span>
                       </span>
                     </td>
                   </tr>

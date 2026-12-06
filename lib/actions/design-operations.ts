@@ -12,6 +12,23 @@ async function getUserScope(userId: string): Promise<{ unrestricted: boolean; pr
   return { unrestricted: scope.unrestricted, projectIds: scope.projectIds };
 }
 
+async function resolveDmacAndLegacyScope(userId: string) {
+  const scope = await getUserScope(userId);
+  const { data: dmacProjs } = await supabaseAdmin
+    .from("dmac_projects")
+    .select("id, name, legacy_design_project_id");
+  const legacySet = new Set(scope.projectIds);
+  const dmacAllowedSet = new Set<string>();
+  const legacyByDmacId = new Map<string, string | null>();
+  for (const p of dmacProjs || []) {
+    legacyByDmacId.set(p.id, p.legacy_design_project_id || null);
+    if (scope.unrestricted || legacySet.has(p.id) || (p.legacy_design_project_id && legacySet.has(p.legacy_design_project_id))) {
+      dmacAllowedSet.add(p.id);
+    }
+  }
+  return { scope, legacySet, dmacAllowedSet, legacyByDmacId };
+}
+
 // ============================================================================
 // 1. LIVE DRAWING TRANSMITTAL & HANDOVER
 // ============================================================================
@@ -71,7 +88,7 @@ export async function fetchLiveTransmittalsAction(projectIdFilter?: string): Pro
 }> {
   try {
     const user = await requireDesign("any", projectIdFilter || undefined);
-    const scope = await getUserScope(user.id);
+    const { scope, dmacAllowedSet } = await resolveDmacAndLegacyScope(user.id);
 
     const [trmRes, itemRes, projRes, deptRes, drawRes, revRes, trackerRes] = await Promise.all([
       supabaseAdmin.from("dmac_transmittals").select("*").eq("is_deleted", false).order("issued_at", { ascending: false }).limit(200),
@@ -118,10 +135,8 @@ export async function fetchLiveTransmittalsAction(projectIdFilter?: string): Pro
       itemsByTrm.set(it.transmittal_id, list);
     }
 
-    const scopeSet = new Set(scope.projectIds);
-
     const transmittals: LiveTransmittalRow[] = (trmRes.data || [])
-      .filter((t: any) => (scope.unrestricted || scopeSet.has(t.project_id)) && (!projectIdFilter || t.project_id === projectIdFilter))
+      .filter((t: any) => (scope.unrestricted || dmacAllowedSet.has(t.project_id)) && (!projectIdFilter || t.project_id === projectIdFilter))
       .map((t: any) => ({
         id: t.id,
         transmittalNumber: t.transmittal_number,
@@ -145,7 +160,7 @@ export async function fetchLiveTransmittalsAction(projectIdFilter?: string): Pro
       }));
 
     const drawingOptions: TransmittalDrawingOption[] = (drawRes.data || [])
-      .filter((d: any) => scope.unrestricted || scopeSet.has(d.project_id))
+      .filter((d: any) => scope.unrestricted || dmacAllowedSet.has(d.project_id))
       .map((d: any) => {
         const latestRev = latestRevByDrawing.get(d.id);
         return {
@@ -163,7 +178,7 @@ export async function fetchLiveTransmittalsAction(projectIdFilter?: string): Pro
       .filter((d: TransmittalDrawingOption) => Boolean(d.latestRevisionId));
 
     const projects = (projRes.data || [])
-      .filter((p: any) => scope.unrestricted || scopeSet.has(p.id))
+      .filter((p: any) => scope.unrestricted || dmacAllowedSet.has(p.id))
       .map((p: any) => ({ id: p.id, name: p.name }));
 
     const departments = (deptRes.data || []).map((d: any) => ({ id: d.id, name: d.name }));
@@ -318,16 +333,21 @@ export async function acknowledgeLiveTransmittalAction(transmittalId: string, no
   error?: string;
 }> {
   try {
-    const user = await requireDesign("any");
     const nowIso = new Date().toISOString();
 
     const { data: trm, error: fetchErr } = await supabaseAdmin
       .from("dmac_transmittals")
-      .select("id, transmittal_number, status")
+      .select("id, project_id, transmittal_number, status")
       .eq("id", transmittalId)
       .single();
 
     if (fetchErr || !trm) return { success: false, error: "Transmittal not found" };
+    const { data: dProj } = await supabaseAdmin
+      .from("dmac_projects")
+      .select("legacy_design_project_id")
+      .eq("id", trm.project_id)
+      .maybeSingle();
+    const user = await requireDesign("any", dProj?.legacy_design_project_id || undefined);
     if (trm.status === "ACKNOWLEDGED") return { success: true };
 
     const { error: updErr } = await supabaseAdmin
@@ -464,7 +484,7 @@ export async function fetchSlaCalendarDashboardAction(year?: number, projectIdFi
 }> {
   try {
     const user = await requireDesign("any", projectIdFilter || undefined);
-    const scope = await getUserScope(user.id);
+    const { scope, dmacAllowedSet } = await resolveDmacAndLegacyScope(user.id);
 
     const [trRes, projRes, logRes, holRes] = await Promise.all([
       supabaseAdmin
@@ -487,10 +507,9 @@ export async function fetchSlaCalendarDashboardAction(year?: number, projectIdFi
     if (trRes.error) throw trRes.error;
 
     const projMap = new Map((projRes.data || []).map((p: any) => [p.id, p.name]));
-    const scopeSet = new Set(scope.projectIds);
 
     const trackers: SlaTrackerItem[] = (trRes.data || [])
-      .filter((t: any) => (scope.unrestricted || scopeSet.has(t.project_id)) && (!projectIdFilter || t.project_id === projectIdFilter))
+      .filter((t: any) => (scope.unrestricted || dmacAllowedSet.has(t.project_id)) && (!projectIdFilter || t.project_id === projectIdFilter))
       .map((t: any) => ({
         trackerId: t.id,
         drawingId: t.drawing_id,
@@ -547,7 +566,7 @@ export async function fetchSlaCalendarDashboardAction(year?: number, projectIdFi
     };
 
     const projects = (projRes.data || [])
-      .filter((p: any) => scope.unrestricted || scopeSet.has(p.id))
+      .filter((p: any) => scope.unrestricted || dmacAllowedSet.has(p.id))
       .map((p: any) => ({ id: p.id, name: p.name }));
 
     return { success: true, trackers, pauseLogs, holidays, projects, summary };
@@ -566,7 +585,6 @@ export async function fetchSlaCalendarDashboardAction(year?: number, projectIdFi
 
 export async function pauseTrackerSlaAction(trackerId: string, reason: string): Promise<{ success: boolean; error?: string }> {
   try {
-    const user = await requireDesign("drawings");
     if (!reason.trim()) return { success: false, error: "Pause reason is required" };
 
     const { data: tr, error: fErr } = await supabaseAdmin
@@ -576,6 +594,12 @@ export async function pauseTrackerSlaAction(trackerId: string, reason: string): 
       .single();
 
     if (fErr || !tr) return { success: false, error: "Tracker not found" };
+    const { data: dProj } = await supabaseAdmin
+      .from("dmac_projects")
+      .select("legacy_design_project_id")
+      .eq("id", tr.project_id)
+      .maybeSingle();
+    const user = await requireDesign("drawings", dProj?.legacy_design_project_id || undefined);
     if (tr.sla_paused) return { success: false, error: "SLA is already paused" };
 
     const nowIso = new Date().toISOString();
@@ -625,8 +649,6 @@ export async function pauseTrackerSlaAction(trackerId: string, reason: string): 
 
 export async function resumeTrackerSlaAction(trackerId: string, notes?: string): Promise<{ success: boolean; error?: string }> {
   try {
-    const user = await requireDesign("drawings");
-
     const { data: tr, error: fErr } = await supabaseAdmin
       .from("drawing_coordination_tracker")
       .select("*")
@@ -634,6 +656,12 @@ export async function resumeTrackerSlaAction(trackerId: string, notes?: string):
       .single();
 
     if (fErr || !tr) return { success: false, error: "Tracker not found" };
+    const { data: dProj } = await supabaseAdmin
+      .from("dmac_projects")
+      .select("legacy_design_project_id")
+      .eq("id", tr.project_id)
+      .maybeSingle();
+    const user = await requireDesign("drawings", dProj?.legacy_design_project_id || undefined);
     if (!tr.sla_paused) return { success: false, error: "SLA is not paused" };
 
     const now = new Date();
@@ -791,7 +819,7 @@ export async function fetchDesignNotificationsAction(filter: "ALL" | "UNREAD" = 
       supabaseAdmin.from("dmac_sla_escalation_rules").select("*").limit(50),
       supabaseAdmin.from("dmac_projects").select("id, name"),
       supabaseAdmin.from("design_departments").select("id, name").eq("is_deleted", false),
-      supabaseAdmin.from("users").select("id, full_name, email"),
+      supabaseAdmin.from("user_master").select("id, full_name, email").eq("is_deleted", false),
     ]);
 
     const items: DesignNotificationItem[] = [];
@@ -963,24 +991,36 @@ export async function fetchConsultantPerformanceAction(projectIdFilter?: string)
 }> {
   try {
     const user = await requireDesign("any", projectIdFilter || undefined);
-    const scope = await getUserScope(user.id);
+    const { scope, legacySet, dmacAllowedSet, legacyByDmacId } = await resolveDmacAndLegacyScope(user.id);
 
     const [consRes, expRes, drawRes, trkRes, rfiRes, projRes] = await Promise.all([
       supabaseAdmin.from("design_consultants").select("id, firm_name, discipline, email").order("firm_name"),
       supabaseAdmin.from("design_expected_deliverables").select("id, consultant_id, project_id, planned_submission_date, matched_drawing_id").eq("is_deleted", false),
       supabaseAdmin.from("dmac_drawings").select("id, project_id, consultant_name, current_status, latest_rev_no, created_at, updated_at").is("deleted_at", null),
       supabaseAdmin.from("drawing_coordination_tracker").select("drawing_id, sla_status_code, sla_breached_at, last_returned_at, closed_at, created_at").eq("is_deleted", false),
-      supabaseAdmin.from("design_rfis").select("id, assigned_consultant, status").eq("is_deleted", false),
-      supabaseAdmin.from("dmac_projects").select("id, name"),
+      supabaseAdmin.from("design_rfis").select("id, project_id, assigned_consultant, status").eq("is_deleted", false),
+      supabaseAdmin.from("dmac_projects").select("id, name, legacy_design_project_id"),
     ]);
 
-    const scopeSet = new Set(scope.projectIds);
+    const dmacFilterRow = projectIdFilter
+      ? (projRes.data || []).find((p: any) => p.id === projectIdFilter || p.legacy_design_project_id === projectIdFilter)
+      : null;
 
-    const filterProject = (pid: string | null | undefined) => {
-      if (projectIdFilter && pid !== projectIdFilter) return false;
-      if (!scope.unrestricted && pid && !scopeSet.has(pid)) return false;
+    const filterDmacProject = (pid: string | null | undefined) => {
+      if (projectIdFilter && pid !== (dmacFilterRow?.id || projectIdFilter)) return false;
+      if (!scope.unrestricted && (!pid || (!dmacAllowedSet.has(pid) && !legacySet.has(pid)))) return false;
       return true;
     };
+
+    const filterLegacyProject = (pid: string | null | undefined) => {
+      if (projectIdFilter) {
+        const expectedLegacy = dmacFilterRow?.legacy_design_project_id || projectIdFilter;
+        if (pid !== expectedLegacy && pid !== projectIdFilter) return false;
+      }
+      if (!scope.unrestricted && (!pid || (!legacySet.has(pid) && !dmacAllowedSet.has(pid)))) return false;
+      return true;
+    };
+    void legacyByDmacId;
 
     const trackerByDrawing = new Map((trkRes.data || []).map((t: any) => [t.drawing_id, t]));
     const drawingsById = new Map((drawRes.data || []).map((d: any) => [d.id, d]));
@@ -989,12 +1029,12 @@ export async function fetchConsultantPerformanceAction(projectIdFilter?: string)
       const cNameLower = String(c.firm_name || "").trim().toLowerCase();
 
       const expected = (expRes.data || []).filter(
-        (e: any) => e.consultant_id === c.id && filterProject(e.project_id)
+        (e: any) => e.consultant_id === c.id && filterLegacyProject(e.project_id)
       );
 
       const drawings = (drawRes.data || []).filter(
         (d: any) =>
-          filterProject(d.project_id) &&
+          filterDmacProject(d.project_id) &&
           String(d.consultant_name || "").trim().toLowerCase() === cNameLower
       );
 
@@ -1048,6 +1088,7 @@ export async function fetchConsultantPerformanceAction(projectIdFilter?: string)
 
       const openRfisCount = (rfiRes.data || []).filter(
         (r: any) =>
+          filterLegacyProject(r.project_id) &&
           String(r.assigned_consultant || "").trim().toLowerCase() === cNameLower &&
           !["CLOSED", "RESOLVED"].includes(String(r.status || "").toUpperCase())
       ).length;
@@ -1098,7 +1139,7 @@ export async function fetchConsultantPerformanceAction(projectIdFilter?: string)
         : 0;
 
     const projects = (projRes.data || [])
-      .filter((p: any) => scope.unrestricted || scopeSet.has(p.id))
+      .filter((p: any) => scope.unrestricted || dmacAllowedSet.has(p.id))
       .map((p: any) => ({ id: p.id, name: p.name }));
 
     return {

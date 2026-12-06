@@ -75,15 +75,45 @@ export async function loadDrawingContext(drawingId: string): Promise<DrawingCont
 export async function projectReviewers(legacyProjectId: string | null, namedReviewer?: string | null): Promise<string[]> {
   const ids = new Set<string>();
   if (namedReviewer) ids.add(namedReviewer);
-  const { data } = await supabaseAdmin
-    .from("design_user_access")
-    .select("user_id, design_role, project_access_type, assigned_project_ids, can_drawings_approve_gfc");
+  const [{ data }, { data: umaRows }, { data: modRoles }] = await Promise.all([
+    supabaseAdmin
+      .from("design_user_access")
+      .select("user_id, design_role, project_access_type, assigned_project_ids, can_drawings_approve_gfc"),
+    supabaseAdmin
+      .from("user_module_access")
+      .select("user_id, role_code, scope")
+      .eq("module_code", "DESIGN_TRACKING"),
+    supabaseAdmin
+      .from("module_roles")
+      .select("role_code, permissions")
+      .eq("module_code", "DESIGN_TRACKING"),
+  ]);
+
   for (const row of data || []) {
     const canReview = row.can_drawings_approve_gfc || String(row.design_role).toUpperCase() === "DESIGN_ADMIN";
     if (!canReview) continue;
     const scoped = String(row.project_access_type || "ALL").toUpperCase() === "SPECIFIC";
     if (scoped && (!legacyProjectId || !(row.assigned_project_ids || []).includes(legacyProjectId))) continue;
     ids.add(row.user_id);
+  }
+
+  const reviewRoleSet = new Set<string>(["DESIGN_ADMIN", "DESIGN_LEAD"]);
+  for (const r of modRoles || []) {
+    const perms = Array.isArray(r.permissions) ? r.permissions : [];
+    if (perms.includes("DRAWINGS_APPROVE_GFC") || perms.includes("DESIGN_SETTINGS")) {
+      reviewRoleSet.add(r.role_code);
+    }
+  }
+  for (const u of umaRows || []) {
+    const roleUpper = String(u.role_code || "").toUpperCase();
+    const sc = u.scope as any;
+    const stype = String(sc?.type || "all").toLowerCase();
+    if (stype === "none") continue;
+    if (!reviewRoleSet.has(roleUpper)) continue;
+    if (stype === "projects" && Array.isArray(sc?.project_ids)) {
+      if (!legacyProjectId || !sc.project_ids.includes(legacyProjectId)) continue;
+    }
+    ids.add(u.user_id);
   }
   return [...ids];
 }

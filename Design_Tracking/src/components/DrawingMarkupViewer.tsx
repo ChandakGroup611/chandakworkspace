@@ -468,12 +468,16 @@ export const DrawingMarkupViewer: React.FC<DrawingMarkupViewerProps> = ({
 
   // Commit Decision (Code A/B/C/D)
   const handleCommitReviewDecision = async () => {
-    if (!decisionRemarks.trim() && (decisionCode === "C" || decisionCode === "D")) {
-      toast.info("Remarks are mandatory when returning drawings for revision.");
+    if (!decisionRemarks.trim() && decisionCode !== "A") {
+      toast.info("Remarks are mandatory for Codes B, C, and D.");
       return;
     }
     const activeRev = revisions.find((r) => r.id === activeRevId) || revisions[0];
     if (!activeRev) return;
+    if (activeRev.is_superseded) {
+      toast.info("You are viewing an older superseded revision. Switch to the latest revision to record a review decision.");
+      return;
+    }
 
     setIsCommittingDecision(true);
     try {
@@ -485,6 +489,15 @@ export const DrawingMarkupViewer: React.FC<DrawingMarkupViewerProps> = ({
       });
 
       if (res.success) {
+        if (res.data?.taskSyncStatus === "FAILED") {
+          toast.warning(`Decision saved, but Coordination Task sync failed: ${res.data?.taskSyncError || "Retry from Tracker."}`);
+        } else {
+          toast.success(
+            res.data?.status === "UNDER_REVIEW"
+              ? `Stage recorded — forwarded to next approval stage (Stage ${res.data?.nextStage ?? ""})`
+              : "Review decision recorded."
+          );
+        }
         setShowDecisionDrawer(false);
         if (onDecisionCommitted) onDecisionCommitted();
         onClose();
@@ -1029,7 +1042,7 @@ export const DrawingMarkupViewer: React.FC<DrawingMarkupViewerProps> = ({
                     )}
 
                     {/* Freehand Pen */}
-                    {geom.tool === "pen" && geom.points && geom.points.length > 1 && (
+                    {(geom.tool === "pen" || String(geom.tool) === "freehand") && geom.points && geom.points.length > 1 && (
                       <polyline
                         points={geom.points.map((p) => `${p.x * 1200},${p.y * 850}`).join(" ")}
                         fill="none"

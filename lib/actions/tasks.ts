@@ -711,6 +711,18 @@ export async function changeTaskStatus(
   // Side effect 4: Parent progress up the whole chain & requirement/dependency propagation
   await propagateTaskDependencies(taskId);
 
+  // Side effect 4b: Sync linked Design Drawing Coordination tracker if this task belongs to one
+  await import("@/lib/dmac/coordination-internal")
+    .then((m) =>
+      m.syncCoordinationOnLinkedTaskStatusChange({
+        taskId,
+        isTerminal: Boolean(targetStatus.is_terminal || targetStatus.is_closed),
+        newStatusName: newName,
+        actorId: userId,
+      })
+    )
+    .catch(() => {});
+
   // Side effect 5: Revalidate paths
   try {
     const { revalidatePath } = await import('next/cache');

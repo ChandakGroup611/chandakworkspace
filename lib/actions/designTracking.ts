@@ -724,8 +724,14 @@ async function findDmacDrawing(ref: string) {
 /** Rows of the drawing register projection, for refreshing the browser cache after a loop step. */
 export async function fetchDrawingRegisterRowsAction(): Promise<{ success: boolean; rows?: any[]; error?: string }> {
   try {
-    await requireDesign("any");
-    const { data, error } = await supabaseAdmin.from("design_drawings").select("*").order("created_at", { ascending: false });
+    const viewer = await requireDesign("any");
+    const scope = await getDesignProjectScope(viewer.id);
+    const NO_MATCH = "00000000-0000-0000-0000-000000000000";
+    let q = supabaseAdmin.from("design_drawings").select("*").order("created_at", { ascending: false });
+    if (!scope.all) {
+      q = q.in("project_id", scope.projectIds.length ? scope.projectIds : [NO_MATCH]);
+    }
+    const { data, error } = await q;
     if (error) throw error;
     return { success: true, rows: data || [] };
   } catch (err: any) {
@@ -911,8 +917,9 @@ export async function saveRfiAction(rfi: RfiItem): Promise<{
 
 export async function deleteRfiAction(rfiId: string): Promise<{ success: boolean; error?: string }> {
   try {
-    await requireDesign("rfis");
     const supabase = await getSupabase();
+    const { data: rfiRow } = await supabase.from("design_rfis").select("project_id").eq("id", rfiId).maybeSingle();
+    await requireDesign("rfis", rfiRow?.project_id || undefined);
     const { error } = await supabase.from("design_rfis").delete().eq("id", rfiId);
     if (error) {
       const adminRes = await supabaseAdmin.from("design_rfis").delete().eq("id", rfiId);

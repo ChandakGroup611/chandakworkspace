@@ -172,6 +172,13 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
         subtitle: "Issued for site construction"
       },
       {
+        value: "Approved",
+        label: "Approved",
+        count: drawings.filter(d => d.status === "Approved").length,
+        colorDot: "var(--info)",
+        subtitle: "Approved pending GFC release"
+      },
+      {
         value: "Under Review",
         label: "Under Review",
         count: drawings.filter(d => d.status === "Under Review").length,
@@ -191,6 +198,13 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
         count: drawings.filter(d => d.status === "Site Handed Over").length,
         colorDot: "var(--info)",
         subtitle: "Civil team acknowledged"
+      },
+      {
+        value: "Not Submitted",
+        label: "Not Submitted",
+        count: drawings.filter(d => d.status === "Not Submitted").length,
+        colorDot: "var(--muted)",
+        subtitle: "Placeholder / scheduled sheet"
       }
     ];
   }, [drawings]);
@@ -211,12 +225,16 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
     switch (status) {
       case "Approved (GFC)":
         return "bg-success-soft text-success-text border-success-border";
+      case "Approved":
+        return "bg-info-soft text-info-text border-info-border";
       case "Under Review":
         return "bg-warning-soft text-warning-text border-warning-border";
       case "Revision Requested":
         return "bg-danger-soft text-danger-text border-danger-border";
       case "Site Handed Over":
         return "bg-info-soft text-info-text border-info-border";
+      default:
+        return "bg-sunken text-muted-foreground border-border";
     }
   };
 

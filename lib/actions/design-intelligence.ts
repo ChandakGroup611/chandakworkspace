@@ -47,26 +47,49 @@ export async function fetchDesignIntelligenceAction(projectIdFilter?: string): P
   try {
     const user = await requireDesign("any", projectIdFilter || undefined);
     const scope = await getUserScope(user.id);
+    const allNamesRes = await supabaseAdmin.from("design_projects").select("id, name");
+    const legacyProjMap = new Map((allNamesRes.data || []).map((p: any) => [p.id, p.name]));
 
     const [drawRes, trkRes, expRes, projRes] = await Promise.all([
       supabaseAdmin.from("dmac_drawings").select("id, drawing_number, title, project_id, current_status, latest_rev_no, updated_at").is("deleted_at", null),
       supabaseAdmin.from("drawing_coordination_tracker").select("*").eq("is_closed", false).eq("is_deleted", false),
       supabaseAdmin.from("design_expected_deliverables").select("*").eq("is_deleted", false),
-      supabaseAdmin.from("dmac_projects").select("id, name"),
+      supabaseAdmin.from("dmac_projects").select("id, name, legacy_design_project_id"),
     ]);
 
-    const projMap = new Map((projRes.data || []).map((p: any) => [p.id, p.name]));
-    const scopeSet = new Set(scope.projectIds);
+    const projMap = new Map<string, string>([
+      ...(allNamesRes.data || []).map((p: any): [string, string] => [p.id, p.name]),
+      ...(projRes.data || []).map((p: any): [string, string] => [p.id, p.name]),
+    ]);
+    const legacySet = new Set(scope.projectIds);
+    const allowedDmacProjIds = new Set(
+      (projRes.data || [])
+        .filter((p: any) => scope.unrestricted || legacySet.has(p.id) || (p.legacy_design_project_id && legacySet.has(p.legacy_design_project_id)))
+        .map((p: any) => p.id)
+    );
+    const dmacFilterRow = projectIdFilter
+      ? (projRes.data || []).find((p: any) => p.id === projectIdFilter || p.legacy_design_project_id === projectIdFilter)
+      : null;
 
-    const filterProject = (pid: string | null | undefined) => {
-      if (projectIdFilter && pid !== projectIdFilter) return false;
-      if (!scope.unrestricted && pid && !scopeSet.has(pid)) return false;
+    const filterDmacProject = (pid: string | null | undefined) => {
+      if (projectIdFilter && pid !== (dmacFilterRow?.id || projectIdFilter)) return false;
+      if (!scope.unrestricted && (!pid || (!allowedDmacProjIds.has(pid) && !legacySet.has(pid)))) return false;
       return true;
     };
 
-    const drawings = (drawRes.data || []).filter((d: any) => filterProject(d.project_id));
-    const trackers = (trkRes.data || []).filter((t: any) => filterProject(t.project_id));
-    const expected = (expRes.data || []).filter((e: any) => filterProject(e.project_id));
+    const filterLegacyProject = (pid: string | null | undefined) => {
+      if (projectIdFilter) {
+        const expectedLegacy = dmacFilterRow?.legacy_design_project_id || projectIdFilter;
+        if (pid !== expectedLegacy && pid !== projectIdFilter) return false;
+      }
+      if (!scope.unrestricted && (!pid || (!legacySet.has(pid) && !allowedDmacProjIds.has(pid)))) return false;
+      return true;
+    };
+
+    const drawings = (drawRes.data || []).filter((d: any) => filterDmacProject(d.project_id));
+    const trackers = (trkRes.data || []).filter((t: any) => filterDmacProject(t.project_id));
+    const expected = (expRes.data || []).filter((e: any) => filterLegacyProject(e.project_id));
+    void legacyProjMap;
 
     const now = Date.now();
     const todayStr = new Date().toISOString().slice(0, 10);
@@ -161,7 +184,7 @@ export async function fetchDesignIntelligenceAction(projectIdFilter?: string): P
     ];
 
     const projects = (projRes.data || [])
-      .filter((p: any) => scope.unrestricted || scopeSet.has(p.id))
+      .filter((p: any) => scope.unrestricted || allowedDmacProjIds.has(p.id))
       .map((p: any) => ({ id: p.id, name: p.name }));
 
     return {
@@ -197,17 +220,28 @@ export async function exportDesignRegisterCsvAction(projectIdFilter?: string): P
       supabaseAdmin
         .from("dmac_drawings")
         .select("drawing_number, reference_number, title, project_id, department_id, consultant_name, current_status, latest_rev_no, created_at")
+        .is("deleted_at", null)
         .order("created_at", { ascending: false }),
-      supabaseAdmin.from("dmac_projects").select("id, name"),
+      supabaseAdmin.from("dmac_projects").select("id, name, legacy_design_project_id"),
       supabaseAdmin.from("dmac_departments").select("id, name"),
     ]);
 
     const projMap = new Map((projRes.data || []).map((p: any) => [p.id, p.name]));
     const deptMap = new Map((deptRes.data || []).map((d: any) => [d.id, d.name]));
-    const scopeSet = new Set(scope.projectIds);
+    const legacySet = new Set(scope.projectIds);
+    const allowedDmacProjIds = new Set(
+      (projRes.data || [])
+        .filter((p: any) => scope.unrestricted || legacySet.has(p.id) || (p.legacy_design_project_id && legacySet.has(p.legacy_design_project_id)))
+        .map((p: any) => p.id)
+    );
+    const targetFilterDmac = projectIdFilter
+      ? (projRes.data || []).find((p: any) => p.id === projectIdFilter || p.legacy_design_project_id === projectIdFilter)?.id || projectIdFilter
+      : null;
 
     const rows = (drawRes.data || []).filter(
-      (d: any) => (scope.unrestricted || scopeSet.has(d.project_id)) && (!projectIdFilter || d.project_id === projectIdFilter)
+      (d: any) =>
+        (scope.unrestricted || allowedDmacProjIds.has(d.project_id) || legacySet.has(d.project_id)) &&
+        (!targetFilterDmac || d.project_id === targetFilterDmac)
     );
 
     const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;

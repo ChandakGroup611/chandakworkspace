@@ -219,9 +219,16 @@ export function DesignRfiTracker() {
       return;
     }
 
+    const prefix = `RFI-${discipline.slice(0, 3).toUpperCase()}-`;
+    const maxSeq = rfis.reduce((acc, item) => {
+      const m = String(item.rfiNumber || "").match(/(\d+)$/);
+      const n = m ? Number(m[1]) : 0;
+      return Number.isFinite(n) && n > acc ? n : acc;
+    }, 0);
+
     const newRfi: RfiItem = {
       id: `rfi-${Date.now()}`,
-      rfiNumber: `RFI-${discipline.slice(0, 3).toUpperCase()}-${(rfis.length + 1).toString().padStart(3, "0")}`,
+      rfiNumber: `${prefix}${(maxSeq + 1).toString().padStart(3, "0")}`,
       projectId,
       projectName: proj?.name || "Chandak Project",
       towerName: towerName.trim() || undefined,
@@ -854,13 +861,19 @@ export function DesignRfiTracker() {
                     <label className="text-xs font-semibold text-foreground">Assigned consultant firm *</label>
                     <input
                       type="text"
+                      list="rfi-consultants-datalist"
                       required
                       value={assignedConsultant}
                       onChange={e => setAssignedConsultant(e.target.value)}
-                      placeholder="e.g. Structural consultant / MEP firm"
+                      placeholder="Select or type consultant firm..."
                       aria-label="Assigned consultant firm"
                       className="w-full h-10 px-3 text-xs rounded-lg border border-border bg-background text-foreground font-semibold focus:outline-none focus:ring-1 focus:ring-ring"
                     />
+                    <datalist id="rfi-consultants-datalist">
+                      {consultants.map((c) => (
+                        <option key={c.id} value={c.name} />
+                      ))}
+                    </datalist>
                   </div>
                 </div>
               </AppCardContent>

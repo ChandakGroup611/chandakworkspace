@@ -757,6 +757,27 @@ export async function submitNewDrawingAction(formData: FormData): Promise<
         departmentId,
         referenceNumber: referenceNumberRaw || null,
       }).catch(() => {});
+
+      // Sync R0 uploaded sheet(s) to any pre-existing linked Workflow Task
+      try {
+        const { data: tracker } = await supabaseAdmin
+          .from("drawing_coordination_tracker")
+          .select("active_task_id")
+          .eq("drawing_id", drawingId as string)
+          .maybeSingle();
+        if (tracker?.active_task_id && files.length > 0) {
+          const taskAtts = files.map((f) => ({
+            task_id: tracker.active_task_id,
+            file_name: f.fileName,
+            file_url: f.storageKey,
+            file_type: f.mimeType,
+            size: f.fileSizeBytes,
+            uploaded_by: user.id,
+          }));
+          await supabaseAdmin.from("task_attachments").insert(taskAtts);
+        }
+      } catch { /* non-blocking attachment sync */ }
+
       await notifyDrawingEvent("Drawing Submitted", drawingId as string, user.id, { revision: (rev as any)?.revision || "R0" });
       return {
         success: true,
@@ -1128,7 +1149,11 @@ export async function reviewDrawingRevisionAction(params: {
       taskSyncError?: string;
     } = data as any;
     if (outcome.status === "UNDER_REVIEW") {
-      // An approval chain stage is not finished yet: nothing else happens until the last reviewer decides
+      // An approval chain stage is not finished yet: notify next stage reviewers cleanly
+      await notifyDrawingEvent("Drawing Submitted", d.id, user.id, {
+        code: params.decisionCode,
+        remarks: params.remarks || `Forwarded to approval stage ${outcome.nextStage ?? ""}`,
+      }).catch(() => {});
       return { success: true, data: outcome };
     }
     // The review is saved at this point. Nothing after it may report a failure, or a retry would

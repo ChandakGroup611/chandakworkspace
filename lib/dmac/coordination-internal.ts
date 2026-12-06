@@ -114,6 +114,75 @@ export async function appendAudit(params: {
   });
 }
 
+/** Resolve default receiving Design Department ID (design_departments FK on drawing_coordination_tracker). */
+async function resolveDefaultDesignDepartmentId(): Promise<string | null> {
+  const { data: engDepts } = await supabaseAdmin
+    .from("design_departments")
+    .select("id, name")
+    .eq("is_deleted", false)
+    .eq("is_active", true)
+    .order("sort_order")
+    .limit(20);
+  const rows = engDepts || [];
+  const exactEng = rows.find((d: any) => /engineering/i.test(String(d.name || "")));
+  return exactEng?.id || rows[0]?.id || null;
+}
+
+/** Map a design_departments.id to core public.departments.id so tasks.department_id FK never breaks. */
+async function resolveCoreTaskDepartmentId(designDeptId: string | null): Promise<string | null> {
+  if (!designDeptId || !UUID_RE.test(designDeptId)) return null;
+  const { data: dd } = await supabaseAdmin
+    .from("design_departments")
+    .select("name, code")
+    .eq("id", designDeptId)
+    .maybeSingle();
+  if (!dd?.name && !dd?.code) return null;
+
+  const { data: coreDepts } = await supabaseAdmin
+    .from("departments")
+    .select("id, name, code")
+    .eq("is_deleted", false)
+    .limit(100);
+  const nameLower = String(dd.name || "").trim().toLowerCase();
+  const codeLower = String(dd.code || "").trim().toLowerCase();
+  const matched = (coreDepts || []).find(
+    (cd: any) =>
+      String(cd.name || "").trim().toLowerCase() === nameLower ||
+      (codeLower && String(cd.code || "").trim().toLowerCase() === codeLower)
+  );
+  return matched?.id || null;
+}
+
+/** Attach approved/submitted revision file to task_attachments idempotently. */
+async function attachRevisionFileToTask(
+  taskId: string,
+  approvedFileId: string | null | undefined,
+  actorId: string
+) {
+  if (!taskId || !approvedFileId || !UUID_RE.test(approvedFileId)) return;
+  const { data: f } = await supabaseAdmin
+    .from("dmac_revision_files")
+    .select("file_name, storage_key, mime_type, file_size_bytes")
+    .eq("id", approvedFileId)
+    .maybeSingle();
+  if (!f?.storage_key) return;
+  const { data: existing } = await supabaseAdmin
+    .from("task_attachments")
+    .select("id")
+    .eq("task_id", taskId)
+    .eq("file_url", f.storage_key)
+    .maybeSingle();
+  if (existing?.id) return;
+  await supabaseAdmin.from("task_attachments").insert({
+    task_id: taskId,
+    file_name: f.file_name,
+    file_url: f.storage_key,
+    file_type: f.mime_type || "application/pdf",
+    size: Number(f.file_size_bytes || 0),
+    uploaded_by: actorId,
+  });
+}
+
 export async function syncTaskStatusFromCoordination(taskId: string | null, coordinationStatusCode: string) {
   if (!taskId) return;
   const statusId = await resolveTaskStatusId(coordinationStatusCode);
@@ -122,6 +191,58 @@ export async function syncTaskStatusFromCoordination(taskId: string | null, coor
     .from("tasks")
     .update({ status_id: statusId, updated_at: new Date().toISOString() })
     .eq("id", taskId);
+}
+
+/** Bi-directional sync: when a Workspace Task linked to a Drawing Tracker completes/updates, sync audit & tracker state. */
+export async function syncCoordinationOnLinkedTaskStatusChange(params: {
+  taskId: string;
+  isTerminal: boolean;
+  newStatusName: string;
+  actorId: string;
+}) {
+  try {
+    const { data: tr } = await supabaseAdmin
+      .from("drawing_coordination_tracker")
+      .select("id, drawing_id, drawing_number, current_rev_no, coordination_status_code, is_closed, approval_status")
+      .eq("active_task_id", params.taskId)
+      .eq("is_deleted", false)
+      .maybeSingle();
+    if (!tr) return;
+
+    const nowIso = new Date().toISOString();
+    await appendAudit({
+      trackerId: tr.id,
+      drawingId: tr.drawing_id,
+      drawingNumber: tr.drawing_number,
+      revNo: tr.current_rev_no,
+      taskId: params.taskId,
+      previousStatus: tr.coordination_status_code,
+      newStatus: tr.coordination_status_code,
+      action: "LINKED_TASK_STATUS_UPDATED",
+      actorId: params.actorId,
+      details: { taskStatus: params.newStatusName, isTerminal: params.isTerminal },
+    });
+
+    if (
+      params.isTerminal &&
+      !tr.is_closed &&
+      tr.approval_status === "APPROVED" &&
+      ["DRAWING_COORDINATION_COMPLETED", "DESIGN_RECEIVED", "AWAITING_DRAWING_RECEIPT", "AWAITING_RE_RECEIPT", "DRAWING_RECEIVED"].includes(
+        tr.coordination_status_code
+      )
+    ) {
+      await supabaseAdmin
+        .from("drawing_coordination_tracker")
+        .update({
+          coordination_status_code: "DRAWING_COORDINATION_COMPLETED",
+          pending_action: "Linked Task Completed — Ready to Close",
+          updated_at: nowIso,
+        })
+        .eq("id", tr.id);
+    }
+  } catch (err) {
+    console.warn("[coordination-internal] syncCoordinationOnLinkedTaskStatusChange notice:", err);
+  }
 }
 
 async function resolveWorkspaceAndAssignee(preferredUserIds: (string | null | undefined)[]): Promise<{
@@ -230,6 +351,7 @@ async function createLinkedDrawingTask(params: {
   const nowIso = new Date().toISOString();
   const subject = `[Drawing ${params.drawingNumber} R${params.revNo}] ${params.drawingTitle}`.slice(0, 200);
   const description = `Automated Drawing Submission & Coordination Task for ${params.drawingNumber} (Rev R${params.revNo}).`;
+  const coreDepartmentId = await resolveCoreTaskDepartmentId(params.receivingDepartmentId);
 
   const { data: task, error } = await supabaseAdmin
     .from("tasks")
@@ -239,7 +361,7 @@ async function createLinkedDrawingTask(params: {
       description,
       status_id: statusId,
       priority_id: defaultPri.id,
-      department_id: params.receivingDepartmentId || null,
+      department_id: coreDepartmentId,
       start_date: nowIso,
       end_date: params.dueDateIso,
       created_by: params.actorId,
@@ -262,6 +384,8 @@ async function createLinkedDrawingTask(params: {
     .select("id, created_at")
     .single();
   if (error) throw error;
+
+  await attachRevisionFileToTask(task.id, params.approvedFileId, params.actorId);
 
   await supabaseAdmin.from("drawing_task_generations").insert({
     tracker_id: params.trackerId,
@@ -307,13 +431,7 @@ export async function initiateDrawingCoordinationOnApproval(params: {
 
     let receivingDeptId = params.receivingDepartmentId || null;
     if (!receivingDeptId) {
-      const { data: engDepts } = await supabaseAdmin
-        .from("departments")
-        .select("id")
-        .or("is_deleted.is.null,is_deleted.eq.false")
-        .ilike("name", "%Engineering%")
-        .limit(2);
-      receivingDeptId = engDepts && engDepts.length === 1 ? engDepts[0].id : null;
+      receivingDeptId = await resolveDefaultDesignDepartmentId();
     }
 
     const { data: existing } = await supabaseAdmin
@@ -372,8 +490,26 @@ export async function initiateDrawingCoordinationOnApproval(params: {
       });
 
       if (existing.active_task_id) {
-        await syncTaskStatusFromCoordination(existing.active_task_id, restartStatus);
-        return { trackerId: existing.id, taskId: existing.active_task_id, taskSyncStatus: "SYNCED" };
+        const { data: linkedTask } = await supabaseAdmin
+          .from("tasks")
+          .select("id, custom_fields, is_deleted")
+          .eq("id", existing.active_task_id)
+          .maybeSingle();
+
+        if (linkedTask && !linkedTask.is_deleted) {
+          await syncTaskStatusFromCoordination(existing.active_task_id, restartStatus);
+          const mergedCf = {
+            ...(typeof linkedTask.custom_fields === "object" && linkedTask.custom_fields ? linkedTask.custom_fields : {}),
+            revision: `R${revNo}`,
+            approved_file_id: primaryFile?.id || existing.approved_file_id || null,
+          };
+          await supabaseAdmin
+            .from("tasks")
+            .update({ end_date: nextCheckAt, custom_fields: mergedCf, updated_at: nowIso })
+            .eq("id", existing.active_task_id);
+          await attachRevisionFileToTask(existing.active_task_id, primaryFile?.id || existing.approved_file_id, params.actorId);
+          return { trackerId: existing.id, taskId: existing.active_task_id, taskSyncStatus: "SYNCED" };
+        }
       }
     }
 
@@ -505,28 +641,24 @@ export async function syncTrackerOnRevisionResubmitted(params: {
   const nowIso = new Date().toISOString();
   const prev = t.coordination_status_code;
   const isInitialUploadOnAutoTask = params.revNo === 0 || prev === "PENDING_UPLOAD";
-  const nextStatus = isInitialUploadOnAutoTask ? "AWAITING_DRAWING_RECEIPT" : "REVISED_DRAWING_SUBMITTED";
-  const nextPending = isInitialUploadOnAutoTask ? "Confirm Drawing Receipt" : "Approve Revised Drawing";
-  const auditAction = isInitialUploadOnAutoTask ? "AUTO_TASK_DRAWING_UPLOADED" : "REVISED_DRAWING_RESUBMITTED";
+  // R0 and resubmissions always enter engineering review first (UNDER_REVIEW); coordination receipt restarts only after approval.
+  const nextStatus = "REVISED_DRAWING_SUBMITTED";
+  const nextPending = isInitialUploadOnAutoTask
+    ? "Engineering Review Pending (R0 Uploaded)"
+    : "Approve Revised Drawing";
+  const auditAction = isInitialUploadOnAutoTask
+    ? "AUTO_TASK_DRAWING_UPLOADED"
+    : "REVISED_DRAWING_RESUBMITTED";
 
   await supabaseAdmin
     .from("drawing_coordination_tracker")
     .update({
       current_rev_no: params.revNo,
-      ...(isInitialUploadOnAutoTask
-        ? {
-            coordination_status_code: nextStatus,
-            pending_action: nextPending,
-            last_handover_at: nowIso,
-            current_responsible_department_id: t.receiving_department_id,
-          }
-        : {
-            approval_status: "UNDER_REVIEW",
-            coordination_status_code: nextStatus,
-            pending_action: nextPending,
-            current_responsible_department_id: null,
-            sla_paused: true,
-          }),
+      approval_status: "UNDER_REVIEW",
+      coordination_status_code: nextStatus,
+      pending_action: nextPending,
+      current_responsible_department_id: null,
+      sla_paused: true,
       updated_at: nowIso,
     })
     .eq("id", t.id);
@@ -569,14 +701,7 @@ export async function createAutoScheduledFloorTaskAndTracker(params: {
   floorCode: string;
 }): Promise<{ trackerId: string; taskId: string }> {
   const nowIso = new Date().toISOString();
-  const { data: engDept } = await supabaseAdmin
-    .from("departments")
-    .select("id")
-    .or("is_deleted.is.null,is_deleted.eq.false")
-    .ilike("name", "%Engineering%")
-    .limit(1)
-    .maybeSingle();
-  const receivingDeptId = engDept?.id || null;
+  const receivingDeptId = await resolveDefaultDesignDepartmentId();
 
   const { data: tracker, error: trErr } = await supabaseAdmin
     .from("drawing_coordination_tracker")

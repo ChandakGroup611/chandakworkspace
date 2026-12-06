@@ -160,8 +160,9 @@ export const DrawingCoordinationTracker: React.FC = () => {
     const canConfirmReceipt =
       !selected.isClosed &&
       (selected.coordinationStatusCode === "AWAITING_DRAWING_RECEIPT" ||
-        selected.coordinationStatusCode === "AWAITING_RE_RECEIPT" ||
-        selected.coordinationStatusCode === "REVISED_DRAWING_SUBMITTED");
+        selected.coordinationStatusCode === "AWAITING_RE_RECEIPT");
+    const isPendingEngineeringReview =
+      !selected.isClosed && selected.coordinationStatusCode === "REVISED_DRAWING_SUBMITTED";
     const canConfirmDesignReceived =
       !selected.isClosed && selected.coordinationStatusCode === "DRAWING_RECEIVED";
     const canSubmitOutcome =
@@ -283,6 +284,11 @@ export const DrawingCoordinationTracker: React.FC = () => {
                         }}
                       />
                     </label>
+                  )}
+                  {isPendingEngineeringReview && (
+                    <div className="w-full rounded-lg border border-warning-border bg-warning-soft px-3 py-2 text-warning-text font-medium">
+                      Engineering review &amp; approval in progress — coordination handover receipt resumes once approved.
+                    </div>
                   )}
                   {canConfirmReceipt && (
                     <button

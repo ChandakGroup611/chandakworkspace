@@ -361,7 +361,7 @@ export async function fetchDesignCockpitAction(filters?: {
     const user = await requireDesign("any");
     const scope = await getUserScopeFilter(user.id);
 
-    const [delivRes, drwRes, designDrwRes, revRes, trackerRes, dmacProjRes, dmacDeptRes, deptRes, projRes, towerRes, pkgRes, subPkgRes, consRes] =
+    const [delivRes, drwRes, designDrwRes, revRes, trackerRes, dmacProjRes, dmacBldgRes, dmacDeptRes, deptRes, projRes, towerRes, pkgRes, subPkgRes, consRes] =
       await Promise.all([
         supabaseAdmin.from("design_expected_deliverables").select("*").eq("is_deleted", false),
         supabaseAdmin.from("dmac_drawings").select("id, project_id, building_id, department_id, drawing_number, title, sub_package, consultant_name, current_status, latest_rev_no, created_at, legacy_drawing_id").is("deleted_at", null),
@@ -369,6 +369,7 @@ export async function fetchDesignCockpitAction(filters?: {
         supabaseAdmin.from("dmac_drawing_revisions").select("drawing_id, rev_no, submitted_at"),
         supabaseAdmin.from("drawing_coordination_tracker").select("*").eq("is_deleted", false),
         supabaseAdmin.from("dmac_projects").select("id, legacy_design_project_id, name"),
+        supabaseAdmin.from("dmac_buildings").select("id, project_id, code, name"),
         supabaseAdmin.from("dmac_departments").select("id, legacy_package_id, name"),
         supabaseAdmin.from("design_departments").select("id, name").eq("is_deleted", false),
         supabaseAdmin.from("design_projects").select("id, name").order("name"),
@@ -379,22 +380,30 @@ export async function fetchDesignCockpitAction(filters?: {
       ]);
 
     const dmacProjMap = new Map((dmacProjRes.data || []).map((p: any) => [p.id, p]));
+    const dmacBldgMap = new Map((dmacBldgRes.data || []).map((b: any) => [b.id, b]));
     const dmacDeptMap = new Map((dmacDeptRes.data || []).map((d: any) => [d.id, d]));
     const designDrwMap = new Map((designDrwRes.data || []).map((r: any) => [r.id, r]));
     const trackerByDrw = new Map((trackerRes.data || []).map((t: any) => [t.drawing_id, t]));
     const deptNameMap = new Map((deptRes.data || []).map((d: any) => [d.id, d.name]));
 
     const fProj = filters?.projectId && filters.projectId !== "ALL" ? filters.projectId : null;
+    const fTower = filters?.towerId && filters.towerId !== "ALL" ? filters.towerId : null;
     const fPkg = filters?.packageId && filters.packageId !== "ALL" ? filters.packageId : null;
     const fSub = filters?.subPackageName && filters.subPackageName !== "ALL" ? filters.subPackageName : null;
     const fCons = filters?.consultantName && filters.consultantName !== "ALL" ? filters.consultantName : null;
 
+    const selectedTowerObj = fTower ? (towerRes.data || []).find((t: any) => t.id === fTower) : null;
+    const selectedTowerNameLower = String(selectedTowerObj?.tower_name || "").trim().toLowerCase();
+
     const deliverables = (delivRes.data || []).filter((r: any) => {
       if (!scope.unrestricted && !scope.projectIds.includes(r.project_id)) return false;
       if (fProj && r.project_id !== fProj) return false;
+      if (fTower && r.tower_id !== fTower) return false;
       if (fPkg && r.package_id !== fPkg) return false;
       if (fSub && (r.sub_package_name || "") !== fSub) return false;
       if (fCons && (r.consultant_name || "") !== fCons) return false;
+      if (filters?.dateFrom && r.planned_submission_date && String(r.planned_submission_date).slice(0, 10) < filters.dateFrom) return false;
+      if (filters?.dateTo && r.planned_submission_date && String(r.planned_submission_date).slice(0, 10) > filters.dateTo) return false;
       return true;
     });
 
@@ -405,6 +414,14 @@ export async function fetchDesignCockpitAction(filters?: {
       const pkgId = dd?.legacy_package_id || d.department_id;
       if (!scope.unrestricted && !scope.projectIds.includes(pid)) return false;
       if (fProj && pid !== fProj) return false;
+      if (fTower) {
+        const b = dmacBldgMap.get(d.building_id);
+        const bName = String(b?.name || "").trim().toLowerCase();
+        const bCode = String(b?.code || "").trim().toLowerCase();
+        if (d.building_id !== fTower && (!selectedTowerNameLower || (bName !== selectedTowerNameLower && bCode !== selectedTowerNameLower))) {
+          return false;
+        }
+      }
       if (fPkg && pkgId !== fPkg) return false;
       if (fSub && (d.sub_package || "") !== fSub) return false;
       if (fCons && (d.consultant_name || "") !== fCons) return false;
@@ -536,17 +553,29 @@ export async function fetchDesignCockpitAction(filters?: {
         consultant: r.consultant_name || "—",
       }));
 
+    const pkgExpectedMap = new Map<string, { label: string; expected: number; submitted: number; approved: number }>();
+    for (const p of pkgAgg.values()) {
+      pkgExpectedMap.set(p.packageName, {
+        label: p.packageName,
+        expected: 0,
+        submitted: p.submitted,
+        approved: p.approved,
+      });
+    }
+    const pkgIdToName = new Map((pkgRes.data || []).map((p: any) => [p.id, p.name]));
+    for (const r of deliverables) {
+      const label = (r.package_id ? pkgIdToName.get(r.package_id) : null) || "Other";
+      const cur = pkgExpectedMap.get(label) || { label, expected: 0, submitted: 0, approved: 0 };
+      cur.expected++;
+      pkgExpectedMap.set(label, cur);
+    }
+
     return {
       success: true,
       data: {
         kpis,
         charts: {
-          expectedVsActual: Array.from(pkgAgg.values()).map((p) => ({
-            label: p.packageName,
-            expected: deliverables.filter((r: any) => r.package_id === (dmacDeptRes.data || []).find((x: any) => x.name === p.packageName)?.legacy_package_id).length,
-            submitted: p.submitted,
-            approved: p.approved,
-          })),
+          expectedVsActual: Array.from(pkgExpectedMap.values()),
           packageProgress: Array.from(pkgAgg.values()),
           subPackageProgress: Array.from(subAgg.values()),
           consultantPerformance: Array.from(consAgg.values()),
