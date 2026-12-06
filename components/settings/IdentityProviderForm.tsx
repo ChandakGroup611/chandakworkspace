@@ -135,16 +135,25 @@ export default function IdentityProviderForm() {
         return;
       }
 
-      const dirStatus = res.directoryReadOk
-        ? `User directory read verified${res.sampleUser ? ` (sample: ${res.sampleUser})` : ""}.`
-        : "Token acquired, but User.Read.All admin consent was not detected for directory profile sync.";
+      if (!res.directoryReadOk) {
+        const granted = res.roles && res.roles.length > 0 ? res.roles.join(", ") : "none";
+        const msg =
+          `Token acquired, but Microsoft Graph rejected directory read (${res.directoryReadStatus ? `HTTP ${res.directoryReadStatus}` : "denied"}; token roles: ${granted}). In Azure Portal -> App registrations -> API permissions -> Add Microsoft Graph -> Application permissions (not Delegated) -> User.Read.All, then click "Grant admin consent".`;
+        setTestResult({
+          ok: false,
+          message: msg,
+          roles: res.roles || [],
+        });
+        toast.warning("Microsoft token acquired, but User.Read.All Admin Consent is missing.");
+        return;
+      }
 
       setTestResult({
         ok: true,
-        message: `Connected cleanly. ${dirStatus}`,
+        message: `Connected cleanly. User directory read verified${res.sampleUser ? ` (sample: ${res.sampleUser})` : ""}.`,
         roles: res.roles || [],
       });
-      toast.success("Microsoft Entra connection succeeded.");
+      toast.success("Microsoft Entra connection and directory read verified.");
     } finally {
       setTesting(false);
     }

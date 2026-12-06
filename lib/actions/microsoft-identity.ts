@@ -11,10 +11,12 @@ import {
   sealIdentitySecret,
 } from "@/lib/utils/meet-azure";
 import {
-  fetchMicrosoftUserByIdentifier,
+  fetchMicrosoftUserByIdentifierDetailed,
   fetchMicrosoftUserPhotoByIdentifier,
   previewMicrosoftOrgAlignment,
+  resolveSyncedManagersPass2,
   syncExistingUserFromMicrosoft,
+  syncMicrosoftUserToMaster,
   type MicrosoftGraphProfile,
 } from "@/lib/auth/microsoft-graph";
 
@@ -195,6 +197,8 @@ export async function testMicrosoftConfigAction(input: {
   success: boolean;
   roles?: string[];
   directoryReadOk?: boolean;
+  directoryReadStatus?: number;
+  directoryReadError?: string | null;
   sampleUser?: string | null;
   error?: string;
 }> {
@@ -229,8 +233,10 @@ export async function testMicrosoftConfigAction(input: {
       return { success: false, error: error || "Could not acquire Microsoft Graph token." };
     }
 
-    // Verify whether Graph directory user profile read works (User.Read.All)
+    // Verify whether Graph directory user profile read works (Application permission: User.Read.All)
     let directoryReadOk = false;
+    let directoryReadStatus = 0;
+    let directoryReadError: string | null = null;
     let sampleUser: string | null = null;
     try {
       const probe = await fetch(
@@ -240,17 +246,25 @@ export async function testMicrosoftConfigAction(input: {
           cache: "no-store",
         }
       );
+      directoryReadStatus = probe.status;
       if (probe.ok) {
         directoryReadOk = true;
         const json = await probe.json();
         const first = Array.isArray(json?.value) ? json.value[0] : null;
         if (first) sampleUser = first.displayName || first.userPrincipalName || null;
+      } else {
+        try {
+          const errJson = await probe.json();
+          directoryReadError = errJson?.error?.message || `HTTP ${probe.status}`;
+        } catch {
+          directoryReadError = `HTTP ${probe.status}`;
+        }
       }
-    } catch {
-      // Non-fatal: token still succeeded
+    } catch (probeErr: any) {
+      directoryReadError = probeErr?.message || "Directory read probe failed.";
     }
 
-    return { success: true, roles, directoryReadOk, sampleUser };
+    return { success: true, roles, directoryReadOk, directoryReadStatus, directoryReadError, sampleUser };
   } catch (err: any) {
     return { success: false, error: err?.message || "Microsoft connection test failed." };
   }
@@ -335,7 +349,7 @@ export async function syncAllUsersFromMicrosoftAction(): Promise<{
       return { success: false, error: "Permission denied." };
     }
 
-    const { token, error: tokErr } = await acquireMicrosoftGraphToken();
+    const { token, roles, error: tokErr } = await acquireMicrosoftGraphToken();
     if (!token) {
       return {
         success: false,
@@ -343,15 +357,16 @@ export async function syncAllUsersFromMicrosoftAction(): Promise<{
       };
     }
 
-    // Pre-check Graph User.Read.All permission before looping through all active users
+    // Pre-check Graph Application permission User.Read.All before looping through all active users
     const probe = await fetch("https://graph.microsoft.com/v1.0/users?$top=1&$select=id", {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       cache: "no-store",
     });
     if (!probe.ok && (probe.status === 401 || probe.status === 403)) {
+      const grantedList = roles.length > 0 ? roles.join(", ") : "none";
       return {
         success: false,
-        error: `Microsoft Entra denied directory read (HTTP ${probe.status}). Add Microsoft Graph Application permission User.Read.All and click "Grant admin consent" in Azure Entra ID.`,
+        error: `Microsoft Entra denied directory read (HTTP ${probe.status}, token roles: ${grantedList}). In Azure Portal -> App registrations -> API permissions -> Add a permission -> Microsoft Graph -> Application permissions (not Delegated) -> User.Read.All, then click "Grant admin consent".`,
       };
     }
 
@@ -376,6 +391,9 @@ export async function syncAllUsersFromMicrosoftAction(): Promise<{
       }
     }
 
+    // Pass 2: link reporting managers for users whose manager was synced later in the batch
+    await resolveSyncedManagersPass2();
+
     revalidatePath("/users");
     revalidatePath("/profile");
     revalidatePath("/settings/identity");
@@ -385,10 +403,30 @@ export async function syncAllUsersFromMicrosoftAction(): Promise<{
   }
 }
 
+/** Syncs the currently signed-in user's Microsoft /me profile + photo using an OAuth provider token. */
+export async function syncCurrentSessionMicrosoftProfileAction(providerToken?: string | null): Promise<{
+  success: boolean;
+}> {
+  try {
+    const { user } = await getCachedUser();
+    if (!user) return { success: false };
+    const res = await syncMicrosoftUserToMaster({
+      authUserId: user.id,
+      email: user.email,
+      userMetadata: user.user_metadata,
+      providerToken: providerToken || null,
+    });
+    return { success: !!res.success };
+  } catch {
+    return { success: false };
+  }
+}
+
 /** Looks up a Microsoft Entra user by email/UPN for live preview during User Invite (read-only). */
 export async function lookupMicrosoftUserPreviewAction(email: string): Promise<{
   success: boolean;
   found?: boolean;
+  permissionDenied?: boolean;
   profile?: MicrosoftGraphProfile | null;
   matchedDepartmentId?: string | null;
   matchedDesignationId?: string | null;
@@ -420,15 +458,18 @@ export async function lookupMicrosoftUserPreviewAction(email: string): Promise<{
       };
     }
 
-    const profile = await fetchMicrosoftUserByIdentifier(token, cleanEmail, { includeManager: true });
+    const lookup = await fetchMicrosoftUserByIdentifierDetailed(token, cleanEmail, { includeManager: true });
+    if (lookup.permissionDenied) {
+      const grantedList = roles.length > 0 ? roles.join(", ") : "none";
+      return {
+        success: false,
+        permissionDenied: true,
+        error: `Microsoft Entra denied user lookup (HTTP ${lookup.status}, token roles: ${grantedList}). Grant Microsoft Graph -> Application permissions -> User.Read.All + Admin Consent in Azure Portal.`,
+      };
+    }
+
+    const profile = lookup.profile;
     if (!profile) {
-      const hasDirRole = roles.some((r) => /user\.read|directory\.read/i.test(r));
-      if (!hasDirRole) {
-        return {
-          success: false,
-          error: "Microsoft Entra token lacks User.Read.All permission. Grant Admin Consent for User.Read.All in Azure App Registration.",
-        };
-      }
       return { success: true, found: false, profile: null };
     }
 

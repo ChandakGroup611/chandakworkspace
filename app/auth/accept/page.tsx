@@ -26,16 +26,25 @@ export default function AcceptInvitePage() {
 
     const access_token = hash.get("access_token");
     const refresh_token = hash.get("refresh_token");
+    const provider_token = hash.get("provider_token");
     if (!access_token || !refresh_token) {
       window.location.replace("/login?error=auth-callback-failed");
       return;
     }
 
-    createClient().auth.setSession({ access_token, refresh_token }).then(({ error }) => {
+    createClient().auth.setSession({ access_token, refresh_token }).then(async ({ error }) => {
       if (error) {
         setMessage("This sign-in link could not be used.");
         window.location.replace(`/login?error=invitation-error&error_description=${encodeURIComponent(error.message)}`);
         return;
+      }
+      if (provider_token) {
+        try {
+          const { syncCurrentSessionMicrosoftProfileAction } = await import("@/lib/actions/microsoft-identity");
+          await syncCurrentSessionMicrosoftProfileAction(provider_token);
+        } catch {
+          // Non-blocking: /auth/callback still attempts sync
+        }
       }
       // drop the tokens from the address bar before moving on
       window.history.replaceState(null, "", window.location.pathname);

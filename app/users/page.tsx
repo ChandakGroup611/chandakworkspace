@@ -879,8 +879,11 @@ export default function UserMasterPage() {
       <UserInviteWizardModal
         isOpen={inviteModalOpen}
         onClose={() => setInviteModalOpen(false)}
-        onSuccess={() => {
-          triggerToast("Invitation dispatched successfully with module roles and scopes.");
+        onSuccess={(res) => {
+          triggerToast(
+            res?.message || "Invitation dispatched successfully with module roles and scopes.",
+            Boolean(res?.msSyncWarning)
+          );
           fetchUsersDirectory();
         }}
         departments={departments}

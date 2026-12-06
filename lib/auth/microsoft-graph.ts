@@ -74,25 +74,44 @@ function mapGraphManagerResponse(data: any): MicrosoftGraphManager | null {
   return { microsoftId, displayName, email };
 }
 
-async function fetchGraphJson(url: string, accessToken: string): Promise<any | null> {
-  if (!accessToken) return null;
+async function fetchGraphWithStatus(
+  url: string,
+  accessToken: string,
+  extraHeaders?: Record<string, string>
+): Promise<{ ok: boolean; status: number; data: any | null; errorCode?: string; errorMessage?: string }> {
+  if (!accessToken) return { ok: false, status: 401, data: null, errorMessage: "Missing access token" };
   try {
     const res = await fetch(url, {
       headers: {
         Authorization: `Bearer ${accessToken}`,
         Accept: "application/json",
+        ...extraHeaders,
       },
       cache: "no-store",
     });
     if (!res.ok) {
-      console.warn(`[Microsoft Graph] ${url} returned status ${res.status}`);
-      return null;
+      let errorCode: string | undefined;
+      let errorMessage: string | undefined;
+      try {
+        const errJson = await res.json();
+        errorCode = errJson?.error?.code;
+        errorMessage = errJson?.error?.message;
+      } catch {
+        // non-JSON response
+      }
+      console.warn(`[Microsoft Graph] ${url} returned status ${res.status}${errorCode ? ` (${errorCode})` : ""}`);
+      return { ok: false, status: res.status, data: null, errorCode, errorMessage };
     }
-    return await res.json();
-  } catch (err) {
+    return { ok: true, status: res.status, data: await res.json() };
+  } catch (err: any) {
     console.warn(`[Microsoft Graph] Failed to fetch ${url}:`, err);
-    return null;
+    return { ok: false, status: 0, data: null, errorMessage: err?.message || "Network error" };
   }
+}
+
+async function fetchGraphJson(url: string, accessToken: string): Promise<any | null> {
+  const res = await fetchGraphWithStatus(url, accessToken);
+  return res.data;
 }
 
 async function fetchGraphPhotoFromUrl(url: string, accessToken: string): Promise<{ buffer: Buffer; contentType: string } | null> {
@@ -133,36 +152,79 @@ export async function fetchMicrosoftProfilePhoto(accessToken: string): Promise<{
   return fetchGraphPhotoFromUrl("https://graph.microsoft.com/v1.0/me/photo/$value", accessToken);
 }
 
+export interface MicrosoftUserLookupResult {
+  profile: MicrosoftGraphProfile | null;
+  status: number;
+  permissionDenied: boolean;
+  error?: string;
+}
+
 /**
- * App-only Graph fetch for any user in Microsoft Entra ID by object ID, UPN, or email.
- * Falls back to `$filter=mail eq ...` when direct `/users/{id}` misses email aliases.
+ * App-only Graph fetch for any user in Microsoft Entra ID by object ID, UPN, or email,
+ * returning HTTP status so callers distinguish `401/403` permission errors from `404` not found.
  */
-export async function fetchMicrosoftUserByIdentifier(
+export async function fetchMicrosoftUserByIdentifierDetailed(
   appAccessToken: string,
   identifier: string,
   options?: { includeManager?: boolean }
-): Promise<MicrosoftGraphProfile | null> {
+): Promise<MicrosoftUserLookupResult> {
   const id = String(identifier || "").trim();
-  if (!appAccessToken || !id) return null;
+  if (!appAccessToken || !id) {
+    return { profile: null, status: 400, permissionDenied: false, error: "Missing token or user identifier." };
+  }
 
-  let data = await fetchGraphJson(
+  const direct = await fetchGraphWithStatus(
     `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(id)}?$select=${GRAPH_USER_SELECT}`,
     appAccessToken
   );
 
+  if (direct.status === 401 || direct.status === 403) {
+    return {
+      profile: null,
+      status: direct.status,
+      permissionDenied: true,
+      error: direct.errorMessage || `Microsoft Graph denied directory read (HTTP ${direct.status}).`,
+    };
+  }
+
+  let data = direct.data;
   if (!data && id.includes("@")) {
     const safeEmail = id.replace(/'/g, "''");
     const filter = encodeURIComponent(`mail eq '${safeEmail}' or userPrincipalName eq '${safeEmail}'`);
-    const list = await fetchGraphJson(
+    const listRes = await fetchGraphWithStatus(
       `https://graph.microsoft.com/v1.0/users?$filter=${filter}&$select=${GRAPH_USER_SELECT}&$top=1`,
       appAccessToken
     );
-    if (Array.isArray(list?.value) && list.value.length > 0) {
-      data = list.value[0];
+    if (listRes.status === 401 || listRes.status === 403) {
+      return {
+        profile: null,
+        status: listRes.status,
+        permissionDenied: true,
+        error: listRes.errorMessage || `Microsoft Graph denied directory read (HTTP ${listRes.status}).`,
+      };
+    }
+    if (Array.isArray(listRes.data?.value) && listRes.data.value.length > 0) {
+      data = listRes.data.value[0];
+    } else {
+      // Fallback: check proxyAddresses (SMTP alias) & otherMails
+      const aliasFilter = encodeURIComponent(
+        `otherMails/any(x:x eq '${safeEmail}') or proxyAddresses/any(p:p eq 'smtp:${safeEmail}')`
+      );
+      const aliasRes = await fetchGraphWithStatus(
+        `https://graph.microsoft.com/v1.0/users?$filter=${aliasFilter}&$count=true&$select=${GRAPH_USER_SELECT}&$top=1`,
+        appAccessToken,
+        { ConsistencyLevel: "eventual" }
+      );
+      if (Array.isArray(aliasRes.data?.value) && aliasRes.data.value.length > 0) {
+        data = aliasRes.data.value[0];
+      }
     }
   }
 
-  if (!data) return null;
+  if (!data) {
+    return { profile: null, status: direct.status || 404, permissionDenied: false };
+  }
+
   const profile = mapGraphUserResponse(data);
 
   if (options?.includeManager !== false) {
@@ -174,7 +236,20 @@ export async function fetchMicrosoftUserByIdentifier(
     profile.manager = mapGraphManagerResponse(mgrData);
   }
 
-  return profile;
+  return { profile, status: 200, permissionDenied: false };
+}
+
+/**
+ * App-only Graph fetch for any user in Microsoft Entra ID by object ID, UPN, or email.
+ * Falls back to `$filter=mail eq ...` when direct `/users/{id}` misses email aliases.
+ */
+export async function fetchMicrosoftUserByIdentifier(
+  appAccessToken: string,
+  identifier: string,
+  options?: { includeManager?: boolean }
+): Promise<MicrosoftGraphProfile | null> {
+  const res = await fetchMicrosoftUserByIdentifierDetailed(appAccessToken, identifier, options);
+  return res.profile;
 }
 
 export async function fetchMicrosoftUserPhotoByIdentifier(
@@ -736,4 +811,48 @@ export async function syncExistingUserFromMicrosoft(
     return { updated: false, reason: error.message };
   }
   return { updated: true, profile: graphProfile, userRecord: updatedRecord };
+}
+
+/**
+ * Second-pass manager linker after bulk Microsoft directory sync, so users whose manager
+ * was synced later in the same run get their `manager_id` resolved automatically.
+ */
+export async function resolveSyncedManagersPass2(): Promise<number> {
+  const { data: rows } = await supabaseAdmin
+    .from("user_master")
+    .select("id, email, user_principal_name, microsoft_id, manager_id, ms_manager_email")
+    .eq("is_deleted", false)
+    .not("ms_manager_email", "is", null);
+
+  if (!rows || rows.length === 0) return 0;
+
+  const byKey = new Map<string, string>();
+  for (const r of rows) {
+    if (r.email) byKey.set(String(r.email).trim().toLowerCase(), r.id);
+    if (r.user_principal_name) byKey.set(String(r.user_principal_name).trim().toLowerCase(), r.id);
+  }
+
+  // Also include users without ms_manager_email (e.g. top-level managers)
+  const { data: allActive } = await supabaseAdmin
+    .from("user_master")
+    .select("id, email, user_principal_name")
+    .eq("is_deleted", false);
+  for (const r of allActive || []) {
+    if (r.email) byKey.set(String(r.email).trim().toLowerCase(), r.id);
+    if (r.user_principal_name) byKey.set(String(r.user_principal_name).trim().toLowerCase(), r.id);
+  }
+
+  let linked = 0;
+  for (const r of rows) {
+    if (r.manager_id || !r.ms_manager_email) continue;
+    const mgrId = byKey.get(String(r.ms_manager_email).trim().toLowerCase());
+    if (mgrId && mgrId !== r.id) {
+      const { error } = await supabaseAdmin
+        .from("user_master")
+        .update({ manager_id: mgrId, updated_at: new Date().toISOString() })
+        .eq("id", r.id);
+      if (!error) linked++;
+    }
+  }
+  return linked;
 }

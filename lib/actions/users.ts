@@ -757,17 +757,27 @@ export async function inviteUserAction(
   // Pre-fetch Microsoft Entra ID directory profile & photo (if Microsoft keys are configured)
   let msAppToken: string | null = null;
   let msProfile: any = null;
+  let msPermissionDenied = false;
+  let msLookupError: string | null = null;
   try {
-    const [{ acquireMicrosoftGraphToken }, { fetchMicrosoftUserByIdentifier }] = await Promise.all([
+    const [{ acquireMicrosoftGraphToken }, { fetchMicrosoftUserByIdentifierDetailed }] = await Promise.all([
       import("@/lib/utils/meet-azure"),
       import("@/lib/auth/microsoft-graph"),
     ]);
     const tokRes = await acquireMicrosoftGraphToken();
     if (tokRes.token) {
       msAppToken = tokRes.token;
-      msProfile = await fetchMicrosoftUserByIdentifier(msAppToken, email);
+      const lookup = await fetchMicrosoftUserByIdentifierDetailed(msAppToken, email);
+      msProfile = lookup.profile;
+      msPermissionDenied = lookup.permissionDenied;
+      if (lookup.permissionDenied) {
+        msLookupError = lookup.error || "Microsoft Entra denied User.Read.All directory lookup (HTTP 403).";
+      }
+    } else if (tokRes.error) {
+      msLookupError = tokRes.error;
     }
-  } catch (msErr) {
+  } catch (msErr: any) {
+    msLookupError = msErr?.message || "Microsoft pre-fetch error";
     console.warn("[Invite] Non-fatal Microsoft pre-fetch error:", msErr);
   }
 
@@ -847,6 +857,8 @@ export async function inviteUserAction(
   if (departmentId) updatePayload.department_id = departmentId;
   if (designationId) updatePayload.designation_id = designationId;
   if (managerId) updatePayload.manager_id = managerId;
+  if (msProfile?.microsoftId) updatePayload.microsoft_id = msProfile.microsoftId;
+  if (msProfile?.userPrincipalName) updatePayload.user_principal_name = String(msProfile.userPrincipalName).toLowerCase();
 
   const { error: dbError } = await adminClient
     .from("user_master")
@@ -954,12 +966,21 @@ export async function inviteUserAction(
     // Non-blocking
   }
 
+  const msSyncWarning =
+    !syncedFromMicrosoft && msPermissionDenied
+      ? "Microsoft Entra denied profile lookup (HTTP 403: grant Application permission User.Read.All + Admin Consent in Azure)."
+      : null;
+
   revalidatePath("/users");
   return {
     success: true,
     syncedFromMicrosoft,
+    msPermissionDenied,
+    msSyncWarning,
     message: syncedFromMicrosoft
       ? `Invitation sent to ${email} with Microsoft 365 profile synced as-is.`
+      : msSyncWarning
+      ? `Invitation sent to ${email}, but Microsoft 365 details could not auto-fetch: ${msSyncWarning}`
       : `Invitation successfully sent to ${email} with assigned role and module access.`
   };
 }

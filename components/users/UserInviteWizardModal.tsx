@@ -34,7 +34,7 @@ import {
 export interface UserInviteWizardModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (result?: { message?: string; syncedFromMicrosoft?: boolean; msSyncWarning?: string | null }) => void;
   departments: Array<{ id: string; name: string }>;
   designations: Array<{ id: string; name: string; department_id: string }>;
   managers: Array<{ id: string; full_name: string; email: string }>;
@@ -166,7 +166,7 @@ export function UserInviteWizardModal({
       if (!res.success) {
         setMsPreview(null);
         setMsPhotoPreview(null);
-        if (force) setMsLookupNote(res.error || "Could not query Microsoft Entra ID.");
+        setMsLookupNote(res.error || "Could not query Microsoft Entra ID.");
         return;
       }
       if (!res.found || !res.profile) {
@@ -274,7 +274,13 @@ export function UserInviteWizardModal({
     return true;
   };
 
-  const handleNext = () => {
+  const handleNext = async () => {
+    if (step === 1) {
+      const cleanEmail = email.trim().toLowerCase();
+      if (cleanEmail && cleanEmail.includes("@") && cleanEmail.includes(".") && msLookupDoneFor !== cleanEmail) {
+        await handleLookupMicrosoft(false);
+      }
+    }
     if (canAdvance()) {
       setStep(prev => Math.min(prev + 1, 6));
     }
@@ -356,7 +362,11 @@ export function UserInviteWizardModal({
 
       const result = await inviteUserAction(payload);
       if (result.success) {
-        onSuccess();
+        onSuccess({
+          message: result.message,
+          syncedFromMicrosoft: result.syncedFromMicrosoft,
+          msSyncWarning: result.msSyncWarning,
+        });
         onClose();
       } else {
         setErrorMsg(result.error || "Failed to dispatch user invitation.");
@@ -1108,9 +1118,10 @@ export function UserInviteWizardModal({
             <AppButton
               variant="primary"
               size="sm"
-              onClick={handleNext}
+              disabled={msLookupLoading}
+              onClick={() => { void handleNext(); }}
             >
-              Continue <ChevronRight className="h-4 w-4 ml-1" />
+              {msLookupLoading && step === 1 ? "Fetching M365..." : <>Continue <ChevronRight className="h-4 w-4 ml-1" /></>}
             </AppButton>
           ) : (
             <AppButton
