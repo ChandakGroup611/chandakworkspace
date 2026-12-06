@@ -5,6 +5,7 @@ import { outlookConfigured, syncSessionEvent, readRoomResponse } from "@/lib/int
 import { teamsConnectionStatus, pullTeamsAttendance, pullTeamsTranscript } from "@/lib/integrations/teams-artifacts";
 import { readMeetSwitches } from "@/lib/utils/meet-switches";
 import { REMINDER_EVENTS, parseReminderTrigger, reminderTrigger } from "@/lib/utils/meet-email-config";
+import { runTaskTrackerMailJobs } from "@/lib/meet/tracker-jobs-internal";
 
 /**
  * Chandak Meet scheduled jobs. Invoked by /api/cron/meet-jobs (CRON_SECRET), every 5–15 min.
@@ -33,6 +34,9 @@ export interface MeetJobsResult {
   teamsPulled: number;
   roomAnswers: number;
   minutesReminders: number;
+  trackerDueSoon: number;
+  trackerOverdue: number;
+  trackerDigestSent: boolean;
   errors: string[];
 }
 
@@ -47,6 +51,9 @@ export async function runMeetJobs(now = new Date()): Promise<MeetJobsResult> {
     teamsPulled: 0,
     roomAnswers: 0,
     minutesReminders: 0,
+    trackerDueSoon: 0,
+    trackerOverdue: 0,
+    trackerDigestSent: false,
     errors: [],
   };
 
@@ -84,6 +91,12 @@ export async function runMeetJobs(now = new Date()): Promise<MeetJobsResult> {
   });
   await step("minutes-reminders", async () => {
     result.minutesReminders = await sendMinutesReminders(now);
+  });
+  await step("task-tracker-alerts", async () => {
+    const tr = await runTaskTrackerMailJobs(now);
+    result.trackerDueSoon = tr.dueSoonSent;
+    result.trackerOverdue = tr.overdueSent;
+    result.trackerDigestSent = tr.digestSent;
   });
 
   return result;

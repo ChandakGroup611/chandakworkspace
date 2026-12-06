@@ -24,7 +24,7 @@ import {
   ChevronsLeft, ShieldCheck, ChevronsRight, Workflow, UserCheck, Users, ChevronDown, BookOpen, LineChart,
   Trash2, LifeBuoy, Car, Wrench, Package, Calendar, Layers, PlusCircle, Clock, Settings2,
   FileText, CheckCircle2, RotateCcw, Building2, Send, HelpCircle, Key, FolderTree, X, Tag,
-  Video, StickyNote, Wallet, DoorOpen, Zap, Search, Bell, Award, PauseCircle, ChevronRight,
+  Video, StickyNote, Wallet, DoorOpen, Zap, Search, Bell, Award, PauseCircle, ChevronRight, Flag,
 } from "lucide-react";
 import { usePermissions, useProfile } from "@/hooks/usePermissions";
 import { useFleetPermissions } from "@/hooks/useFleetPermissions";
@@ -285,6 +285,7 @@ const meetNavGroups: NavGroup[] = [
       { label: "Calendar", href: "/meet/calendar", icon: Calendar, permission: "MEETINGS_VIEW" },
       { label: "Points", href: "/meet/points", icon: Tag, permission: ["MEETINGS_VIEW", "AGENDA_ADD_POINTS"] },
       { label: "Tasks", href: "/meet/tasks", icon: CheckCircle2, permission: ["MEETINGS_VIEW", "ACTION_ITEMS_UPDATE"] },
+      { label: "Task tracker", href: "/meet/tracker", icon: Flag, permission: ["MEETINGS_VIEW", "ACTION_ITEMS_UPDATE"] },
       { label: "Minutes (MoM)", href: "/meet/minutes", icon: FileText, permission: ["MEETINGS_VIEW", "MOM_RECORD_PUBLISH"] },
       { label: "Notes", href: "/meet/notes", icon: StickyNote, permission: "MEETINGS_VIEW" },
       { label: "Decisions", href: "/meet/decisions", icon: ShieldCheck, permission: ["MEETINGS_VIEW", "MOM_RECORD_PUBLISH"] },

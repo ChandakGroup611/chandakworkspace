@@ -21,13 +21,34 @@ export const MEET_EVENTS = [
   "Invite declined",
   "Meeting cancelled",
   "Decision recorded",
+  "Tracker assigned",
+  "Tracker target revised",
+  "Tracker due soon",
+  "Tracker overdue",
+  "Tracker weekly digest",
+  "Tracker closed",
 ] as const;
 
 export type MeetEventName = (typeof MEET_EVENTS)[number];
 
 export const REMINDER_EVENTS: MeetEventName[] = ["Reminder 1", "Reminder 2", "Reminder 3"];
 
-export const MEET_RECIPIENTS = ["Organiser (creator)", "Chair", "Minute taker", "Everyone invited", "Point owner", "Task owner", "People the decision applies to"] as const;
+export const MEET_RECIPIENTS = [
+  "Organiser (creator)",
+  "Chair",
+  "Minute taker",
+  "Everyone invited",
+  "Point owner",
+  "Task owner",
+  "People the decision applies to",
+  "Tracker owner",
+  "Secondary owner",
+  "Team lead",
+  "Site head",
+  "Escalation head",
+  "Raised by",
+  "Digest recipients",
+] as const;
 
 export type MeetRecipientRole = (typeof MEET_RECIPIENTS)[number];
 
@@ -49,6 +70,12 @@ export const MEET_EVENT_INFO: Record<MeetEventName, { when: string; roles: MeetR
   "Invite declined": { when: "When someone says they can't attend (with their reason)", roles: ["Organiser (creator)", "Chair", "Minute taker"] },
   "Decision recorded": { when: "When a decision is recorded, to the people and departments it applies to", roles: ["People the decision applies to", "Organiser (creator)", "Chair"] },
   "Meeting cancelled": { when: "When a meeting date is cancelled or the meeting is deleted", roles: ["Organiser (creator)", "Chair", "Minute taker", "Everyone invited"] },
+  "Tracker assigned": { when: "When a Task Tracker Red Flag or Milestone is assigned or reassigned", roles: ["Tracker owner", "Secondary owner", "Team lead", "Site head"] },
+  "Tracker target revised": { when: "When a Red Flag target date slips or is revised", roles: ["Site head", "Escalation head", "Team lead", "Tracker owner"] },
+  "Tracker due soon": { when: "Before a Red Flag target date based on Impact remind days", roles: ["Tracker owner", "Secondary owner", "Team lead"] },
+  "Tracker overdue": { when: "When an open Red Flag passes its target date (multi-level escalation)", roles: ["Tracker owner", "Team lead", "Site head", "Escalation head"] },
+  "Tracker weekly digest": { when: "Scheduled weekly digest summary of open Red Flags across Sites", roles: ["Digest recipients", "Site head", "Escalation head", "Team lead"] },
+  "Tracker closed": { when: "When a Task Tracker Red Flag is closed", roles: ["Site head", "Raised by", "Tracker owner", "Team lead"] },
 };
 
 /** Reminder timings offered in the editor, in minutes before the meeting starts. */
@@ -95,6 +122,16 @@ export const MEET_MERGE_TAGS = [
   "decision_type",
   "applies_to",
   "effective_from",
+  "site_name",
+  "action_team",
+  "impact_label",
+  "old_due_date",
+  "slippage_days",
+  "revision_count",
+  "remarks",
+  "summary_list",
+  "open_count",
+  "high_impact_count",
 ];
 
 /**
@@ -184,5 +221,35 @@ export const MEET_EMAIL_STARTERS: Record<MeetEventName, { subject: string; body:
     subject: "Cancelled: {{meeting_title}} on {{start_time}}",
     body: "Dear {{recipient_name}},\n\n{{meeting_title}} on {{start_time}} has been cancelled.\nReason: {{reason}}\n\nRegards,\n{{organiser_name}}",
     recipients: ["Everyone invited"],
+  },
+  "Tracker assigned": {
+    subject: "[Red Flag {{task_code}}] {{site_name}}: {{task_title}}",
+    body: "Dear {{recipient_name}},\n\nYou are assigned to {{task_code}} ({{site_name}} - {{action_team}}):\n{{task_title}}\n\nImpact: {{impact_label}}\nTarget Date: {{due_date}}\nRemarks: {{remarks}}\n\nOpen in Task Tracker:\n{{link}}",
+    recipients: ["Tracker owner", "Team lead", "Site head"],
+  },
+  "Tracker target revised": {
+    subject: "[Target Date Revised] {{task_code}} ({{site_name}}): {{old_due_date}} -> {{due_date}}",
+    body: "Dear {{recipient_name}},\n\nTarget date for {{task_code}} ({{task_title}}, {{site_name}}) was revised from {{old_due_date}} to {{due_date}} ({{revision_count}} revision(s), {{slippage_days}} day(s) slippage).\nReason: {{reason}}\n\n{{link}}",
+    recipients: ["Site head", "Escalation head", "Tracker owner"],
+  },
+  "Tracker due soon": {
+    subject: "[Due Soon] {{task_code}} ({{site_name}}) due {{due_date}}",
+    body: "Dear {{recipient_name}},\n\nReminder: {{task_code}} ({{task_title}}) for {{site_name}} is due on {{due_date}}.\nLatest remarks: {{remarks}}\n\n{{link}}",
+    recipients: ["Tracker owner", "Secondary owner", "Team lead"],
+  },
+  "Tracker overdue": {
+    subject: "[OVERDUE {{impact_label}}] {{task_code}} ({{site_name}}) due {{due_date}}",
+    body: "Dear {{recipient_name}},\n\nRed Flag {{task_code}} ({{task_title}}, {{site_name}} / {{action_team}}) was due on {{due_date}} and is {{slippage_days}} day(s) overdue.\nLatest remarks: {{remarks}}\n\n{{link}}",
+    recipients: ["Tracker owner", "Team lead", "Site head", "Escalation head"],
+  },
+  "Tracker weekly digest": {
+    subject: "[Weekly Red Flag Review] {{open_count}} Open / {{high_impact_count}} High Impact",
+    body: "Dear {{recipient_name}},\n\nWeekly Red Flag & Readiness Task Tracker Summary:\n\n{{summary_list}}\n\nOpen full tracker:\n{{link}}",
+    recipients: ["Digest recipients", "Site head", "Escalation head"],
+  },
+  "Tracker closed": {
+    subject: "[Closed] {{task_code}} ({{site_name}}): {{task_title}}",
+    body: "Dear {{recipient_name}},\n\n{{task_code}} ({{task_title}}) for {{site_name}} has been marked Closed.\nClosure remarks: {{reason}}\n\n{{link}}",
+    recipients: ["Site head", "Raised by", "Tracker owner"],
   },
 };

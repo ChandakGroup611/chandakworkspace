@@ -58,7 +58,7 @@ const TABS: Record<string, Tab[]> = {
   meet: [
     { label: "Overview", href: "/meet", icon: LayoutDashboard, match: (p) => p === "/meet", permission: "MEETINGS_VIEW" },
     { label: "Meetings", href: "/meet/meetings", icon: Video, match: (p) => p.startsWith("/meet/meetings") || p.startsWith("/meet/sessions") || p.startsWith("/meet/live"), permission: "MEETINGS_VIEW" },
-    { label: "Tasks", href: "/meet/tasks", icon: CheckCircle2, match: (p) => p.startsWith("/meet/tasks") || p.startsWith("/meet/points"), permission: ["MEETINGS_VIEW", "ACTION_ITEMS_UPDATE"] },
+    { label: "Tasks", href: "/meet/tasks", icon: CheckCircle2, match: (p) => p.startsWith("/meet/tasks") || p.startsWith("/meet/points") || p.startsWith("/meet/tracker"), permission: ["MEETINGS_VIEW", "ACTION_ITEMS_UPDATE"] },
     { label: "Calendar", href: "/meet/calendar", icon: Calendar, match: (p) => p.startsWith("/meet/calendar"), permission: "MEETINGS_VIEW" },
   ],
   audit: [

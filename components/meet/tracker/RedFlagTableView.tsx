@@ -1,0 +1,655 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  Edit3,
+  History,
+  ListChecks,
+  Plus,
+  Trash2,
+} from "lucide-react";
+import type { TrackerItemRow, TrackerSiteRow, TrackerSubItemRow } from "@/lib/actions/meet/tracker";
+import { AppButton } from "@/components/ui/AppButton";
+import { AppTable, AppTableBody, AppTableCell, AppTableContainer, AppTableHead, AppTableHeader, AppTableRow } from "@/components/ui/AppTable";
+import { EmptyState } from "@/components/ui/feedback/States";
+import { cn } from "@/lib/utils";
+import {
+  diffDays,
+  fmtShortDate,
+  getImpactBadgeTone,
+  getStatusBadgeTone,
+  getTargetModeLabel,
+  isItemClosed,
+  isItemOverdue,
+  todayIsoLocal,
+} from "./tracker-ui-utils";
+
+interface RedFlagTableViewProps {
+  items: TrackerItemRow[];
+  sites: TrackerSiteRow[];
+  mode: "RED_FLAG" | "READINESS_MILESTONE";
+  canManage: boolean;
+  canAdmin: boolean;
+  onOpenTimeline: (item: TrackerItemRow) => void;
+  onEditItem: (item: TrackerItemRow) => void;
+  onAddSubItem: (item: TrackerItemRow) => void;
+  onEditSubItem: (item: TrackerItemRow, sub: TrackerSubItemRow) => void;
+  onToggleSubItemStatus: (item: TrackerItemRow, sub: TrackerSubItemRow) => Promise<void>;
+  onDeleteItem: (item: TrackerItemRow) => Promise<void>;
+}
+
+function TargetStack({ item, todayIso }: { item: TrackerItemRow; todayIso: string }) {
+  const overdue = isItemOverdue(item, todayIso);
+  const closed = isItemClosed(item);
+  const modeLabel = getTargetModeLabel(item.targetMode);
+
+  return (
+    <div className="space-y-1 text-[12px]">
+      {item.revisedDates.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {item.revisedDates.map((d, idx) => (
+            <span
+              key={`${d}-${idx}`}
+              title={`Prior target #${idx + 1}`}
+              className="line-through text-muted tabular-nums"
+            >
+              {fmtShortDate(d)}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {item.targetMode === "DATE" && item.currentTargetDate ? (
+          <span
+            className={cn(
+              "font-medium tabular-nums",
+              closed ? "text-success-text" : overdue ? "font-semibold text-danger-text" : "text-foreground"
+            )}
+          >
+            {fmtShortDate(item.currentTargetDate)}
+          </span>
+        ) : (
+          <span className="inline-flex items-center rounded border border-border bg-sunken px-1.5 py-0.5 text-[11px] font-medium text-subtle">
+            {modeLabel || "TBD"}
+          </span>
+        )}
+        {item.targetRevisionsCount > 0 && (
+          <span className="inline-flex items-center rounded border border-warning-border bg-warning-soft px-1.5 py-0.5 text-[10.5px] font-medium text-warning-text tabular-nums">
+            Rev ×{item.targetRevisionsCount}
+          </span>
+        )}
+        {overdue && !closed && (
+          <span className="inline-flex items-center gap-0.5 rounded border border-danger-border bg-danger-soft px-1.5 py-0.5 text-[10.5px] font-semibold text-danger-text tabular-nums">
+            <AlertCircle className="h-3 w-3" aria-hidden />
+            {Math.abs(diffDays(item.currentTargetDate, todayIso) || 0)}d late
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function RedFlagTableView({
+  items,
+  sites,
+  mode,
+  canManage,
+  canAdmin,
+  onOpenTimeline,
+  onEditItem,
+  onAddSubItem,
+  onEditSubItem,
+  onToggleSubItemStatus,
+  onDeleteItem,
+}: RedFlagTableViewProps) {
+  const todayIso = useMemo(() => todayIsoLocal(), []);
+  const [collapsedSites, setCollapsedSites] = useState<Record<string, boolean>>({});
+  const [expandedSubRows, setExpandedSubRows] = useState<Record<string, boolean>>({});
+
+  const siteOrder = useMemo(() => {
+    const map = new Map<string, number>();
+    sites.forEach((s, idx) => map.set(s.id, s.sortOrder ?? idx));
+    return map;
+  }, [sites]);
+
+  const groupedSites = useMemo(() => {
+    const groups = new Map<
+      string,
+      { siteId: string; siteName: string; siteType: string; headName: string | null; rows: TrackerItemRow[] }
+    >();
+    const siteLookup = new Map(sites.map((s) => [s.id, s]));
+
+    for (const item of items) {
+      if (!groups.has(item.siteId)) {
+        const s = siteLookup.get(item.siteId);
+        groups.set(item.siteId, {
+          siteId: item.siteId,
+          siteName: s?.name || item.siteName,
+          siteType: s?.siteType || item.siteType,
+          headName: s?.siteHeadName || null,
+          rows: [],
+        });
+      }
+      groups.get(item.siteId)!.rows.push(item);
+    }
+
+    return Array.from(groups.values()).sort(
+      (a, b) => (siteOrder.get(a.siteId) ?? 999) - (siteOrder.get(b.siteId) ?? 999)
+    );
+  }, [items, sites, siteOrder]);
+
+  if (items.length === 0) {
+    return (
+      <div className="rounded-xl border border-border bg-surface p-4">
+        <EmptyState
+          kind="empty"
+          title={mode === "RED_FLAG" ? "No Red Flags match these filters" : "No Readiness Milestones match these filters"}
+          description="Try clearing a site or impact filter, or raise a new tracker item."
+        />
+      </div>
+    );
+  }
+
+  const toggleSite = (siteId: string) =>
+    setCollapsedSites((prev) => ({ ...prev, [siteId]: !prev[siteId] }));
+
+  const toggleSubRow = (itemId: string) =>
+    setExpandedSubRows((prev) => ({ ...prev, [itemId]: !prev[itemId] }));
+
+  return (
+    <div className="w-full min-w-0 space-y-4">
+      {groupedSites.map((group) => {
+        const collapsed = !!collapsedSites[group.siteId];
+        const openCount = group.rows.filter((r) => !isItemClosed(r)).length;
+        const highCount = group.rows.filter((r) => !isItemClosed(r) && r.impactCode === "HIGH").length;
+        const overdueCount = group.rows.filter((r) => isItemOverdue(r, todayIso)).length;
+
+        return (
+          <section key={group.siteId} className="w-full min-w-0 overflow-hidden rounded-xl border border-border bg-surface">
+            {/* Site Group Header */}
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-sunken/70 px-3.5 py-2.5">
+              <AppButton
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => toggleSite(group.siteId)}
+                className="h-auto min-h-11 sm:min-h-8 max-w-full whitespace-normal gap-2 px-1.5 text-left font-semibold text-heading"
+              >
+                {collapsed ? (
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden />
+                ) : (
+                  <ChevronDown className="h-4 w-4 shrink-0 text-muted" aria-hidden />
+                )}
+                <span className="break-words text-[14px] font-semibold text-heading">{group.siteName}</span>
+                {group.siteType === "CROSS_SITE" && (
+                  <span className="rounded border border-border bg-surface px-1.5 py-0.5 text-[11px] font-medium text-subtle">
+                    Cross-Site Track
+                  </span>
+                )}
+              </AppButton>
+
+              <div className="flex flex-wrap items-center gap-2 text-[12px]">
+                {group.headName && (
+                  <span className="text-muted">
+                    Site Head: <span className="font-medium text-foreground">{group.headName}</span>
+                  </span>
+                )}
+                <span className="rounded-md border border-border bg-surface px-2 py-0.5 font-medium text-foreground tabular-nums">
+                  {openCount} Open / {group.rows.length} Total
+                </span>
+                {highCount > 0 && (
+                  <span className="rounded-md border border-danger-border bg-danger-soft px-2 py-0.5 font-medium text-danger-text tabular-nums">
+                    {highCount} High
+                  </span>
+                )}
+                {overdueCount > 0 && (
+                  <span className="rounded-md border border-warning-border bg-warning-soft px-2 py-0.5 font-medium text-warning-text tabular-nums">
+                    {overdueCount} Overdue
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {!collapsed && (
+              <>
+                {/* Desktop / Tablet Structured Table */}
+                <div className="hidden w-full min-w-0 md:block">
+                  <AppTableContainer className="w-full max-w-full overflow-x-auto">
+                    <AppTable>
+                      <AppTableHeader>
+                        <AppTableRow>
+                          <AppTableHead className="w-16">S.I.</AppTableHead>
+                          <AppTableHead className="min-w-[280px]">
+                            {mode === "RED_FLAG" ? "Critical Red Flag & Sub-Items" : "Milestone / Deliverable"}
+                          </AppTableHead>
+                          <AppTableHead className="w-40">Action By & Owner</AppTableHead>
+                          <AppTableHead className="w-28">Impact</AppTableHead>
+                          <AppTableHead className="w-24">Raised / Age</AppTableHead>
+                          <AppTableHead className="w-36">Target Date Stack</AppTableHead>
+                          <AppTableHead className="min-w-[200px]">Latest Remarks</AppTableHead>
+                          <AppTableHead className="w-32 text-right">Actions</AppTableHead>
+                        </AppTableRow>
+                      </AppTableHeader>
+                      <AppTableBody>
+                        {group.rows.map((item) => {
+                          const impact = getImpactBadgeTone(item.impactCode, item.statusCode);
+                          const status = getStatusBadgeTone(item.statusCode);
+                          const hasSubs = item.subItems.length > 0;
+                          const subsExpanded = !!expandedSubRows[item.id];
+                          const ageDays = diffDays(item.raisedOn, todayIso);
+
+                          return (
+                            <React.Fragment key={item.id}>
+                              <AppTableRow className="align-top">
+                                <AppTableCell className="font-mono text-[12px] text-muted tabular-nums">
+                                  <div>{item.serialNo}</div>
+                                  <div className="text-[10.5px] text-subtle">{item.code}</div>
+                                </AppTableCell>
+
+                                <AppTableCell>
+                                  <div className="space-y-1.5">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      {item.wingLabel && (
+                                        <span className="inline-flex items-center rounded border border-border bg-sunken px-1.5 py-0.5 text-[11px] font-medium text-subtle">
+                                          {item.wingLabel}
+                                        </span>
+                                      )}
+                                      {item.categoryName && (
+                                        <span className="inline-flex items-center rounded border border-border bg-surface px-1.5 py-0.5 text-[11px] text-muted">
+                                          {item.categoryName}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <AppButton
+                                      type="button"
+                                      variant="link"
+                                      onClick={() => onOpenTimeline(item)}
+                                      className="h-auto justify-start whitespace-normal text-left text-[13.5px] font-medium text-heading hover:text-primary"
+                                    >
+                                      {item.title}
+                                    </AppButton>
+                                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                      {hasSubs && (
+                                        <AppButton
+                                          type="button"
+                                          variant="ghost"
+                                          size="sm"
+                                          onClick={() => toggleSubRow(item.id)}
+                                          className="h-6 gap-1 px-1.5 text-[11.5px] text-accent-soft-text"
+                                        >
+                                          <ListChecks className="h-3.5 w-3.5" aria-hidden />
+                                          {subsExpanded ? "Hide" : "Show"} {item.subItems.length} sub-items ({item.progressPercent}%)
+                                        </AppButton>
+                                      )}
+                                      {canManage && mode === "RED_FLAG" && (
+                                        <AppButton
+                                          type="button"
+                                          variant="ghost"
+                                          size="sm"
+                                          onClick={() => onAddSubItem(item)}
+                                          className="h-6 gap-1 px-1.5 text-[11.5px] text-muted hover:text-foreground"
+                                        >
+                                          <Plus className="h-3 w-3" aria-hidden />
+                                          Sub-item
+                                        </AppButton>
+                                      )}
+                                    </div>
+                                  </div>
+                                </AppTableCell>
+
+                                <AppTableCell>
+                                  <div className="space-y-1 text-[12.5px]">
+                                    <div className="font-medium text-foreground">{item.actionByLabel || "Unassigned"}</div>
+                                    {item.ownerName && (
+                                      <div className="text-[11.5px] text-muted">Lead: {item.ownerName}</div>
+                                    )}
+                                    {item.secondaryOwnerName && (
+                                      <div className="text-[11px] text-muted">+ {item.secondaryOwnerName}</div>
+                                    )}
+                                  </div>
+                                </AppTableCell>
+
+                                <AppTableCell>
+                                  <div className="space-y-1">
+                                    <span
+                                      className={cn(
+                                        "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11.5px] font-medium",
+                                        impact.pillClass
+                                      )}
+                                    >
+                                      <span
+                                        className="h-2 w-2 rounded-full"
+                                        style={{ backgroundColor: impact.dotColor }}
+                                        aria-hidden
+                                      />
+                                      {impact.label}
+                                    </span>
+                                    <div>
+                                      <span
+                                        className={cn(
+                                          "inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-medium",
+                                          status.pillClass
+                                        )}
+                                      >
+                                        {status.label}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </AppTableCell>
+
+                                <AppTableCell className="text-[12px] tabular-nums">
+                                  <div className="text-foreground">{fmtShortDate(item.raisedOn)}</div>
+                                  {ageDays !== null && !isItemClosed(item) && (
+                                    <div className="text-[11px] text-muted">{ageDays}d open</div>
+                                  )}
+                                </AppTableCell>
+
+                                <AppTableCell>
+                                  <TargetStack item={item} todayIso={todayIso} />
+                                </AppTableCell>
+
+                                <AppTableCell className="text-[12.5px] text-subtle">
+                                  <p className="line-clamp-3 whitespace-pre-wrap">{item.latestRemarks || "—"}</p>
+                                  {item.remarksAsOf && (
+                                    <div className="mt-1 text-[10.5px] text-muted">As of {fmtShortDate(item.remarksAsOf)}</div>
+                                  )}
+                                </AppTableCell>
+
+                                <AppTableCell className="text-right">
+                                  <div className="flex flex-wrap justify-end gap-1">
+                                    <AppButton
+                                      type="button"
+                                      variant="outline"
+                                      size="icon-sm"
+                                      title="Timeline & Revisions"
+                                      onClick={() => onOpenTimeline(item)}
+                                    >
+                                      <History className="h-3.5 w-3.5" aria-hidden />
+                                    </AppButton>
+                                    {canManage && (
+                                      <AppButton
+                                        type="button"
+                                        variant="outline"
+                                        size="icon-sm"
+                                        title="Edit Tracker Item"
+                                        onClick={() => onEditItem(item)}
+                                      >
+                                        <Edit3 className="h-3.5 w-3.5" aria-hidden />
+                                      </AppButton>
+                                    )}
+                                    {canAdmin && (
+                                      <AppButton
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        title="Delete Item"
+                                        className="text-danger-text hover:bg-danger-soft"
+                                        onClick={() => onDeleteItem(item)}
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                                      </AppButton>
+                                    )}
+                                  </div>
+                                </AppTableCell>
+                              </AppTableRow>
+
+                              {hasSubs && subsExpanded && (
+                                <AppTableRow className="bg-sunken/40">
+                                  <AppTableCell colSpan={8} className="px-6 py-3">
+                                    <div className="space-y-2 rounded-lg border border-border bg-surface p-3">
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div className="text-[12px] font-semibold text-heading">
+                                          Numbered Sub-Items ({item.subItems.filter((s) => s.statusCode === "COMPLETED").length}/{item.subItems.length} completed)
+                                        </div>
+                                        {canManage && (
+                                          <AppButton
+                                            type="button"
+                                            size="sm"
+                                            variant="secondary"
+                                            leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden />}
+                                            onClick={() => onAddSubItem(item)}
+                                          >
+                                            Add Sub-Item
+                                          </AppButton>
+                                        )}
+                                      </div>
+
+                                      <div className="divide-y divide-border">
+                                        {item.subItems.map((sub) => {
+                                          const done = sub.statusCode === "COMPLETED";
+                                          const subOverdue =
+                                            !done && !!sub.currentTargetDate && sub.currentTargetDate.slice(0, 10) < todayIso;
+                                          return (
+                                            <div
+                                              key={sub.id}
+                                              className="flex flex-wrap items-center justify-between gap-2 py-2 text-[12.5px]"
+                                            >
+                                              <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                                                {canManage ? (
+                                                  <AppButton
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon-sm"
+                                                    title={done ? "Reopen Sub-Item" : "Mark Completed"}
+                                                    onClick={() => onToggleSubItemStatus(item, sub)}
+                                                    className={cn("mt-0.5 h-6 w-6", done ? "text-success-text" : "text-muted")}
+                                                  >
+                                                    <CheckCircle2 className="h-4 w-4" aria-hidden />
+                                                  </AppButton>
+                                                ) : (
+                                                  <span className="mt-1 font-mono text-[11.5px] text-muted">{sub.seqNo}.</span>
+                                                )}
+                                                <div className="min-w-0 flex-1">
+                                                  <div className="flex flex-wrap items-center gap-1.5">
+                                                    <span className="font-mono text-[11.5px] text-muted">#{sub.seqNo}</span>
+                                                    {sub.wingGroup && (
+                                                      <span className="rounded border border-border bg-sunken px-1.5 py-0.5 text-[10.5px] font-medium text-subtle">
+                                                        {sub.wingGroup}
+                                                      </span>
+                                                    )}
+                                                    <span className={cn("font-medium", done ? "line-through text-muted" : "text-foreground")}>
+                                                      {sub.title}
+                                                    </span>
+                                                  </div>
+                                                  {(sub.ownerName || sub.remarks) && (
+                                                    <div className="mt-0.5 text-[11.5px] text-muted">
+                                                      {sub.ownerName ? `Owner: ${sub.ownerName}` : ""}
+                                                      {sub.ownerName && sub.remarks ? " · " : ""}
+                                                      {sub.remarks || ""}
+                                                    </div>
+                                                  )}
+                                                </div>
+                                              </div>
+
+                                              <div className="flex flex-wrap items-center gap-2 text-[12px] tabular-nums">
+                                                {sub.revisedDatesHistory.map((r, i) => (
+                                                  <span key={`${r.date}-${i}`} className="line-through text-muted">
+                                                    {fmtShortDate(r.date)}
+                                                  </span>
+                                                ))}
+                                                <span
+                                                  className={cn(
+                                                    "font-medium",
+                                                    done ? "text-success-text" : subOverdue ? "text-danger-text" : "text-foreground"
+                                                  )}
+                                                >
+                                                  {fmtShortDate(sub.currentTargetDate)}
+                                                </span>
+                                                {canManage && (
+                                                  <AppButton
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon-sm"
+                                                    onClick={() => onEditSubItem(item, sub)}
+                                                    title="Edit Sub-Item"
+                                                  >
+                                                    <Edit3 className="h-3.5 w-3.5" aria-hidden />
+                                                  </AppButton>
+                                                )}
+                                              </div>
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+                                  </AppTableCell>
+                                </AppTableRow>
+                              )}
+                            </React.Fragment>
+                          );
+                        })}
+                      </AppTableBody>
+                    </AppTable>
+                  </AppTableContainer>
+                </div>
+
+                {/* Mobile Cards (< md) */}
+                <div className="w-full min-w-0 divide-y divide-border md:hidden">
+                  {group.rows.map((item) => {
+                    const impact = getImpactBadgeTone(item.impactCode, item.statusCode);
+                    const status = getStatusBadgeTone(item.statusCode);
+                    const hasSubs = item.subItems.length > 0;
+                    const subsExpanded = !!expandedSubRows[item.id];
+
+                    return (
+                      <div key={item.id} className="min-w-0 space-y-2.5 p-3.5">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                            <span className="font-mono font-semibold text-muted">#{item.serialNo}</span>
+                            <span className="text-muted">({item.code})</span>
+                            {item.wingLabel && (
+                              <span className="rounded border border-border bg-sunken px-1.5 py-0.5 font-medium text-subtle">
+                                {item.wingLabel}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className={cn("inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium", impact.pillClass)}>
+                              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: impact.dotColor }} aria-hidden />
+                              {impact.label}
+                            </span>
+                            <span className={cn("rounded border px-1.5 py-0.5 text-[11px] font-medium", status.pillClass)}>
+                              {status.label}
+                            </span>
+                          </div>
+                        </div>
+
+                        <p className="break-words text-[14px] font-medium leading-snug text-heading">{item.title}</p>
+
+                        <div className="grid grid-cols-1 gap-2 rounded-lg border border-border bg-sunken/50 p-2.5 text-[12px] sm:grid-cols-2">
+                          <div className="min-w-0">
+                            <div className="text-[11px] text-muted">Action By</div>
+                            <div className="break-words font-medium text-foreground">{item.actionByLabel || "Unassigned"}</div>
+                            {item.ownerName && <div className="break-words text-[11px] text-muted">{item.ownerName}</div>}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[11px] text-muted">Target Date</div>
+                            <TargetStack item={item} todayIso={todayIso} />
+                          </div>
+                        </div>
+
+                        {item.latestRemarks && (
+                          <div className="break-words text-[12.5px] text-subtle">
+                            <span className="font-medium text-foreground">Remarks: </span>
+                            {item.latestRemarks}
+                          </div>
+                        )}
+
+                        {hasSubs && (
+                          <div className="min-w-0 rounded-lg border border-border bg-sunken/40 p-2.5">
+                            <AppButton
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => toggleSubRow(item.id)}
+                              className="h-auto min-h-11 w-full justify-between whitespace-normal px-1 text-left text-[12.5px] font-medium text-accent-soft-text"
+                            >
+                              <span className="flex items-center gap-1.5">
+                                <ListChecks className="h-4 w-4" aria-hidden />
+                                {item.subItems.length} Sub-Items ({item.progressPercent}% done)
+                              </span>
+                              {subsExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                            </AppButton>
+                            {subsExpanded && (
+                              <div className="mt-2 space-y-2 border-t border-border pt-2">
+                                {item.subItems.map((sub) => (
+                                  <div key={sub.id} className="flex items-start justify-between gap-2 text-[12px]">
+                                    <div className="min-w-0 flex-1">
+                                      <span className="font-mono text-muted">#{sub.seqNo} </span>
+                                      <span className={sub.statusCode === "COMPLETED" ? "line-through text-muted" : "text-foreground"}>
+                                        {sub.title}
+                                      </span>
+                                      <div className="text-[11px] text-muted">
+                                        {fmtShortDate(sub.currentTargetDate)} {sub.ownerName ? `· ${sub.ownerName}` : ""}
+                                      </div>
+                                    </div>
+                                    {canManage && (
+                                      <AppButton
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        className="min-h-11 px-2.5"
+                                        onClick={() => onToggleSubItemStatus(item, sub)}
+                                      >
+                                        {sub.statusCode === "COMPLETED" ? "Reopen" : "Done"}
+                                      </AppButton>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <AppButton
+                            type="button"
+                            variant="outline"
+                            size="md"
+                            className="min-h-11 flex-1"
+                            leftIcon={<Clock className="h-4 w-4" aria-hidden />}
+                            onClick={() => onOpenTimeline(item)}
+                          >
+                            Timeline
+                          </AppButton>
+                          {canManage && (
+                            <AppButton
+                              type="button"
+                              variant="secondary"
+                              size="md"
+                              className="min-h-11 flex-1"
+                              leftIcon={<Edit3 className="h-4 w-4" aria-hidden />}
+                              onClick={() => onEditItem(item)}
+                            >
+                              Edit
+                            </AppButton>
+                          )}
+                          {canAdmin && (
+                            <AppButton
+                              type="button"
+                              variant="ghost"
+                              size="md"
+                              className="min-h-11 text-danger-text"
+                              onClick={() => onDeleteItem(item)}
+                            >
+                              <Trash2 className="h-4 w-4" aria-hidden />
+                            </AppButton>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
