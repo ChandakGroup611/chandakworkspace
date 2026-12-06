@@ -12,24 +12,24 @@ DECLARE
     "ADMIN": "DASH_ADMIN"
   }'::jsonb;
   r record;
-  v_new jsonb;
+  v_new text[];
 BEGIN
-  -- 1. Migrate module_roles.permissions jsonb array for DASHBOARDS
+  -- 1. Migrate module_roles.permissions (text[]) for DASHBOARDS
   FOR r IN
-    SELECT id, permissions
+    SELECT role_code, permissions
     FROM public.module_roles
     WHERE module_code = 'DASHBOARDS'
   LOOP
     SELECT COALESCE(
-      jsonb_agg(DISTINCT COALESCE(v_map ->> elem, elem)),
-      '[]'::jsonb
+      array_agg(DISTINCT COALESCE(v_map ->> elem, elem)),
+      '{}'::text[]
     )
     INTO v_new
-    FROM jsonb_array_elements_text(COALESCE(r.permissions, '[]'::jsonb)) AS elem;
+    FROM unnest(COALESCE(r.permissions, '{}'::text[])) AS elem;
 
     UPDATE public.module_roles
     SET permissions = v_new
-    WHERE id = r.id;
+    WHERE module_code = 'DASHBOARDS' AND role_code = r.role_code;
   END LOOP;
 
   -- 2. Migrate module_role_overrides.permission_code for DASHBOARDS

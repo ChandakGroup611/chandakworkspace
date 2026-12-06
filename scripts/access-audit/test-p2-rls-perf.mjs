@@ -87,9 +87,9 @@ if (!process.env.DATABASE_URL) {
 
     // 2b. Backup table protection
     const openBackups = await client.query(`
-      SELECT c.relname FROM pg_class c
+      SELECT n.nspname || '.' || c.relname AS relname FROM pg_class c
       JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname LIKE 'backup\\_%' ESCAPE '\\' AND c.relrowsecurity = false
+      WHERE n.nspname IN ('public', 'archive') AND c.relkind = 'r' AND c.relname LIKE 'backup\\_%' ESCAPE '\\' AND c.relrowsecurity = false
     `);
     if (openBackups.rows.length > 0) {
       fail(`Unprotected backup tables remain: ${openBackups.rows.length}`);
@@ -109,12 +109,12 @@ if (!process.env.DATABASE_URL) {
     }
 
     // 2d. Simulate anon access denial via savepoints
-    for (const tbl of ["active_sessions", "master_cities", "core_module_settings", "rbac_sync_audit_logs", "backup_tasks_20261119"]) {
+    for (const tbl of ["public.active_sessions", "public.master_cities", "public.core_module_settings", "public.rbac_sync_audit_logs", "archive.backup_tasks_20261119"]) {
       await client.query("SAVEPOINT sp_anon");
       await client.query("SET LOCAL ROLE anon");
       let denied = false;
       try {
-        const res = await client.query(`SELECT count(*) AS cnt FROM public.${tbl}`);
+        const res = await client.query(`SELECT count(*) AS cnt FROM ${tbl}`);
         if (Number(res.rows[0]?.cnt || 0) === 0) {
           // RLS filtered all rows cleanly or denied
           denied = true;
@@ -125,9 +125,9 @@ if (!process.env.DATABASE_URL) {
         await client.query("ROLLBACK TO SAVEPOINT sp_anon");
       }
       if (!denied) {
-        fail(`anon could read non-empty restricted table public.${tbl}`);
+        fail(`anon could read non-empty restricted table ${tbl}`);
       } else {
-        ok(`anon denied/isolated on public.${tbl}`);
+        ok(`anon denied/isolated on ${tbl}`);
       }
     }
 

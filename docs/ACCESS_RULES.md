@@ -1,8 +1,8 @@
 # Chandak Workspace — Platform Access Rules & Security Architecture (ACCESS_RULES.md)
 
-**Document Version:** 1.0.0  
-**Effective Date:** 16 November 2026  
-**Status:** DRAFT FOR OWNER APPROVAL — PHASE 1 GOVERNANCE AUDIT  
+**Document Version:** 2.0.0  
+**Effective Date:** 06 December 2026  
+**Status:** APPROVED & ENFORCED (STABILIZATION BATCHES P0–P4 VERIFIED)  
 **Governing Standard:** Enterprise RBAC, Zero-Downtime Governance, Strict Server-Side Identity Verification
 
 ---
@@ -408,5 +408,20 @@ Before proceeding to **Phase 2 (Automated Code Audit)**, this Access Rules speci
 - [x] Phase 1: All 15 modules documented with exact CRUD permissions, record-level scopes, and historical discrepancies.
 - [x] Phase 1: Zero unauthorized code modifications applied during rule formulation.
 - [x] Phase 1: TypeScript compilation (`npx tsc --noEmit`) and production build (`npm run build`) passing.
-- [ ] **Owner Approval Received for docs/ACCESS_RULES.md** (Required to proceed to Phase 2).
+- [x] Owner Approval Received & Batches P0–P4 Implemented (`2026-12-05` to `2026-12-06`).
+
+---
+
+## 6. Hardened Stabilization Governance (Batches P0–P4 Enforced)
+
+1. **Consolidated 9-Module RBAC Configuration:**
+   - All modules use `UniversalRbacConsole` / `IAMGovernanceCockpit` backed by `lib/permissions/dependency-rules.ts` (`validateFlatPermissionsAgainstManifest`, `NONE` scope = `[]`, View-OFF cascading clear on dependent Create/Edit/Delete/Approve/Export flags).
+   - No per-checkbox DB autosave; saving executes atomically on **Save Changes** and increments `user_permission_versions.version` while broadcasting `chandak_rbac_sync` for immediate session refresh without logout/login.
+2. **Dashboards & Role-Bypass Closures:**
+   - Dashboards module permissions are strictly `DASH_*`-prefixed (`DASH_VIEW`, `DASH_DETAILS`, `DASH_EXPORT`, `DASH_SCHEDULE`, `DASH_CHAT`, `DASH_ADMIN`) via `20261205193000_dashboards_prefixed_permissions.sql`.
+   - `USERS_MANAGE` does not authorize cross-module `/rbac` administration (`lib/actions/module-rbac.ts`). Legacy `ROLE_ADMIN`, `ADMIN`, `app_metadata`, and `current_user = 'postgres'` bypasses are stripped from JS guards and Postgres `fn_is_super_admin()` / `is_super_admin()` (`20261206000000_p2_rls_hardening.sql`).
+3. **Storage & Endpoint Fail-Closed Enforcement:**
+   - `amc-attachments`, `task_attachments`, `ticket_attachments`, `vehicle-documents`, `design-drawings`, `dms-documents`, `evidence-vault`, `requirement-files`, `resolution-files`, `audit-reports`, `chat-attachments`, and `sop-originals` are private buckets (`public = false`) served only via authenticated signed URLs or hardened `/api/proxy-attachment/[id]`.
+   - Historical `backup_*_20261119` and `deprecated_sub_*` tables are isolated inside `archive` schema (`20261206020000_p4_archive_obsolete_objects.sql`) with zero `anon`/`authenticated` grants.
+   - `scripts/ci-rbac-checks.mjs` blocks any unguarded `app/api/**/route.ts`, `.github/workflows/deploy.yml` enforces `npm run ui:check` and `scan-api-contracts.ts --check`, and `scripts/access-audit/test-p0..p4` verify live invariants.
 

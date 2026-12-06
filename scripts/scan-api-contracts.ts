@@ -118,10 +118,12 @@ export function scanCodebaseCalls(routes: ApiRouteInfo[]) {
       // Only check internal /api/ routes
       if (!rawUrl.startsWith("/api/")) continue;
 
-      // Clean template strings e.g. /api/proxy-attachment/${id} -> /api/proxy-attachment/[id]
+      // Strip trailing dynamic query suffix (including ternary query builders truncated at nested backticks)
       const cleanUrl = rawUrl
+        .replace(/\$\{[^}]*\?[^}]*\}?$/g, "")
+        .replace(/\$\{[^}]*$/g, "")
         .split("?")[0]
-        .replace(/\$\{[^}]+\}/g, (m) => "[id]");
+        .replace(/\$\{[^}]+\}/g, "[id]");
 
       // Look around fetch call for method: "..."
       const windowAround = content.slice(match.index, match.index + 250);
@@ -161,17 +163,23 @@ export function scanCodebaseCalls(routes: ApiRouteInfo[]) {
 }
 
 async function main() {
+  const isCheckOnly = process.argv.includes("--check");
   const routes = discoverRoutes();
   console.log(`Discovered ${routes.length} total routes (${routes.filter(r => r.type === 'api').length} API, ${routes.filter(r => r.type === 'page').length} Pages)`);
 
-  const md = generateRoutesMd(routes);
-  fs.writeFileSync(path.resolve("docs/ROUTES.md"), md, "utf8");
-  console.log("Wrote authoritative docs/ROUTES.md");
+  if (!isCheckOnly) {
+    const md = generateRoutesMd(routes);
+    fs.writeFileSync(path.resolve("docs/ROUTES.md"), md, "utf8");
+    console.log("Wrote authoritative docs/ROUTES.md");
+  }
 
   const mismatches = scanCodebaseCalls(routes);
   console.log(`\nScan complete: Found ${mismatches.length} method or route mismatches.`);
   if (mismatches.length > 0) {
     console.table(mismatches);
+    if (isCheckOnly) {
+      process.exit(1);
+    }
   }
 }
 

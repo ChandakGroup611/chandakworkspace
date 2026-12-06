@@ -275,6 +275,8 @@ DECLARE
 BEGIN
   FOREACH iam_tbl IN ARRAY ARRAY['roles', 'permissions', 'role_permissions', 'user_roles'] LOOP
     IF to_regclass('public.' || quote_ident(iam_tbl)) IS NOT NULL THEN
+      EXECUTE format('DROP POLICY IF EXISTS p2_%I_auth_read ON public.%I', iam_tbl, iam_tbl);
+      EXECUTE format('DROP POLICY IF EXISTS p2_%I_iam_write ON public.%I', iam_tbl, iam_tbl);
       EXECUTE format(
         'CREATE POLICY p2_%I_auth_read ON public.%I FOR SELECT TO authenticated USING (true)',
         iam_tbl, iam_tbl
@@ -301,6 +303,8 @@ DECLARE
 BEGIN
   FOREACH m_tbl IN ARRAY master_tables LOOP
     IF to_regclass('public.' || quote_ident(m_tbl)) IS NOT NULL THEN
+      EXECUTE format('DROP POLICY IF EXISTS p2_%I_auth_read ON public.%I', m_tbl, m_tbl);
+      EXECUTE format('DROP POLICY IF EXISTS p2_%I_admin_write ON public.%I', m_tbl, m_tbl);
       EXECUTE format(
         'CREATE POLICY p2_%I_auth_read ON public.%I FOR SELECT TO authenticated USING (true)',
         m_tbl, m_tbl
@@ -347,6 +351,7 @@ DECLARE
 BEGIN
   FOREACH tw_tbl IN ARRAY tw_tables LOOP
     IF to_regclass('public.' || quote_ident(tw_tbl)) IS NOT NULL THEN
+      EXECUTE format('DROP POLICY IF EXISTS p2_%I_task_module_all ON public.%I', tw_tbl, tw_tbl);
       EXECUTE format(
         'CREATE POLICY p2_%I_task_module_all ON public.%I FOR ALL TO authenticated USING (public.fn_is_super_admin() OR public.fn_has_module_access(''TASK_WORKFLOW'')) WITH CHECK (public.fn_is_super_admin() OR public.fn_has_module_access(''TASK_WORKFLOW''))',
         tw_tbl, tw_tbl
@@ -362,6 +367,7 @@ DECLARE
 BEGIN
   FOREACH msg_tbl IN ARRAY ARRAY['messenger_conversations', 'messenger_messages', 'messenger_participants', 'messenger_reactions'] LOOP
     IF to_regclass('public.' || quote_ident(msg_tbl)) IS NOT NULL THEN
+      EXECUTE format('DROP POLICY IF EXISTS p2_%I_messenger_read ON public.%I', msg_tbl, msg_tbl);
       EXECUTE format(
         'CREATE POLICY p2_%I_messenger_read ON public.%I FOR SELECT TO authenticated USING (public.fn_is_super_admin() OR public.fn_has_module_access(''CHANDAK_MESSENGER'') OR public.fn_has_module_access(''TASK_WORKFLOW''))',
         msg_tbl, msg_tbl
@@ -383,6 +389,8 @@ DECLARE
 BEGIN
   FOREACH v_tbl IN ARRAY veh_tables LOOP
     IF to_regclass('public.' || quote_ident(v_tbl)) IS NOT NULL THEN
+      EXECUTE format('DROP POLICY IF EXISTS p2_%I_vehicle_read ON public.%I', v_tbl, v_tbl);
+      EXECUTE format('DROP POLICY IF EXISTS p2_%I_vehicle_write ON public.%I', v_tbl, v_tbl);
       EXECUTE format(
         'CREATE POLICY p2_%I_vehicle_read ON public.%I FOR SELECT TO authenticated USING (public.fn_is_super_admin() OR public.fn_has_module_access(''VEHICLE_DESK''))',
         v_tbl, v_tbl

@@ -20,7 +20,6 @@ import Sidebar from "./Sidebar";
 import Navbar from "./Navbar";
 import GlobalShortcuts from "./GlobalShortcuts";
 import MobileBottomNav from "./MobileBottomNav";
-import DeploymentVersionBanner from "./DeploymentVersionBanner";
 import { ConfirmHost } from "@/components/ui/feedback/confirm";
 import { TableCardLabels } from "@/components/ui/TableCardLabels";
 import { ScreenFit } from "@/components/ui/ScreenFit";
@@ -115,7 +114,6 @@ export default function WorkspaceShell({ children }: { children: React.ReactNode
   if (isAuthRoute) {
     return (
       <div className="min-h-dvh bg-background text-foreground">
-        <DeploymentVersionBanner />
         <SystemMessengerNotifier />
         {children}
         <ConfirmHost />
@@ -130,7 +128,6 @@ export default function WorkspaceShell({ children }: { children: React.ReactNode
       </Suspense>
 
       <div className="relative flex min-w-0 flex-1 flex-col">
-        <DeploymentVersionBanner />
         <SystemMessengerNotifier />
         <Navbar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
         <main

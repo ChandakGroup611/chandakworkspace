@@ -59,15 +59,7 @@ jobs:
           echo "Workflow dispatch input: ${{ inputs.mode }}"
 
           IS_EXPRESS=false
-          if [ "$CURRENT_UTC" -le "$EXPIRY_UTC" ]; then
-            if echo "$COMMIT_MSG" | grep -qi "\[express\]" || [ "${{ inputs.mode }}" = "express" ]; then
-              echo "EXPRESS MODE ACTIVE: Skipping test/approval governance gates today."
-              IS_EXPRESS=true
-            fi
-          else
-            echo "DATE GUARD TRIGGERED: Current time ($CURRENT_UTC) is past 2026-11-19T18:29:59Z. [express] is ignored; enforcing full pipeline."
-          fi
-
+          echo "Full governance gates enforced (no express bypass)."
           echo "is_express=$IS_EXPRESS" >> "$GITHUB_OUTPUT"
 
   # =========================================================================
@@ -117,6 +109,9 @@ jobs:
 
       - name: Run ESLint
         run: npx eslint .
+
+      - name: Run UDS UI/UX Design Standard Gate (0 errors required)
+        run: npm run ui:check
 
   security:
     name: "Gate 3: Security Audit (npm audit)"
@@ -362,8 +357,10 @@ jobs:
       - name: Install dependencies
         run: npm ci --legacy-peer-deps --prefer-offline --no-audit --no-fund
 
-      - name: Run Dead Link & Route Contract Integrity Gate
-        run: npx tsx scripts/check-dead-links.ts --ci
+      - name: Run Dead Link & API Contract Integrity Gates
+        run: |
+          npx tsx scripts/check-dead-links.ts --ci
+          npx tsx scripts/scan-api-contracts.ts --check
 
       - name: Run Database Migration & Schema Health Gate
         env:

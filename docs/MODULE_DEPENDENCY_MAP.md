@@ -43,8 +43,9 @@ app/layout.tsx (Server Component)
   - `role_permissions` (join table)
   - `permissions` (permission codes: `TASKS_VIEW`, `REQUIREMENTS_VIEW`, etc.)
   - `user_roles` (secondary roles)
-- **Realtime Listeners**:
-  - Supabase Channel: `iam_global_permissions_sync` (listens to `role_permissions`, `roles`, `user_master`, `user_roles`)
+- **Realtime & Cross-Tab Listeners**:
+  - Supabase Channel: `iam_global_permissions_sync` + `user_permission_versions` live change detection, plus `BroadcastChannel` (`chandak_rbac_sync`) triggered on atomic `Save Changes`.
+  - Canonical Deployment Banner: Mounted once in `app/layout.tsx` via `components/errors/DeploymentVersionBanner.tsx` (duplicate `WorkspaceShell` banner removed in P4).
 
 ### B. `Sidebar` (`components/layout/Sidebar.tsx`)
 - **Type**: Client Component
@@ -108,3 +109,8 @@ app/layout.tsx (Server Component)
   - `active_sessions`
   - `auth_session_logs`
   - `user_master`
+
+### F. Automated CI & Pre-Deploy Stabilization Gates (`.github/workflows/deploy.yml`)
+- `npm run ui:check` (blocking UDS 0-error audit in `lint` gate)
+- `node scripts/ci-rbac-checks.mjs` (manifest dependency + `app/api/**` auth coverage + retired artifact checks in `access` gate)
+- `npx tsx scripts/check-dead-links.ts --ci` and `npx tsx scripts/scan-api-contracts.ts --check` (blocking route & contract checks in `routes_integrity` gate)

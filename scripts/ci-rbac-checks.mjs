@@ -326,10 +326,71 @@ assertPresent(
   "getRequirementById must check record-level access directly without loading 1000 rows"
 );
 
+// 9. Batch P4: Dead code stay-removed guard, Archive migration, and universal app/api/** auth coverage
+const retiredMustStayDeleted = [
+  "app/meet/settings/rbac/MeetRbacClient.tsx",
+  "lib/actions/meet/rbac.ts",
+  "app/requirements/[id]/page.tsx.backup",
+  "app/requirements/[id]/page_backup.tsx",
+  "components/layout/DeploymentVersionBanner.tsx",
+  "components/dashboard/panels",
+  "components/amc/AMCAllocationModal.tsx",
+  "components/amc/AMCContractsListTab.tsx",
+  "components/amc/AMCOverviewTab.tsx",
+  "components/amc/AMCExecutiveDashboard.tsx",
+  "components/amc/AMCReportsHistoryTab.tsx",
+  "components/amc/AMCSubscriptionsListTab.tsx",
+];
+for (const retired of retiredMustStayDeleted) {
+  if (fs.existsSync(path.join(rootDir, retired))) {
+    fail("CLEANUP", `Retired P4 artifact reappeared: ${retired}`);
+  }
+}
+
+assertPresent(
+  "supabase/migrations/20261206020000_p4_archive_obsolete_objects.sql",
+  /CREATE SCHEMA IF NOT EXISTS archive/,
+  "P4 archive migration must isolate obsolete backup/deprecated tables in archive schema"
+);
+
+// Scan every route handler under app/api/**/route.ts to ensure none are accidentally unguarded
+const PUBLIC_OR_SIGNED_API_ROUTES = new Set([
+  "app/api/version/route.ts",
+  "app/api/build-info/route.ts",
+  "app/api/share/[token]/file/[itemId]/route.ts", // signed HMAC share session cookie + DB token
+  "app/api/log-http-error/route.ts", // anonymous/authenticated telemetry logger with payload bounds
+  "app/api/cron/audit-auto-run/route.ts",
+  "app/api/cron/dmac-sla/route.ts",
+  "app/api/cron/fleet-compliance-audit/route.ts",
+  "app/api/cron/meet-jobs/route.ts",
+  "app/api/cron/process-email-queue/route.ts",
+  "app/api/cron/tat-escalation/route.ts",
+  "app/api/webhooks/event-worker/route.ts", // bearer CRON_SECRET / SUPABASE_SERVICE_ROLE_KEY verified
+]);
+
+function walkApiRoutes(dir, out = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walkApiRoutes(full, out);
+    else if (entry.name === "route.ts") out.push(path.relative(rootDir, full).replace(/\\/g, "/"));
+  }
+  return out;
+}
+
+const apiRoutes = walkApiRoutes(path.join(rootDir, "app", "api"));
+const AUTH_GUARD_RE = /getUser\s*\(|getCachedUser|getAuthenticatedUser|requireAudit|requireDesign|dmsActor|requireMeet|requireEmailAdmin|hasPermission|hasAnyPermission|fetchComplianceWorkspaces|fetchVehiclePortalDetailsAction|verifyCron|CRON_SECRET/;
+for (const relRoute of apiRoutes) {
+  if (PUBLIC_OR_SIGNED_API_ROUTES.has(relRoute)) continue;
+  const src = readRel(relRoute);
+  if (!AUTH_GUARD_RE.test(src)) {
+    fail(relRoute, "API route lacks recognized server auth/permission guard and is not in PUBLIC_OR_SIGNED_API_ROUTES allowlist");
+  }
+}
+
 if (failures > 0) {
   console.error(`\n[RBAC CI Check] FAILED with ${failures} violation(s).`);
   process.exit(1);
 }
 
-console.log(`[RBAC CI Check] All ${manifestFiles.length} manifests & security invariants verified cleanly. PASSED.`);
+console.log(`[RBAC CI Check] All ${manifestFiles.length} manifests, ${apiRoutes.length} API routes & security invariants verified cleanly. PASSED.`);
 process.exit(0);
