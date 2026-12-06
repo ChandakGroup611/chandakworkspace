@@ -769,20 +769,6 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
                 <Download className="h-3.5 w-3.5" />
                 <span>Export JSON backup</span>
               </button>
-
-              <button
-                type="button"
-                onClick={async () => {
-                  if (await confirmAction({ title: "Reset all design masters?", description: "Every master returns to its initial blank state. Export a JSON backup first if you need the current data.", confirmLabel: "Reset masters", tone: "danger" })) {
-                    DesignMasterStore.resetToBlank();
-                    toast.info("Design masters reset to initial blank state.");
-                  }
-                }}
-                className="px-3.5 py-1.5 rounded-lg border border-danger-border bg-danger-soft hover:bg-danger-soft text-danger-text text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Reset to blank</span>
-              </button>
             </div>
           </div>
         </div>

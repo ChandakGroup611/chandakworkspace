@@ -91,33 +91,66 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
   // Resubmission form
   const [file, setFile] = useState<File | null>(null);
   const [cadFile, setCadFile] = useState<File | null>(null);
+  const [filePreviewUrl, setFilePreviewUrl] = useState<string | null>(null);
+  const [cadPreviewUrl, setCadPreviewUrl] = useState<string | null>(null);
   const [changeSummary, setChangeSummary] = useState("");
   const [responses, setResponses] = useState<Record<string, string>>({});
   const [showPostGfcRevise, setShowPostGfcRevise] = useState(false);
 
+  const drawingId = drawing?.id || null;
+  const loadedDrawingIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!file) {
+      setFilePreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setFilePreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  useEffect(() => {
+    if (!cadFile) {
+      setCadPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(cadFile);
+    setCadPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [cadFile]);
+
   const load = useCallback(async () => {
-    if (!drawing) return;
+    if (!drawingId) return;
     setLoading(true);
     setLoadError(null);
-    const res = await fetchDrawingDetailAction(drawing.id);
+    const res = await fetchDrawingDetailAction(drawingId);
     if (res.success) setDetail(res.data);
     else setLoadError(res.error);
     setLoading(false);
-  }, [drawing]);
+  }, [drawingId]);
 
   useEffect(() => {
-    setCode(null);
-    setCodeError(false);
-    setFinalizeGfcOnApprove(false);
-    setRemarks("");
-    setNewComments([]);
-    setFile(null);
-    setCadFile(null);
-    setChangeSummary("");
-    setResponses({});
-    setShowPostGfcRevise(false);
+    if (!drawingId) {
+      loadedDrawingIdRef.current = null;
+      return;
+    }
+    const isNewDrawing = loadedDrawingIdRef.current !== drawingId;
+    loadedDrawingIdRef.current = drawingId;
+    if (isNewDrawing) {
+      setCode(null);
+      setCodeError(false);
+      setFinalizeGfcOnApprove(false);
+      setRemarks("");
+      setNewComments([]);
+      setFile(null);
+      setCadFile(null);
+      setChangeSummary("");
+      setResponses({});
+      setShowPostGfcRevise(false);
+    }
     void load();
-  }, [load]);
+  }, [drawingId, load]);
 
   const status: string = detail?.drawing?.current_status || "";
   const dInfo: any = detail?.drawing || {};
@@ -907,14 +940,69 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                       ))}
                     </div>
                   )}
-                  <label className="block space-y-1">
-                    <span className="font-semibold text-foreground">Revised sheet (PDF) *</span>
+                  <div className="space-y-1.5">
+                    <span className="font-semibold text-foreground block">Revised sheet (PDF) *</span>
                     <input type="file" accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff" onChange={(e) => setFile(e.target.files?.[0] || null)} />
-                  </label>
-                  <label className="block space-y-1">
-                    <span className="font-semibold text-foreground">CAD file (optional)</span>
+                    {file && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-muted-foreground">
+                        <span className="font-mono text-foreground truncate max-w-[220px]">{file.name}</span>
+                        <span>({formatBytes(file.size)})</span>
+                        {filePreviewUrl && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => window.open(filePreviewUrl, "_blank", "noopener,noreferrer")}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-border bg-background hover:bg-surface-hover text-foreground font-medium"
+                            >
+                              <Eye className="h-3 w-3" /> View
+                            </button>
+                            <a
+                              href={filePreviewUrl}
+                              download={file.name}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-border bg-background hover:bg-surface-hover text-foreground font-medium"
+                            >
+                              <Download className="h-3 w-3" /> Download
+                            </a>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setFile(null)}
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-danger-text hover:bg-danger-soft"
+                          aria-label="Clear revised sheet"
+                        >
+                          <Trash2 className="h-3 w-3" /> Clear
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <div className="space-y-1.5">
+                    <span className="font-semibold text-foreground block">CAD file (optional)</span>
                     <input type="file" accept=".dwg,.dxf,.zip" onChange={(e) => setCadFile(e.target.files?.[0] || null)} />
-                  </label>
+                    {cadFile && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-muted-foreground">
+                        <span className="font-mono text-foreground truncate max-w-[220px]">{cadFile.name}</span>
+                        <span>({formatBytes(cadFile.size)})</span>
+                        {cadPreviewUrl && (
+                          <a
+                            href={cadPreviewUrl}
+                            download={cadFile.name}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-border bg-background hover:bg-surface-hover text-foreground font-medium"
+                          >
+                            <Download className="h-3 w-3" /> Download
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setCadFile(null)}
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-danger-text hover:bg-danger-soft"
+                          aria-label="Clear CAD file"
+                        >
+                          <Trash2 className="h-3 w-3" /> Clear
+                        </button>
+                      </div>
+                    )}
+                  </div>
                   <label className="block space-y-1">
                     <span className="font-semibold text-foreground">What changed</span>
                     <textarea
@@ -958,7 +1046,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                         {r.is_superseded && <span className="text-muted-foreground">superseded</span>}
                         <span className="text-muted-foreground">
                           {r.submitted_by_name ? `${r.submitted_by_name}, ` : ""}
-                          {r.submitted_at ? new Date(r.submitted_at).toLocaleDateString("en-IN") : ""}
+                          {r.submitted_at ? designDate(r.submitted_at) : ""}
                         </span>
                         {step && (
                           <span className="font-semibold">

@@ -28,6 +28,80 @@ import {
 import { createClient } from "@/utils/supabase/client";
 import { initializeAttachmentUpload } from "@/lib/actions/attachments";
 
+function StagedAttachmentChip({
+  file,
+  idx,
+  onViewAttachment,
+  onRemove,
+}: {
+  file: File;
+  idx: number;
+  onViewAttachment: (attachment: MessengerAttachment) => void;
+  onRemove: (idx: number) => void;
+}) {
+  const isImg = file.type.startsWith("image/");
+  const [blobUrl, setBlobUrl] = useState<string>("");
+
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    setBlobUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  const mockAtt: MessengerAttachment = {
+    id: `local-${idx}`,
+    name: file.name,
+    size: file.size,
+    type: file.type,
+    url: blobUrl,
+  };
+
+  return (
+    <div className="relative group flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-border bg-elevated text-xs shadow-sm shrink-0 max-w-[220px]">
+      {isImg ? (
+        <ImageIcon className="h-4 w-4 text-accent shrink-0" />
+      ) : (
+        <FileText className="h-4 w-4 text-success-text shrink-0" />
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-medium text-foreground text-[11px]" title={file.name}>
+          {file.name}
+        </p>
+        <p className="text-[11px] text-muted">{(file.size / 1024).toFixed(0)} KB</p>
+      </div>
+      <div className="flex items-center gap-1 shrink-0 ml-1">
+        <button
+          type="button"
+          onClick={() => onViewAttachment(mockAtt)}
+          disabled={!blobUrl}
+          className="p-1 text-muted hover:text-accent rounded transition-colors disabled:opacity-40"
+          title="View file preview"
+        >
+          <Eye className="h-3.5 w-3.5" />
+        </button>
+        {blobUrl && (
+          <a
+            href={blobUrl}
+            download={file.name}
+            className="p-1 text-muted hover:text-accent rounded transition-colors"
+            title="Download local copy"
+          >
+            <Download className="h-3.5 w-3.5" />
+          </a>
+        )}
+        <button
+          type="button"
+          onClick={() => onRemove(idx)}
+          className="p-1 text-muted hover:text-danger rounded transition-colors"
+          title="Remove attachment"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 interface MessageComposerProps {
   conversationId: string;
   users: WorkspaceUser[];
@@ -500,64 +574,15 @@ export function MessageComposer({
       {/* Staged Attachments Pre-upload Verification Bar (Zero Blind Uploads Compliance) */}
       {stagedFiles.length > 0 && (
         <div className="px-3 py-2 border-b border-border bg-surface/80 flex items-center gap-2 overflow-x-auto">
-          {stagedFiles.map((file, idx) => {
-            const isImg = file.type.startsWith("image/");
-            const fileBlobUrl = URL.createObjectURL(file);
-            const mockAtt: MessengerAttachment = {
-              id: `local-${idx}`,
-              name: file.name,
-              size: file.size,
-              type: file.type,
-              url: fileBlobUrl,
-            };
-
-            return (
-              <div
-                key={idx}
-                className="relative group flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-border bg-elevated text-xs shadow-sm shrink-0 max-w-[220px]"
-              >
-                {isImg ? (
-                  <ImageIcon className="h-4 w-4 text-accent shrink-0" />
-                ) : (
-                  <FileText className="h-4 w-4 text-success-text shrink-0" />
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-foreground text-[11px]" title={file.name}>
-                    {file.name}
-                  </p>
-                  <p className="text-[11px] text-muted">{(file.size / 1024).toFixed(0)} KB</p>
-                </div>
-
-                {/* Verification View & Download Triggers */}
-                <div className="flex items-center gap-1 shrink-0 ml-1">
-                  <button
-                    type="button"
-                    onClick={() => onViewAttachment(mockAtt)}
-                    className="p-1 text-muted hover:text-accent rounded transition-colors"
-                    title="View file preview"
-                  >
-                    <Eye className="h-3.5 w-3.5" />
-                  </button>
-                  <a
-                    href={fileBlobUrl}
-                    download={file.name}
-                    className="p-1 text-muted hover:text-accent rounded transition-colors"
-                    title="Download local copy"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => removeStagedFile(idx)}
-                    className="p-1 text-muted hover:text-danger rounded transition-colors"
-                    title="Remove attachment"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+          {stagedFiles.map((file, idx) => (
+            <StagedAttachmentChip
+              key={`${file.name}-${file.size}-${idx}`}
+              file={file}
+              idx={idx}
+              onViewAttachment={onViewAttachment}
+              onRemove={removeStagedFile}
+            />
+          ))}
         </div>
       )}
 

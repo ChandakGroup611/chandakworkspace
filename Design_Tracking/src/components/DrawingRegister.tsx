@@ -326,7 +326,11 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
           onDrawingUploaded={() => { /* create happens from the register header */ }}
           onEdit={() => setDrawingForm({ drawing: drawingForm.drawing, mode: "edit" })}
           onOpenFile={(d) => handleViewDrawing(d)}
-          onDrawingUpdated={(d) => { DesignMasterStore.saveDrawing(d); setEditedId(d.id); }}
+          onDrawingUpdated={async (d) => {
+            const res = await DesignMasterStore.saveDrawing(d);
+            if (res.success) setEditedId(d.id);
+            return res;
+          }}
         />
       )}
 

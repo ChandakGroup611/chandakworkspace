@@ -3839,20 +3839,19 @@ export class DesignMasterStore {
     return this.getDrawings().find(d => d.id === id);
   }
 
-  public static saveDrawing(drawing: DrawingItem): void {
-    const state = this.getState();
-    if (!state.drawings) state.drawings = [];
-    const index = state.drawings.findIndex(d => d.id === drawing.id);
-    if (index >= 0) {
-      state.drawings[index] = drawing;
-    } else {
-      state.drawings.unshift(drawing);
+  public static async saveDrawing(drawing: DrawingItem): Promise<{ success: boolean; error?: string }> {
+    try {
+      const res = await saveDrawingAction(drawing);
+      if (!res.success) {
+        await this.refreshDrawings().catch(() => {});
+        return { success: false, error: res.error || "Failed to save drawing." };
+      }
+      await this.refreshDrawings();
+      return { success: true };
+    } catch (err: any) {
+      await this.refreshDrawings().catch(() => {});
+      return { success: false, error: err?.message || "Failed to sync drawing to database." };
     }
-    this.notify();
-    saveDrawingAction(drawing)
-      .then(res => { if (!res.success) console.error("Drawing details not saved:", res.error); })
-      .catch(err => console.error("Failed to sync Drawing to database:", err))
-      .finally(() => { void this.refreshDrawings(); });
   }
 
   /**

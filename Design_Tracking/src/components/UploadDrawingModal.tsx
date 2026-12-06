@@ -44,7 +44,7 @@ interface UploadDrawingModalProps {
   drawing?: DrawingItem | null;
   /** create (default) · view (read-only) · edit (details only; file and revision change through Review) */
   recordMode?: RecordMode;
-  onDrawingUpdated?: (drawing: DrawingItem) => void;
+  onDrawingUpdated?: (drawing: DrawingItem) => void | Promise<{ success: boolean; error?: string } | void>;
   /** View mode: switch to edit. */
   onEdit?: () => void;
   /** View / edit mode: open the attached source file. */
@@ -479,10 +479,29 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
   // Staged local file state
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [stagedCadFile, setStagedCadFile] = useState<File | null>(null);
+  const [cadPreviewUrl, setCadPreviewUrl] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cadInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (cadPreviewUrl) URL.revokeObjectURL(cadPreviewUrl);
+    };
+  }, [cadPreviewUrl]);
 
   if (!isOpen) return null;
+
+  const MAX_DRAWING_BYTES = 28 * 1024 * 1024;
+  const ALLOWED_SHEET_EXTS = new Set(["pdf", "dwg", "dxf", "zip", "png", "jpg", "jpeg", "tif", "tiff"]);
+  const ALLOWED_CAD_EXTS = new Set(["dwg", "dxf", "zip"]);
 
   const handleFileChange = (file: File | null) => {
     setUploadError(null);
@@ -496,11 +515,24 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
       setFileTypeLabel("");
       return;
     }
+    const ext = (file.name.split(".").pop() || "").toLowerCase();
+    if (!ALLOWED_SHEET_EXTS.has(ext)) {
+      const msg = `Unsupported file format ".${ext || "unknown"}". Allowed: PDF, DWG, DXF, ZIP, PNG, JPG, TIFF.`;
+      setUploadError(msg);
+      toast.error(msg);
+      return;
+    }
+    if (file.size > MAX_DRAWING_BYTES) {
+      const msg = `File "${file.name}" exceeds the 28 MB maximum size limit.`;
+      setUploadError(msg);
+      toast.error(msg);
+      return;
+    }
     setSelectedFile(file);
     const formatted = formatBytes(file.size);
     setFileSize(formatted);
-    const ext = file.name.split(".").pop()?.toUpperCase() || "";
-    setFileTypeLabel(file.type ? `${ext ? `${ext} · ` : ""}${file.type}` : ext || "Unknown");
+    const upperExt = ext.toUpperCase();
+    setFileTypeLabel(file.type ? `${upperExt ? `${upperExt} · ` : ""}${file.type}` : upperExt || "Unknown");
     const objUrl = URL.createObjectURL(file);
     setPreviewUrl(objUrl);
 
@@ -509,6 +541,33 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
       const baseName = file.name.replace(/\.[^/.]+$/, "").replace(/[-_]/g, " ");
       setTitle(baseName);
     }
+  };
+
+  const handleCadFileChange = (cad: File | null) => {
+    setUploadError(null);
+    if (cadPreviewUrl) {
+      URL.revokeObjectURL(cadPreviewUrl);
+      setCadPreviewUrl(null);
+    }
+    if (!cad) {
+      setStagedCadFile(null);
+      return;
+    }
+    const ext = (cad.name.split(".").pop() || "").toLowerCase();
+    if (!ALLOWED_CAD_EXTS.has(ext)) {
+      const msg = `Unsupported CAD format ".${ext || "unknown"}". Allowed: DWG, DXF, ZIP.`;
+      setUploadError(msg);
+      toast.error(msg);
+      return;
+    }
+    if (cad.size > MAX_DRAWING_BYTES) {
+      const msg = `CAD file "${cad.name}" exceeds the 28 MB maximum size limit.`;
+      setUploadError(msg);
+      toast.error(msg);
+      return;
+    }
+    setStagedCadFile(cad);
+    setCadPreviewUrl(URL.createObjectURL(cad));
   };
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -553,20 +612,33 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
 
     // Edit: details only. The sheet code, revision and file change through Review / a new revision.
     if (recordMode === "edit" && d) {
-      onDrawingUpdated?.({
-        ...d,
-        title: title.trim(),
-        discipline,
-        project: project || d.project,
-        consultant: consultant.trim() || d.consultant,
-        subPackage: subPackage.trim() || undefined,
-        referenceNumber: referenceNumber.trim() || undefined,
-        drawingDate: drawingDate || undefined,
-        drawingType: drawingType || undefined,
-        fileSize: d.fileSize,
-        description: description.trim() || undefined,
-      });
-      onClose();
+      setSubmitting(true);
+      setUploadError(null);
+      try {
+        const updateRes = await onDrawingUpdated?.({
+          ...d,
+          title: title.trim(),
+          discipline,
+          project: project || d.project,
+          consultant: consultant.trim() || d.consultant,
+          subPackage: subPackage.trim() || undefined,
+          referenceNumber: referenceNumber.trim() || undefined,
+          drawingDate: drawingDate || undefined,
+          drawingType: drawingType || undefined,
+          fileSize: d.fileSize,
+          description: description.trim() || undefined,
+        });
+        if (updateRes && typeof updateRes === "object" && "success" in updateRes && !updateRes.success) {
+          throw new Error(updateRes.error || "Failed to save drawing changes.");
+        }
+        onClose();
+      } catch (err: any) {
+        const msg = err?.message || "Failed to save drawing changes.";
+        setUploadError(msg);
+        toast.error(msg);
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
 
@@ -584,6 +656,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
         const fd = new FormData();
         fd.append("drawingId", selectedPendingDrawingId);
         fd.append("file", selectedFile);
+        if (stagedCadFile) fd.append("cadFile", stagedCadFile);
         fd.append("changeSummary", description.trim() || "Design uploaded from Drawing Register for scheduled floor task");
         const res = await submitDrawingRevisionAction(fd);
         if (!res.success) throw new Error(res.error);
@@ -638,6 +711,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
         fd.append("consultantName", consultant.trim());
         fd.append("changeSummary", description.trim());
         fd.append("file", selectedFile);
+        if (stagedCadFile) fd.append("cadFile", stagedCadFile);
 
         const firstRes = await submitNewDrawingAction(fd);
         if (!firstRes.success) throw new Error(firstRes.error);
@@ -702,6 +776,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
         fd.append("consultantName", consultant.trim());
         fd.append("changeSummary", description.trim());
         fd.append("file", selectedFile);
+        if (stagedCadFile) fd.append("cadFile", stagedCadFile);
 
         const res = await submitNewDrawingAction(fd);
         if (!res.success) throw new Error(res.error);
@@ -1455,6 +1530,62 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
+              </div>
+            )}
+
+            {isCreate && (
+              <div className="mt-4 pt-4 border-t border-border/60 space-y-2">
+                <input
+                  ref={cadInputRef}
+                  type="file"
+                  accept=".dwg,.dxf,.zip"
+                  onChange={(e) => {
+                    handleCadFileChange(e.target.files?.[0] || null);
+                    if (e.target) e.target.value = "";
+                  }}
+                  className="hidden"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-foreground">Companion CAD package (.DWG / .DXF / .ZIP · optional)</span>
+                  {!stagedCadFile && (
+                    <button
+                      type="button"
+                      onClick={() => cadInputRef.current?.click()}
+                      className="h-8 px-3 rounded-lg border border-border bg-background hover:bg-surface-hover text-foreground text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Paperclip className="h-3.5 w-3.5" />
+                      <span>Attach CAD file</span>
+                    </button>
+                  )}
+                </div>
+                {stagedCadFile && (
+                  <div className="p-3 rounded-lg border border-border bg-surface flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-foreground truncate">{stagedCadFile.name}</div>
+                      <div className="text-[11px] text-muted-foreground font-mono">{formatBytes(stagedCadFile.size)}</div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {cadPreviewUrl && (
+                        <a
+                          href={cadPreviewUrl}
+                          download={stagedCadFile.name}
+                          className="h-8 px-2.5 rounded-lg border border-border bg-background hover:bg-surface-hover text-foreground text-xs font-semibold inline-flex items-center gap-1.5"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>Download</span>
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleCadFileChange(null)}
+                        aria-label="Remove CAD file"
+                        className="h-8 w-8 rounded-lg hover:bg-danger-soft text-muted-foreground hover:text-danger-text inline-flex items-center justify-center cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </AppCardContent>

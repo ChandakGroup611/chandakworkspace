@@ -554,8 +554,9 @@ export async function fetchFolderDocumentsAction(params: {
     const { data: tagRows } = await supabaseAdmin
       .from("dms_document_folder_tags")
       .select("document_id")
-      .eq("folder_id", params.folderId);
-    const taggedIds = (tagRows || []).map((t: any) => t.document_id).filter(Boolean);
+      .eq("folder_id", params.folderId)
+      .limit(200);
+    const taggedIds = (tagRows || []).map((t: any) => t.document_id).filter(Boolean).slice(0, 200);
 
     const q = (params.searchQuery || "").trim().replace(/[%_,()*\\]/g, " ").trim();
 
@@ -563,13 +564,12 @@ export async function fetchFolderDocumentsAction(params: {
     const batchSize = Math.max(limit * 2, 200);
     let sqlOffset = 0;
     const visible: any[] = [];
-    let totalMatching = 0;
-    let counted = false;
+    let exhausted = false;
 
     while (visible.length < offset + limit) {
       let qBuilder = supabaseAdmin
         .from("dms_documents")
-        .select(`${DOC_SELECT}, is_private`, counted ? undefined : { count: "exact" })
+        .select(`${DOC_SELECT}, is_private`)
         .is("deleted_at", null)
         .order("updated_at", { ascending: false });
       if (taggedIds.length > 0) {
@@ -583,14 +583,13 @@ export async function fetchFolderDocumentsAction(params: {
       }
       if (q) qBuilder = qBuilder.or(`title.ilike.%${q}%,original_file_name.ilike.%${q}%,reference_number.ilike.%${q}%`);
 
-      const { data: chunk, count, error } = await qBuilder.range(sqlOffset, sqlOffset + batchSize - 1);
+      const { data: chunk, error } = await qBuilder.range(sqlOffset, sqlOffset + batchSize - 1);
       if (error) throw error;
-      if (!counted) {
-        totalMatching = count || 0;
-        counted = true;
-      }
       const chunkRows = chunk || [];
-      if (chunkRows.length === 0) break;
+      if (chunkRows.length === 0) {
+        exhausted = true;
+        break;
+      }
 
       const rights = await documentRightsMany(actor, chunkRows.map((r: any) => r.id));
       for (const r of chunkRows) {
@@ -598,7 +597,10 @@ export async function fetchFolderDocumentsAction(params: {
           visible.push({ ...r, _rights: rights.get(r.id) });
         }
       }
-      if (chunkRows.length < batchSize) break;
+      if (chunkRows.length < batchSize) {
+        exhausted = true;
+        break;
+      }
       sqlOffset += batchSize;
     }
 
@@ -613,7 +615,8 @@ export async function fetchFolderDocumentsAction(params: {
     return {
       success: true,
       documents: page.map((r: any) => summarize(r, r._rights, actor.id, names)),
-      totalCount: Math.max(visible.length, totalMatching),
+      // Never expose raw SQL count that includes restricted/private files.
+      totalCount: exhausted ? visible.length : visible.length + 1,
       folderRights: fr,
     };
   } catch (err: any) {
