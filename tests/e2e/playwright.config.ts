@@ -16,14 +16,14 @@ export default defineConfig({
     baseURL: process.env.STAGING_URL || process.env.BASE_URL || 'https://chandakgroup.tech',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
-    video: 'retain-on-failure',
+    video: process.env.PW_VIDEO ? 'retain-on-failure' : 'off',
     actionTimeout: 15000,
     navigationTimeout: 30000,
   },
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: { ...devices['Desktop Chrome'], channel: process.env.PW_CHANNEL || 'chrome' },
     },
   ],
 });
