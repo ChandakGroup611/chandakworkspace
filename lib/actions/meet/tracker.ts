@@ -182,6 +182,7 @@ async function getMeetScopedUsers(): Promise<TrackerUserOption[]> {
 /** Loads complete Task Tracker workspace state (Red Flags, Milestones, Masters, Meet Users, Mail Config). */
 export async function getTaskTrackerBootstrapAction(): Promise<{
   success: boolean;
+  currentUserId?: string;
   canManage?: boolean;
   canAdmin?: boolean;
   sites?: TrackerSiteRow[];
@@ -361,6 +362,7 @@ export async function getTaskTrackerBootstrapAction(): Promise<{
 
     return {
       success: true,
+      currentUserId: auth.userId,
       canManage,
       canAdmin: auth.isSuperAdmin || auth.isMeetAdmin,
       sites,
@@ -438,6 +440,399 @@ export async function getTrackerItemTimelineAction(itemId: string): Promise<{
     };
   } catch (err: any) {
     return { success: false, error: err?.message || "Could not load timeline." };
+  }
+}
+
+async function resolveTrackerActorWithOwnership(itemId?: string) {
+  try {
+    return await requireMeet("MEET_TASK_MANAGE");
+  } catch {
+    try {
+      return await requireMeet("MEET_POINT_MANAGE");
+    } catch (permErr) {
+      if (itemId && UUID_RE.test(itemId)) {
+        const viewAuth = await requireMeet("MEET_VIEW");
+        const { data: item } = await supabaseAdmin
+          .from("meet_tracker_items")
+          .select("owner_id, secondary_owner_id, raised_by_id, primary_team_id, site_id")
+          .eq("id", itemId)
+          .maybeSingle();
+        if (item) {
+          const isDirectOwner =
+            item.owner_id === viewAuth.userId ||
+            item.secondary_owner_id === viewAuth.userId ||
+            item.raised_by_id === viewAuth.userId;
+          if (isDirectOwner) return viewAuth;
+          if (item.primary_team_id) {
+            const { data: team } = await supabaseAdmin
+              .from("meet_tracker_teams")
+              .select("lead_user_id, escalation_user_id")
+              .eq("id", item.primary_team_id)
+              .maybeSingle();
+            if (team?.lead_user_id === viewAuth.userId || team?.escalation_user_id === viewAuth.userId) {
+              return viewAuth;
+            }
+          }
+          if (item.site_id) {
+            const { data: site } = await supabaseAdmin
+              .from("meet_tracker_sites")
+              .select("site_head_id, coordinator_id")
+              .eq("id", item.site_id)
+              .maybeSingle();
+            if (site?.site_head_id === viewAuth.userId || site?.coordinator_id === viewAuth.userId) {
+              return viewAuth;
+            }
+          }
+        }
+      }
+      throw permErr;
+    }
+  }
+}
+
+/** Loads complete Task Tracker detail view state (item, sub-items, timeline logs, masters, users). */
+export async function getTrackerItemDetailAction(itemId: string): Promise<{
+  success: boolean;
+  item?: TrackerItemRow;
+  logs?: TrackerTimelineLogRow[];
+  canManage?: boolean;
+  canWork?: boolean;
+  canAdmin?: boolean;
+  currentUserId?: string;
+  sites?: TrackerSiteRow[];
+  teams?: TrackerTeamRow[];
+  categories?: TrackerCategoryRow[];
+  impacts?: TrackerImpactRow[];
+  statuses?: TrackerStatusRow[];
+  users?: TrackerUserOption[];
+  error?: string;
+}> {
+  try {
+    if (!UUID_RE.test(itemId)) return { success: false, error: "Invalid Task Tracker record ID." };
+    const [boot, timeline] = await Promise.all([
+      getTaskTrackerBootstrapAction(),
+      getTrackerItemTimelineAction(itemId),
+    ]);
+    if (!boot.success || !boot.items) {
+      return { success: false, error: boot.error || "Could not load Task Tracker record." };
+    }
+    const item = boot.items.find((i) => i.id === itemId);
+    if (!item) return { success: false, error: "Task Tracker record not found or deleted." };
+
+    const uid = boot.currentUserId || "";
+    const team = boot.teams?.find((t) => t.id === item.primaryTeamId);
+    const site = boot.sites?.find((s) => s.id === item.siteId);
+    const canWork = Boolean(
+      boot.canManage ||
+        (uid &&
+          (item.ownerId === uid ||
+            item.secondaryOwnerId === uid ||
+            item.raisedById === uid ||
+            team?.leadUserId === uid ||
+            team?.escalationUserId === uid ||
+            site?.siteHeadId === uid ||
+            site?.coordinatorId === uid))
+    );
+
+    return {
+      success: true,
+      item,
+      logs: timeline.success && timeline.logs ? timeline.logs : [],
+      canManage: boot.canManage,
+      canWork,
+      canAdmin: boot.canAdmin,
+      currentUserId: boot.currentUserId,
+      sites: boot.sites,
+      teams: boot.teams,
+      categories: boot.categories,
+      impacts: boot.impacts,
+      statuses: boot.statuses,
+      users: boot.users,
+    };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Could not load Task Tracker record." };
+  }
+}
+
+/** Updates workflow state (status, owner/team assignment, target date, progress, remark) and maintains audit trail. */
+export async function updateTrackerWorkflowAction(params: {
+  itemId: string;
+  statusCode?: string;
+  ownerId?: string | null;
+  secondaryOwnerId?: string | null;
+  primaryTeamId?: string | null;
+  secondaryTeamId?: string | null;
+  currentTargetDate?: string | null;
+  targetMode?: "DATE" | "ACTION" | "INFO_ACTION" | "TBD";
+  revisionReason?: string | null;
+  progressPercent?: number;
+  remark?: string | null;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    if (!UUID_RE.test(params.itemId)) return { success: false, error: "Invalid record ID." };
+    const auth = await resolveTrackerActorWithOwnership(params.itemId);
+    const today = todayIST();
+
+    const { data: prev } = await supabaseAdmin
+      .from("meet_tracker_items")
+      .select("*")
+      .eq("id", params.itemId)
+      .eq("is_deleted", false)
+      .single();
+    if (!prev) return { success: false, error: "Task Tracker record not found." };
+
+    const [{ data: site }, { data: teams }, { data: impactRow }, { data: statuses }, { data: usersRows }] =
+      await Promise.all([
+        supabaseAdmin.from("meet_tracker_sites").select("*").eq("id", prev.site_id).maybeSingle(),
+        supabaseAdmin.from("meet_tracker_teams").select("*").eq("is_deleted", false),
+        supabaseAdmin.from("meet_tracker_impacts").select("name").eq("code", prev.impact_code).maybeSingle(),
+        supabaseAdmin.from("meet_tracker_statuses").select("code, name, is_terminal").eq("is_deleted", false),
+        supabaseAdmin.from("user_master").select("id, full_name").eq("is_deleted", false),
+      ]);
+
+    const userName = new Map<string, string>((usersRows || []).map((u: any) => [u.id, u.full_name || "User"]));
+    const teamMap = new Map<string, any>((teams || []).map((t: any) => [t.id, t]));
+    const statusMap = new Map<string, any>((statuses || []).map((s: any) => [s.code, s]));
+
+    const nextStatus = params.statusCode ?? prev.status_code;
+    const targetStatusRow = statusMap.get(nextStatus);
+    const isTerminal = Boolean(targetStatusRow?.is_terminal || nextStatus === "CLOSED" || nextStatus === "DROPPED");
+
+    const nextPrimaryTeamId =
+      params.primaryTeamId !== undefined
+        ? UUID_RE.test(params.primaryTeamId || "")
+          ? params.primaryTeamId!
+          : null
+        : prev.primary_team_id;
+    const nextSecondaryTeamId =
+      params.secondaryTeamId !== undefined
+        ? UUID_RE.test(params.secondaryTeamId || "")
+          ? params.secondaryTeamId!
+          : null
+        : prev.secondary_team_id;
+    const nextOwnerId =
+      params.ownerId !== undefined
+        ? UUID_RE.test(params.ownerId || "")
+          ? params.ownerId!
+          : null
+        : prev.owner_id;
+    const nextSecondaryOwnerId =
+      params.secondaryOwnerId !== undefined
+        ? UUID_RE.test(params.secondaryOwnerId || "")
+          ? params.secondaryOwnerId!
+          : null
+        : prev.secondary_owner_id;
+
+    const pTeam = nextPrimaryTeamId ? teamMap.get(nextPrimaryTeamId) : null;
+    const sTeam = nextSecondaryTeamId ? teamMap.get(nextSecondaryTeamId) : null;
+    const derivedActionLabel =
+      params.primaryTeamId !== undefined || params.secondaryTeamId !== undefined
+        ? [pTeam?.name, sTeam?.name].filter(Boolean).join(" / ") || prev.action_by_label || "Unassigned"
+        : prev.action_by_label;
+
+    const nextTargetMode = params.targetMode ?? prev.target_mode;
+    const nextTargetDate =
+      params.currentTargetDate !== undefined
+        ? params.currentTargetDate
+          ? String(params.currentTargetDate).trim()
+          : null
+        : prev.current_target_date;
+
+    const targetChanged = Boolean(nextTargetDate && prev.current_target_date && nextTargetDate !== prev.current_target_date);
+    if (targetChanged && !String(params.revisionReason || "").trim()) {
+      return { success: false, error: "Provide a revision reason when modifying the target date." };
+    }
+
+    const revCount = targetChanged ? Number(prev.target_revisions_count ?? 0) + 1 : Number(prev.target_revisions_count ?? 0);
+    const originalTarget = prev.original_target_date || nextTargetDate;
+    const remarkTrim = params.remark?.trim() || null;
+    const nextProgress = isTerminal
+      ? 100
+      : params.progressPercent !== undefined
+      ? Math.min(100, Math.max(0, Number(params.progressPercent)))
+      : Number(prev.progress_percent ?? 0);
+
+    const { error: uErr } = await supabaseAdmin
+      .from("meet_tracker_items")
+      .update({
+        status_code: nextStatus,
+        primary_team_id: nextPrimaryTeamId,
+        secondary_team_id: nextSecondaryTeamId,
+        action_by_label: derivedActionLabel,
+        owner_id: nextOwnerId,
+        secondary_owner_id: nextSecondaryOwnerId,
+        original_target_date: originalTarget,
+        current_target_date: nextTargetMode === "DATE" ? nextTargetDate : null,
+        target_mode: nextTargetDate ? "DATE" : nextTargetMode,
+        target_revisions_count: revCount,
+        progress_percent: nextProgress,
+        latest_remarks: remarkTrim || prev.latest_remarks,
+        remarks_as_of: remarkTrim ? today : prev.remarks_as_of,
+        closed_at: isTerminal ? prev.closed_at || new Date().toISOString() : null,
+        closed_by: isTerminal ? prev.closed_by || auth.userId : null,
+        closure_remarks: isTerminal ? params.revisionReason?.trim() || remarkTrim || prev.closure_remarks : null,
+        updated_by: auth.userId,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", prev.id);
+
+    if (uErr) throw uErr;
+
+    const logs: any[] = [];
+
+    if (prev.status_code !== nextStatus) {
+      logs.push({
+        item_id: prev.id,
+        event_type: isTerminal ? "CLOSED" : "STATUS_CHANGED",
+        event_date: today,
+        old_value: statusMap.get(prev.status_code)?.name || prev.status_code,
+        new_value: targetStatusRow?.name || nextStatus,
+        note: remarkTrim || params.revisionReason?.trim() || null,
+        actor_id: auth.userId,
+      });
+      if (isTerminal) {
+        await sendMeetEmail("Tracker closed", {
+          entityId: prev.id,
+          actorId: auth.userId,
+          recipients: {
+            "Site head": [site?.site_head_id],
+            "Raised by": [prev.raised_by_id],
+            "Tracker owner": [nextOwnerId],
+          },
+          link: `/meet/tracker/${prev.id}`,
+          data: {
+            task_code: prev.code,
+            task_title: prev.title,
+            site_name: site?.name || "",
+            reason: remarkTrim || params.revisionReason?.trim() || "Completed",
+            link: `${SITE_URL}/meet/tracker/${prev.id}`,
+          },
+        });
+      }
+    }
+
+    if (nextOwnerId !== prev.owner_id || nextSecondaryOwnerId !== prev.secondary_owner_id || nextPrimaryTeamId !== prev.primary_team_id) {
+      const oldOwnerLabel = prev.owner_id ? userName.get(prev.owner_id) || "Previous Owner" : "Unassigned";
+      const newOwnerLabel = nextOwnerId ? userName.get(nextOwnerId) || "New Owner" : "Unassigned";
+      logs.push({
+        item_id: prev.id,
+        event_type: "ASSIGNED",
+        event_date: today,
+        old_value: oldOwnerLabel,
+        new_value: `${newOwnerLabel} (${derivedActionLabel})`,
+        note:
+          nextSecondaryOwnerId && nextSecondaryOwnerId !== prev.secondary_owner_id
+            ? `Secondary owner: ${userName.get(nextSecondaryOwnerId) || "Assigned"}`
+            : null,
+        actor_id: auth.userId,
+      });
+      if (nextOwnerId && nextOwnerId !== prev.owner_id) {
+        await sendMeetEmail("Tracker assigned", {
+          entityId: prev.id,
+          actorId: auth.userId,
+          recipients: {
+            "Tracker owner": [nextOwnerId],
+            "Secondary owner": [nextSecondaryOwnerId],
+            "Team lead": [pTeam?.lead_user_id],
+          },
+          link: `/meet/tracker/${prev.id}`,
+          data: {
+            task_code: prev.code,
+            task_title: prev.title,
+            site_name: site?.name || "",
+            action_team: derivedActionLabel,
+            impact_label: impactRow?.name || prev.impact_code,
+            due_date: nextTargetDate || nextTargetMode || "TBD",
+            remarks: remarkTrim || prev.latest_remarks || "—",
+            link: `${SITE_URL}/meet/tracker/${prev.id}`,
+          },
+        });
+      }
+    }
+
+    if (targetChanged && nextTargetDate) {
+      const slippageDays = Math.round(
+        (new Date(`${nextTargetDate}T00:00:00Z`).getTime() - new Date(`${prev.current_target_date}T00:00:00Z`).getTime()) /
+          86400000
+      );
+      logs.push({
+        item_id: prev.id,
+        event_type: "TARGET_REVISED",
+        event_date: today,
+        old_value: prev.current_target_date,
+        new_value: nextTargetDate,
+        slippage_days: slippageDays,
+        note: params.revisionReason?.trim() || "Target date revised",
+        actor_id: auth.userId,
+      });
+      const cfg = await readTrackerMailConfig();
+      if (cfg.target_revision_alert_enabled) {
+        await sendMeetEmail("Tracker target revised", {
+          entityId: prev.id,
+          actorId: auth.userId,
+          recipients: {
+            "Tracker owner": [nextOwnerId],
+            "Team lead": [pTeam?.lead_user_id],
+            "Site head": [site?.site_head_id],
+            "Escalation head": [pTeam?.escalation_user_id],
+          },
+          link: `/meet/tracker/${prev.id}`,
+          data: {
+            task_code: prev.code,
+            task_title: prev.title,
+            site_name: site?.name || "",
+            old_due_date: prev.current_target_date,
+            due_date: nextTargetDate,
+            revision_count: revCount,
+            slippage_days: slippageDays,
+            reason: params.revisionReason?.trim() || "Updated schedule",
+            link: `${SITE_URL}/meet/tracker/${prev.id}`,
+          },
+        });
+      }
+    }
+
+    if (params.progressPercent !== undefined && nextProgress !== Number(prev.progress_percent ?? 0) && prev.status_code === nextStatus) {
+      logs.push({
+        item_id: prev.id,
+        event_type: "PROGRESS_UPDATED",
+        event_date: today,
+        old_value: `${Number(prev.progress_percent ?? 0)}%`,
+        new_value: `${nextProgress}%`,
+        note: remarkTrim || null,
+        actor_id: auth.userId,
+      });
+    }
+
+    if (remarkTrim && prev.status_code === nextStatus && !targetChanged) {
+      logs.push({
+        item_id: prev.id,
+        event_type: "REMARK_ADDED",
+        event_date: today,
+        new_value: remarkTrim,
+        actor_id: auth.userId,
+      });
+    } else if (remarkTrim && (prev.status_code !== nextStatus || targetChanged)) {
+      logs.push({
+        item_id: prev.id,
+        event_type: "REMARK_ADDED",
+        event_date: today,
+        new_value: remarkTrim,
+        note: "Logged alongside workflow update",
+        actor_id: auth.userId,
+      });
+    }
+
+    if (logs.length > 0) {
+      await supabaseAdmin.from("meet_tracker_timeline_logs").insert(logs);
+    }
+
+    revalidatePath("/meet/tracker");
+    revalidatePath(`/meet/tracker/${prev.id}`);
+    revalidatePath("/meet/tracker/report");
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Failed to update Task Tracker workflow." };
   }
 }
 
@@ -599,6 +994,7 @@ export async function saveTrackerItemAction(params: {
       });
 
       revalidatePath("/meet/tracker");
+      revalidatePath("/meet/tracker/report");
       return { success: true, itemId: created.id };
     }
 
@@ -768,6 +1164,8 @@ export async function saveTrackerItemAction(params: {
     }
 
     revalidatePath("/meet/tracker");
+    revalidatePath(`/meet/tracker/${prev.id}`);
+    revalidatePath("/meet/tracker/report");
     return { success: true, itemId: prev.id };
   } catch (err: any) {
     return { success: false, error: err?.message || "Failed to save Task Tracker item." };
@@ -788,12 +1186,7 @@ export async function saveTrackerSubItemAction(params: {
   revisionReason?: string | null;
 }): Promise<{ success: boolean; error?: string }> {
   try {
-    let auth;
-    try {
-      auth = await requireMeet("MEET_TASK_MANAGE");
-    } catch {
-      auth = await requireMeet("MEET_POINT_MANAGE");
-    }
+    const auth = await resolveTrackerActorWithOwnership(params.itemId);
     if (!UUID_RE.test(params.itemId)) return { success: false, error: "Invalid parent item." };
     const title = String(params.title || "").trim();
     if (!title) return { success: false, error: "Deliverable title is required." };
@@ -858,6 +1251,9 @@ export async function saveTrackerSubItemAction(params: {
         });
       }
 
+      const subDone = ["CLOSED", "COMPLETED"].includes(String(params.statusCode || "").toUpperCase());
+      const prevDone = ["CLOSED", "COMPLETED"].includes(String(prev.status_code || "").toUpperCase());
+
       await supabaseAdmin
         .from("meet_tracker_subitems")
         .update({
@@ -870,12 +1266,12 @@ export async function saveTrackerSubItemAction(params: {
           revised_dates_history: history,
           status_code: params.statusCode,
           remarks: params.remarks?.trim() || null,
-          completed_at: params.statusCode === "CLOSED" ? prev.completed_at || new Date().toISOString() : null,
+          completed_at: subDone ? prev.completed_at || new Date().toISOString() : null,
           updated_at: new Date().toISOString(),
         })
         .eq("id", prev.id);
 
-      if (prev.status_code !== "CLOSED" && params.statusCode === "CLOSED") {
+      if (!prevDone && subDone) {
         await supabaseAdmin.from("meet_tracker_timeline_logs").insert({
           item_id: params.itemId,
           subitem_id: prev.id,
@@ -894,7 +1290,9 @@ export async function saveTrackerSubItemAction(params: {
       .eq("item_id", params.itemId)
       .eq("is_deleted", false);
     if (allSubs && allSubs.length > 0) {
-      const done = allSubs.filter((s: any) => s.status_code === "CLOSED").length;
+      const done = allSubs.filter((s: any) =>
+        ["CLOSED", "COMPLETED"].includes(String(s.status_code || "").toUpperCase())
+      ).length;
       const pct = Math.round((done / allSubs.length) * 100);
       await supabaseAdmin
         .from("meet_tracker_items")
@@ -903,6 +1301,8 @@ export async function saveTrackerSubItemAction(params: {
     }
 
     revalidatePath("/meet/tracker");
+    revalidatePath(`/meet/tracker/${params.itemId}`);
+    revalidatePath("/meet/tracker/report");
     return { success: true };
   } catch (err: any) {
     return { success: false, error: err?.message || "Failed to save sub-item." };

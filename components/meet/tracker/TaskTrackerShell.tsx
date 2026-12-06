@@ -1,11 +1,13 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   CalendarClock,
   CheckCircle2,
   Download,
+  FileSpreadsheet,
   Flag,
   Flame,
   Plus,
@@ -342,6 +344,13 @@ export function TaskTrackerShell({
               onChange={handleImportFile}
               className="hidden"
             />
+            <Link
+              href="/meet/tracker/report"
+              className="inline-flex min-h-11 md:min-h-9 items-center gap-1.5 rounded-md border border-border-active bg-surface px-3 text-[13.5px] font-medium text-foreground hover:bg-surface-hover"
+            >
+              <FileSpreadsheet className="h-4 w-4" aria-hidden />
+              Detailed Report
+            </Link>
             <AppButton
               type="button"
               variant="outline"

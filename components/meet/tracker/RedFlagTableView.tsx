@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   CheckCircle2,
@@ -8,6 +10,7 @@ import {
   ChevronRight,
   Clock,
   Edit3,
+  ExternalLink,
   History,
   ListChecks,
   Plus,
@@ -107,6 +110,7 @@ export function RedFlagTableView({
   onToggleSubItemStatus,
   onDeleteItem,
 }: RedFlagTableViewProps) {
+  const router = useRouter();
   const todayIso = useMemo(() => todayIsoLocal(), []);
   const [collapsedSites, setCollapsedSites] = useState<Record<string, boolean>>({});
   const [expandedSubRows, setExpandedSubRows] = useState<Record<string, boolean>>({});
@@ -245,10 +249,20 @@ export function RedFlagTableView({
 
                           return (
                             <React.Fragment key={item.id}>
-                              <AppTableRow className="align-top">
+                              <AppTableRow
+                                key={item.id}
+                                onClick={() => router.push(`/meet/tracker/${item.id}`)}
+                                className="cursor-pointer align-top transition-colors hover:bg-surface-hover/60"
+                              >
                                 <AppTableCell className="font-mono text-[12px] text-muted tabular-nums">
                                   <div>{item.serialNo}</div>
-                                  <div className="text-[10.5px] text-subtle">{item.code}</div>
+                                  <Link
+                                    href={`/meet/tracker/${item.id}`}
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="text-[10.5px] font-semibold text-primary hover:underline"
+                                  >
+                                    {item.code}
+                                  </Link>
                                 </AppTableCell>
 
                                 <AppTableCell>
@@ -265,21 +279,23 @@ export function RedFlagTableView({
                                         </span>
                                       )}
                                     </div>
-                                    <AppButton
-                                      type="button"
-                                      variant="link"
-                                      onClick={() => onOpenTimeline(item)}
-                                      className="h-auto justify-start whitespace-normal text-left text-[13.5px] font-medium text-heading hover:text-primary"
+                                    <Link
+                                      href={`/meet/tracker/${item.id}`}
+                                      onClick={(e) => e.stopPropagation()}
+                                      className="block whitespace-normal text-left text-[13.5px] font-medium text-heading hover:text-primary hover:underline"
                                     >
                                       {item.title}
-                                    </AppButton>
+                                    </Link>
                                     <div className="flex flex-wrap items-center gap-2 pt-0.5">
                                       {hasSubs && (
                                         <AppButton
                                           type="button"
                                           variant="ghost"
                                           size="sm"
-                                          onClick={() => toggleSubRow(item.id)}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            toggleSubRow(item.id);
+                                          }}
                                           className="h-6 gap-1 px-1.5 text-[11.5px] text-accent-soft-text"
                                         >
                                           <ListChecks className="h-3.5 w-3.5" aria-hidden />
@@ -291,7 +307,10 @@ export function RedFlagTableView({
                                           type="button"
                                           variant="ghost"
                                           size="sm"
-                                          onClick={() => onAddSubItem(item)}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            onAddSubItem(item);
+                                          }}
                                           className="h-6 gap-1 px-1.5 text-[11.5px] text-muted hover:text-foreground"
                                         >
                                           <Plus className="h-3 w-3" aria-hidden />
@@ -361,12 +380,23 @@ export function RedFlagTableView({
 
                                 <AppTableCell className="text-right">
                                   <div className="flex flex-wrap justify-end gap-1">
+                                    <Link
+                                      href={`/meet/tracker/${item.id}`}
+                                      title="Open Tracker Record Workspace"
+                                      onClick={(e) => e.stopPropagation()}
+                                      className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border-active bg-surface text-foreground hover:bg-surface-hover"
+                                    >
+                                      <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+                                    </Link>
                                     <AppButton
                                       type="button"
                                       variant="outline"
                                       size="icon-sm"
                                       title="Timeline & Revisions"
-                                      onClick={() => onOpenTimeline(item)}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        onOpenTimeline(item);
+                                      }}
                                     >
                                       <History className="h-3.5 w-3.5" aria-hidden />
                                     </AppButton>
@@ -376,7 +406,10 @@ export function RedFlagTableView({
                                         variant="outline"
                                         size="icon-sm"
                                         title="Edit Tracker Item"
-                                        onClick={() => onEditItem(item)}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          onEditItem(item);
+                                        }}
                                       >
                                         <Edit3 className="h-3.5 w-3.5" aria-hidden />
                                       </AppButton>
@@ -388,7 +421,10 @@ export function RedFlagTableView({
                                         size="icon-sm"
                                         title="Delete Item"
                                         className="text-danger-text hover:bg-danger-soft"
-                                        onClick={() => onDeleteItem(item)}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          onDeleteItem(item);
+                                        }}
                                       >
                                         <Trash2 className="h-3.5 w-3.5" aria-hidden />
                                       </AppButton>
@@ -538,7 +574,12 @@ export function RedFlagTableView({
                           </div>
                         </div>
 
-                        <p className="break-words text-[14px] font-medium leading-snug text-heading">{item.title}</p>
+                        <Link
+                          href={`/meet/tracker/${item.id}`}
+                          className="block break-words text-[14px] font-medium leading-snug text-heading hover:text-primary hover:underline"
+                        >
+                          {item.title}
+                        </Link>
 
                         <div className="grid grid-cols-1 gap-2 rounded-lg border border-border bg-sunken/50 p-2.5 text-[12px] sm:grid-cols-2">
                           <div className="min-w-0">
@@ -606,6 +647,13 @@ export function RedFlagTableView({
                         )}
 
                         <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <Link
+                            href={`/meet/tracker/${item.id}`}
+                            className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-md border border-primary/30 bg-accent-soft px-3 text-[13px] font-medium text-accent-soft-text"
+                          >
+                            <ExternalLink className="h-4 w-4" aria-hidden />
+                            Open
+                          </Link>
                           <AppButton
                             type="button"
                             variant="outline"

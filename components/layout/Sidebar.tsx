@@ -286,6 +286,7 @@ const meetNavGroups: NavGroup[] = [
       { label: "Points", href: "/meet/points", icon: Tag, permission: ["MEETINGS_VIEW", "AGENDA_ADD_POINTS"] },
       { label: "Tasks", href: "/meet/tasks", icon: CheckCircle2, permission: ["MEETINGS_VIEW", "ACTION_ITEMS_UPDATE"] },
       { label: "Task tracker", href: "/meet/tracker", icon: Flag, permission: ["MEETINGS_VIEW", "ACTION_ITEMS_UPDATE"] },
+      { label: "Task tracker report", href: "/meet/tracker/report", icon: LineChart, permission: ["MEETINGS_VIEW", "ACTION_ITEMS_UPDATE"] },
       { label: "Minutes (MoM)", href: "/meet/minutes", icon: FileText, permission: ["MEETINGS_VIEW", "MOM_RECORD_PUBLISH"] },
       { label: "Notes", href: "/meet/notes", icon: StickyNote, permission: "MEETINGS_VIEW" },
       { label: "Decisions", href: "/meet/decisions", icon: ShieldCheck, permission: ["MEETINGS_VIEW", "MOM_RECORD_PUBLISH"] },
