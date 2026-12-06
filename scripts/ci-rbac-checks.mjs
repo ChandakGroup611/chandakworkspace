@@ -367,6 +367,9 @@ const PUBLIC_OR_SIGNED_API_ROUTES = new Set([
   "app/api/cron/process-email-queue/route.ts",
   "app/api/cron/tat-escalation/route.ts",
   "app/api/webhooks/event-worker/route.ts", // bearer CRON_SECRET / SUPABASE_SERVICE_ROLE_KEY verified
+  "app/api/scim/v2/Users/route.ts", // SHA-256 hashed SCIM 2.0 bearer token verified against public.scim_tokens
+  "app/api/scim/v2/Users/[id]/route.ts", // SHA-256 hashed SCIM 2.0 bearer token verified against public.scim_tokens
+  "app/api/scim/v2/Groups/route.ts", // SHA-256 hashed SCIM 2.0 bearer token verified against public.scim_tokens
 ]);
 
 function walkApiRoutes(dir, out = []) {

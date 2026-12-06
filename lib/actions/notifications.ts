@@ -193,8 +193,10 @@ export async function dispatchNotification(
     const { data: user } = await supabaseAdmin.from("user_master").select("email, full_name").eq("id", userId).single();
     if (!user?.email) return;
 
-    // Build absolute URL for emails (always use production site URL for email links)
-    const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://chandakgroup.tech";
+    // Build absolute URL for emails from configured tenant site URL
+    const { getTenantConfig } = await import('@/lib/config/tenant');
+    const tenantConfig = await getTenantConfig();
+    const baseUrl = tenantConfig.siteUrl;
     
     const { createDirectActivityUrl, transformEmailContentLinks } = await import('@/lib/auth/direct-access');
     const directLink = link ? createDirectActivityUrl(userId, user.email, link, baseUrl) : '';

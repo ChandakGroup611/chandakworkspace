@@ -9,9 +9,9 @@ export const IST_TIMEZONE = "Asia/Kolkata";
 /**
  * Returns today's date formatted as YYYY-MM-DD in Asia/Kolkata timezone.
  */
-export function todayIST(): string {
+export function todayIST(timeZone: string = IST_TIMEZONE): string {
   return new Intl.DateTimeFormat("en-CA", {
-    timeZone: IST_TIMEZONE,
+    timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -19,10 +19,13 @@ export function todayIST(): string {
 }
 
 /**
- * Formats any Date, timestamp, or date string into YYYY-MM-DD in Asia/Kolkata timezone.
+ * Formats any Date, timestamp, or date string into YYYY-MM-DD in the supplied IANA timezone (default Asia/Kolkata).
  * Returns null if input is null, undefined, or invalid.
  */
-export function toISTDateString(dateInput: Date | string | number | null | undefined): string | null {
+export function toISTDateString(
+  dateInput: Date | string | number | null | undefined,
+  timeZone: string = IST_TIMEZONE
+): string | null {
   if (!dateInput) return null;
 
   try {
@@ -43,7 +46,7 @@ export function toISTDateString(dateInput: Date | string | number | null | undef
     if (isNaN(d.getTime())) return null;
 
     return new Intl.DateTimeFormat("en-CA", {
-      timeZone: IST_TIMEZONE,
+      timeZone,
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
@@ -67,7 +70,8 @@ export function nowISTDate(): Date {
  */
 export function isOverdue(
   dueDate: string | Date | null | undefined,
-  statusOrIsClosed?: any
+  statusOrIsClosed?: any,
+  timeZone: string = IST_TIMEZONE
 ): boolean {
   if (!dueDate) return false;
 
@@ -91,10 +95,10 @@ export function isOverdue(
     }
   }
 
-  const istDueDateStr = toISTDateString(dueDate);
+  const istDueDateStr = toISTDateString(dueDate, timeZone);
   if (!istDueDateStr) return false;
 
-  const istTodayStr = todayIST();
+  const istTodayStr = todayIST(timeZone);
   return istDueDateStr < istTodayStr;
 }
 
@@ -192,5 +196,55 @@ export function toISTNoonTimestamp(dateInput: Date | string | number | null | un
   const day = toISTDateString(dateInput);
   if (!day) return null;
   return `${day}T12:00:00+05:30`;
+}
+
+/**
+ * Formats a date/timestamp using dynamic tenant locale & IANA timezone.
+ */
+export function formatTenantDate(
+  dateInput: Date | string | number | null | undefined,
+  opts: { locale?: string; timeZone?: string; withTime?: boolean } = {}
+): string {
+  if (!dateInput) return "";
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return "";
+  const locale = opts.locale || "en-IN";
+  const timeZone = opts.timeZone || IST_TIMEZONE;
+  if (opts.withTime) {
+    return new Intl.DateTimeFormat(locale, {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone,
+    }).format(d);
+  }
+  return new Intl.DateTimeFormat(locale, {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone,
+  }).format(d);
+}
+
+/**
+ * Formats a numeric amount using dynamic tenant currency & locale.
+ */
+export function formatTenantCurrency(
+  amount: number,
+  currency: string = "INR",
+  locale: string = "en-IN"
+): string {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  try {
+    return new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency: currency || "INR",
+      maximumFractionDigits: 2,
+    }).format(safe);
+  } catch {
+    return `${currency || "INR"} ${safe.toFixed(2)}`;
+  }
 }
 

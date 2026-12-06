@@ -172,7 +172,9 @@ export async function queueBusinessEvent(moduleName: string, eventName: string, 
     // 5. Hydrate Templates and Queue per Recipient with Secure Direct Activity Links
     const { createDirectActivityUrl, transformEmailContentLinks } = await import('@/lib/auth/direct-access');
     const { buildEmailCardHtml, inferActionText } = await import('@/lib/email/email-renderer');
-    const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://chandakgroup.tech";
+    const { getTenantConfig } = await import('@/lib/config/tenant');
+    const tenantConfig = await getTenantConfig();
+    const baseUrl = tenantConfig.siteUrl;
 
     let autoHydratedPayload = await autoHydratePayload(payload, moduleName);
 

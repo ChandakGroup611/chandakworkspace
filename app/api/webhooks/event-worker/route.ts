@@ -135,6 +135,16 @@ export async function POST(req: Request) {
         })
         .eq('id', event.id);
 
+      const { dispatchOutboundWebhooks } = await import('@/lib/webhooks/outbound-dispatcher');
+      await dispatchOutboundWebhooks({
+        tenantId: event.tenant_id || undefined,
+        eventType: String(event.event_type || 'system.event'),
+        eventId: String(event.id),
+        payload: updatedPayload,
+      }).catch((err) => {
+        console.warn('[Event Worker] Outbound webhook fanout warning:', err);
+      });
+
       return NextResponse.json({ success: true, message: `Event ${event.id} processed` });
 
     } catch (workerError: any) {
