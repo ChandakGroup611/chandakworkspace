@@ -91,13 +91,21 @@ export interface MessengerConversation {
   is_pinned?: boolean;
 }
 
-/** Helper to get current authenticated user or throw error */
+/** Helper to get current authenticated active user or throw error */
 async function getAuthUser(): Promise<string> {
   const cookieStore = await cookies();
   const supabase = createServerClient(cookieStore);
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) {
     throw new Error("Unauthenticated. Please sign in to access Chandak Messenger.");
+  }
+  const { data: activeRow } = await supabaseAdmin
+    .from("user_master")
+    .select("is_active, is_deleted")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (!activeRow || activeRow.is_deleted === true || activeRow.is_active === false) {
+    throw new Error("Your account is deactivated. Access to Chandak Messenger is disabled.");
   }
   return user.id;
 }
@@ -1248,6 +1256,31 @@ export async function createTaskFromChatMessage(payload: {
   try {
     const currentUserId = await getAuthUser();
 
+    // Verify caller is a participant of this conversation & has permission to create tasks
+    const [{ data: membership }, { hasPermission }, { can }] = await Promise.all([
+      supabaseAdmin
+        .from("messenger_participants")
+        .select("id")
+        .eq("conversation_id", payload.conversationId)
+        .eq("user_id", currentUserId)
+        .maybeSingle(),
+      import("@/lib/permissions"),
+      import("@/lib/permissions/module-access"),
+    ]);
+
+    if (!membership) {
+      return { success: false, error: "Access Denied: You are not a participant of this conversation." };
+    }
+
+    const isSuperAdmin = await hasPermission(currentUserId, "SUPER_ADMIN");
+    const targetWsId = payload.subWorkspaceId || payload.workspaceId;
+    if (!isSuperAdmin) {
+      const canCreate = await can(currentUserId, "TASK_WORKFLOW", "TASKS_CREATE", { workspace_id: targetWsId || undefined });
+      if (!canCreate) {
+        return { success: false, error: "Access Denied: You do not have Task Workflow permission to create tasks from chat." };
+      }
+    }
+
     // 1. Resolve default priority if not supplied
     let priorityId = payload.priorityId?.trim();
     if (!priorityId) {
@@ -1282,11 +1315,10 @@ export async function createTaskFromChatMessage(payload: {
       created_by: currentUserId,
     });
 
-    if (taskResult?.error || !taskResult?.data) {
-      return { success: false, error: taskResult?.error || "Failed to create task" };
+    const createdTask = (taskResult as any)?.data ?? (taskResult as any);
+    if ((taskResult as any)?.error || !createdTask?.id) {
+      return { success: false, error: (taskResult as any)?.error || "Failed to create task" };
     }
-
-    const createdTask = taskResult.data;
 
     // 3. Fetch assignee and workspace names for rich presentation card
     let assigneeName = "Unassigned";

@@ -114,7 +114,8 @@ export function AMCTransactionsTab({
     });
 
     const revisedTotalCost = numericBaseCost + totalAddedCost;
-    const revisedTotalLicenses = numericBaseLicenses + totalAddedLicenses;
+    // software_amc.total_licenses (`numericBaseLicenses`) is already synchronized atomically by the DB trigger.
+    const revisedTotalLicenses = numericBaseLicenses;
     const costGrowthPercent = numericBaseCost > 0 ? ((totalAddedCost / numericBaseCost) * 100).toFixed(1) : "0";
 
     return {
@@ -184,19 +185,7 @@ export function AMCTransactionsTab({
       // Reset form
       handleResetForm();
 
-      // Refresh list
-      const { data: updatedTxList } = await supabase
-        .from('amc_transactions')
-        .select('*')
-        .eq('amc_id', amcId)
-        .eq('is_deleted', false);
-      
-      const newTotalLicensesAdded = (updatedTxList || []).reduce((sum, t) => sum + (parseInt(t.licenses_added) || 0), 0);
-      const newMasterTotalLicenses = numericBaseLicenses + newTotalLicensesAdded;
-
-      // Auto-Sync Parent software_amc Total Licenses
-      await saveAMCEntity("software_amc", { total_licenses: newMasterTotalLicenses }, amcId);
-
+      // DB trigger_sync_amc_transactions atomically reconciles software_amc.total_licenses.
       await fetchTransactions();
       onUpdate(); // Trigger parent page refresh
       toast.success(editId ? "Transaction updated successfully!" : "Transaction logged & master capacity updated!");
@@ -240,19 +229,7 @@ export function AMCTransactionsTab({
       const res = await deleteAMCEntity("amc_transactions", id, true);
       if (!res.success) throw new Error(res.error);
 
-      // Recalculate remaining licenses
-      const { data: remainingTx } = await supabase
-        .from('amc_transactions')
-        .select('*')
-        .eq('amc_id', amcId)
-        .eq('is_deleted', false);
-
-      const remainingLicensesAdded = (remainingTx || []).reduce((sum, t) => sum + (parseInt(t.licenses_added) || 0), 0);
-      const newMasterTotalLicenses = numericBaseLicenses + remainingLicensesAdded;
-
-      // Auto-sync parent software_amc
-      await saveAMCEntity("software_amc", { total_licenses: newMasterTotalLicenses }, amcId);
-
+      // DB trigger_sync_amc_transactions atomically decrements software_amc.total_licenses on DELETE.
       await fetchTransactions();
       onUpdate();
       toast.success("Transaction deleted & master licenses updated.");

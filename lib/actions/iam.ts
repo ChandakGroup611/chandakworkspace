@@ -10,7 +10,7 @@ import { revalidatePath, unstable_noStore as noStore } from "next/cache";
  * Gated by: checkIAMAuthorization helper for strict capability checking.
  */
 
-import { checkServerPermission } from "@/lib/permissions";
+import { checkServerPermission, invalidateAllAuthorizationCaches } from "@/lib/permissions";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 
 async function checkIAMAuthorization(requiredPermission?: string) {
@@ -107,26 +107,58 @@ export async function createRole(formData: { name: string, code: string, descrip
   return data;
 }
 
-export async function updateRole(roleId: string, updates: any) {
+export async function updateRole(
+  roleId: string,
+  updates: { name?: string; description?: string; code?: string; department_id?: string | null; is_active?: boolean }
+) {
   await checkIAMAuthorization("IAM_MANAGE");
   const supabase = supabaseAdmin;
 
-  // Protect system roles from certain modifications if needed
-  const { data: role } = await supabase.from("roles").select("is_system").eq("id", roleId).single();
-  if (role?.is_system && updates.code) {
-    throw new Error("System role codes cannot be modified.");
+  const { data: role } = await supabase.from("roles").select("code, is_system").eq("id", roleId).maybeSingle();
+  if (!role) {
+    throw new Error("Role not found.");
   }
 
-  const { error } = await supabase
+  const normalizedExistingCode = String(role.code || "").toUpperCase();
+  const isReservedExisting = Boolean(role.is_system) || normalizedExistingCode === "SUPER_ADMIN" || normalizedExistingCode === "ROLE_SUPER_ADMIN";
+
+  const sanitizedUpdates: Record<string, any> = {};
+  if (typeof updates?.name === "string" && updates.name.trim()) sanitizedUpdates.name = updates.name.trim();
+  if (typeof updates?.description === "string") sanitizedUpdates.description = updates.description.trim();
+  if (updates?.department_id !== undefined) sanitizedUpdates.department_id = updates.department_id || null;
+  if (typeof updates?.is_active === "boolean") sanitizedUpdates.is_active = updates.is_active;
+
+  if (typeof updates?.code === "string" && updates.code.trim()) {
+    const requestedCode = updates.code.trim().toUpperCase();
+    if (isReservedExisting && requestedCode !== normalizedExistingCode) {
+      throw new Error("System role codes cannot be modified.");
+    }
+    if (!isReservedExisting && (requestedCode === "SUPER_ADMIN" || requestedCode === "ROLE_SUPER_ADMIN")) {
+      throw new Error("Reserved super administrator role codes cannot be assigned.");
+    }
+    sanitizedUpdates.code = requestedCode;
+  }
+
+  if (Object.keys(sanitizedUpdates).length === 0) {
+    return { success: true };
+  }
+
+  const { data: updatedRows, error } = await supabase
     .from("roles")
-    .update(updates)
-    .eq("id", roleId);
+    .update(sanitizedUpdates)
+    .eq("id", roleId)
+    .eq("is_deleted", false)
+    .select("id");
 
   if (error) {
     console.error("[IAM] Error updating role:", error);
     throw new Error(error.message);
   }
+  if (!updatedRows || updatedRows.length === 0) {
+    throw new Error("Role update denied or record not found.");
+  }
 
+  await invalidateAllAuthorizationCaches();
   revalidatePath("/iam");
   revalidatePath("/rbac");
   return { success: true };
@@ -315,6 +347,7 @@ export async function deleteRole(roleId: string) {
     throw new Error(error.message);
   }
 
+  await invalidateAllAuthorizationCaches();
   revalidatePath("/iam");
   revalidatePath("/rbac");
   return { success: true };

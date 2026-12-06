@@ -49,18 +49,29 @@ export async function getVisibleTickets(
       `queue_owner_id.eq.${userId}`
     ];
 
-    // Determine MANAGER boundaries (subordinates)
-    const { data: subordinates } = await supabaseAdmin
-      .from('user_master')
-      .select('id')
-      .eq('manager_id', userId)
-      .eq('is_deleted', false);
+    // Determine MANAGER boundaries (subordinates & managed departments)
+    const [{ data: subordinates }, { data: managedDepts }] = await Promise.all([
+      supabaseAdmin
+        .from('user_master')
+        .select('id')
+        .eq('manager_id', userId)
+        .eq('is_deleted', false),
+      supabaseAdmin
+        .from('departments')
+        .select('id')
+        .eq('manager_id', userId)
+        .eq('is_deleted', false),
+    ]);
 
     if (subordinates && subordinates.length > 0) {
       const subIds = subordinates.map(s => s.id).join(',');
       explicitOrFilters.push(`creator_id.in.(${subIds})`);
       explicitOrFilters.push(`assignee_id.in.(${subIds})`);
       explicitOrFilters.push(`queue_owner_id.in.(${subIds})`);
+    }
+    if (managedDepts && managedDepts.length > 0) {
+      const deptIds = managedDepts.map(d => d.id).join(',');
+      explicitOrFilters.push(`department_id.in.(${deptIds})`);
     }
 
     // Apply strict boundaries via OR

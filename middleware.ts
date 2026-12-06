@@ -281,6 +281,9 @@ export async function middleware(request: NextRequest) {
             }
             userModuleEntitlement = { isSuperAdmin, assignedModules: assigned };
           }
+        } else if (shouldCheckModuleGate) {
+          // Non-OK Supabase REST response (e.g. 500/503) must fail closed for entitlement checks.
+          userModuleEntitlement = { isSuperAdmin: false, assignedModules: new Set() };
         }
       } catch {
         // On Edge lookup failure, fail closed for non-exempt module paths so SSR guards evaluate cleanly.
@@ -307,12 +310,13 @@ export async function middleware(request: NextRequest) {
   }
 
   const activeModule = request.cookies.get("active_module")?.value;
-  const hasActiveModule = Boolean(activeModule && ["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING", "DASHBOARDS", "CHANDAK_MEET", "ORG_BUDGET", "AUDIT_LENS", "AMC", "CHANDAK_MESSENGER"].includes(activeModule));
+  const hasActiveModule = Boolean(activeModule && ["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING", "DASHBOARDS", "CHANDAK_MEET", "ORG_BUDGET", "AUDIT_LENS", "AMC"].includes(activeModule));
   const moduleChosen = request.cookies.get(MODULE_CHOSEN_COOKIE)?.value === "1" || hasActiveModule;
 
   // If user is authenticated and trying to access login/register, redirect to active module or workspaces
   if (user && isAuthPage) {
-    const nextParam = request.nextUrl.searchParams.get("next");
+    const rawNext = request.nextUrl.searchParams.get("next");
+    const nextParam = rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.startsWith("/\\") ? rawNext : null;
     const activeModule = request.cookies.get("active_module")?.value;
     
     let defaultDest = "/";
@@ -323,7 +327,6 @@ export async function middleware(request: NextRequest) {
     else if (activeModule === "ORG_BUDGET") defaultDest = "/budget";
     else if (activeModule === "AUDIT_LENS") defaultDest = "/audit";
     else if (activeModule === "AMC") defaultDest = "/amc";
-    else if (activeModule === "CHANDAK_MESSENGER") defaultDest = "/messenger";
 
     // No module opened yet in this browser session: let the selection screen apply the default-module rule
     const target = !moduleChosen

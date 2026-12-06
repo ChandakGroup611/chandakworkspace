@@ -242,7 +242,7 @@ export async function createTask(payload: {
         template_id: cleanUUID(payload.template_id),
         subject: payload.subject || payload.title || 'Untitled Task',
         description: payload.description,
-        priority_id: cleanUUID(payload.priority_id),
+        priority_id: finalPriorityId,
         department_id: cleanUUID(payload.department_id),
         status_id: finalStatusId,
         start_date: startDate,
@@ -801,6 +801,11 @@ export async function logActivityEvent(moduleType: string, recordId: string, eve
 }
 
 export async function fetchCustomFields(workspaceId: string) {
+  const cookieStore = await cookies();
+  const { data: { user } } = await createClient(cookieStore).auth.getUser();
+  if (!user) return [];
+  const { canAccessWorkspace } = await import("@/lib/permissions");
+  if (!(await canAccessWorkspace(user.id, workspaceId))) return [];
   const { data } = await supabaseAdmin
     .from('task_custom_fields_master')
     .select('*')
@@ -1060,6 +1065,11 @@ export async function getTaskDetails(taskId: string) {
 
 export async function getTaskChecklists(taskId: string) {
   try {
+    const cookieStore = await cookies();
+    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    if (!user) return [];
+    const { canAccessTask } = await import("@/lib/permissions");
+    if (!(await canAccessTask(user.id, taskId))) return [];
     const { data, error } = await supabaseAdmin.from('task_checklists').select('*').eq('task_id', taskId).order('created_at', { ascending: true });
     if (error) {
       console.warn("[getTaskChecklists] Query error:", error);
@@ -1074,6 +1084,11 @@ export async function getTaskChecklists(taskId: string) {
 
 export async function getTaskAttachments(taskId: string) {
   try {
+    const cookieStore = await cookies();
+    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    if (!user) return [];
+    const { canAccessTask } = await import("@/lib/permissions");
+    if (!(await canAccessTask(user.id, taskId))) return [];
     const { data, error } = await supabaseAdmin.from('task_attachments').select('*').eq('task_id', taskId).order('created_at', { ascending: false });
     if (error) {
       console.warn("[getTaskAttachments] Query error:", error);
@@ -1538,12 +1553,12 @@ export async function deleteTaskAttachment(taskId: string, attachmentId: string)
     const { error: delError } = await supabaseAdmin.from('task_attachments').delete().eq('id', attachmentId);
     if (delError) throw delError;
 
-    // Create Audit Log
+    // Create Audit Log (matching task_activity_logs columns: task_id, actor_id, action, new_state)
     const log = {
       task_id: taskId,
-      activity_type: 'ATTACHMENT_DELETED',
-      activity_details: `Deleted attachment: ${att.file_name}`,
-      performed_by: user.id
+      actor_id: user.id,
+      action: 'ATTACHMENT_DELETED',
+      new_state: { file_name: att.file_name }
     };
     await supabaseAdmin.from('task_activity_logs').insert([log]);
 
@@ -1861,7 +1876,10 @@ export async function propagateTaskDependencies(taskId: string) {
       .eq('task_id', taskId);
 
     if (reqTasks && reqTasks.length > 0) {
-      const { recalculateRequirementCompletion, changeRequirementStatus } = await import('@/lib/actions/requirements');
+      const { recalculateRequirementCompletion } = await import('@/lib/actions/requirements');
+      const { applyRequirementStatusTransition } = await import('@/lib/repositories/requirements');
+      const cookieStore = await cookies();
+      const { data: { user } } = await createClient(cookieStore).auth.getUser().catch(() => ({ data: { user: null } }));
 
       for (const reqTask of reqTasks) {
         await recalculateRequirementCompletion(reqTask.requirement_id);
@@ -1884,12 +1902,22 @@ export async function propagateTaskDependencies(taskId: string) {
 
         if (completion_percentage === 100) {
           if (isDevelopmentStatus && !isApprovedOrReleasedOrClosed && currentStatusCode !== 'REQ_UAT') {
-            await changeRequirementStatus(reqTask.requirement_id, 'REQ_UAT', 'Auto-moved to UAT on 100% completion of linked tasks', 'system');
+            await applyRequirementStatusTransition(
+              reqTask.requirement_id,
+              'REQ_UAT',
+              'Auto-moved to UAT on 100% completion of linked tasks',
+              user?.id || null
+            );
           }
         } else if (completion_percentage < 100) {
           // D6 Rule: When a task is reopened with completion < 100%, requirement moves back to development status
           if (currentStatusCode === 'REQ_UAT') {
-            await changeRequirementStatus(reqTask.requirement_id, 'REQ_DEVELOPMENT', 'Moved back to Development: linked task was reopened and completion dropped below 100%', 'system');
+            await applyRequirementStatusTransition(
+              reqTask.requirement_id,
+              'REQ_DEVELOPMENT',
+              'Moved back to Development: linked task was reopened and completion dropped below 100%',
+              user?.id || null
+            );
           }
         }
       }
@@ -2967,6 +2995,11 @@ export async function acknowledgeTaskAmendment(taskId: string) {
 
 export async function fetchWorkspaceTasksList(workspaceId: string) {
   try {
+    const cookieStore = await cookies();
+    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    if (!user) return [];
+    const { canAccessWorkspace } = await import("@/lib/permissions");
+    if (!(await canAccessWorkspace(user.id, workspaceId))) return [];
     const { data: tasks, error } = await supabaseAdmin
       .from('tasks')
       .select('id, subject, assigned_to, parent_task_id')

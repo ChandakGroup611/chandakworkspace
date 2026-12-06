@@ -6,17 +6,17 @@ export async function getVisibleRequirements(
   customSelect?: string,
   options?: { limit?: number; offset?: number; page?: number }
 ) {
-  const canViewAll = await hasPermission(userId, 'REQUIREMENTS_MANAGE');
+  const canViewAll = (await hasPermission(userId, 'SUPER_ADMIN')) || (await hasPermission(userId, 'REQUIREMENTS_MANAGE'));
   
   const defaultSelect = `
       *,
-      department:departments(name),
+      department:departments!requirements_department_id_fkey(name),
       status:status_master(status_name, status_color),
-      priority:priority_master(priority_name, priority_color),
-      creator:user_master!created_by(full_name, profile_photo),
-      analyst:user_master!assigned_analyst_id(full_name, profile_photo),
+      priority:priority_master!requirements_priority_id_fkey(priority_name, priority_color),
+      requester:user_master!requirements_requester_id_fkey(full_name, profile_photo),
+      analyst:user_master!requirements_current_assignee_id_fkey(full_name, profile_photo),
       watchers:requirement_watchers(user_id),
-      approvers:requirement_approvals(approver_id, status)
+      approvers:requirement_approval_flow(approver_id, status)
   `;
 
   const maxLimit = Math.min(options?.limit || 1000, 1000);
@@ -30,11 +30,13 @@ export async function getVisibleRequirements(
     .range(offset, offset + maxLimit - 1);
 
   if (!canViewAll) {
-    let orFilters = [
-      `created_by.eq.${userId}`,
-      `assigned_analyst_id.eq.${userId}`
+    const orFilters = [
+      `creator_id.eq.${userId}`,
+      `requester_id.eq.${userId}`,
+      `owner_id.eq.${userId}`,
+      `current_assignee_id.eq.${userId}`
     ];
-    let reqIds: string[] = [];
+    const reqIds: string[] = [];
 
     // Watchers
     const { data: watchers } = await supabaseAdmin
@@ -46,7 +48,7 @@ export async function getVisibleRequirements(
 
     // Approvers
     const { data: approvers } = await supabaseAdmin
-      .from('requirement_approvals')
+      .from('requirement_approval_flow')
       .select('requirement_id')
       .eq('approver_id', userId);
     if (approvers) reqIds.push(...approvers.map(a => a.requirement_id));
@@ -86,13 +88,13 @@ export async function getRequirementById(requirementId: string, userId: string) 
     .from('requirements')
     .select(`
       *,
-      department:departments(name),
+      department:departments!requirements_department_id_fkey(name),
       status:status_master(status_name, status_color),
-      priority:priority_master(priority_name, priority_color),
-      creator:user_master!created_by(full_name, profile_photo),
-      analyst:user_master!assigned_analyst_id(full_name, profile_photo),
+      priority:priority_master!requirements_priority_id_fkey(priority_name, priority_color),
+      requester:user_master!requirements_requester_id_fkey(full_name, profile_photo),
+      analyst:user_master!requirements_current_assignee_id_fkey(full_name, profile_photo),
       watchers:requirement_watchers(user_id),
-      approvers:requirement_approvals(approver_id, status)
+      approvers:requirement_approval_flow(approver_id, status)
     `)
     .eq('id', requirementId)
     .eq('is_deleted', false)
@@ -104,13 +106,85 @@ export async function getRequirementById(requirementId: string, userId: string) 
 
 export async function canModifyRequirement(requirementId: string, userId: string): Promise<boolean> {
   const req = await getRequirementById(requirementId, userId) as any;
-  const canManage = await hasPermission(userId, 'REQUIREMENTS_MANAGE');
+  const canManage = (await hasPermission(userId, 'SUPER_ADMIN')) || (await hasPermission(userId, 'REQUIREMENTS_MANAGE'));
   if (canManage) return true;
   
-  // Creator, Analyst, or Approver can modify
-  if (req.created_by === userId) return true;
-  if (req.assigned_analyst_id === userId) return true;
+  // Creator, Requester, Owner, Current Assignee, or Approver can modify
+  if (req.creator_id === userId) return true;
+  if (req.requester_id === userId) return true;
+  if (req.owner_id === userId) return true;
+  if (req.current_assignee_id === userId) return true;
   if (req.approvers?.some((a: any) => a.approver_id === userId)) return true;
   
   return false;
+}
+
+/**
+ * Internal server-only transition helper used cleanly after authorization (or by server-side task completion rollup).
+ */
+export async function applyRequirementStatusTransition(
+  reqId: string,
+  targetStatusIdOrCode: string,
+  remark?: string,
+  actorId?: string | null
+): Promise<{ success: boolean; data?: { status_id: string; status_name: string; approval_status?: string }; error?: string }> {
+  const { data: req, error: fetchErr } = await supabaseAdmin
+    .from('requirements')
+    .select('id, code, title, status_id, approval_status, creator_id, owner_id, current_assignee_id, requester_id')
+    .eq('id', reqId)
+    .single();
+
+  if (fetchErr || !req) return { success: false, error: "Requirement not found" };
+
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  let targetQuery = supabaseAdmin
+    .from('status_master')
+    .select('*')
+    .eq('scope_type', 'REQUIREMENT')
+    .eq('is_active', true)
+    .eq('is_deleted', false);
+
+  if (uuidRegex.test(targetStatusIdOrCode)) {
+    targetQuery = targetQuery.eq('id', targetStatusIdOrCode);
+  } else {
+    targetQuery = targetQuery.eq('status_code', targetStatusIdOrCode.toUpperCase());
+  }
+
+  const { data: targetStatus } = await targetQuery.maybeSingle();
+  if (!targetStatus) {
+    return { success: false, error: `Invalid target status '${targetStatusIdOrCode}'.` };
+  }
+
+  let newApprovalStatus = req.approval_status;
+  const isClosedOrTerminal = targetStatus.is_closed || targetStatus.is_terminal || targetStatus.status_code === 'REQ_CLOSED';
+  if (isClosedOrTerminal) newApprovalStatus = 'Ready to Put to Use';
+  else if (targetStatus.status_code === 'REQ_APPROVED') newApprovalStatus = 'Approved';
+  else if (targetStatus.status_code === 'REQ_REJECTED') newApprovalStatus = 'Rejected';
+  else if (targetStatus.status_code === 'REQ_DEVELOPMENT') newApprovalStatus = 'In Progress';
+  else if (targetStatus.status_code === 'REQ_UAT') newApprovalStatus = 'Pending SignOff';
+
+  const { error: updErr } = await supabaseAdmin
+    .from('requirements')
+    .update({ status_id: targetStatus.id, approval_status: newApprovalStatus, updated_at: new Date().toISOString() })
+    .eq('id', reqId);
+
+  if (updErr) return { success: false, error: updErr.message };
+
+  const validActorId = actorId && uuidRegex.test(actorId) ? actorId : req.owner_id || req.creator_id;
+  if (validActorId) {
+    await supabaseAdmin.from('activity_events').insert([{
+      module_type: 'REQUIREMENT',
+      record_id: reqId,
+      event_type: 'STATUS_CHANGED',
+      old_value: { status_id: req.status_id },
+      new_value: { status_id: targetStatus.id, status_name: targetStatus.status_name, remark: remark || null },
+      performed_by: validActorId,
+      performed_at: new Date().toISOString(),
+    }]).then(() => {}, () => {});
+  }
+
+  return {
+    success: true,
+    data: { status_id: targetStatus.id, status_name: targetStatus.status_name, approval_status: newApprovalStatus },
+  };
 }

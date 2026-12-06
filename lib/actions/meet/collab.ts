@@ -23,8 +23,21 @@ const PATH: Record<Entity, string> = { point: "/meet/points/", task: "/meet/task
 
 export interface MeetComment { id: string; body: string; at: string; by: string; mine: boolean }
 
+async function authorizeMeetEntity(entityType: Entity, entityId: string) {
+  const ctx: { sessionId?: string; pointId?: string; taskId?: string } = {};
+  if (entityType === "session") ctx.sessionId = entityId;
+  else if (entityType === "point") ctx.pointId = entityId;
+  else if (entityType === "task") ctx.taskId = entityId;
+  else if (entityType === "decision") {
+    const { data: dec } = await supabaseAdmin.from("meet_decisions").select("session_id").eq("id", entityId).maybeSingle();
+    if (dec?.session_id) ctx.sessionId = dec.session_id;
+  }
+  return requireMeet("MEET_VIEW", ctx);
+}
+
 export async function getComments(entityType: Entity, entityId: string): Promise<MeetComment[]> {
-  const auth = await requireMeet("MEET_VIEW");
+  const auth = await authorizeMeetEntity(entityType, entityId);
+  if (!auth.allowed) return [];
   const { data } = await supabaseAdmin
     .from("meet_comments")
     .select("id, body, created_at, user_id, user:user_master(full_name)")
@@ -36,7 +49,8 @@ export async function getComments(entityType: Entity, entityId: string): Promise
 }
 
 export async function addComment(entityType: Entity, entityId: string, body: string): Promise<{ success: boolean; error?: string }> {
-  const auth = await requireMeet("MEET_VIEW");
+  const auth = await authorizeMeetEntity(entityType, entityId);
+  if (!auth.allowed) return { success: false, error: auth.error || "Permission denied" };
   const text = String(body || "").trim().slice(0, 4000);
   if (!text) return { success: false, error: "Write a comment first." };
   const { error } = await supabaseAdmin.from("meet_comments").insert({ entity_type: entityType, entity_id: entityId, user_id: auth.userId, body: text });

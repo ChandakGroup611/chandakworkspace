@@ -15,13 +15,20 @@ export async function canAccessRequirementRecord(userId: string, requirementId: 
 
   const { data: req } = await supabaseAdmin
     .from("requirements")
-    .select("id, created_by, assigned_analyst_id, department_id")
+    .select("id, creator_id, requester_id, owner_id, current_assignee_id, department_id")
     .eq("id", requirementId)
     .eq("is_deleted", false)
     .maybeSingle();
 
   if (!req) return false;
-  if (req.created_by === userId || req.assigned_analyst_id === userId) return true;
+  if (
+    req.creator_id === userId ||
+    req.requester_id === userId ||
+    req.owner_id === userId ||
+    req.current_assignee_id === userId
+  ) {
+    return true;
+  }
 
   const [watcherRes, approverRes, deptRes] = await Promise.all([
     supabaseAdmin
@@ -33,7 +40,7 @@ export async function canAccessRequirementRecord(userId: string, requirementId: 
       .limit(1)
       .maybeSingle(),
     supabaseAdmin
-      .from("requirement_approvals")
+      .from("requirement_approval_flow")
       .select("id")
       .eq("requirement_id", requirementId)
       .eq("approver_id", userId)

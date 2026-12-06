@@ -22,8 +22,21 @@ async function ensureBucket() {
 
 export interface MeetFile { id: string; name: string; size: number; url: string | null; by: string | null; at: string; preRead: boolean }
 
+async function authorizeMeetFileEntity(entityType: Entity, entityId: string) {
+  const ctx: { sessionId?: string; pointId?: string; taskId?: string } = {};
+  if (entityType === "session") ctx.sessionId = entityId;
+  else if (entityType === "point") ctx.pointId = entityId;
+  else if (entityType === "task") ctx.taskId = entityId;
+  else if (entityType === "decision") {
+    const { data: dec } = await supabaseAdmin.from("meet_decisions").select("session_id").eq("id", entityId).maybeSingle();
+    if (dec?.session_id) ctx.sessionId = dec.session_id;
+  }
+  return requireMeet("MEET_VIEW", ctx);
+}
+
 export async function getMeetFiles(entityType: Entity, entityId: string): Promise<MeetFile[]> {
-  await requireMeet("MEET_VIEW");
+  const auth = await authorizeMeetFileEntity(entityType, entityId);
+  if (!auth.allowed) return [];
   const { data } = await supabaseAdmin
     .from("meet_attachments")
     .select("id, file_name, file_url, size_bytes, is_pre_read, created_at, user:user_master(full_name)")
@@ -44,11 +57,12 @@ export async function getMeetFiles(entityType: Entity, entityId: string): Promis
 }
 
 export async function uploadMeetFile(form: FormData): Promise<{ success: boolean; error?: string }> {
-  const auth = await requireMeet("MEET_VIEW");
   const entityType = String(form.get("entityType") || "") as Entity;
   const entityId = String(form.get("entityId") || "");
   const file = form.get("file") as File | null;
   if (!["session", "point", "task", "decision"].includes(entityType) || !/^[0-9a-f-]{36}$/i.test(entityId)) return { success: false, error: "Unknown record." };
+  const auth = await authorizeMeetFileEntity(entityType, entityId);
+  if (!auth.allowed) return { success: false, error: auth.error || "Permission denied." };
   if (!file || typeof file === "string" || !file.size) return { success: false, error: "Pick a file." };
   if (file.size > MAX) return { success: false, error: "Files can be up to 20 MB." };
   try {

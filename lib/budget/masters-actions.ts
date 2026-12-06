@@ -1,8 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "./supabase";
-import { supabaseAdmin } from "@/lib/supabase/service_role";
+import { getEffectiveClient } from "./supabase";
 
 // Writes from Masters & setup → Masters: departments, summary rows and GST rules.
 // Row Level Security (right project.setup) and the triggers in 20261028121200_budget_masters.sql decide
@@ -27,7 +26,7 @@ export async function saveDepartment(id: number | null, input: { name: string; s
   if (!name) return fail("Type the department name");
   const sort = int(input.sort);
   if (sort == null) return fail("Order must be a whole number");
-  const sb = await createClient();
+  const { sb } = await getEffectiveClient();
   const { data: cat } = await sb.from("budget_summary_template").select("category").eq("category", input.summary_category).limit(1);
   if (!cat?.length) return fail("Choose the summary category the department rolls into");
   const row = { name, summary_category: input.summary_category, sort };
@@ -41,7 +40,7 @@ export async function saveDepartment(id: number | null, input: { name: string; s
 }
 
 export async function deleteDepartment(id: number): Promise<Result> {
-  const sb = await createClient();
+  const { sb } = await getEffectiveClient();
   const { data, error } = await sb.from("budget_departments").delete().eq("id", id).select("id");
   if (error) return fail(error);
   if (!data?.length) return fail(NO_RIGHT);
@@ -57,7 +56,7 @@ export async function saveSummaryRow(old: { category: string; subcategory: strin
   const cs = int(input.category_sort), ss = int(input.subcategory_sort);
   if (cs == null || ss == null) return fail("Order must be a whole number");
   const row = { category, subcategory, category_sort: cs, subcategory_sort: ss };
-  const sb = await createClient();
+  const { sb } = await getEffectiveClient();
   const { data, error } = old == null
     ? await sb.from("budget_summary_template").insert(row).select("category")
     : await sb.from("budget_summary_template").update(row).eq("category", old.category).eq("subcategory", old.subcategory).select("category");
@@ -70,7 +69,7 @@ export async function saveSummaryRow(old: { category: string; subcategory: strin
 export async function renameSummaryCategory(oldName: string, newName: string, sort: string | number): Promise<Result> {
   const s = int(sort);
   if (s == null) return fail("Order must be a whole number");
-  const sb = await createClient();
+  const { sb } = await getEffectiveClient();
   const { error } = await sb.rpc("budget_rename_summary_category", { p_old: oldName, p_new: newName.trim(), p_sort: s });
   if (error) return fail(error);
   refresh();
@@ -78,7 +77,7 @@ export async function renameSummaryCategory(oldName: string, newName: string, so
 }
 
 export async function deleteSummaryRow(category: string, subcategory: string): Promise<Result> {
-  const sb = await createClient();
+  const { sb } = await getEffectiveClient();
   const { data, error } = await sb.from("budget_summary_template").delete().eq("category", category).eq("subcategory", subcategory).select("category");
   if (error) return fail(error);
   if (!data?.length) return fail(NO_RIGHT);
@@ -94,7 +93,7 @@ export async function saveGstRule(id: number | null, input: { name: string; rate
   if (rate == null || share == null) return fail("Rate and eligible share are percentages above 0 and up to 100");
   if (sort == null) return fail("Order must be a whole number");
   const row = { name, rate_pct: rate, share_pct: share, sort, active: input.active };
-  const sb = await createClient();
+  const { sb } = await getEffectiveClient();
   const { data, error } = id == null
     ? await sb.from("budget_gst_rules").insert(row).select("id")
     : await sb.from("budget_gst_rules").update(row).eq("id", id).select("id");
@@ -105,7 +104,7 @@ export async function saveGstRule(id: number | null, input: { name: string; rate
 }
 
 export async function deleteGstRule(id: number): Promise<Result> {
-  const sb = await createClient();
+  const { sb } = await getEffectiveClient();
   const { data, error } = await sb.from("budget_gst_rules").delete().eq("id", id).select("id");
   if (error) return fail(error);
   if (!data?.length) return fail(NO_RIGHT);
@@ -125,7 +124,7 @@ export async function saveProjectMaster(
   const location = input.location?.trim() || null;
   const fy_start_month = Math.min(12, Math.max(1, Math.round(input.fyStartMonth || 4)));
 
-  const sb = await createClient();
+  const { sb } = await getEffectiveClient();
   if (id == null) {
     const { data, error } = await sb.rpc("budget_create_project", {
       p_name: name,
@@ -154,7 +153,7 @@ export async function saveProjectMaster(
 }
 
 export async function deleteProjectMaster(id: number): Promise<Result> {
-  const sb = await createClient();
+  const { sb } = await getEffectiveClient();
   const { error } = await sb.rpc("budget_delete_project", { p_project: id });
   if (!error) {
     refresh();
@@ -185,7 +184,7 @@ export async function saveTowerMaster(
   const oc = input.oc_date?.trim() || null;
   const type = input.type?.trim() || null;
 
-  const sb = await createClient();
+  const { sb } = await getEffectiveClient();
   if (id == null) {
     const { data: last } = await sb
       .from("budget_subprojects")
@@ -230,7 +229,7 @@ export async function saveTowerMaster(
 }
 
 export async function deleteTowerMaster(id: number): Promise<Result> {
-  const sb = await createClient();
+  const { sb } = await getEffectiveClient();
   const { error } = await sb.rpc("budget_delete_tower", { p_tower: id });
   if (error) return fail(error);
   refresh();
@@ -266,7 +265,7 @@ export async function saveCostHeadMaster(
   const tax_share_pct = is_tax && input.tax_share_pct != null && input.tax_share_pct !== "" ? Number(input.tax_share_pct) : (is_tax ? 100 : null);
   const active = input.active !== false;
 
-  const sb = await createClient();
+  const { sb } = await getEffectiveClient();
   if (id == null) {
     const { data: last } = await sb
       .from("budget_cost_heads")
@@ -318,7 +317,7 @@ export async function saveCostHeadMaster(
 }
 
 export async function deleteCostHeadMaster(id: number): Promise<Result> {
-  const sb = await createClient();
+  const { sb } = await getEffectiveClient();
   const { error } = await sb.rpc("budget_delete_head", { p_head: id });
   if (error) return fail(error);
   refresh();
@@ -343,7 +342,7 @@ export async function saveVendorMaster(
   const phone = input.phone?.trim() || null;
   const notes = input.notes?.trim() || null;
 
-  const sb = await createClient();
+  const { sb } = await getEffectiveClient();
   if (!id) {
     const { data, error } = await sb
       .from("vendor_master")
@@ -354,6 +353,7 @@ export async function saveVendorMaster(
     refresh();
     return { ok: true, id: data[0].id };
   } else {
+    const { data: prev } = await sb.from("vendor_master").select("name").eq("id", id).maybeSingle();
     const { data, error } = await sb
       .from("vendor_master")
       .update({ name, website, contact_email, phone, notes })
@@ -361,13 +361,16 @@ export async function saveVendorMaster(
       .select("id");
     if (error) return fail(error.code === "23505" ? `Vendor "${name}" already exists` : error);
     if (!data?.length) return fail("Vendor not found or could not be updated");
+    if (prev?.name && prev.name !== name) {
+      await sb.from("budget_bills").update({ vendor: name }).eq("vendor", prev.name);
+    }
     refresh();
     return { ok: true, id };
   }
 }
 
 export async function deleteVendorMaster(id: string): Promise<Result> {
-  const sb = await createClient();
+  const { sb } = await getEffectiveClient();
   // Bills keep the vendor as a name (budget_bills.vendor); there is no budget_vendor_bills table.
   const { data: vendorRow } = await sb.from("vendor_master").select("name").eq("id", id).maybeSingle();
   const { data: bills } = vendorRow?.name
@@ -376,8 +379,9 @@ export async function deleteVendorMaster(id: string): Promise<Result> {
   if (bills && bills.length > 0) {
     return fail("This vendor has recorded budget bills and cannot be deleted");
   }
-  const { error } = await sb.from("vendor_master").delete().eq("id", id);
+  const { data: deleted, error } = await sb.from("vendor_master").delete().eq("id", id).select("id");
   if (error) return fail(error);
+  if (!deleted?.length) return fail(NO_RIGHT);
   refresh();
   return { ok: true };
 }

@@ -982,6 +982,10 @@ export async function updateRequirementIntakeForm(reqId: string, form: Record<st
 export async function fetchRequirementAuditLogs(reqId: string) {
   const { unstable_noStore: noStore } = await import('next/cache');
   noStore();
+  const userId = await signedInUserId();
+  if (!userId) return [];
+  const { canAccessRequirementRecord } = await import('@/lib/security/attachment-access');
+  if (!(await canAccessRequirementRecord(userId, reqId))) return [];
   const { data: logs, error } = await supabaseAdmin.from('activity_events').select('*').eq('module_type', 'REQUIREMENT').eq('record_id', reqId).order('performed_at', { ascending: false }).limit(100);
   if (error || !logs) return [];
   const userIds = [...new Set(logs.map(l => l.performed_by).filter(Boolean))];
@@ -1117,6 +1121,10 @@ export async function fetchRequirementAnalyticsData() {
 export async function fetchRequirement(reqId: string) {
   const { unstable_noStore: noStore } = await import('next/cache');
   noStore();
+  const userId = await signedInUserId();
+  if (!userId) return null;
+  const { canAccessRequirementRecord } = await import('@/lib/security/attachment-access');
+  if (!(await canAccessRequirementRecord(userId, reqId))) return null;
   const { data, error } = await supabaseAdmin.from('requirements').select(`
     *, department:departments!requirements_department_id_fkey(name), status:status_master(name:status_name, status_color, code:status_code), priority:priority_master!requirements_priority_id_fkey(name:priority_name, priority_color), software_system:software_systems(name), module:software_modules(name), sub_module:software_submodules(name), category:ticket_categories(name), sub_category:ticket_subcategories(name), requester:user_master!requirements_requester_id_fkey(full_name)
   `).eq('id', reqId).single();
@@ -1285,6 +1293,10 @@ export async function processApprovalAction(reqId: string, action: string, remar
 export async function fetchRequirementApprovalFlow(reqId: string, _timestamp?: number) {
   const { unstable_noStore: noStore } = await import('next/cache');
   noStore();
+  const userId = await signedInUserId();
+  if (!userId) return [];
+  const { canAccessRequirementRecord } = await import('@/lib/security/attachment-access');
+  if (!(await canAccessRequirementRecord(userId, reqId))) return [];
   const { data, error } = await supabaseAdmin
     .from('requirement_approval_flow')
     .select(`
@@ -1371,6 +1383,10 @@ export async function createTaskFromRequirement(reqId: string, workspaceId: stri
 }
 
 export async function fetchLinkedTasks(reqId: string) {
+  const userId = await signedInUserId();
+  if (!userId) return [];
+  const { canAccessRequirementRecord } = await import('@/lib/security/attachment-access');
+  if (!(await canAccessRequirementRecord(userId, reqId))) return [];
   const { data, error } = await supabaseAdmin
     .from('requirement_tasks')
     .select(`
@@ -1425,6 +1441,8 @@ export async function markRequirementPutToUse(reqId: string, putToUseDate: strin
   const cookieStore = await cookies();
   const { data: { user } } = await createClient(cookieStore).auth.getUser();
   if (!user) return { error: 'Unauthenticated' };
+  const isAuthorized = await canModifyRequirement(reqId, user.id);
+  if (!isAuthorized) return { error: 'Unauthorized: You do not have permission to close this requirement.' };
 
   const { data: req } = await supabaseAdmin.from('requirements').select('approval_status').eq('id', reqId).single();
   if (!req) return { error: 'Requirement not found' };
@@ -1502,16 +1520,19 @@ export async function amendRequirement(reqId: string, revisedDetails: string, ne
   const cookieStore = await cookies();
   const { data: { user } } = await createClient(cookieStore).auth.getUser();
   if (!user) return { error: 'Unauthenticated' };
+  const isAuthorized = await canModifyRequirement(reqId, user.id);
+  if (!isAuthorized) return { error: 'Unauthorized: You do not have permission to amend this requirement.' };
   
-  const { data: req } = await supabaseAdmin.from('requirements').select('amendment_version, code, creator_id').eq('id', reqId).single();
+  const { data: req } = await supabaseAdmin.from('requirements').select('amendment_version, code, creator_id, custom_fields').eq('id', reqId).single();
   if (!req) return { error: 'Requirement not found' };
 
   const newVersion = (req.amendment_version || 0) + 1;
   
-  await supabaseAdmin.from('requirements').update({
+  const { error: updErr } = await supabaseAdmin.from('requirements').update({
      amendment_version: newVersion,
      revised_details: revisedDetails
   }).eq('id', reqId);
+  if (updErr) return { error: updErr.message };
 
   await logActivityEvent('REQUIREMENT', reqId, 'AMENDMENT_CREATED', null, { version: newVersion, revised_details: revisedDetails, needsReapproval, has_attachment: !!attachmentData }, user.id);
 

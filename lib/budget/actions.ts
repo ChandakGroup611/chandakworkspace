@@ -203,8 +203,9 @@ export async function addTowerLine(versionId: number, headId: number, towerId: n
 
 export async function removeLine(lineId: number): Promise<Result> {
   const { sb } = await getEffectiveClient();
-  const { error } = await sb.from("budget_lines").delete().eq("id", lineId);
+  const { data, error } = await sb.from("budget_lines").delete().eq("id", lineId).select("id");
   if (error) return fail(error);
+  if (!data?.length) return fail("You cannot remove this line");
   refresh();
   return { ok: true };
 }
@@ -757,9 +758,13 @@ export async function saveMember(
     else if (m.role_id === 4) moduleRoleCode = "VIEWER";
 
     let scopeObj: any = { type: "all" };
-    if (m.project_ids && m.project_ids.length > 0) {
+    const hasProjs = Boolean(m.project_ids && m.project_ids.length > 0);
+    const hasDepts = Boolean(m.department_ids && m.department_ids.length > 0);
+    if (hasProjs && hasDepts) {
+      scopeObj = { type: "departments_projects", project_ids: m.project_ids, department_ids: m.department_ids };
+    } else if (hasProjs) {
       scopeObj = { type: "projects", project_ids: m.project_ids };
-    } else if (m.department_ids && m.department_ids.length > 0) {
+    } else if (hasDepts) {
       scopeObj = { type: "departments", department_ids: m.department_ids };
     }
 

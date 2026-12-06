@@ -7,12 +7,15 @@ import crypto from "crypto";
 import { requireMeet } from "@/lib/permissions/meet";
 
 function getAttendanceSecret(): string {
-  return (
+  const secret =
+    process.env.MEET_ATTENDANCE_SECRET ||
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     process.env.NEXTAUTH_SECRET ||
-    process.env.JWT_SECRET ||
-    "chandak-meet-attendance-hmac-seed"
-  );
+    process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error("Attendance signing secret is not configured.");
+  }
+  return secret;
 }
 
 export async function markAttendance(
@@ -20,14 +23,24 @@ export async function markAttendance(
   userId: string,
   status: "present" | "late" | "absent" | "excused",
   method: "qr" | "video" | "self" | "manual" = "manual",
-  lateMinutes: number = 0
+  lateMinutes: number = 0,
+  qrToken?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const { user } = await getCachedUser();
     if (!user) return { success: false, error: "Authentication required" };
     const actorId = user.id;
 
-    // S2 & E-9: Prevent marking others present without organizer, chair, or manager role
+    // Require Meet access to this session (handles confidentiality & participant/organizer membership)
+    const viewAuth = await requireMeet("MEET_VIEW", { sessionId });
+    if (!viewAuth.allowed) {
+      return { success: false, error: viewAuth.error || "Permission denied for this session." };
+    }
+
+    let resolvedStatus = status;
+    let resolvedLateMinutes = Math.max(0, Number(lateMinutes) || 0);
+
+    // S2 & E-9: Prevent marking others present without organizer, chair, or manager role; validate self check-in cleanly
     if (userId !== actorId) {
       const auth = await requireMeet("MEET_SESSION_RUN", {
         sessionId,
@@ -39,6 +52,37 @@ export async function markAttendance(
           error: "Permission denied: Only session organizers, chairs, or meeting managers can mark attendance for other participants.",
         };
       }
+    } else {
+      const managerAuth = await requireMeet("MEET_SESSION_RUN", {
+        sessionId,
+        requireOrganizerOrChair: true,
+      });
+      if (!managerAuth.allowed) {
+        // Verify attendee membership on self check-in
+        const { data: attRow } = await supabaseAdmin
+          .from("meet_session_attendees")
+          .select("id")
+          .eq("session_id", sessionId)
+          .eq("user_id", actorId)
+          .maybeSingle();
+        if (!attRow) {
+          return { success: false, error: "Only invited session participants can check in." };
+        }
+        if (method === "qr") {
+          const parts = String(qrToken || "").split(":");
+          const [, tokenSessionId, expStr, sig] = parts;
+          const expSec = Number(expStr);
+          if (parts[0] !== "CHANDAK_MEET_QR" || tokenSessionId !== sessionId || !Number.isFinite(expSec) || expSec < Math.floor(Date.now() / 1000)) {
+            return { success: false, error: "QR check-in code is invalid or expired." };
+          }
+          const expectedHash = crypto.createHmac("sha256", getAttendanceSecret()).update(`${sessionId}:${expStr}`).digest("hex").slice(0, 16);
+          if (sig !== expectedHash) {
+            return { success: false, error: "QR check-in signature verification failed." };
+          }
+        }
+        // Standard self check-ins cannot self-grant "excused" or manipulate past manual states
+        if (resolvedStatus === "excused") resolvedStatus = "present";
+      }
     }
 
     const now = new Date().toISOString();
@@ -46,10 +90,10 @@ export async function markAttendance(
     const { error } = await supabaseAdmin
       .from("meet_session_attendees")
       .update({
-        attendance: status,
-        check_in_at: status === "present" || status === "late" ? now : null,
+        attendance: resolvedStatus,
+        check_in_at: resolvedStatus === "present" || resolvedStatus === "late" ? now : null,
         check_in_method: method,
-        late_minutes: lateMinutes,
+        late_minutes: resolvedLateMinutes,
         marked_by: actorId,
       })
       .eq("session_id", sessionId)

@@ -37,27 +37,42 @@ export async function getAuthenticatedUser() {
   }
 }
 
-async function isVehicleInUserScope(userId: string, vehicleId?: string): Promise<boolean> {
-  if (!vehicleId) return true;
+async function getAllowedVehicleIdsForUser(userId: string): Promise<string[] | null> {
+  const isSuperAdmin = (await hasPermission(userId, "SUPER_ADMIN")) || (await hasPermission(userId, "SUPER_ADMIN_ACCESS"));
+  if (isSuperAdmin) return null;
+
   const { getUserModuleAccess } = await import("@/lib/permissions/module-access");
-  const uma = await getUserModuleAccess(userId, "VEHICLE_DESK");
-  const scopeType = uma?.scope?.type;
-  const scopeIds = Array.isArray(uma?.scope?.vehicle_ids) ? (uma!.scope!.vehicle_ids as string[]) : null;
-  if (scopeType === "vehicles" && !(scopeIds || []).includes(vehicleId)) {
-    return false;
+  const [uma, fuaRes] = await Promise.all([
+    getUserModuleAccess(userId, "VEHICLE_DESK"),
+    supabaseAdmin
+      .from("fleet_user_access")
+      .select("scope_type, assigned_vehicle_ids")
+      .eq("user_id", userId)
+      .maybeSingle(),
+  ]);
+
+  let scopedSet: Set<string> | null = null;
+  const umaIds = Array.isArray(uma?.scope?.vehicle_ids) ? (uma!.scope!.vehicle_ids as string[]) : null;
+  if (uma?.scope?.type === "vehicles") {
+    scopedSet = new Set(umaIds || []);
+  } else if (umaIds && umaIds.length > 0) {
+    scopedSet = new Set(umaIds);
   }
-  if (scopeIds && scopeIds.length > 0 && !scopeIds.includes(vehicleId)) {
-    return false;
-  }
-  const { data: fua } = await supabaseAdmin
-    .from("fleet_user_access")
-    .select("scope_type, assigned_vehicle_ids")
-    .eq("user_id", userId)
-    .maybeSingle();
+
+  const fua = fuaRes.data;
   if (fua?.scope_type === "ASSIGNED_ONLY" && Array.isArray(fua.assigned_vehicle_ids)) {
-    return fua.assigned_vehicle_ids.includes(vehicleId);
+    const fuaSet = new Set(fua.assigned_vehicle_ids as string[]);
+    scopedSet = scopedSet ? new Set([...scopedSet].filter((id) => fuaSet.has(id))) : fuaSet;
   }
-  return true;
+
+  return scopedSet ? Array.from(scopedSet) : null;
+}
+
+async function isVehicleInUserScope(userId: string, vehicleId?: string): Promise<boolean> {
+  const allowedIds = await getAllowedVehicleIdsForUser(userId);
+  if (allowedIds === null) return true;
+  if (!vehicleId) return allowedIds.length > 0;
+  return allowedIds.includes(vehicleId);
 }
 
 export async function canUserViewVehicles(userId: string, vehicleId?: string): Promise<boolean> {
@@ -739,28 +754,54 @@ export async function fetchVehicleDashboardStats(): Promise<{
       };
     }
 
-    // Fast single round-trip database RPC
-    try {
-      const { data: rpcStats, error: rpcErr } = await supabaseAdmin.rpc("get_vehicle_dashboard_stats");
-      if (!rpcErr && Array.isArray(rpcStats) && rpcStats.length > 0) {
-        const s = rpcStats[0];
-        return {
-          success: true,
-          stats: {
-            totalVehicles: Number(s.total_vehicles) || 0,
-            availableVehicles: Number(s.available_vehicles) || 0,
-            onRouteVehicles: Number(s.on_route_vehicles) || 0,
-            inMaintenanceVehicles: Number(s.in_maintenance_vehicles) || 0,
-            activeDrivers: Number(s.active_drivers) || 0,
-            activeTrips: Number(s.active_trips) || 0
-          }
-        };
-      }
-    } catch (rpcEx) {
-      console.warn("[vehicle-actions] get_vehicle_dashboard_stats RPC warning, using fallback:", rpcEx);
+    const allowedVehicleIds = await getAllowedVehicleIdsForUser(user.id);
+    if (allowedVehicleIds !== null && allowedVehicleIds.length === 0) {
+      return {
+        success: true,
+        stats: { totalVehicles: 0, availableVehicles: 0, onRouteVehicles: 0, inMaintenanceVehicles: 0, activeDrivers: 0, activeTrips: 0 }
+      };
     }
 
-    // Fallback: Parallel count queries on indexed status columns
+    // Fast single round-trip database RPC (only when user has unscoped fleet visibility)
+    if (allowedVehicleIds === null) {
+      try {
+        const { data: rpcStats, error: rpcErr } = await supabaseAdmin.rpc("get_vehicle_dashboard_stats");
+        if (!rpcErr && Array.isArray(rpcStats) && rpcStats.length > 0) {
+          const s = rpcStats[0];
+          return {
+            success: true,
+            stats: {
+              totalVehicles: Number(s.total_vehicles) || 0,
+              availableVehicles: Number(s.available_vehicles) || 0,
+              onRouteVehicles: Number(s.on_route_vehicles) || 0,
+              inMaintenanceVehicles: Number(s.in_maintenance_vehicles) || 0,
+              activeDrivers: Number(s.active_drivers) || 0,
+              activeTrips: Number(s.active_trips) || 0
+            }
+          };
+        }
+      } catch (rpcEx) {
+        console.warn("[vehicle-actions] get_vehicle_dashboard_stats RPC warning, using fallback:", rpcEx);
+      }
+    }
+
+    // Scoped count queries on indexed status columns
+    let totalQ = supabaseAdmin.from("vehicles").select("*", { count: "exact", head: true });
+    let availQ = supabaseAdmin.from("vehicles").select("*", { count: "exact", head: true }).eq("status", "IN_STOCK");
+    let inServQ = supabaseAdmin.from("vehicles").select("*", { count: "exact", head: true }).eq("status", "IN_SERVICE");
+    let maintQ = supabaseAdmin.from("vehicles").select("*", { count: "exact", head: true }).eq("status", "MAINTENANCE");
+    let driversQ = supabaseAdmin.from("drivers").select("*", { count: "exact", head: true }).eq("is_active", true);
+    let tripsQ = supabaseAdmin.from("trip_plans").select("*", { count: "exact", head: true }).eq("status", "IN_PROGRESS");
+
+    if (allowedVehicleIds !== null) {
+      totalQ = totalQ.in("id", allowedVehicleIds);
+      availQ = availQ.in("id", allowedVehicleIds);
+      inServQ = inServQ.in("id", allowedVehicleIds);
+      maintQ = maintQ.in("id", allowedVehicleIds);
+      driversQ = driversQ.in("assigned_vehicle_id", allowedVehicleIds);
+      tripsQ = tripsQ.in("vehicle_id", allowedVehicleIds);
+    }
+
     const [
       totalRes,
       availableRes,
@@ -768,14 +809,7 @@ export async function fetchVehicleDashboardStats(): Promise<{
       maintenanceVehiclesRes,
       driversRes,
       tripsRes
-    ] = await Promise.all([
-      supabaseAdmin.from("vehicles").select("*", { count: "exact", head: true }),
-      supabaseAdmin.from("vehicles").select("*", { count: "exact", head: true }).eq("status", "IN_STOCK"),
-      supabaseAdmin.from("vehicles").select("*", { count: "exact", head: true }).eq("status", "IN_SERVICE"),
-      supabaseAdmin.from("vehicles").select("*", { count: "exact", head: true }).eq("status", "MAINTENANCE"),
-      supabaseAdmin.from("drivers").select("*", { count: "exact", head: true }).eq("is_active", true),
-      supabaseAdmin.from("trip_plans").select("*", { count: "exact", head: true }).eq("status", "IN_PROGRESS")
-    ]);
+    ] = await Promise.all([totalQ, availQ, inServQ, maintQ, driversQ, tripsQ]);
 
     return {
       success: true,
@@ -832,6 +866,11 @@ export async function fetchVehiclesList(params?: {
       return { success: false, vehicles: [], totalCount: 0, error: "Access Denied: You lack permissions to view vehicles." };
     }
 
+    const allowedVehicleIds = await getAllowedVehicleIdsForUser(user.id);
+    if (allowedVehicleIds !== null && allowedVehicleIds.length === 0) {
+      return { success: true, vehicles: [], totalCount: 0 };
+    }
+
     const page = Math.max(1, params?.page || 1);
     const pageSize = Math.min(50, Math.max(1, params?.pageSize || 25));
     const offset = (page - 1) * pageSize;
@@ -841,6 +880,10 @@ export async function fetchVehiclesList(params?: {
       .select("*", { count: "exact" })
       .order("created_at", { ascending: false })
       .range(offset, offset + pageSize - 1);
+
+    if (allowedVehicleIds !== null) {
+      query = query.in("id", allowedVehicleIds);
+    }
 
     if (params?.status && params.status !== "ALL") {
       query = query.eq("status", params.status);
@@ -2887,7 +2930,7 @@ export async function updateVehicleAction(
     const user = await getAuthenticatedUser();
     if (!user) return { success: false, error: "Unauthorized" };
 
-    const canUpdate = await canUserManageVehicles(user.id);
+    const canUpdate = await canUserManageVehicles(user.id, id);
     if (!canUpdate) {
       return { success: false, error: "Access Denied: You lack permission to edit vehicle specifications." };
     }
@@ -6005,12 +6048,11 @@ export async function renewVehicleInsurancePolicyAction(
     if (!user) {
       return { success: false, error: "Unauthorized. Please sign in." };
     }
-    const canManage = await canUserManageVehicles(user.id);
-    if (!canManage) return { success: false, error: "Access Denied: You lack permission to renew vehicle insurance policies." };
-
     if (!vehicleId) {
       return { success: false, error: "Vehicle ID is required." };
     }
+    const canManage = await canUserManageVehicles(user.id, vehicleId);
+    if (!canManage) return { success: false, error: "Access Denied: You lack permission to renew vehicle insurance policies." };
 
     if (!renewalData.policy_number?.trim()) {
       return { success: false, error: "Policy Number is required." };
@@ -6133,7 +6175,7 @@ export async function deleteVehicleInsurancePolicyAction(
   try {
     const user = await getAuthenticatedUser();
     if (!user) return { success: false, error: "Unauthorized" };
-    const canManage = await canUserManageVehicles(user.id);
+    const canManage = await canUserManageVehicles(user.id, vehicleId);
     if (!canManage) return { success: false, error: "Access Denied: You lack permission to delete vehicle insurance policies." };
 
     // Fetch policy details to know its category before soft-deleting
@@ -6327,12 +6369,11 @@ export async function renewVehiclePucCertificateAction(
     if (!user) {
       return { success: false, error: "Unauthorized. Please sign in." };
     }
-    const canManage = await canUserManageVehicles(user.id);
-    if (!canManage) return { success: false, error: "Access Denied: You lack permission to renew vehicle PUC certificates." };
-
     if (!vehicleId) {
       return { success: false, error: "Vehicle ID is required." };
     }
+    const canManage = await canUserManageVehicles(user.id, vehicleId);
+    if (!canManage) return { success: false, error: "Access Denied: You lack permission to renew vehicle PUC certificates." };
 
     if (!renewalData.certificate_number?.trim()) {
       return { success: false, error: "PUC Certificate Number is required." };
@@ -6423,7 +6464,7 @@ export async function deleteVehiclePucCertificateAction(
   try {
     const user = await getAuthenticatedUser();
     if (!user) return { success: false, error: "Unauthorized" };
-    const canManage = await canUserManageVehicles(user.id);
+    const canManage = await canUserManageVehicles(user.id, vehicleId);
     if (!canManage) return { success: false, error: "Access Denied: You lack permission to delete vehicle PUC certificates." };
 
     // Soft delete certificate
@@ -6670,10 +6711,9 @@ export async function createVehicleServiceEntitlementAction(
   try {
     const user = await getAuthenticatedUser();
     if (!user) return { success: false, error: "Unauthorized" };
-    const canManage = await canUserManageMaintenance(user.id);
-    if (!canManage) return { success: false, error: "Access Denied: You lack permission to manage vehicle service entitlements." };
-
     if (!vehicleId) return { success: false, error: "Vehicle ID is required" };
+    const canManage = await canUserManageMaintenance(user.id, vehicleId);
+    if (!canManage) return { success: false, error: "Access Denied: You lack permission to manage vehicle service entitlements." };
     if (!payload.service_title?.trim()) return { success: false, error: "Service title is required" };
     if (!payload.valid_from_date || !payload.valid_to_date) {
       return { success: false, error: "Validity start and end dates are required" };
@@ -6740,7 +6780,7 @@ export async function redeemVehicleServiceEntitlementAction(
   try {
     const user = await getAuthenticatedUser();
     if (!user) return { success: false, error: "Unauthorized" };
-    const canManage = await canUserManageMaintenance(user.id);
+    const canManage = await canUserManageMaintenance(user.id, vehicleId);
     if (!canManage) return { success: false, error: "Access Denied: You lack permission to manage vehicle service entitlements." };
 
     const updatePayload = {
@@ -6785,7 +6825,7 @@ export async function deleteVehicleServiceEntitlementAction(
   try {
     const user = await getAuthenticatedUser();
     if (!user) return { success: false, error: "Unauthorized" };
-    const canManage = await canUserManageMaintenance(user.id);
+    const canManage = await canUserManageMaintenance(user.id, vehicleId);
     if (!canManage) return { success: false, error: "Access Denied: You lack permission to manage vehicle service entitlements." };
 
     const { error } = await supabaseAdmin
@@ -6908,13 +6948,12 @@ export async function sendVehicleComplianceExpiryReminderAction(
       return { success: false, error: "Unauthenticated" };
     }
 
-    const canManage = await canUserManageVehicles(user.id);
-    if (!canManage) {
-      return { success: false, error: "Access Denied: You lack permissions to upload vehicle documents." };
-    }
-
     if (!vehicleId) {
       return { success: false, error: "Vehicle ID is required" };
+    }
+    const canManage = await canUserManageVehicles(user.id, vehicleId);
+    if (!canManage) {
+      return { success: false, error: "Access Denied: You lack permissions to upload vehicle documents." };
     }
 
     // vehicles has no driver column: the link is drivers.assigned_vehicle_id (as in fetchVehiclesList).
@@ -7021,9 +7060,18 @@ export async function runFleetComplianceExpiryAuditAction(): Promise<{
     const canManage = await canUserManageVehicles(user.id);
     if (!canManage) return { success: false, auditedVehicles: 0, expiriesDetected: 0, notificationsQueued: 0, error: "Access Denied: Insufficient permissions." };
 
-    const { data: vehicles, error: vErr } = await supabaseAdmin
+    const allowedVehicleIds = await getAllowedVehicleIdsForUser(user.id);
+    if (allowedVehicleIds !== null && allowedVehicleIds.length === 0) {
+      return { success: true, auditedVehicles: 0, expiriesDetected: 0, notificationsQueued: 0 };
+    }
+
+    let vehiclesAuditQ = supabaseAdmin
       .from("vehicles")
       .select("id, registration_number, make, model, fuel_type, rto_office, insurance_vendor, insurance_policy_number, insurance_expiry_date, own_insurance_vendor, own_insurance_policy_number, own_insurance_expiry_date, tp_insurance_vendor, tp_insurance_policy_number, tp_insurance_expiry_date, puc_expiry_date, fitness_expiry_date, odometer_km, owner_id");
+    if (allowedVehicleIds !== null) {
+      vehiclesAuditQ = vehiclesAuditQ.in("id", allowedVehicleIds);
+    }
+    const { data: vehicles, error: vErr } = await vehiclesAuditQ;
 
     if (vErr) throw vErr;
 
@@ -7274,13 +7322,12 @@ export async function recordVehicleSaleAction(payload: {
     const user = await getAuthenticatedUser();
     if (!user) return { success: false, error: "Unauthorized. Please sign in." };
 
-    const canManage = await canUserManageVehicles(user.id);
-    if (!canManage) {
-      return { success: false, error: "Access Denied: Insufficient permissions to record vehicle sales/disposals." };
-    }
-
     if (!payload.vehicle_id) {
       return { success: false, error: "Vehicle selection is required." };
+    }
+    const canManage = await canUserManageVehicles(user.id, payload.vehicle_id);
+    if (!canManage) {
+      return { success: false, error: "Access Denied: Insufficient permissions to record vehicle sales/disposals." };
     }
     if (!payload.sale_date) {
       return { success: false, error: "Sale date is required." };
@@ -7506,6 +7553,11 @@ export async function updateVehicleSaleAction(payload: {
       return { success: false, error: "Sale record not found." };
     }
 
+    const canManageVehicle = await canUserManageVehicles(user.id, existingSale.vehicle_id);
+    if (!canManageVehicle) {
+      return { success: false, error: "Access Denied: Insufficient permissions for this vehicle." };
+    }
+
     const recordedByName = (user.user_metadata?.full_name as string) || user.email || "Fleet Manager";
 
     // 2. Update record in public.vehicle_sales
@@ -7670,6 +7722,10 @@ export async function deleteVehicleSaleAction(saleId: string): Promise<{
     }
 
     const targetVehicleId = existingSale.vehicle_id;
+    const canManageVehicle = await canUserManageVehicles(user.id, targetVehicleId);
+    if (!canManageVehicle) {
+      return { success: false, error: "Access Denied: Insufficient permissions for this vehicle." };
+    }
     const recordedByName = (user.user_metadata?.full_name as string) || user.email || "Fleet Manager";
 
     // 2. Determine previous non-disposed status

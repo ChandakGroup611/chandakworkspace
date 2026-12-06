@@ -8,7 +8,7 @@ export async function fetchDashboardAnalytics(userId: string) {
   const [tickets, tasks, requirements] = await Promise.all([
     getVisibleTickets(userId, 'id, created_at, assignee_id, status:status_master!inner(is_closed), priority:priority_master(sla_target_minutes)'),
     getVisibleTasks(userId, 'id, assigned_to, status:status_master!inner(is_closed), participants:task_participants(user_id)'),
-    getVisibleRequirements(userId, 'id, assigned_analyst_id, completion_percentage, status:status_master!inner(is_closed, status_name)')
+    getVisibleRequirements(userId, 'id, current_assignee_id, custom_fields, status:status_master!inner(is_closed, status_name)')
   ]);
 
   // 2. Compute Ticket KPIs
@@ -36,7 +36,7 @@ export async function fetchDashboardAnalytics(userId: string) {
     pending: requirements.filter((r: any) => !r.status?.is_closed).length,
     uat: requirements.filter((r: any) => r.status?.status_name === 'UAT').length,
     avg_completion: requirements.length > 0
-      ? Math.round(requirements.reduce((acc: number, r: any) => acc + (r.completion_percentage || 0), 0) / requirements.length)
+      ? Math.round(requirements.reduce((acc: number, r: any) => acc + ((r.custom_fields as any)?.completion_percentage ?? r.completion_percentage ?? 0), 0) / requirements.length)
       : 0
   };
 
@@ -46,7 +46,7 @@ export async function fetchDashboardAnalytics(userId: string) {
     active_tasks: tasks.filter((t: any) => 
       (t.assigned_to === userId || t.participants?.some((a: any) => a.user_id === userId)) && !t.status?.is_closed
     ).length,
-    active_requirements: requirements.filter((r: any) => r.assigned_analyst_id === userId && !r.status?.is_closed).length,
+    active_requirements: requirements.filter((r: any) => r.current_assignee_id === userId && !r.status?.is_closed).length,
   };
 
   const slaStats = {

@@ -257,17 +257,17 @@ export async function hasPermission(userId: string, permissionCode: string): Pro
 export async function canAccessTicket(userId: string, ticketId: string): Promise<boolean> {
   if (process.env.BREAK_GLASS_MODE === 'true') return true;
   const ctx = await getUserContext(userId);
-  if (ctx.role === "SUPER_ADMIN" || ctx.role === "ROLE_SUPER_ADMIN" || ctx.perms.has("SUPER_ADMIN")) return true;
+  if (ctx.role === "SUPER_ADMIN" || ctx.role === "ROLE_SUPER_ADMIN" || ctx.perms.has("SUPER_ADMIN") || ctx.perms.has("TICKETS_MANAGE")) return true;
   if (!ctx.assignedModules.has("TASK_WORKFLOW")) return false;
 
   const { data } = await supabaseAdmin
     .from("tickets")
-    .select("creator_id, assignee_id, department_id")
+    .select("creator_id, assignee_id, queue_owner_id, department_id")
     .eq("id", ticketId)
     .single();
 
   if (!data) return false;
-  if (data.creator_id === userId || data.assignee_id === userId) return true;
+  if (data.creator_id === userId || data.assignee_id === userId || (data as any).queue_owner_id === userId) return true;
 
   try {
     const { getUserAccessScope } = await import('@/lib/auth/scope');

@@ -185,19 +185,35 @@ export async function saveBudgetWizard(projectId: number, p: WizardPayload): Pro
   const { data: have, error: el } = await sb.from("budget_lines").select("id, cost_head_id, subproject_id").eq("version_id", versionId);
   if (el) return step("Reading the version's lines", el);
   const lineOf = new Map((have ?? []).map((l) => [`${l.cost_head_id}|${l.subproject_id ?? ""}`, Number(l.id)]));
-  const upsert = async (head: number, tower: number | null, patch: Record<string, unknown>) => {
+  const upsert = async (head: number, tower: number | null, patch: Record<string, unknown>, isLine = false) => {
     const id = lineOf.get(`${head}|${tower ?? ""}`);
-    const r = id ? await sb.from("budget_lines").update(patch).eq("id", id) : await sb.from("budget_lines").insert({ version_id: versionId, cost_head_id: head, subproject_id: tower, ...patch });
+    const r = id
+      ? await sb.from("budget_lines").update(patch).eq("id", id)
+      : await sb.from("budget_lines").insert({
+          version_id: versionId,
+          cost_head_id: head,
+          subproject_id: tower,
+          ...(isLine ? { balance_of_paise: null, balance_scope: null } : {}),
+          ...patch,
+        });
     return r.error;
   };
   for (const l of p.lines) {
     const ini = clean(l.initial) === "" ? 0 : crPaise(l.initial);
     const rate = l.method === "rate";
     const ctc = rate ? 0 : clean(l.ctc) === "" ? ini : crPaise(l.ctc);
-    const e = await upsert(headOfKey.get(l.key)!, tw(l.tower), {
-      initial_paise: ini, ctc_paise: ctc, remark: l.remark.trim() || null,
-      ctc_rate: rate ? Number(clean(l.rate)) : null, ctc_basis: rate ? l.basis : null, balance_of_paise: null, balance_scope: null,
-    });
+    const e = await upsert(
+      headOfKey.get(l.key)!,
+      tw(l.tower),
+      {
+        initial_paise: ini,
+        ctc_paise: ctc,
+        remark: l.remark.trim() || null,
+        ctc_rate: rate ? Number(clean(l.rate)) : null,
+        ctc_basis: rate ? l.basis : null,
+      },
+      true
+    );
     if (e) return step(`Saving the figures of ${l.category}`, e);
   }
   // A new R1 seeds one blank whole-project line per cost head. When the form keeps a head only as tower shares,

@@ -177,37 +177,39 @@ export function TicketCreationWizard({ onClose, onSuccess, initialScope }: Ticke
 
         const result = await createRequirement(reqPayload);
 
-        if (result && result.id) {
-          if (data.attachment) {
-            try {
-              const uploadRes = await initializeAttachmentUpload({
-                module_type: 'requirement',
-                record_id: result.id,
-                file_name: data.attachment.name,
-                mime_type: data.attachment.type,
-                file_size: data.attachment.size
-              });
-
-              const { error: uploadError } = await supabase.storage
-                .from('requirement-files')
-                .uploadToSignedUrl(uploadRes.path, uploadRes.token, data.attachment);
-
-              if (uploadError) console.error("Failed to upload attachment:", uploadError);
-            } catch (attErr) {
-              console.error("Failed to initialize attachment:", attErr);
-            }
-          }
-          setReceiptData({
-            receiptNo: `RCP-${result.code}`,
-            module: "Requirement",
-            recordCode: result.code,
-            subject: payload.title,
-            status: "New",
-            createdAt: new Date().toLocaleString("en-IN"),
-            href: `/requirements`,
-          });
-          return;
+        if (!result || (result as any).error || !result.id) {
+          throw new Error((result as any)?.error || "Failed to initialize operational requirement");
         }
+
+        if (data.attachment) {
+          try {
+            const uploadRes = await initializeAttachmentUpload({
+              module_type: 'requirement',
+              record_id: result.id,
+              file_name: data.attachment.name,
+              mime_type: data.attachment.type,
+              file_size: data.attachment.size
+            });
+
+            const { error: uploadError } = await supabase.storage
+              .from('requirement-files')
+              .uploadToSignedUrl(uploadRes.path, uploadRes.token, data.attachment);
+
+            if (uploadError) console.error("Failed to upload attachment:", uploadError);
+          } catch (attErr) {
+            console.error("Failed to initialize attachment:", attErr);
+          }
+        }
+        setReceiptData({
+          receiptNo: `RCP-${result.code}`,
+          module: "Requirement",
+          recordCode: result.code,
+          subject: payload.title,
+          status: "New",
+          createdAt: new Date().toLocaleString("en-IN"),
+          href: `/requirements`,
+        });
+        return;
       }
 
       const result = await createEnterpriseTicket(payload);

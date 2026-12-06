@@ -43,9 +43,12 @@ export async function POST(req: NextRequest) {
   const userPrompt = String(body.prompt || body.message || "Hello Copilot");
   const moduleContext = String(body.moduleCode || "TASK_WORKFLOW");
 
-  // 3. Authenticate Caller Session via Supabase SSR (if available in request cookies)
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://tkovzymkubxtpcgynkgd.supabase.co";
-  const supabaseKey = (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRrb3Z6eW1rdWJ4dHBjZ3lua2dkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA5ODA2MjIsImV4cCI6MjA5NjU1NjYyMn0.CHw9iXsbW8Im7Ul4hnShVEOeZLWYHEJbvc3QG0VoK68");
+  // 3. Authenticate Caller Session via Supabase SSR (no hardcoded fallback credentials)
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !supabaseKey) {
+    return NextResponse.json({ error: "Service unavailable: Supabase environment is not configured." }, { status: 503 });
+  }
 
   const supabase = createServerClient(supabaseUrl, supabaseKey, {
     cookies: {

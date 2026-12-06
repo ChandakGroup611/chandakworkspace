@@ -176,7 +176,16 @@ export async function supersedeDecision(input: {
 
 export async function updateDecisionStatus(decisionId: string, status: DecisionStatus, remarks?: string) {
   try {
-    const auth = await requireMeet("MEET_DECISION_MANAGE");
+    const { data: dec } = await supabaseAdmin
+      .from("meet_decisions")
+      .select("session_id")
+      .eq("id", decisionId)
+      .maybeSingle();
+    if (!dec) {
+      return { success: false, error: "Decision not found." };
+    }
+
+    const auth = await requireMeet("MEET_DECISION_MANAGE", { sessionId: dec.session_id || undefined });
     if (!auth.allowed) {
       return { success: false, error: auth.error || "Permission denied" };
     }

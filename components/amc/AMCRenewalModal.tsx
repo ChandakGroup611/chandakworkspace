@@ -34,30 +34,47 @@ export function AMCRenewalModal({ amcData, isLightMode, onClose, onRenewed }: AM
 
     setLoading(true);
     try {
+      const { data: { user } } = await supabase.auth.getUser();
+      const parsedCost = parseFloat(cost) || 0;
+      const renewalPo = poNumber || amcData.po_number;
+
       // 1. Update old record status to "Renewed"
       const updateRes = await saveAMCEntity("software_amc", { status: 'Renewed' }, amcData.id);
       if (!updateRes.success) throw new Error(updateRes.error);
 
-      // 2. Create new record based on old data but new dates/cost
+      // 2. Log canonical renewal audit history into amc_renewals
+      const renewalRes = await saveAMCEntity("amc_renewals", {
+        amc_id: amcData.id,
+        previous_expiry: amcData.expiry_date || null,
+        new_expiry: expiryDate,
+        renewal_date: purchaseDate,
+        renewal_cost: parsedCost,
+        po_number: renewalPo || null,
+        notes: "Contract rolled over to a new active term.",
+        base_currency: amcData.currency || "INR",
+        exchange_rate: 1.0,
+        base_currency_amount: parsedCost,
+        ...(user?.id ? { created_by: user.id } : {}),
+      });
+      if (!renewalRes.success) throw new Error(renewalRes.error);
+
+      // 3. Create new active contract term based on old record
       const newAmc = {
         ...amcData,
-        id: undefined, // Let DB generate new UUID
+        id: undefined,
         created_at: undefined,
         status: 'Active',
         purchase_date: purchaseDate,
         expiry_date: expiryDate,
-        cost: parseFloat(cost),
-        po_number: poNumber || amcData.po_number,
-        used_licenses: 0, // Reset used licenses for new term, or we could copy them? Let's copy them if needed, but usually they are re-allocated. We'll leave as 0 and let triggers handle it if we copy allocations.
+        cost: parsedCost,
+        po_number: renewalPo,
+        used_licenses: 0,
       };
-      
-      // Let's actually not reset used_licenses manually, but the DB default is 0. 
-      // If they want to carry over allocations, they'll need a backend function. For now, new term = fresh allocations.
 
       const insertRes = await saveAMCEntity("software_amc", newAmc);
       if (!insertRes.success) throw new Error(insertRes.error);
 
-      toast.success("Contract renewed. The previous record is archived as renewed.");
+      toast.success("Contract renewed. Previous record archived and logged to renewal history.");
       onRenewed();
     } catch (e: any) {
       toast.error("Failed to renew: " + e.message);

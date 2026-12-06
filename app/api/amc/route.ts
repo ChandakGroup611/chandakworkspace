@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
 import { hasPermission } from "@/lib/permissions";
+import { can } from "@/lib/permissions/module-access";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 
 export const dynamic = "force-dynamic";
@@ -32,11 +33,13 @@ export async function POST(request: Request) {
     }
 
     const isSuperAdmin = await hasPermission(user.id, "SUPER_ADMIN");
-    const requiredPerm = editId ? "AMC_EDIT" : "AMC_CREATE";
+    const requiredPerm = editId ? "AMC_UPDATE" : "AMC_CREATE";
     const hasPerm =
       isSuperAdmin ||
+      (await can(user.id, "AMC", requiredPerm)) ||
+      (await can(user.id, "AMC", "AMC_MANAGE")) ||
       (await hasPermission(user.id, requiredPerm)) ||
-      (editId ? await hasPermission(user.id, "AMC_UPDATE") : false) ||
+      (editId ? await hasPermission(user.id, "AMC_EDIT") : false) ||
       (await hasPermission(user.id, "AMC_MANAGE"));
 
     if (!hasPerm) {
@@ -105,7 +108,12 @@ export async function DELETE(request: Request) {
     }
 
     const isSuperAdmin = await hasPermission(user.id, "SUPER_ADMIN");
-    const hasDeletePerm = isSuperAdmin || (await hasPermission(user.id, "AMC_DELETE")) || (await hasPermission(user.id, "AMC_MANAGE"));
+    const hasDeletePerm =
+      isSuperAdmin ||
+      (await can(user.id, "AMC", "AMC_DELETE")) ||
+      (await can(user.id, "AMC", "AMC_MANAGE")) ||
+      (await hasPermission(user.id, "AMC_DELETE")) ||
+      (await hasPermission(user.id, "AMC_MANAGE"));
 
     if (!hasDeletePerm) {
       return NextResponse.json({ success: false, error: "Forbidden: Missing AMC_DELETE permission." }, { status: 403 });

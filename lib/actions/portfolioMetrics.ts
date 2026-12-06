@@ -74,6 +74,7 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
   try {
     const { hasPermission } = await import("@/lib/permissions");
     const isSuperAdmin = await hasPermission(userId, "SUPER_ADMIN");
+    const canViewAllPortfolio = isSuperAdmin || (await hasPermission(userId, "DASHBOARDS_MANAGE"));
 
     // Fetch active users from user_master
     const { data: usersData, error: usersError } = await supabaseAdmin
@@ -108,87 +109,146 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
     const currentUserObj = userMap.get(userId);
     const currentUserName = currentUserObj ? currentUserObj.fullName : "Current User";
 
-    // 1. Fetch Tasks
-    const tasksQuery = supabaseAdmin
-      .from("tasks")
-      .select(`
-        id, task_code, created_at, updated_at, created_by, assigned_to, subject,
-        status_id, status_master(status_name, is_closed),
-        priority_id, priority:priority_master(priority_name),
-        end_date, start_date, parent_task_id
-      `)
-      .eq("is_deleted", false)
-      .order("created_at", { ascending: false });
+    let tasksData: any[] | null = null;
+    let subTasksData: any[] | null = null;
+    let ticketsData: any[] | null = null;
+    let requirementsData: any[] | null = null;
+    let workspacesData: any[] | null = null;
+    let activityEvents: any[] | null = null;
 
-    // 2. Fetch Sub Tasks
-    const subTasksQuery = supabaseAdmin
-      .from("sub_tasks")
-      .select(`
-        id, created_at, updated_at, created_by, assigned_to, subject, status, task_id
-      `)
-      .eq("is_deleted", false)
-      .order("created_at", { ascending: false });
+    if (canViewAllPortfolio) {
+      const [tasksRes, subRes, tktRes, reqRes, wsRes, actRes] = await Promise.all([
+        supabaseAdmin
+          .from("tasks")
+          .select(`
+            id, task_code, created_at, updated_at, created_by, assigned_to, subject,
+            status_id, status_master(status_name, is_closed),
+            priority_id, priority:priority_master(priority_name),
+            end_date, start_date, parent_task_id
+          `)
+          .eq("is_deleted", false)
+          .order("created_at", { ascending: false })
+          .limit(1500),
+        supabaseAdmin
+          .from("sub_tasks")
+          .select("id, created_at, updated_at, created_by, assigned_to, subject, status, task_id")
+          .eq("is_deleted", false)
+          .order("created_at", { ascending: false })
+          .limit(1500),
+        supabaseAdmin
+          .from("tickets")
+          .select(`
+            id, code, created_at, updated_at, creator_id, assignee_id, title,
+            status_id, status_master(status_name, is_closed),
+            priority_id, priority:priority_master(priority_name),
+            due_date
+          `)
+          .eq("is_deleted", false)
+          .order("created_at", { ascending: false })
+          .limit(1500),
+        supabaseAdmin
+          .from("requirements")
+          .select(`
+            id, code, created_at, updated_at, creator_id, title,
+            status_id, status_master(status_name, is_closed),
+            due_date
+          `)
+          .eq("is_deleted", false)
+          .order("created_at", { ascending: false })
+          .limit(1500),
+        supabaseAdmin
+          .from("workspaces")
+          .select(`
+            id, workspace_code, created_at, updated_at, created_by, workspace_name, parent_workspace_id,
+            status_id, status_master(status_name, is_closed),
+            end_date, workspace_owner_id
+          `)
+          .eq("is_deleted", false)
+          .order("created_at", { ascending: false })
+          .limit(1000),
+        supabaseAdmin
+          .from("activity_events")
+          .select("record_id, module_type, event_type, old_value, new_value, performed_at, performed_by")
+          .eq("is_deleted", false)
+          .in("event_type", ["DUE_DATE", "DUE_DATE_REVISED", "TIMELINE_REVISED", "UPDATE", "STATUS_CHANGE"])
+          .order("performed_at", { ascending: true })
+          .limit(2500),
+      ]);
 
-    // 3. Fetch Tickets
-    const ticketsQuery = supabaseAdmin
-      .from("tickets")
-      .select(`
-        id, code, created_at, updated_at, creator_id, assignee_id, title,
-        status_id, status_master(status_name, is_closed),
-        priority_id, priority:priority_master(priority_name),
-        due_date
-      `)
-      .eq("is_deleted", false)
-      .order("created_at", { ascending: false });
+      if (tasksRes.error) console.error("Tasks Fetch Error:", tasksRes.error);
+      if (subRes.error) console.error("SubTasks Fetch Error:", subRes.error);
+      if (tktRes.error) console.error("Tickets Fetch Error:", tktRes.error);
+      if (reqRes.error) console.error("Requirements Fetch Error:", reqRes.error);
+      if (wsRes.error) console.error("Workspaces Fetch Error:", wsRes.error);
 
-    // 4. Fetch Requirements
-    const requirementsQuery = supabaseAdmin
-      .from("requirements")
-      .select(`
-        id, code, created_at, updated_at, creator_id, title,
-        status_id, status_master(status_name, is_closed),
-        due_date
-      `)
-      .eq("is_deleted", false)
-      .order("created_at", { ascending: false });
+      tasksData = tasksRes.data;
+      subTasksData = subRes.data;
+      ticketsData = tktRes.data;
+      requirementsData = reqRes.data;
+      workspacesData = wsRes.data;
+      activityEvents = actRes.data;
+    } else {
+      const [{ getVisibleTasks }, { getVisibleTickets }, { getVisibleRequirements }, { getVisibleWorkspaces }] = await Promise.all([
+        import("@/lib/repositories/tasks"),
+        import("@/lib/repositories/tickets"),
+        import("@/lib/repositories/requirements"),
+        import("@/lib/repositories/workspaces"),
+      ]);
 
-    // 5. Fetch Workspaces
-    const workspacesQuery = supabaseAdmin
-      .from("workspaces")
-      .select(`
-        id, workspace_code, created_at, updated_at, created_by, workspace_name, parent_workspace_id,
-        status_id, status_master(status_name, is_closed),
-        end_date, workspace_owner_id
-      `)
-      .eq("is_deleted", false)
-      .order("created_at", { ascending: false });
+      const [visTasks, visTickets, visReqs, visWs] = await Promise.all([
+        getVisibleTasks(
+          userId,
+          `id, task_code, created_at, updated_at, created_by, assigned_to, subject, status_id, status_master(status_name, is_closed), priority_id, priority:priority_master(priority_name), end_date, start_date, parent_task_id`,
+          { limit: 1000 }
+        ),
+        getVisibleTickets(
+          userId,
+          `id, code, created_at, updated_at, creator_id, assignee_id, title, status_id, status_master(status_name, is_closed), priority_id, priority:priority_master(priority_name), due_date`,
+          undefined,
+          { limit: 1000 }
+        ),
+        getVisibleRequirements(
+          userId,
+          `id, code, created_at, updated_at, creator_id, title, status_id, status_master(status_name, is_closed), due_date`,
+          { limit: 1000 }
+        ),
+        getVisibleWorkspaces(userId),
+      ]);
 
-    // 6. Fetch Timeline Revision Events from activity_events
-    const activityQuery = supabaseAdmin
-      .from("activity_events")
-      .select("record_id, module_type, event_type, old_value, new_value, performed_at, performed_by")
-      .eq("is_deleted", false)
-      .in("event_type", ["DUE_DATE", "DUE_DATE_REVISED", "TIMELINE_REVISED", "UPDATE", "STATUS_CHANGE"])
-      .order("performed_at", { ascending: true });
+      tasksData = visTasks || [];
+      ticketsData = visTickets || [];
+      requirementsData = visReqs || [];
+      workspacesData = visWs || [];
 
-    const [
-      { data: tasksData, error: tasksError },
-      { data: subTasksData, error: subTasksError },
-      { data: ticketsData, error: ticketsError },
-      { data: requirementsData, error: reqsError },
-      { data: workspacesData, error: wsError },
-      { data: activityEvents }
-    ] = await Promise.all([
-      tasksQuery,
-      subTasksQuery,
-      ticketsQuery,
-      requirementsQuery,
-      workspacesQuery,
-      activityQuery
-    ]);
+      const visibleTaskIds = (tasksData || []).map((t: any) => t.id).filter(Boolean).slice(0, 500);
+      const visibleRecordIds = [
+        ...visibleTaskIds,
+        ...(ticketsData || []).map((t: any) => t.id).filter(Boolean).slice(0, 300),
+      ].slice(0, 800);
 
-    if (tasksError) console.error("Tasks Fetch Error:", tasksError);
-    if (ticketsError) console.error("Tickets Fetch Error:", ticketsError);
+      const [subRes, actRes] = await Promise.all([
+        visibleTaskIds.length > 0
+          ? supabaseAdmin
+              .from("sub_tasks")
+              .select("id, created_at, updated_at, created_by, assigned_to, subject, status, task_id")
+              .in("task_id", visibleTaskIds)
+              .eq("is_deleted", false)
+              .limit(1000)
+          : Promise.resolve({ data: [] as any[], error: null }),
+        visibleRecordIds.length > 0
+          ? supabaseAdmin
+              .from("activity_events")
+              .select("record_id, module_type, event_type, old_value, new_value, performed_at, performed_by")
+              .in("record_id", visibleRecordIds)
+              .eq("is_deleted", false)
+              .in("event_type", ["DUE_DATE", "DUE_DATE_REVISED", "TIMELINE_REVISED", "UPDATE", "STATUS_CHANGE"])
+              .order("performed_at", { ascending: true })
+              .limit(2000)
+          : Promise.resolve({ data: [] as any[], error: null }),
+      ]);
+      subTasksData = subRes.data || [];
+      activityEvents = actRes.data || [];
+    }
 
     // Group activity events by record_id
     const revisionsMap = new Map<string, { originalDueDate: string | null; lastRevisedAt: string | null; count: number }>();
@@ -420,6 +480,7 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
       const status = normalizeStatus(rawStatus);
       const ownerUserId = ws.workspace_owner_id || ws.created_by || null;
       const ownerUser = ownerUserId ? userMap.get(ownerUserId) : null;
+      const creatorUser = ws.created_by ? userMap.get(ws.created_by) : null;
 
       const dueDateTime = ws.end_date ? new Date(ws.end_date).getTime() : null;
       const isOverdue = isOverdueHelper(ws.end_date, status);
@@ -444,7 +505,7 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
         userRole: ownerUser ? ownerUser.role : "Owner",
         userAvatar: ownerUser?.avatarUrl,
         creatorId: ws.created_by || null,
-        creatorName: ownerUser ? ownerUser.fullName : "System",
+        creatorName: creatorUser ? creatorUser.fullName : (ownerUser ? ownerUser.fullName : "System"),
         createdAt: ws.created_at || new Date().toISOString(),
         updatedAt: ws.updated_at || ws.created_at || new Date().toISOString(),
         dueDate: ws.end_date || null,

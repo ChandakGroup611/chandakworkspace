@@ -826,12 +826,9 @@ export default function TaskExecutionController({
 
   const handleCustomFieldChange = (key: string, value: string) => {
     setLocalCustomFields(prev => ({ ...prev, [key]: value }));
-
-    setLocalCustomFields(prev => ({ ...prev, [key]: value }));
   };
 
-
-
+  const batchSavingRef = useRef(false);
 
   if (loading) {
     return (
@@ -840,8 +837,6 @@ export default function TaskExecutionController({
       </AppCard>
     );
   }
-
-  const batchSavingRef = useRef(false);
 
   const handleBatchSave = async () => {
     if (!task || batchSavingRef.current) return;
@@ -866,10 +861,11 @@ export default function TaskExecutionController({
           reader.readAsDataURL(file);
         });
         const att = await createTaskAttachment(taskId, file.name, dataUrl, file.size);
-        if (att && att.id) {
-          attachmentIds.push(att.id);
-          newAttachments.push(att);
+        if (!att || (att as any).error || !att.id) {
+          throw new Error((att as any)?.error || `Failed to upload attachment "${file.name}".`);
         }
+        attachmentIds.push(att.id);
+        newAttachments.push(att);
       }
 
       // Step 2: Prepare Batch Payload
