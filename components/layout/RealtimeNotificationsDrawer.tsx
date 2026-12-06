@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
@@ -19,6 +19,7 @@ import { useProfile, usePermissions } from "@/hooks/usePermissions";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { deleteQueueNotification, clearAllQueueNotifications } from "@/lib/actions/notifications";
 import { AppButton } from "@/components/ui/AppButton";
+import { formatNotificationDisplay } from "@/lib/notifications/format-notification";
 
 export interface NotificationItem {
   id: string;
@@ -34,11 +35,12 @@ export interface NotificationItem {
   is_read: boolean;
   created_at: string;
   actor_name?: string;
+  resolved_entity_label?: string;
 }
 
 export default function RealtimeNotificationsDrawer() {
   const router = useRouter();
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
   const [mounted, setMounted] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [activeFilter, setActiveFilter] = useState<"ALL" | "UNREAD" | "CRITICAL">("UNREAD");
@@ -82,22 +84,63 @@ export default function RealtimeNotificationsDrawer() {
       const rawActorIds = [...new Set(rawData.map((n: any) => n.actor).filter(Boolean))];
       const validActorUuids = rawActorIds.filter((id) => typeof id === "string" && UUID_REGEX.test(id));
 
-      if (validActorUuids.length > 0) {
-        const { data: userData } = await supabase
-          .from("user_master")
-          .select("id, full_name")
-          .in("id", validActorUuids);
-          
-        if (userData) {
-          const userMap = Object.fromEntries(userData.map((u: any) => [u.id, u.full_name]));
-          return rawData.map((n: any) => ({
-            ...n,
-            actor_name: userMap[n.actor] || n.actor
-          }));
-        }
+      // Batch-resolve UUID entity_id labels for rows that lack a human payload.title
+      const taskUuids = new Set<string>();
+      const workspaceUuids = new Set<string>();
+      const designUuids = new Set<string>();
+      const ticketUuids = new Set<string>();
+
+      for (const n of rawData) {
+        if (n.payload?.title) continue;
+        const eid = typeof n.entity_id === "string" ? n.entity_id.trim() : "";
+        if (!UUID_REGEX.test(eid)) continue;
+        const mod = String(n.module || "").toLowerCase();
+        const etype = String(n.entity_type || "").toLowerCase();
+        if (mod.includes("workspace") || etype === "workspace") workspaceUuids.add(eid);
+        else if (mod.includes("design") || etype.includes("drawing")) designUuids.add(eid);
+        else if (mod.includes("ticket") || etype === "ticket") ticketUuids.add(eid);
+        else taskUuids.add(eid);
       }
 
-      return rawData;
+      const [userRes, tasksRes, workspacesRes, designsRes, ticketsRes] = await Promise.all([
+        validActorUuids.length > 0
+          ? supabase.from("user_master").select("id, full_name").in("id", validActorUuids)
+          : Promise.resolve({ data: [] as any[] }),
+        taskUuids.size > 0
+          ? supabase.from("tasks").select("id, subject").in("id", Array.from(taskUuids))
+          : Promise.resolve({ data: [] as any[] }),
+        workspaceUuids.size > 0
+          ? supabase.from("workspaces").select("id, workspace_name, workspace_code").in("id", Array.from(workspaceUuids))
+          : Promise.resolve({ data: [] as any[] }),
+        designUuids.size > 0
+          ? supabase.from("dmac_drawings").select("id, drawing_number, title").in("id", Array.from(designUuids))
+          : Promise.resolve({ data: [] as any[] }),
+        ticketUuids.size > 0
+          ? supabase.from("tickets").select("id, code, title").in("id", Array.from(ticketUuids))
+          : Promise.resolve({ data: [] as any[] }),
+      ]);
+
+      const userMap: Record<string, string> = {};
+      for (const u of userRes.data || []) userMap[u.id] = u.full_name;
+
+      const entityLabelMap: Record<string, string> = {};
+      for (const t of tasksRes.data || []) if (t.subject) entityLabelMap[t.id] = t.subject;
+      for (const w of workspacesRes.data || []) {
+        if (w.workspace_name) entityLabelMap[w.id] = w.workspace_name;
+        else if (w.workspace_code) entityLabelMap[w.id] = w.workspace_code;
+      }
+      for (const d of designsRes.data || []) {
+        entityLabelMap[d.id] = [d.drawing_number, d.title].filter(Boolean).join(" · ");
+      }
+      for (const tk of ticketsRes.data || []) {
+        entityLabelMap[tk.id] = [tk.code, tk.title].filter(Boolean).join(" · ");
+      }
+
+      return rawData.map((n: any) => ({
+        ...n,
+        actor_name: userMap[n.actor] || n.actor,
+        resolved_entity_label: entityLabelMap[n.entity_id] || undefined,
+      }));
     },
     staleTime: 60000,
   });
@@ -156,11 +199,21 @@ export default function RealtimeNotificationsDrawer() {
       }]);
     } catch (e) {}
 
-    if (item.redirect_url && mounted) {
-      router.push(item.redirect_url);
-      setIsOpen(false);
-    } else if (item.redirect_url) {
-      window.location.href = item.redirect_url;
+    if (item.redirect_url) {
+      const target = item.redirect_url.trim();
+      const messengerMatch = target.match(/#messenger:([a-zA-Z0-9-]+)/);
+      if (messengerMatch) {
+        window.location.hash = `messenger:${messengerMatch[1]}`;
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+        setIsOpen(false);
+        return;
+      }
+      if (mounted) {
+        router.push(target);
+        setIsOpen(false);
+      } else {
+        window.location.href = target;
+      }
     }
   };
 
@@ -215,7 +268,7 @@ export default function RealtimeNotificationsDrawer() {
         <div className="fixed top-6 right-6 z-[var(--z-toast)] flex flex-col gap-3 w-full max-w-sm px-4 pointer-events-none">
           {toasts.map(toast => {
             const isCritical = toast.priority_level === "CRITICAL";
-            const displayMessage = toast.payload?.message || "Operational mutation execution.";
+            const view = formatNotificationDisplay(toast);
             
             return (
               <div
@@ -237,19 +290,22 @@ export default function RealtimeNotificationsDrawer() {
                     </div>
                   </div>
                   <div className="flex-1 min-w-0 space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className={`text-[11px] font-mono font-medium ${isCritical ? 'text-danger' : 'text-warning'}`}>
-                        {toast.entity_id}
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      {view.badgeCode && (
+                        <span className="font-mono font-medium text-foreground">{view.badgeCode}</span>
+                      )}
+                      <span className={`font-medium ${isCritical ? 'text-danger' : 'text-warning'}`}>
+                        {view.moduleLabel}
                       </span>
                     </div>
-                    <h4 className="text-xs font-semibold leading-none">
-                      {toast.action_type.replace(/_/g, ' ')}
+                    <h4 className="text-xs font-semibold leading-snug text-foreground break-words">
+                      {view.title}
                     </h4>
-                    <p className="text-xs text-muted leading-relaxed line-clamp-2">
-                      {displayMessage}
+                    <p className="text-xs text-muted leading-relaxed line-clamp-2 break-words">
+                      {view.message}
                     </p>
                     <div className="flex items-center justify-between text-[11px] pt-1 border-t border-border mt-1 text-muted">
-                      <span>Actor: <strong className="font-medium text-foreground">{toast.actor_name || toast.actor}</strong></span>
+                      <span>Actor: <strong className="font-medium text-foreground">{view.actorLabel}</strong></span>
                       <span className={`${isCritical ? 'text-danger' : 'text-warning'} font-medium group-hover:underline`}>View details &rarr;</span>
                     </div>
                   </div>
@@ -352,7 +408,7 @@ export default function RealtimeNotificationsDrawer() {
               ) : (
                 filteredItems.map(item => {
                   const isCritical = item.priority_level === "CRITICAL";
-                  const displayMessage = item.payload?.message || "Operational mutation execution.";
+                  const view = formatNotificationDisplay(item);
 
                   return (
                     <div
@@ -378,16 +434,19 @@ export default function RealtimeNotificationsDrawer() {
                           </div>
                         </div>
                         <div className="flex-1 min-w-0 space-y-1">
-                          <div className="flex items-center gap-1.5 text-[11px] font-mono text-muted truncate">
-                            <span className="font-semibold text-foreground">{item.entity_id}</span>
-                            <span>&bull;</span>
-                            <span className={isCritical ? 'text-danger' : 'text-warning'}>{item.module}</span>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                            <span className="font-semibold text-foreground break-words leading-snug">{view.title}</span>
+                            {view.badgeCode && (
+                              <span className="font-mono text-[10px] text-muted">{view.badgeCode}</span>
+                            )}
+                            <span className="text-muted">&bull;</span>
+                            <span className={`font-medium ${isCritical ? 'text-danger' : 'text-warning'}`}>{view.moduleLabel}</span>
                           </div>
-                          <p className={`text-xs leading-relaxed break-words ${!item.is_read ? "text-foreground font-medium" : "text-muted"}`}>
-                            {displayMessage}
+                          <p className={`text-xs leading-relaxed break-words line-clamp-3 ${!item.is_read ? "text-foreground/90" : "text-muted"}`}>
+                            {view.message}
                           </p>
                           <div className="flex items-center justify-between text-[11px] pt-1 border-t border-border mt-1 text-muted">
-                            <span>Actor: <strong className="font-medium text-foreground">{item.actor_name || item.actor}</strong></span>
+                            <span>Actor: <strong className="font-medium text-foreground">{view.actorLabel}</strong></span>
                             <span>{new Date(item.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                           </div>
                         </div>

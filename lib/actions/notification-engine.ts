@@ -334,17 +334,26 @@ export async function queueBusinessEvent(moduleName: string, eventName: string, 
                           autoHydratedPayload.ticket_no || 
                           autoHydratedPayload.registration_number || 
                           moduleName;
+        const rawMessage =
+          autoHydratedPayload.remarks ||
+          autoHydratedPayload.description ||
+          autoHydratedPayload.status_transition ||
+          `${moduleName} ${eventName}`;
         const notifTitle = `${moduleName} ${eventName}: ${itemLabel}`;
-        const notifMessage = autoHydratedPayload.remarks || 
-                             autoHydratedPayload.description || 
-                             autoHydratedPayload.status_transition || 
-                             `${moduleName} ${eventName}`;
+        const notifMessage = stripHtmlToText(String(rawMessage || "")).slice(0, 500) || `${moduleName} ${eventName}`;
 
         const isWorkspace = moduleName === 'Workspace' || (payload.link?.includes('workspaces') && !payload.link?.includes('task='));
         const isTicket = moduleName === 'Ticket' || payload.link?.includes('tickets');
-        const entityType = isWorkspace ? 'workspace' : (isTicket ? 'ticket' : 'task');
+        const isDesign = moduleName === 'Design' || payload.link?.includes('/design');
+        const entityType = isWorkspace ? 'workspace' : (isTicket ? 'ticket' : (isDesign ? 'design' : 'task'));
         const moduleType = isWorkspace ? 'workspaces' : (isTicket ? 'tickets' : (moduleName.toLowerCase().endsWith('s') ? moduleName.toLowerCase() : `${moduleName.toLowerCase()}s`));
-        const extractedEntityId = autoHydratedPayload.task_code || autoHydratedPayload.ticket_no || payload.entity_id || 'SYS';
+        const humanCode =
+          autoHydratedPayload.task_code ||
+          autoHydratedPayload.ticket_no ||
+          autoHydratedPayload.drawing_number ||
+          autoHydratedPayload.workspace_code ||
+          null;
+        const extractedEntityId = humanCode || payload.entity_id || 'SYS';
 
         const inAppNotifications = candidateUsers.map(user => ({
           target_user_id: user.id,
@@ -359,7 +368,9 @@ export async function queueBusinessEvent(moduleName: string, eventName: string, 
           is_read: false,
           payload: {
             title: notifTitle,
-            message: notifMessage
+            message: notifMessage,
+            entity_code: humanCode,
+            entity_label: itemLabel,
           }
         }));
 

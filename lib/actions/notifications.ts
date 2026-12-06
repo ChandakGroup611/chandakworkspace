@@ -132,7 +132,17 @@ export async function dispatchNotification(
       return;
     }
 
-  const extractedEntityId = link ? (link.includes('task=') ? link.split('task=')[1] : (link.includes('id=') ? link.split('id=')[1] : link.split('/').pop())) || 'SYS' : 'SYS';
+  const isMessenger = moduleCode === "CHANDAK_MESSENGER" || Boolean(link?.includes("#messenger:"));
+  const rawLinkSegment = link
+    ? (link.includes("task=")
+        ? link.split("task=")[1]
+        : link.includes("id=")
+          ? link.split("id=")[1]
+          : link.split("/").pop()) || "SYS"
+    : "SYS";
+  const extractedEntityId = isMessenger
+    ? (customPayload?.entity_code || "CHAT")
+    : rawLinkSegment;
 
   // 1. Insert into DB (In-App Queue)
   let notif: any = null;
@@ -159,10 +169,11 @@ export async function dispatchNotification(
 
       // Also insert into global notification queue for realtime stream consumers
       try {
-        const isWorkspace = link?.includes('workspaces') && !link?.includes('task=');
-        const isTicket = link?.includes('tickets');
-        const entityType = isWorkspace ? 'workspace' : (isTicket ? 'ticket' : 'task');
-        const moduleType = isWorkspace ? 'workspaces' : (isTicket ? 'tickets' : 'tasks');
+        const isWorkspace = !isMessenger && link?.includes('workspaces') && !link?.includes('task=');
+        const isTicket = !isMessenger && link?.includes('tickets');
+        const isDesign = !isMessenger && (moduleCode === 'DESIGN_TRACKING' || link?.startsWith('/design'));
+        const entityType = isMessenger ? 'messenger' : (isWorkspace ? 'workspace' : (isTicket ? 'ticket' : (isDesign ? 'design' : 'task')));
+        const moduleType = isMessenger ? 'messenger' : (isWorkspace ? 'workspaces' : (isTicket ? 'tickets' : (isDesign ? 'designs' : 'tasks')));
 
         await supabaseAdmin.from('notification_queue').insert([{
           target_user_id: userId,
@@ -171,14 +182,15 @@ export async function dispatchNotification(
           entity_id: extractedEntityId,
           module: moduleType,
           action_type: eventCode?.toLowerCase() || 'notification',
-          actor: 'System',
+          actor: customPayload?.actor_name || 'System',
           redirect_url: link || null,
           priority_level: eventCode === 'CRITICAL' ? 'CRITICAL' : 'MEDIUM',
           is_read: false,
           payload: { 
             id: notif?.id || null,
             title,
-            message 
+            message,
+            entity_code: customPayload?.entity_code || null,
           }
         }]);
       } catch (e) {

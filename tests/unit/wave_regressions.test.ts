@@ -8,6 +8,10 @@ import {
   formatTenantCurrency,
 } from "../../lib/utils/date-utils";
 import {
+  formatNotificationDisplay,
+  isOpaqueBackendCode,
+} from "../../lib/notifications/format-notification";
+import {
   getDefaultTenantConfig,
   isValidIanaTimeZone,
   isSafeWebhookUrl,
@@ -89,4 +93,48 @@ test("tenant date & currency helpers adapt cleanly to non-IST timezones and loca
 
   const usd = formatTenantCurrency(1250.5, "USD", "en-US");
   assert.ok(usd.includes("$") && usd.includes("1,250.50"));
+});
+
+test("notification formatter suppresses raw backend UUIDs, digest IDs, and #messenger anchors", () => {
+  assert.equal(isOpaqueBackendCode("50b17ecb-19c7-4bd6-9f2d-a0c97a554ff8"), true);
+  assert.equal(isOpaqueBackendCode("dmac-digest-2026-12-05-d1b0c396-eeb2-4567-a6bd-cb04a"), true);
+  assert.equal(isOpaqueBackendCode("#messenger:179ea9c5-6027-45c7-896f-3e93124726e5"), true);
+  assert.equal(isOpaqueBackendCode("TSK-104"), false);
+
+  const taskView = formatNotificationDisplay({
+    entity_type: "task",
+    entity_id: "50b17ecb-19c7-4bd6-9f2d-a0c97a554ff8",
+    module: "tasks",
+    action_type: "comment_added",
+    actor: "Avinash Pise",
+    resolved_entity_label: "Foundation Pouring Checklist",
+    payload: { message: "Done and live for use" },
+  });
+  assert.equal(taskView.title, "Comment Added · Foundation Pouring Checklist");
+  assert.equal(taskView.badgeCode, null);
+  assert.equal(taskView.moduleLabel, "Task Workflow");
+
+  const digestView = formatNotificationDisplay({
+    entity_id: "dmac-digest-2026-12-05-d1b0c396-eeb2-4567-a6bd-cb04a",
+    module: "designs",
+    redirect_url: "/design/approvals",
+    payload: {
+      title: "Design Daily Digest: 1 drawing(s) waiting",
+      message: "JBNA-E2E476702-INT-001 R0 · JB NAGAR · to revise<br/>1 working day(s)",
+    },
+  });
+  assert.equal(digestView.title, "Design Daily Digest: 1 drawing(s) waiting");
+  assert.equal(digestView.badgeCode, null);
+  assert.equal(digestView.moduleLabel, "Design Tracking");
+  assert.ok(!digestView.message.includes("<br"));
+
+  const msgView = formatNotificationDisplay({
+    entity_id: "#messenger:179ea9c5-6027-45c7-896f-3e93124726e5",
+    module: "tasks",
+    redirect_url: "#messenger:179ea9c5-6027-45c7-896f-3e93124726e5",
+    payload: { title: "Message from Avinash Pise", message: "what new changes are you doing?" },
+  });
+  assert.equal(msgView.title, "Message from Avinash Pise");
+  assert.equal(msgView.moduleLabel, "Messenger");
+  assert.equal(msgView.badgeCode, null);
 });

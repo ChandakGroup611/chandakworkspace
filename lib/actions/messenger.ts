@@ -795,7 +795,7 @@ export async function sendMessengerMessage(payload: SendMessagePayload): Promise
           `#messenger:${conversationId}`,
           "CHANDAK_MESSENGER",
           isMentioned ? "MESSENGER_MENTION" : "MESSENGER_NEW_MESSAGE",
-          { _disableEmail: true }
+          { _disableEmail: true, actor_name: senderName }
         ).catch((err) => console.warn("Failed to dispatch messenger notification:", err));
       }
     } catch (notifErr) {
