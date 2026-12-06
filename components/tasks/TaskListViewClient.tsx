@@ -1299,8 +1299,10 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
   const isExecutive = inlineTask?.participants?.some((p: any) => p.user_id === effectiveUserId && p.participation_role === 'EXECUTOR');
   const canChangeFields = isOwner || isSuperAdmin || isExecutive;
 
+  const inlineSavingRef = useRef(false);
+
   const handleStatusSave = async () => {
-    if (!inlineTask) return;
+    if (!inlineTask || inlineSavingRef.current) return;
     if (canChangeFields && !inlineNewStatus) {
       toast.warning("Status selection is mandatory. Please select a status.");
       return;
@@ -1311,6 +1313,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
       return;
     }
 
+    inlineSavingRef.current = true;
     setInlineLoading(true);
     try {
       const { error } = await updateTaskStatusInline(inlineTask.id, inlineNewStatus, inlineRemark);
@@ -1332,6 +1335,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
       }
       toast.error("Failed to update: " + error.message);
     } finally {
+      inlineSavingRef.current = false;
       setInlineLoading(false);
     }
   };

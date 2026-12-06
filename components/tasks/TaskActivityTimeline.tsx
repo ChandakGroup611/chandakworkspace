@@ -31,7 +31,32 @@ export default function TaskActivityTimeline({ taskId }: { taskId: string }) {
       if (logsRes.error) {
         console.error("Error fetching task activity logs:", logsRes.error);
       }
-      if (logsRes.data) setLogs(logsRes.data);
+      if (logsRes.data) {
+        // Collapse historical DB trigger + manual STATUS_CHANGE duplicate pairs created within 5 seconds
+        const deduped: any[] = [];
+        for (const row of logsRes.data) {
+          if (row.action === "STATUS_CHANGE") {
+            const rowMs = new Date(row.created_at).getTime();
+            const rowStatusId = row.new_state?.status_id || null;
+            const matchIdx = deduped.findIndex(
+              (existing) =>
+                existing.action === "STATUS_CHANGE" &&
+                (existing.actor_id || null) === (row.actor_id || null) &&
+                (existing.new_state?.status_id || null) === rowStatusId &&
+                Math.abs(new Date(existing.created_at).getTime() - rowMs) < 5000
+            );
+            if (matchIdx !== -1) {
+              // Prefer the richer row (one that holds status_name / old_status_name / message)
+              if (!deduped[matchIdx].new_state?.status_name && row.new_state?.status_name) {
+                deduped[matchIdx] = row;
+              }
+              continue;
+            }
+          }
+          deduped.push(row);
+        }
+        setLogs(deduped);
+      }
       if (statusRes.data) setStatuses(statusRes.data);
       setLoading(false);
     }
@@ -115,7 +140,7 @@ export default function TaskActivityTimeline({ taskId }: { taskId: string }) {
                     {log.actor?.full_name || 'System Administrator'}
                   </strong> {getActionText(log)}
                 </p>
-                {log.action === 'COMMENT' && log.new_state?.message && (
+                {(log.action === 'COMMENT' || log.action === 'STATUS_CHANGE') && log.new_state?.message && (
                   <div className={`mt-2 p-2 rounded-md text-xs ${ "theme-card-structural text-muted" }`}>
                     <SafeHtml html={log.new_state.message} />
                   </div>

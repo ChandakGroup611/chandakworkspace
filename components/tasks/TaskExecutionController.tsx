@@ -819,6 +819,7 @@ export default function TaskExecutionController({
     } catch (err: any) {
       toast.error(`Failed to delete attachment: ${err.message}`);
     } finally {
+      batchSavingRef.current = false;
       setSaveRemarksLoading(false);
     }
   };
@@ -840,13 +841,16 @@ export default function TaskExecutionController({
     );
   }
 
+  const batchSavingRef = useRef(false);
+
   const handleBatchSave = async () => {
-    if (!task) return;
+    if (!task || batchSavingRef.current) return;
 
     // Remark is optional. The editor can hold empty markup such as <p></p>, so check the plain text.
     const remarkText = (remarksDraft || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").trim();
     const remarkToSend = remarkText ? remarksDraft.trim() : undefined;
 
+    batchSavingRef.current = true;
     const t0 = performance.now();
     setSaveRemarksLoading(true);
     setError(null);
@@ -1000,7 +1004,11 @@ export default function TaskExecutionController({
         });
 
         if (res.data.comments && res.data.comments.length > 0) {
-          setRemarksHistory(prev => [...res.data.comments, ...prev]);
+          setRemarksHistory(prev => {
+            const seen = new Set(prev.map((c: any) => c.id));
+            const fresh = res.data.comments.filter((c: any) => c?.id && !seen.has(c.id));
+            return [...fresh, ...prev];
+          });
         }
       }
 
@@ -1037,6 +1045,7 @@ export default function TaskExecutionController({
       setError(e.message || "Failed to save changes.");
       setTimeout(() => setError(null), 8000);
     } finally {
+      batchSavingRef.current = false;
       setSaveRemarksLoading(false);
     }
   };

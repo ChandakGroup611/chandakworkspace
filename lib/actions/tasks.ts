@@ -465,12 +465,50 @@ export async function createTask(payload: {
   }
 }
 
+/**
+ * Inserts a task comment while preventing accidental double-submit / overlapping workflow
+ * duplicates of the exact same message on a task within 15 seconds.
+ */
+async function insertTaskCommentDeduplicated(
+  taskId: string,
+  authorId: string,
+  rawContent: string
+): Promise<{ row: any | null; inserted: boolean }> {
+  const content = rawContent.trim();
+  if (!content) return { row: null, inserted: false };
+
+  const cutoff = new Date(Date.now() - 15000).toISOString();
+  const { data: recent } = await supabaseAdmin
+    .from('task_comments')
+    .select('*')
+    .eq('task_id', taskId)
+    .eq('author_id', authorId)
+    .eq('is_deleted', false)
+    .gte('created_at', cutoff)
+    .order('created_at', { ascending: false })
+    .limit(5);
+
+  const existing = (recent || []).find((c: any) => String(c.content || '').trim() === content);
+  if (existing) {
+    return { row: existing, inserted: false };
+  }
+
+  const { data, error } = await supabaseAdmin
+    .from('task_comments')
+    .insert([{ task_id: taskId, author_id: authorId, content }])
+    .select('*')
+    .single();
+
+  if (error) throw error;
+  return { row: data, inserted: true };
+}
+
 export async function changeTaskStatus(
   taskId: string,
   targetStatusIdOrCode: string,
   remark?: string,
   actorIdOverride?: string
-): Promise<{ success: boolean; data?: { status_id: string; status_name: string }; error?: string }> {
+): Promise<{ success: boolean; data?: { status_id: string; status_name: string; comment?: any }; error?: string }> {
   let userId: string | null = null;
   try {
     const cookieStore = await cookies();
@@ -597,35 +635,56 @@ export async function changeTaskStatus(
 
   if (updateError) return { success: false, error: updateError.message || JSON.stringify(updateError) };
 
-  // Fix audit log trigger fallback
-  await supabaseAdmin
-    .from('task_activity_logs')
-    .update({ actor_id: userId })
-    .eq('task_id', taskId)
-    .is('actor_id', null);
-
-  // Side effect 1: Activity log with actor and status names
+  // Fix audit log trigger fallback & enrich the single trigger-created STATUS_CHANGE entry (avoid duplicate STATUS_CHANGE rows)
   const oldName = currentStatus?.status_name || currentStatus?.status_code || "Unknown";
   const newName = targetStatus.status_name || targetStatus.status_code;
-  await supabaseAdmin.from('task_activity_logs').insert([{
-    task_id: taskId,
-    actor_id: userId,
-    action: 'STATUS_CHANGE',
-    new_state: {
-      status_id: targetStatus.id,
-      status_name: newName,
-      status_code: targetStatus.status_code,
-      old_status_name: oldName,
-      message: remark || null
-    }
-  }]);
+  const enrichedState = {
+    status_id: targetStatus.id,
+    status_name: newName,
+    status_code: targetStatus.status_code,
+    old_status_name: oldName,
+    message: remark?.trim() || null
+  };
 
-  // Side effect 2: Insert remark comment if provided
+  const { data: triggerRows } = await supabaseAdmin
+    .from('task_activity_logs')
+    .select('id, action')
+    .eq('task_id', taskId)
+    .is('actor_id', null)
+    .order('created_at', { ascending: false })
+    .limit(5);
+
+  const statusTriggerRow = (triggerRows || []).find((r: any) => r.action === 'STATUS_CHANGE');
+  if (statusTriggerRow) {
+    await supabaseAdmin
+      .from('task_activity_logs')
+      .update({ actor_id: userId, new_state: enrichedState })
+      .eq('id', statusTriggerRow.id);
+  } else if (task.status_id !== targetStatus.id) {
+    await supabaseAdmin.from('task_activity_logs').insert([{
+      task_id: taskId,
+      actor_id: userId,
+      action: 'STATUS_CHANGE',
+      new_state: enrichedState
+    }]);
+  }
+
+  const remainingNullIds = (triggerRows || [])
+    .filter((r: any) => r.id !== statusTriggerRow?.id)
+    .map((r: any) => r.id);
+  if (remainingNullIds.length > 0) {
+    await supabaseAdmin
+      .from('task_activity_logs')
+      .update({ actor_id: userId })
+      .in('id', remainingNullIds);
+  }
+
+  // Side effect 2: Insert remark comment if provided (deduplicated within 15s)
+  let insertedComment: any = null;
   if (remark && remark.trim().length > 0) {
     try {
-      await supabaseAdmin
-        .from('task_comments')
-        .insert([{ task_id: taskId, author_id: userId, content: remark.trim() }]);
+      const commentRes = await insertTaskCommentDeduplicated(taskId, userId, remark);
+      insertedComment = commentRes.row;
     } catch (commentErr) {
       console.error("[changeTaskStatus] Non-fatal error saving remark comment:", commentErr);
     }
@@ -661,7 +720,7 @@ export async function changeTaskStatus(
     revalidatePath(`/tasks/${taskId}`, 'page');
   } catch {}
 
-  return { success: true, data: { status_id: targetStatus.id, status_name: newName } };
+  return { success: true, data: { status_id: targetStatus.id, status_name: newName, comment: insertedComment } };
 }
 
 export async function transitionTaskStatus(taskId: string, newStatusIdOrCode: string, performedBy?: string) {
@@ -1503,6 +1562,7 @@ export async function getTaskComments(taskId: string, limit = 20, offset = 0) {
       .from('task_comments')
       .select('*')
       .eq('task_id', taskId)
+      .eq('is_deleted', false)
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1);
 
@@ -1660,15 +1720,9 @@ export async function addTaskRemark(taskId: string, content: string) {
       return { error: "Unauthorized: You do not have permission to comment on this task." };
     }
 
-    const { data, error } = await supabaseAdmin
-      .from('task_comments')
-      .insert([{ task_id: taskId, author_id: userId, content }])
-      .select('*')
-      .single();
+    const { row: data, inserted } = await insertTaskCommentDeduplicated(taskId, userId, content);
 
-    if (error) return { error: error.message || JSON.stringify(error) };
-
-    if (data) {
+    if (data && inserted) {
       try {
         await supabaseAdmin.from('task_activity_logs').insert([{
           task_id: taskId,
@@ -1684,7 +1738,9 @@ export async function addTaskRemark(taskId: string, content: string) {
       notifyTaskRemark(taskId, content, userId).catch(e =>
         console.error("[addTaskRemark] Notification error:", e)
       );
+    }
 
+    if (data) {
       try {
         const { data: user } = await supabaseAdmin.from('user_master').select('full_name, profile_photo').eq('id', userId).single();
         data.user = user || null;
@@ -1954,11 +2010,13 @@ export async function executeTaskBatchOperation(payload: {
   }
 
   // 1. Route status changes via changeTaskStatus (Item 2.2 / 2.5)
+  let statusComment: any = null;
   if (statusChanges) {
     const statusRes = await changeTaskStatus(taskId, statusChanges, remarks, userId);
     if (statusRes && statusRes.error) {
       return { error: statusRes.error };
     }
+    statusComment = statusRes?.data?.comment || null;
   }
 
   const tCore0 = performance.now();
@@ -2035,8 +2093,8 @@ export async function executeTaskBatchOperation(payload: {
     : [];
 
   const commentPromise = (remarks && remarks.trim().length > 0 && !statusChanges)
-    ? supabaseAdmin.from('task_comments').insert([{ task_id: taskId, author_id: userId, content: remarks }]).select()
-    : Promise.resolve({ data: [] });
+    ? insertTaskCommentDeduplicated(taskId, userId, remarks).then(r => ({ data: r.row ? [r.row] : [], inserted: r.inserted }))
+    : Promise.resolve({ data: [] as any[], inserted: false });
 
   const [insertRes, commentRes, ...updateResArr] = await Promise.all([
     checklistInsertPromise,
@@ -2046,7 +2104,7 @@ export async function executeTaskBatchOperation(payload: {
 
   const checklistsCreates = insertRes.data || [];
   const checklistsUpdates = updateResArr.flatMap(r => r.data || []);
-  let comments = commentRes.data || [];
+  let comments = statusComment ? [statusComment] : (commentRes.data || []);
 
   if (comments.length > 0) {
     const { data: users } = await supabaseAdmin.from('user_master').select('id, full_name, profile_photo').eq('id', userId);
@@ -2073,7 +2131,7 @@ export async function executeTaskBatchOperation(payload: {
     );
   }
 
-  if (remarks && remarks.trim().length > 0) {
+  if (remarks && remarks.trim().length > 0 && !statusChanges && commentRes.inserted) {
     sideEffects.push(
       supabaseAdmin.from('task_activity_logs').insert([{
         task_id: taskId, actor_id: userId, action: 'COMMENT', new_state: { message: remarks }
