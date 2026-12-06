@@ -61,7 +61,7 @@ export const CustomerMilestonesAuditView: React.FC = () => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Banner / Macro KPIs */}
       <div style={{
-        background: 'linear-gradient(135deg, var(--bg-surface) 0%, rgba(212, 175, 55, 0.05) 100%)',
+        background: 'linear-gradient(135deg, var(--bg-surface) 0%, color-mix(in srgb, var(--accent-gold) 5%, transparent) 100%)',
         border: '1px solid var(--border-medium)',
         borderRadius: 'var(--radius-md)',
         padding: '20px'
@@ -102,39 +102,39 @@ export const CustomerMilestonesAuditView: React.FC = () => {
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 16px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Coins size={14} color="#10B981" /> Statutory 70% Escrow Split
+              <Coins size={14} color="var(--status-pass)" /> Statutory 70% Escrow Split
             </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: '#10B981' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: 'var(--status-pass)' }}>
               ₹{totalEscrow70Cr.toFixed(2)} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Cr</span>
             </div>
           </div>
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 16px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <AlertTriangle size={14} color="#FB7185" /> Premature Billing Violations
+              <AlertTriangle size={14} color="var(--risk-critical)" /> Premature Billing Violations
             </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: prematureCount > 0 ? '#FB7185' : '#10B981' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: prematureCount > 0 ? 'var(--risk-critical)' : 'var(--status-pass)' }}>
               {prematureCount} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Milestones</span>
             </div>
-            <div style={{ fontSize: '0.7rem', color: '#FB7185', marginTop: 2 }}>
+            <div style={{ fontSize: '0.7rem', color: 'var(--risk-critical)', marginTop: 2 }}>
               Demanded before Architect cert
             </div>
           </div>
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 16px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <TrendingDown size={14} color="#F59E0B" /> Unauthorized Interest Waived
+              <TrendingDown size={14} color="var(--risk-medium)" /> Unauthorized Interest Waived
             </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: '#F59E0B' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: 'var(--risk-medium)' }}>
               ₹{totalWaivedInterestLakhs.toFixed(2)} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>L</span>
             </div>
           </div>
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 16px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Percent size={14} color="#A78BFA" /> Un-forfeited EMD Leakage
+              <Percent size={14} color="var(--chart-6)" /> Un-forfeited EMD Leakage
             </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: '#A78BFA' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: 'var(--chart-6)' }}>
               ₹{totalEmdLeakageLakhs.toFixed(2)} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>L</span>
             </div>
           </div>
@@ -162,7 +162,7 @@ export const CustomerMilestonesAuditView: React.FC = () => {
 
               return (
                 <tr key={demand.id} style={{
-                  backgroundColor: demand.isPrematureDemand ? 'rgba(239, 68, 68, 0.05)' : undefined
+                  backgroundColor: demand.isPrematureDemand ? 'color-mix(in srgb, var(--risk-critical) 5%, transparent)' : undefined
                 }}>
                   <td>
                     <div style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.85rem' }}>
@@ -178,11 +178,11 @@ export const CustomerMilestonesAuditView: React.FC = () => {
                       <div>Demanded: <strong>{demand.demandNoticeIssueDate}</strong></div>
                       <div>Arch Cert: <strong>{demand.architectMilestoneCertDate}</strong></div>
                       {demand.isPrematureDemand ? (
-                        <span style={{ color: '#FB7185', fontWeight: 700, fontSize: '0.7rem', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                        <span style={{ color: 'var(--risk-critical)', fontWeight: 700, fontSize: '0.7rem', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
                           <AlertTriangle size={12} /> PREMATURE (10 Days Prior!)
                         </span>
                       ) : (
-                        <span style={{ color: '#10B981', fontSize: '0.7rem', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                        <span style={{ color: 'var(--status-pass)', fontSize: '0.7rem', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
                           <CheckCircle2 size={12} /> Post Architect Cert
                         </span>
                       )}
@@ -196,7 +196,7 @@ export const CustomerMilestonesAuditView: React.FC = () => {
                   </td>
 
                   <td>
-                    <div style={{ fontWeight: 600, fontSize: '0.85rem', color: '#10B981' }}>
+                    <div style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--status-pass)' }}>
                       ₹{(demand.escrow70PercentAllocatedINR / 10000000).toFixed(2)} Cr
                     </div>
                   </td>
@@ -205,7 +205,7 @@ export const CustomerMilestonesAuditView: React.FC = () => {
                     <div style={{ fontSize: '0.75rem' }}>
                       <div>Billed: ₹{(demand.delayedInterestBilledINR / 100000).toFixed(1)}L</div>
                       {demand.delayedInterestWaivedINR > 0 && (
-                        <div style={{ color: demand.unauthorizedWaiverFlag ? '#FB7185' : 'var(--text-muted)', fontWeight: 600 }}>
+                        <div style={{ color: demand.unauthorizedWaiverFlag ? 'var(--risk-critical)' : 'var(--text-muted)', fontWeight: 600 }}>
                           Waived: ₹{(demand.delayedInterestWaivedINR / 100000).toFixed(1)}L {demand.unauthorizedWaiverFlag ? '(Unapproved!)' : ''}
                         </div>
                       )}
@@ -218,11 +218,11 @@ export const CustomerMilestonesAuditView: React.FC = () => {
                         <div>
                           <div>{demand.cancellationCount} Cancellations</div>
                           {demand.emdRefundedWithoutForfeitureINR > 0 ? (
-                            <div style={{ color: '#FB7185', fontWeight: 600 }}>
+                            <div style={{ color: 'var(--risk-critical)', fontWeight: 600 }}>
                               Leakage: ₹{(demand.emdRefundedWithoutForfeitureINR / 100000).toFixed(1)}L
                             </div>
                           ) : (
-                            <div style={{ color: '#10B981' }}>10% EMD Forfeited</div>
+                            <div style={{ color: 'var(--status-pass)' }}>10% EMD Forfeited</div>
                           )}
                         </div>
                       ) : (

@@ -134,18 +134,18 @@ export const IiaQaipQualityRadarModal: React.FC<IiaQaipQualityRadarModalProps> =
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          background: 'linear-gradient(135deg, rgba(212, 175, 55, 0.12), rgba(13, 148, 136, 0.08))'
+          background: 'linear-gradient(135deg, color-mix(in srgb, var(--accent-gold) 12%, transparent), color-mix(in srgb, var(--accent-teal) 8%, transparent))'
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <div style={{
               width: 40,
               height: 40,
               borderRadius: 10,
-              background: 'linear-gradient(135deg, var(--accent-gold), #B8860B)',
+              background: 'linear-gradient(135deg, var(--accent-gold), var(--accent-gold))',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#080D1A',
+              color: 'var(--brand-navy-dark)',
               boxShadow: 'var(--shadow-gold)'
             }}>
               <Award size={22} />
@@ -165,7 +165,7 @@ export const IiaQaipQualityRadarModal: React.FC<IiaQaipQualityRadarModalProps> =
             </div>
           </div>
 
-          <button className="btn btn-ghost" onClick={onClose} style={{ padding: 6 }}>
+          <button type="button" aria-label="Close QAIP quality radar modal" className="btn btn-ghost" onClick={onClose} style={{ padding: 6 }}>
             <X size={20} />
           </button>
         </div>
@@ -199,7 +199,7 @@ export const IiaQaipQualityRadarModal: React.FC<IiaQaipQualityRadarModalProps> =
             <div style={{ display: 'flex', gap: 14 }}>
               <div style={{ textAlign: 'center', padding: '0 12px', borderRight: '1px solid var(--border-subtle)' }}>
                 <div style={{ fontSize: '0.675rem', color: 'var(--text-muted)' }}>Conforming Domains</div>
-                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#34D399' }}>5 / 5</div>
+                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--status-pass)' }}>5 / 5</div>
               </div>
               <div style={{ textAlign: 'center', padding: '0 12px' }}>
                 <div style={{ fontSize: '0.675rem', color: 'var(--text-muted)' }}>Composite Index</div>
@@ -217,7 +217,7 @@ export const IiaQaipQualityRadarModal: React.FC<IiaQaipQualityRadarModalProps> =
                   key={d.id}
                   onClick={() => setSelectedDomainId(d.id)}
                   style={{
-                    background: isSelected ? 'rgba(212, 175, 55, 0.12)' : 'var(--bg-surface-elevated)',
+                    background: isSelected ? 'color-mix(in srgb, var(--accent-gold) 12%, transparent)' : 'var(--bg-surface-elevated)',
                     border: isSelected ? '1.5px solid var(--accent-gold)' : '1px solid var(--border-subtle)',
                     borderRadius: 'var(--radius-sm)',
                     padding: '12px 10px',
@@ -230,13 +230,13 @@ export const IiaQaipQualityRadarModal: React.FC<IiaQaipQualityRadarModalProps> =
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontSize: '0.65rem', fontWeight: 700, color: 'var(--accent-gold)' }}>{d.code}</span>
-                    <span style={{ fontSize: '0.75rem', fontWeight: 800, color: d.score >= 90 ? '#34D399' : '#FBBF24' }}>{d.score}%</span>
+                    <span style={{ fontSize: '0.75rem', fontWeight: 800, color: d.score >= 90 ? 'var(--status-pass)' : 'var(--risk-medium)' }}>{d.score}%</span>
                   </div>
                   <div style={{ fontSize: '0.725rem', fontWeight: 600, color: 'var(--text-primary)', lineHeight: 1.2 }}>
                     {d.name.split('(')[0]}
                   </div>
-                  <div style={{ width: '100%', height: 3, background: 'rgba(255, 255, 255, 0.08)', borderRadius: 2, overflow: 'hidden' }}>
-                    <div style={{ width: `${d.score}%`, height: '100%', background: d.score >= 90 ? '#10B981' : '#F59E0B' }} />
+                  <div style={{ width: '100%', height: 3, background: 'color-mix(in srgb, var(--text-primary) 8%, transparent)', borderRadius: 2, overflow: 'hidden' }}>
+                    <div style={{ width: `${d.score}%`, height: '100%', background: d.score >= 90 ? 'var(--status-pass)' : 'var(--risk-medium)' }} />
                   </div>
                 </div>
               );
@@ -245,7 +245,7 @@ export const IiaQaipQualityRadarModal: React.FC<IiaQaipQualityRadarModalProps> =
 
           {/* Selected Domain Checklist & CA Notes */}
           <div style={{
-            background: 'rgba(255, 255, 255, 0.02)',
+            background: 'color-mix(in srgb, var(--text-primary) 2%, transparent)',
             border: '1px solid var(--border-medium)',
             borderRadius: 'var(--radius-md)',
             padding: '18px 20px',
@@ -296,7 +296,7 @@ export const IiaQaipQualityRadarModal: React.FC<IiaQaipQualityRadarModalProps> =
 
             {/* Lead Partner / CAE Evaluator Observation */}
             <div style={{
-              background: 'rgba(212, 175, 55, 0.06)',
+              background: 'color-mix(in srgb, var(--accent-gold) 6%, transparent)',
               borderLeft: '3px solid var(--accent-gold)',
               padding: '10px 14px',
               borderRadius: '0 6px 6px 0'

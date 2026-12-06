@@ -12,77 +12,24 @@ interface FolderPalette {
   peekAccent: string;
 }
 
+const makePalette = (token: string): FolderPalette => ({
+  backStart: token,
+  backEnd: `color-mix(in srgb, ${token} 72%, var(--text-primary))`,
+  frontStart: `color-mix(in srgb, ${token} 45%, var(--bg-surface))`,
+  frontMid: token,
+  frontEnd: `color-mix(in srgb, ${token} 82%, var(--text-primary))`,
+  stroke: `color-mix(in srgb, ${token} 65%, var(--text-primary))`,
+  peekAccent: `color-mix(in srgb, ${token} 24%, var(--bg-surface))`,
+});
+
 const FOLDER_PALETTES: FolderPalette[] = [
-  // Royal Blue
-  {
-    backStart: "#2563EB",
-    backEnd: "#1E40AF",
-    frontStart: "#93C5FD",
-    frontMid: "#3B82F6",
-    frontEnd: "#1D4ED8",
-    stroke: "#1E3A8A",
-    peekAccent: "#DBEAFE",
-  },
-  // Golden Amber
-  {
-    backStart: "#D97706",
-    backEnd: "#92400E",
-    frontStart: "#FDE68A",
-    frontMid: "#F59E0B",
-    frontEnd: "#D97706",
-    stroke: "#78350F",
-    peekAccent: "#FEF3C7",
-  },
-  // Emerald Green
-  {
-    backStart: "#059669",
-    backEnd: "#065F46",
-    frontStart: "#6EE7B7",
-    frontMid: "#10B981",
-    frontEnd: "#047857",
-    stroke: "#064E3B",
-    peekAccent: "#D1FAE5",
-  },
-  // Violet Purple
-  {
-    backStart: "#7C3AED",
-    backEnd: "#5B21B6",
-    frontStart: "#C4B5FD",
-    frontMid: "#8B5CF6",
-    frontEnd: "#6D28D9",
-    stroke: "#4C1D95",
-    peekAccent: "#EDE9FE",
-  },
-  // Coral Rose
-  {
-    backStart: "#E11D48",
-    backEnd: "#9F1239",
-    frontStart: "#FDA4AF",
-    frontMid: "#F43F5E",
-    frontEnd: "#BE123C",
-    stroke: "#881337",
-    peekAccent: "#FFE4E6",
-  },
-  // Cyan Teal
-  {
-    backStart: "#0891B2",
-    backEnd: "#155E75",
-    frontStart: "#67E8F9",
-    frontMid: "#06B6D4",
-    frontEnd: "#0E7490",
-    stroke: "#164E63",
-    peekAccent: "#CFFAFE",
-  },
-  // Tangerine Orange
-  {
-    backStart: "#EA580C",
-    backEnd: "#9A3412",
-    frontStart: "#FDBA74",
-    frontMid: "#F97316",
-    frontEnd: "#C2410C",
-    stroke: "#7C2D12",
-    peekAccent: "#FFEDD5",
-  },
+  makePalette("var(--info)"),
+  makePalette("var(--warning)"),
+  makePalette("var(--success)"),
+  makePalette("var(--accent-primary)"),
+  makePalette("var(--danger)"),
+  makePalette("var(--chart-2)"),
+  makePalette("var(--chart-4)"),
 ];
 
 function pickFolderPalette(folderName?: string | null, colorIndex?: number): FolderPalette {
@@ -136,13 +83,13 @@ export function Dms3dFolderIcon({
           <stop offset="100%" stopColor={palette.frontEnd} />
         </linearGradient>
         <linearGradient id={rimId} x1="12" y1="8" x2="12" y2="12" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.75" />
-          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+          <stop offset="0%" stopColor="var(--bg-surface)" stopOpacity="0.75" />
+          <stop offset="100%" stopColor="var(--bg-surface)" stopOpacity="0" />
         </linearGradient>
       </defs>
 
       {/* Soft ground shadow */}
-      <ellipse cx="12" cy="20.7" rx="8.6" ry="1.35" fill="#0F172A" fillOpacity={selected ? "0.24" : "0.16"} />
+      <ellipse cx="12" cy="20.7" rx="8.6" ry="1.35" fill="var(--text-primary)" fillOpacity={selected ? "0.24" : "0.16"} />
 
       {/* Back folder tab & body */}
       <path
@@ -157,7 +104,7 @@ export function Dms3dFolderIcon({
         width="15"
         height="4.6"
         rx="1.1"
-        fill="#FFFFFF"
+        fill="var(--bg-surface)"
         stroke={palette.peekAccent}
         strokeWidth="0.7"
       />
@@ -191,7 +138,7 @@ export function Dms3dFolderIcon({
       />
 
       {/* Active selection dot */}
-      {selected && <circle cx="18.6" cy="16.8" r="1.3" fill="#FFFFFF" fillOpacity="0.9" />}
+      {selected && <circle cx="18.6" cy="16.8" r="1.3" fill="var(--bg-surface)" fillOpacity="0.9" />}
     </svg>
   );
 }
@@ -209,6 +156,14 @@ interface FileVisualStyle {
   accentTint: string;
 }
 
+const makeFileStyle = (label: string, token: string): FileVisualStyle => ({
+  label,
+  badgeStart: token,
+  badgeEnd: `color-mix(in srgb, ${token} 76%, var(--text-primary))`,
+  foldColor: `color-mix(in srgb, ${token} 20%, var(--bg-surface))`,
+  accentTint: `color-mix(in srgb, ${token} 50%, var(--bg-surface))`,
+});
+
 function getFileStyle(fileName?: string | null): FileVisualStyle {
   const ext = String(fileName || "")
     .trim()
@@ -218,40 +173,34 @@ function getFileStyle(fileName?: string | null): FileVisualStyle {
 
   switch (ext) {
     case "pdf":
-      return { label: "PDF", badgeStart: "#F43F5E", badgeEnd: "#BE123C", foldColor: "#FFE4E6", accentTint: "#FDA4AF" };
+      return makeFileStyle("PDF", "var(--danger)");
     case "xls":
     case "xlsx":
     case "csv":
-      return {
-        label: ext === "csv" ? "CSV" : "XLS",
-        badgeStart: "#10B981",
-        badgeEnd: "#047857",
-        foldColor: "#D1FAE5",
-        accentTint: "#6EE7B7",
-      };
+      return makeFileStyle(ext === "csv" ? "CSV" : "XLS", "var(--success)");
     case "doc":
     case "docx":
     case "txt":
     case "rtf":
-      return { label: "DOC", badgeStart: "#3B82F6", badgeEnd: "#1D4ED8", foldColor: "#DBEAFE", accentTint: "#93C5FD" };
+      return makeFileStyle("DOC", "var(--info)");
     case "dwg":
     case "dxf":
     case "rvt":
     case "ifc":
-      return { label: "CAD", badgeStart: "#6366F1", badgeEnd: "#4338CA", foldColor: "#E0E7FF", accentTint: "#A5B4FC" };
+      return makeFileStyle("CAD", "var(--accent-primary)");
     case "png":
     case "jpg":
     case "jpeg":
     case "webp":
     case "gif":
     case "svg":
-      return { label: "IMG", badgeStart: "#F59E0B", badgeEnd: "#B45309", foldColor: "#FEF3C7", accentTint: "#FCD34D" };
+      return makeFileStyle("IMG", "var(--warning)");
     case "zip":
     case "rar":
     case "7z":
-      return { label: "ZIP", badgeStart: "#64748B", badgeEnd: "#334155", foldColor: "#E2E8F0", accentTint: "#CBD5E1" };
+      return makeFileStyle("ZIP", "var(--text-muted)");
     default:
-      return { label: "FILE", badgeStart: "#0EA5E9", badgeEnd: "#0369A1", foldColor: "#E0F2FE", accentTint: "#7DD3FC" };
+      return makeFileStyle("FILE", "var(--chart-2)");
   }
 }
 
@@ -268,8 +217,8 @@ export function Dms3dFileIcon({ fileName, className = "h-5 w-5 shrink-0" }: Dms3
     <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
       <defs>
         <linearGradient id={sheetId} x1="4" y1="2" x2="19" y2="21" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFFFFF" />
-          <stop offset="100%" stopColor="#E2E8F0" />
+          <stop offset="0%" stopColor="var(--bg-surface)" />
+          <stop offset="100%" stopColor="var(--bg-sunken)" />
         </linearGradient>
         <linearGradient id={badgeId} x1="3" y1="12" x2="18" y2="20" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor={style.badgeStart} />
@@ -278,13 +227,13 @@ export function Dms3dFileIcon({ fileName, className = "h-5 w-5 shrink-0" }: Dms3
       </defs>
 
       {/* Soft ground shadow */}
-      <ellipse cx="12.5" cy="21.4" rx="7" ry="1.1" fill="#0F172A" fillOpacity="0.14" />
+      <ellipse cx="12.5" cy="21.4" rx="7" ry="1.1" fill="var(--text-primary)" fillOpacity="0.14" />
 
       {/* 3D document body */}
       <path
         d="M5.2 2.4C4.54 2.4 4 2.94 4 3.6V19.6C4 20.26 4.54 20.8 5.2 20.8H18.8C19.46 20.8 20 20.26 20 19.6V7.5L14.9 2.4H5.2Z"
         fill={`url(#${sheetId})`}
-        stroke="#94A3B8"
+        stroke="var(--text-muted)"
         strokeOpacity="0.45"
         strokeWidth="0.7"
       />
@@ -293,23 +242,23 @@ export function Dms3dFileIcon({ fileName, className = "h-5 w-5 shrink-0" }: Dms3
       <path d="M14.9 2.4V6.3C14.9 6.96 15.44 7.5 16.1 7.5H20L14.9 2.4Z" fill={style.foldColor} />
       <path
         d="M14.9 2.4V6.3C14.9 6.96 15.44 7.5 16.1 7.5H20"
-        stroke="#94A3B8"
+        stroke="var(--text-muted)"
         strokeOpacity="0.4"
         strokeWidth="0.6"
       />
 
       {/* Subtle document lines */}
       <rect x="6.5" y="7.2" width="6.2" height="1.2" rx="0.6" fill={style.accentTint} fillOpacity="0.75" />
-      <rect x="6.5" y="9.6" width="10.2" height="1.1" rx="0.55" fill="#CBD5E1" />
+      <rect x="6.5" y="9.6" width="10.2" height="1.1" rx="0.55" fill="var(--border-subtle)" />
 
       {/* 3D semantic extension pill */}
       <rect x="2.6" y="12.4" width="14.2" height="6.2" rx="1.6" fill={`url(#${badgeId})`} />
-      <rect x="2.8" y="12.6" width="13.8" height="0.7" rx="0.35" fill="#FFFFFF" fillOpacity="0.35" />
+      <rect x="2.8" y="12.6" width="13.8" height="0.7" rx="0.35" fill="var(--btn-primary-text)" fillOpacity="0.35" />
       <text
         x="9.7"
         y="16.85"
         textAnchor="middle"
-        fill="#FFFFFF"
+        fill="var(--btn-primary-text)"
         fontSize="4.7"
         fontWeight="800"
         fontFamily="ui-sans-serif, system-ui, sans-serif"

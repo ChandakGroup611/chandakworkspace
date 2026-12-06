@@ -1208,7 +1208,7 @@ export function AMCContractModal({
           )}
 
           {/* Modal Footer */}
-          <div className={cn("flex items-center justify-between gap-3 pt-4 border-t border-border bg-surface", onePage && "sticky bottom-0 -mx-6 -mb-6 px-6 py-4 rounded-b-xl bg-surface/95 backdrop-blur-xs z-10 shadow-xs")}>
+          <div className={cn("flex items-center justify-between gap-3 pt-4 border-t border-border bg-surface", onePage && "sticky bottom-0 -mx-6 -mb-6 px-6 py-4 rounded-b-xl bg-surface z-10 shadow-xs")}>
             <div>
               {!onePage && activeStep !== "details" ? (
                 <AppButton

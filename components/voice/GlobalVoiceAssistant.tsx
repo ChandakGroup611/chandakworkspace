@@ -355,17 +355,17 @@ export function GlobalVoiceAssistant() {
         title="Voice Fill & Receipt (all modules, settings & masters)"
         className={`inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-full border transition-all duration-150 ${
           listening
-            ? "border-rose-500/60 bg-rose-500/15 text-rose-600 ring-2 ring-rose-500/30 animate-pulse"
+            ? "border-danger-border bg-danger-soft text-danger-text ring-2 ring-danger/30 animate-pulse"
             : open
             ? "border-theme-btn-primary/50 bg-accent-soft text-accent-soft-text shadow-xs"
-            : "border-border/70 bg-surface text-foreground hover:border-theme-btn-primary/40 hover:bg-accent-soft/70 hover:text-accent-soft-text hover:scale-105"
+            : "border-border/70 bg-surface text-foreground hover:border-theme-btn-primary/40 hover:bg-accent-soft/70 hover:text-accent-soft-text"
         }`}
       >
         <Mic className="h-4 w-4" strokeWidth={2} aria-hidden />
       </button>
 
       {open && (
-        <div className="fixed right-3 top-14 z-[var(--z-popover)] w-[350px] max-w-[calc(100vw-1.5rem)] rounded-xl border border-border bg-elevated p-3.5 shadow-xl space-y-3">
+        <div className="fixed right-3 top-14 z-[var(--z-popover)] w-[calc(100vw-1.5rem)] sm:w-[350px] rounded-xl border border-border bg-elevated p-3.5 shadow-xl space-y-3">
           <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
             <div className="flex items-center gap-1.5">
               <Sparkles className="h-4 w-4 text-theme-icon" />
@@ -420,8 +420,8 @@ export function GlobalVoiceAssistant() {
           )}
 
           {lastFilled.length > 0 && (
-            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-2.5 space-y-2 text-[11px]">
-              <div className="font-semibold text-emerald-700 dark:text-emerald-400">
+            <div className="rounded-lg border border-success-border bg-success-soft p-2.5 space-y-2 text-[11px]">
+              <div className="font-semibold text-success-text">
                 Action Receipt ({lastFilled.length} fields understood)
               </div>
               <ul className="space-y-0.5 text-foreground">

@@ -97,7 +97,7 @@ export const CalculationInspectorModal: React.FC<CalculationInspectorModalProps>
               justifyContent: 'center',
               boxShadow: 'var(--shadow-cyan)'
             }}>
-              <Sigma size={20} color="#04142F" />
+              <Sigma size={20} color="var(--brand-navy-dark)" />
             </div>
             <div>
               <h3 style={{ fontSize: '1.1rem', margin: 0, fontWeight: 700 }}>
@@ -109,6 +109,8 @@ export const CalculationInspectorModal: React.FC<CalculationInspectorModalProps>
             </div>
           </div>
           <button
+            type="button"
+            aria-label="Close calculation inspector"
             onClick={onClose}
             className="btn btn-ghost"
             style={{ padding: 6, borderRadius: '50%' }}

@@ -106,8 +106,8 @@ export const MahaReraThreeWayEscrowReconciler: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 relative">
         {/* Card 1: Form 1 Architect */}
         <div style={{
-          background: 'rgba(13, 148, 136, 0.08)',
-          border: '1px solid rgba(13, 148, 136, 0.3)',
+          background: 'color-mix(in srgb, var(--accent-teal) 8%, transparent)',
+          border: '1px solid color-mix(in srgb, var(--accent-teal) 30%, transparent)',
           borderRadius: 'var(--radius-sm)',
           padding: '16px',
           display: 'flex',
@@ -145,8 +145,8 @@ export const MahaReraThreeWayEscrowReconciler: React.FC = () => {
 
         {/* Card 2: Form 2 Engineer */}
         <div style={{
-          background: 'rgba(212, 175, 55, 0.08)',
-          border: '1px solid rgba(212, 175, 55, 0.3)',
+          background: 'color-mix(in srgb, var(--accent-gold) 8%, transparent)',
+          border: '1px solid color-mix(in srgb, var(--accent-gold) 30%, transparent)',
           borderRadius: 'var(--radius-sm)',
           padding: '16px',
           display: 'flex',
@@ -184,8 +184,8 @@ export const MahaReraThreeWayEscrowReconciler: React.FC = () => {
 
         {/* Card 3: Form 3 CA Statutory */}
         <div style={{
-          background: 'rgba(16, 185, 129, 0.08)',
-          border: '1px solid rgba(16, 185, 129, 0.3)',
+          background: 'color-mix(in srgb, var(--status-pass) 8%, transparent)',
+          border: '1px solid color-mix(in srgb, var(--status-pass) 30%, transparent)',
           borderRadius: 'var(--radius-sm)',
           padding: '16px',
           display: 'flex',
@@ -225,9 +225,9 @@ export const MahaReraThreeWayEscrowReconciler: React.FC = () => {
       {/* Bottom Cross-Verification Result Banner */}
       <div style={{
         background: isCompliant
-          ? 'linear-gradient(90deg, rgba(16, 185, 129, 0.15) 0%, rgba(13, 148, 136, 0.1) 100%)'
-          : 'linear-gradient(90deg, rgba(225, 29, 72, 0.15) 0%, rgba(244, 63, 94, 0.08) 100%)',
-        border: isCompliant ? '1px solid rgba(16, 185, 129, 0.4)' : '1px solid rgba(225, 29, 72, 0.4)',
+          ? 'linear-gradient(90deg, color-mix(in srgb, var(--status-pass) 15%, transparent) 0%, color-mix(in srgb, var(--accent-teal) 10%, transparent) 100%)'
+          : 'linear-gradient(90deg, color-mix(in srgb, var(--risk-critical) 15%, transparent) 0%, color-mix(in srgb, var(--risk-critical) 8%, transparent) 100%)',
+        border: isCompliant ? '1px solid color-mix(in srgb, var(--status-pass) 40%, transparent)' : '1px solid color-mix(in srgb, var(--risk-critical) 40%, transparent)',
         borderRadius: 'var(--radius-sm)',
         padding: '12px 18px',
         display: 'flex',

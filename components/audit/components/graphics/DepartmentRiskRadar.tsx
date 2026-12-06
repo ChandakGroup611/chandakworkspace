@@ -100,7 +100,7 @@ export const DepartmentRiskRadar: React.FC = () => {
         <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
           <defs>
             <radialGradient id="radarRadialGlow" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="rgba(13, 148, 136, 0.2)" />
+              <stop offset="0%" stopColor="color-mix(in srgb, var(--accent-teal) 20%, transparent)" />
               <stop offset="100%" stopColor="transparent" />
             </radialGradient>
           </defs>
@@ -143,8 +143,8 @@ export const DepartmentRiskRadar: React.FC = () => {
           {/* Inherent Risk Polygon (Red Outer) */}
           <polygon
             points={inherentPoints}
-            fill="rgba(244, 63, 94, 0.15)"
-            stroke="#F43F5E"
+            fill="color-mix(in srgb, var(--risk-critical) 15%, transparent)"
+            stroke="var(--risk-critical)"
             strokeWidth="2"
             strokeLinejoin="round"
           />
@@ -152,8 +152,8 @@ export const DepartmentRiskRadar: React.FC = () => {
           {/* Residual Risk Polygon (Teal Inner) */}
           <polygon
             points={residualPoints}
-            fill="rgba(13, 148, 136, 0.35)"
-            stroke="#2DD4BF"
+            fill="color-mix(in srgb, var(--accent-teal) 35%, transparent)"
+            stroke="var(--accent-teal)"
             strokeWidth="2"
             strokeLinejoin="round"
           />
@@ -177,8 +177,8 @@ export const DepartmentRiskRadar: React.FC = () => {
                   cx={inCoord.x}
                   cy={inCoord.y}
                   r={isHovered ? 6 : 4}
-                  fill="#F43F5E"
-                  stroke="#080D1A"
+                  fill="var(--risk-critical)"
+                  stroke="var(--bg-surface)"
                   strokeWidth="2"
                 />
 
@@ -187,8 +187,8 @@ export const DepartmentRiskRadar: React.FC = () => {
                   cx={resCoord.x}
                   cy={resCoord.y}
                   r={isHovered ? 6 : 4}
-                  fill="#2DD4BF"
-                  stroke="#080D1A"
+                  fill="var(--accent-teal)"
+                  stroke="var(--bg-surface)"
                   strokeWidth="2"
                 />
 
@@ -225,11 +225,11 @@ export const DepartmentRiskRadar: React.FC = () => {
               {hoveredAxis.label}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: '0.725rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', color: '#FB7185' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--risk-critical)' }}>
                 <span>Inherent Risk:</span>
                 <strong>{hoveredAxis.inherentScore}/100</strong>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', color: '#2DD4BF' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--accent-teal)' }}>
                 <span>Residual Risk:</span>
                 <strong>{hoveredAxis.residualScore}/100</strong>
               </div>
@@ -257,12 +257,12 @@ export const DepartmentRiskRadar: React.FC = () => {
         fontSize: '0.725rem'
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ width: 10, height: 10, borderRadius: 2, background: 'rgba(244, 63, 94, 0.4)', border: '1px solid #F43F5E' }} />
-          <span style={{ color: '#FB7185' }}>Inherent Risk (Pre-Controls)</span>
+          <span style={{ width: 10, height: 10, borderRadius: 2, background: 'color-mix(in srgb, var(--risk-critical) 40%, transparent)', border: '1px solid var(--risk-critical)' }} />
+          <span style={{ color: 'var(--risk-critical)' }}>Inherent Risk (Pre-Controls)</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ width: 10, height: 10, borderRadius: 2, background: 'rgba(13, 148, 136, 0.6)', border: '1px solid #2DD4BF' }} />
-          <span style={{ color: '#2DD4BF' }}>Residual Risk (Post-Controls)</span>
+          <span style={{ width: 10, height: 10, borderRadius: 2, background: 'color-mix(in srgb, var(--accent-teal) 60%, transparent)', border: '1px solid var(--accent-teal)' }} />
+          <span style={{ color: 'var(--accent-teal)' }}>Residual Risk (Post-Controls)</span>
         </div>
       </div>
     </div>

@@ -362,7 +362,7 @@ export function TicketWorkspaceConsole({
     }
   };
   const ticketActions = canEditFields ? (
-    <div className="ml-auto flex items-center justify-end gap-2 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-[var(--z-mobile-nav)] max-sm:m-0 max-sm:border-t max-sm:border-border max-sm:bg-surface/95 max-sm:px-3 max-sm:pt-2.5 max-sm:pb-[calc(10px+env(safe-area-inset-bottom))] max-sm:shadow-[0_-6px_24px_rgba(16,24,40,0.10)] max-sm:backdrop-blur-md">
+    <div className="ml-auto flex items-center justify-end gap-2 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-[var(--z-mobile-nav)] max-sm:m-0 max-sm:border-t max-sm:border-border max-sm:bg-surface max-sm:px-3 max-sm:pt-2.5 max-sm:pb-[calc(10px+env(safe-area-inset-bottom))] max-sm:shadow-[0_-6px_24px_rgba(16,24,40,0.10)]">
       <AppButton type="button" variant="outline" size="sm" onClick={acknowledge} className="max-sm:h-12 max-sm:px-4">Acknowledge</AppButton>
       <AppButton type="button" variant="primary" size="sm" onClick={markResolved} leftIcon={<CheckCircle2 className="h-4 w-4" />} className="max-sm:h-12 max-sm:flex-1 max-sm:text-[15px]">Mark resolved</AppButton>
     </div>

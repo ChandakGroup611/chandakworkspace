@@ -38,7 +38,7 @@ export const AuditTrailDrawer: React.FC<{ isOpen: boolean; onClose: () => void }
               </p>
             </div>
           </div>
-          <button className="btn btn-ghost" onClick={onClose} style={{ padding: 6 }}>
+          <button type="button" aria-label="Close audit trail drawer" className="btn btn-ghost" onClick={onClose} style={{ padding: 6 }}>
             <X size={18} />
           </button>
         </div>

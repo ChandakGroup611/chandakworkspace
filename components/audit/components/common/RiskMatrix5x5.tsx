@@ -22,10 +22,10 @@ export const RiskMatrix5x5: React.FC = () => {
 
   const getCellColor = (likelihood: number, impact: number) => {
     const score = likelihood * impact;
-    if (score >= 16) return { bg: 'rgba(225, 29, 72, 0.25)', border: 'rgba(225, 29, 72, 0.5)', text: '#FB7185' };
-    if (score >= 12) return { bg: 'rgba(234, 88, 12, 0.25)', border: 'rgba(234, 88, 12, 0.5)', text: '#FB923C' };
-    if (score >= 6) return { bg: 'rgba(217, 119, 6, 0.25)', border: 'rgba(217, 119, 6, 0.5)', text: '#FBBF24' };
-    return { bg: 'rgba(13, 148, 136, 0.2)', border: 'rgba(13, 148, 136, 0.4)', text: '#2DD4BF' };
+    if (score >= 16) return { bg: 'color-mix(in srgb, var(--risk-critical) 25%, transparent)', border: 'color-mix(in srgb, var(--risk-critical) 50%, transparent)', text: 'var(--risk-critical)' };
+    if (score >= 12) return { bg: 'color-mix(in srgb, var(--risk-high) 25%, transparent)', border: 'color-mix(in srgb, var(--risk-high) 50%, transparent)', text: 'var(--risk-high)' };
+    if (score >= 6) return { bg: 'color-mix(in srgb, var(--risk-medium) 25%, transparent)', border: 'color-mix(in srgb, var(--risk-medium) 50%, transparent)', text: 'var(--risk-medium)' };
+    return { bg: 'color-mix(in srgb, var(--accent-teal) 20%, transparent)', border: 'color-mix(in srgb, var(--accent-teal) 40%, transparent)', text: 'var(--accent-teal)' };
   };
 
   const impactLabels = ['5. Catastrophic', '4. Major', '3. Moderate', '2. Minor', '1. Insignificant'];
@@ -105,7 +105,7 @@ export const RiskMatrix5x5: React.FC = () => {
                       justifyContent: 'center',
                       cursor: cell ? 'pointer' : 'default',
                       transition: 'all var(--transition-fast)',
-                      boxShadow: isSelected ? '0 0 12px rgba(212, 175, 55, 0.4)' : 'none'
+                      boxShadow: isSelected ? '0 0 12px color-mix(in srgb, var(--accent-gold) 40%, transparent)' : 'none'
                     }}
                   >
                     {cell ? (
@@ -113,7 +113,7 @@ export const RiskMatrix5x5: React.FC = () => {
                         {cell.count}
                       </span>
                     ) : (
-                      <span style={{ fontSize: '0.65rem', color: 'rgba(255, 255, 255, 0.15)' }}>—</span>
+                      <span style={{ fontSize: '0.65rem', color: 'color-mix(in srgb, var(--text-primary) 15%, transparent)' }}>—</span>
                     )}
                   </div>
                 );

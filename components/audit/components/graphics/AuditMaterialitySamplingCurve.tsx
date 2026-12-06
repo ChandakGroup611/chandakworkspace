@@ -126,7 +126,7 @@ export const AuditMaterialitySamplingCurve: React.FC = () => {
                     borderRadius: 'var(--radius-sm)',
                     fontSize: '0.725rem',
                     fontWeight: 600,
-                    background: benchmarkType === b.id ? 'var(--accent-gold-subtle)' : 'rgba(255, 255, 255, 0.03)',
+                    background: benchmarkType === b.id ? 'var(--accent-gold-subtle)' : 'color-mix(in srgb, var(--text-primary) 3%, transparent)',
                     border: benchmarkType === b.id ? '1px solid var(--accent-gold)' : '1px solid var(--border-subtle)',
                     color: benchmarkType === b.id ? 'var(--accent-gold)' : 'var(--text-secondary)',
                     cursor: 'pointer'
@@ -188,8 +188,8 @@ export const AuditMaterialitySamplingCurve: React.FC = () => {
                     borderRadius: 'var(--radius-sm)',
                     fontSize: '0.75rem',
                     fontWeight: 700,
-                    background: confidenceLevel === lvl ? 'linear-gradient(135deg, var(--accent-gold), #B8860B)' : 'rgba(255, 255, 255, 0.04)',
-                    color: confidenceLevel === lvl ? '#080D1A' : 'var(--text-primary)',
+                    background: confidenceLevel === lvl ? 'linear-gradient(135deg, var(--accent-gold), var(--accent-gold))' : 'color-mix(in srgb, var(--text-primary) 4%, transparent)',
+                    color: confidenceLevel === lvl ? 'var(--brand-navy-dark)' : 'var(--text-primary)',
                     border: '1px solid var(--border-medium)',
                     cursor: 'pointer'
                   }}
@@ -206,8 +206,8 @@ export const AuditMaterialitySamplingCurve: React.FC = () => {
           {/* 3 Materiality Metric Boxes */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div style={{
-              background: 'rgba(212, 175, 55, 0.08)',
-              border: '1px solid rgba(212, 175, 55, 0.3)',
+              background: 'color-mix(in srgb, var(--accent-gold) 8%, transparent)',
+              border: '1px solid color-mix(in srgb, var(--accent-gold) 30%, transparent)',
               borderRadius: 'var(--radius-sm)',
               padding: '12px'
             }}>
@@ -223,8 +223,8 @@ export const AuditMaterialitySamplingCurve: React.FC = () => {
             </div>
 
             <div style={{
-              background: 'rgba(16, 185, 129, 0.08)',
-              border: '1px solid rgba(16, 185, 129, 0.3)',
+              background: 'color-mix(in srgb, var(--status-pass) 8%, transparent)',
+              border: '1px solid color-mix(in srgb, var(--status-pass) 30%, transparent)',
               borderRadius: 'var(--radius-sm)',
               padding: '12px'
             }}>
@@ -240,15 +240,15 @@ export const AuditMaterialitySamplingCurve: React.FC = () => {
             </div>
 
             <div style={{
-              background: 'rgba(6, 182, 212, 0.08)',
-              border: '1px solid rgba(6, 182, 212, 0.3)',
+              background: 'color-mix(in srgb, var(--accent-cyan) 8%, transparent)',
+              border: '1px solid color-mix(in srgb, var(--accent-cyan) 30%, transparent)',
               borderRadius: 'var(--radius-sm)',
               padding: '12px'
             }}>
               <div style={{ fontSize: '0.675rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
                 Trivial (CTT / SUM)
               </div>
-              <div style={{ fontSize: '1.35rem', fontWeight: 800, color: '#06B6D4', margin: '4px 0 2px' }}>
+              <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--risk-low)', margin: '4px 0 2px' }}>
                 ₹{clearlyTrivialLakhs.toFixed(2)} L
               </div>
               <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)' }}>
@@ -277,8 +277,8 @@ export const AuditMaterialitySamplingCurve: React.FC = () => {
             <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
               <defs>
                 <linearGradient id="bellCurveGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor="#D4AF37" stopOpacity="0.45" />
-                  <stop offset="100%" stopColor="#080D1A" stopOpacity="0.0" />
+                  <stop offset="0%" stopColor="var(--accent-gold)" stopOpacity="0.45" />
+                  <stop offset="100%" stopColor="var(--bg-surface)" stopOpacity="0.0" />
                 </linearGradient>
               </defs>
 
@@ -286,20 +286,20 @@ export const AuditMaterialitySamplingCurve: React.FC = () => {
               <path d={areaPath} fill="url(#bellCurveGrad)" />
 
               {/* Curve Line */}
-              <path d={curvePath} fill="none" stroke="#D4AF37" strokeWidth="2.5" />
+              <path d={curvePath} fill="none" stroke="var(--accent-gold)" strokeWidth="2.5" />
 
               {/* Threshold Marker Vertical Lines */}
               {/* CTT Line */}
-              <line x1="200" y1="30" x2="200" y2={svgHeight - 30} stroke="#06B6D4" strokeWidth="1.5" strokeDasharray="4 3" />
-              <text x="200" y="22" fill="#06B6D4" fontSize="9" fontWeight="700" textAnchor="middle">CTT: ₹{clearlyTrivialLakhs.toFixed(1)}L</text>
+              <line x1="200" y1="30" x2="200" y2={svgHeight - 30} stroke="var(--risk-low)" strokeWidth="1.5" strokeDasharray="4 3" />
+              <text x="200" y="22" fill="var(--risk-low)" fontSize="9" fontWeight="700" textAnchor="middle">CTT: ₹{clearlyTrivialLakhs.toFixed(1)}L</text>
 
               {/* PM Line */}
-              <line x1="380" y1="30" x2="380" y2={svgHeight - 30} stroke="#10B981" strokeWidth="1.5" strokeDasharray="4 3" />
-              <text x="380" y="22" fill="#10B981" fontSize="9" fontWeight="700" textAnchor="middle">PM: ₹{performanceMaterialityLakhs.toFixed(1)}L</text>
+              <line x1="380" y1="30" x2="380" y2={svgHeight - 30} stroke="var(--status-pass)" strokeWidth="1.5" strokeDasharray="4 3" />
+              <text x="380" y="22" fill="var(--status-pass)" fontSize="9" fontWeight="700" textAnchor="middle">PM: ₹{performanceMaterialityLakhs.toFixed(1)}L</text>
 
               {/* OM Line */}
-              <line x1="500" y1="30" x2="500" y2={svgHeight - 30} stroke="#F43F5E" strokeWidth="1.5" strokeDasharray="4 3" />
-              <text x="500" y="22" fill="#F43F5E" fontSize="9" fontWeight="700" textAnchor="middle">OM: ₹{overallMaterialityLakhs.toFixed(1)}L</text>
+              <line x1="500" y1="30" x2="500" y2={svgHeight - 30} stroke="var(--risk-critical)" strokeWidth="1.5" strokeDasharray="4 3" />
+              <text x="500" y="22" fill="var(--risk-critical)" fontSize="9" fontWeight="700" textAnchor="middle">OM: ₹{overallMaterialityLakhs.toFixed(1)}L</text>
 
               {/* Base Axis */}
               <line x1="30" y1={svgHeight - 30} x2={svgWidth - 30} y2={svgHeight - 30} stroke="var(--border-medium)" strokeWidth="1" />

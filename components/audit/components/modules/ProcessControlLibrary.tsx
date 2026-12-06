@@ -409,7 +409,7 @@ export const ProcessControlLibrary: React.FC = () => {
 
                   {/* Expanded Tree Children: Controls */}
                   {isExpanded && (
-                    <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 12, background: 'rgba(8, 13, 26, 0.4)' }}>
+                    <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 12, background: 'color-mix(in srgb, var(--bg-app) 40%, transparent)' }}>
                       {deptControls.length === 0 ? (
                         <div style={{ padding: 16, color: 'var(--text-muted)', fontSize: '0.8rem', textAlign: 'center' }}>
                           No controls configured for this department yet. Click "Register New Control" above to add one.
@@ -484,9 +484,9 @@ export const ProcessControlLibrary: React.FC = () => {
                                     fontSize: '0.7rem',
                                     fontWeight: 700,
                                     background: effectiveStatus === 'EFFECTIVE' ? 'var(--status-pass-subtle)' :
-                                               effectiveStatus === 'PARTIALLY_EFFECTIVE' ? 'rgba(245, 158, 11, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-                                    color: effectiveStatus === 'EFFECTIVE' ? '#34D399' :
-                                           effectiveStatus === 'PARTIALLY_EFFECTIVE' ? '#FBBF24' : '#F87171',
+                                               effectiveStatus === 'PARTIALLY_EFFECTIVE' ? 'color-mix(in srgb, var(--risk-medium) 15%, transparent)' : 'color-mix(in srgb, var(--risk-critical) 15%, transparent)',
+                                    color: effectiveStatus === 'EFFECTIVE' ? 'var(--status-pass)' :
+                                           effectiveStatus === 'PARTIALLY_EFFECTIVE' ? 'var(--risk-medium)' : 'var(--risk-critical)',
                                     border: '1px solid currentColor'
                                   }}
                                   title="Click to cycle status: Effective → Partially Effective → Ineffective"
@@ -565,7 +565,7 @@ export const ProcessControlLibrary: React.FC = () => {
                           <span style={{
                             padding: '2px 6px',
                             borderRadius: 4,
-                            background: 'rgba(212, 175, 55, 0.15)',
+                            background: 'color-mix(in srgb, var(--accent-gold) 15%, transparent)',
                             color: 'var(--accent-gold)',
                             fontWeight: 700,
                             fontSize: '0.675rem'
@@ -593,9 +593,9 @@ export const ProcessControlLibrary: React.FC = () => {
                             fontSize: '0.7rem',
                             fontWeight: 700,
                             background: effectiveStatus === 'EFFECTIVE' ? 'var(--status-pass-subtle)' :
-                                       effectiveStatus === 'PARTIALLY_EFFECTIVE' ? 'rgba(245, 158, 11, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-                            color: effectiveStatus === 'EFFECTIVE' ? '#34D399' :
-                                   effectiveStatus === 'PARTIALLY_EFFECTIVE' ? '#FBBF24' : '#F87171',
+                                       effectiveStatus === 'PARTIALLY_EFFECTIVE' ? 'color-mix(in srgb, var(--risk-medium) 15%, transparent)' : 'color-mix(in srgb, var(--risk-critical) 15%, transparent)',
+                            color: effectiveStatus === 'EFFECTIVE' ? 'var(--status-pass)' :
+                                   effectiveStatus === 'PARTIALLY_EFFECTIVE' ? 'var(--risk-medium)' : 'var(--risk-critical)',
                             cursor: 'pointer'
                           }}
                           title="Click to cycle status"
@@ -675,7 +675,7 @@ export const ProcessControlLibrary: React.FC = () => {
                     padding: 12,
                     borderRadius: 4
                   }}>
-                    <div style={{ textAlign: 'center', padding: '8px 12px', background: 'rgba(239, 68, 68, 0.08)', borderRadius: 4, border: '1px solid rgba(239, 68, 68, 0.2)' }}>
+                    <div style={{ textAlign: 'center', padding: '8px 12px', background: 'color-mix(in srgb, var(--risk-critical) 8%, transparent)', borderRadius: 4, border: '1px solid color-mix(in srgb, var(--risk-critical) 20%, transparent)' }}>
                       <div style={{ fontSize: '0.675rem', color: 'var(--text-muted)' }}>Maker Persona (Role A)</div>
                       <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--risk-critical)', marginTop: 2 }}>{rule.roleA}</div>
                     </div>
@@ -684,7 +684,7 @@ export const ProcessControlLibrary: React.FC = () => {
                       ⚡ MUST NOT BE HELD BY SAME USER ⚡
                     </div>
 
-                    <div style={{ textAlign: 'center', padding: '8px 12px', background: 'rgba(16, 185, 129, 0.08)', borderRadius: 4, border: '1px solid rgba(16, 185, 129, 0.2)' }}>
+                    <div style={{ textAlign: 'center', padding: '8px 12px', background: 'color-mix(in srgb, var(--status-pass) 8%, transparent)', borderRadius: 4, border: '1px solid color-mix(in srgb, var(--status-pass) 20%, transparent)' }}>
                       <div style={{ fontSize: '0.675rem', color: 'var(--text-muted)' }}>Checker Persona (Role B)</div>
                       <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--status-pass)', marginTop: 2 }}>{rule.roleB}</div>
                     </div>

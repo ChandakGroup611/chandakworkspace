@@ -752,7 +752,7 @@ export function MessageComposer({
       )}
 
       {showMicHelp && mounted && typeof document !== "undefined" && createPortal(
-        <div className="fixed inset-0 z-[var(--z-modal,99999)] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-[var(--z-modal,99999)] flex items-center justify-center p-4 bg-black/60 animate-in fade-in duration-150">
           <div className="w-full max-w-sm rounded-xl border border-border bg-elevated p-5 shadow-2xl space-y-3.5 animate-in zoom-in-95 duration-150" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-2 border-b border-border">
               <div className="flex items-center gap-2 text-foreground font-semibold text-sm">
@@ -761,6 +761,7 @@ export function MessageComposer({
               </div>
               <button
                 type="button"
+                aria-label="Close microphone instructions"
                 onClick={() => setShowMicHelp(false)}
                 className="p-1 text-muted hover:text-foreground rounded cursor-pointer"
               >

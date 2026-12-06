@@ -84,7 +84,7 @@ export const CommandPalette: React.FC = () => {
       category: 'MODULES',
       label: 'MahaRERA 70:30 Escrow Governance Hub',
       subLabel: 'Section 4(2)(l)(D) escrow shortfall & Form 1/2/3 CA withdrawal surveillance',
-      icon: <ShieldCheck size={18} color="#10B981" />,
+      icon: <ShieldCheck size={18} color="var(--status-pass)" />,
       action: () => setActiveTab('RERA_COMPLIANCE')
     },
     {
@@ -263,7 +263,7 @@ export const CommandPalette: React.FC = () => {
           width: 660,
           background: 'var(--bg-surface)',
           border: '1.5px solid var(--accent-gold)',
-          boxShadow: '0 20px 50px rgba(0, 0, 0, 0.6), 0 0 30px rgba(212, 175, 55, 0.15)',
+          boxShadow: '0 20px 50px color-mix(in srgb, var(--bg-app) 60%, transparent), 0 0 30px color-mix(in srgb, var(--accent-gold) 15%, transparent)',
           overflow: 'hidden'
         }}
       >

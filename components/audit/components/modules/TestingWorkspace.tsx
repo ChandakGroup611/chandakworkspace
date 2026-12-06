@@ -186,8 +186,8 @@ export const TestingWorkspace: React.FC = () => {
           <div className="metric-value" style={{ color: 'var(--status-pass)', margin: '8px 0 4px' }}>
             {passCount} <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>({sampleTransactions.length > 0 ? Math.round((passCount / sampleTransactions.length) * 100) : 0}%)</span>
           </div>
-          <div style={{ width: '100%', height: 4, background: 'rgba(255, 255, 255, 0.08)', borderRadius: 2, overflow: 'hidden', marginTop: 4 }}>
-            <div style={{ width: `${sampleTransactions.length > 0 ? (passCount / sampleTransactions.length) * 100 : 0}%`, height: '100%', background: '#10B981' }} />
+          <div style={{ width: '100%', height: 4, background: 'color-mix(in srgb, var(--text-primary) 8%, transparent)', borderRadius: 2, overflow: 'hidden', marginTop: 4 }}>
+            <div style={{ width: `${sampleTransactions.length > 0 ? (passCount / sampleTransactions.length) * 100 : 0}%`, height: '100%', background: 'var(--status-pass)' }} />
           </div>
         </div>
 
@@ -200,7 +200,7 @@ export const TestingWorkspace: React.FC = () => {
           <div className="metric-value" style={{ color: 'var(--risk-critical)', margin: '8px 0 4px' }}>
             {failCount}
           </div>
-          <div className="metric-sub" style={{ color: '#FB7185' }}>
+          <div className="metric-sub" style={{ color: 'var(--risk-critical)' }}>
             Potential finding formulation ready
           </div>
         </div>
@@ -294,8 +294,8 @@ export const TestingWorkspace: React.FC = () => {
             className="flex flex-wrap justify-between items-center gap-2 text-[0.775rem] rounded-[var(--radius-sm)]"
             style={{
               padding: '10px 14px',
-              background: 0.4 <= tolerancePercent ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.08)',
-              border: 0.4 <= tolerancePercent ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(239, 68, 68, 0.3)',
+              background: 0.4 <= tolerancePercent ? 'color-mix(in srgb, var(--status-pass) 10%, transparent)' : 'color-mix(in srgb, var(--risk-critical) 8%, transparent)',
+              border: 0.4 <= tolerancePercent ? '1px solid color-mix(in srgb, var(--status-pass) 30%, transparent)' : '1px solid color-mix(in srgb, var(--risk-critical) 30%, transparent)',
             }}
           >
             <span style={{ color: 0.4 <= tolerancePercent ? 'var(--status-pass)' : 'var(--risk-critical)', display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -436,7 +436,7 @@ export const TestingWorkspace: React.FC = () => {
                   <td style={{ fontSize: '0.75rem', maxWidth: 220 }}>
                     {item.testProcedurePerformed}
                   </td>
-                  <td style={{ fontSize: '0.75rem', maxWidth: 240, color: item.testStatus === 'FAIL_EXCEPTION' ? '#FB7185' : 'var(--text-secondary)' }}>
+                  <td style={{ fontSize: '0.75rem', maxWidth: 240, color: item.testStatus === 'FAIL_EXCEPTION' ? 'var(--risk-critical)' : 'var(--text-secondary)' }}>
                     {item.actualResult}
                   </td>
                   <td>
@@ -447,9 +447,9 @@ export const TestingWorkspace: React.FC = () => {
                         fontSize: '0.7rem',
                         fontWeight: 700,
                         background: item.testStatus === 'PASS' ? 'var(--status-pass-subtle)' :
-                                   item.testStatus === 'FAIL_EXCEPTION' ? 'var(--status-fail-subtle)' : 'rgba(245, 158, 11, 0.15)',
-                        color: item.testStatus === 'PASS' ? '#34D399' :
-                               item.testStatus === 'FAIL_EXCEPTION' ? '#FB7185' : '#FBBF24'
+                                   item.testStatus === 'FAIL_EXCEPTION' ? 'var(--status-fail-subtle)' : 'color-mix(in srgb, var(--risk-medium) 15%, transparent)',
+                        color: item.testStatus === 'PASS' ? 'var(--status-pass)' :
+                               item.testStatus === 'FAIL_EXCEPTION' ? 'var(--risk-critical)' : 'var(--risk-medium)'
                       }}
                     >
                       {item.testStatus.replace(/_/g, ' ')}
@@ -534,7 +534,7 @@ export const TestingWorkspace: React.FC = () => {
 
               {/* Cryptographic Auditor Electronic Seal */}
               <div style={{
-                background: 'linear-gradient(135deg, rgba(212, 175, 55, 0.1), rgba(13, 148, 136, 0.08))',
+                background: 'linear-gradient(135deg, color-mix(in srgb, var(--accent-gold) 10%, transparent), color-mix(in srgb, var(--accent-teal) 8%, transparent))',
                 border: '1px solid var(--accent-gold)',
                 padding: '12px 16px',
                 borderRadius: 'var(--radius-sm)',

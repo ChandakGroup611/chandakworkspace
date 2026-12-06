@@ -209,7 +209,7 @@ export const SiteDigitalTwinFloorHeatmap: React.FC = () => {
       }}>
         {/* Left: Tower Vertical Cutaway Schematic */}
         <div style={{
-          background: 'rgba(8, 14, 28, 0.7)',
+          background: 'color-mix(in srgb, var(--bg-app) 70%, transparent)',
           borderRadius: 'var(--radius-sm)',
           border: '1px solid var(--border-subtle)',
           padding: '16px',
@@ -235,22 +235,22 @@ export const SiteDigitalTwinFloorHeatmap: React.FC = () => {
               const count = getDefectCountForFilter(floor);
               const isSelected = activeFloor.floorLevel === floor.floorLevel;
 
-              let slabBg = 'rgba(16, 185, 129, 0.12)';
-              let slabBorder = 'rgba(16, 185, 129, 0.3)';
-              let statusColor = '#34D399';
+              let slabBg = 'color-mix(in srgb, var(--status-pass) 12%, transparent)';
+              let slabBorder = 'color-mix(in srgb, var(--status-pass) 30%, transparent)';
+              let statusColor = 'var(--status-pass)';
 
               if (floor.status === 'CRITICAL_HOLD') {
-                slabBg = 'rgba(244, 63, 94, 0.2)';
-                slabBorder = 'rgba(244, 63, 94, 0.6)';
-                statusColor = '#F43F5E';
+                slabBg = 'color-mix(in srgb, var(--risk-critical) 20%, transparent)';
+                slabBorder = 'color-mix(in srgb, var(--risk-critical) 60%, transparent)';
+                statusColor = 'var(--risk-critical)';
               } else if (floor.status === 'MAJOR_DEFICIENCIES') {
-                slabBg = 'rgba(245, 158, 11, 0.18)';
-                slabBorder = 'rgba(245, 158, 11, 0.5)';
-                statusColor = '#F59E0B';
+                slabBg = 'color-mix(in srgb, var(--risk-medium) 18%, transparent)';
+                slabBorder = 'color-mix(in srgb, var(--risk-medium) 50%, transparent)';
+                statusColor = 'var(--risk-medium)';
               } else if (floor.status === 'MINOR_SNAGS') {
-                slabBg = 'rgba(6, 182, 212, 0.14)';
-                slabBorder = 'rgba(6, 182, 212, 0.4)';
-                statusColor = '#06B6D4';
+                slabBg = 'color-mix(in srgb, var(--accent-cyan) 14%, transparent)';
+                slabBorder = 'color-mix(in srgb, var(--accent-cyan) 40%, transparent)';
+                statusColor = 'var(--risk-low)';
               }
 
               return (
@@ -263,12 +263,12 @@ export const SiteDigitalTwinFloorHeatmap: React.FC = () => {
                     justifyContent: 'space-between',
                     padding: '8px 12px',
                     borderRadius: 'var(--radius-sm)',
-                    background: isSelected ? 'linear-gradient(90deg, rgba(212, 175, 55, 0.22), rgba(212, 175, 55, 0.08))' : slabBg,
+                    background: isSelected ? 'linear-gradient(90deg, color-mix(in srgb, var(--accent-gold) 22%, transparent), color-mix(in srgb, var(--accent-gold) 8%, transparent))' : slabBg,
                     border: isSelected ? '1.5px solid var(--accent-gold)' : `1px solid ${slabBorder}`,
                     cursor: 'pointer',
                     transition: 'all var(--transition-fast)',
                     transform: isSelected ? 'scale(1.01)' : 'none',
-                    boxShadow: isSelected ? '0 0 12px rgba(212, 175, 55, 0.25)' : 'none'
+                    boxShadow: isSelected ? '0 0 12px color-mix(in srgb, var(--accent-gold) 25%, transparent)' : 'none'
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -296,7 +296,7 @@ export const SiteDigitalTwinFloorHeatmap: React.FC = () => {
                         padding: '2px 8px',
                         borderRadius: 12,
                         background: statusColor,
-                        color: '#080D1A'
+                        color: 'var(--brand-navy-dark)'
                       }}>
                         {count} Flags
                       </span>
@@ -345,7 +345,7 @@ export const SiteDigitalTwinFloorHeatmap: React.FC = () => {
 
         {/* Right: Detailed Floor Inspector */}
         <div style={{
-          background: 'rgba(15, 23, 42, 0.85)',
+          background: 'color-mix(in srgb, var(--bg-app) 85%, transparent)',
           borderRadius: 'var(--radius-sm)',
           border: '1px solid var(--border-medium)',
           padding: '20px',
@@ -375,9 +375,9 @@ export const SiteDigitalTwinFloorHeatmap: React.FC = () => {
                   borderRadius: 4,
                   fontSize: '0.725rem',
                   fontWeight: 700,
-                  background: activeFloor.status === 'CRITICAL_HOLD' ? 'rgba(244, 63, 94, 0.2)' : 'rgba(245, 158, 11, 0.2)',
-                  color: activeFloor.status === 'CRITICAL_HOLD' ? '#FB7185' : '#FBBF24',
-                  border: `1px solid ${activeFloor.status === 'CRITICAL_HOLD' ? '#F43F5E' : '#F59E0B'}`
+                  background: activeFloor.status === 'CRITICAL_HOLD' ? 'color-mix(in srgb, var(--risk-critical) 20%, transparent)' : 'color-mix(in srgb, var(--risk-medium) 20%, transparent)',
+                  color: activeFloor.status === 'CRITICAL_HOLD' ? 'var(--risk-critical)' : 'var(--risk-medium)',
+                  border: `1px solid ${activeFloor.status === 'CRITICAL_HOLD' ? 'var(--risk-critical)' : 'var(--risk-medium)'}`
                 }}>
                   {activeFloor.status.replace(/_/g, ' ')}
                 </span>
@@ -392,13 +392,13 @@ export const SiteDigitalTwinFloorHeatmap: React.FC = () => {
               marginBottom: 16
             }}>
               <div style={{
-                background: 'rgba(255, 255, 255, 0.03)',
+                background: 'color-mix(in srgb, var(--text-primary) 3%, transparent)',
                 padding: '10px 12px',
                 borderRadius: 'var(--radius-sm)',
                 border: '1px solid var(--border-subtle)'
               }}>
                 <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>💧 Waterproofing Snags</div>
-                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: activeFloor.waterproofingFlags > 0 ? '#FB7185' : 'var(--status-pass)', marginTop: 2 }}>
+                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: activeFloor.waterproofingFlags > 0 ? 'var(--risk-critical)' : 'var(--status-pass)', marginTop: 2 }}>
                   {activeFloor.waterproofingFlags} Deficiencies
                 </div>
                 <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)', marginTop: 2 }}>
@@ -407,13 +407,13 @@ export const SiteDigitalTwinFloorHeatmap: React.FC = () => {
               </div>
 
               <div style={{
-                background: 'rgba(255, 255, 255, 0.03)',
+                background: 'color-mix(in srgb, var(--text-primary) 3%, transparent)',
                 padding: '10px 12px',
                 borderRadius: 'var(--radius-sm)',
                 border: '1px solid var(--border-subtle)'
               }}>
                 <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>⚡ MEP & Fire Routing</div>
-                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: activeFloor.mepIssues > 0 ? '#FBBF24' : 'var(--status-pass)', marginTop: 2 }}>
+                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: activeFloor.mepIssues > 0 ? 'var(--risk-medium)' : 'var(--status-pass)', marginTop: 2 }}>
                   {activeFloor.mepIssues} Discrepancies
                 </div>
                 <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)', marginTop: 2 }}>
@@ -422,13 +422,13 @@ export const SiteDigitalTwinFloorHeatmap: React.FC = () => {
               </div>
 
               <div style={{
-                background: 'rgba(255, 255, 255, 0.03)',
+                background: 'color-mix(in srgb, var(--text-primary) 3%, transparent)',
                 padding: '10px 12px',
                 borderRadius: 'var(--radius-sm)',
                 border: '1px solid var(--border-subtle)'
               }}>
                 <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>🏗️ Rebar / Concrete NDT</div>
-                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: activeFloor.structuralDefects > 0 ? '#F43F5E' : 'var(--status-pass)', marginTop: 2 }}>
+                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: activeFloor.structuralDefects > 0 ? 'var(--risk-critical)' : 'var(--status-pass)', marginTop: 2 }}>
                   {activeFloor.structuralDefects > 0 ? `${activeFloor.structuralDefects} Honeycombing` : 'Pass (Rebound Hammer)'}
                 </div>
                 <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)', marginTop: 2 }}>
@@ -437,7 +437,7 @@ export const SiteDigitalTwinFloorHeatmap: React.FC = () => {
               </div>
 
               <div style={{
-                background: 'rgba(255, 255, 255, 0.03)',
+                background: 'color-mix(in srgb, var(--text-primary) 3%, transparent)',
                 padding: '10px 12px',
                 borderRadius: 'var(--radius-sm)',
                 border: '1px solid var(--border-subtle)'
@@ -456,8 +456,8 @@ export const SiteDigitalTwinFloorHeatmap: React.FC = () => {
             <div style={{
               padding: '12px 14px',
               borderRadius: 'var(--radius-sm)',
-              background: 'rgba(212, 175, 55, 0.06)',
-              border: '1px solid rgba(212, 175, 55, 0.3)',
+              background: 'color-mix(in srgb, var(--accent-gold) 6%, transparent)',
+              border: '1px solid color-mix(in srgb, var(--accent-gold) 30%, transparent)',
               fontSize: '0.775rem',
               lineHeight: 1.5,
               color: 'var(--text-primary)'

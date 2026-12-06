@@ -42,9 +42,9 @@ export const ThreeLinesGovernanceChart: React.FC = () => {
       name: 'Site Operations & Commercial Execution',
       subTitle: 'First-line preventative controls: JMR joint billing, turnstile muster, BBS scrap log',
       effectiveness: controls.length > 0 ? 75 : 0,
-      color: '#F59E0B',
-      borderColor: 'rgba(245, 158, 11, 0.4)',
-      bgColor: 'rgba(245, 158, 11, 0.08)',
+      color: 'var(--risk-medium)',
+      borderColor: 'color-mix(in srgb, var(--risk-medium) 40%, transparent)',
+      bgColor: 'color-mix(in srgb, var(--risk-medium) 8%, transparent)',
       controlsCount: controls.length,
       testedCount: controls.length,
       deficienciesCount: findings.length,
@@ -63,9 +63,9 @@ export const ThreeLinesGovernanceChart: React.FC = () => {
       name: 'Risk, QA/QC & Regulatory Compliance',
       subTitle: 'Oversight & policy compliance: MahaRERA 70% escrow, GST ITC reconciliation, HSE & QA cube tests',
       effectiveness: controls.length > 0 ? 85 : 0,
-      color: '#06B6D4',
-      borderColor: 'rgba(6, 182, 212, 0.4)',
-      bgColor: 'rgba(6, 182, 212, 0.08)',
+      color: 'var(--risk-low)',
+      borderColor: 'color-mix(in srgb, var(--accent-cyan) 40%, transparent)',
+      bgColor: 'color-mix(in srgb, var(--accent-cyan) 8%, transparent)',
       controlsCount: controls.length,
       testedCount: controls.length,
       deficienciesCount: findings.filter(f => f.riskRating === 'CRITICAL').length,
@@ -84,9 +84,9 @@ export const ThreeLinesGovernanceChart: React.FC = () => {
       name: 'Independent Internal Audit & Board (BAC)',
       subTitle: 'Independent assurance: Continuous AI telemetry, RACM substantive testing, fraud prevention',
       effectiveness: 95,
-      color: '#10B981',
-      borderColor: 'rgba(16, 185, 129, 0.4)',
-      bgColor: 'rgba(16, 185, 129, 0.08)',
+      color: 'var(--status-pass)',
+      borderColor: 'color-mix(in srgb, var(--status-pass) 40%, transparent)',
+      bgColor: 'color-mix(in srgb, var(--status-pass) 8%, transparent)',
       controlsCount: controls.length,
       testedCount: controls.length,
       deficienciesCount: 0,
@@ -137,7 +137,7 @@ export const ThreeLinesGovernanceChart: React.FC = () => {
               key={line.id}
               onClick={() => setSelectedLineId(line.id)}
               style={{
-                background: isSelected ? line.bgColor : 'rgba(255, 255, 255, 0.02)',
+                background: isSelected ? line.bgColor : 'color-mix(in srgb, var(--text-primary) 2%, transparent)',
                 border: isSelected ? `2px solid ${line.color}` : `1px solid var(--border-subtle)`,
                 borderRadius: 'var(--radius-md)',
                 padding: '16px',
@@ -162,7 +162,7 @@ export const ThreeLinesGovernanceChart: React.FC = () => {
                 </span>
                 <span className="badge" style={{
                   background: line.matureRating === 'OPTIMIZED' ? 'var(--status-pass-subtle)' : line.matureRating === 'MATURE' ? 'var(--status-info-subtle)' : 'var(--risk-medium-subtle)',
-                  color: line.matureRating === 'OPTIMIZED' ? '#34D399' : line.matureRating === 'MATURE' ? '#38BDF8' : '#FBBF24',
+                  color: line.matureRating === 'OPTIMIZED' ? 'var(--status-pass)' : line.matureRating === 'MATURE' ? 'var(--accent-cyan)' : 'var(--risk-medium)',
                   fontSize: '0.625rem'
                 }}>
                   {line.matureRating}
@@ -179,7 +179,7 @@ export const ThreeLinesGovernanceChart: React.FC = () => {
                   <span style={{ color: 'var(--text-muted)' }}>Operating Effectiveness</span>
                   <strong style={{ color: line.color }}>{line.effectiveness}%</strong>
                 </div>
-                <div style={{ width: '100%', height: 6, background: 'rgba(255, 255, 255, 0.08)', borderRadius: 3, overflow: 'hidden' }}>
+                <div style={{ width: '100%', height: 6, background: 'color-mix(in srgb, var(--text-primary) 8%, transparent)', borderRadius: 3, overflow: 'hidden' }}>
                   <div style={{ width: `${line.effectiveness}%`, height: '100%', background: line.color, borderRadius: 3 }} />
                 </div>
               </div>
@@ -187,7 +187,7 @@ export const ThreeLinesGovernanceChart: React.FC = () => {
               {/* Stats Footer */}
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.675rem', color: 'var(--text-muted)', borderTop: '1px solid var(--border-subtle)', paddingTop: 8 }}>
                 <span>{line.controlsCount} Key Controls</span>
-                <span style={{ color: line.deficienciesCount > 0 ? '#FB7185' : '#34D399' }}>
+                <span style={{ color: line.deficienciesCount > 0 ? 'var(--risk-critical)' : 'var(--status-pass)' }}>
                   {line.deficienciesCount} Deficiencies
                 </span>
               </div>
@@ -198,7 +198,7 @@ export const ThreeLinesGovernanceChart: React.FC = () => {
 
       {/* Selected Line In-Depth Control Walkthrough Card */}
       <div style={{
-        background: 'rgba(255, 255, 255, 0.03)',
+        background: 'color-mix(in srgb, var(--text-primary) 3%, transparent)',
         border: '1px solid var(--border-medium)',
         borderRadius: 'var(--radius-md)',
         padding: '16px 20px',

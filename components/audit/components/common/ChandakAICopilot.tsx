@@ -86,7 +86,7 @@ export const ChandakAICopilot: React.FC = () => {
               justifyContent: 'center',
               boxShadow: 'var(--shadow-cyan)'
             }}>
-              <Sparkles size={20} color="#051021" />
+              <Sparkles size={20} color="var(--brand-navy-dark)" />
             </div>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -229,7 +229,7 @@ export const ChandakAICopilot: React.FC = () => {
                     padding: '12px 16px',
                     borderRadius: varBorderRadius(isUser),
                     background: isUser ? 'linear-gradient(135deg, var(--brand-cyan), var(--brand-teal))' : 'var(--bg-surface-elevated)',
-                    color: isUser ? '#051021' : 'var(--text-primary)',
+                    color: isUser ? 'var(--brand-navy-dark)' : 'var(--text-primary)',
                     fontWeight: isUser ? 600 : 400,
                     fontSize: '0.825rem',
                     lineHeight: 1.5,

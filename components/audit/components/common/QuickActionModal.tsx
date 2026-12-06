@@ -152,7 +152,7 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({ isOpen, onCl
               justifyContent: 'center',
               boxShadow: 'var(--shadow-cyan)'
             }}>
-              <Sparkles size={20} color="#051021" />
+              <Sparkles size={20} color="var(--brand-navy-dark)" />
             </div>
             <div>
               <h3 style={{ fontSize: '1.1rem', margin: 0, fontWeight: 700 }}>
@@ -164,6 +164,8 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({ isOpen, onCl
             </div>
           </div>
           <button
+            type="button"
+            aria-label="Close quick actions modal"
             onClick={onClose}
             className="btn btn-ghost"
             style={{ padding: 6, borderRadius: '50%' }}
@@ -409,7 +411,7 @@ export const QuickActionModal: React.FC<QuickActionModalProps> = ({ isOpen, onCl
                 <button type="button" className="btn btn-secondary" onClick={onClose}>
                   Cancel
                 </button>
-                <button type="submit" className="btn btn-primary" style={{ background: 'var(--brand-red)', color: '#fff' }}>
+                <button type="submit" className="btn btn-primary" style={{ background: 'var(--brand-red)', color: 'var(--text-on-accent)' }}>
                   <FileSpreadsheet size={16} />
                   <span>Issue Statutory Debit Note</span>
                 </button>

@@ -423,7 +423,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
             padding: '12px 14px',
             borderRadius: 'var(--radius-sm)',
             border: activeStage === 'AREAS_SCOPE' ? '1px solid var(--accent-gold)' : '1px solid var(--border-subtle)',
-            background: activeStage === 'AREAS_SCOPE' ? 'rgba(212, 175, 55, 0.12)' : 'var(--bg-canvas)',
+            background: activeStage === 'AREAS_SCOPE' ? 'color-mix(in srgb, var(--accent-gold) 12%, transparent)' : 'var(--bg-canvas)',
             color: activeStage === 'AREAS_SCOPE' ? 'var(--accent-gold)' : 'var(--text-secondary)',
             textAlign: 'left',
             cursor: 'pointer'
@@ -440,7 +440,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
             padding: '12px 14px',
             borderRadius: 'var(--radius-sm)',
             border: activeStage === 'CHECKLIST_SAMPLING' ? '1px solid var(--accent-gold)' : '1px solid var(--border-subtle)',
-            background: activeStage === 'CHECKLIST_SAMPLING' ? 'rgba(212, 175, 55, 0.12)' : 'var(--bg-canvas)',
+            background: activeStage === 'CHECKLIST_SAMPLING' ? 'color-mix(in srgb, var(--accent-gold) 12%, transparent)' : 'var(--bg-canvas)',
             color: activeStage === 'CHECKLIST_SAMPLING' ? 'var(--accent-gold)' : 'var(--text-secondary)',
             textAlign: 'left',
             cursor: 'pointer'
@@ -456,16 +456,16 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
           style={{
             padding: '12px 14px',
             borderRadius: 'var(--radius-sm)',
-            border: activeStage === 'FIELDWORK_GAPS' ? '1px solid #ef4444' : '1px solid var(--border-subtle)',
-            background: activeStage === 'FIELDWORK_GAPS' ? 'rgba(239, 68, 68, 0.12)' : 'var(--bg-canvas)',
-            color: activeStage === 'FIELDWORK_GAPS' ? '#f87171' : 'var(--text-secondary)',
+            border: activeStage === 'FIELDWORK_GAPS' ? '1px solid var(--risk-critical)' : '1px solid var(--border-subtle)',
+            background: activeStage === 'FIELDWORK_GAPS' ? 'color-mix(in srgb, var(--risk-critical) 12%, transparent)' : 'var(--bg-canvas)',
+            color: activeStage === 'FIELDWORK_GAPS' ? 'var(--risk-critical)' : 'var(--text-secondary)',
             textAlign: 'left',
             cursor: 'pointer'
           }}
         >
           <div style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Step 3</div>
           <div style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: 2 }}>Fieldwork & Gap Engine</div>
-          <div style={{ fontSize: '0.75rem', color: stats.gapsCount > 0 ? '#f87171' : 'var(--text-muted)' }}>
+          <div style={{ fontSize: '0.75rem', color: stats.gapsCount > 0 ? 'var(--risk-critical)' : 'var(--text-muted)' }}>
             {stats.gapsCount} Gaps ({formatINR(stats.totalExposure)})
           </div>
         </button>
@@ -476,8 +476,8 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
             padding: '12px 14px',
             borderRadius: 'var(--radius-sm)',
             border: activeStage === 'DRAFT_REVIEW' ? '1px solid #3b82f6' : '1px solid var(--border-subtle)',
-            background: activeStage === 'DRAFT_REVIEW' ? 'rgba(59, 130, 246, 0.12)' : 'var(--bg-canvas)',
-            color: activeStage === 'DRAFT_REVIEW' ? '#60a5fa' : 'var(--text-secondary)',
+            background: activeStage === 'DRAFT_REVIEW' ? 'color-mix(in srgb, var(--status-info) 12%, transparent)' : 'var(--bg-canvas)',
+            color: activeStage === 'DRAFT_REVIEW' ? 'var(--status-info)' : 'var(--text-secondary)',
             textAlign: 'left',
             cursor: 'pointer'
           }}
@@ -492,9 +492,9 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
           style={{
             padding: '12px 14px',
             borderRadius: 'var(--radius-sm)',
-            border: activeStage === 'FINAL_REPORT' ? '1px solid #10b981' : '1px solid var(--border-subtle)',
-            background: activeStage === 'FINAL_REPORT' ? 'rgba(16, 185, 129, 0.12)' : 'var(--bg-canvas)',
-            color: activeStage === 'FINAL_REPORT' ? '#34d399' : 'var(--text-secondary)',
+            border: activeStage === 'FINAL_REPORT' ? '1px solid var(--status-pass)' : '1px solid var(--border-subtle)',
+            background: activeStage === 'FINAL_REPORT' ? 'color-mix(in srgb, var(--status-pass) 12%, transparent)' : 'var(--bg-canvas)',
+            color: activeStage === 'FINAL_REPORT' ? 'var(--status-pass)' : 'var(--text-secondary)',
             textAlign: 'left',
             cursor: 'pointer'
           }}
@@ -527,14 +527,14 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
 
         <div className="cal-card" style={{ padding: 14 }}>
           <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Substantive Tested</div>
-          <div style={{ fontSize: '1.4rem', fontWeight: 700, color: '#34d399', marginTop: 4 }}>
+          <div style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--status-pass)', marginTop: 4 }}>
             {stats.tested} <span style={{ fontSize: '0.8rem', fontWeight: 400 }}>({stats.coveragePercent}%)</span>
           </div>
         </div>
 
         <div className="cal-card" style={{ padding: 14 }}>
           <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Highlighted Gaps</div>
-          <div style={{ fontSize: '1.4rem', fontWeight: 700, color: '#f87171', marginTop: 4 }}>
+          <div style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--risk-critical)', marginTop: 4 }}>
             {stats.gapsCount} <span style={{ fontSize: '0.8rem', fontWeight: 400 }}>({stats.criticalGaps} Crit)</span>
           </div>
         </div>
@@ -633,7 +633,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
                       padding: 14,
                       borderRadius: 'var(--radius-sm)',
                       border: isSelected ? '1px solid var(--accent-gold)' : '1px solid var(--border-subtle)',
-                      background: isSelected ? 'rgba(212, 175, 55, 0.08)' : 'var(--bg-canvas)',
+                      background: isSelected ? 'color-mix(in srgb, var(--accent-gold) 8%, transparent)' : 'var(--bg-canvas)',
                       cursor: 'pointer',
                       display: 'flex',
                       alignItems: 'center',
@@ -830,7 +830,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
           <div className="cal-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
               <h3 style={{ margin: 0, fontSize: '1.1rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <AlertTriangle size={18} color="#ef4444" /> Substantive Fieldwork & Gap Highlighter
+                <AlertTriangle size={18} color="var(--risk-critical)" /> Substantive Fieldwork & Gap Highlighter
               </h3>
               <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
                 Fieldwork details entered are dynamically evaluated: exceptions trigger 5-Part Findings, 5-Whys root cause, quantified INR risk, and remediation plans.
@@ -856,14 +856,14 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
                 key={gap.id}
                 className="cal-card"
                 style={{
-                  borderLeft: '4px solid #ef4444',
+                  borderLeft: '4px solid var(--risk-critical)',
                   background: 'var(--bg-surface)'
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                      <span className="badge" style={{ background: 'rgba(239, 68, 68, 0.15)', color: '#f87171', border: '1px solid rgba(239, 68, 68, 0.3)', fontWeight: 700 }}>
+                      <span className="badge" style={{ background: 'color-mix(in srgb, var(--risk-critical) 15%, transparent)', color: 'var(--risk-critical)', border: '1px solid color-mix(in srgb, var(--risk-critical) 30%, transparent)', fontWeight: 700 }}>
                         GAP #{idx + 1}
                       </span>
                       <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
@@ -881,7 +881,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
 
                   <div style={{ textAlign: 'right' }}>
                     <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Financial Exposure</div>
-                    <div style={{ fontSize: '1.2rem', fontWeight: 700, color: '#f87171', fontFamily: 'monospace' }}>
+                    <div style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--risk-critical)', fontFamily: 'monospace' }}>
                       {formatINR(gap.financialExposureINR)}
                     </div>
                     <button
@@ -904,7 +904,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
                   </div>
 
                   <div style={{ background: 'var(--bg-canvas)', padding: 10, borderRadius: 'var(--radius-sm)' }}>
-                    <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', color: '#f87171' }}>
+                    <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--risk-critical)' }}>
                       Root Cause (5-Whys Diagnostic)
                     </div>
                     <div style={{ color: 'var(--text-primary)', marginTop: 4 }}>
@@ -913,7 +913,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
                   </div>
 
                   <div style={{ background: 'var(--bg-canvas)', padding: 10, borderRadius: 'var(--radius-sm)' }}>
-                    <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', color: '#34d399' }}>
+                    <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--status-pass)' }}>
                       Suggested Corrective Action & Plan
                     </div>
                     <div style={{ color: 'var(--text-primary)', marginTop: 4 }}>{gap.suggestedCorrectiveAction}</div>
@@ -925,7 +925,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
                   </div>
 
                   <div style={{ background: 'var(--bg-canvas)', padding: 10, borderRadius: 'var(--radius-sm)' }}>
-                    <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', color: '#60a5fa' }}>
+                    <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--status-info)' }}>
                       Management Response & Status
                     </div>
                     <div style={{ color: 'var(--text-primary)', marginTop: 4, fontStyle: 'italic' }}>
@@ -938,7 +938,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
 
             {scopedItems.filter(i => i.auditStatus === 'GAP_IDENTIFIED').length === 0 && (
               <div className="cal-card" style={{ textAlign: 'center', padding: 36 }}>
-                <CheckCircle2 size={36} color="#34d399" style={{ margin: '0 auto 12px' }} />
+                <CheckCircle2 size={36} color="var(--status-pass)" style={{ margin: '0 auto 12px' }} />
                 <h4 style={{ margin: 0 }}>Zero Control Gaps Highlighted</h4>
                 <p style={{ margin: '6px 0 0', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
                   All tested checkpoints are currently compliant. Input exceptions into Step 2 or 3 to test additional records.
@@ -958,7 +958,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                 <span className="badge badge-gold">{draftReport.reportNumber}</span>
-                <span className="badge" style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa' }}>
+                <span className="badge" style={{ background: 'color-mix(in srgb, var(--status-info) 15%, transparent)', color: 'var(--status-info)' }}>
                   Working Draft Review Mode
                 </span>
               </div>
@@ -975,7 +975,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
               <button
                 className="btn btn-primary"
                 onClick={() => setIsSignOffModalOpen(true)}
-                style={{ background: '#10b981', borderColor: '#10b981' }}
+                style={{ background: 'var(--status-pass)', borderColor: 'var(--status-pass)' }}
               >
                 <CheckCheck size={14} style={{ marginRight: 6 }} /> Final Sign-Off & Lock
               </button>
@@ -983,8 +983,8 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
           </div>
 
           {/* Senior Auditor Challenge Box */}
-          <div className="cal-card" style={{ border: '1px solid rgba(59, 130, 246, 0.3)', background: 'rgba(59, 130, 246, 0.05)' }}>
-            <h4 style={{ margin: '0 0 12px', fontSize: '0.95rem', color: '#60a5fa', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="cal-card" style={{ border: '1px solid color-mix(in srgb, var(--status-info) 30%, transparent)', background: 'color-mix(in srgb, var(--status-info) 5%, transparent)' }}>
+            <h4 style={{ margin: '0 0 12px', fontSize: '0.95rem', color: 'var(--status-info)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <UserCheck size={16} /> Senior Auditor Review & Executive Opinion
             </h4>
 
@@ -1030,8 +1030,8 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
                   <span
                     className="badge"
                     style={{
-                      background: ds.gapsCount > 0 ? 'rgba(239, 68, 68, 0.15)' : 'rgba(16, 185, 129, 0.15)',
-                      color: ds.gapsCount > 0 ? '#f87171' : '#34d399',
+                      background: ds.gapsCount > 0 ? 'color-mix(in srgb, var(--risk-critical) 15%, transparent)' : 'color-mix(in srgb, var(--status-pass) 15%, transparent)',
+                      color: ds.gapsCount > 0 ? 'var(--risk-critical)' : 'var(--status-pass)',
                       fontSize: '0.65rem'
                     }}
                   >
@@ -1039,7 +1039,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
                   </span>
                 </div>
                 <div style={{ marginTop: 8, fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                  Tested: <strong>{ds.testedCount}</strong> • Exposure: <strong style={{ color: '#f87171' }}>{formatINR(ds.exposureINR)}</strong>
+                  Tested: <strong>{ds.testedCount}</strong> • Exposure: <strong style={{ color: 'var(--risk-critical)' }}>{formatINR(ds.exposureINR)}</strong>
                 </div>
               </div>
             ))}
@@ -1052,11 +1052,11 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
       {/* ======================================================================= */}
       {activeStage === 'FINAL_REPORT' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div className="cal-card" style={{ border: '1px solid rgba(16, 185, 129, 0.4)', background: 'rgba(16, 185, 129, 0.06)' }}>
+          <div className="cal-card" style={{ border: '1px solid color-mix(in srgb, var(--status-pass) 40%, transparent)', background: 'color-mix(in srgb, var(--status-pass) 6%, transparent)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                  <span className="badge" style={{ background: '#10b981', color: '#ffffff', fontWeight: 700 }}>
+                  <span className="badge" style={{ background: 'var(--status-pass)', color: 'var(--text-on-accent)', fontWeight: 700 }}>
                     <ShieldCheck size={12} style={{ marginRight: 4 }} /> OFFICIAL AUDIT REPORT (LOCKED)
                   </span>
                   <span style={{ fontSize: '0.75rem', fontFamily: 'monospace', color: 'var(--text-muted)' }}>
@@ -1068,7 +1068,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
                   Signed off by: <strong style={{ color: 'var(--accent-gold)' }}>{draftReport.finalSignedBy || 'Chief Audit Executive'}</strong> on {draftReport.finalSignedDate || 'Today'}
                 </p>
                 {draftReport.sha256Seal && (
-                  <div style={{ marginTop: 8, fontSize: '0.725rem', fontFamily: 'monospace', color: '#34d399' }}>
+                  <div style={{ marginTop: 8, fontSize: '0.725rem', fontFamily: 'monospace', color: 'var(--status-pass)' }}>
                     <Lock size={12} style={{ display: 'inline', marginRight: 4 }} />
                     Seal: {draftReport.sha256Seal}
                   </div>
@@ -1134,7 +1134,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
                       <div style={{ fontSize: '0.725rem', color: 'var(--text-muted)' }}>{gap.suggestedCorrectiveAction}</div>
                     </td>
                     <td><RiskBadge rating={gap.riskLevel} /></td>
-                    <td style={{ fontFamily: 'monospace', fontWeight: 700, color: '#f87171' }}>
+                    <td style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--risk-critical)' }}>
                       {formatINR(gap.financialExposureINR)}
                     </td>
                     <td>
@@ -1157,7 +1157,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
         <div style={{
           position: 'fixed',
           inset: 0,
-          background: 'rgba(0,0,0,0.75)',
+          background: 'color-mix(in srgb, var(--bg-app) 75%, transparent)',
           backdropFilter: 'blur(4px)',
           display: 'flex',
           alignItems: 'center',
@@ -1207,10 +1207,10 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
                     value={testFormExceptionsCount}
                     onChange={e => setTestFormExceptionsCount(parseInt(e.target.value) || 0)}
                     className="form-input"
-                    style={{ borderColor: testFormExceptionsCount > 0 ? '#ef4444' : undefined }}
+                    style={{ borderColor: testFormExceptionsCount > 0 ? 'var(--risk-critical)' : undefined }}
                     required
                   />
-                  <div style={{ fontSize: '0.725rem', color: testFormExceptionsCount > 0 ? '#f87171' : '#34d399', marginTop: 2 }}>
+                  <div style={{ fontSize: '0.725rem', color: testFormExceptionsCount > 0 ? 'var(--risk-critical)' : 'var(--status-pass)', marginTop: 2 }}>
                     {testFormExceptionsCount > 0 ? '⚠️ Gap will be highlighted with 5-Part Issue Formulation' : '✓ Compliant pass'}
                   </div>
                 </div>
@@ -1229,8 +1229,8 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
 
               {/* Gap Highlights (if exceptions > 0) */}
               {testFormExceptionsCount > 0 && (
-                <div style={{ background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.3)', padding: 14, borderRadius: 'var(--radius-sm)', display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#f87171', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div style={{ background: 'color-mix(in srgb, var(--risk-critical) 8%, transparent)', border: '1px solid color-mix(in srgb, var(--risk-critical) 30%, transparent)', padding: 14, borderRadius: 'var(--radius-sm)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--risk-critical)', display: 'flex', alignItems: 'center', gap: 6 }}>
                     <AlertTriangle size={15} /> GAP IDENTIFIED — 5-PART ISSUE & CORRECTIVE ACTION
                   </div>
 
@@ -1353,7 +1353,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
         <div style={{
           position: 'fixed',
           inset: 0,
-          background: 'rgba(0,0,0,0.75)',
+          background: 'color-mix(in srgb, var(--bg-app) 75%, transparent)',
           backdropFilter: 'blur(4px)',
           display: 'flex',
           alignItems: 'center',
@@ -1517,7 +1517,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
         <div style={{
           position: 'fixed',
           inset: 0,
-          background: 'rgba(0,0,0,0.75)',
+          background: 'color-mix(in srgb, var(--bg-app) 75%, transparent)',
           backdropFilter: 'blur(4px)',
           display: 'flex',
           alignItems: 'center',
@@ -1527,7 +1527,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
         }}>
           <div className="cal-card" style={{ maxWidth: 450, width: '100%' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#34d399', fontWeight: 700 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--status-pass)', fontWeight: 700 }}>
                 <ShieldCheck size={18} /> Executive Final Report Sign-Off
               </div>
               <button className="btn btn-secondary" onClick={() => setIsSignOffModalOpen(false)} style={{ padding: '4px 8px' }}>
@@ -1553,9 +1553,9 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
 
               <div style={{ background: 'var(--bg-canvas)', padding: 12, borderRadius: 'var(--radius-sm)', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
                 <div>• Audited Checkpoints: <strong>{stats.tested}</strong></div>
-                <div>• Identified Control Gaps: <strong style={{ color: '#f87171' }}>{stats.gapsCount}</strong></div>
+                <div>• Identified Control Gaps: <strong style={{ color: 'var(--risk-critical)' }}>{stats.gapsCount}</strong></div>
                 <div>• Quantified Exposure: <strong style={{ color: 'var(--accent-gold)' }}>{formatINR(stats.totalExposure)}</strong></div>
-                <div>• Overall Opinion: <strong style={{ color: '#34d399' }}>{selectedExecutiveOpinion}</strong></div>
+                <div>• Overall Opinion: <strong style={{ color: 'var(--status-pass)' }}>{selectedExecutiveOpinion}</strong></div>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 8 }}>
@@ -1566,7 +1566,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
                   type="button"
                   className="btn btn-primary"
                   onClick={handleExecuteFinalSignOff}
-                  style={{ background: '#10b981', borderColor: '#10b981' }}
+                  style={{ background: 'var(--status-pass)', borderColor: 'var(--status-pass)' }}
                 >
                   <Lock size={14} style={{ marginRight: 6 }} /> Seal & Release Final Report
                 </button>

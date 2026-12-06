@@ -491,7 +491,7 @@ export function CopilotDrawer({ open, onClose }: CopilotDrawerProps) {
                   onClick={toggleVoiceInput}
                   disabled={streaming}
                   title={listening ? "Stop voice input" : "Speak command"}
-                  className={`flex items-center gap-1 rounded px-2 py-1 text-[12px] font-medium border transition-colors ${listening ? "border-rose-500 bg-rose-500/10 text-rose-600" : "border-border text-muted hover:text-foreground"}`}
+                  className={`flex items-center gap-1 rounded px-2 py-1 text-[12px] font-medium border transition-colors ${listening ? "border-danger-border bg-danger-soft text-danger-text" : "border-border text-muted hover:text-foreground"}`}
                 >
                   {listening ? <MicOff className="h-3 w-3" /> : <Mic className="h-3 w-3" />}
                   <span>{listening ? "Listening…" : "Speak"}</span>

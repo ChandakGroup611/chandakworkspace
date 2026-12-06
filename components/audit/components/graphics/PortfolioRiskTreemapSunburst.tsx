@@ -34,7 +34,7 @@ export const PortfolioRiskTreemapSunburst: React.FC = () => {
     department: f.departmentId,
     project: f.projectId || 'Corporate',
     controlsDeficient: 1,
-    color: f.riskRating === 'CRITICAL' ? '#F43F5E' : f.riskRating === 'HIGH' ? '#FB923C' : f.riskRating === 'MEDIUM' ? '#FBBF24' : '#10B981'
+    color: f.riskRating === 'CRITICAL' ? 'var(--risk-critical)' : f.riskRating === 'HIGH' ? 'var(--risk-high)' : f.riskRating === 'MEDIUM' ? 'var(--risk-medium)' : 'var(--status-pass)'
   }));
 
   const filteredItems = rawItems.filter(item => {
@@ -173,15 +173,15 @@ export const PortfolioRiskTreemapSunburst: React.FC = () => {
       <div style={{ position: 'relative', width: '100%', overflow: 'hidden', borderRadius: 'var(--radius-sm)' }}>
         <svg
           viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-          style={{ width: '100%', height: 'auto', display: 'block', background: 'rgba(5, 10, 20, 0.6)' }}
+          style={{ width: '100%', height: 'auto', display: 'block', background: 'color-mix(in srgb, var(--bg-app) 60%, transparent)' }}
         >
           <defs>
             <linearGradient id="goldGlowGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#D4AF37" stopOpacity="0.8" />
-              <stop offset="100%" stopColor="#8A6510" stopOpacity="0.9" />
+              <stop offset="0%" stopColor="var(--accent-gold)" stopOpacity="0.8" />
+              <stop offset="100%" stopColor="var(--accent-gold)" stopOpacity="0.9" />
             </linearGradient>
             <filter id="tileGlow" x="-10%" y="-10%" width="120%" height="120%">
-              <feDropShadow dx="0" dy="0" stdDeviation="3" floodColor="#D4AF37" floodOpacity="0.4" />
+              <feDropShadow dx="0" dy="0" stdDeviation="3" floodColor="var(--accent-gold)" floodOpacity="0.4" />
             </filter>
           </defs>
 
@@ -236,7 +236,7 @@ export const PortfolioRiskTreemapSunburst: React.FC = () => {
                       width={item.riskLevel.length * 6 + 16}
                       height="15"
                       rx="3"
-                      fill="rgba(0,0,0,0.5)"
+                      fill="color-mix(in srgb, var(--bg-app) 50%, transparent)"
                       stroke={item.color}
                       strokeWidth="0.8"
                     />
@@ -255,7 +255,7 @@ export const PortfolioRiskTreemapSunburst: React.FC = () => {
                     <text
                       x="0"
                       y="32"
-                      fill="#FFFFFF"
+                      fill="var(--text-on-accent)"
                       fontSize={item.width > 200 ? '13' : '10'}
                       fontWeight="700"
                       fontFamily="var(--font-heading)"
@@ -310,7 +310,7 @@ export const PortfolioRiskTreemapSunburst: React.FC = () => {
           gap: 12,
           padding: '12px 16px',
           borderRadius: 'var(--radius-sm)',
-          background: 'rgba(212, 175, 55, 0.08)',
+          background: 'color-mix(in srgb, var(--accent-gold) 8%, transparent)',
           border: '1px solid var(--accent-gold)'
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -346,7 +346,7 @@ export const PortfolioRiskTreemapSunburst: React.FC = () => {
           justifyContent: 'space-between',
           padding: '10px 14px',
           borderRadius: 'var(--radius-sm)',
-          background: 'rgba(255, 255, 255, 0.02)',
+          background: 'color-mix(in srgb, var(--text-primary) 2%, transparent)',
           border: '1px solid var(--border-subtle)',
           fontSize: '0.75rem',
           color: 'var(--text-muted)'

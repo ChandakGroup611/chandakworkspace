@@ -88,12 +88,12 @@ export const ExecutiveRiskDial: React.FC<ExecutiveRiskDialProps> = ({ onDrilldow
           alignItems: 'center',
           gap: 6,
           padding: '6px 12px',
-          background: 'rgba(225, 29, 72, 0.12)',
-          border: '1px solid rgba(225, 29, 72, 0.3)',
+          background: 'color-mix(in srgb, var(--risk-critical) 12%, transparent)',
+          border: '1px solid color-mix(in srgb, var(--risk-critical) 30%, transparent)',
           borderRadius: 'var(--radius-full)'
         }}>
           <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--risk-critical)' }} className="pulse-glow-critical" />
-          <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#FB7185' }}>
+          <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--risk-critical)' }}>
             Moderate-High Risk ({computedScore}/100)
           </span>
         </div>
@@ -112,19 +112,19 @@ export const ExecutiveRiskDial: React.FC<ExecutiveRiskDialProps> = ({ onDrilldow
           <defs>
             {/* Gauge Gradient */}
             <linearGradient id="gaugeArcGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#1B9A68" />
-              <stop offset="35%" stopColor="#08A8B5" />
-              <stop offset="55%" stopColor="#F2A93B" />
-              <stop offset="75%" stopColor="#E06A3B" />
-              <stop offset="100%" stopColor="#D94B55" />
+              <stop offset="0%" stopColor="var(--status-pass)" />
+              <stop offset="35%" stopColor="var(--accent-teal)" />
+              <stop offset="55%" stopColor="var(--risk-medium)" />
+              <stop offset="75%" stopColor="var(--risk-high)" />
+              <stop offset="100%" stopColor="var(--risk-critical)" />
             </linearGradient>
 
             {/* Needle Glow */}
             <filter id="needleGlow" x="-20%" y="-20%" width="140%" height="140%">
-              <feDropShadow dx="0" dy="0" stdDeviation="3" floodColor="#08B7F0" floodOpacity="0.8" />
+              <feDropShadow dx="0" dy="0" stdDeviation="3" floodColor="var(--accent-cyan)" floodOpacity="0.8" />
             </filter>
             <filter id="centerGlow" x="-50%" y="-50%" width="200%" height="200%">
-              <feDropShadow dx="0" dy="0" stdDeviation="6" floodColor="#08B7F0" floodOpacity="0.6" />
+              <feDropShadow dx="0" dy="0" stdDeviation="6" floodColor="var(--accent-cyan)" floodOpacity="0.6" />
             </filter>
           </defs>
 
@@ -132,7 +132,7 @@ export const ExecutiveRiskDial: React.FC<ExecutiveRiskDialProps> = ({ onDrilldow
           <path
             d="M 30 160 A 130 130 0 0 1 290 160"
             fill="none"
-            stroke="rgba(8, 183, 240, 0.1)"
+            stroke="color-mix(in srgb, var(--accent-cyan) 10%, transparent)"
             strokeWidth="20"
             strokeLinecap="round"
           />
@@ -192,20 +192,20 @@ export const ExecutiveRiskDial: React.FC<ExecutiveRiskDialProps> = ({ onDrilldow
             {/* Needle Body */}
             <polygon
               points="0,-128 4,-12 4,14 -4,14 -4,-12"
-              fill="#08B7F0"
+              fill="var(--accent-cyan)"
               filter="url(#needleGlow)"
             />
             {/* Needle Tip Red Accent */}
-            <circle cx="0" cy="-125" r="3" fill="#D94B55" />
+            <circle cx="0" cy="-125" r="3" fill="var(--risk-critical)" />
             {/* Center Pivot Hub */}
-            <circle cx="0" cy="0" r="14" fill="#082B63" stroke="#08B7F0" strokeWidth="3" filter="url(#centerGlow)" />
-            <circle cx="0" cy="0" r="6" fill="#08B7F0" />
+            <circle cx="0" cy="0" r="14" fill="var(--brand-navy)" stroke="var(--accent-cyan)" strokeWidth="3" filter="url(#centerGlow)" />
+            <circle cx="0" cy="0" r="6" fill="var(--accent-cyan)" />
           </g>
 
           {/* Zone Labels */}
-          <text x="50" y="148" fill="#1B9A68" fontSize="9" fontWeight="700">OPTIMAL</text>
-          <text x="140" y="80" fill="#F2A93B" fontSize="9" fontWeight="700">ELEVATED</text>
-          <text x="240" y="148" fill="#D94B55" fontSize="9" fontWeight="700">CRITICAL</text>
+          <text x="50" y="148" fill="var(--status-pass)" fontSize="9" fontWeight="700">OPTIMAL</text>
+          <text x="140" y="80" fill="var(--risk-medium)" fontSize="9" fontWeight="700">ELEVATED</text>
+          <text x="240" y="148" fill="var(--risk-critical)" fontSize="9" fontWeight="700">CRITICAL</text>
         </svg>
 
         {/* Center Score Readout */}
@@ -257,7 +257,7 @@ export const ExecutiveRiskDial: React.FC<ExecutiveRiskDialProps> = ({ onDrilldow
                 if (onDrilldown) onDrilldown(pillar.id);
               }}
               style={{
-                background: isSelected ? 'rgba(212, 175, 55, 0.12)' : 'rgba(255, 255, 255, 0.03)',
+                background: isSelected ? 'color-mix(in srgb, var(--accent-gold) 12%, transparent)' : 'color-mix(in srgb, var(--text-primary) 3%, transparent)',
                 border: isSelected ? '1px solid var(--accent-gold)' : '1px solid var(--border-subtle)',
                 borderRadius: 'var(--radius-sm)',
                 padding: '10px 12px',
@@ -279,7 +279,7 @@ export const ExecutiveRiskDial: React.FC<ExecutiveRiskDialProps> = ({ onDrilldow
               </div>
 
               {/* Progress mini bar */}
-              <div style={{ width: '100%', height: 4, background: 'rgba(255, 255, 255, 0.06)', borderRadius: 2, overflow: 'hidden', marginBottom: 6 }}>
+              <div style={{ width: '100%', height: 4, background: 'color-mix(in srgb, var(--text-primary) 6%, transparent)', borderRadius: 2, overflow: 'hidden', marginBottom: 6 }}>
                 <div
                   style={{
                     width: `${pillar.score}%`,

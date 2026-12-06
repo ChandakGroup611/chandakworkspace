@@ -1,8 +1,9 @@
 // Chandak Audit Lens — Universal CSV & Report Data Exporter
+import { toast } from "react-toastify";
 
 export const downloadCSV = (filename: string, rows: Record<string, any>[]) => {
   if (!rows || rows.length === 0) {
-    alert('No data available to export.');
+    toast.warn("No data available to export.");
     return;
   }
 

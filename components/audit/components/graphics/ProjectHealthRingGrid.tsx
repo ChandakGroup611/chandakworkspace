@@ -73,9 +73,9 @@ export const ProjectHealthRingGrid: React.FC = () => {
     return (
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
         {/* Background Tracks */}
-        <circle cx={center} cy={center} r={r1} fill="none" stroke="rgba(255, 255, 255, 0.05)" strokeWidth={strokeWidth} />
-        <circle cx={center} cy={center} r={r2} fill="none" stroke="rgba(255, 255, 255, 0.05)" strokeWidth={strokeWidth} />
-        <circle cx={center} cy={center} r={r3} fill="none" stroke="rgba(255, 255, 255, 0.05)" strokeWidth={strokeWidth} />
+        <circle cx={center} cy={center} r={r1} fill="none" stroke="color-mix(in srgb, var(--text-primary) 5%, transparent)" strokeWidth={strokeWidth} />
+        <circle cx={center} cy={center} r={r2} fill="none" stroke="color-mix(in srgb, var(--text-primary) 5%, transparent)" strokeWidth={strokeWidth} />
+        <circle cx={center} cy={center} r={r3} fill="none" stroke="color-mix(in srgb, var(--text-primary) 5%, transparent)" strokeWidth={strokeWidth} />
 
         {/* Outer Ring: Construction (Gold) */}
         <circle
@@ -83,7 +83,7 @@ export const ProjectHealthRingGrid: React.FC = () => {
           cy={center}
           r={r1}
           fill="none"
-          stroke="#D4AF37"
+          stroke="var(--accent-gold)"
           strokeWidth={strokeWidth}
           strokeDasharray={c1}
           strokeDashoffset={offset1}
@@ -97,7 +97,7 @@ export const ProjectHealthRingGrid: React.FC = () => {
           cy={center}
           r={r2}
           fill="none"
-          stroke={ctcBurn > 85 ? '#F43F5E' : '#F59E0B'}
+          stroke={ctcBurn > 85 ? 'var(--risk-critical)' : 'var(--risk-medium)'}
           strokeWidth={strokeWidth}
           strokeDasharray={c2}
           strokeDashoffset={offset2}
@@ -111,7 +111,7 @@ export const ProjectHealthRingGrid: React.FC = () => {
           cy={center}
           r={r3}
           fill="none"
-          stroke="#10B981"
+          stroke="var(--status-pass)"
           strokeWidth={strokeWidth}
           strokeDasharray={c3}
           strokeDashoffset={offset3}
@@ -122,7 +122,7 @@ export const ProjectHealthRingGrid: React.FC = () => {
         {/* Center Icon */}
         <foreignObject x={center - 9} y={center - 9} width="18" height="18">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
-            <Building size={14} color="#D4AF37" />
+            <Building size={14} color="var(--accent-gold)" />
           </div>
         </foreignObject>
       </svg>
@@ -159,22 +159,22 @@ export const ProjectHealthRingGrid: React.FC = () => {
           display: 'flex',
           alignItems: 'center',
           gap: 16,
-          background: 'rgba(255, 255, 255, 0.03)',
+          background: 'color-mix(in srgb, var(--text-primary) 3%, transparent)',
           padding: '6px 14px',
           borderRadius: 'var(--radius-sm)',
           border: '1px solid var(--border-subtle)',
           fontSize: '0.725rem'
         }}>
           <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#D4AF37' }} />
+            <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--accent-gold)' }} />
             Outer: Physical Progress
           </span>
           <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#F43F5E' }} />
+            <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--risk-critical)' }} />
             Middle: CTC Budget Burn
           </span>
           <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10B981' }} />
+            <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--status-pass)' }} />
             Inner: 70% Escrow Sweep
           </span>
         </div>
@@ -194,9 +194,9 @@ export const ProjectHealthRingGrid: React.FC = () => {
               onClick={() => setSelectedProjectId(isSelected ? 'ALL' : proj.id)}
               style={{
                 background: isSelected
-                  ? 'linear-gradient(135deg, rgba(212, 175, 55, 0.15) 0%, rgba(15, 23, 42, 0.95) 100%)'
-                  : 'rgba(255, 255, 255, 0.02)',
-                border: isSelected ? '1.5px solid var(--accent-gold)' : '1px solid rgba(255, 255, 255, 0.08)',
+                  ? 'linear-gradient(135deg, color-mix(in srgb, var(--accent-gold) 15%, transparent) 0%, color-mix(in srgb, var(--bg-app) 95%, transparent) 100%)'
+                  : 'color-mix(in srgb, var(--text-primary) 2%, transparent)',
+                border: isSelected ? '1.5px solid var(--accent-gold)' : '1px solid color-mix(in srgb, var(--text-primary) 8%, transparent)',
                 borderRadius: 'var(--radius-sm)',
                 padding: '16px',
                 cursor: 'pointer',
@@ -209,13 +209,13 @@ export const ProjectHealthRingGrid: React.FC = () => {
               }}
               onMouseEnter={e => {
                 if (!isSelected) {
-                  e.currentTarget.style.borderColor = 'rgba(212, 175, 55, 0.4)';
+                  e.currentTarget.style.borderColor = 'color-mix(in srgb, var(--accent-gold) 40%, transparent)';
                   e.currentTarget.style.transform = 'translateY(-2px)';
                 }
               }}
               onMouseLeave={e => {
                 if (!isSelected) {
-                  e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.08)';
+                  e.currentTarget.style.borderColor = 'color-mix(in srgb, var(--text-primary) 8%, transparent)';
                   e.currentTarget.style.transform = 'translateY(0)';
                 }
               }}
@@ -246,18 +246,18 @@ export const ProjectHealthRingGrid: React.FC = () => {
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1, paddingLeft: 16 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.725rem' }}>
-                    <span style={{ color: '#D4AF37' }}>Construction:</span>
+                    <span style={{ color: 'var(--accent-gold)' }}>Construction:</span>
                     <strong>{proj.constructionProgress}%</strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.725rem' }}>
-                    <span style={{ color: proj.ctcBurnPercent > 85 ? '#F43F5E' : '#F59E0B' }}>CTC Burn:</span>
-                    <strong style={{ color: proj.ctcBurnPercent > 85 ? '#F43F5E' : 'inherit' }}>
+                    <span style={{ color: proj.ctcBurnPercent > 85 ? 'var(--risk-critical)' : 'var(--risk-medium)' }}>CTC Burn:</span>
+                    <strong style={{ color: proj.ctcBurnPercent > 85 ? 'var(--risk-critical)' : 'inherit' }}>
                       {proj.ctcBurnPercent}%
                     </strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.725rem' }}>
-                    <span style={{ color: '#10B981' }}>RERA Escrow:</span>
-                    <strong style={{ color: '#10B981' }}>{proj.reraEscrowCompliance}%</strong>
+                    <span style={{ color: 'var(--status-pass)' }}>RERA Escrow:</span>
+                    <strong style={{ color: 'var(--status-pass)' }}>{proj.reraEscrowCompliance}%</strong>
                   </div>
                 </div>
               </div>
@@ -266,7 +266,7 @@ export const ProjectHealthRingGrid: React.FC = () => {
               <div style={{
                 marginTop: 10,
                 paddingTop: 10,
-                borderTop: '1px solid rgba(255, 255, 255, 0.06)',
+                borderTop: '1px solid color-mix(in srgb, var(--text-primary) 6%, transparent)',
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
@@ -274,7 +274,7 @@ export const ProjectHealthRingGrid: React.FC = () => {
               }}>
                 <div>
                   {proj.debitNotesINR > 0 ? (
-                    <span style={{ color: '#F59E0B', fontWeight: 600 }}>
+                    <span style={{ color: 'var(--risk-medium)', fontWeight: 600 }}>
                       ₹{(proj.debitNotesINR / 100000).toFixed(2)} L Debit Notes
                     </span>
                   ) : (

@@ -23,11 +23,11 @@ export const ToastContainer: React.FC = () => {
 
   const getBorderColor = (type: string) => {
     switch (type) {
-      case 'SUCCESS': return 'rgba(16, 185, 129, 0.4)';
-      case 'WARNING': return 'rgba(245, 158, 11, 0.4)';
-      case 'ERROR': return 'rgba(225, 29, 72, 0.4)';
+      case 'SUCCESS': return 'var(--status-pass-border)';
+      case 'WARNING': return 'var(--risk-medium-border)';
+      case 'ERROR': return 'var(--status-fail-border)';
       case 'INFO':
-      default: return 'rgba(212, 175, 55, 0.4)';
+      default: return 'var(--accent-gold-border)';
     }
   };
 
@@ -51,7 +51,7 @@ export const ToastContainer: React.FC = () => {
             background: 'var(--bg-surface)',
             border: `1px solid ${getBorderColor(toast.type)}`,
             borderRadius: 'var(--radius-md)',
-            boxShadow: 'var(--shadow-lg), 0 0 15px rgba(0, 0, 0, 0.4)',
+            boxShadow: 'var(--shadow-lg)',
             padding: '12px 16px',
             display: 'flex',
             alignItems: 'flex-start',
@@ -71,6 +71,8 @@ export const ToastContainer: React.FC = () => {
             </div>
           </div>
           <button
+            type="button"
+            aria-label="Dismiss notification"
             onClick={() => removeToast(toast.id)}
             style={{
               background: 'transparent',

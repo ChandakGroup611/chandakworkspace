@@ -139,7 +139,7 @@ function MeetingInviteMessage({ content, isMe }: { content: string; isMe: boolea
               href={sanitizeTeamsUrl(data.teamsUrl) || data.teamsUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#4B53BC] text-white font-semibold text-xs hover:bg-[#3C4296] transition-colors shadow-xs"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-accent-contrast font-semibold text-xs hover:opacity-90 transition-opacity shadow-xs"
               title="Join via Microsoft Teams (Desktop / Web / Mobile)"
             >
               <Video className="h-3.5 w-3.5" />
@@ -994,7 +994,8 @@ export function ConversationView({
                       <button
                         type="button"
                         onClick={() => handleToggleReaction(msg.id, "👍")}
-                        className="hover:scale-125 transition-transform text-xs"
+                        className="hover:bg-sunken rounded px-1 py-0.5 transition-colors text-xs"
+                        aria-label="React thumbs up"
                         title="React 👍"
                       >
                         👍
@@ -1002,7 +1003,8 @@ export function ConversationView({
                       <button
                         type="button"
                         onClick={() => handleToggleReaction(msg.id, "❤️")}
-                        className="hover:scale-125 transition-transform text-xs"
+                        className="hover:bg-sunken rounded px-1 py-0.5 transition-colors text-xs"
+                        aria-label="React heart"
                         title="React ❤️"
                       >
                         ❤️
@@ -1010,7 +1012,8 @@ export function ConversationView({
                       <button
                         type="button"
                         onClick={() => handleToggleReaction(msg.id, "✅")}
-                        className="hover:scale-125 transition-transform text-xs"
+                        className="hover:bg-sunken rounded px-1 py-0.5 transition-colors text-xs"
+                        aria-label="React checkmark"
                         title="React ✅"
                       >
                         ✅

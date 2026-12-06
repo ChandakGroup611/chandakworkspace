@@ -119,6 +119,8 @@ export default function MeetingNotesCard({ sessionId }: Props) {
           className="flex-1 px-2.5 py-1.5 text-xs bg-elevated border border-border rounded text-foreground placeholder:text-muted focus:outline-none focus:border-theme-btn-primary"
         />
         <button
+          type="button"
+          aria-label="Send meeting note"
           onClick={() => {
             if (inputText.trim()) {
               handleKeyDown({ key: "Enter", preventDefault: () => {} } as any);
@@ -133,7 +135,7 @@ export default function MeetingNotesCard({ sessionId }: Props) {
 
       {/* Summary Dialog */}
       {isSummaryOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="bg-elevated border border-border rounded-lg max-w-lg w-full p-5 shadow-2xl space-y-4">
             <h3 className="text-sm font-bold text-foreground flex items-center gap-1.5">
               <Sparkles className="w-4 h-4 text-warning-text" /> Session Summary

@@ -21,7 +21,7 @@ export const FinancialExposureDonutChart: React.FC = () => {
       id: 'SALES_DISCOUNTS',
       category: 'Sales Tariff & Pricing Overrides',
       amountLakhs: 48.65,
-      color: '#D94B55', // Exception Red
+      color: 'var(--risk-critical)', // Exception Red
       department: 'Sales & CRM',
       recoveryStatus: 'UNDER_QUERY',
       remedyAction: 'ERP hard-stop implemented on 28-Sep-2026; CFO token required.'
@@ -30,7 +30,7 @@ export const FinancialExposureDonutChart: React.FC = () => {
       id: 'CONTRACTOR_JMR',
       category: 'Contractor RA Bill JMR Overclaims',
       amountLakhs: 24.80,
-      color: '#F2A93B', // Review Amber
+      color: 'var(--risk-medium)', // Review Amber
       department: 'Civil Contracts',
       recoveryStatus: 'HELD_IN_BILL',
       remedyAction: 'Audit Debit Note #DN-CIV-018 deducted from Sept retention fund.'
@@ -39,7 +39,7 @@ export const FinancialExposureDonutChart: React.FC = () => {
       id: 'AP_DUPLICATES',
       category: 'Duplicate Vendor Invoices (AP)',
       amountLakhs: 18.50,
-      color: '#08B7F0', // Lens Cyan
+      color: 'var(--accent-cyan)', // Lens Cyan
       department: 'Accounts Payable',
       recoveryStatus: 'RECOVERED',
       remedyAction: '₹18.50 L credit note received from Krystal Facade Systems.'
@@ -48,7 +48,7 @@ export const FinancialExposureDonutChart: React.FC = () => {
       id: 'BROKERAGE_LEAK',
       category: 'Channel Partner Brokerage Leakage',
       amountLakhs: 18.40,
-      color: '#08A8B5', // Audit Teal
+      color: 'var(--accent-teal)', // Audit Teal
       department: 'Sales Operations',
       recoveryStatus: 'HELD_IN_BILL',
       remedyAction: 'Disputed brokerage held pending MahaRERA certificate & buyer KYC.'
@@ -57,7 +57,7 @@ export const FinancialExposureDonutChart: React.FC = () => {
       id: 'STEEL_SCRAP',
       category: 'BBS Steel Material Scrap Wastage',
       amountLakhs: 14.30,
-      color: '#1E5899', // Brand Navy Accent
+      color: 'var(--brand-navy)', // Brand Navy Accent
       department: 'Store Logistics',
       recoveryStatus: 'DEBIT_NOTE_SERVED',
       remedyAction: 'Recovery notice served to steel contractor for 6.4% scrap.'
@@ -66,7 +66,7 @@ export const FinancialExposureDonutChart: React.FC = () => {
       id: 'GHOST_LABOR',
       category: 'Turnstile Ghost Labor Wages',
       amountLakhs: 4.20,
-      color: '#1B9A68', // Verified Green
+      color: 'var(--status-pass)', // Verified Green
       department: 'HR & Site Admin',
       recoveryStatus: 'DEBIT_NOTE_SERVED',
       remedyAction: 'Debit note of ₹4.20 L issued against manpower contractor.'
@@ -237,7 +237,7 @@ export const FinancialExposureDonutChart: React.FC = () => {
                   justifyContent: 'space-between',
                   padding: '7px 10px',
                   borderRadius: 'var(--radius-sm)',
-                  background: isHovered ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.02)',
+                  background: isHovered ? 'color-mix(in srgb, var(--text-primary) 8%, transparent)' : 'color-mix(in srgb, var(--text-primary) 2%, transparent)',
                   border: isHovered ? `1px solid ${seg.color}` : '1px solid transparent',
                   cursor: 'pointer',
                   transition: 'all var(--transition-fast)'
@@ -279,8 +279,8 @@ export const FinancialExposureDonutChart: React.FC = () => {
       <div style={{
         marginTop: 'auto',
         padding: '12px 16px',
-        background: 'linear-gradient(90deg, rgba(16, 185, 129, 0.12) 0%, rgba(13, 148, 136, 0.08) 100%)',
-        border: '1px solid rgba(16, 185, 129, 0.3)',
+        background: 'linear-gradient(90deg, color-mix(in srgb, var(--status-pass) 12%, transparent) 0%, color-mix(in srgb, var(--accent-teal) 8%, transparent) 100%)',
+        border: '1px solid color-mix(in srgb, var(--status-pass) 30%, transparent)',
         borderRadius: 'var(--radius-sm)',
         display: 'flex',
         alignItems: 'center',

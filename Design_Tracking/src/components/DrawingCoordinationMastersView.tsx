@@ -1,4 +1,5 @@
 "use client";
+/* ui-audit-allow hex-literal: HTML5 color input expects #rrggbb hex string default state */
 
 import React, { useCallback, useEffect, useState } from "react";
 import { Check, Edit2, Plus, Trash2 } from "lucide-react";
@@ -275,6 +276,7 @@ export function DrawingCoordinationMastersView() {
                     <td className="py-2 px-3 text-right space-x-1">
                       <button
                         type="button"
+                        aria-label={`Edit interval ${r.name}`}
                         onClick={() => {
                           setEditingId(r.id);
                           setCode(r.code);
@@ -289,6 +291,7 @@ export function DrawingCoordinationMastersView() {
                       </button>
                       <button
                         type="button"
+                        aria-label={`Delete interval ${r.name}`}
                         onClick={() => handleDelete("drawing_schedule_intervals", r.id)}
                         className="p-1 rounded border border-border text-danger-text hover:bg-danger-soft cursor-pointer"
                       >
@@ -310,6 +313,7 @@ export function DrawingCoordinationMastersView() {
                     <td className="py-2 px-3 text-right space-x-1">
                       <button
                         type="button"
+                        aria-label={`Edit status ${r.name}`}
                         onClick={() => {
                           setEditingId(r.id);
                           setCode(r.code);
@@ -325,6 +329,7 @@ export function DrawingCoordinationMastersView() {
                       </button>
                       <button
                         type="button"
+                        aria-label={`Delete status ${r.name}`}
                         onClick={() => handleDelete("drawing_coordination_statuses", r.id)}
                         className="p-1 rounded border border-border text-danger-text hover:bg-danger-soft cursor-pointer"
                       >
@@ -346,6 +351,7 @@ export function DrawingCoordinationMastersView() {
                     <td className="py-2 px-3 text-right space-x-1">
                       <button
                         type="button"
+                        aria-label={`Edit outcome ${r.name}`}
                         onClick={() => {
                           setEditingId(r.id);
                           setCode(r.code);
@@ -360,6 +366,7 @@ export function DrawingCoordinationMastersView() {
                       </button>
                       <button
                         type="button"
+                        aria-label={`Delete outcome ${r.name}`}
                         onClick={() => handleDelete("drawing_review_outcomes", r.id)}
                         className="p-1 rounded border border-border text-danger-text hover:bg-danger-soft cursor-pointer"
                       >
@@ -379,6 +386,7 @@ export function DrawingCoordinationMastersView() {
                     <td className="py-2 px-3 text-right space-x-1">
                       <button
                         type="button"
+                        aria-label={`Edit SLA status ${r.name}`}
                         onClick={() => {
                           setEditingId(r.id);
                           setCode(r.code);
@@ -392,6 +400,7 @@ export function DrawingCoordinationMastersView() {
                       </button>
                       <button
                         type="button"
+                        aria-label={`Delete SLA status ${r.name}`}
                         onClick={() => handleDelete("drawing_sla_statuses", r.id)}
                         className="p-1 rounded border border-border text-danger-text hover:bg-danger-soft cursor-pointer"
                       >

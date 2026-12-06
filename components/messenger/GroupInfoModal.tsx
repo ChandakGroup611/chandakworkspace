@@ -83,7 +83,7 @@ export function GroupInfoModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[var(--z-modal,9999)] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-[var(--z-modal,9999)] flex items-center justify-center bg-black/60 p-4 animate-in fade-in duration-150">
       <div className="relative flex flex-col w-full max-w-md bg-elevated rounded-xl border border-border shadow-2xl overflow-hidden max-h-[85vh]">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3.5 border-b border-border bg-surface">
@@ -93,6 +93,7 @@ export function GroupInfoModal({
           </div>
           <button
             type="button"
+            aria-label="Close group info"
             onClick={onClose}
             className="p-1.5 text-muted hover:text-foreground hover:bg-surface-hover rounded-md transition-colors"
           >
@@ -126,7 +127,7 @@ export function GroupInfoModal({
                 <button
                   type="button"
                   onClick={() => setShowAddMember(true)}
-                  className="w-full flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold rounded-lg border border-dashed border-border hover:border-accent hover:bg-surface-hover text-accent transition-colors"
+                  className="w-full flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold rounded-lg border border-border bg-surface hover:border-accent hover:bg-surface-hover text-accent transition-colors"
                 >
                   <UserPlus className="h-4 w-4" />
                   <span>Add Colleague to Group</span>

@@ -222,6 +222,7 @@ export default function MeetAdminClient({
 
   // Form states
   const [typeName, setTypeName] = useState("");
+  // ui-audit-ignore-next-line persisted default badge color stored in meet_types
   const [typeColor, setTypeColor] = useState("#3b82f6");
   const [typeIsBoard, setTypeIsBoard] = useState(false);
 
@@ -467,7 +468,7 @@ export default function MeetAdminClient({
             </form>
           )}
           {projects.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-border p-6 text-center text-[13.5px] text-muted">No projects yet.</p>
+            <p className="rounded-lg border border-border bg-sunken/30 p-6 text-center text-[13.5px] text-muted">No projects yet.</p>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-border">
               <table className="w-full border-collapse text-[14px]">
@@ -1157,11 +1158,11 @@ export default function MeetAdminClient({
 
       {/* New Alert Rule Modal */}
       {isAlertModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="bg-elevated border border-border rounded-lg max-w-md w-full p-5 shadow-2xl">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-sm font-bold text-foreground">Create New Alert Rule</h3>
-              <button onClick={() => setIsAlertModalOpen(false)} className="text-muted hover:text-foreground">
+              <button type="button" aria-label="Close alert modal" onClick={() => setIsAlertModalOpen(false)} className="text-muted hover:text-foreground">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1204,7 +1205,7 @@ export default function MeetAdminClient({
 
       {/* Masters Modals (Room, Type, Category) */}
       {isRoomModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="bg-elevated border border-border rounded-lg max-w-md w-full p-5 shadow-2xl">
             <h3 className="text-sm font-bold text-foreground mb-3">Add Meeting Room</h3>
             <form onSubmit={handleAddRoom} className="space-y-3 text-xs">
@@ -1247,7 +1248,7 @@ export default function MeetAdminClient({
 
       {/* Create New Notification Template Modal */}
       {isNewTemplateModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in-0">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 animate-in fade-in-0">
           <div className="bg-elevated border border-border rounded-xl max-w-xl w-full p-5 shadow-2xl animate-in zoom-in-95">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <div>
@@ -1261,6 +1262,7 @@ export default function MeetAdminClient({
               </div>
               <button
                 type="button"
+                aria-label="Close template modal"
                 onClick={() => setIsNewTemplateModalOpen(false)}
                 className="text-muted hover:text-foreground p-1"
               >
@@ -1405,7 +1407,7 @@ export default function MeetAdminClient({
 
       {/* Rendered Mail Body Preview Modal (View Mail Body After Create & Anytime) */}
       {isPreviewModalOpen && previewTemplate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in-0">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 animate-in fade-in-0">
           <div className="bg-elevated border border-border rounded-xl max-w-2xl w-full p-6 shadow-2xl animate-in zoom-in-95 flex flex-col max-h-[90vh]">
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-3 border-b border-border">
@@ -1448,6 +1450,7 @@ export default function MeetAdminClient({
 
                 <button
                   type="button"
+                  aria-label="Close preview modal"
                   onClick={() => setIsPreviewModalOpen(false)}
                   className="text-muted hover:text-foreground p-1"
                 >

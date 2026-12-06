@@ -19,7 +19,7 @@ export const FishboneRootCauseStudio: React.FC = () => {
     {
       category: 'PEOPLE',
       label: 'Manpower & Competency',
-      color: '#FB7185',
+      color: 'var(--risk-critical)',
       causes: [
         'Lack of junior billing engineer training on revised JMR SOP rev 4',
         'High site engineer turnover during project ramp-up phase',
@@ -29,7 +29,7 @@ export const FishboneRootCauseStudio: React.FC = () => {
     {
       category: 'PROCESS',
       label: 'Operating Process & Handshake',
-      color: '#FBBF24',
+      color: 'var(--risk-medium)',
       causes: [
         'No three-way match before RA Bill finance pass-through',
         'Sales pricing subvention discounts entered post customer agreement',
@@ -39,7 +39,7 @@ export const FishboneRootCauseStudio: React.FC = () => {
     {
       category: 'POLICY',
       label: 'Delegation of Authority (DoA)',
-      color: '#D4AF37',
+      color: 'var(--accent-gold)',
       causes: [
         'VP Sales verbal approval overriding written DoA limit of ₹5 Lakhs',
         'Petty cash site emergency spend limit without monthly imprest reconciliation',
@@ -49,7 +49,7 @@ export const FishboneRootCauseStudio: React.FC = () => {
     {
       category: 'PLATFORM_ERP',
       label: 'SAP ERP & System Controls',
-      color: '#06B6D4',
+      color: 'var(--risk-low)',
       causes: [
         'SAP S/4HANA duplicate invoice check disabled for alphanumeric suffix vendors',
         'No automated hard-stop when customer payment is overdue > 60 days',
@@ -59,7 +59,7 @@ export const FishboneRootCauseStudio: React.FC = () => {
     {
       category: 'SITE_PLANT',
       label: 'Site Operations & Equipment',
-      color: '#10B981',
+      color: 'var(--status-pass)',
       causes: [
         'RMC batching plant load cell uncalibrated for 90 days (1.8% aggregate drift)',
         'Steel rebar yard scrap storage mixed with prime Fe-550D rebar bundles',
@@ -69,7 +69,7 @@ export const FishboneRootCauseStudio: React.FC = () => {
     {
       category: 'MEASUREMENT',
       label: 'Metrics, QA & Testing',
-      color: '#818CF8',
+      color: 'var(--chart-6)',
       causes: [
         'Joint Measurement Record (JMR) signed on visual estimate rather than laser measurement',
         'BBS reconciliation completed only at final bill rather than monthly running bills',
@@ -133,7 +133,7 @@ export const FishboneRootCauseStudio: React.FC = () => {
 
       {/* Interactive SVG Fishbone Diagram */}
       <div style={{
-        background: 'rgba(5, 10, 22, 0.75)',
+        background: 'color-mix(in srgb, var(--bg-app) 75%, transparent)',
         borderRadius: 'var(--radius-sm)',
         border: '1px solid var(--border-subtle)',
         padding: '16px',
@@ -142,21 +142,21 @@ export const FishboneRootCauseStudio: React.FC = () => {
         <svg viewBox="0 0 860 300" style={{ width: '100%', height: 'auto', display: 'block' }}>
           <defs>
             <filter id="boneGlow" x="-10%" y="-10%" width="120%" height="120%">
-              <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="#D4AF37" floodOpacity="0.5" />
+              <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="var(--accent-gold)" floodOpacity="0.5" />
             </filter>
           </defs>
 
           {/* Central Spine */}
-          <line x1="40" y1="150" x2="700" y2="150" stroke="#D4AF37" strokeWidth="4" />
-          <polygon points="700,150 680,140 680,160" fill="#D4AF37" />
+          <line x1="40" y1="150" x2="700" y2="150" stroke="var(--accent-gold)" strokeWidth="4" />
+          <polygon points="700,150 680,140 680,160" fill="var(--accent-gold)" />
 
           {/* Fish Head (The Audit Finding Effect) */}
           <g transform="translate(710, 100)" style={{ cursor: 'pointer' }} onClick={() => setActiveTab('FINDINGS_MANAGER')}>
-            <rect width="140" height="100" rx="8" fill="rgba(225, 29, 72, 0.25)" stroke="#F43F5E" strokeWidth="2" filter="url(#boneGlow)" />
-            <text x="70" y="32" fill="#FB7185" fontSize="10" fontWeight="800" textAnchor="middle" fontFamily="var(--font-heading)">
+            <rect width="140" height="100" rx="8" fill="color-mix(in srgb, var(--risk-critical) 25%, transparent)" stroke="var(--risk-critical)" strokeWidth="2" filter="url(#boneGlow)" />
+            <text x="70" y="32" fill="var(--risk-critical)" fontSize="10" fontWeight="800" textAnchor="middle" fontFamily="var(--font-heading)">
               AUDIT DEFICIENCY
             </text>
-            <text x="70" y="52" fill="#FFFFFF" fontSize="11" fontWeight="700" textAnchor="middle" fontFamily="var(--font-sans)">
+            <text x="70" y="52" fill="var(--text-on-accent)" fontSize="11" fontWeight="700" textAnchor="middle" fontFamily="var(--font-sans)">
               {selectedFindingId === 'FND-001' ? 'Sales Pricing Leak' : 'RA Bill JMR Overclaim'}
             </text>
             <text x="70" y="72" fill="var(--accent-gold)" fontSize="13" fontWeight="800" textAnchor="middle" fontFamily="var(--font-mono)">
@@ -170,45 +170,45 @@ export const FishboneRootCauseStudio: React.FC = () => {
           {/* Top 3 Ribs: People, Process, Policy */}
           {/* People Rib */}
           <g style={{ cursor: 'pointer' }} onClick={() => setActiveBranch('PEOPLE')}>
-            <line x1="160" y1="40" x2="260" y2="150" stroke="#FB7185" strokeWidth={activeBranch === 'PEOPLE' ? 3.5 : 2} />
-            <rect x="90" y="20" width="120" height="26" rx="4" fill={activeBranch === 'PEOPLE' ? 'rgba(251, 113, 133, 0.4)' : 'rgba(251, 113, 133, 0.15)'} stroke="#FB7185" strokeWidth="1" />
-            <text x="150" y="37" fill="#FB7185" fontSize="10" fontWeight="700" textAnchor="middle">1. PEOPLE / SKILLS</text>
+            <line x1="160" y1="40" x2="260" y2="150" stroke="var(--risk-critical)" strokeWidth={activeBranch === 'PEOPLE' ? 3.5 : 2} />
+            <rect x="90" y="20" width="120" height="26" rx="4" fill={activeBranch === 'PEOPLE' ? 'color-mix(in srgb, var(--risk-critical) 40%, transparent)' : 'color-mix(in srgb, var(--risk-critical) 15%, transparent)'} stroke="var(--risk-critical)" strokeWidth="1" />
+            <text x="150" y="37" fill="var(--risk-critical)" fontSize="10" fontWeight="700" textAnchor="middle">1. PEOPLE / SKILLS</text>
           </g>
 
           {/* Process Rib */}
           <g style={{ cursor: 'pointer' }} onClick={() => setActiveBranch('PROCESS')}>
-            <line x1="360" y1="40" x2="460" y2="150" stroke="#FBBF24" strokeWidth={activeBranch === 'PROCESS' ? 3.5 : 2} />
-            <rect x="290" y="20" width="120" height="26" rx="4" fill={activeBranch === 'PROCESS' ? 'rgba(251, 191, 36, 0.4)' : 'rgba(251, 191, 36, 0.15)'} stroke="#FBBF24" strokeWidth="1" />
-            <text x="350" y="37" fill="#FBBF24" fontSize="10" fontWeight="700" textAnchor="middle">2. OPERATING PROCESS</text>
+            <line x1="360" y1="40" x2="460" y2="150" stroke="var(--risk-medium)" strokeWidth={activeBranch === 'PROCESS' ? 3.5 : 2} />
+            <rect x="290" y="20" width="120" height="26" rx="4" fill={activeBranch === 'PROCESS' ? 'color-mix(in srgb, var(--risk-medium) 40%, transparent)' : 'color-mix(in srgb, var(--risk-medium) 15%, transparent)'} stroke="var(--risk-medium)" strokeWidth="1" />
+            <text x="350" y="37" fill="var(--risk-medium)" fontSize="10" fontWeight="700" textAnchor="middle">2. OPERATING PROCESS</text>
           </g>
 
           {/* Policy Rib */}
           <g style={{ cursor: 'pointer' }} onClick={() => setActiveBranch('POLICY')}>
-            <line x1="560" y1="40" x2="630" y2="150" stroke="#D4AF37" strokeWidth={activeBranch === 'POLICY' ? 3.5 : 2} />
-            <rect x="490" y="20" width="120" height="26" rx="4" fill={activeBranch === 'POLICY' ? 'rgba(212, 175, 55, 0.4)' : 'rgba(212, 175, 55, 0.15)'} stroke="#D4AF37" strokeWidth="1" />
-            <text x="550" y="37" fill="#D4AF37" fontSize="10" fontWeight="700" textAnchor="middle">3. POLICY & DOA</text>
+            <line x1="560" y1="40" x2="630" y2="150" stroke="var(--accent-gold)" strokeWidth={activeBranch === 'POLICY' ? 3.5 : 2} />
+            <rect x="490" y="20" width="120" height="26" rx="4" fill={activeBranch === 'POLICY' ? 'color-mix(in srgb, var(--accent-gold) 40%, transparent)' : 'color-mix(in srgb, var(--accent-gold) 15%, transparent)'} stroke="var(--accent-gold)" strokeWidth="1" />
+            <text x="550" y="37" fill="var(--accent-gold)" fontSize="10" fontWeight="700" textAnchor="middle">3. POLICY & DOA</text>
           </g>
 
           {/* Bottom 3 Ribs: Platform ERP, Site Plant, Measurement */}
           {/* Platform ERP Rib */}
           <g style={{ cursor: 'pointer' }} onClick={() => setActiveBranch('PLATFORM_ERP')}>
-            <line x1="160" y1="260" x2="260" y2="150" stroke="#06B6D4" strokeWidth={activeBranch === 'PLATFORM_ERP' ? 3.5 : 2} />
-            <rect x="90" y="250" width="120" height="26" rx="4" fill={activeBranch === 'PLATFORM_ERP' ? 'rgba(6, 182, 212, 0.4)' : 'rgba(6, 182, 212, 0.15)'} stroke="#06B6D4" strokeWidth="1" />
-            <text x="150" y="267" fill="#06B6D4" fontSize="10" fontWeight="700" textAnchor="middle">4. SAP ERP PLATFORM</text>
+            <line x1="160" y1="260" x2="260" y2="150" stroke="var(--risk-low)" strokeWidth={activeBranch === 'PLATFORM_ERP' ? 3.5 : 2} />
+            <rect x="90" y="250" width="120" height="26" rx="4" fill={activeBranch === 'PLATFORM_ERP' ? 'color-mix(in srgb, var(--accent-cyan) 40%, transparent)' : 'color-mix(in srgb, var(--accent-cyan) 15%, transparent)'} stroke="var(--risk-low)" strokeWidth="1" />
+            <text x="150" y="267" fill="var(--risk-low)" fontSize="10" fontWeight="700" textAnchor="middle">4. SAP ERP PLATFORM</text>
           </g>
 
           {/* Site Plant Rib */}
           <g style={{ cursor: 'pointer' }} onClick={() => setActiveBranch('SITE_PLANT')}>
-            <line x1="360" y1="260" x2="460" y2="150" stroke="#10B981" strokeWidth={activeBranch === 'SITE_PLANT' ? 3.5 : 2} />
-            <rect x="290" y="250" width="120" height="26" rx="4" fill={activeBranch === 'SITE_PLANT' ? 'rgba(16, 185, 129, 0.4)' : 'rgba(16, 185, 129, 0.15)'} stroke="#10B981" strokeWidth="1" />
-            <text x="350" y="267" fill="#10B981" fontSize="10" fontWeight="700" textAnchor="middle">5. SITE PLANT & QA</text>
+            <line x1="360" y1="260" x2="460" y2="150" stroke="var(--status-pass)" strokeWidth={activeBranch === 'SITE_PLANT' ? 3.5 : 2} />
+            <rect x="290" y="250" width="120" height="26" rx="4" fill={activeBranch === 'SITE_PLANT' ? 'color-mix(in srgb, var(--status-pass) 40%, transparent)' : 'color-mix(in srgb, var(--status-pass) 15%, transparent)'} stroke="var(--status-pass)" strokeWidth="1" />
+            <text x="350" y="267" fill="var(--status-pass)" fontSize="10" fontWeight="700" textAnchor="middle">5. SITE PLANT & QA</text>
           </g>
 
           {/* Measurement Rib */}
           <g style={{ cursor: 'pointer' }} onClick={() => setActiveBranch('MEASUREMENT')}>
-            <line x1="560" y1="260" x2="630" y2="150" stroke="#818CF8" strokeWidth={activeBranch === 'MEASUREMENT' ? 3.5 : 2} />
-            <rect x="490" y="250" width="120" height="26" rx="4" fill={activeBranch === 'MEASUREMENT' ? 'rgba(129, 140, 248, 0.4)' : 'rgba(129, 140, 248, 0.15)'} stroke="#818CF8" strokeWidth="1" />
-            <text x="550" y="267" fill="#818CF8" fontSize="10" fontWeight="700" textAnchor="middle">6. MEASUREMENT / NDT</text>
+            <line x1="560" y1="260" x2="630" y2="150" stroke="var(--chart-6)" strokeWidth={activeBranch === 'MEASUREMENT' ? 3.5 : 2} />
+            <rect x="490" y="250" width="120" height="26" rx="4" fill={activeBranch === 'MEASUREMENT' ? 'color-mix(in srgb, var(--chart-6) 40%, transparent)' : 'color-mix(in srgb, var(--chart-6) 15%, transparent)'} stroke="var(--chart-6)" strokeWidth="1" />
+            <text x="550" y="267" fill="var(--chart-6)" fontSize="10" fontWeight="700" textAnchor="middle">6. MEASUREMENT / NDT</text>
           </g>
         </svg>
       </div>
@@ -222,7 +222,7 @@ export const FishboneRootCauseStudio: React.FC = () => {
       }}>
         {/* Selected Branch Causes */}
         <div style={{
-          background: 'rgba(15, 23, 42, 0.7)',
+          background: 'color-mix(in srgb, var(--bg-app) 70%, transparent)',
           padding: '16px',
           borderRadius: 'var(--radius-sm)',
           border: `1px solid ${activeBranchData.color}`,
@@ -244,7 +244,7 @@ export const FishboneRootCauseStudio: React.FC = () => {
                 style={{
                   padding: '8px 12px',
                   borderRadius: 'var(--radius-sm)',
-                  background: 'rgba(255, 255, 255, 0.03)',
+                  background: 'color-mix(in srgb, var(--text-primary) 3%, transparent)',
                   border: '1px solid var(--border-subtle)',
                   fontSize: '0.775rem',
                   color: 'var(--text-primary)',
@@ -262,7 +262,7 @@ export const FishboneRootCauseStudio: React.FC = () => {
 
         {/* 5-Whys Progressive Step Cascade */}
         <div style={{
-          background: 'rgba(15, 23, 42, 0.7)',
+          background: 'color-mix(in srgb, var(--bg-app) 70%, transparent)',
           padding: '16px',
           borderRadius: 'var(--radius-sm)',
           border: '1px solid var(--border-medium)',
@@ -286,7 +286,7 @@ export const FishboneRootCauseStudio: React.FC = () => {
                 style={{
                   padding: '8px 10px',
                   borderRadius: 'var(--radius-sm)',
-                  background: idx === fiveWhysStep - 1 ? 'rgba(212, 175, 55, 0.1)' : 'rgba(255, 255, 255, 0.02)',
+                  background: idx === fiveWhysStep - 1 ? 'color-mix(in srgb, var(--accent-gold) 10%, transparent)' : 'color-mix(in srgb, var(--text-primary) 2%, transparent)',
                   borderLeft: idx === fiveWhysStep - 1 ? '3px solid var(--accent-gold)' : '3px solid var(--border-subtle)',
                   fontSize: '0.75rem'
                 }}

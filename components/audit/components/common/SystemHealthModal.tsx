@@ -189,9 +189,9 @@ export const SystemHealthModal: React.FC<{ isOpen: boolean; onClose: () => void 
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              boxShadow: '0 0 15px rgba(16, 185, 129, 0.3)'
+              boxShadow: '0 0 15px color-mix(in srgb, var(--status-pass) 30%, transparent)'
             }}>
-              <Cpu size={20} color="#04142F" />
+              <Cpu size={20} color="var(--brand-navy-dark)" />
             </div>
             <div>
               <h3 style={{ fontSize: '1.1rem', margin: 0, fontWeight: 700 }}>
@@ -203,6 +203,8 @@ export const SystemHealthModal: React.FC<{ isOpen: boolean; onClose: () => void 
             </div>
           </div>
           <button
+            type="button"
+            aria-label="Close system health modal"
             onClick={onClose}
             className="btn btn-ghost"
             style={{ padding: 6, borderRadius: '50%' }}

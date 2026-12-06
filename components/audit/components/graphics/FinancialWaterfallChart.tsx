@@ -42,7 +42,7 @@ export const FinancialWaterfallChart: React.FC = () => {
       type: 'BASE',
       amountLakhs: baseSpendLakhs,
       deltaLakhs: baseSpendLakhs,
-      color: '#3B82F6',
+      color: 'var(--status-info)',
       category: 'BASE_POPULATION',
       notes: 'Total audited population spend across active engagements.',
       department: 'Enterprise Scope'
@@ -57,7 +57,7 @@ export const FinancialWaterfallChart: React.FC = () => {
         type: 'LEAKAGE',
         amountLakhs: Math.max(0, baseSpendLakhs - (f.financialExposureINR / 100000)),
         deltaLakhs: -(f.financialExposureINR / 100000),
-        color: f.riskRating === 'CRITICAL' ? '#F43F5E' : '#FB7185',
+        color: f.riskRating === 'CRITICAL' ? 'var(--risk-critical)' : 'var(--risk-critical)',
         category: f.departmentId,
         notes: f.condition || f.title,
         department: f.departmentId
@@ -72,7 +72,7 @@ export const FinancialWaterfallChart: React.FC = () => {
       type: 'RECOVERY',
       amountLakhs: totalDebits / 100000,
       deltaLakhs: totalDebits / 100000,
-      color: '#10B981',
+      color: 'var(--status-pass)',
       category: 'AUDIT_RECOVERY',
       notes: 'Debit notes executed against contractor bills.',
       department: 'Internal Audit'
@@ -134,33 +134,33 @@ export const FinancialWaterfallChart: React.FC = () => {
         {/* High-Impact Stat Badges */}
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{
-            background: 'rgba(225, 29, 72, 0.12)',
-            border: '1px solid rgba(225, 29, 72, 0.3)',
+            background: 'color-mix(in srgb, var(--risk-critical) 12%, transparent)',
+            border: '1px solid color-mix(in srgb, var(--risk-critical) 30%, transparent)',
             borderRadius: 'var(--radius-sm)',
             padding: '6px 12px',
             textAlign: 'right'
           }}>
-            <div style={{ fontSize: '0.675rem', color: '#FB7185', fontWeight: 600 }}>Identified Leakage</div>
+            <div style={{ fontSize: '0.675rem', color: 'var(--risk-critical)', fontWeight: 600 }}>Identified Leakage</div>
             <div style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--risk-critical)' }}>
               ₹{totalIdentifiedLeakage.toFixed(2)} L
             </div>
           </div>
 
           <div style={{
-            background: 'rgba(16, 185, 129, 0.12)',
-            border: '1px solid rgba(16, 185, 129, 0.3)',
+            background: 'color-mix(in srgb, var(--status-pass) 12%, transparent)',
+            border: '1px solid color-mix(in srgb, var(--status-pass) 30%, transparent)',
             borderRadius: 'var(--radius-sm)',
             padding: '6px 12px',
             textAlign: 'right'
           }}>
-            <div style={{ fontSize: '0.675rem', color: '#34D399', fontWeight: 600 }}>Secured Recoveries</div>
+            <div style={{ fontSize: '0.675rem', color: 'var(--status-pass)', fontWeight: 600 }}>Secured Recoveries</div>
             <div style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--status-pass)' }}>
               ₹{totalRecoveredAndProtected.toFixed(2)} L
             </div>
           </div>
 
           <div style={{
-            background: 'rgba(212, 175, 55, 0.12)',
+            background: 'color-mix(in srgb, var(--accent-gold) 12%, transparent)',
             border: '1px solid var(--accent-gold)',
             borderRadius: 'var(--radius-sm)',
             padding: '6px 12px',
@@ -183,8 +183,8 @@ export const FinancialWaterfallChart: React.FC = () => {
           <defs>
             {/* Subtle Grid Lines */}
             <linearGradient id="barGlow" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#D4AF37" stopOpacity="0.8" />
-              <stop offset="100%" stopColor="#B8860B" stopOpacity="0.3" />
+              <stop offset="0%" stopColor="var(--accent-gold)" stopOpacity="0.8" />
+              <stop offset="100%" stopColor="var(--accent-gold)" stopOpacity="0.3" />
             </linearGradient>
           </defs>
 
@@ -198,7 +198,7 @@ export const FinancialWaterfallChart: React.FC = () => {
                   y1={y}
                   x2={chartWidth - paddingRight}
                   y2={y}
-                  stroke="rgba(255, 255, 255, 0.07)"
+                  stroke="color-mix(in srgb, var(--text-primary) 7%, transparent)"
                   strokeDasharray="4 4"
                 />
                 <text
@@ -253,7 +253,7 @@ export const FinancialWaterfallChart: React.FC = () => {
                     y1={getY(step.amountLakhs)}
                     x2={x + colWidth + (colWidth - barWidth) / 2}
                     y2={getY(step.amountLakhs)}
-                    stroke="rgba(255, 255, 255, 0.2)"
+                    stroke="color-mix(in srgb, var(--text-primary) 20%, transparent)"
                     strokeDasharray="2 2"
                   />
                 )}
@@ -267,7 +267,7 @@ export const FinancialWaterfallChart: React.FC = () => {
                   rx={4}
                   fill={step.color}
                   opacity={isHovered ? 1 : 0.85}
-                  stroke={isHovered ? '#FFFFFF' : 'rgba(255, 255, 255, 0.15)'}
+                  stroke={isHovered ? 'var(--text-on-accent)' : 'color-mix(in srgb, var(--text-primary) 15%, transparent)'}
                   strokeWidth={isHovered ? 2 : 1}
                 />
 
@@ -275,7 +275,7 @@ export const FinancialWaterfallChart: React.FC = () => {
                 <text
                   x={x + barWidth / 2}
                   y={rectY - 6}
-                  fill={step.type === 'LEAKAGE' ? '#FB7185' : step.type === 'RECOVERY' ? '#34D399' : 'var(--text-primary)'}
+                  fill={step.type === 'LEAKAGE' ? 'var(--risk-critical)' : step.type === 'RECOVERY' ? 'var(--status-pass)' : 'var(--text-primary)'}
                   fontSize="8.5"
                   fontFamily="var(--font-mono)"
                   fontWeight="700"
@@ -306,7 +306,7 @@ export const FinancialWaterfallChart: React.FC = () => {
 
       {/* Interactive Drilldown Card for Hovered Step */}
       <div style={{
-        background: hoveredStep ? 'rgba(212, 175, 55, 0.08)' : 'rgba(255, 255, 255, 0.02)',
+        background: hoveredStep ? 'color-mix(in srgb, var(--accent-gold) 8%, transparent)' : 'color-mix(in srgb, var(--text-primary) 2%, transparent)',
         border: hoveredStep ? '1px solid var(--accent-gold)' : '1px solid var(--border-subtle)',
         borderRadius: 'var(--radius-sm)',
         padding: '12px 16px',
@@ -324,11 +324,11 @@ export const FinancialWaterfallChart: React.FC = () => {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: '#080D1A'
+            color: 'var(--brand-navy-dark)'
           }}>
-            {hoveredStep?.type === 'LEAKAGE' ? <TrendingDown size={18} color="#FFF" /> :
-             hoveredStep?.type === 'RECOVERY' ? <ShieldCheck size={18} color="#FFF" /> :
-             <Coins size={18} color={hoveredStep ? '#080D1A' : 'var(--accent-gold)'} />}
+            {hoveredStep?.type === 'LEAKAGE' ? <TrendingDown size={18} color="var(--text-on-accent)" /> :
+             hoveredStep?.type === 'RECOVERY' ? <ShieldCheck size={18} color="var(--text-on-accent)" /> :
+             <Coins size={18} color={hoveredStep ? 'var(--brand-navy-dark)' : 'var(--accent-gold)'} />}
           </div>
 
           <div>
@@ -339,7 +339,7 @@ export const FinancialWaterfallChart: React.FC = () => {
               {hoveredStep && (
                 <span className="badge" style={{
                   background: hoveredStep.type === 'LEAKAGE' ? 'var(--risk-critical-subtle)' : 'var(--status-pass-subtle)',
-                  color: hoveredStep.type === 'LEAKAGE' ? '#FB7185' : '#34D399',
+                  color: hoveredStep.type === 'LEAKAGE' ? 'var(--risk-critical)' : 'var(--status-pass)',
                   fontSize: '0.65rem'
                 }}>
                   {hoveredStep.department}

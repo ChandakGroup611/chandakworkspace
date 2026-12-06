@@ -280,7 +280,7 @@ export function UserModuleAccessModal({
   if (!isOpen || !user) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-background/80 backdrop-blur-sm animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-background/80 animate-in fade-in duration-150">
       <div className="relative w-full max-w-2xl bg-surface border border-border rounded-xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
         
         {/* Header */}
@@ -293,8 +293,10 @@ export function UserModuleAccessModal({
               User: <span className="font-medium text-foreground">{user.full_name}</span> ({user.email})
             </p>
           </div>
-          <button 
-            onClick={onClose} 
+          <button
+            type="button"
+            aria-label="Close module access modal"
+            onClick={onClose}
             className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors"
           >
             <X className="h-4 w-4" />

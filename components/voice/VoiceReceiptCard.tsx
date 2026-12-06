@@ -43,10 +43,10 @@ export function VoiceReceiptCard({ receipt, onClose }: { receipt: VoiceReceiptDa
   };
 
   return (
-    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-3">
+    <div className="rounded-xl border border-success-border bg-success-soft p-4 space-y-3">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2">
-          <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          <CheckCircle2 className="h-5 w-5 text-success-text shrink-0" />
           <div>
             <div className="text-sm font-semibold text-foreground">
               {receipt.module} Created — Action Receipt

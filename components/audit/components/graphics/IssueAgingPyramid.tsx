@@ -44,7 +44,7 @@ export const IssueAgingPyramid: React.FC = () => {
       highCount: openFindings.filter(f => f.riskRating === 'HIGH').length,
       mediumCount: openFindings.filter(f => f.riskRating === 'MEDIUM').length,
       exposureINR: openFindings.reduce((sum, f) => sum + (f.financialExposureINR || 0), 0),
-      color: '#10B981',
+      color: 'var(--status-pass)',
       status: 'CURRENT',
       slaBreachSummary: 'Within standard 30-day initial management response window.',
       actionItems: openFindings.map(f => `${f.id}: ${f.title}`)
@@ -58,7 +58,7 @@ export const IssueAgingPyramid: React.FC = () => {
       highCount: 0,
       mediumCount: 0,
       exposureINR: 0,
-      color: '#F59E0B',
+      color: 'var(--risk-medium)',
       status: 'ATTENTION',
       slaBreachSummary: 'Management draft response received; awaiting evidence validation.',
       actionItems: []
@@ -72,7 +72,7 @@ export const IssueAgingPyramid: React.FC = () => {
       highCount: 0,
       mediumCount: 0,
       exposureINR: 0,
-      color: '#EA580C',
+      color: 'var(--risk-high)',
       status: 'CRITICAL_AGING',
       slaBreachSummary: 'Target implementation date passed; escalation served.',
       actionItems: []
@@ -86,7 +86,7 @@ export const IssueAgingPyramid: React.FC = () => {
       highCount: 0,
       mediumCount: 0,
       exposureINR: 0,
-      color: '#E11D48',
+      color: 'var(--risk-critical)',
       status: 'BOARD_ESCALATION',
       slaBreachSummary: 'Overdue > 90 days. Mandatory submission to Board Audit Committee.',
       actionItems: []
@@ -119,13 +119,13 @@ export const IssueAgingPyramid: React.FC = () => {
 
         <div style={{ display: 'flex', gap: 10 }}>
           <div style={{
-            background: 'rgba(225, 29, 72, 0.12)',
-            border: '1px solid rgba(225, 29, 72, 0.3)',
+            background: 'color-mix(in srgb, var(--risk-critical) 12%, transparent)',
+            border: '1px solid color-mix(in srgb, var(--risk-critical) 30%, transparent)',
             borderRadius: 'var(--radius-sm)',
             padding: '6px 12px',
             textAlign: 'right'
           }}>
-            <div style={{ fontSize: '0.675rem', color: '#FB7185', fontWeight: 600 }}>Overdue &gt; 60 Days</div>
+            <div style={{ fontSize: '0.675rem', color: 'var(--risk-critical)', fontWeight: 600 }}>Overdue &gt; 60 Days</div>
             <div style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--risk-critical)' }}>
               {totalOverdueCount} Findings (₹{(tiers[2].exposureINR + tiers[3].exposureINR) / 100000} L)
             </div>
@@ -140,7 +140,7 @@ export const IssueAgingPyramid: React.FC = () => {
           <svg viewBox="0 0 360 260" style={{ width: '100%', maxWidth: 380, overflow: 'visible' }}>
             <defs>
               <filter id="tierGlow" x="-20%" y="-20%" width="140%" height="140%">
-                <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="#D4AF37" floodOpacity="0.4" />
+                <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="var(--accent-gold)" floodOpacity="0.4" />
               </filter>
             </defs>
 
@@ -151,7 +151,7 @@ export const IssueAgingPyramid: React.FC = () => {
                 id: 'TIER_90_PLUS',
                 path: 'M 100 20 L 260 20 L 245 70 L 115 70 Z',
                 label: '> 90 Days',
-                color: '#E11D48',
+                color: 'var(--risk-critical)',
                 tier: tiers[3]
               },
               // Tier 3: 61-90 Days
@@ -159,7 +159,7 @@ export const IssueAgingPyramid: React.FC = () => {
                 id: 'TIER_61_90',
                 path: 'M 115 76 L 245 76 L 230 126 L 130 126 Z',
                 label: '61 - 90 Days',
-                color: '#EA580C',
+                color: 'var(--risk-high)',
                 tier: tiers[2]
               },
               // Tier 2: 31-60 Days
@@ -167,7 +167,7 @@ export const IssueAgingPyramid: React.FC = () => {
                 id: 'TIER_31_60',
                 path: 'M 130 132 L 230 132 L 210 182 L 150 182 Z',
                 label: '31 - 60 Days',
-                color: '#F59E0B',
+                color: 'var(--risk-medium)',
                 tier: tiers[1]
               },
               // Tier 1: 0-30 Days (Base)
@@ -175,7 +175,7 @@ export const IssueAgingPyramid: React.FC = () => {
                 id: 'TIER_0_30',
                 path: 'M 150 188 L 210 188 L 195 238 L 165 238 Z',
                 label: '< 30 Days',
-                color: '#10B981',
+                color: 'var(--status-pass)',
                 tier: tiers[0]
               }
             ].map(layer => {
@@ -190,7 +190,7 @@ export const IssueAgingPyramid: React.FC = () => {
                     d={layer.path}
                     fill={layer.color}
                     opacity={isSelected ? 1 : 0.75}
-                    stroke={isSelected ? '#FFFFFF' : 'rgba(255, 255, 255, 0.2)'}
+                    stroke={isSelected ? 'var(--text-on-accent)' : 'color-mix(in srgb, var(--text-primary) 20%, transparent)'}
                     strokeWidth={isSelected ? 2.5 : 1}
                     filter={isSelected ? 'url(#tierGlow)' : 'none'}
                   />
@@ -199,7 +199,7 @@ export const IssueAgingPyramid: React.FC = () => {
                   <text
                     x="180"
                     y={layer.id === 'TIER_90_PLUS' ? 42 : layer.id === 'TIER_61_90' ? 98 : layer.id === 'TIER_31_60' ? 154 : 210}
-                    fill="#FFFFFF"
+                    fill="var(--text-on-accent)"
                     fontSize="10"
                     fontFamily="var(--font-heading)"
                     fontWeight="800"
@@ -211,7 +211,7 @@ export const IssueAgingPyramid: React.FC = () => {
                   <text
                     x="180"
                     y={layer.id === 'TIER_90_PLUS' ? 56 : layer.id === 'TIER_61_90' ? 112 : layer.id === 'TIER_31_60' ? 168 : 224}
-                    fill="rgba(255, 255, 255, 0.85)"
+                    fill="color-mix(in srgb, var(--text-on-accent) 85%, transparent)"
                     fontSize="8"
                     fontFamily="var(--font-mono)"
                     fontWeight="600"
@@ -244,7 +244,7 @@ export const IssueAgingPyramid: React.FC = () => {
             </div>
             <span className="badge" style={{
               background: selectedTier.status === 'BOARD_ESCALATION' ? 'var(--risk-critical-subtle)' : 'var(--bg-surface-elevated)',
-              color: selectedTier.status === 'BOARD_ESCALATION' ? '#FB7185' : 'var(--accent-gold)',
+              color: selectedTier.status === 'BOARD_ESCALATION' ? 'var(--risk-critical)' : 'var(--accent-gold)',
               fontSize: '0.65rem'
             }}>
               {selectedTier.status.replace(/_/g, ' ')}
@@ -259,11 +259,11 @@ export const IssueAgingPyramid: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
             <div style={{ background: 'var(--bg-surface-elevated)', padding: '6px 8px', borderRadius: 4, textAlign: 'center' }}>
               <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>Critical Risk</div>
-              <div style={{ fontSize: '0.9rem', fontWeight: 800, color: '#FB7185' }}>{selectedTier.criticalCount}</div>
+              <div style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--risk-critical)' }}>{selectedTier.criticalCount}</div>
             </div>
             <div style={{ background: 'var(--bg-surface-elevated)', padding: '6px 8px', borderRadius: 4, textAlign: 'center' }}>
               <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>High Risk</div>
-              <div style={{ fontSize: '0.9rem', fontWeight: 800, color: '#FB923C' }}>{selectedTier.highCount}</div>
+              <div style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--risk-high)' }}>{selectedTier.highCount}</div>
             </div>
             <div style={{ background: 'var(--bg-surface-elevated)', padding: '6px 8px', borderRadius: 4, textAlign: 'center' }}>
               <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>Exposure</div>
@@ -284,7 +284,7 @@ export const IssueAgingPyramid: React.FC = () => {
                   display: 'flex',
                   alignItems: 'flex-start',
                   gap: 6,
-                  background: 'rgba(0, 0, 0, 0.2)',
+                  background: 'color-mix(in srgb, var(--bg-app) 20%, transparent)',
                   padding: '6px 8px',
                   borderRadius: 4
                 }}>

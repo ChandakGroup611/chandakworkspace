@@ -84,7 +84,7 @@ export const LaborCampHseAuditView: React.FC = () => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Banner / Macro KPIs */}
       <div style={{
-        background: 'linear-gradient(135deg, var(--bg-surface) 0%, rgba(244, 63, 94, 0.05) 100%)',
+        background: 'linear-gradient(135deg, var(--bg-surface) 0%, color-mix(in srgb, var(--risk-critical) 5%, transparent) 100%)',
         border: '1px solid var(--border-medium)',
         borderRadius: 'var(--radius-md)',
         padding: '20px'
@@ -125,30 +125,30 @@ export const LaborCampHseAuditView: React.FC = () => {
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 16px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <CheckCircle2 size={14} color="#10B981" /> Biometric Turnstile Verified
+              <CheckCircle2 size={14} color="var(--status-pass)" /> Biometric Turnstile Verified
             </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: '#10B981' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: 'var(--status-pass)' }}>
               {totalBiometricHeadcount} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Workers/Day</span>
             </div>
           </div>
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 16px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <AlertTriangle size={14} color="#FB7185" /> Ghost Worker Discrepancy
+              <AlertTriangle size={14} color="var(--risk-critical)" /> Ghost Worker Discrepancy
             </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: '#FB7185' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: 'var(--risk-critical)' }}>
               {totalGhostWorkerVariance} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Ghost Workers</span>
             </div>
-            <div style={{ fontSize: '0.7rem', color: '#FB7185', marginTop: 2 }}>
+            <div style={{ fontSize: '0.7rem', color: 'var(--risk-critical)', marginTop: 2 }}>
               ₹{totalGhostExposureLakhs.toFixed(2)} Lakhs/mo cash leakage
             </div>
           </div>
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 16px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <ShieldAlert size={14} color="#F59E0B" /> Insurance Health Alerts
+              <ShieldAlert size={14} color="var(--risk-medium)" /> Insurance Health Alerts
             </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: lapsedInsuranceCount > 0 ? '#FB7185' : '#10B981' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: lapsedInsuranceCount > 0 ? 'var(--risk-critical)' : 'var(--status-pass)' }}>
               {lapsedInsuranceCount} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Lapsed Policies</span>
             </div>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: 2 }}>
@@ -182,7 +182,7 @@ export const LaborCampHseAuditView: React.FC = () => {
 
               return (
                 <tr key={labor.id} style={{
-                  backgroundColor: isInsuranceLapsed ? 'rgba(239, 68, 68, 0.06)' : undefined
+                  backgroundColor: isInsuranceLapsed ? 'color-mix(in srgb, var(--risk-critical) 6%, transparent)' : undefined
                 }}>
                   <td>
                     <div style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.85rem' }}>
@@ -203,7 +203,7 @@ export const LaborCampHseAuditView: React.FC = () => {
                   <td>
                     <div style={{ fontSize: '0.8rem' }}>
                       <div>Billed: <strong>{labor.dailyAverageBilledHeadcount}</strong></div>
-                      <div style={{ color: '#10B981' }}>Biometric: <strong>{labor.biometricTurnstileHeadcount}</strong></div>
+                      <div style={{ color: 'var(--status-pass)' }}>Biometric: <strong>{labor.biometricTurnstileHeadcount}</strong></div>
                     </div>
                   </td>
 
@@ -211,7 +211,7 @@ export const LaborCampHseAuditView: React.FC = () => {
                     <div style={{
                       fontWeight: 700,
                       fontSize: '0.9rem',
-                      color: hasGhostWorkers ? '#FB7185' : '#10B981'
+                      color: hasGhostWorkers ? 'var(--risk-critical)' : 'var(--status-pass)'
                     }}>
                       {labor.ghostLaborVarianceCount > 0 ? `+${labor.ghostLaborVarianceCount} Ghost` : 'Matched'}
                     </div>
@@ -221,7 +221,7 @@ export const LaborCampHseAuditView: React.FC = () => {
                     <div style={{
                       fontWeight: 700,
                       fontSize: '0.875rem',
-                      color: labor.ghostLaborWageExposureINR > 0 ? '#FB7185' : 'var(--text-secondary)'
+                      color: labor.ghostLaborWageExposureINR > 0 ? 'var(--risk-critical)' : 'var(--text-secondary)'
                     }}>
                       ₹{(labor.ghostLaborWageExposureINR / 100000).toFixed(2)} L
                     </div>
@@ -233,7 +233,7 @@ export const LaborCampHseAuditView: React.FC = () => {
                         display: 'flex',
                         alignItems: 'center',
                         gap: 4,
-                        color: labor.carInsuranceValid ? '#10B981' : '#FB7185',
+                        color: labor.carInsuranceValid ? 'var(--status-pass)' : 'var(--risk-critical)',
                         fontWeight: 600
                       }}>
                         {labor.carInsuranceValid ? <CheckCircle2 size={12} /> : <AlertTriangle size={12} />}
@@ -243,7 +243,7 @@ export const LaborCampHseAuditView: React.FC = () => {
                         display: 'flex',
                         alignItems: 'center',
                         gap: 4,
-                        color: labor.workmenCompensationValid ? '#10B981' : '#FB7185'
+                        color: labor.workmenCompensationValid ? 'var(--status-pass)' : 'var(--risk-critical)'
                       }}>
                         WC: {labor.workmenCompensationValid ? 'Active' : 'LAPSED!'}
                       </span>
@@ -252,11 +252,11 @@ export const LaborCampHseAuditView: React.FC = () => {
 
                   <td>
                     <div style={{ fontSize: '0.75rem' }}>
-                      <div style={{ color: labor.safetyViolationsCount > 0 ? '#FB7185' : '#10B981', fontWeight: 600 }}>
+                      <div style={{ color: labor.safetyViolationsCount > 0 ? 'var(--risk-critical)' : 'var(--status-pass)', fontWeight: 600 }}>
                         {labor.safetyViolationsCount} Violations
                       </div>
                       {labor.uncollectedSafetyFinesINR > 0 && (
-                        <div style={{ fontSize: '0.7rem', color: '#F59E0B' }}>
+                        <div style={{ fontSize: '0.7rem', color: 'var(--risk-medium)' }}>
                           Fines: ₹{(labor.uncollectedSafetyFinesINR / 1000).toFixed(0)}k
                         </div>
                       )}
@@ -279,7 +279,7 @@ export const LaborCampHseAuditView: React.FC = () => {
                       {hasGhostWorkers && canRealEstate && (
                         <button
                           className="btn btn-secondary"
-                          style={{ padding: '4px 8px', fontSize: '0.7rem', color: '#F59E0B' }}
+                          style={{ padding: '4px 8px', fontSize: '0.7rem', color: 'var(--risk-medium)' }}
                           onClick={() => handleOpenDebitModal(labor)}
                         >
                           <Coins size={12} /> Debit Note

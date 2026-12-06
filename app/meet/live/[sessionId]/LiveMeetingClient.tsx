@@ -595,7 +595,7 @@ export default function LiveMeetingClient({
                 href={teamsHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#4B53BC] px-3.5 text-[13px] font-semibold text-white hover:bg-[#3C4299]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-[13px] font-semibold text-accent-contrast hover:opacity-90"
               >
                 <Video className="h-4 w-4" aria-hidden /> Open Teams <ExternalLink className="h-3 w-3 opacity-80" aria-hidden />
               </a>
@@ -788,15 +788,16 @@ export default function LiveMeetingClient({
 
       {/* Set/Edit Video Call Modal */}
       {showVideoModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-in fade-in duration-150">
           <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl border border-border bg-surface p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <div className="flex items-center gap-2 text-foreground font-semibold text-sm">
-                <Video className="h-4 w-4 text-emerald-500" />
+                <Video className="h-4 w-4 text-success-text" />
                 <span>Configure Video Call Link</span>
               </div>
               <button
                 type="button"
+                aria-label="Close video link modal"
                 onClick={() => setShowVideoModal(false)}
                 className="p-1 text-muted hover:text-foreground rounded-lg"
               >

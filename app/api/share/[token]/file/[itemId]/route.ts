@@ -20,6 +20,7 @@ function deny(status: number, message: string) {
   return new NextResponse(message, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
 }
 
+/* ui-audit-allow hex-literal: SVG composite watermark rasterized server-side by sharp where CSS variables do not resolve */
 async function watermarkImage(input: Buffer, text: string): Promise<Buffer> {
   const sharp = (await import("sharp")).default;
   const img = sharp(input, { failOn: "none", animated: false }).rotate();

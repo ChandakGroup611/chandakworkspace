@@ -79,7 +79,7 @@ export const AuditorResourceBurnGantt: React.FC = () => {
 
       {/* Interactive Visual Gantt Grid */}
       <div style={{
-        background: 'rgba(5, 10, 22, 0.75)',
+        background: 'color-mix(in srgb, var(--bg-app) 75%, transparent)',
         borderRadius: 'var(--radius-sm)',
         border: '1px solid var(--border-subtle)',
         padding: '16px',
@@ -109,10 +109,10 @@ export const AuditorResourceBurnGantt: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {schedules.map(eng => {
             const isSelected = selectedEng?.id === eng.id;
-            let barColor = 'linear-gradient(90deg, #10B981, #059669)';
-            if (eng.status === 'IN_FIELDWORK') barColor = 'linear-gradient(90deg, #F59E0B, #D97706)';
-            if (eng.status === 'IN_REVIEW') barColor = 'linear-gradient(90deg, #06B6D4, #0891B2)';
-            if (eng.status === 'NOT_STARTED') barColor = 'linear-gradient(90deg, rgba(255,255,255,0.1), rgba(255,255,255,0.05))';
+            let barColor = 'linear-gradient(90deg, var(--status-pass), #059669)';
+            if (eng.status === 'IN_FIELDWORK') barColor = 'linear-gradient(90deg, var(--risk-medium), #D97706)';
+            if (eng.status === 'IN_REVIEW') barColor = 'linear-gradient(90deg, var(--risk-low), #0891B2)';
+            if (eng.status === 'NOT_STARTED') barColor = 'linear-gradient(90deg, color-mix(in srgb, var(--text-primary) 10%, transparent), color-mix(in srgb, var(--text-primary) 5%, transparent))';
 
             return (
               <div
@@ -125,7 +125,7 @@ export const AuditorResourceBurnGantt: React.FC = () => {
                   alignItems: 'center',
                   padding: '6px 8px',
                   borderRadius: 'var(--radius-sm)',
-                  background: isSelected ? 'rgba(212, 175, 55, 0.12)' : 'rgba(255, 255, 255, 0.02)',
+                  background: isSelected ? 'color-mix(in srgb, var(--accent-gold) 12%, transparent)' : 'color-mix(in srgb, var(--text-primary) 2%, transparent)',
                   border: isSelected ? '1px solid var(--accent-gold)' : '1px solid transparent',
                   cursor: 'pointer',
                   transition: 'all var(--transition-fast)'
@@ -152,9 +152,9 @@ export const AuditorResourceBurnGantt: React.FC = () => {
                   justifyContent: 'center',
                   fontSize: '0.65rem',
                   fontWeight: 700,
-                  color: eng.status === 'NOT_STARTED' ? 'var(--text-muted)' : '#080D1A',
+                  color: eng.status === 'NOT_STARTED' ? 'var(--text-muted)' : 'var(--brand-navy-dark)',
                   padding: '0 6px',
-                  boxShadow: eng.status === 'IN_FIELDWORK' ? '0 0 8px rgba(245, 158, 11, 0.4)' : 'none'
+                  boxShadow: eng.status === 'IN_FIELDWORK' ? '0 0 8px color-mix(in srgb, var(--risk-medium) 40%, transparent)' : 'none'
                 }}>
                   {eng.status.replace(/_/g, ' ')}
                 </div>
@@ -172,7 +172,7 @@ export const AuditorResourceBurnGantt: React.FC = () => {
           alignItems: 'center',
           padding: '10px 14px',
           borderRadius: 'var(--radius-sm)',
-          background: 'rgba(212, 175, 55, 0.08)',
+          background: 'color-mix(in srgb, var(--accent-gold) 8%, transparent)',
           border: '1px solid var(--accent-gold)',
           fontSize: '0.775rem'
         }}>

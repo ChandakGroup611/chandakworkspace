@@ -76,7 +76,7 @@ export const AuditVelocityChart: React.FC = () => {
         </div>
 
         {/* View Toggle */}
-        <div style={{ display: 'flex', gap: 4, background: 'rgba(255, 255, 255, 0.05)', padding: 3, borderRadius: 'var(--radius-sm)' }}>
+        <div style={{ display: 'flex', gap: 4, background: 'color-mix(in srgb, var(--text-primary) 5%, transparent)', padding: 3, borderRadius: 'var(--radius-sm)' }}>
           <button
             onClick={() => setMetricFilter('ALL')}
             style={{
@@ -84,7 +84,7 @@ export const AuditVelocityChart: React.FC = () => {
               fontSize: '0.7rem',
               fontWeight: 600,
               background: metricFilter === 'ALL' ? 'var(--accent-gold)' : 'transparent',
-              color: metricFilter === 'ALL' ? '#080D1A' : 'var(--text-secondary)',
+              color: metricFilter === 'ALL' ? 'var(--brand-navy-dark)' : 'var(--text-secondary)',
               border: 'none',
               borderRadius: 4,
               cursor: 'pointer'
@@ -99,7 +99,7 @@ export const AuditVelocityChart: React.FC = () => {
               fontSize: '0.7rem',
               fontWeight: 600,
               background: metricFilter === 'AUDITS' ? 'var(--accent-gold)' : 'transparent',
-              color: metricFilter === 'AUDITS' ? '#080D1A' : 'var(--text-secondary)',
+              color: metricFilter === 'AUDITS' ? 'var(--brand-navy-dark)' : 'var(--text-secondary)',
               border: 'none',
               borderRadius: 4,
               cursor: 'pointer'
@@ -114,7 +114,7 @@ export const AuditVelocityChart: React.FC = () => {
               fontSize: '0.7rem',
               fontWeight: 600,
               background: metricFilter === 'FINDINGS' ? 'var(--accent-gold)' : 'transparent',
-              color: metricFilter === 'FINDINGS' ? '#080D1A' : 'var(--text-secondary)',
+              color: metricFilter === 'FINDINGS' ? 'var(--brand-navy-dark)' : 'var(--text-secondary)',
               border: 'none',
               borderRadius: 4,
               cursor: 'pointer'
@@ -135,12 +135,12 @@ export const AuditVelocityChart: React.FC = () => {
           <defs>
             {/* Gradients */}
             <linearGradient id="barPlannedGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="rgba(212, 175, 55, 0.45)" />
-              <stop offset="100%" stopColor="rgba(212, 175, 55, 0.1)" />
+              <stop offset="0%" stopColor="color-mix(in srgb, var(--accent-gold) 45%, transparent)" />
+              <stop offset="100%" stopColor="color-mix(in srgb, var(--accent-gold) 10%, transparent)" />
             </linearGradient>
             <linearGradient id="barCompletedGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#D4AF37" />
-              <stop offset="100%" stopColor="#92400E" />
+              <stop offset="0%" stopColor="var(--accent-gold)" />
+              <stop offset="100%" stopColor="var(--risk-medium-text)" />
             </linearGradient>
           </defs>
 
@@ -154,7 +154,7 @@ export const AuditVelocityChart: React.FC = () => {
                   y1={y}
                   x2={svgWidth - paddingRight}
                   y2={y}
-                  stroke="rgba(255, 255, 255, 0.06)"
+                  stroke="color-mix(in srgb, var(--text-primary) 6%, transparent)"
                   strokeDasharray="4 4"
                 />
                 <text
@@ -212,7 +212,7 @@ export const AuditVelocityChart: React.FC = () => {
               {/* Findings Raised (Coral) */}
               <polyline
                 fill="none"
-                stroke="#F43F5E"
+                stroke="var(--risk-critical)"
                 strokeWidth="2.5"
                 points={raisedPoints}
                 strokeLinecap="round"
@@ -221,7 +221,7 @@ export const AuditVelocityChart: React.FC = () => {
               {/* Findings Remediated (Emerald) */}
               <polyline
                 fill="none"
-                stroke="#10B981"
+                stroke="var(--status-pass)"
                 strokeWidth="2.5"
                 points={remediatedPoints}
                 strokeLinecap="round"
@@ -236,8 +236,8 @@ export const AuditVelocityChart: React.FC = () => {
 
                 return (
                   <g key={i}>
-                    <circle cx={x} cy={yRaised} r="4" fill="#0B1221" stroke="#F43F5E" strokeWidth="2" />
-                    <circle cx={x} cy={yRem} r="4" fill="#0B1221" stroke="#10B981" strokeWidth="2" />
+                    <circle cx={x} cy={yRaised} r="4" fill="var(--bg-surface)" stroke="var(--risk-critical)" strokeWidth="2" />
+                    <circle cx={x} cy={yRem} r="4" fill="var(--bg-surface)" stroke="var(--status-pass)" strokeWidth="2" />
                   </g>
                 );
               })}
@@ -261,7 +261,7 @@ export const AuditVelocityChart: React.FC = () => {
                   y={paddingTop}
                   width={stepX}
                   height={chartHeight + 30}
-                  fill={isHovered ? 'rgba(255, 255, 255, 0.05)' : 'transparent'}
+                  fill={isHovered ? 'color-mix(in srgb, var(--text-primary) 5%, transparent)' : 'transparent'}
                 />
 
                 {isHovered && (
@@ -310,12 +310,12 @@ export const AuditVelocityChart: React.FC = () => {
                 <strong>{hoveredData.plannedAudits} / {hoveredData.completedAudits} audits</strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-                <span style={{ color: '#F43F5E' }}>Findings Raised:</span>
-                <strong style={{ color: '#F43F5E' }}>+{hoveredData.findingsRaised}</strong>
+                <span style={{ color: 'var(--risk-critical)' }}>Findings Raised:</span>
+                <strong style={{ color: 'var(--risk-critical)' }}>+{hoveredData.findingsRaised}</strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-                <span style={{ color: '#10B981' }}>Findings Resolved:</span>
-                <strong style={{ color: '#10B981' }}>{hoveredData.findingsRemediated}</strong>
+                <span style={{ color: 'var(--status-pass)' }}>Findings Resolved:</span>
+                <strong style={{ color: 'var(--status-pass)' }}>{hoveredData.findingsRemediated}</strong>
               </div>
               {hoveredData.mandaysUtilized > 0 && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginTop: 2, paddingTop: 2, borderTop: '1px dashed var(--border-subtle)' }}>
@@ -336,23 +336,23 @@ export const AuditVelocityChart: React.FC = () => {
         gap: 24,
         marginTop: 'auto',
         paddingTop: 10,
-        borderTop: '1px solid rgba(255, 255, 255, 0.05)',
+        borderTop: '1px solid color-mix(in srgb, var(--text-primary) 5%, transparent)',
         fontSize: '0.725rem'
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ width: 12, height: 8, background: 'rgba(212, 175, 55, 0.45)', borderRadius: 2 }} />
+          <span style={{ width: 12, height: 8, background: 'color-mix(in srgb, var(--accent-gold) 45%, transparent)', borderRadius: 2 }} />
           <span style={{ color: 'var(--text-secondary)' }}>Planned Audits</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ width: 12, height: 8, background: '#D4AF37', borderRadius: 2 }} />
+          <span style={{ width: 12, height: 8, background: 'var(--accent-gold)', borderRadius: 2 }} />
           <span style={{ color: 'var(--text-secondary)' }}>Completed Audits</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ width: 12, height: 3, background: '#F43F5E' }} />
+          <span style={{ width: 12, height: 3, background: 'var(--risk-critical)' }} />
           <span style={{ color: 'var(--text-secondary)' }}>Findings Identified</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ width: 12, height: 3, background: '#10B981' }} />
+          <span style={{ width: 12, height: 3, background: 'var(--status-pass)' }} />
           <span style={{ color: 'var(--text-secondary)' }}>Remediated Actions</span>
         </div>
       </div>

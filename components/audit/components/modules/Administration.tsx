@@ -389,7 +389,7 @@ export const Administration: React.FC = () => {
                             fontSize: '0.7rem',
                             fontWeight: 700,
                             background: perms.maskPan ? 'var(--status-pass-subtle)' : 'var(--bg-surface-elevated)',
-                            color: perms.maskPan ? '#34D399' : 'var(--text-muted)'
+                            color: perms.maskPan ? 'var(--status-pass)' : 'var(--text-muted)'
                           }}
                         >
                           {perms.maskPan ? '✓ Masked' : '✗ Unmasked'}
@@ -404,7 +404,7 @@ export const Administration: React.FC = () => {
                             borderRadius: 4,
                             fontSize: '0.7rem',
                             fontWeight: 700,
-                            background: perms.viewPayroll ? 'rgba(212, 175, 55, 0.15)' : 'var(--bg-surface-elevated)',
+                            background: perms.viewPayroll ? 'color-mix(in srgb, var(--accent-gold) 15%, transparent)' : 'var(--bg-surface-elevated)',
                             color: perms.viewPayroll ? 'var(--accent-gold)' : 'var(--text-muted)'
                           }}
                         >
@@ -420,7 +420,7 @@ export const Administration: React.FC = () => {
                             borderRadius: 4,
                             fontSize: '0.7rem',
                             fontWeight: 700,
-                            background: perms.approveScope ? 'rgba(13, 148, 136, 0.15)' : 'var(--bg-surface-elevated)',
+                            background: perms.approveScope ? 'color-mix(in srgb, var(--accent-teal) 15%, transparent)' : 'var(--bg-surface-elevated)',
                             color: perms.approveScope ? 'var(--accent-teal)' : 'var(--text-muted)'
                           }}
                         >
@@ -436,7 +436,7 @@ export const Administration: React.FC = () => {
                             borderRadius: 4,
                             fontSize: '0.7rem',
                             fontWeight: 700,
-                            background: perms.overrideDoa ? 'rgba(239, 68, 68, 0.15)' : 'var(--bg-surface-elevated)',
+                            background: perms.overrideDoa ? 'color-mix(in srgb, var(--risk-critical) 15%, transparent)' : 'var(--bg-surface-elevated)',
                             color: perms.overrideDoa ? 'var(--risk-critical)' : 'var(--text-muted)'
                           }}
                         >
@@ -453,7 +453,7 @@ export const Administration: React.FC = () => {
                             fontSize: '0.7rem',
                             fontWeight: 700,
                             background: perms.signFinalReport ? 'var(--status-pass-subtle)' : 'var(--bg-surface-elevated)',
-                            color: perms.signFinalReport ? '#34D399' : 'var(--text-muted)'
+                            color: perms.signFinalReport ? 'var(--status-pass)' : 'var(--text-muted)'
                           }}
                         >
                           {perms.signFinalReport ? '✓ Signatory' : '— Denied'}
@@ -468,7 +468,7 @@ export const Administration: React.FC = () => {
                             borderRadius: 4,
                             fontSize: '0.7rem',
                             fontWeight: 700,
-                            background: perms.triggerAdhoc ? 'rgba(212, 175, 55, 0.15)' : 'var(--bg-surface-elevated)',
+                            background: perms.triggerAdhoc ? 'color-mix(in srgb, var(--accent-gold) 15%, transparent)' : 'var(--bg-surface-elevated)',
                             color: perms.triggerAdhoc ? 'var(--accent-gold)' : 'var(--text-muted)'
                           }}
                         >
@@ -485,7 +485,7 @@ export const Administration: React.FC = () => {
                             fontSize: '0.7rem',
                             fontWeight: 700,
                             background: perms.exportRawWorkpapers ? 'var(--status-pass-subtle)' : 'var(--bg-surface-elevated)',
-                            color: perms.exportRawWorkpapers ? '#34D399' : 'var(--text-muted)'
+                            color: perms.exportRawWorkpapers ? 'var(--status-pass)' : 'var(--text-muted)'
                           }}
                         >
                           {perms.exportRawWorkpapers ? '✓ Permitted' : '— Denied'}
@@ -524,8 +524,8 @@ export const Administration: React.FC = () => {
                             width: 28,
                             height: 28,
                             borderRadius: '50%',
-                            background: 'linear-gradient(135deg, var(--accent-gold), #B8860B)',
-                            color: '#080D1A',
+                            background: 'linear-gradient(135deg, var(--accent-gold), var(--accent-gold))',
+                            color: 'var(--brand-navy-dark)',
                             fontWeight: 700,
                             fontSize: '0.75rem',
                             display: 'flex',
@@ -648,7 +648,7 @@ export const Administration: React.FC = () => {
           {/* Verification Results Seal (if triggered) */}
           {ledgerVerified && (
             <div style={{
-              background: 'rgba(16, 185, 129, 0.08)',
+              background: 'color-mix(in srgb, var(--status-pass) 8%, transparent)',
               border: '1px solid var(--status-pass)',
               borderRadius: 'var(--radius-md)',
               padding: '16px 20px',
@@ -659,7 +659,7 @@ export const Administration: React.FC = () => {
               <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
                 <CheckCircle2 size={32} color="var(--status-pass)" />
                 <div>
-                  <div style={{ fontWeight: 700, fontSize: '0.95rem', color: '#34D399' }}>
+                  <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--status-pass)' }}>
                     IMMUTABLE LEDGER VERIFICATION COMPLETED
                   </div>
                   <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: 2 }}>

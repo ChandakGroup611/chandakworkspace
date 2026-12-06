@@ -225,7 +225,7 @@ export const ContinuousAnalytics: React.FC = () => {
 
       {/* Streaming Surveillance Ticker */}
       <div style={{
-        background: 'linear-gradient(90deg, rgba(13, 148, 136, 0.12), rgba(212, 175, 55, 0.08), rgba(13, 148, 136, 0.12))',
+        background: 'linear-gradient(90deg, color-mix(in srgb, var(--accent-teal) 12%, transparent), color-mix(in srgb, var(--accent-gold) 8%, transparent), color-mix(in srgb, var(--accent-teal) 12%, transparent))',
         border: '1px solid var(--accent-teal)',
         borderRadius: 'var(--radius-md)',
         padding: '12px 20px',

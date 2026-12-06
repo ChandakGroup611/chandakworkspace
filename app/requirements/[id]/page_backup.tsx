@@ -166,8 +166,8 @@ export default function RequirementAnalyzePage({ params }: { params: Promise<{ i
 
   if (loadingConfig) {
     return (
-      <div className="h-screen flex flex-col items-center justify-center space-y-4 transition-colors duration-300 bg-[#070913]">
-        <div className="animate-spin h-10 w-10 border-2 border-theme-btn-primary border-t-transparent rounded-full shadow-lg shadow-indigo-500/20" />
+      <div className="h-screen flex flex-col items-center justify-center space-y-4 transition-colors duration-300 bg-background">
+        <div className="animate-spin h-10 w-10 border-2 border-theme-btn-primary border-t-transparent rounded-full shadow-lg shadow-primary/20" />
       </div>
     );
   }
@@ -191,7 +191,7 @@ export default function RequirementAnalyzePage({ params }: { params: Promise<{ i
         <AppCard className={`p-6 shadow-xl border bg-surface border-border`}>
           <form onSubmit={handleSubmit} className="space-y-8">
             {error && (
-              <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-red-600 dark:text-red-400 text-sm flex items-start gap-2">
+              <div className="p-3 bg-danger-soft border border-danger-border rounded-xl text-danger-text text-sm flex items-start gap-2">
                 <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
                 <span>{error}</span>
               </div>
@@ -242,7 +242,7 @@ export default function RequirementAnalyzePage({ params }: { params: Promise<{ i
 
             {/* Technical Section */}
             <div className="space-y-4">
-              <h3 className={`text-sm font-bold flex items-center gap-2 pb-2 border-b text-emerald-700 border-border`}>
+              <h3 className={`text-sm font-bold flex items-center gap-2 pb-2 border-b text-success-text border-border`}>
                 <Server className="h-4 w-4" /> Technical & Execution Scope
               </h3>
               
@@ -283,7 +283,7 @@ export default function RequirementAnalyzePage({ params }: { params: Promise<{ i
 
             {/* Governance & Dependency */}
             <div className="space-y-4">
-              <h3 className={`text-sm font-bold flex items-center gap-2 pb-2 border-b text-amber-700 border-border`}>
+              <h3 className={`text-sm font-bold flex items-center gap-2 pb-2 border-b text-warning-text border-border`}>
                 <Shield className="h-4 w-4" /> Governance & Dependencies
               </h3>
 
@@ -327,7 +327,7 @@ export default function RequirementAnalyzePage({ params }: { params: Promise<{ i
 
             {/* Timelines */}
             <div className="space-y-4">
-              <h3 className={`text-sm font-bold flex items-center gap-2 pb-2 border-b text-pink-700 border-border`}>
+              <h3 className={`text-sm font-bold flex items-center gap-2 pb-2 border-b text-accent border-border`}>
                 <Calendar className="h-4 w-4" /> Schedule & Timelines
               </h3>
 

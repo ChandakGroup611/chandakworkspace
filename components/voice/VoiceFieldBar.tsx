@@ -162,7 +162,7 @@ export function VoiceFieldBar({ entityLabel, onApply }: VoiceFieldBarProps) {
           {errorMsg && <p className="text-[11px] text-danger-text">{errorMsg}</p>}
           {appliedLabels.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
+              <span className="inline-flex items-center gap-1 font-medium text-success-text">
                 <Check className="h-3 w-3" /> Filled:
               </span>
               {appliedLabels.map((lbl) => (

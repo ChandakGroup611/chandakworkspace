@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+/* ui-audit-allow hex-literal: W3C Web App Manifest JSON requires literal hex color strings */
 
 /**
  * Install as an app (approved 1 Dec 2026, board 13 "A"): "Add to home screen" on Android and

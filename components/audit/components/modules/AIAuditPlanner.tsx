@@ -545,7 +545,7 @@ NAME: Ar. Farhan Contractor | DESIGNATION: Head of Design & Site QS | DEPT: Desi
             <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
               {/* AI Lineage Card */}
               <div style={{
-                background: 'linear-gradient(135deg, rgba(13, 148, 136, 0.12), rgba(212, 175, 55, 0.08))',
+                background: 'linear-gradient(135deg, color-mix(in srgb, var(--accent-teal) 12%, transparent), color-mix(in srgb, var(--accent-gold) 8%, transparent))',
                 border: '1px solid var(--accent-teal)',
                 borderRadius: 'var(--radius-md)',
                 padding: '18px 24px',
@@ -560,7 +560,7 @@ NAME: Ar. Farhan Contractor | DESIGNATION: Head of Design & Site QS | DEPT: Desi
                     width: 44,
                     height: 44,
                     borderRadius: 10,
-                    background: 'rgba(13, 148, 136, 0.2)',
+                    background: 'color-mix(in srgb, var(--accent-teal) 20%, transparent)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -713,7 +713,7 @@ NAME: Ar. Farhan Contractor | DESIGNATION: Head of Design & Site QS | DEPT: Desi
                           <div style={{
                             marginTop: 8,
                             padding: '4px 8px',
-                            background: 'rgba(212, 175, 55, 0.1)',
+                            background: 'color-mix(in srgb, var(--accent-gold) 10%, transparent)',
                             borderRadius: 4,
                             fontSize: '0.7rem',
                             color: 'var(--accent-gold)',
@@ -804,8 +804,8 @@ NAME: Ar. Farhan Contractor | DESIGNATION: Head of Design & Site QS | DEPT: Desi
                     width: 38,
                     height: 38,
                     borderRadius: '50%',
-                    background: isSelected ? 'var(--accent-gold)' : 'rgba(255, 255, 255, 0.08)',
-                    color: isSelected ? '#000' : 'var(--accent-gold)',
+                    background: isSelected ? 'var(--accent-gold)' : 'color-mix(in srgb, var(--text-primary) 8%, transparent)',
+                    color: isSelected ? 'var(--brand-navy-dark)' : 'var(--accent-gold)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -821,7 +821,7 @@ NAME: Ar. Farhan Contractor | DESIGNATION: Head of Design & Site QS | DEPT: Desi
                     <div style={{ fontSize: '0.725rem', color: 'var(--text-secondary)' }}>
                       {record.userRole}
                     </div>
-                    <div style={{ fontSize: '0.675rem', color: '#10B981', fontWeight: 600, marginTop: 2 }}>
+                    <div style={{ fontSize: '0.675rem', color: 'var(--status-pass)', fontWeight: 600, marginTop: 2 }}>
                       ✓ {record.status.replace(/_/g, ' ')}
                     </div>
                   </div>
@@ -893,7 +893,7 @@ NAME: Ar. Farhan Contractor | DESIGNATION: Head of Design & Site QS | DEPT: Desi
                       </div>
 
                       <div style={{
-                        background: 'rgba(0, 0, 0, 0.25)',
+                        background: 'color-mix(in srgb, var(--bg-app) 25%, transparent)',
                         padding: '8px 12px',
                         borderRadius: 4,
                         fontSize: '0.75rem',
@@ -904,12 +904,12 @@ NAME: Ar. Farhan Contractor | DESIGNATION: Head of Design & Site QS | DEPT: Desi
 
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
                         {kra.linkedControls.map(c => (
-                          <span key={c} style={{ fontSize: '0.675rem', padding: '2px 6px', background: 'rgba(212, 175, 55, 0.1)', color: 'var(--accent-gold)', borderRadius: 3, fontFamily: 'var(--font-mono)' }}>
+                          <span key={c} style={{ fontSize: '0.675rem', padding: '2px 6px', background: 'color-mix(in srgb, var(--accent-gold) 10%, transparent)', color: 'var(--accent-gold)', borderRadius: 3, fontFamily: 'var(--font-mono)' }}>
                             {c}
                           </span>
                         ))}
                         {kra.linkedSopClauses.map(s => (
-                          <span key={s} style={{ fontSize: '0.675rem', padding: '2px 6px', background: 'rgba(56, 189, 248, 0.1)', color: '#38BDF8', borderRadius: 3, fontFamily: 'var(--font-mono)' }}>
+                          <span key={s} style={{ fontSize: '0.675rem', padding: '2px 6px', background: 'color-mix(in srgb, var(--accent-cyan) 10%, transparent)', color: 'var(--accent-cyan)', borderRadius: 3, fontFamily: 'var(--font-mono)' }}>
                             {s}
                           </span>
                         ))}
@@ -1023,7 +1023,7 @@ NAME: Ar. Farhan Contractor | DESIGNATION: Head of Design & Site QS | DEPT: Desi
           left: 0,
           right: 0,
           bottom: 0,
-          backgroundColor: 'rgba(0, 0, 0, 0.75)',
+          backgroundColor: 'color-mix(in srgb, var(--bg-app) 75%, transparent)',
           backdropFilter: 'blur(4px)',
           display: 'flex',
           alignItems: 'center',
@@ -1164,8 +1164,8 @@ NAME: Ar. Farhan Contractor | DESIGNATION: Head of Design & Site QS | DEPT: Desi
               </div>
 
               <div style={{
-                background: 'rgba(13, 148, 136, 0.08)',
-                border: '1px solid rgba(13, 148, 136, 0.25)',
+                background: 'color-mix(in srgb, var(--accent-teal) 8%, transparent)',
+                border: '1px solid color-mix(in srgb, var(--accent-teal) 25%, transparent)',
                 padding: '10px 14px',
                 borderRadius: 'var(--radius-sm)',
                 fontSize: '0.725rem',

@@ -3,7 +3,8 @@
 import React, { useState, useTransition } from "react";
 import { CheckCircle2, HelpCircle, XCircle, Clock, Send, Calendar, UserCheck, AlertTriangle, X } from "lucide-react";
 import type { MeetInvitation, RSVPResponse } from "@/types/meet";
-import { respondToInvitation, moveMeetingToProposedTime, sendRSVPReminders } from "@/lib/actions/meet/invitations";
+import { moveMeetingToProposedTime, respondToInvitation, sendRSVPReminders } from "@/lib/actions/meet/invitations";
+import { confirmAction } from "@/components/ui/feedback/confirm";
 import { toast } from "react-toastify";
 
 interface Props {
@@ -108,8 +109,8 @@ export default function InvitationsCard({
     });
   };
 
-  const handleAcceptProposal = (proposedStart: string) => {
-    if (!confirm(`Reschedule session to ${new Date(proposedStart).toLocaleString()}? This will re-invite attendees.`)) {
+  const handleAcceptProposal = async (proposedStart: string) => {
+    if (!(await confirmAction(`Reschedule session to ${new Date(proposedStart).toLocaleString()}? This will re-invite attendees.`))) {
       return;
     }
     startTransition(async () => {
@@ -299,11 +300,11 @@ export default function InvitationsCard({
 
       {/* Decline with Reason & Delegate Modal */}
       {isDeclineModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="bg-elevated border border-border rounded-lg max-w-md w-full p-5 shadow-2xl">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-sm font-bold text-foreground">Decline Meeting</h3>
-              <button onClick={() => setIsDeclineModalOpen(false)} className="text-muted hover:text-foreground">
+              <button type="button" aria-label="Close decline modal" onClick={() => setIsDeclineModalOpen(false)} className="text-muted hover:text-foreground">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -359,11 +360,11 @@ export default function InvitationsCard({
 
       {/* Propose New Time Modal */}
       {isProposeModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="bg-elevated border border-border rounded-lg max-w-md w-full p-5 shadow-2xl">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-sm font-bold text-foreground">Propose New Meeting Time</h3>
-              <button onClick={() => setIsProposeModalOpen(false)} className="text-muted hover:text-foreground">
+              <button type="button" aria-label="Close propose time modal" onClick={() => setIsProposeModalOpen(false)} className="text-muted hover:text-foreground">
                 <X className="w-4 h-4" />
               </button>
             </div>

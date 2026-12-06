@@ -578,6 +578,8 @@ export default function MyWorkClient({ initialTasks, users = [], serverFiltered 
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-[15px] font-semibold text-heading">Request TAT Extension</h3>
               <button
+                type="button"
+                aria-label="Close extension modal"
                 onClick={() => setExtensionTask(null)}
                 className="text-muted hover:text-foreground"
               >
@@ -644,6 +646,8 @@ export default function MyWorkClient({ initialTasks, users = [], serverFiltered 
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-[15px] font-semibold text-heading">Create Action Item</h3>
               <button
+                type="button"
+                aria-label="Close create task modal"
                 onClick={() => setIsCreateTaskOpen(false)}
                 className="text-muted hover:text-foreground"
               >
@@ -821,6 +825,7 @@ export default function MyWorkClient({ initialTasks, users = [], serverFiltered 
                         <span>• {item}</span>
                         <button
                           type="button"
+                          aria-label={`Remove checklist item ${item}`}
                           onClick={() => setNewTaskChecklist((p) => p.filter((_, i) => i !== idx))}
                           className="text-muted hover:text-danger-text"
                         >

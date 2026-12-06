@@ -81,6 +81,7 @@ export function MediaGalleryDrawer({
         </div>
         <button
           type="button"
+          aria-label="Close shared files drawer"
           onClick={onClose}
           className="p-1 text-muted hover:text-foreground rounded-lg transition-colors"
         >

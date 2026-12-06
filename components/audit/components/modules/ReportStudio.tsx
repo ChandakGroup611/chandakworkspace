@@ -178,7 +178,7 @@ CONFIDENTIAL — STRICTLY FOR CHANDAK GROUP BOARD OF DIRECTORS ONLY
 
       {/* Top Status Banner & View Switcher */}
       <div style={{
-        background: reportData.isLockedFinal ? 'rgba(16, 185, 129, 0.12)' : 'rgba(212, 175, 55, 0.1)',
+        background: reportData.isLockedFinal ? 'color-mix(in srgb, var(--status-pass) 12%, transparent)' : 'color-mix(in srgb, var(--accent-gold) 10%, transparent)',
         border: `1px solid ${reportData.isLockedFinal ? 'var(--status-pass)' : 'var(--accent-gold)'}`,
         borderRadius: 'var(--radius-md)',
         padding: '16px 20px',
@@ -275,13 +275,13 @@ CONFIDENTIAL — STRICTLY FOR CHANDAK GROUP BOARD OF DIRECTORS ONLY
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: '0.8rem' }}>
-            <div style={{ padding: 12, background: 'rgba(16, 185, 129, 0.1)', borderLeft: '3px solid var(--status-pass)', borderRadius: 4 }}>
+            <div style={{ padding: 12, background: 'color-mix(in srgb, var(--status-pass) 10%, transparent)', borderLeft: '3px solid var(--status-pass)', borderRadius: 4 }}>
               <strong>Added Agreed Action:</strong> Incorporated CFO written commitment to institute SAP fuzzy duplicate matching patch by August 15, 2026.
             </div>
-            <div style={{ padding: 12, background: 'rgba(245, 158, 11, 0.1)', borderLeft: '3px solid var(--risk-medium)', borderRadius: 4 }}>
+            <div style={{ padding: 12, background: 'color-mix(in srgb, var(--risk-medium) 10%, transparent)', borderLeft: '3px solid var(--risk-medium)', borderRadius: 4 }}>
               <strong>Reclassified Finding:</strong> Revised Channel Partner brokerage observation from High to Medium after verifying customer agreement was registered retroactively.
             </div>
-            <div style={{ padding: 12, background: 'rgba(59, 130, 246, 0.1)', borderLeft: '3px solid var(--status-info)', borderRadius: 4 }}>
+            <div style={{ padding: 12, background: 'color-mix(in srgb, var(--status-info) 10%, transparent)', borderLeft: '3px solid var(--status-info)', borderRadius: 4 }}>
               <strong>Updated Recovery:</strong> Recorded INR 18.50 Lakhs credit note receipt from JSW Steel Ltd as mitigating financial recovery.
             </div>
           </div>
@@ -312,13 +312,13 @@ CONFIDENTIAL — STRICTLY FOR CHANDAK GROUP BOARD OF DIRECTORS ONLY
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
             <div style={{
-              background: '#FFFFFF',
+              background: 'var(--text-on-accent)',
               padding: '6px 14px',
               borderRadius: 'var(--radius-sm)',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+              boxShadow: '0 2px 8px color-mix(in srgb, var(--bg-app) 15%, transparent)',
               display: 'flex',
               alignItems: 'center',
-              border: '1px solid rgba(8, 168, 181, 0.3)'
+              border: '1px solid color-mix(in srgb, var(--accent-teal) 30%, transparent)'
             }}>
               <img
                 src="/Chandak_Group_Official_Logo.png"

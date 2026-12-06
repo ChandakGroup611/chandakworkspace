@@ -81,7 +81,7 @@ export const RealEstateTaxAuditView: React.FC = () => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Banner / Macro KPIs */}
       <div style={{
-        background: 'linear-gradient(135deg, var(--bg-surface) 0%, rgba(245, 158, 11, 0.05) 100%)',
+        background: 'linear-gradient(135deg, var(--bg-surface) 0%, color-mix(in srgb, var(--risk-medium) 5%, transparent) 100%)',
         border: '1px solid var(--border-medium)',
         borderRadius: 'var(--radius-md)',
         padding: '20px'
@@ -122,30 +122,30 @@ export const RealEstateTaxAuditView: React.FC = () => {
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 16px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <ShieldCheck size={14} color="#10B981" /> Reconciled & Deposited
+              <ShieldCheck size={14} color="var(--status-pass)" /> Reconciled & Deposited
             </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: '#10B981' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: 'var(--status-pass)' }}>
               ₹{totalTaxDepositedCr.toFixed(2)} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Cr</span>
             </div>
           </div>
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 16px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <AlertTriangle size={14} color="#FB7185" /> Tax Shortfall Identified
+              <AlertTriangle size={14} color="var(--risk-critical)" /> Tax Shortfall Identified
             </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: '#FB7185' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: 'var(--risk-critical)' }}>
               ₹{totalShortfallLakhs.toFixed(2)} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>L</span>
             </div>
-            <div style={{ fontSize: '0.7rem', color: '#FB7185', marginTop: 2 }}>
+            <div style={{ fontSize: '0.7rem', color: 'var(--risk-critical)', marginTop: 2 }}>
               {highRiskTaxItemsCount} heads requiring remediation
             </div>
           </div>
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 16px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Coins size={14} color="#F59E0B" /> Penal Interest Exposure
+              <Coins size={14} color="var(--risk-medium)" /> Penal Interest Exposure
             </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: '#F59E0B' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: 'var(--risk-medium)' }}>
               ₹{totalPenalInterestLakhs.toFixed(2)} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>L</span>
             </div>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: 2 }}>
@@ -178,7 +178,7 @@ export const RealEstateTaxAuditView: React.FC = () => {
 
               return (
                 <tr key={tax.id} style={{
-                  backgroundColor: tax.auditStatus === 'DEMAND_NOTICE_RISK' ? 'rgba(239, 68, 68, 0.04)' : undefined
+                  backgroundColor: tax.auditStatus === 'DEMAND_NOTICE_RISK' ? 'color-mix(in srgb, var(--risk-critical) 4%, transparent)' : undefined
                 }}>
                   <td>
                     <div style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.85rem' }}>
@@ -214,7 +214,7 @@ export const RealEstateTaxAuditView: React.FC = () => {
                   </td>
 
                   <td>
-                    <div style={{ fontWeight: 600, fontSize: '0.85rem', color: '#10B981' }}>
+                    <div style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--status-pass)' }}>
                       ₹{(tax.actualDepositedOrDeductedINR / 100000).toFixed(2)} L
                     </div>
                   </td>
@@ -222,15 +222,15 @@ export const RealEstateTaxAuditView: React.FC = () => {
                   <td>
                     {isShortfall ? (
                       <div>
-                        <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#FB7185' }}>
+                        <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--risk-critical)' }}>
                           Short: ₹{(tax.varianceShortfallINR / 100000).toFixed(2)} L
                         </div>
-                        <div style={{ fontSize: '0.7rem', color: '#F59E0B' }}>
+                        <div style={{ fontSize: '0.7rem', color: 'var(--risk-medium)' }}>
                           Interest: ₹{(tax.penalInterestExposureINR / 100000).toFixed(2)} L
                         </div>
                       </div>
                     ) : (
-                      <span style={{ color: '#10B981', fontSize: '0.75rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>
+                      <span style={{ color: 'var(--status-pass)', fontSize: '0.75rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>
                         <CheckCircle2 size={13} /> Reconciled
                       </span>
                     )}
@@ -288,7 +288,7 @@ export const RealEstateTaxAuditView: React.FC = () => {
           left: 0,
           right: 0,
           bottom: 0,
-          backgroundColor: 'rgba(0, 0, 0, 0.75)',
+          backgroundColor: 'color-mix(in srgb, var(--bg-app) 75%, transparent)',
           backdropFilter: 'blur(4px)',
           display: 'flex',
           alignItems: 'center',
@@ -339,12 +339,12 @@ export const RealEstateTaxAuditView: React.FC = () => {
               </div>
 
               <div style={{
-                background: 'rgba(239, 68, 68, 0.06)',
-                border: '1px solid rgba(239, 68, 68, 0.25)',
+                background: 'color-mix(in srgb, var(--risk-critical) 6%, transparent)',
+                border: '1px solid color-mix(in srgb, var(--risk-critical) 25%, transparent)',
                 padding: '12px',
                 borderRadius: 'var(--radius-sm)'
               }}>
-                <div style={{ fontWeight: 600, color: '#FB7185', marginBottom: 4 }}>
+                <div style={{ fontWeight: 600, color: 'var(--risk-critical)', marginBottom: 4 }}>
                   Auditor Directive & Mitigation:
                 </div>
                 <p style={{ margin: 0, lineHeight: 1.5, color: 'var(--text-secondary)' }}>

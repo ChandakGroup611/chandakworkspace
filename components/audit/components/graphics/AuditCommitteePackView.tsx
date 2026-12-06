@@ -31,7 +31,7 @@ export const AuditCommitteePackView: React.FC = () => {
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
-        background: 'linear-gradient(135deg, rgba(212, 175, 55, 0.12) 0%, rgba(15, 23, 42, 0.95) 100%)',
+        background: 'linear-gradient(135deg, color-mix(in srgb, var(--accent-gold) 12%, transparent) 0%, color-mix(in srgb, var(--bg-app) 95%, transparent) 100%)',
         border: '1px solid var(--border-medium)',
         borderRadius: 'var(--radius-md)',
         padding: '18px 24px'
@@ -85,7 +85,7 @@ export const AuditCommitteePackView: React.FC = () => {
           <div style={{ fontSize: '0.725rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>
             Total Quantified Exposure
           </div>
-          <div style={{ fontSize: '1.85rem', fontWeight: 800, color: '#FB7185', marginTop: 4 }}>
+          <div style={{ fontSize: '1.85rem', fontWeight: 800, color: 'var(--risk-critical)', marginTop: 4 }}>
             ₹{(totalKamExposure / 100000).toFixed(2)} L
           </div>
           <div style={{ fontSize: '0.75rem', color: 'var(--status-pass)', marginTop: 2 }}>
@@ -97,10 +97,10 @@ export const AuditCommitteePackView: React.FC = () => {
           <div style={{ fontSize: '0.725rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>
             Repeat Findings Flagged
           </div>
-          <div style={{ fontSize: '1.85rem', fontWeight: 800, color: '#F59E0B', marginTop: 4 }}>
+          <div style={{ fontSize: '1.85rem', fontWeight: 800, color: 'var(--risk-medium)', marginTop: 4 }}>
             {rootCauseItems.filter(r => r.isRepeatFinding).length} <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: 500 }}>Systemic</span>
           </div>
-          <div style={{ fontSize: '0.75rem', color: '#FB923C', marginTop: 2 }}>
+          <div style={{ fontSize: '0.75rem', color: 'var(--risk-high)', marginTop: 2 }}>
             Recurred from FY 2025-26 cycle
           </div>
         </div>
@@ -139,7 +139,7 @@ export const AuditCommitteePackView: React.FC = () => {
             <div
               key={kam.id}
               style={{
-                background: 'rgba(255, 255, 255, 0.02)',
+                background: 'color-mix(in srgb, var(--text-primary) 2%, transparent)',
                 border: '1px solid var(--border-subtle)',
                 borderLeft: `4px solid ${kam.severity === 'CRITICAL' ? 'var(--risk-critical)' : 'var(--risk-high)'}`,
                 borderRadius: 'var(--radius-sm)',
@@ -168,7 +168,7 @@ export const AuditCommitteePackView: React.FC = () => {
 
                 <div style={{ textAlign: 'right' }}>
                   <RiskBadge rating={kam.severity} />
-                  <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#FB7185', marginTop: 4, fontFamily: 'var(--font-mono)' }}>
+                  <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--risk-critical)', marginTop: 4, fontFamily: 'var(--font-mono)' }}>
                     ₹{(kam.financialExposureINR / 100000).toFixed(2)} Lakhs
                   </div>
                 </div>
@@ -240,7 +240,7 @@ export const AuditCommitteePackView: React.FC = () => {
             <div
               key={rca.id}
               style={{
-                background: 'rgba(255, 255, 255, 0.02)',
+                background: 'color-mix(in srgb, var(--text-primary) 2%, transparent)',
                 border: '1px solid var(--border-subtle)',
                 borderRadius: 'var(--radius-sm)',
                 padding: '16px'
@@ -279,7 +279,7 @@ export const AuditCommitteePackView: React.FC = () => {
                 <div style={{ color: 'var(--text-muted)' }}>2. {rca.why2}</div>
                 <div style={{ color: 'var(--text-muted)' }}>3. {rca.why3}</div>
                 <div style={{ color: 'var(--text-muted)' }}>4. {rca.why4}</div>
-                <div style={{ color: '#FB7185', fontWeight: 600 }}>5. {rca.why5}</div>
+                <div style={{ color: 'var(--risk-critical)', fontWeight: 600 }}>5. {rca.why5}</div>
               </div>
 
               <div style={{ fontSize: '0.725rem', color: 'var(--status-pass)', marginTop: 6 }}>

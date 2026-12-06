@@ -72,7 +72,7 @@ export const CostToCompleteAuditView: React.FC = () => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Banner / Macro KPIs */}
       <div style={{
-        background: 'linear-gradient(135deg, var(--bg-surface) 0%, rgba(239, 68, 68, 0.05) 100%)',
+        background: 'linear-gradient(135deg, var(--bg-surface) 0%, color-mix(in srgb, var(--risk-critical) 5%, transparent) 100%)',
         border: '1px solid var(--border-medium)',
         borderRadius: 'var(--radius-md)',
         padding: '20px'
@@ -113,36 +113,36 @@ export const CostToCompleteAuditView: React.FC = () => {
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 16px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <TrendingUp size={14} color="#38BDF8" /> Estimate at Completion (EAC)
+              <TrendingUp size={14} color="var(--accent-cyan)" /> Estimate at Completion (EAC)
             </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: '#38BDF8' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: 'var(--accent-cyan)' }}>
               ₹{totalEstimateAtCompletionCr.toFixed(2)} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Cr</span>
             </div>
           </div>
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 16px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <AlertTriangle size={14} color="#FB7185" /> Projected Budget Overrun (VAC)
+              <AlertTriangle size={14} color="var(--risk-critical)" /> Projected Budget Overrun (VAC)
             </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: '#FB7185' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: 'var(--risk-critical)' }}>
               ₹{totalVarianceOverrunCr.toFixed(2)} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Cr</span>
             </div>
           </div>
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 16px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <AlertOctagon size={14} color="#F59E0B" /> Unapproved Variations Claimed
+              <AlertOctagon size={14} color="var(--risk-medium)" /> Unapproved Variations Claimed
             </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: '#F59E0B' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: 'var(--risk-medium)' }}>
               ₹{totalUnapprovedVariationsLakhs.toFixed(2)} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Lakhs</span>
             </div>
           </div>
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 16px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <ShieldAlert size={14} color="#A78BFA" /> Disputed Price Escalation
+              <ShieldAlert size={14} color="var(--chart-6)" /> Disputed Price Escalation
             </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: '#A78BFA' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: 'var(--chart-6)' }}>
               ₹{totalPendingEscalationsLakhs.toFixed(2)} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Lakhs</span>
             </div>
           </div>
@@ -173,7 +173,7 @@ export const CostToCompleteAuditView: React.FC = () => {
 
               return (
                 <tr key={audit.id} style={{
-                  backgroundColor: audit.riskRating === 'CRITICAL' ? 'rgba(239, 68, 68, 0.04)' : undefined
+                  backgroundColor: audit.riskRating === 'CRITICAL' ? 'color-mix(in srgb, var(--risk-critical) 4%, transparent)' : undefined
                 }}>
                   <td>
                     <div style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.85rem' }}>
@@ -209,19 +209,19 @@ export const CostToCompleteAuditView: React.FC = () => {
                     <div style={{ fontSize: '0.825rem', fontWeight: 600, color: 'var(--accent-teal)' }}>
                       ₹{(audit.estimateToCompleteINR / 10000000).toFixed(2)} Cr
                     </div>
-                    <div style={{ fontSize: '0.7rem', color: audit.scheduleDelayMonths > 0 ? '#FB7185' : 'var(--text-muted)' }}>
+                    <div style={{ fontSize: '0.7rem', color: audit.scheduleDelayMonths > 0 ? 'var(--risk-critical)' : 'var(--text-muted)' }}>
                       {audit.scheduleDelayMonths > 0 ? `+${audit.scheduleDelayMonths}m delay` : 'On schedule'}
                     </div>
                   </td>
 
                   <td>
-                    <div style={{ fontSize: '0.875rem', fontWeight: 700, color: isOverrun ? '#FB7185' : '#10B981' }}>
+                    <div style={{ fontSize: '0.875rem', fontWeight: 700, color: isOverrun ? 'var(--risk-critical)' : 'var(--status-pass)' }}>
                       ₹{(audit.estimateAtCompletionINR / 10000000).toFixed(2)} Cr
                     </div>
                     <div style={{
                       fontSize: '0.725rem',
                       fontWeight: 600,
-                      color: isOverrun ? '#FB7185' : '#10B981'
+                      color: isOverrun ? 'var(--risk-critical)' : 'var(--status-pass)'
                     }}>
                       {isOverrun
                         ? `Overrun: ₹${(Math.abs(audit.varianceAtCompletionINR) / 10000000).toFixed(2)} Cr`
@@ -236,12 +236,12 @@ export const CostToCompleteAuditView: React.FC = () => {
                         <span style={{ color: 'var(--text-muted)' }}>CPI:</span>
                         <span style={{
                           fontWeight: 700,
-                          color: audit.costPerformanceIndex >= 1.0 ? '#10B981' : audit.costPerformanceIndex >= 0.9 ? '#F59E0B' : '#FB7185'
+                          color: audit.costPerformanceIndex >= 1.0 ? 'var(--status-pass)' : audit.costPerformanceIndex >= 0.9 ? 'var(--risk-medium)' : 'var(--risk-critical)'
                         }}>
                           {audit.costPerformanceIndex.toFixed(2)}
                         </span>
                       </div>
-                      <div style={{ fontSize: '0.7rem', color: contingencyPercent > 80 ? '#FB7185' : 'var(--text-secondary)' }}>
+                      <div style={{ fontSize: '0.7rem', color: contingencyPercent > 80 ? 'var(--risk-critical)' : 'var(--text-secondary)' }}>
                         Contingency: {contingencyPercent}% spent (₹{(audit.contingencyConsumedINR / 10000000).toFixed(1)}/₹{(audit.contingencyAllocatedINR / 10000000).toFixed(1)} Cr)
                       </div>
                     </div>
@@ -250,12 +250,12 @@ export const CostToCompleteAuditView: React.FC = () => {
                   <td>
                     <div style={{ fontSize: '0.75rem', lineHeight: 1.4 }}>
                       {audit.unapprovedVariationClaimsINR > 0 && (
-                        <div style={{ color: '#FB7185', fontWeight: 500 }}>
+                        <div style={{ color: 'var(--risk-critical)', fontWeight: 500 }}>
                           VO Claims: ₹{(audit.unapprovedVariationClaimsINR / 100000).toFixed(1)}L
                         </div>
                       )}
                       {audit.escalationClaimsPendingINR > 0 && (
-                        <div style={{ color: '#A78BFA', fontWeight: 500 }}>
+                        <div style={{ color: 'var(--chart-6)', fontWeight: 500 }}>
                           WPI Escalation: ₹{(audit.escalationClaimsPendingINR / 100000).toFixed(1)}L
                         </div>
                       )}
@@ -348,7 +348,7 @@ export const CostToCompleteAuditView: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div style={{ background: 'var(--bg-surface-elevated)', padding: '10px', borderRadius: 'var(--radius-sm)' }}>
                   <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Cost Performance Index (CPI)</div>
-                  <div style={{ fontSize: '1.1rem', fontWeight: 700, color: selectedAuditForDetail.costPerformanceIndex < 1.0 ? '#FB7185' : '#10B981' }}>
+                  <div style={{ fontSize: '1.1rem', fontWeight: 700, color: selectedAuditForDetail.costPerformanceIndex < 1.0 ? 'var(--risk-critical)' : 'var(--status-pass)' }}>
                     {selectedAuditForDetail.costPerformanceIndex.toFixed(2)}
                   </div>
                   <div style={{ fontSize: '0.675rem', color: 'var(--text-secondary)', marginTop: 2 }}>
@@ -358,7 +358,7 @@ export const CostToCompleteAuditView: React.FC = () => {
 
                 <div style={{ background: 'var(--bg-surface-elevated)', padding: '10px', borderRadius: 'var(--radius-sm)' }}>
                   <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Contingency Budget Drawn</div>
-                  <div style={{ fontSize: '1.1rem', fontWeight: 700, color: '#F59E0B' }}>
+                  <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--risk-medium)' }}>
                     ₹{(selectedAuditForDetail.contingencyConsumedINR / 10000000).toFixed(2)} / ₹{(selectedAuditForDetail.contingencyAllocatedINR / 10000000).toFixed(2)} Cr
                   </div>
                   <div style={{ fontSize: '0.675rem', color: 'var(--text-secondary)', marginTop: 2 }}>

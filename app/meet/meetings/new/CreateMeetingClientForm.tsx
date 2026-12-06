@@ -566,7 +566,7 @@ export default function CreateMeetingClientForm({ masters, recordMode = "create"
                     href={videoLink}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-[#4B53BC]/40 bg-[#4B53BC]/10 hover:bg-[#4B53BC]/20 text-[#4B53BC] dark:text-[#8B93FF] text-[12px] font-semibold transition-colors shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-accent/40 bg-accent-soft hover:bg-accent-soft/80 text-accent-soft-text text-[12px] font-semibold transition-colors shrink-0"
                     title="Test opening in Microsoft Teams with meeting parameters"
                   >
                     <span>Test Link</span>

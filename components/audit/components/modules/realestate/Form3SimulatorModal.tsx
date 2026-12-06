@@ -184,7 +184,7 @@ export const Form3SimulatorModal: React.FC<{ isOpen: boolean; onClose: () => voi
       left: 0,
       right: 0,
       bottom: 0,
-      backgroundColor: 'rgba(0, 0, 0, 0.8)',
+      backgroundColor: 'color-mix(in srgb, var(--bg-app) 80%, transparent)',
       backdropFilter: 'blur(5px)',
       display: 'flex',
       alignItems: 'center',
@@ -293,8 +293,8 @@ export const Form3SimulatorModal: React.FC<{ isOpen: boolean; onClose: () => voi
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
           gap: 14,
-          background: 'rgba(212, 175, 55, 0.04)',
-          border: '1px solid rgba(212, 175, 55, 0.2)',
+          background: 'color-mix(in srgb, var(--accent-gold) 4%, transparent)',
+          border: '1px solid color-mix(in srgb, var(--accent-gold) 20%, transparent)',
           padding: '16px',
           borderRadius: 'var(--radius-sm)'
         }}>
@@ -361,14 +361,14 @@ export const Form3SimulatorModal: React.FC<{ isOpen: boolean; onClose: () => voi
                 width: '100%',
                 background: 'var(--bg-surface)',
                 border: '1px solid var(--border-medium)',
-                color: isOverdrawn ? '#FB7185' : 'var(--text-primary)',
+                color: isOverdrawn ? 'var(--risk-critical)' : 'var(--text-primary)',
                 padding: '8px 12px',
                 borderRadius: 'var(--radius-sm)',
                 fontWeight: 700,
                 fontSize: '0.9rem'
               }}
             />
-            <div style={{ fontSize: '0.675rem', color: isOverdrawn ? '#FB7185' : 'var(--text-muted)', marginTop: 2 }}>
+            <div style={{ fontSize: '0.675rem', color: isOverdrawn ? 'var(--risk-critical)' : 'var(--text-muted)', marginTop: 2 }}>
               Eligible Limit: ₹{eligibleCumulativeWithdrawal} Cr
             </div>
           </div>
@@ -392,7 +392,7 @@ export const Form3SimulatorModal: React.FC<{ isOpen: boolean; onClose: () => voi
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 14px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Incurred Cost Proportion</div>
-            <div style={{ fontSize: '1.25rem', fontWeight: 700, marginTop: 4, color: '#38BDF8' }}>
+            <div style={{ fontSize: '1.25rem', fontWeight: 700, marginTop: 4, color: 'var(--accent-cyan)' }}>
               {proportionPercent}%
             </div>
             <div style={{ fontSize: '0.675rem', color: 'var(--text-secondary)' }}>
@@ -402,7 +402,7 @@ export const Form3SimulatorModal: React.FC<{ isOpen: boolean; onClose: () => voi
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 14px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Eligible Cumulative Withdrawal</div>
-            <div style={{ fontSize: '1.25rem', fontWeight: 700, marginTop: 4, color: '#10B981' }}>
+            <div style={{ fontSize: '1.25rem', fontWeight: 700, marginTop: 4, color: 'var(--status-pass)' }}>
               ₹{eligibleCumulativeWithdrawal.toFixed(2)} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Cr</span>
             </div>
             <div style={{ fontSize: '0.675rem', color: 'var(--text-secondary)' }}>
@@ -411,18 +411,18 @@ export const Form3SimulatorModal: React.FC<{ isOpen: boolean; onClose: () => voi
           </div>
 
           <div style={{
-            background: isOverdrawn ? 'rgba(239, 68, 68, 0.08)' : 'rgba(16, 185, 129, 0.08)',
+            background: isOverdrawn ? 'color-mix(in srgb, var(--risk-critical) 8%, transparent)' : 'color-mix(in srgb, var(--status-pass) 8%, transparent)',
             padding: '12px 14px',
             borderRadius: 'var(--radius-sm)',
-            border: isOverdrawn ? '1px solid rgba(239, 68, 68, 0.3)' : '1px solid rgba(16, 185, 129, 0.3)'
+            border: isOverdrawn ? '1px solid color-mix(in srgb, var(--risk-critical) 30%, transparent)' : '1px solid color-mix(in srgb, var(--status-pass) 30%, transparent)'
           }}>
-            <div style={{ fontSize: '0.7rem', color: isOverdrawn ? '#FB7185' : '#10B981' }}>
+            <div style={{ fontSize: '0.7rem', color: isOverdrawn ? 'var(--risk-critical)' : 'var(--status-pass)' }}>
               {isOverdrawn ? '⚠️ Overdrawn Excess' : '✓ Unutilized Buffer'}
             </div>
-            <div style={{ fontSize: '1.25rem', fontWeight: 700, marginTop: 4, color: isOverdrawn ? '#FB7185' : '#10B981' }}>
+            <div style={{ fontSize: '1.25rem', fontWeight: 700, marginTop: 4, color: isOverdrawn ? 'var(--risk-critical)' : 'var(--status-pass)' }}>
               ₹{isOverdrawn ? overdrawnExcess.toFixed(2) : (eligibleCumulativeWithdrawal - withdrawn).toFixed(2)} <span style={{ fontSize: '0.8rem' }}>Cr</span>
             </div>
-            <div style={{ fontSize: '0.675rem', color: isOverdrawn ? '#FB7185' : 'var(--text-secondary)' }}>
+            <div style={{ fontSize: '0.675rem', color: isOverdrawn ? 'var(--risk-critical)' : 'var(--text-secondary)' }}>
               {isOverdrawn ? 'Violates Sec 4(2)(l)(D)' : 'Permitted reserve'}
             </div>
           </div>
@@ -430,12 +430,12 @@ export const Form3SimulatorModal: React.FC<{ isOpen: boolean; onClose: () => voi
 
         {/* Senior CA Audit Commentary */}
         <div style={{
-          background: isOverdrawn ? 'rgba(239, 68, 68, 0.05)' : 'var(--bg-surface-elevated)',
-          border: isOverdrawn ? '1px solid rgba(239, 68, 68, 0.25)' : '1px solid var(--border-subtle)',
+          background: isOverdrawn ? 'color-mix(in srgb, var(--risk-critical) 5%, transparent)' : 'var(--bg-surface-elevated)',
+          border: isOverdrawn ? '1px solid color-mix(in srgb, var(--risk-critical) 25%, transparent)' : '1px solid var(--border-subtle)',
           padding: '16px',
           borderRadius: 'var(--radius-sm)'
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, color: isOverdrawn ? '#FB7185' : 'var(--accent-gold)', marginBottom: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, color: isOverdrawn ? 'var(--risk-critical)' : 'var(--accent-gold)', marginBottom: 6 }}>
             {isOverdrawn ? <AlertTriangle size={16} /> : <ShieldCheck size={16} />}
             Senior Chartered Accountant Statutory Observation:
           </div>

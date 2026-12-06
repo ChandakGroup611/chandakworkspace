@@ -45,7 +45,7 @@ export function VoiceInputArea({
         <div className="flex items-center gap-2">
           <span
             className={`h-2 w-2 rounded-full shrink-0 ${
-              listening ? "bg-rose-500 animate-ping" : "bg-emerald-500/70"
+              listening ? "bg-danger-solid animate-ping" : "bg-success"
             }`}
           />
           <span className="text-[11px] font-medium text-muted">

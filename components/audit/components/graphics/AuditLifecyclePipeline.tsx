@@ -70,7 +70,7 @@ export const AuditLifecyclePipeline: React.FC = () => {
       count: activeEngagements,
       unit: 'In Progress',
       status: `${controls.length} Controls Tested`,
-      color: '#38BDF8',
+      color: 'var(--accent-cyan)',
       tab: 'TESTING_WORKSPACE' as const
     },
     {
@@ -160,8 +160,8 @@ export const AuditLifecyclePipeline: React.FC = () => {
               onClick={() => setActiveTab(stage.tab)}
               style={{
                 position: 'relative',
-                background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.01) 100%)',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
+                background: 'linear-gradient(135deg, color-mix(in srgb, var(--text-primary) 4%, transparent) 0%, color-mix(in srgb, var(--text-primary) 1%, transparent) 100%)',
+                border: '1px solid color-mix(in srgb, var(--text-primary) 8%, transparent)',
                 borderTop: `3px solid ${stage.color}`,
                 borderRadius: 'var(--radius-sm)',
                 padding: '12px 14px',
@@ -174,13 +174,13 @@ export const AuditLifecyclePipeline: React.FC = () => {
               onMouseEnter={e => {
                 e.currentTarget.style.transform = 'translateY(-2px)';
                 e.currentTarget.style.borderColor = stage.color;
-                e.currentTarget.style.background = 'rgba(255, 255, 255, 0.06)';
+                e.currentTarget.style.background = 'color-mix(in srgb, var(--text-primary) 6%, transparent)';
               }}
               onMouseLeave={e => {
                 e.currentTarget.style.transform = 'translateY(0)';
-                e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.08)';
+                e.currentTarget.style.borderColor = 'color-mix(in srgb, var(--text-primary) 8%, transparent)';
                 e.currentTarget.style.borderTop = `3px solid ${stage.color}`;
-                e.currentTarget.style.background = 'linear-gradient(135deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.01) 100%)';
+                e.currentTarget.style.background = 'linear-gradient(135deg, color-mix(in srgb, var(--text-primary) 4%, transparent) 0%, color-mix(in srgb, var(--text-primary) 1%, transparent) 100%)';
               }}
             >
               <div>
@@ -193,7 +193,7 @@ export const AuditLifecyclePipeline: React.FC = () => {
                     fontWeight: 700,
                     padding: '1px 6px',
                     borderRadius: 4,
-                    background: 'rgba(255, 255, 255, 0.06)',
+                    background: 'color-mix(in srgb, var(--text-primary) 6%, transparent)',
                     color: 'var(--text-secondary)'
                   }}>
                     Step 0{idx + 1}
@@ -208,7 +208,7 @@ export const AuditLifecyclePipeline: React.FC = () => {
                 </div>
               </div>
 
-              <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid rgba(255, 255, 255, 0.05)' }}>
+              <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid color-mix(in srgb, var(--text-primary) 5%, transparent)' }}>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
                   <span style={{ fontSize: '1.4rem', fontWeight: 800, fontFamily: 'var(--font-heading)', color: stage.color }}>
                     {stage.count}

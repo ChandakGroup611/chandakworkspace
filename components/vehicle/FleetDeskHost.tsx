@@ -12730,7 +12730,7 @@ export default function FleetDeskHost({
             </div>
 
             {/* Bottom Form Actions: fixed at the bottom of the screen while you fill the form */}
-            <div className="sticky bottom-0 z-10 -mx-3 flex flex-col items-center justify-between gap-3 border-t border-border bg-background/95 px-3 py-3 backdrop-blur-md sm:flex-row max-md:bottom-[calc(64px+env(safe-area-inset-bottom))]">
+            <div className="sticky bottom-0 z-10 -mx-3 flex flex-col items-center justify-between gap-3 border-t border-border bg-background px-3 py-3 sm:flex-row max-md:bottom-[calc(64px+env(safe-area-inset-bottom))]">
               <AppButton
                 type="button"
                 variant="outline"
@@ -28653,7 +28653,7 @@ export default function FleetDeskHost({
           </div>
 
           {/* 3. STICKY DOSSIER NAVIGATION BAR */}
-          <div className="bg-surface/95  p-1.5 rounded-xl border border-border shadow-2xs flex items-center gap-1.5 overflow-x-auto no-scrollbar sticky top-0 z-20">
+          <div className="bg-surface  p-1.5 rounded-xl border border-border shadow-2xs flex items-center gap-1.5 overflow-x-auto no-scrollbar sticky top-0 z-20">
             <button
               type="button"
               onClick={() => setVehicleDossierTab("VEHICLE")}

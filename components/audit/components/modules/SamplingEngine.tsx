@@ -260,7 +260,7 @@ export const SamplingEngine: React.FC = () => {
             <h3 style={{ fontSize: '1.1rem', marginBottom: 16 }}>Recommended Sample Size Output</h3>
 
             <div style={{
-              background: 'linear-gradient(135deg, rgba(212, 175, 55, 0.15), rgba(13, 148, 136, 0.1))',
+              background: 'linear-gradient(135deg, color-mix(in srgb, var(--accent-gold) 15%, transparent), color-mix(in srgb, var(--accent-teal) 10%, transparent))',
               border: '1.5px solid var(--accent-gold)',
               borderRadius: 'var(--radius-md)',
               padding: '24px',
@@ -306,7 +306,7 @@ export const SamplingEngine: React.FC = () => {
                 />
                 <path
                   d="M 60 55 L 60 48 Q 90 35, 120 5 Q 150 35, 180 48 L 180 55 Z"
-                  fill="rgba(212, 175, 55, 0.15)"
+                  fill="color-mix(in srgb, var(--accent-gold) 15%, transparent)"
                 />
                 <line x1="120" y1="5" x2="120" y2="55" stroke="var(--accent-teal)" strokeDasharray="3,3" strokeWidth="1.5" />
               </svg>
@@ -473,8 +473,8 @@ export const SamplingEngine: React.FC = () => {
                         fontWeight: 700,
                         background: item.testStatus === 'PASS' ? 'var(--status-pass-subtle)' :
                                    item.testStatus === 'FAIL_EXCEPTION' ? 'var(--status-fail-subtle)' : 'var(--bg-surface-elevated)',
-                        color: item.testStatus === 'PASS' ? '#34D399' :
-                               item.testStatus === 'FAIL_EXCEPTION' ? '#FB7185' : 'var(--text-secondary)'
+                        color: item.testStatus === 'PASS' ? 'var(--status-pass)' :
+                               item.testStatus === 'FAIL_EXCEPTION' ? 'var(--risk-critical)' : 'var(--text-secondary)'
                       }}
                     >
                       {item.testStatus}

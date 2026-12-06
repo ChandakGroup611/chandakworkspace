@@ -60,7 +60,7 @@ export default async function RoomsPage({ searchParams }: { searchParams: Promis
       </nav>
 
       {rooms.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border bg-surface p-10 text-center">
+        <div className="rounded-xl border border-border bg-surface p-10 text-center">
           <DoorOpen className="mx-auto h-8 w-8 text-muted" aria-hidden />
           <p className="mt-3 text-[15px] font-semibold text-heading">No rooms match</p>
           <p className="mt-1 text-[13.5px] text-subtle">Rooms are added by a Meet admin in Settings.</p>

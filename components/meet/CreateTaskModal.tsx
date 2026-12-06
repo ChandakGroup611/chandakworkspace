@@ -123,7 +123,7 @@ export function CreateTaskModal({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs animate-in fade-in-0" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 animate-in fade-in-0" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2 max-h-[90vh] overflow-y-auto rounded-xl border border-border bg-surface p-6 shadow-xl animate-in fade-in-0 zoom-in-95">
           <div className="flex items-start justify-between border-b border-border pb-3">
             <div>
@@ -135,7 +135,7 @@ export function CreateTaskModal({
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
-              <button className="rounded p-1 text-muted hover:bg-sunken hover:text-foreground">
+              <button type="button" aria-label="Close modal" className="rounded p-1 text-muted hover:bg-sunken hover:text-foreground">
                 <X className="h-4 w-4" />
               </button>
             </Dialog.Close>
@@ -334,6 +334,7 @@ export function CreateTaskModal({
                       </span>
                       <button
                         type="button"
+                        aria-label={`Remove checklist item ${item}`}
                         onClick={() => handleRemoveChecklistItem(i)}
                         className="text-muted hover:text-danger-text"
                       >

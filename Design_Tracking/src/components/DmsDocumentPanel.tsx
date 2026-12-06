@@ -502,10 +502,10 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
                 } else toast.error(res.error);
               }}
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[11px] font-medium ${
-                isFav ? "border-amber-500/50 bg-amber-500/10 text-amber-600" : "border-border bg-surface text-foreground"
+                isFav ? "border-warning-border bg-warning-soft text-warning-text" : "border-border bg-surface text-foreground"
               }`}
             >
-              <Star className={`h-3 w-3 ${isFav ? "fill-amber-500 text-amber-500" : ""}`} />
+              <Star className={`h-3 w-3 ${isFav ? "fill-warning text-warning" : ""}`} />
               {isFav ? "Favourited" : "Mark Favourite"}
             </button>
             {(r.own || r.admin) && (

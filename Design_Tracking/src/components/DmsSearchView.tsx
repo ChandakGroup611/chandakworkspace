@@ -258,7 +258,7 @@ export function DmsSearchView({
                         if (list.success) setSaved(list.searches);
                       } else toast.error(res.error);
                     }}
-                    className={`px-1 text-xs font-semibold ${(s as any).isDefault ? "text-emerald-600" : "text-muted-foreground hover:text-foreground"}`}
+                    className={`px-1 text-xs font-semibold ${(s as any).isDefault ? "text-success-text" : "text-muted-foreground hover:text-foreground"}`}
                   >
                     {(s as any).isDefault ? "★ Default" : "☆"}
                   </button>

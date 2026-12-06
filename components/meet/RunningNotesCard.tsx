@@ -144,6 +144,8 @@ export default function RunningNotesCard({
               >
                 {block.type === "todo" ? (
                   <button
+                    type="button"
+                    aria-label="Toggle todo completion"
                     onClick={() => handleToggleDone(block)}
                     className={`mt-0.5 text-muted hover:text-foreground ${block.done ? "text-success-text" : ""}`}
                   >
@@ -181,6 +183,8 @@ export default function RunningNotesCard({
                     </button>
                   )}
                   <button
+                    type="button"
+                    aria-label="Delete running note"
                     onClick={() => handleDelete(block.id)}
                     className="p-1 text-muted hover:text-danger-text"
                   >
@@ -207,6 +211,8 @@ export default function RunningNotesCard({
           className="flex-1 px-2.5 py-1.5 text-xs bg-elevated border border-border rounded text-foreground placeholder:text-muted focus:outline-none focus:border-theme-btn-primary"
         />
         <button
+          type="button"
+          aria-label="Send running note"
           onClick={() => {
             if (inputText.trim()) {
               handleKeyDown({ key: "Enter", preventDefault: () => {} } as any);

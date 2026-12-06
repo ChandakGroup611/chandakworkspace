@@ -55,7 +55,7 @@ export const RacmExplorerModal: React.FC<RacmExplorerModalProps> = ({ isOpen, on
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          background: 'linear-gradient(135deg, rgba(13, 148, 136, 0.1) 0%, rgba(15, 23, 42, 0.95) 100%)'
+          background: 'linear-gradient(135deg, color-mix(in srgb, var(--accent-teal) 10%, transparent) 0%, color-mix(in srgb, var(--bg-app) 95%, transparent) 100%)'
         }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
@@ -71,7 +71,7 @@ export const RacmExplorerModal: React.FC<RacmExplorerModalProps> = ({ isOpen, on
             </h2>
           </div>
 
-          <button className="btn btn-ghost" onClick={onClose} style={{ padding: 6, borderRadius: '50%' }}>
+          <button type="button" aria-label="Close RACM explorer modal" className="btn btn-ghost" onClick={onClose} style={{ padding: 6, borderRadius: '50%' }}>
             <X size={20} />
           </button>
         </div>
@@ -184,7 +184,7 @@ export const RacmExplorerModal: React.FC<RacmExplorerModalProps> = ({ isOpen, on
                         fontSize: '0.675rem',
                         fontWeight: 700,
                         background: item.designAdequacy === 'ADEQUATE' ? 'var(--status-pass-subtle)' : 'var(--risk-critical-subtle)',
-                        color: item.designAdequacy === 'ADEQUATE' ? '#34D399' : '#FB7185'
+                        color: item.designAdequacy === 'ADEQUATE' ? 'var(--status-pass)' : 'var(--risk-critical)'
                       }}>
                         {item.designAdequacy}
                       </span>
@@ -199,9 +199,9 @@ export const RacmExplorerModal: React.FC<RacmExplorerModalProps> = ({ isOpen, on
                           fontWeight: 600,
                           borderRadius: 4,
                           background: item.operatingEffectiveness === 'EFFECTIVE'
-                            ? 'rgba(16, 185, 129, 0.15)'
-                            : 'rgba(244, 63, 94, 0.15)',
-                          color: item.operatingEffectiveness === 'EFFECTIVE' ? '#34D399' : '#FB7185',
+                            ? 'color-mix(in srgb, var(--status-pass) 15%, transparent)'
+                            : 'color-mix(in srgb, var(--risk-critical) 15%, transparent)',
+                          color: item.operatingEffectiveness === 'EFFECTIVE' ? 'var(--status-pass)' : 'var(--risk-critical)',
                           border: '1px solid var(--border-medium)',
                           cursor: 'pointer'
                         }}
@@ -216,7 +216,7 @@ export const RacmExplorerModal: React.FC<RacmExplorerModalProps> = ({ isOpen, on
                       <div style={{ fontSize: '0.8rem', fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
                         {item.sampleSizeTested} items
                       </div>
-                      <div style={{ fontSize: '0.675rem', color: item.exceptionsCount > 0 ? '#FB7185' : 'var(--status-pass)' }}>
+                      <div style={{ fontSize: '0.675rem', color: item.exceptionsCount > 0 ? 'var(--risk-critical)' : 'var(--status-pass)' }}>
                         {item.exceptionsCount} exceptions
                       </div>
                     </td>
@@ -228,7 +228,7 @@ export const RacmExplorerModal: React.FC<RacmExplorerModalProps> = ({ isOpen, on
                             onClose();
                             setActiveTab('FINDINGS_MANAGER');
                           }}
-                          style={{ fontSize: '0.7rem', color: '#FB7185', display: 'flex', alignItems: 'center', gap: 4 }}
+                          style={{ fontSize: '0.7rem', color: 'var(--risk-critical)', display: 'flex', alignItems: 'center', gap: 4 }}
                         >
                           <span>{item.keyFindingRef}</span>
                           <ArrowRight size={11} />

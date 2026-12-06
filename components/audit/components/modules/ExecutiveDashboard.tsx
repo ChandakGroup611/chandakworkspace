@@ -649,7 +649,7 @@ export const ExecutiveDashboard: React.FC = () => {
                 {criticalFindings.length + highFindings.length}
               </div>
               <div className="kpi-footer">
-                <span style={{ color: '#FB7185', fontWeight: 600 }}>{criticalFindings.length} Critical</span>
+                <span style={{ color: 'var(--risk-critical)', fontWeight: 600 }}>{criticalFindings.length} Critical</span>
                 <span>{highFindings.length} High Severity</span>
               </div>
             </div>
@@ -815,8 +815,8 @@ export const ExecutiveDashboard: React.FC = () => {
                 }}
               >
                 <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 600 }}>3. DRAFT REVIEW</div>
-                <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#FBBF24', margin: '4px 0' }}>{stageCounts.DRAFTING}</div>
-                <div style={{ fontSize: '0.7rem', color: '#FBBF24' }}>HOD Deliberation</div>
+                <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--risk-medium)', margin: '4px 0' }}>{stageCounts.DRAFTING}</div>
+                <div style={{ fontSize: '0.7rem', color: 'var(--risk-medium)' }}>HOD Deliberation</div>
               </div>
 
               <div
@@ -831,8 +831,8 @@ export const ExecutiveDashboard: React.FC = () => {
                 }}
               >
                 <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 600 }}>4. MGMT RESPONSE</div>
-                <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#FB923C', margin: '4px 0' }}>{stageCounts.RESPONSE}</div>
-                <div style={{ fontSize: '0.7rem', color: '#FB923C' }}>Awaiting CAPA</div>
+                <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--risk-high)', margin: '4px 0' }}>{stageCounts.RESPONSE}</div>
+                <div style={{ fontSize: '0.7rem', color: 'var(--risk-high)' }}>Awaiting CAPA</div>
               </div>
 
               <div
@@ -973,8 +973,8 @@ export const ExecutiveDashboard: React.FC = () => {
                 {findingsDimension === 'STATUS' && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                     {[
-                      { label: 'Open / Draft Observations', count: openFindings.length, color: '#3B82F6', status: 'DRAFT' },
-                      { label: 'Under Management Response / Review', count: responsePendingFindings.length, color: '#FB923C', status: 'MGMT_COMMUNICATED' },
+                      { label: 'Open / Draft Observations', count: openFindings.length, color: 'var(--status-info)', status: 'DRAFT' },
+                      { label: 'Under Management Response / Review', count: responsePendingFindings.length, color: 'var(--risk-high)', status: 'MGMT_COMMUNICATED' },
                       { label: 'Recurring Exceptions Flagged', count: recurringFindings.length, color: 'var(--risk-critical)', status: 'ALL' },
                       { label: 'Agreed & Finalized Observations', count: agreedResolvedFindings.length, color: 'var(--status-pass)', status: 'FINALIZED' }
                     ].map(item => (
@@ -1205,16 +1205,16 @@ export const ExecutiveDashboard: React.FC = () => {
                         <span style={{ fontWeight: 600 }}>{auditor.name}</span>
                         <span style={{ fontSize: '0.725rem', color: 'var(--text-muted)', marginLeft: 6 }}>({auditor.role})</span>
                       </div>
-                      <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: auditor.utilization > 90 ? '#FB923C' : 'var(--accent-teal)' }}>
+                      <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: auditor.utilization > 90 ? 'var(--risk-high)' : 'var(--accent-teal)' }}>
                         {auditor.mandaysBooked} / {auditor.mandaysTotal} Days ({auditor.utilization}%)
                       </span>
                     </div>
-                    <div style={{ height: 6, background: 'rgba(255, 255, 255, 0.08)', borderRadius: 3, overflow: 'hidden' }}>
+                    <div style={{ height: 6, background: 'color-mix(in srgb, var(--text-primary) 8%, transparent)', borderRadius: 3, overflow: 'hidden' }}>
                       <div
                         style={{
                           height: '100%',
                           width: `${auditor.utilization}%`,
-                          background: auditor.utilization > 90 ? 'linear-gradient(90deg, #F59E0B, #EA580C)' : 'linear-gradient(90deg, #0D9488, #10B981)',
+                          background: auditor.utilization > 90 ? 'linear-gradient(90deg, var(--risk-medium), var(--risk-high))' : 'linear-gradient(90deg, #0D9488, var(--status-pass))',
                           borderRadius: 3
                         }}
                       />

@@ -260,7 +260,7 @@ export const ReraComplianceHub: React.FC = () => {
                       onClick={() => setSelectedRecord(rec)}
                       style={{
                         cursor: 'pointer',
-                        background: isSelected ? 'rgba(212, 175, 55, 0.08)' : undefined
+                        background: isSelected ? 'color-mix(in srgb, var(--accent-gold) 8%, transparent)' : undefined
                       }}
                     >
                       <td style={{ fontWeight: 600 }}>{proj?.name || rec.projectId}</td>
@@ -344,7 +344,7 @@ export const ReraComplianceHub: React.FC = () => {
                     </div>
                     <div style={{
                       height: 10,
-                      background: 'rgba(255, 255, 255, 0.1)',
+                      background: 'color-mix(in srgb, var(--text-primary) 10%, transparent)',
                       borderRadius: 5,
                       overflow: 'hidden',
                       position: 'relative'
@@ -453,11 +453,11 @@ export const ReraComplianceHub: React.FC = () => {
                   {/* Audit Observations */}
                   <div style={{
                     padding: '12px 14px',
-                    background: selectedRecord.status === 'DEFICIENCY_FLAGGED' ? 'rgba(225, 29, 72, 0.08)' : 'rgba(16, 185, 129, 0.08)',
+                    background: selectedRecord.status === 'DEFICIENCY_FLAGGED' ? 'color-mix(in srgb, var(--risk-critical) 8%, transparent)' : 'color-mix(in srgb, var(--status-pass) 8%, transparent)',
                     borderRadius: 'var(--radius-sm)',
-                    border: `1px solid ${selectedRecord.status === 'DEFICIENCY_FLAGGED' ? 'rgba(225, 29, 72, 0.3)' : 'rgba(16, 185, 129, 0.3)'}`
+                    border: `1px solid ${selectedRecord.status === 'DEFICIENCY_FLAGGED' ? 'color-mix(in srgb, var(--risk-critical) 30%, transparent)' : 'color-mix(in srgb, var(--status-pass) 30%, transparent)'}`
                   }}>
-                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: selectedRecord.status === 'DEFICIENCY_FLAGGED' ? '#FB7185' : '#34D399', marginBottom: 4 }}>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: selectedRecord.status === 'DEFICIENCY_FLAGGED' ? 'var(--risk-critical)' : 'var(--status-pass)', marginBottom: 4 }}>
                       Audit Review Notes:
                     </div>
                     <p style={{ fontSize: '0.775rem', color: 'var(--text-primary)', margin: 0 }}>

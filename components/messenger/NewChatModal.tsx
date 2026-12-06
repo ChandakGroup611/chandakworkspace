@@ -90,7 +90,7 @@ export function NewChatModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[var(--z-modal,9999)] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-[var(--z-modal,9999)] flex items-center justify-center bg-black/60 p-4 animate-in fade-in duration-150">
       <div className="relative flex flex-col w-full max-w-lg bg-elevated rounded-xl border border-border shadow-2xl overflow-hidden max-h-[85vh]">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3.5 border-b border-border bg-surface">

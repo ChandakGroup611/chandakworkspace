@@ -50,7 +50,7 @@ export default function EventTriggerMatrix({ configList }: { configList: any[] }
     <div className="theme-card-structural border-border p-6 rounded-lg animate-in fade-in slide-in-from-bottom-6 duration-150 delay-150">
       <h2 className="text-xl font-semibold text-foreground mb-2">Event trigger controls</h2>
       {configs.length === 0 && (
-        <div className="mt-4 flex flex-col items-center gap-2 rounded-lg border border-dashed border-border px-6 py-10 text-center">
+        <div className="mt-4 flex flex-col items-center gap-2 rounded-lg border border-border bg-sunken/30 px-6 py-10 text-center">
           <p className="text-[14px] font-semibold text-foreground">No notification triggers set up yet</p>
           <p className="max-w-lg text-[13px] text-muted">
             This page switches each module&apos;s email and in-app alerts on or off, and limits them to chosen roles and statuses.

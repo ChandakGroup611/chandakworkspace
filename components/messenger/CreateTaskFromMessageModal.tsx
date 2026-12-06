@@ -129,7 +129,7 @@ export function CreateTaskFromMessageModal({
   if (!isOpen || !message || !mounted) return null;
 
   const modalContent = (
-    <div className="fixed inset-0 z-[var(--z-modal,99999)] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-[var(--z-modal,99999)] flex items-center justify-center p-4 bg-black/60 animate-in fade-in duration-150">
       <div
         className="w-full max-w-md rounded-2xl border border-border bg-elevated p-5 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
@@ -142,6 +142,7 @@ export function CreateTaskFromMessageModal({
           </div>
           <button
             type="button"
+            aria-label="Close modal"
             onClick={onClose}
             className="p-1 text-muted hover:text-foreground rounded-lg transition-colors"
           >

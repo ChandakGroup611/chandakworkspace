@@ -203,7 +203,7 @@ export const RealEstateAuditHub: React.FC = () => {
           top: -30,
           width: 180,
           height: 180,
-          background: 'radial-gradient(circle, rgba(212, 175, 55, 0.12) 0%, transparent 70%)',
+          background: 'radial-gradient(circle, color-mix(in srgb, var(--accent-gold) 12%, transparent) 0%, transparent 70%)',
           borderRadius: '50%',
           pointerEvents: 'none'
         }} />
@@ -295,16 +295,16 @@ export const RealEstateAuditHub: React.FC = () => {
             <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: 'var(--text-primary)' }}>
               ₹{totalBilledGrossCr.toFixed(2)} <span style={{ fontSize: '0.8rem', fontWeight: 500, color: 'var(--text-muted)' }}>Cr</span>
             </div>
-            <div style={{ fontSize: '0.675rem', color: heldBillsCount > 0 ? '#FB7185' : 'var(--text-secondary)', marginTop: 2 }}>
+            <div style={{ fontSize: '0.675rem', color: heldBillsCount > 0 ? 'var(--risk-critical)' : 'var(--text-secondary)', marginTop: 2 }}>
               {heldBillsCount} bills held for audit recovery
             </div>
           </div>
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 16px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <TrendingDown size={14} color="#F59E0B" /> Audit Debit Notes
+              <TrendingDown size={14} color="var(--risk-medium)" /> Audit Debit Notes
             </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: '#F59E0B' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: 'var(--risk-medium)' }}>
               ₹{(totalDebitNotesINR / 100000).toFixed(2)} <span style={{ fontSize: '0.8rem', fontWeight: 500, color: 'var(--text-muted)' }}>L</span>
             </div>
             <div style={{ fontSize: '0.675rem', color: 'var(--text-secondary)', marginTop: 2 }}>
@@ -314,9 +314,9 @@ export const RealEstateAuditHub: React.FC = () => {
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 16px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Flame size={14} color="#FB7185" /> CTC Budget Overruns
+              <Flame size={14} color="var(--risk-critical)" /> CTC Budget Overruns
             </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: '#FB7185' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: 'var(--risk-critical)' }}>
               ₹{totalCtcOverrunCr.toFixed(2)} <span style={{ fontSize: '0.8rem', fontWeight: 500, color: 'var(--text-muted)' }}>Cr</span>
             </div>
             <div style={{ fontSize: '0.675rem', color: 'var(--text-secondary)', marginTop: 2 }}>
@@ -326,9 +326,9 @@ export const RealEstateAuditHub: React.FC = () => {
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 16px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Users size={14} color="#F43F5E" /> Ghost Workers Flagged
+              <Users size={14} color="var(--risk-critical)" /> Ghost Workers Flagged
             </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: '#F43F5E' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: 'var(--risk-critical)' }}>
               {totalGhostWorkers} <span style={{ fontSize: '0.8rem', fontWeight: 500, color: 'var(--text-muted)' }}>Workers</span>
             </div>
             <div style={{ fontSize: '0.675rem', color: 'var(--text-secondary)', marginTop: 2 }}>
@@ -338,9 +338,9 @@ export const RealEstateAuditHub: React.FC = () => {
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 16px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <FileText size={14} color="#A78BFA" /> Tax Shortfall Deficit
+              <FileText size={14} color="var(--chart-6)" /> Tax Shortfall Deficit
             </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: '#A78BFA' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: 'var(--chart-6)' }}>
               ₹{totalTaxShortfallLakhs.toFixed(2)} <span style={{ fontSize: '0.8rem', fontWeight: 500, color: 'var(--text-muted)' }}>L</span>
             </div>
             <div style={{ fontSize: '0.675rem', color: 'var(--text-secondary)', marginTop: 2 }}>
@@ -350,9 +350,9 @@ export const RealEstateAuditHub: React.FC = () => {
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 16px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Percent size={14} color="#38BDF8" /> Sales Pricing Overrides
+              <Percent size={14} color="var(--accent-cyan)" /> Sales Pricing Overrides
             </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: flaggedSalesOverrides > 0 ? '#FB7185' : '#10B981' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: flaggedSalesOverrides > 0 ? 'var(--risk-critical)' : 'var(--status-pass)' }}>
               {flaggedSalesOverrides} <span style={{ fontSize: '0.8rem', fontWeight: 500, color: 'var(--text-muted)' }}>Exceptions</span>
             </div>
             <div style={{ fontSize: '0.675rem', color: 'var(--text-secondary)', marginTop: 2 }}>
@@ -387,7 +387,7 @@ export const RealEstateAuditHub: React.FC = () => {
           onClick={() => selectSubTab('COST_TO_COMPLETE')}
           style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', fontSize: '0.8rem' }}
         >
-          <Flame size={14} color="#FB7185" />
+          <Flame size={14} color="var(--risk-critical)" />
           <span>Cost-to-Complete & EAC ({costToCompletes.length})</span>
         </button>
 
@@ -532,7 +532,7 @@ export const RealEstateAuditHub: React.FC = () => {
 
                   return (
                     <tr key={bill.id} style={{
-                      backgroundColor: bill.auditConclusion === 'HELD_RECOVERY_DEBIT_NOTE' ? 'rgba(239, 68, 68, 0.05)' : undefined
+                      backgroundColor: bill.auditConclusion === 'HELD_RECOVERY_DEBIT_NOTE' ? 'color-mix(in srgb, var(--risk-critical) 5%, transparent)' : undefined
                     }}>
                       <td>
                         <div style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.875rem' }}>
@@ -569,7 +569,7 @@ export const RealEstateAuditHub: React.FC = () => {
                           <div>TDS/GST 4%: ₹{(bill.statutoryTdsGstINR / 100000).toFixed(2)} L</div>
                           <div>Labour Cess 1%: ₹{(bill.labourCessINR / 100000).toFixed(2)} L</div>
                           {bill.debitNoteIssuedINR ? (
-                            <div style={{ color: '#FB7185', fontWeight: 600 }}>
+                            <div style={{ color: 'var(--risk-critical)', fontWeight: 600 }}>
                               Debit Note: -₹{(bill.debitNoteIssuedINR / 100000).toFixed(2)} L ({bill.debitNoteRef})
                             </div>
                           ) : null}
@@ -589,7 +589,7 @@ export const RealEstateAuditHub: React.FC = () => {
                             alignItems: 'center',
                             gap: 4,
                             fontSize: '0.725rem',
-                            color: bill.jmrVerification.isVerified ? '#10B981' : '#FB7185',
+                            color: bill.jmrVerification.isVerified ? 'var(--status-pass)' : 'var(--risk-critical)',
                             fontWeight: 600
                           }}>
                             {bill.jmrVerification.isVerified ? <CheckCircle2 size={13} /> : <AlertTriangle size={13} />}
@@ -598,7 +598,7 @@ export const RealEstateAuditHub: React.FC = () => {
 
                           <span style={{
                             fontSize: '0.7rem',
-                            color: bill.rateBoqVerification.isBoqMatched ? 'var(--text-muted)' : '#FB7185'
+                            color: bill.rateBoqVerification.isBoqMatched ? 'var(--text-muted)' : 'var(--risk-critical)'
                           }}>
                             {bill.rateBoqVerification.isBoqMatched
                               ? 'BOQ Rates Matched'
@@ -610,10 +610,10 @@ export const RealEstateAuditHub: React.FC = () => {
 
                       <td>
                         <div style={{ fontSize: '0.725rem', display: 'flex', flexDirection: 'column', gap: 2 }}>
-                          <div style={{ color: bill.statutoryCompliance.pfChallanVerified ? '#10B981' : '#FB7185' }}>
+                          <div style={{ color: bill.statutoryCompliance.pfChallanVerified ? 'var(--status-pass)' : 'var(--risk-critical)' }}>
                             {bill.statutoryCompliance.pfChallanVerified ? '✓ PF/ESIC Remitted' : '✗ PF/ESIC Missing'}
                           </div>
-                          <div style={{ color: bill.qualityClearance.cubeTestReportPass ? '#10B981' : '#FB7185' }}>
+                          <div style={{ color: bill.qualityClearance.cubeTestReportPass ? 'var(--status-pass)' : 'var(--risk-critical)' }}>
                             {bill.qualityClearance.cubeTestReportPass ? '✓ Cube Test Cleared' : '✗ QA Cube Failed'}
                           </div>
                         </div>
@@ -629,8 +629,8 @@ export const RealEstateAuditHub: React.FC = () => {
                             bill.auditConclusion === 'VERIFIED_CLEAR' ? 'var(--risk-low-subtle)' :
                               bill.auditConclusion === 'HELD_RECOVERY_DEBIT_NOTE' ? 'var(--risk-critical-subtle)' : 'var(--risk-high-subtle)',
                           color:
-                            bill.auditConclusion === 'VERIFIED_CLEAR' ? '#34D399' :
-                              bill.auditConclusion === 'HELD_RECOVERY_DEBIT_NOTE' ? '#FB7185' : '#FBBF24'
+                            bill.auditConclusion === 'VERIFIED_CLEAR' ? 'var(--status-pass)' :
+                              bill.auditConclusion === 'HELD_RECOVERY_DEBIT_NOTE' ? 'var(--risk-critical)' : 'var(--risk-medium)'
                         }}>
                           {bill.auditConclusion.replace(/_/g, ' ')}
                         </span>
@@ -657,7 +657,7 @@ export const RealEstateAuditHub: React.FC = () => {
                           {canManageFindings && (
                             <button
                               className="btn btn-secondary"
-                              style={{ padding: '4px 8px', fontSize: '0.725rem', width: '100%', justifyContent: 'center', color: '#FB7185' }}
+                              style={{ padding: '4px 8px', fontSize: '0.725rem', width: '100%', justifyContent: 'center', color: 'var(--risk-critical)' }}
                               onClick={() => handleEscalateBillToFinding(bill)}
                             >
                               <AlertOctagon size={12} />
@@ -721,7 +721,7 @@ export const RealEstateAuditHub: React.FC = () => {
 
                   return (
                     <tr key={recon.id} style={{
-                      backgroundColor: isExcess ? 'rgba(239, 68, 68, 0.05)' : undefined
+                      backgroundColor: isExcess ? 'color-mix(in srgb, var(--risk-critical) 5%, transparent)' : undefined
                     }}>
                       <td>
                         <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>
@@ -749,7 +749,7 @@ export const RealEstateAuditHub: React.FC = () => {
                       </td>
 
                       <td>
-                        <div style={{ fontWeight: 600, fontFamily: 'var(--font-mono)', color: isExcess ? '#FB7185' : 'var(--text-primary)' }}>
+                        <div style={{ fontWeight: 600, fontFamily: 'var(--font-mono)', color: isExcess ? 'var(--risk-critical)' : 'var(--text-primary)' }}>
                           {recon.actualConsumption.toLocaleString()} {recon.unitOfMeasure}
                         </div>
                         <div style={{ fontSize: '0.675rem', color: 'var(--text-muted)' }}>
@@ -761,7 +761,7 @@ export const RealEstateAuditHub: React.FC = () => {
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                           <span style={{
                             fontWeight: 700,
-                            color: isExcess ? '#FB7185' : '#10B981'
+                            color: isExcess ? 'var(--risk-critical)' : 'var(--status-pass)'
                           }}>
                             {recon.variancePercent > 0 ? `+${recon.variancePercent}%` : `${recon.variancePercent}%`}
                           </span>
@@ -770,25 +770,25 @@ export const RealEstateAuditHub: React.FC = () => {
                           </span>
                         </div>
                         {isExcess && (
-                          <div style={{ fontSize: '0.675rem', color: '#FB7185', fontWeight: 600 }}>
+                          <div style={{ fontSize: '0.675rem', color: 'var(--risk-critical)', fontWeight: 600 }}>
                             Over-tolerance by +{(recon.variancePercent - recon.allowableTolerancePercent).toFixed(2)}%
                           </div>
                         )}
                       </td>
 
                       <td>
-                        <div style={{ fontWeight: 600, color: isExcess ? '#FB7185' : 'var(--text-muted)' }}>
+                        <div style={{ fontWeight: 600, color: isExcess ? 'var(--risk-critical)' : 'var(--text-muted)' }}>
                           {recon.excessWastageQty > 0 ? `${recon.excessWastageQty} ${recon.unitOfMeasure}` : 'Nil'}
                         </div>
                         {recon.scrapRealizedQty > 0 && (
-                          <div style={{ fontSize: '0.675rem', color: '#10B981' }}>
+                          <div style={{ fontSize: '0.675rem', color: 'var(--status-pass)' }}>
                             Scrap auction: {recon.scrapRealizedQty} MT (₹{(recon.scrapRealizedINR / 100000).toFixed(1)}L)
                           </div>
                         )}
                       </td>
 
                       <td>
-                        <div style={{ fontWeight: 700, fontSize: '0.9rem', color: isExcess ? '#FB7185' : '#10B981' }}>
+                        <div style={{ fontWeight: 700, fontSize: '0.9rem', color: isExcess ? 'var(--risk-critical)' : 'var(--status-pass)' }}>
                           ₹{(recon.financialExposureINR / 100000).toFixed(2)} Lakhs
                         </div>
                       </td>
@@ -801,10 +801,10 @@ export const RealEstateAuditHub: React.FC = () => {
                           fontWeight: 700,
                           background:
                             recon.auditStatus === 'PASS_WITHIN_TOLERANCE' ? 'var(--risk-low-subtle)' :
-                              recon.auditStatus === 'DEBIT_NOTE_EXECUTED' ? 'rgba(16, 185, 129, 0.15)' : 'var(--risk-critical-subtle)',
+                              recon.auditStatus === 'DEBIT_NOTE_EXECUTED' ? 'color-mix(in srgb, var(--status-pass) 15%, transparent)' : 'var(--risk-critical-subtle)',
                           color:
-                            recon.auditStatus === 'PASS_WITHIN_TOLERANCE' ? '#34D399' :
-                              recon.auditStatus === 'DEBIT_NOTE_EXECUTED' ? '#10B981' : '#FB7185'
+                            recon.auditStatus === 'PASS_WITHIN_TOLERANCE' ? 'var(--status-pass)' :
+                              recon.auditStatus === 'DEBIT_NOTE_EXECUTED' ? 'var(--status-pass)' : 'var(--risk-critical)'
                         }}>
                           {recon.auditStatus.replace(/_/g, ' ')}
                         </span>
@@ -819,14 +819,14 @@ export const RealEstateAuditHub: React.FC = () => {
                         {isExcess ? (
                           <button
                             className="btn btn-secondary"
-                            style={{ padding: '4px 8px', fontSize: '0.725rem', color: '#FB7185' }}
+                            style={{ padding: '4px 8px', fontSize: '0.725rem', color: 'var(--risk-critical)' }}
                             onClick={() => handleEscalateMaterialToFinding(recon)}
                           >
                             <AlertOctagon size={12} />
                             <span>Escalate Finding</span>
                           </button>
                         ) : (
-                          <span style={{ fontSize: '0.75rem', color: '#10B981', display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <span style={{ fontSize: '0.75rem', color: 'var(--status-pass)', display: 'flex', alignItems: 'center', gap: 4 }}>
                             <CheckCircle2 size={13} /> Verified
                           </span>
                         )}
@@ -919,12 +919,12 @@ export const RealEstateAuditHub: React.FC = () => {
 
                     <td>
                       <div style={{ fontSize: '0.725rem' }}>
-                        <div style={{ color: land.titleClearCertificateIssued ? '#10B981' : '#FB7185', fontWeight: 600 }}>
+                        <div style={{ color: land.titleClearCertificateIssued ? 'var(--status-pass)' : 'var(--risk-critical)', fontWeight: 600 }}>
                           {land.titleClearCertificateIssued ? `✓ ${land.titleSearchPeriodYears}-Yr Title Clear` : '✗ Title Encumbered'}
                         </div>
                         <div style={{ color: 'var(--text-muted)', fontSize: '0.675rem' }}>{land.titleSearchAdvocate}</div>
                         {land.publicNoticeObjectionsCount > 0 && (
-                          <div style={{ color: '#F59E0B', fontSize: '0.675rem' }}>
+                          <div style={{ color: 'var(--risk-medium)', fontSize: '0.675rem' }}>
                             {land.publicNoticeObjectionsCount} Notice Objections
                           </div>
                         )}
@@ -935,7 +935,7 @@ export const RealEstateAuditHub: React.FC = () => {
                       <div style={{ fontSize: '0.725rem' }}>
                         <div>Entitlement: {land.landownerShareUnitsCount} Units</div>
                         <span style={{
-                          color: land.landownerAllotmentReconciled ? '#10B981' : '#FB7185',
+                          color: land.landownerAllotmentReconciled ? 'var(--status-pass)' : 'var(--risk-critical)',
                           fontWeight: 600
                         }}>
                           {land.landownerAllotmentReconciled ? '✓ Allotment Reconciled' : '✗ Entitlement Mismatch'}
@@ -945,11 +945,11 @@ export const RealEstateAuditHub: React.FC = () => {
 
                     <td>
                       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: '0.65rem', padding: '2px 5px', borderRadius: 3, background: land.approvalsTracker.iodApproved ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255, 255, 255, 0.05)', color: land.approvalsTracker.iodApproved ? '#10B981' : 'var(--text-muted)' }}>IOD</span>
-                        <span style={{ fontSize: '0.65rem', padding: '2px 5px', borderRadius: 3, background: land.approvalsTracker.ccPlinthApproved ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255, 255, 255, 0.05)', color: land.approvalsTracker.ccPlinthApproved ? '#10B981' : 'var(--text-muted)' }}>Plinth CC</span>
-                        <span style={{ fontSize: '0.65rem', padding: '2px 5px', borderRadius: 3, background: land.approvalsTracker.ccFullHeightApproved ? 'rgba(16, 185, 129, 0.2)' : 'rgba(239, 68, 68, 0.2)', color: land.approvalsTracker.ccFullHeightApproved ? '#10B981' : '#FB7185' }}>Full CC</span>
-                        <span style={{ fontSize: '0.65rem', padding: '2px 5px', borderRadius: 3, background: land.approvalsTracker.cfoNocActive ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255, 255, 255, 0.05)', color: land.approvalsTracker.cfoNocActive ? '#10B981' : 'var(--text-muted)' }}>Fire NOC</span>
-                        <span style={{ fontSize: '0.65rem', padding: '2px 5px', borderRadius: 3, background: land.approvalsTracker.ocReceived ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255, 255, 255, 0.05)', color: land.approvalsTracker.ocReceived ? '#10B981' : 'var(--text-muted)' }}>OC</span>
+                        <span style={{ fontSize: '0.65rem', padding: '2px 5px', borderRadius: 3, background: land.approvalsTracker.iodApproved ? 'color-mix(in srgb, var(--status-pass) 20%, transparent)' : 'color-mix(in srgb, var(--text-primary) 5%, transparent)', color: land.approvalsTracker.iodApproved ? 'var(--status-pass)' : 'var(--text-muted)' }}>IOD</span>
+                        <span style={{ fontSize: '0.65rem', padding: '2px 5px', borderRadius: 3, background: land.approvalsTracker.ccPlinthApproved ? 'color-mix(in srgb, var(--status-pass) 20%, transparent)' : 'color-mix(in srgb, var(--text-primary) 5%, transparent)', color: land.approvalsTracker.ccPlinthApproved ? 'var(--status-pass)' : 'var(--text-muted)' }}>Plinth CC</span>
+                        <span style={{ fontSize: '0.65rem', padding: '2px 5px', borderRadius: 3, background: land.approvalsTracker.ccFullHeightApproved ? 'color-mix(in srgb, var(--status-pass) 20%, transparent)' : 'color-mix(in srgb, var(--risk-critical) 20%, transparent)', color: land.approvalsTracker.ccFullHeightApproved ? 'var(--status-pass)' : 'var(--risk-critical)' }}>Full CC</span>
+                        <span style={{ fontSize: '0.65rem', padding: '2px 5px', borderRadius: 3, background: land.approvalsTracker.cfoNocActive ? 'color-mix(in srgb, var(--status-pass) 20%, transparent)' : 'color-mix(in srgb, var(--text-primary) 5%, transparent)', color: land.approvalsTracker.cfoNocActive ? 'var(--status-pass)' : 'var(--text-muted)' }}>Fire NOC</span>
+                        <span style={{ fontSize: '0.65rem', padding: '2px 5px', borderRadius: 3, background: land.approvalsTracker.ocReceived ? 'color-mix(in srgb, var(--status-pass) 20%, transparent)' : 'color-mix(in srgb, var(--text-primary) 5%, transparent)', color: land.approvalsTracker.ocReceived ? 'var(--status-pass)' : 'var(--text-muted)' }}>OC</span>
                       </div>
                     </td>
 
@@ -997,7 +997,7 @@ export const RealEstateAuditHub: React.FC = () => {
 
                   return (
                     <tr key={sale.id} style={{
-                      backgroundColor: isDoaBreach || sale.cancellationStatus === 'CANCELLED_UNAUTHORIZED_FULL_REFUND' ? 'rgba(239, 68, 68, 0.05)' : undefined
+                      backgroundColor: isDoaBreach || sale.cancellationStatus === 'CANCELLED_UNAUTHORIZED_FULL_REFUND' ? 'color-mix(in srgb, var(--risk-critical) 5%, transparent)' : undefined
                     }}>
                       <td>
                         <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>{sale.bookingRef}</div>
@@ -1026,7 +1026,7 @@ export const RealEstateAuditHub: React.FC = () => {
 
                       <td>
                         <div style={{ fontSize: '0.75rem' }}>
-                          <div style={{ color: sale.discountPerSqFt > 0 ? '#FB7185' : 'var(--text-muted)' }}>
+                          <div style={{ color: sale.discountPerSqFt > 0 ? 'var(--risk-critical)' : 'var(--text-muted)' }}>
                             Disc: ₹{sale.discountPerSqFt}/sqft (₹{(sale.totalDiscountGivenINR / 100000).toFixed(1)}L)
                           </div>
                           <span style={{
@@ -1035,7 +1035,7 @@ export const RealEstateAuditHub: React.FC = () => {
                             padding: '1px 5px',
                             borderRadius: 3,
                             background: isDoaBreach ? 'var(--risk-critical-subtle)' : 'var(--risk-low-subtle)',
-                            color: isDoaBreach ? '#FB7185' : '#34D399'
+                            color: isDoaBreach ? 'var(--risk-critical)' : 'var(--status-pass)'
                           }}>
                             {sale.doaCompliance.replace(/_/g, ' ')}
                           </span>
@@ -1060,7 +1060,7 @@ export const RealEstateAuditHub: React.FC = () => {
                         <div style={{ fontSize: '0.725rem' }}>
                           <div>Levied: ₹{sale.delayInterestLeviedINR.toLocaleString()}</div>
                           {sale.delayInterestWaivedINR > 0 && (
-                            <div style={{ color: '#FB7185', fontWeight: 600 }}>
+                            <div style={{ color: 'var(--risk-critical)', fontWeight: 600 }}>
                               Waived: ₹{sale.delayInterestWaivedINR.toLocaleString()} ({sale.waiverApprovalRef})
                             </div>
                           )}
@@ -1075,17 +1075,17 @@ export const RealEstateAuditHub: React.FC = () => {
                           borderRadius: 4,
                           background:
                             sale.cancellationStatus === 'ACTIVE_BOOKING' ? 'var(--risk-low-subtle)' :
-                              sale.cancellationStatus === 'CANCELLED_EMD_FORFEITED' ? 'rgba(56, 189, 248, 0.15)' : 'var(--risk-critical-subtle)',
+                              sale.cancellationStatus === 'CANCELLED_EMD_FORFEITED' ? 'color-mix(in srgb, var(--accent-cyan) 15%, transparent)' : 'var(--risk-critical-subtle)',
                           color:
-                            sale.cancellationStatus === 'ACTIVE_BOOKING' ? '#34D399' :
-                              sale.cancellationStatus === 'CANCELLED_EMD_FORFEITED' ? '#38BDF8' : '#FB7185'
+                            sale.cancellationStatus === 'ACTIVE_BOOKING' ? 'var(--status-pass)' :
+                              sale.cancellationStatus === 'CANCELLED_EMD_FORFEITED' ? 'var(--accent-cyan)' : 'var(--risk-critical)'
                         }}>
                           {sale.cancellationStatus.replace(/_/g, ' ')}
                         </span>
                       </td>
 
                       <td style={{ maxWidth: 280 }}>
-                        <div style={{ fontSize: '0.725rem', color: isDoaBreach ? '#FB7185' : 'var(--text-secondary)', lineHeight: 1.35 }}>
+                        <div style={{ fontSize: '0.725rem', color: isDoaBreach ? 'var(--risk-critical)' : 'var(--text-secondary)', lineHeight: 1.35 }}>
                           {sale.auditRemarks}
                         </div>
                       </td>
@@ -1123,7 +1123,7 @@ export const RealEstateAuditHub: React.FC = () => {
                   const proj = projects.find(p => p.id === h.projectId);
                   return (
                     <tr key={h.id} style={{
-                      backgroundColor: !h.camEscrowSeparationCompliant ? 'rgba(239, 68, 68, 0.05)' : undefined
+                      backgroundColor: !h.camEscrowSeparationCompliant ? 'color-mix(in srgb, var(--risk-critical) 5%, transparent)' : undefined
                     }}>
                       <td>
                         <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>{h.unitNumber}</div>
@@ -1140,7 +1140,7 @@ export const RealEstateAuditHub: React.FC = () => {
 
                       <td>
                         <div style={{ fontSize: '0.75rem' }}>
-                          <span style={{ color: h.deSnaggingSignedOff ? '#10B981' : '#FB7185', fontWeight: 600 }}>
+                          <span style={{ color: h.deSnaggingSignedOff ? 'var(--status-pass)' : 'var(--risk-critical)', fontWeight: 600 }}>
                             {h.deSnaggingSignedOff ? '✓ De-snagged & Signed Off' : `✗ ${h.snaggingItemsCount} Snags Pending`}
                           </span>
                         </div>
@@ -1165,7 +1165,7 @@ export const RealEstateAuditHub: React.FC = () => {
                           padding: '2px 6px',
                           borderRadius: 4,
                           background: h.camEscrowSeparationCompliant ? 'var(--risk-low-subtle)' : 'var(--risk-critical-subtle)',
-                          color: h.camEscrowSeparationCompliant ? '#34D399' : '#FB7185'
+                          color: h.camEscrowSeparationCompliant ? 'var(--status-pass)' : 'var(--risk-critical)'
                         }}>
                           {h.camEscrowSeparationCompliant ? '✓ Designated CAM Escrow' : '✗ Co-mingled in Operations'}
                         </span>
@@ -1298,8 +1298,8 @@ export const RealEstateAuditHub: React.FC = () => {
               </div>
 
               <div style={{
-                background: 'rgba(212, 175, 55, 0.08)',
-                border: '1px solid rgba(212, 175, 55, 0.25)',
+                background: 'color-mix(in srgb, var(--accent-gold) 8%, transparent)',
+                border: '1px solid color-mix(in srgb, var(--accent-gold) 25%, transparent)',
                 padding: '10px 14px',
                 borderRadius: 'var(--radius-sm)',
                 fontSize: '0.725rem',

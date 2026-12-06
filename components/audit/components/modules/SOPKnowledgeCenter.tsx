@@ -515,7 +515,7 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
                   </div>
                   <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
                     {doc.tags.map(t => (
-                      <span key={t} style={{ fontSize: '0.625rem', padding: '1px 6px', borderRadius: 3, background: 'rgba(255, 255, 255, 0.05)', color: 'var(--text-secondary)' }}>
+                      <span key={t} style={{ fontSize: '0.625rem', padding: '1px 6px', borderRadius: 3, background: 'color-mix(in srgb, var(--text-primary) 5%, transparent)', color: 'var(--text-secondary)' }}>
                         {t}
                       </span>
                     ))}
@@ -739,7 +739,7 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
                           <div style={{
                             marginTop: 10,
                             padding: '6px 10px',
-                            background: 'rgba(212, 175, 55, 0.08)',
+                            background: 'color-mix(in srgb, var(--accent-gold) 8%, transparent)',
                             borderRadius: 4,
                             fontSize: '0.75rem',
                             color: 'var(--accent-gold)',
@@ -833,7 +833,7 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                         <div style={{
                           padding: 12,
-                          background: 'rgba(239, 68, 68, 0.08)',
+                          background: 'color-mix(in srgb, var(--risk-critical) 8%, transparent)',
                           borderLeft: '3px solid var(--risk-critical)',
                           borderRadius: 4,
                           fontSize: '0.8rem'
@@ -848,7 +848,7 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
 
                         <div style={{
                           padding: 12,
-                          background: 'rgba(245, 158, 11, 0.08)',
+                          background: 'color-mix(in srgb, var(--risk-medium) 8%, transparent)',
                           borderLeft: '3px solid var(--risk-medium)',
                           borderRadius: 4,
                           fontSize: '0.8rem'
@@ -863,7 +863,7 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
 
                         <div style={{
                           padding: 12,
-                          background: 'rgba(255, 255, 255, 0.02)',
+                          background: 'color-mix(in srgb, var(--text-primary) 2%, transparent)',
                           borderLeft: '3px solid var(--border-medium)',
                           borderRadius: 4,
                           fontSize: '0.8rem'
@@ -892,7 +892,7 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                         <div style={{
                           padding: 12,
-                          background: 'rgba(16, 185, 129, 0.08)',
+                          background: 'color-mix(in srgb, var(--status-pass) 8%, transparent)',
                           borderLeft: '3px solid var(--status-pass)',
                           borderRadius: 4,
                           fontSize: '0.8rem'
@@ -907,7 +907,7 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
 
                         <div style={{
                           padding: 12,
-                          background: 'rgba(13, 148, 136, 0.08)',
+                          background: 'color-mix(in srgb, var(--accent-teal) 8%, transparent)',
                           borderLeft: '3px solid var(--accent-teal)',
                           borderRadius: 4,
                           fontSize: '0.8rem'
@@ -922,7 +922,7 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
 
                         <div style={{
                           padding: 12,
-                          background: 'rgba(255, 255, 255, 0.02)',
+                          background: 'color-mix(in srgb, var(--text-primary) 2%, transparent)',
                           borderLeft: '3px solid var(--border-medium)',
                           borderRadius: 4,
                           fontSize: '0.8rem'
@@ -959,25 +959,25 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
                     {/* Simulated Document Canvas with Bounding Boxes */}
                     <div style={{
                       position: 'relative',
-                      background: '#0B1120',
+                      background: 'var(--bg-surface-elevated)',
                       border: '1px solid var(--border-medium)',
                       borderRadius: 'var(--radius-md)',
                       minHeight: 520,
                       padding: 24,
                       fontFamily: 'serif',
-                      color: '#E2E8F0',
-                      boxShadow: 'inset 0 0 20px rgba(0,0,0,0.5)'
+                      color: 'var(--text-primary)',
+                      boxShadow: 'inset 0 0 20px color-mix(in srgb, var(--bg-app) 50%, transparent)'
                     }}>
                       <div style={{
                         textAlign: 'center',
-                        borderBottom: '2px solid rgba(212, 175, 55, 0.4)',
+                        borderBottom: '2px solid color-mix(in srgb, var(--accent-gold) 40%, transparent)',
                         paddingBottom: 12,
                         marginBottom: 16
                       }}>
                         <div style={{ fontSize: '0.9rem', fontWeight: 700, letterSpacing: '0.1em', color: 'var(--accent-gold)' }}>
                           CHANDAK REALTORS PRIVATE LIMITED
                         </div>
-                        <div style={{ fontSize: '0.7rem', color: '#94A3B8' }}>
+                        <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
                           Standard Operating Procedure: Sales, Pricing & Collections • Section IV
                         </div>
                       </div>
@@ -994,8 +994,8 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
                               marginBottom: 18,
                               padding: '10px 12px',
                               borderRadius: 4,
-                              background: isHovered ? 'rgba(212, 175, 55, 0.15)' : 'rgba(13, 148, 136, 0.08)',
-                              border: isHovered ? '2px solid var(--accent-gold)' : '1px dashed rgba(13, 148, 136, 0.5)',
+                              background: isHovered ? 'color-mix(in srgb, var(--accent-gold) 15%, transparent)' : 'color-mix(in srgb, var(--accent-teal) 8%, transparent)',
+                              border: isHovered ? '2px solid var(--accent-gold)' : '1px dashed color-mix(in srgb, var(--accent-teal) 50%, transparent)',
                               cursor: 'pointer',
                               transition: 'all var(--transition-fast)'
                             }}
@@ -1014,7 +1014,7 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
                                 OCR {box.confidence}%
                               </span>
                             </div>
-                            <div style={{ fontSize: '0.8rem', lineHeight: 1.5, color: '#CBD5E1' }}>
+                            <div style={{ fontSize: '0.8rem', lineHeight: 1.5, color: 'var(--text-secondary)' }}>
                               {box.text}
                             </div>
                           </div>
@@ -1070,7 +1070,7 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
                               </div>
                             </div>
 
-                            <div style={{ background: 'rgba(16, 185, 129, 0.08)', padding: 12, borderRadius: 'var(--radius-sm)', border: '1px solid var(--status-pass)' }}>
+                            <div style={{ background: 'color-mix(in srgb, var(--status-pass) 8%, transparent)', padding: 12, borderRadius: 'var(--radius-sm)', border: '1px solid var(--status-pass)' }}>
                               <div style={{ fontSize: '0.7rem', color: 'var(--status-pass)', fontWeight: 700, marginBottom: 2 }}>
                                 ✓ DETERMINISTIC AUDIT CITATION LINKED
                               </div>

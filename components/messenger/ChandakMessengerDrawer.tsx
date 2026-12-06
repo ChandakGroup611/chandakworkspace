@@ -200,7 +200,7 @@ export function ChandakMessengerDrawer({
   if (!mounted || !isOpen) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[var(--z-drawer,9990)] flex justify-end bg-black/50 backdrop-blur-xs animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[var(--z-drawer,9990)] flex justify-end bg-black/50 animate-in fade-in duration-200">
       {/* Backdrop click to close */}
       <div className="absolute inset-0" onClick={onClose} aria-hidden />
 

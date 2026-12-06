@@ -1318,7 +1318,7 @@ export default function TaskExecutionController({
           <div className="flex flex-col gap-4 px-4 pb-4 pt-4 sm:px-6 sm:pb-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
           {heroNav}
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2 empty:hidden max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-[var(--z-mobile-nav)] max-sm:m-0 max-sm:flex-nowrap max-sm:border-t max-sm:border-border max-sm:bg-surface/95 max-sm:px-3 max-sm:pt-2.5 max-sm:pb-[calc(10px+env(safe-area-inset-bottom))] max-sm:shadow-[0_-6px_24px_rgba(16,24,40,0.10)] max-sm:backdrop-blur-md max-sm:[&>*:last-child]:flex-1 max-sm:[&>*:last-child]:h-12 max-sm:[&>*:last-child]:text-[15px]">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2 empty:hidden max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-[var(--z-mobile-nav)] max-sm:m-0 max-sm:flex-nowrap max-sm:border-t max-sm:border-border max-sm:bg-surface max-sm:px-3 max-sm:pt-2.5 max-sm:pb-[calc(10px+env(safe-area-inset-bottom))] max-sm:shadow-[0_-6px_24px_rgba(16,24,40,0.10)] max-sm:[&>*:last-child]:flex-1 max-sm:[&>*:last-child]:h-12 max-sm:[&>*:last-child]:text-[15px]">
                     {canTransferTask && (
                       <AppButton
                         variant="secondary"
@@ -1888,7 +1888,7 @@ export default function TaskExecutionController({
                       <div className="rounded-lg border border-border bg-surface overflow-hidden">
                         <div className="divide-y divide-border">
                           {subtasks.map((st: any) => {
-                            const statusColor = st.status?.color || '#94a3b8';
+                            const statusColor = st.status?.color || 'var(--text-muted)';
                             const isUpdating = updatingSubtaskId === st.id;
 
                             return (
@@ -1924,7 +1924,7 @@ export default function TaskExecutionController({
                                     )}
                                     {st.priority?.name && (
                                       <span className="flex items-center gap-1">
-                                        <Flag className="h-3 w-3" style={{ color: st.priority.color || '#94a3b8' }} />
+                                        <Flag className="h-3 w-3" style={{ color: st.priority.color || 'var(--text-muted)' }} />
                                         <span>{st.priority.name}</span>
                                       </span>
                                     )}
@@ -1967,7 +1967,7 @@ export default function TaskExecutionController({
                         </div>
                       </div>
                     ) : (
-                      <div className="rounded-lg border border-dashed border-border bg-sunken/40 p-8 text-center space-y-2">
+                      <div className="rounded-lg border border-border bg-sunken/40 p-8 text-center space-y-2">
                         <GitFork className="h-8 w-8 text-muted mx-auto stroke-1" aria-hidden />
                         <p className="text-[13px] font-medium text-foreground">No subtasks found</p>
                         <p className="text-xs text-muted max-w-sm mx-auto">

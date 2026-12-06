@@ -508,7 +508,7 @@ export function DmsGroupsView() {
       {loading ? (
         <p className="py-8 text-center text-muted-foreground">Loading groups…</p>
       ) : filteredGroups.length === 0 ? (
-        <div className="py-12 text-center text-muted-foreground space-y-2 border border-dashed border-border rounded-lg">
+        <div className="py-12 text-center text-muted-foreground space-y-2 border border-border bg-sunken/30 rounded-lg">
           <Users className="h-7 w-7 mx-auto stroke-1" />
           <p>{groups.length ? "No groups match your filters." : "No DMS groups created yet."}</p>
         </div>

@@ -625,7 +625,7 @@ export default function ReportsClient({ initialReportData }: ReportsClientProps)
 
       {/* MoM Preview & Print Modal */}
       {selectedMoM && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-in fade-in duration-200">
           <div className="bg-surface border border-border rounded-xl w-full max-w-3xl max-h-[90vh] shadow-2xl flex flex-col overflow-hidden">
             {/* Modal Header */}
             <div className="flex items-center justify-between p-4 border-b border-border bg-elevated">
@@ -646,6 +646,8 @@ export default function ReportsClient({ initialReportData }: ReportsClientProps)
                   <span>Print MoM</span>
                 </AppButton>
                 <button
+                  type="button"
+                  aria-label="Close MoM preview"
                   onClick={() => setSelectedMoM(null)}
                   className="text-subtle hover:text-foreground p-1.5 rounded-md"
                 >

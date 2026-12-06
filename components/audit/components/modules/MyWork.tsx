@@ -89,7 +89,7 @@ export const MyWork: React.FC = () => {
     <div>
       {/* Header Profile Greeting with Time-Tracking Metrics */}
       <div style={{
-        background: 'linear-gradient(135deg, rgba(212, 175, 55, 0.12), rgba(13, 148, 136, 0.08))',
+        background: 'linear-gradient(135deg, color-mix(in srgb, var(--accent-gold) 12%, transparent), color-mix(in srgb, var(--accent-teal) 8%, transparent))',
         border: '1px solid var(--border-medium)',
         borderRadius: 'var(--radius-lg)',
         padding: '24px 28px',

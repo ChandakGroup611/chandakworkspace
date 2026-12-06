@@ -154,6 +154,8 @@ export const ExecutiveDrilldownModal: React.FC<ExecutiveDrilldownModalProps> = (
               <span>Export CSV</span>
             </button>
             <button
+              type="button"
+              aria-label="Close drilldown modal"
               onClick={onClose}
               style={{
                 background: 'transparent',
@@ -353,7 +355,7 @@ export const ExecutiveDrilldownModal: React.FC<ExecutiveDrilldownModalProps> = (
                     display: 'grid',
                     gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
                     gap: 8,
-                    background: 'rgba(0, 0, 0, 0.25)',
+                    background: 'color-mix(in srgb, var(--bg-app) 25%, transparent)',
                     padding: 12,
                     borderRadius: 'var(--radius-sm)',
                     fontSize: '0.775rem'
@@ -363,15 +365,15 @@ export const ExecutiveDrilldownModal: React.FC<ExecutiveDrilldownModalProps> = (
                       <span style={{ color: 'var(--text-secondary)' }}>{finding.criteria}</span>
                     </div>
                     <div>
-                      <span style={{ color: '#FB7185', fontWeight: 600 }}>2. Condition: </span>
+                      <span style={{ color: 'var(--risk-critical)', fontWeight: 600 }}>2. Condition: </span>
                       <span style={{ color: 'var(--text-secondary)' }}>{finding.condition}</span>
                     </div>
                     <div>
-                      <span style={{ color: '#FB923C', fontWeight: 600 }}>3. Cause: </span>
+                      <span style={{ color: 'var(--risk-high)', fontWeight: 600 }}>3. Cause: </span>
                       <span style={{ color: 'var(--text-secondary)' }}>{finding.cause}</span>
                     </div>
                     <div>
-                      <span style={{ color: '#FBBF24', fontWeight: 600 }}>4. Consequence: </span>
+                      <span style={{ color: 'var(--risk-medium)', fontWeight: 600 }}>4. Consequence: </span>
                       <span style={{ color: 'var(--text-secondary)' }}>{finding.consequence}</span>
                     </div>
                   </div>

@@ -177,13 +177,13 @@ export default function AttendanceCard({
 
       {/* Rotating QR Modal */}
       {isQRModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="bg-elevated border border-border rounded-lg max-w-sm w-full p-6 text-center shadow-2xl">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-sm font-bold text-foreground flex items-center gap-1.5">
                 <QrCode className="w-4 h-4 text-theme-btn-primary" /> Scan to Check In
               </h3>
-              <button onClick={() => setIsQRModalOpen(false)} className="text-muted hover:text-foreground">
+              <button type="button" aria-label="Close QR modal" onClick={() => setIsQRModalOpen(false)} className="text-muted hover:text-foreground">
                 <X className="w-4 h-4" />
               </button>
             </div>

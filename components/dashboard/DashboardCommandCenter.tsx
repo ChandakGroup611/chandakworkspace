@@ -781,21 +781,21 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
                       <span className="pb-1 text-[13.5px] app-hero-muted">items in your scope</span>
                     </div>
                     <div className="mt-3.5 flex h-2.5 overflow-hidden rounded-full app-hero-box" role="img" aria-label={`${heroOnTrack} open on track, ${heroHealth.overdue} overdue, ${heroDone} done`}>
-                      <span className="h-full bg-[#a5b4fc]" style={{ width: heroPct(heroOnTrack) }} />
-                      <span className="h-full bg-[#fb7185]" style={{ width: heroPct(heroHealth.overdue) }} />
-                      <span className="h-full bg-[#34d399]" style={{ width: heroPct(heroDone) }} />
+                      <span className="h-full bg-chart-1" style={{ width: heroPct(heroOnTrack) }} />
+                      <span className="h-full bg-danger-solid" style={{ width: heroPct(heroHealth.overdue) }} />
+                      <span className="h-full bg-success" style={{ width: heroPct(heroDone) }} />
                     </div>
                     <div className="mt-3 grid grid-cols-3 gap-2 text-left">
                       <button type="button" onClick={() => openSlice("open", "Open / Active")} className="rounded-xl app-hero-box px-3 py-2 text-left hover:brightness-110">
-                        <span className="flex items-center gap-1.5 text-[11.5px] app-hero-muted"><span aria-hidden className="h-2 w-2 rounded-full bg-[#a5b4fc]" />Open</span>
+                        <span className="flex items-center gap-1.5 text-[11.5px] app-hero-muted"><span aria-hidden className="h-2 w-2 rounded-full bg-chart-1" />Open</span>
                         <span className="block text-[18px] font-bold tabular-nums">{heroOnTrack}</span>
                       </button>
                       <button type="button" onClick={() => openSlice("overdue", "Overdue")} className="rounded-xl app-hero-box px-3 py-2 text-left hover:brightness-110">
-                        <span className="flex items-center gap-1.5 text-[11.5px] app-hero-muted"><span aria-hidden className="h-2 w-2 rounded-full bg-[#fb7185]" />Overdue</span>
+                        <span className="flex items-center gap-1.5 text-[11.5px] app-hero-muted"><span aria-hidden className="h-2 w-2 rounded-full bg-danger-solid" />Overdue</span>
                         <span className="block text-[18px] font-bold tabular-nums">{heroHealth.overdue}</span>
                       </button>
                       <div className="rounded-xl app-hero-box px-3 py-2">
-                        <span className="flex items-center gap-1.5 text-[11.5px] app-hero-muted"><span aria-hidden className="h-2 w-2 rounded-full bg-[#34d399]" />Done</span>
+                        <span className="flex items-center gap-1.5 text-[11.5px] app-hero-muted"><span aria-hidden className="h-2 w-2 rounded-full bg-success" />Done</span>
                         <span className="block text-[18px] font-bold tabular-nums">{heroDone}</span>
                       </div>
                     </div>

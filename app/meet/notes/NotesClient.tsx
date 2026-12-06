@@ -492,6 +492,8 @@ export default function NotesClient({ initialNotes, masters, initialKind = "all"
                         {/* Block Type Trigger */}
                         {block.type === "todo" ? (
                           <button
+                            type="button"
+                            aria-label="Toggle todo completion"
                             onClick={() => handleToggleDone(block)}
                             className={`mt-0.5 rounded text-muted hover:text-foreground ${
                               block.done ? "text-success-text" : ""
@@ -630,13 +632,13 @@ export default function NotesClient({ initialNotes, masters, initialKind = "all"
 
       {/* Convert Line Modal */}
       {convertBlock && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="bg-elevated border border-border rounded-lg max-w-md w-full p-5 shadow-2xl">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-sm font-bold text-foreground">
                 Convert Note Line to {convertType.toUpperCase()}
               </h3>
-              <button onClick={() => setConvertBlock(null)} className="text-muted hover:text-foreground">
+              <button type="button" aria-label="Close convert note modal" onClick={() => setConvertBlock(null)} className="text-muted hover:text-foreground">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -742,14 +744,14 @@ export default function NotesClient({ initialNotes, masters, initialKind = "all"
 
       {/* Structured Summary Modal (D2.7) */}
       {isSummaryOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="bg-elevated border border-border rounded-lg max-w-2xl w-full p-6 shadow-2xl max-h-[85vh] flex flex-col">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-5 h-5 text-warning-text" />
                 <h3 className="text-sm font-bold text-foreground">Automated Meeting Summary</h3>
               </div>
-              <button onClick={() => setIsSummaryOpen(false)} className="text-muted hover:text-foreground">
+              <button type="button" aria-label="Close summary modal" onClick={() => setIsSummaryOpen(false)} className="text-muted hover:text-foreground">
                 <X className="w-4 h-4" />
               </button>
             </div>

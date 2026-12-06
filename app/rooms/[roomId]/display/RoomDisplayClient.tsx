@@ -116,35 +116,37 @@ export default function RoomDisplayClient({ initialData, roomId }: Props) {
         transform: `translate(${shiftOffset.x}px, ${shiftOffset.y}px)`,
         transition: "transform 1s ease-in-out",
       }}
-      className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none overflow-hidden"
+      data-theme="control-room"
+      data-mode="dark"
+      className="min-h-screen bg-background text-foreground flex flex-col font-sans select-none overflow-hidden"
     >
       {/* Top Bar: Room Master & Live Clock */}
-      <header className="px-8 py-5 border-b border-slate-800 bg-slate-900/90 flex items-center justify-between">
+      <header className="px-8 py-5 border-b border-border bg-surface flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-black tracking-tight text-white">{room.name}</h1>
-            <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-black tracking-tight text-heading">{room.name}</h1>
+            <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-sunken text-subtle border border-border">
               {room.location || "Head Office"} {room.floor ? `· Floor ${room.floor}` : ""}
             </span>
           </div>
-          <div className="flex items-center gap-4 text-xs text-slate-400 mt-1">
+          <div className="flex flex-wrap items-center gap-4 text-xs text-muted mt-1">
             <span className="flex items-center gap-1">
-              <Users className="w-3.5 h-3.5 text-blue-400" /> Max {room.capacity} seats
+              <Users className="w-3.5 h-3.5 text-info" /> Max {room.capacity} seats
             </span>
             <span className="flex items-center gap-1">
-              <Monitor className="w-3.5 h-3.5 text-emerald-400" /> Teams VC & Projector
+              <Monitor className="w-3.5 h-3.5 text-success" /> Teams VC &amp; Projector
             </span>
             <span className="flex items-center gap-1">
-              <Wifi className="w-3.5 h-3.5 text-indigo-400" /> High-speed Wi-Fi
+              <Wifi className="w-3.5 h-3.5 text-accent" /> High-speed Wi-Fi
             </span>
           </div>
         </div>
 
         <div className="text-right">
-          <div className="text-3xl font-black font-mono tracking-tight text-white">
+          <div className="text-3xl font-black font-mono tracking-tight text-heading">
             {currentTime.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
           </div>
-          <div className="text-xs text-slate-400 font-medium">
+          <div className="text-xs text-muted font-medium">
             {currentTime.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short", year: "numeric" })}
           </div>
         </div>
@@ -152,22 +154,22 @@ export default function RoomDisplayClient({ initialData, roomId }: Props) {
 
       {/* Massive Status Band (3m readability) */}
       <div
-        className={`px-8 py-6 flex items-center justify-between border-y transition-colors duration-500 ${
+        className={`px-8 py-6 flex flex-wrap items-center justify-between gap-4 border-y transition-colors duration-500 ${
           status === "in_use"
-            ? "bg-rose-950/80 border-rose-600 text-rose-200"
+            ? "bg-danger-soft border-danger-border text-danger-text"
             : status === "starting_soon"
-            ? "bg-amber-950/80 border-amber-500 text-amber-200"
-            : "bg-emerald-950/80 border-emerald-500 text-emerald-200"
+            ? "bg-warning-soft border-warning-border text-warning-text"
+            : "bg-success-soft border-success-border text-success-text"
         }`}
       >
         <div className="flex items-center gap-4">
           <div
             className={`w-6 h-6 rounded-full animate-pulse ${
               status === "in_use"
-                ? "bg-rose-500 shadow-[0_0_15px_#f43f5e]"
+                ? "bg-danger ring-4 ring-danger/30"
                 : status === "starting_soon"
-                ? "bg-amber-400 shadow-[0_0_15px_#fbbf24]"
-                : "bg-emerald-400 shadow-[0_0_15px_#34d399]"
+                ? "bg-warning ring-4 ring-warning/30"
+                : "bg-success ring-4 ring-success/30"
             }`}
           />
           <div>
@@ -190,14 +192,15 @@ export default function RoomDisplayClient({ initialData, roomId }: Props) {
 
         {/* Ad-Hoc Booking Buttons (If Available) */}
         {status === "available" && (
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-slate-400 mr-2 uppercase tracking-wider">Book Now:</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-muted mr-2 uppercase tracking-wider">Book Now:</span>
             {[15, 30, 60].map((mins) => (
               <button
+                type="button"
                 key={mins}
                 onClick={() => handleBookNow(mins)}
                 disabled={isPending}
-                className="px-4 py-2 text-sm font-bold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg transition-transform active:scale-95"
+                className="px-4 py-2 text-sm font-bold rounded-lg bg-success hover:opacity-90 text-primary-foreground shadow-lg transition-transform active:scale-95"
               >
                 +{mins}m
               </button>
@@ -211,38 +214,38 @@ export default function RoomDisplayClient({ initialData, roomId }: Props) {
         {/* Left Column: Current Meeting & QR Check-in */}
         <div className="lg:col-span-2 flex flex-col gap-6">
           {current ? (
-            <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 shadow-xl flex flex-col justify-between flex-1">
+            <div className="p-6 rounded-2xl bg-surface border border-border shadow-xl flex flex-col justify-between flex-1">
               <div>
-                <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
-                  <span className="font-bold text-rose-400 uppercase tracking-wider">Active Session</span>
+                <div className="flex items-center justify-between text-xs text-muted mb-2">
+                  <span className="font-bold text-danger-text uppercase tracking-wider">Active Session</span>
                   <span>
                     {new Date(current.start_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} –{" "}
                     {new Date(current.end_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                   </span>
                 </div>
 
-                <h3 className="text-2xl font-bold text-white mb-2">{current.title}</h3>
+                <h3 className="text-2xl font-bold text-heading mb-2">{current.title}</h3>
 
                 {/* Organizer details */}
-                <div className="flex items-center gap-3 mt-4 p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
-                  <div className="w-12 h-12 rounded-full bg-blue-600 flex items-center justify-center font-bold text-lg text-white">
+                <div className="flex items-center gap-3 mt-4 p-3 rounded-xl bg-sunken border border-border">
+                  <div className="w-12 h-12 rounded-full bg-info flex items-center justify-center font-bold text-lg text-primary-foreground">
                     {current.organizerName.charAt(0)}
                   </div>
                   <div>
-                    <span className="text-xs text-slate-400 block font-medium">Booked By</span>
-                    <span className="text-base font-bold text-slate-100">{current.organizerName}</span>
+                    <span className="text-xs text-muted block font-medium">Booked By</span>
+                    <span className="text-base font-bold text-foreground">{current.organizerName}</span>
                   </div>
                 </div>
 
                 {/* Progress bar */}
                 <div className="mt-6">
-                  <div className="flex items-center justify-between text-xs text-slate-400 mb-1.5 font-medium">
+                  <div className="flex items-center justify-between text-xs text-muted mb-1.5 font-medium">
                     <span>Meeting Progress</span>
                     <span>{Math.round(progressPercent)}% elapsed</span>
                   </div>
-                  <div className="h-3 w-full bg-slate-800 rounded-full overflow-hidden">
+                  <div className="h-3 w-full bg-sunken rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-r from-blue-500 to-rose-500 transition-all duration-1000"
+                      className="h-full bg-gradient-to-r from-info to-danger transition-all duration-1000"
                       style={{ width: `${progressPercent}%` }}
                     />
                   </div>
@@ -250,28 +253,30 @@ export default function RoomDisplayClient({ initialData, roomId }: Props) {
               </div>
 
               {/* Host Quick Actions */}
-              <div className="flex items-center gap-3 mt-8 pt-6 border-t border-slate-800">
+              <div className="flex flex-wrap items-center gap-3 mt-8 pt-6 border-t border-border">
                 <button
+                  type="button"
                   onClick={handleEndEarly}
                   disabled={isPending}
-                  className="px-5 py-2.5 text-xs font-bold rounded-lg bg-slate-800 hover:bg-slate-700 text-rose-400 border border-rose-500/30 transition-colors"
+                  className="px-5 py-2.5 text-xs font-bold rounded-lg bg-sunken hover:bg-surface-hover text-danger-text border border-danger-border transition-colors"
                 >
                   End Meeting Early
                 </button>
                 <button
+                  type="button"
                   onClick={() => handleExtend(15)}
                   disabled={isPending}
-                  className="px-5 py-2.5 text-xs font-bold rounded-lg bg-slate-800 hover:bg-slate-700 text-blue-400 border border-blue-500/30 transition-colors"
+                  className="px-5 py-2.5 text-xs font-bold rounded-lg bg-sunken hover:bg-surface-hover text-info-text border border-info-border transition-colors"
                 >
                   Extend 15 min
                 </button>
               </div>
             </div>
           ) : (
-            <div className="p-8 rounded-2xl bg-slate-900 border border-slate-800 shadow-xl flex flex-col items-center justify-center text-center flex-1">
-              <CheckCircle2 className="w-16 h-16 text-emerald-400 mb-3" />
-              <h3 className="text-xl font-bold text-white">Room is Currently Available</h3>
-              <p className="text-xs text-slate-400 mt-1 max-w-sm">
+            <div className="p-8 rounded-2xl bg-surface border border-border shadow-xl flex flex-col items-center justify-center text-center flex-1">
+              <CheckCircle2 className="w-16 h-16 text-success mb-3" />
+              <h3 className="text-xl font-bold text-heading">Room is Currently Available</h3>
+              <p className="text-xs text-muted mt-1 max-w-sm">
                 No active meeting booked for this slot. Feel free to use this space or book immediately using the buttons above.
               </p>
             </div>
@@ -281,45 +286,46 @@ export default function RoomDisplayClient({ initialData, roomId }: Props) {
         {/* Right Column: Upcoming Schedule & QR Code */}
         <div className="flex flex-col gap-6">
           {/* Upcoming Schedule Card */}
-          <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 shadow-xl flex-1 flex flex-col">
-            <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-4 flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-blue-400" /> Today&apos;s Upcoming Meetings
+          <div className="p-5 rounded-2xl bg-surface border border-border shadow-xl flex-1 flex flex-col">
+            <h4 className="text-xs font-bold text-subtle uppercase tracking-wider mb-4 flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-info" /> Today&apos;s Upcoming Meetings
             </h4>
 
             <div className="flex-1 space-y-3 overflow-y-auto">
               {nextBookings.length === 0 ? (
-                <p className="text-xs text-slate-500 py-6 text-center">No further bookings scheduled today.</p>
+                <p className="text-xs text-muted py-6 text-center">No further bookings scheduled today.</p>
               ) : (
                 nextBookings.map((b: any, idx: number) => (
-                  <div key={idx} className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs">
-                    <div className="flex items-center justify-between text-slate-400 mb-1">
-                      <span className="font-bold text-blue-400">
+                  <div key={idx} className="p-3.5 rounded-xl bg-sunken border border-border text-xs">
+                    <div className="flex items-center justify-between text-muted mb-1">
+                      <span className="font-bold text-info">
                         {new Date(b.startAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} –{" "}
                         {new Date(b.endAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                       </span>
                     </div>
-                    <span className="font-bold text-slate-100 block text-sm">{b.title}</span>
-                    <span className="text-slate-400 text-[11px] mt-0.5 block">Host: {b.organizerName}</span>
+                    <span className="font-bold text-foreground block text-sm">{b.title}</span>
+                    <span className="text-muted text-[11px] mt-0.5 block">Host: {b.organizerName}</span>
                   </div>
                 ))
               )}
             </div>
 
             {/* Bottom QR Check-in Box */}
-            <div className="mt-4 pt-4 border-t border-slate-800 flex items-center justify-between gap-4">
+            <div className="mt-4 pt-4 border-t border-border flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
-                <div className="p-2 bg-white rounded-lg">
-                  <QrCode className="w-10 h-10 text-slate-950" />
+                <div data-theme="chandak-classic" data-mode="light" className="p-2 bg-surface rounded-lg border border-border">
+                  <QrCode className="w-10 h-10 text-foreground" />
                 </div>
                 <div>
-                  <span className="text-xs font-bold text-slate-200 block">Touchless Check-in</span>
-                  <span className="text-[11px] text-slate-400">Scan with mobile app</span>
+                  <span className="text-xs font-bold text-foreground block">Touchless Check-in</span>
+                  <span className="text-[11px] text-muted">Scan with mobile app</span>
                 </div>
               </div>
 
               <button
+                type="button"
                 onClick={() => setIsReportOpen(true)}
-                className="text-[11px] text-slate-400 hover:text-slate-200 underline"
+                className="text-[11px] text-muted hover:text-foreground underline"
               >
                 Report a problem
               </button>
@@ -330,13 +336,13 @@ export default function RoomDisplayClient({ initialData, roomId }: Props) {
 
       {/* Problem Report Modal */}
       {isReportOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-xl max-w-sm w-full p-5 shadow-2xl">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <h4 className="text-sm font-bold text-white flex items-center gap-1.5">
-                <AlertCircle className="w-4 h-4 text-amber-400" /> Report Room Issue
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="bg-surface border border-border rounded-xl max-w-sm w-full p-5 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-border">
+              <h4 className="text-sm font-bold text-heading flex items-center gap-1.5">
+                <AlertCircle className="w-4 h-4 text-warning" /> Report Room Issue
               </h4>
-              <button type="button" aria-label="Close report issue modal" onClick={() => setIsReportOpen(false)} className="text-slate-400 hover:text-white">
+              <button type="button" aria-label="Close report issue modal" onClick={() => setIsReportOpen(false)} className="text-muted hover:text-foreground">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -346,23 +352,25 @@ export default function RoomDisplayClient({ initialData, roomId }: Props) {
                 value={reportText}
                 onChange={(e) => setReportText(e.target.value)}
                 placeholder="e.g. Projector HDMI cable loose, AC cooling issue..."
-                className="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-lg text-slate-100 focus:outline-none focus:border-blue-500"
+                className="w-full p-2.5 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:border-primary"
               />
             </div>
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
               <button
+                type="button"
                 onClick={() => setIsReportOpen(false)}
-                className="px-3 py-1.5 text-xs rounded border border-slate-700 text-slate-300"
+                className="px-3 py-1.5 text-xs rounded border border-border text-subtle hover:bg-surface-hover"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={() => {
                   toast.success("Helpdesk ticket raised for Admin department");
                   setIsReportOpen(false);
                   setReportText("");
                 }}
-                className="px-4 py-1.5 text-xs font-bold rounded bg-blue-600 hover:bg-blue-500 text-white"
+                className="px-4 py-1.5 text-xs font-bold rounded bg-primary hover:bg-primary-hover text-primary-foreground"
               >
                 Submit Ticket
               </button>

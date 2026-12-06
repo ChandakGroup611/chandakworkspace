@@ -25,8 +25,8 @@ export const LiveAnomalyWaveform: React.FC = () => {
             width: 34,
             height: 34,
             borderRadius: 'var(--radius-sm)',
-            background: 'rgba(13, 148, 136, 0.15)',
-            border: '1px solid rgba(13, 148, 136, 0.4)',
+            background: 'color-mix(in srgb, var(--accent-teal) 15%, transparent)',
+            border: '1px solid color-mix(in srgb, var(--accent-teal) 40%, transparent)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center'
@@ -68,7 +68,7 @@ export const LiveAnomalyWaveform: React.FC = () => {
         <div style={{
           position: 'absolute',
           inset: 0,
-          backgroundImage: 'linear-gradient(rgba(13, 148, 136, 0.08) 1px, transparent 1px), linear-gradient(90deg, rgba(13, 148, 136, 0.08) 1px, transparent 1px)',
+          backgroundImage: 'linear-gradient(color-mix(in srgb, var(--accent-teal) 8%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--accent-teal) 8%, transparent) 1px, transparent 1px)',
           backgroundSize: '16px 16px',
           pointerEvents: 'none'
         }} />
@@ -76,10 +76,10 @@ export const LiveAnomalyWaveform: React.FC = () => {
         <svg viewBox="0 0 400 50" style={{ width: '100%', height: 42, overflow: 'visible' }}>
           <defs>
             <linearGradient id="waveGlow" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#10B981" />
-              <stop offset="50%" stopColor="#2DD4BF" />
-              <stop offset="85%" stopColor="#F59E0B" />
-              <stop offset="100%" stopColor="#F43F5E" />
+              <stop offset="0%" stopColor="var(--status-pass)" />
+              <stop offset="50%" stopColor="var(--accent-teal)" />
+              <stop offset="85%" stopColor="var(--risk-medium)" />
+              <stop offset="100%" stopColor="var(--risk-critical)" />
             </linearGradient>
           </defs>
 
@@ -103,8 +103,8 @@ export const LiveAnomalyWaveform: React.FC = () => {
             cx={(pulseTick * 8) % 380 + 10}
             cy="25"
             r="4"
-            fill="#D4AF37"
-            stroke="#FFFFFF"
+            fill="var(--accent-gold)"
+            stroke="var(--text-on-accent)"
             strokeWidth="1.5"
           />
         </svg>
@@ -142,7 +142,7 @@ export const LiveAnomalyWaveform: React.FC = () => {
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <AlertOctagon size={14} color="#FB7185" />
+              <AlertOctagon size={14} color="var(--risk-critical)" />
               <div>
                 <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-primary)' }}>
                   {anom.title.length > 36 ? anom.title.slice(0, 36) + '...' : anom.title}
@@ -154,7 +154,7 @@ export const LiveAnomalyWaveform: React.FC = () => {
             </div>
 
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#FB7185', fontFamily: 'var(--font-mono)' }}>
+              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--risk-critical)', fontFamily: 'var(--font-mono)' }}>
                 ₹{((anom.amountExposureINR || 0) / 100000).toFixed(2)} L
               </div>
               <div style={{ fontSize: '0.625rem', color: 'var(--accent-gold)' }}>

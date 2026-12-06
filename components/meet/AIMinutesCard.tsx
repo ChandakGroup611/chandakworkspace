@@ -3,7 +3,8 @@
 import React, { useState, useTransition } from "react";
 import { Sparkles, CheckCircle2, RefreshCw, Send, Edit2, FileText, Check, AlertCircle } from "lucide-react";
 import type { MeetAIMinutes } from "@/types/meet";
-import { generateAIMinutes, updateAIMinutes, approveAndSendMoM } from "@/lib/actions/meet/ai-minutes";
+import { approveAndSendMoM, generateAIMinutes, updateAIMinutes } from "@/lib/actions/meet/ai-minutes";
+import { confirmAction } from "@/components/ui/feedback/confirm";
 import { toast } from "react-toastify";
 
 interface Props {
@@ -53,9 +54,9 @@ export default function AIMinutesCard({
     });
   };
 
-  const handleApproveAndSend = () => {
+  const handleApproveAndSend = async () => {
     if (!aiMinutes) return;
-    if (!confirm(`Publish and send MoM PDF to all ${totalAttendeesCount} attendees and item owners?`)) {
+    if (!(await confirmAction(`Publish and send MoM PDF to all ${totalAttendeesCount} attendees and item owners?`))) {
       return;
     }
     startTransition(async () => {

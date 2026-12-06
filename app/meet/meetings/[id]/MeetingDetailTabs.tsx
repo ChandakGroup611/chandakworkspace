@@ -605,6 +605,8 @@ export default function MeetingDetailTabs({
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-[15px] font-semibold text-heading">Schedule next meeting</h3>
               <button
+                type="button"
+                aria-label="Close schedule modal"
                 onClick={() => setIsScheduleSessionOpen(false)}
                 className="text-muted hover:text-foreground"
               >
@@ -704,7 +706,7 @@ export default function MeetingDetailTabs({
                         href={sessionVideoLink}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-[#4B53BC]/40 bg-[#4B53BC]/10 hover:bg-[#4B53BC]/20 text-[#4B53BC] dark:text-[#8B93FF] text-[11px] font-semibold transition-colors shrink-0"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-accent/40 bg-accent-soft hover:bg-accent-soft/80 text-accent-soft-text text-[11px] font-semibold transition-colors shrink-0"
                         title="Test opening in Microsoft Teams"
                       >
                         <span>Test</span>
@@ -756,6 +758,8 @@ export default function MeetingDetailTabs({
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-[15px] font-semibold text-heading">Add Standing Member</h3>
               <button
+                type="button"
+                aria-label="Close add member modal"
                 onClick={() => setIsAddMemberOpen(false)}
                 className="text-muted hover:text-foreground"
               >

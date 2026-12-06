@@ -49,7 +49,7 @@ export const RbapCapacityPlannerModal: React.FC<RbapCapacityPlannerModalProps> =
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          background: 'linear-gradient(135deg, rgba(212, 175, 55, 0.08) 0%, rgba(15, 23, 42, 0.95) 100%)'
+          background: 'linear-gradient(135deg, color-mix(in srgb, var(--accent-gold) 8%, transparent) 0%, color-mix(in srgb, var(--bg-app) 95%, transparent) 100%)'
         }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
@@ -65,7 +65,7 @@ export const RbapCapacityPlannerModal: React.FC<RbapCapacityPlannerModalProps> =
             </h2>
           </div>
 
-          <button className="btn btn-ghost" onClick={onClose} style={{ padding: 6, borderRadius: '50%' }}>
+          <button type="button" aria-label="Close RBAP capacity planner modal" className="btn btn-ghost" onClick={onClose} style={{ padding: 6, borderRadius: '50%' }}>
             <X size={20} />
           </button>
         </div>
@@ -76,7 +76,7 @@ export const RbapCapacityPlannerModal: React.FC<RbapCapacityPlannerModalProps> =
           gridTemplateColumns: 'repeat(4, 1fr)',
           gap: 12,
           padding: '16px 24px',
-          background: 'rgba(255, 255, 255, 0.02)',
+          background: 'var(--card-inline-subtle)',
           borderBottom: '1px solid var(--border-subtle)'
         }}>
           <div style={{ padding: '10px 14px', background: 'var(--bg-surface-elevated)', borderRadius: 'var(--radius-sm)' }}>
@@ -107,7 +107,7 @@ export const RbapCapacityPlannerModal: React.FC<RbapCapacityPlannerModalProps> =
 
           <div style={{ padding: '10px 14px', background: 'var(--bg-surface-elevated)', borderRadius: 'var(--radius-sm)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Exposure Under Scope</div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 800, color: '#FB7185' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--risk-critical)' }}>
               ₹{(rbapSchedules.reduce((acc, s) => acc + (s.financialExposureINR || 0), 0) / 10000000).toFixed(2)} Cr
             </div>
             <div style={{ fontSize: '0.675rem', color: 'var(--text-muted)' }}>High-Value Risk Coverage</div>
@@ -134,7 +134,7 @@ export const RbapCapacityPlannerModal: React.FC<RbapCapacityPlannerModalProps> =
                   fontSize: '0.725rem',
                   fontWeight: 600,
                   background: quarterFilter === q ? 'var(--accent-gold)' : 'var(--bg-surface-elevated)',
-                  color: quarterFilter === q ? '#080D1A' : 'var(--text-secondary)',
+                  color: quarterFilter === q ? 'var(--brand-navy-dark)' : 'var(--text-secondary)',
                   border: '1px solid var(--border-subtle)',
                   cursor: 'pointer'
                 }}
@@ -194,7 +194,7 @@ export const RbapCapacityPlannerModal: React.FC<RbapCapacityPlannerModalProps> =
                         fontSize: '0.675rem',
                         fontWeight: 700,
                         background: item.riskTier === 'TIER_1_CRITICAL' ? 'var(--risk-critical-subtle)' : 'var(--risk-high-subtle)',
-                        color: item.riskTier === 'TIER_1_CRITICAL' ? '#FB7185' : '#FB923C'
+                        color: item.riskTier === 'TIER_1_CRITICAL' ? 'var(--risk-critical)' : 'var(--risk-high)'
                       }}>
                         {item.riskTier.replace(/_/g, ' ')}
                       </span>

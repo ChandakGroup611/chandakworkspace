@@ -51,7 +51,7 @@ export const CommercialLeasingAuditView: React.FC = () => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Banner / Macro KPIs */}
       <div style={{
-        background: 'linear-gradient(135deg, var(--bg-surface) 0%, rgba(56, 189, 248, 0.05) 100%)',
+        background: 'linear-gradient(135deg, var(--bg-surface) 0%, color-mix(in srgb, var(--accent-cyan) 5%, transparent) 100%)',
         border: '1px solid var(--border-medium)',
         borderRadius: 'var(--radius-md)',
         padding: '20px'
@@ -92,9 +92,9 @@ export const CommercialLeasingAuditView: React.FC = () => {
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 16px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <AlertTriangle size={14} color="#FB7185" /> Under-Reported Sales
+              <AlertTriangle size={14} color="var(--risk-critical)" /> Under-Reported Sales
             </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: '#FB7185' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: 'var(--risk-critical)' }}>
               ₹{totalUnderReportedSalesLakhs.toFixed(2)} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Lakhs</span>
             </div>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: 2 }}>
@@ -104,9 +104,9 @@ export const CommercialLeasingAuditView: React.FC = () => {
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '12px 16px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Percent size={14} color="#10B981" /> Recoverable Turnover Rent
+              <Percent size={14} color="var(--status-pass)" /> Recoverable Turnover Rent
             </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: '#10B981' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4, color: 'var(--status-pass)' }}>
               ₹{totalRecoverableTurnoverRentLakhs.toFixed(2)} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Lakhs/mo</span>
             </div>
             <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: 2 }}>
@@ -137,7 +137,7 @@ export const CommercialLeasingAuditView: React.FC = () => {
 
               return (
                 <tr key={lease.id} style={{
-                  backgroundColor: isUnderReported ? 'rgba(239, 68, 68, 0.04)' : undefined
+                  backgroundColor: isUnderReported ? 'color-mix(in srgb, var(--risk-critical) 4%, transparent)' : undefined
                 }}>
                   <td>
                     <div style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.85rem' }}>
@@ -171,11 +171,11 @@ export const CommercialLeasingAuditView: React.FC = () => {
                   </td>
 
                   <td>
-                    <div style={{ fontWeight: 700, fontSize: '0.85rem', color: isUnderReported ? '#FB7185' : '#10B981' }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.85rem', color: isUnderReported ? 'var(--risk-critical)' : 'var(--status-pass)' }}>
                       ₹{(lease.auditedTenantPosSalesINR / 100000).toFixed(2)} L
                     </div>
                     {isUnderReported && (
-                      <div style={{ fontSize: '0.7rem', color: '#FB7185' }}>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--risk-critical)' }}>
                         Diff: -₹{(lease.salesUnderReportingVarianceINR / 100000).toFixed(2)} L
                       </div>
                     )}
@@ -185,7 +185,7 @@ export const CommercialLeasingAuditView: React.FC = () => {
                     <div style={{
                       fontWeight: 700,
                       fontSize: '0.85rem',
-                      color: lease.additionalRevShareRecoverableINR > 0 ? '#10B981' : 'var(--text-muted)'
+                      color: lease.additionalRevShareRecoverableINR > 0 ? 'var(--status-pass)' : 'var(--text-muted)'
                     }}>
                       ₹{(lease.additionalRevShareRecoverableINR / 1000).toFixed(1)}k /mo
                     </div>

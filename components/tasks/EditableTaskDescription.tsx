@@ -183,7 +183,7 @@ export function EditableTaskDescription({
           html={task.description!}
         />
       ) : (
-        <div className="rounded-md border border-dashed border-border bg-sunken/40 p-4 text-center">
+        <div className="rounded-md border border-border bg-sunken/40 p-4 text-center">
           <p className="text-[13px] text-muted italic">No description provided for this task.</p>
           {canEdit && (
             <AppButton

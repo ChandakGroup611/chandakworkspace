@@ -335,7 +335,7 @@ export const AuditPlan: React.FC = () => {
                                 <span>{eng.stageProgressPercent}%</span>
                               </div>
                             ) : (
-                              <div style={{ height: 1, borderTop: '1px dashed rgba(255,255,255,0.08)' }} />
+                              <div style={{ height: 1, borderTop: '1px dashed color-mix(in srgb, var(--text-primary) 8%, transparent)' }} />
                             )}
                           </div>
                         );

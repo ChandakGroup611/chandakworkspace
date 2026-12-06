@@ -71,10 +71,10 @@ export const ProjectHexGrid: React.FC = () => {
 
   const getRiskBadgeColor = (level: ProjectMatrixItem['riskLevel']) => {
     switch (level) {
-      case 'CRITICAL': return { bg: 'var(--risk-critical-subtle)', text: '#FB7185' };
-      case 'HIGH': return { bg: 'var(--risk-high-subtle)', text: '#FB923C' };
-      case 'MEDIUM': return { bg: 'var(--risk-medium-subtle)', text: '#FBBF24' };
-      default: return { bg: 'var(--status-pass-subtle)', text: '#34D399' };
+      case 'CRITICAL': return { bg: 'var(--risk-critical-subtle)', text: 'var(--risk-critical)' };
+      case 'HIGH': return { bg: 'var(--risk-high-subtle)', text: 'var(--risk-high)' };
+      case 'MEDIUM': return { bg: 'var(--risk-medium-subtle)', text: 'var(--risk-medium)' };
+      default: return { bg: 'var(--status-pass-subtle)', text: 'var(--status-pass)' };
     }
   };
 
@@ -121,7 +121,7 @@ export const ProjectHexGrid: React.FC = () => {
               key={proj.id}
               onClick={() => setActiveProjectId(proj.id)}
               style={{
-                background: isSelected ? 'rgba(212, 175, 55, 0.12)' : 'rgba(255, 255, 255, 0.02)',
+                background: isSelected ? 'color-mix(in srgb, var(--accent-gold) 12%, transparent)' : 'color-mix(in srgb, var(--text-primary) 2%, transparent)',
                 border: isSelected ? '1.5px solid var(--accent-gold)' : '1px solid var(--border-subtle)',
                 borderRadius: 'var(--radius-md)',
                 padding: '14px',
@@ -152,17 +152,17 @@ export const ProjectHexGrid: React.FC = () => {
                   {proj.overallScore}
                   <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>/100</span>
                 </div>
-                <div style={{ fontSize: '0.7rem', color: proj.openFindingsCount > 3 ? '#FB7185' : 'var(--text-secondary)' }}>
+                <div style={{ fontSize: '0.7rem', color: proj.openFindingsCount > 3 ? 'var(--risk-critical)' : 'var(--text-secondary)' }}>
                   {proj.openFindingsCount} Open Issues
                 </div>
               </div>
 
-              <div style={{ width: '100%', height: 4, background: 'rgba(255, 255, 255, 0.08)', borderRadius: 2, overflow: 'hidden' }}>
+              <div style={{ width: '100%', height: 4, background: 'color-mix(in srgb, var(--text-primary) 8%, transparent)', borderRadius: 2, overflow: 'hidden' }}>
                 <div
                   style={{
                     width: `${proj.overallScore}%`,
                     height: '100%',
-                    background: proj.overallScore > 85 ? '#10B981' : proj.overallScore > 70 ? '#F59E0B' : '#F43F5E',
+                    background: proj.overallScore > 85 ? 'var(--status-pass)' : proj.overallScore > 70 ? 'var(--risk-medium)' : 'var(--risk-critical)',
                     borderRadius: 2
                   }}
                 />
@@ -174,7 +174,7 @@ export const ProjectHexGrid: React.FC = () => {
 
       {/* Selected Project 6-Metric Deep Dive Bar */}
       <div style={{
-        background: 'rgba(255, 255, 255, 0.03)',
+        background: 'color-mix(in srgb, var(--text-primary) 3%, transparent)',
         border: '1px solid var(--border-medium)',
         borderRadius: 'var(--radius-md)',
         padding: '16px 20px',
@@ -197,42 +197,42 @@ export const ProjectHexGrid: React.FC = () => {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '10px 12px', borderRadius: 'var(--radius-sm)' }}>
             <div style={{ fontSize: '0.675rem', color: 'var(--text-muted)' }}>RA Bill JMR Match</div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 800, color: activeProject.metrics.raBillIntegrity > 90 ? '#34D399' : '#FB7185' }}>
+            <div style={{ fontSize: '1.1rem', fontWeight: 800, color: activeProject.metrics.raBillIntegrity > 90 ? 'var(--status-pass)' : 'var(--risk-critical)' }}>
               {activeProject.metrics.raBillIntegrity}%
             </div>
           </div>
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '10px 12px', borderRadius: 'var(--radius-sm)' }}>
             <div style={{ fontSize: '0.675rem', color: 'var(--text-muted)' }}>Steel Scrap Rate</div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 800, color: activeProject.metrics.steelScrapNorm <= 3.0 ? '#34D399' : '#FB7185' }}>
+            <div style={{ fontSize: '1.1rem', fontWeight: 800, color: activeProject.metrics.steelScrapNorm <= 3.0 ? 'var(--status-pass)' : 'var(--risk-critical)' }}>
               {activeProject.metrics.steelScrapNorm}% <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>(Max 3%)</span>
             </div>
           </div>
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '10px 12px', borderRadius: 'var(--radius-sm)' }}>
             <div style={{ fontSize: '0.675rem', color: 'var(--text-muted)' }}>CTC Variance</div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 800, color: activeProject.metrics.ctcVarianceCr >= 0 ? '#34D399' : '#FB7185' }}>
+            <div style={{ fontSize: '1.1rem', fontWeight: 800, color: activeProject.metrics.ctcVarianceCr >= 0 ? 'var(--status-pass)' : 'var(--risk-critical)' }}>
               {activeProject.metrics.ctcVarianceCr >= 0 ? `+₹${activeProject.metrics.ctcVarianceCr} Cr` : `-₹${Math.abs(activeProject.metrics.ctcVarianceCr)} Cr`}
             </div>
           </div>
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '10px 12px', borderRadius: 'var(--radius-sm)' }}>
             <div style={{ fontSize: '0.675rem', color: 'var(--text-muted)' }}>Labor HSE Compliance</div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 800, color: activeProject.metrics.laborHseCompliance > 85 ? '#34D399' : '#FBBF24' }}>
+            <div style={{ fontSize: '1.1rem', fontWeight: 800, color: activeProject.metrics.laborHseCompliance > 85 ? 'var(--status-pass)' : 'var(--risk-medium)' }}>
               {activeProject.metrics.laborHseCompliance}%
             </div>
           </div>
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '10px 12px', borderRadius: 'var(--radius-sm)' }}>
             <div style={{ fontSize: '0.675rem', color: 'var(--text-muted)' }}>RERA 70% Escrow</div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 800, color: activeProject.metrics.reraEscrowHealth >= 70 ? '#34D399' : '#FB7185' }}>
+            <div style={{ fontSize: '1.1rem', fontWeight: 800, color: activeProject.metrics.reraEscrowHealth >= 70 ? 'var(--status-pass)' : 'var(--risk-critical)' }}>
               {activeProject.metrics.reraEscrowHealth}%
             </div>
           </div>
 
           <div style={{ background: 'var(--bg-surface-elevated)', padding: '10px 12px', borderRadius: 'var(--radius-sm)' }}>
             <div style={{ fontSize: '0.675rem', color: 'var(--text-muted)' }}>QA Cube Test Pass</div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 800, color: activeProject.metrics.qaCubePassRate >= 95 ? '#34D399' : '#FB7185' }}>
+            <div style={{ fontSize: '1.1rem', fontWeight: 800, color: activeProject.metrics.qaCubePassRate >= 95 ? 'var(--status-pass)' : 'var(--risk-critical)' }}>
               {activeProject.metrics.qaCubePassRate}%
             </div>
           </div>

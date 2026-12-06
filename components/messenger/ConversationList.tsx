@@ -106,7 +106,7 @@ export function ConversationList({
       <div className="p-3.5 border-b border-border space-y-2.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="h-2.5 w-2.5 rounded-full bg-success ring-2 ring-emerald-500/20" />
+            <span className="h-2.5 w-2.5 rounded-full bg-success ring-2 ring-success-border" />
             <h2 className="text-sm font-bold text-foreground">Chandak Messenger</h2>
           </div>
 

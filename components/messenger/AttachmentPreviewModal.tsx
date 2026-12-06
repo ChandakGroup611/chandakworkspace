@@ -25,7 +25,7 @@ export function AttachmentPreviewModal({ attachment, onClose }: AttachmentPrevie
   const downloadUrl = `${attachment.url}${attachment.url.includes("?") ? "&" : "?"}download=1`;
 
   return (
-    <div className="fixed inset-0 z-[var(--z-modal,9999)] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-[var(--z-modal,9999)] flex items-center justify-center bg-black/75 p-4 animate-in fade-in duration-150">
       <div className="relative flex flex-col w-full max-w-4xl max-h-[90vh] bg-elevated rounded-xl border border-border shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-surface">

@@ -67,7 +67,7 @@ export const AuditCommitteePresentationDeckModal: React.FC<AuditCommitteePresent
           <div style={{
             padding: '24px 28px',
             borderRadius: 'var(--radius-md)',
-            background: 'linear-gradient(135deg, rgba(8, 43, 99, 0.7) 0%, rgba(8, 168, 181, 0.2) 100%)',
+            background: 'linear-gradient(135deg, color-mix(in srgb, var(--brand-navy) 70%, transparent) 0%, color-mix(in srgb, var(--accent-teal) 20%, transparent) 100%)',
             border: '1.5px solid var(--accent-cyan)'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
@@ -76,7 +76,7 @@ export const AuditCommitteePresentationDeckModal: React.FC<AuditCommitteePresent
                 Head of Internal Audit Assurance Statement
               </span>
             </div>
-            <h3 style={{ fontSize: '1.5rem', margin: '0 0 8px', color: '#FFFFFF' }}>
+            <h3 style={{ fontSize: '1.5rem', margin: '0 0 8px', color: 'var(--text-on-accent)' }}>
               Overall Internal Control Environment: <span style={{ color: 'var(--brand-amber)' }}>"ADEQUATE WITH EXCEPTIONS"</span>
             </h3>
             <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: 1.6, margin: 0 }}>
@@ -86,7 +86,7 @@ export const AuditCommitteePresentationDeckModal: React.FC<AuditCommitteePresent
 
           {/* 4 Big Numbers */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }}>
-            <div className="metric-box" style={{ background: 'rgba(255, 255, 255, 0.03)' }}>
+            <div className="metric-box" style={{ background: 'color-mix(in srgb, var(--text-primary) 3%, transparent)' }}>
               <span className="metric-title">Critical & High Findings</span>
               <div className="metric-value" style={{ color: 'var(--risk-critical)' }}>
                 {findings.filter(f => f.riskRating === 'CRITICAL' || f.riskRating === 'HIGH').length}
@@ -94,7 +94,7 @@ export const AuditCommitteePresentationDeckModal: React.FC<AuditCommitteePresent
               <span className="metric-sub">100% CAPA Agreed by Management</span>
             </div>
 
-            <div className="metric-box" style={{ background: 'rgba(255, 255, 255, 0.03)' }}>
+            <div className="metric-box" style={{ background: 'color-mix(in srgb, var(--text-primary) 3%, transparent)' }}>
               <span className="metric-title">Quantified Exposure</span>
               <div className="metric-value" style={{ color: 'var(--accent-gold)' }}>
                 ₹1.28 Cr
@@ -102,7 +102,7 @@ export const AuditCommitteePresentationDeckModal: React.FC<AuditCommitteePresent
               <span className="metric-sub">Across 6 commercial audit packages</span>
             </div>
 
-            <div className="metric-box" style={{ background: 'rgba(255, 255, 255, 0.03)' }}>
+            <div className="metric-box" style={{ background: 'color-mix(in srgb, var(--text-primary) 3%, transparent)' }}>
               <span className="metric-title">Audit Recovery Secured</span>
               <div className="metric-value" style={{ color: 'var(--status-pass)' }}>
                 ₹43.30 L
@@ -110,7 +110,7 @@ export const AuditCommitteePresentationDeckModal: React.FC<AuditCommitteePresent
               <span className="metric-sub">33.6% immediate recovery realized</span>
             </div>
 
-            <div className="metric-box" style={{ background: 'rgba(255, 255, 255, 0.03)' }}>
+            <div className="metric-box" style={{ background: 'color-mix(in srgb, var(--text-primary) 3%, transparent)' }}>
               <span className="metric-title">MahaRERA 70% Escrow</span>
               <div className="metric-value" style={{ color: 'var(--status-pass)' }}>
                 100%
@@ -176,7 +176,7 @@ export const AuditCommitteePresentationDeckModal: React.FC<AuditCommitteePresent
                 justifyContent: 'space-between',
                 padding: '14px 18px',
                 borderRadius: 'var(--radius-sm)',
-                background: 'rgba(255, 255, 255, 0.03)',
+                background: 'color-mix(in srgb, var(--text-primary) 3%, transparent)',
                 borderLeft: `4px solid ${f.riskRating === 'CRITICAL' ? 'var(--risk-critical)' : 'var(--risk-high)'}`,
                 borderTop: '1px solid var(--border-subtle)',
                 borderRight: '1px solid var(--border-subtle)',
@@ -191,7 +191,7 @@ export const AuditCommitteePresentationDeckModal: React.FC<AuditCommitteePresent
                     padding: '2px 6px',
                     borderRadius: 3,
                     background: f.riskRating === 'CRITICAL' ? 'var(--risk-critical-subtle)' : 'var(--risk-high-subtle)',
-                    color: f.riskRating === 'CRITICAL' ? '#FB7185' : '#FB923C'
+                    color: f.riskRating === 'CRITICAL' ? 'var(--risk-critical)' : 'var(--risk-high)'
                   }}>
                     {f.riskRating}
                   </span>
@@ -231,9 +231,9 @@ export const AuditCommitteePresentationDeckModal: React.FC<AuditCommitteePresent
           borderRadius: isFullscreen ? 0 : 'var(--radius-lg)',
           display: 'flex',
           flexDirection: 'column',
-          background: '#070C18',
-          border: isFullscreen ? 'none' : '1px solid rgba(212, 175, 55, 0.4)',
-          boxShadow: '0 25px 60px rgba(0, 0, 0, 0.8)'
+          background: 'var(--bg-surface)',
+          border: isFullscreen ? 'none' : '1px solid color-mix(in srgb, var(--accent-gold) 40%, transparent)',
+          boxShadow: '0 25px 60px color-mix(in srgb, var(--bg-app) 80%, transparent)'
         }}
       >
         {/* Presentation Header */}
@@ -243,7 +243,7 @@ export const AuditCommitteePresentationDeckModal: React.FC<AuditCommitteePresent
           alignItems: 'center',
           padding: '16px 28px',
           borderBottom: '1px solid var(--border-subtle)',
-          background: 'rgba(8, 43, 99, 0.95)',
+          background: 'color-mix(in srgb, var(--brand-navy) 95%, transparent)',
           backdropFilter: 'blur(16px)'
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -251,13 +251,13 @@ export const AuditCommitteePresentationDeckModal: React.FC<AuditCommitteePresent
               width: 38,
               height: 38,
               borderRadius: 8,
-              background: '#FFFFFF',
+              background: 'var(--text-on-accent)',
               padding: 2,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
-              border: '1px solid rgba(8, 183, 240, 0.4)'
+              boxShadow: '0 2px 8px color-mix(in srgb, var(--bg-app) 30%, transparent)',
+              border: '1px solid color-mix(in srgb, var(--accent-cyan) 40%, transparent)'
             }}>
               <img
                 src="/brand/chandak-audit-lens-icon.png"
@@ -269,7 +269,7 @@ export const AuditCommitteePresentationDeckModal: React.FC<AuditCommitteePresent
               <div style={{ fontSize: '0.7rem', color: 'var(--accent-cyan)', fontWeight: 700, letterSpacing: '0.06em' }}>
                 CHANDAK GROUP • {currentSlide.tag}
               </div>
-              <h2 style={{ fontSize: '1.25rem', margin: 0, color: '#FFFFFF', letterSpacing: '-0.02em' }}>
+              <h2 style={{ fontSize: '1.25rem', margin: 0, color: 'var(--text-on-accent)', letterSpacing: '-0.02em' }}>
                 {currentSlide.title}
               </h2>
             </div>
@@ -311,7 +311,7 @@ export const AuditCommitteePresentationDeckModal: React.FC<AuditCommitteePresent
           alignItems: 'center',
           padding: '14px 28px',
           borderTop: '1px solid var(--border-subtle)',
-          background: 'rgba(15, 23, 42, 0.95)'
+          background: 'color-mix(in srgb, var(--bg-app) 95%, transparent)'
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             {slides.map((s, idx) => (
@@ -322,7 +322,7 @@ export const AuditCommitteePresentationDeckModal: React.FC<AuditCommitteePresent
                   width: idx === currentSlideIndex ? 32 : 12,
                   height: 6,
                   borderRadius: 3,
-                  background: idx === currentSlideIndex ? 'var(--accent-gold)' : 'rgba(255, 255, 255, 0.2)',
+                  background: idx === currentSlideIndex ? 'var(--accent-gold)' : 'color-mix(in srgb, var(--text-primary) 20%, transparent)',
                   border: 'none',
                   cursor: 'pointer',
                   transition: 'all 0.2s ease'

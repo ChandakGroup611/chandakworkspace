@@ -121,12 +121,12 @@ export function DesignNotificationCenterView() {
       </div>
 
       {error && (
-        <div className="rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-700 dark:text-rose-300">
+        <div className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger-text">
           {error}
         </div>
       )}
       {sweepMsg && (
-        <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300">
+        <div className="rounded-md border border-success-border bg-success-soft px-3 py-2 text-sm text-success-text">
           {sweepMsg}
         </div>
       )}
@@ -152,7 +152,7 @@ export function DesignNotificationCenterView() {
                   >
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        {!n.isRead && <span className="w-2 h-2 rounded-full bg-sky-500" />}
+                        {!n.isRead && <span className="w-2 h-2 rounded-full bg-info" />}
                         <span className="text-sm font-medium">{n.title}</span>
                         <span className="text-[11px] rounded border border-border px-1.5 py-0.5 text-muted-foreground">
                           {n.eventType}

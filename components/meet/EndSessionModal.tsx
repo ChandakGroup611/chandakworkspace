@@ -90,7 +90,7 @@ export function EndSessionModal({ open, onOpenChange, sessionId, sessionCode, po
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs animate-in fade-in-0" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 animate-in fade-in-0" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[90vh] w-[min(94vw,640px)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border border-border bg-surface shadow-xl animate-in fade-in-0 zoom-in-95">
           {progress ? (
             <div role="status" aria-live="polite" className="space-y-4 p-6">

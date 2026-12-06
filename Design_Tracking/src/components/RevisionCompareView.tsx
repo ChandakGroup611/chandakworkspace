@@ -49,7 +49,7 @@ async function renderPage(url: string, pageNo: number, width: number): Promise<R
     canvas.width = Math.round(viewport.width);
     canvas.height = Math.round(viewport.height);
     const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-    ctx.fillStyle = "#fff";
+    ctx.fillStyle = "white";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     await page.render({ canvas, canvasContext: ctx, viewport }).promise;
     return { canvas, pages: doc.numPages };
@@ -69,7 +69,7 @@ function buildOverlay(a: HTMLCanvasElement, b: HTMLCanvasElement, out: HTMLCanva
     t.width = w;
     t.height = h;
     const x = t.getContext("2d", { willReadFrequently: true })!;
-    x.fillStyle = "#fff";
+    x.fillStyle = "white";
     x.fillRect(0, 0, w, h);
     x.drawImage(c, 0, 0);
     return x.getImageData(0, 0, w, h).data;
@@ -215,9 +215,9 @@ export function RevisionCompareView({
       <div className="px-3 py-1.5 text-xs border-b border-border bg-surface flex flex-wrap gap-x-4 gap-y-1 items-center">
         {mode === "overlay" && (
           <>
-            <span><span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#dc2626] mr-1 align-middle" />Removed (only in R{oldRev?.rev_no})</span>
-            <span><span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#2563eb] mr-1 align-middle" />Added (only in R{newRev?.rev_no})</span>
-            <span><span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#aaaaaa] mr-1 align-middle" />Unchanged</span>
+            <span><span className="inline-block h-2.5 w-2.5 rounded-sm bg-danger-solid mr-1 align-middle" />Removed (only in R{oldRev?.rev_no})</span>
+            <span><span className="inline-block h-2.5 w-2.5 rounded-sm bg-info mr-1 align-middle" />Added (only in R{newRev?.rev_no})</span>
+            <span><span className="inline-block h-2.5 w-2.5 rounded-sm bg-muted mr-1 align-middle" />Unchanged</span>
           </>
         )}
         {changeShare !== null && !busy && (

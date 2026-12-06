@@ -610,7 +610,7 @@ export default function BudgetLearningGuide({ projectId = "1", version, onNaviga
           </div>
 
           {/* Guide View Tab Switcher */}
-          <div className="flex items-center gap-1 bg-sunken p-1 rounded-lg border border-border shrink-0 self-start lg:self-center">
+          <div className="flex flex-wrap items-center gap-1 bg-sunken p-1 rounded-lg border border-border self-start lg:self-center">
             <button
               type="button"
               onClick={() => setActiveGuideView("FLOWCHART")}
@@ -862,7 +862,7 @@ export default function BudgetLearningGuide({ projectId = "1", version, onNaviga
               </div>
 
               {/* CRUD Tabs */}
-              <div className="flex items-center gap-1 bg-sunken p-1 rounded-lg border border-border shrink-0">
+              <div className="flex flex-wrap items-center gap-1 bg-sunken p-1 rounded-lg border border-border">
                 {(["CREATE", "READ", "UPDATE", "DELETE"] as const).map((op) => (
                   <button
                     key={op}

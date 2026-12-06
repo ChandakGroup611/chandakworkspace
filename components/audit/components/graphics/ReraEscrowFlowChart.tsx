@@ -111,7 +111,7 @@ export const ReraEscrowFlowChart: React.FC = () => {
                 display: 'flex',
                 alignItems: 'center',
                 gap: 6,
-                borderColor: proj.status === 'DEFICIENCY' ? 'rgba(225, 29, 72, 0.4)' : undefined
+                borderColor: proj.status === 'DEFICIENCY' ? 'color-mix(in srgb, var(--risk-critical) 40%, transparent)' : undefined
               }}
             >
               {proj.status === 'DEFICIENCY' && (
@@ -128,12 +128,12 @@ export const ReraEscrowFlowChart: React.FC = () => {
         <svg viewBox="0 0 760 210" style={{ width: '100%', minWidth: 680, height: 'auto', overflow: 'visible' }}>
           <defs>
             <linearGradient id="escrowPathGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#3B82F6" />
-              <stop offset="100%" stopColor="#10B981" />
+              <stop offset="0%" stopColor="var(--status-info)" />
+              <stop offset="100%" stopColor="var(--status-pass)" />
             </linearGradient>
             <linearGradient id="freePoolGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#3B82F6" />
-              <stop offset="100%" stopColor="#F59E0B" />
+              <stop offset="0%" stopColor="var(--status-info)" />
+              <stop offset="100%" stopColor="var(--risk-medium)" />
             </linearGradient>
           </defs>
 
@@ -159,7 +159,7 @@ export const ReraEscrowFlowChart: React.FC = () => {
             strokeWidth="4"
             strokeDasharray="6 3"
           />
-          <text x="270" y="32" fill="#10B981" fontSize="9" fontWeight="800">
+          <text x="270" y="32" fill="var(--status-pass)" fontSize="9" fontWeight="800">
             70% MANDATORY SWEEP
           </text>
 
@@ -169,11 +169,11 @@ export const ReraEscrowFlowChart: React.FC = () => {
               width="280"
               height="80"
               rx="8"
-              fill={currentProject.status === 'DEFICIENCY' ? 'rgba(225, 29, 72, 0.12)' : 'rgba(16, 185, 129, 0.1)'}
+              fill={currentProject.status === 'DEFICIENCY' ? 'color-mix(in srgb, var(--risk-critical) 12%, transparent)' : 'color-mix(in srgb, var(--status-pass) 10%, transparent)'}
               stroke={currentProject.status === 'DEFICIENCY' ? 'var(--risk-critical)' : 'var(--status-pass)'}
               strokeWidth="1.5"
             />
-            <text x="140" y="24" fill={currentProject.status === 'DEFICIENCY' ? '#FB7185' : '#34D399'} fontSize="9" fontWeight="800" textAnchor="middle">
+            <text x="140" y="24" fill={currentProject.status === 'DEFICIENCY' ? 'var(--risk-critical)' : 'var(--status-pass)'} fontSize="9" fontWeight="800" textAnchor="middle">
               70% DESIGNATED ESCROW ACCOUNT ({currentProject.depositPercent}%)
             </text>
             <text x="140" y="48" fill="var(--text-primary)" fontSize="15" fontWeight="800" textAnchor="middle">
@@ -192,7 +192,7 @@ export const ReraEscrowFlowChart: React.FC = () => {
             strokeWidth="3"
             strokeDasharray="4 2"
           />
-          <text x="270" y="176" fill="#F59E0B" fontSize="9" fontWeight="800">
+          <text x="270" y="176" fill="var(--risk-medium)" fontSize="9" fontWeight="800">
             30% GENERAL POOL
           </text>
 
@@ -215,8 +215,8 @@ export const ReraEscrowFlowChart: React.FC = () => {
       {/* 3 Statutory Certificates & Form 3 Withdrawal Verification Grid */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
         <div style={{
-          background: 'rgba(255, 255, 255, 0.03)',
-          border: `1px solid ${currentProject.architectCertValid ? 'rgba(16, 185, 129, 0.3)' : 'rgba(225, 29, 72, 0.3)'}`,
+          background: 'color-mix(in srgb, var(--text-primary) 3%, transparent)',
+          border: `1px solid ${currentProject.architectCertValid ? 'color-mix(in srgb, var(--status-pass) 30%, transparent)' : 'color-mix(in srgb, var(--risk-critical) 30%, transparent)'}`,
           borderRadius: 'var(--radius-sm)',
           padding: '12px 14px'
         }}>
@@ -239,8 +239,8 @@ export const ReraEscrowFlowChart: React.FC = () => {
         </div>
 
         <div style={{
-          background: 'rgba(255, 255, 255, 0.03)',
-          border: `1px solid ${currentProject.engineerCertValid ? 'rgba(16, 185, 129, 0.3)' : 'rgba(225, 29, 72, 0.3)'}`,
+          background: 'color-mix(in srgb, var(--text-primary) 3%, transparent)',
+          border: `1px solid ${currentProject.engineerCertValid ? 'color-mix(in srgb, var(--status-pass) 30%, transparent)' : 'color-mix(in srgb, var(--risk-critical) 30%, transparent)'}`,
           borderRadius: 'var(--radius-sm)',
           padding: '12px 14px'
         }}>
@@ -263,8 +263,8 @@ export const ReraEscrowFlowChart: React.FC = () => {
         </div>
 
         <div style={{
-          background: 'rgba(255, 255, 255, 0.03)',
-          border: `1px solid ${currentProject.caCertValid ? 'rgba(16, 185, 129, 0.3)' : 'rgba(225, 29, 72, 0.3)'}`,
+          background: 'color-mix(in srgb, var(--text-primary) 3%, transparent)',
+          border: `1px solid ${currentProject.caCertValid ? 'color-mix(in srgb, var(--status-pass) 30%, transparent)' : 'color-mix(in srgb, var(--risk-critical) 30%, transparent)'}`,
           borderRadius: 'var(--radius-sm)',
           padding: '12px 14px'
         }}>

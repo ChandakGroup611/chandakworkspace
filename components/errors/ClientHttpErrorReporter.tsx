@@ -176,8 +176,9 @@ function showReloadNoticeAndReload() {
   notice.style.top = "16px";
   notice.style.right = "16px";
   notice.style.zIndex = "999999";
-  notice.style.backgroundColor = "#0F172A";
-  notice.style.color = "#FFFFFF";
+  notice.style.backgroundColor = "var(--bg-elevated)";
+  notice.style.color = "var(--text-primary)";
+  notice.style.border = "1px solid var(--border-subtle)";
   notice.style.padding = "12px 20px";
   notice.style.borderRadius = "8px";
   notice.style.boxShadow = "0 4px 12px rgba(0,0,0,0.15)";
