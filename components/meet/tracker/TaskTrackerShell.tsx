@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -32,6 +32,7 @@ import {
   getTaskTrackerBootstrapAction,
   importTrackerExcelAction,
   saveTrackerSubItemAction,
+  updateTrackerWorkflowAction,
 } from "@/lib/actions/meet/tracker";
 import type { TrackerMailConfig } from "@/lib/meet/tracker-jobs-internal";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -40,6 +41,7 @@ import { AppTabs } from "@/components/ui/AppTabs";
 import { MetricStrip, type MetricItem } from "@/components/ui/MetricStrip";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { RedFlagTableView } from "./RedFlagTableView";
+import { TrackerBoardView } from "./TrackerBoardView";
 import {
   TrackerItemEditorDialog,
   TrackerSubItemEditorDialog,
@@ -90,7 +92,29 @@ export function TaskTrackerShell({
   const [mailConfig, setMailConfig] = useState(initialMailConfig);
 
   const [activeTab, setActiveTab] = useState<"RED_FLAGS" | "MILESTONES" | "MASTERS" | "MAIL">("RED_FLAGS");
+  const [viewStyle, setViewStyle] = useState<"LIST" | "GROUPED" | "BOARD">("LIST");
   const [searchQuery, setSearchQuery] = useState("");
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("meet_tracker_view_style");
+      if (saved === "LIST" || saved === "GROUPED" || saved === "BOARD") {
+        setViewStyle(saved);
+      }
+    } catch {
+      // Ignore storage access issues
+    }
+  }, []);
+
+  const handleViewStyleChange = (next: string) => {
+    const val = next === "GROUPED" || next === "BOARD" ? next : "LIST";
+    setViewStyle(val);
+    try {
+      window.localStorage.setItem("meet_tracker_view_style", val);
+    } catch {
+      // Ignore storage access issues
+    }
+  };
   const [siteFilter, setSiteFilter] = useState("");
   const [teamFilter, setTeamFilter] = useState("");
   const [impactFilter, setImpactFilter] = useState("");
@@ -252,6 +276,26 @@ export function TaskTrackerShell({
       return;
     }
     toast.success(nextStatus === "COMPLETED" ? `Sub-item #${sub.seqNo} completed` : `Sub-item #${sub.seqNo} reopened`);
+    await refreshData();
+  };
+
+  const handleMoveBoardStatus = async (item: TrackerItemRow, nextStatusCode: string) => {
+    const previousStatus = item.statusCode;
+    setItems((prev) =>
+      prev.map((row) => (row.id === item.id ? { ...row, statusCode: nextStatusCode } : row))
+    );
+    const res = await updateTrackerWorkflowAction({
+      itemId: item.id,
+      statusCode: nextStatusCode,
+    });
+    if (!res.success) {
+      setItems((prev) =>
+        prev.map((row) => (row.id === item.id ? { ...row, statusCode: previousStatus } : row))
+      );
+      toast.error(res.error || "Could not move status.");
+      return;
+    }
+    toast.success(`${item.code} moved to ${nextStatusCode.replace(/_/g, " ")}`);
     await refreshData();
   };
 
@@ -491,21 +535,47 @@ export function TaskTrackerShell({
                 Reset
               </AppButton>
             )}
+
+            <div className="ml-auto flex shrink-0 items-center">
+              <AppTabs
+                variant="segmented"
+                aria-label="Tracker display view"
+                value={viewStyle}
+                onValueChange={handleViewStyleChange}
+                items={[
+                  { id: "LIST", label: "List" },
+                  { id: "GROUPED", label: "Site Grouped" },
+                  { id: "BOARD", label: "Board" },
+                ]}
+              />
+            </div>
           </div>
 
-          <RedFlagTableView
-            items={filteredItems}
-            sites={sites}
-            mode={activeTab === "MILESTONES" ? "READINESS_MILESTONE" : "RED_FLAG"}
-            canManage={canManage}
-            canAdmin={canAdmin}
-            onOpenTimeline={(item) => setTimelineItem(item)}
-            onEditItem={(item) => setEditorState({ open: true, item, kind: item.itemKind })}
-            onAddSubItem={(item) => setSubEditorState({ open: true, parent: item, sub: null })}
-            onEditSubItem={(item, sub) => setSubEditorState({ open: true, parent: item, sub })}
-            onToggleSubItemStatus={handleToggleSubStatus}
-            onDeleteItem={handleDeleteItem}
-          />
+          {viewStyle === "BOARD" ? (
+            <TrackerBoardView
+              items={filteredItems}
+              statuses={statuses}
+              mode={activeTab === "MILESTONES" ? "READINESS_MILESTONE" : "RED_FLAG"}
+              canManage={canManage}
+              onMoveStatus={handleMoveBoardStatus}
+              onOpenTimeline={(item) => setTimelineItem(item)}
+            />
+          ) : (
+            <RedFlagTableView
+              items={filteredItems}
+              sites={sites}
+              mode={activeTab === "MILESTONES" ? "READINESS_MILESTONE" : "RED_FLAG"}
+              layoutMode={viewStyle}
+              canManage={canManage}
+              canAdmin={canAdmin}
+              onOpenTimeline={(item) => setTimelineItem(item)}
+              onEditItem={(item) => setEditorState({ open: true, item, kind: item.itemKind })}
+              onAddSubItem={(item) => setSubEditorState({ open: true, parent: item, sub: null })}
+              onEditSubItem={(item, sub) => setSubEditorState({ open: true, parent: item, sub })}
+              onToggleSubItemStatus={handleToggleSubStatus}
+              onDeleteItem={handleDeleteItem}
+            />
+          )}
         </>
       )}
 

@@ -5,14 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
-  ArrowRight,
-  Building2,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Edit3,
   FileSpreadsheet,
-  Flag,
   History,
   ListChecks,
   MessageSquarePlus,
@@ -23,7 +23,6 @@ import {
   Send,
   ShieldAlert,
   Trash2,
-  UserCheck,
 } from "lucide-react";
 import { toast } from "react-toastify";
 import type {
@@ -43,8 +42,10 @@ import {
   saveTrackerSubItemAction,
   updateTrackerWorkflowAction,
 } from "@/lib/actions/meet/tracker";
-import { PageHeader } from "@/components/layout/PageHeader";
 import { AppButton } from "@/components/ui/AppButton";
+import { AppCard } from "@/components/ui/AppCard";
+import { AppTabs } from "@/components/ui/AppTabs";
+import { StatusBadge } from "@/components/ui/data";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { cn } from "@/lib/utils";
 import {
@@ -63,7 +64,7 @@ const fieldCls =
   "h-11 md:h-9 w-full min-w-0 rounded-md border border-border bg-surface px-3 text-[16px] md:text-[13.5px] text-foreground focus:border-primary focus:outline-none";
 
 const textareaCls =
-  "w-full min-w-0 rounded-md border border-border bg-surface px-3 py-2 text-[16px] md:text-[13.5px] text-foreground focus:border-primary focus:outline-none";
+  "w-full min-w-0 rounded-md border border-border bg-surface px-3 py-2 text-[16px] md:text-[13.5px] text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring";
 
 const EVENT_LABELS: Record<string, string> = {
   RAISED: "Raised",
@@ -111,21 +112,29 @@ export function TrackerItemDetailClient({
   const [logs, setLogs] = useState<TrackerTimelineLogRow[]>(initialLogs);
   const [busy, setBusy] = useState(false);
 
-  // Assignment panel state
+  // Composer / workflow state (mirrors TaskExecutionController "Post an update")
+  const [pendingStatus, setPendingStatus] = useState<string>(initialItem.statusCode);
+  const [pendingTeamId, setPendingTeamId] = useState<string>(initialItem.primaryTeamId || "");
+  const [remarkDraft, setRemarkDraft] = useState("");
+  const [progress, setProgress] = useState<number>(initialItem.progressPercent);
+  const [isHistoryCollapsed, setIsHistoryCollapsed] = useState(false);
+
+  // Tabbed bottom panel state
+  const [activeTab, setActiveTab] = useState<"subitems" | "schedule" | "history">(
+    initialItem.itemKind === "RED_FLAG" ? "subitems" : "history"
+  );
+
+  // Schedule edit state
+  const [targetMode, setTargetMode] = useState<TrackerItemRow["targetMode"]>(initialItem.targetMode);
+  const [targetDate, setTargetDate] = useState(initialItem.currentTargetDate || "");
+  const [revisionReason, setRevisionReason] = useState("");
+
+  // Sidebar People edit state
+  const [editingField, setEditingField] = useState<null | "owner" | "coowner" | "team" | "secteam">(null);
   const [ownerId, setOwnerId] = useState(initialItem.ownerId || "");
   const [secondaryOwnerId, setSecondaryOwnerId] = useState(initialItem.secondaryOwnerId || "");
   const [primaryTeamId, setPrimaryTeamId] = useState(initialItem.primaryTeamId || "");
   const [secondaryTeamId, setSecondaryTeamId] = useState(initialItem.secondaryTeamId || "");
-
-  // Target & progress state
-  const [targetMode, setTargetMode] = useState<TrackerItemRow["targetMode"]>(initialItem.targetMode);
-  const [targetDate, setTargetDate] = useState(initialItem.currentTargetDate || "");
-  const [revisionReason, setRevisionReason] = useState("");
-  const [progress, setProgress] = useState<number>(initialItem.progressPercent);
-
-  // Remark composer state
-  const [remarkDraft, setRemarkDraft] = useState("");
-  const [statusSelect, setStatusSelect] = useState(initialItem.statusCode);
 
   // Modals
   const [editOpen, setEditOpen] = useState(false);
@@ -139,13 +148,39 @@ export function TrackerItemDetailClient({
   const overdue = isItemOverdue(item, todayIso);
   const impactTone = getImpactBadgeTone(item.impactCode, item.statusCode);
   const statusTone = getStatusBadgeTone(item.statusCode);
-  const totalSlippage =
-    item.originalTargetDate && item.currentTargetDate
-      ? diffDays(item.originalTargetDate, item.currentTargetDate)
-      : null;
-
   const siteInfo = useMemo(() => sites.find((s) => s.id === item.siteId) || null, [sites, item.siteId]);
   const impactRule = useMemo(() => impacts.find((i) => i.code === item.impactCode) || null, [impacts, item.impactCode]);
+
+  // Compute TaskExecutionController-style Schedule Hero Meter
+  const scheduleSummary = useMemo(() => {
+    if (item.targetMode !== "DATE" || !item.currentTargetDate) return null;
+    const total = Math.max(1, diffDays(item.raisedOn, item.currentTargetDate) ?? 1);
+    const elapsed = Math.max(0, diffDays(item.raisedOn, todayIso) ?? 0);
+    const pct = closed ? 100 : Math.min(100, Math.max(5, Math.round((elapsed / total) * 100)));
+    const deltaDays = diffDays(todayIso, item.currentTargetDate) ?? 0;
+    if (closed) {
+      return { total, pct: 100, tone: "done" as const, label: "Completed" };
+    }
+    if (deltaDays < 0) {
+      return { total, pct: 100, tone: "late" as const, label: `${Math.abs(deltaDays)}d overdue` };
+    }
+    if (deltaDays <= 3) {
+      return { total, pct, tone: "soon" as const, label: deltaDays === 0 ? "Due today" : `${deltaDays}d left` };
+    }
+    return { total, pct, tone: "ok" as const, label: `${deltaDays}d left` };
+  }, [item.targetMode, item.currentTargetDate, item.raisedOn, todayIso, closed]);
+
+  const remarkLogs = useMemo(
+    () =>
+      logs.filter(
+        (l) =>
+          l.eventType === "REMARK_ADDED" ||
+          l.eventType === "STATUS_CHANGED" ||
+          l.eventType === "CLOSED" ||
+          l.eventType === "RAISED"
+      ),
+    [logs]
+  );
 
   const reloadDetail = async () => {
     const res = await getTrackerItemDetailAction(item.id);
@@ -155,15 +190,17 @@ export function TrackerItemDetailClient({
     }
     setItem(res.item);
     setLogs(res.logs || []);
+    setPendingStatus(res.item.statusCode);
+    setPendingTeamId(res.item.primaryTeamId || "");
     setOwnerId(res.item.ownerId || "");
     setSecondaryOwnerId(res.item.secondaryOwnerId || "");
     setPrimaryTeamId(res.item.primaryTeamId || "");
     setSecondaryTeamId(res.item.secondaryTeamId || "");
     setTargetMode(res.item.targetMode);
     setTargetDate(res.item.currentTargetDate || "");
-    setRevisionReason("");
     setProgress(res.item.progressPercent);
-    setStatusSelect(res.item.statusCode);
+    setRevisionReason("");
+    setEditingField(null);
   };
 
   const runWorkflow = async (
@@ -174,49 +211,52 @@ export function TrackerItemDetailClient({
     try {
       const res = await updateTrackerWorkflowAction(payload);
       if (!res.success) {
-        toast.error(res.error || "Update failed.");
-        return;
+        toast.error(res.error || "Action failed.");
+        return false;
       }
       toast.success(successMsg);
       await reloadDetail();
       router.refresh();
+      return true;
     } finally {
       setBusy(false);
     }
   };
 
-  const handleStatusTransition = async (nextStatusCode: string, label: string) => {
-    await runWorkflow(
+  const handleStatusTransition = async (nextStatus: string, label: string) => {
+    await runWorkflow({ itemId: item.id, statusCode: nextStatus }, label);
+  };
+
+  const hasComposerChanges =
+    pendingStatus !== item.statusCode ||
+    pendingTeamId !== (item.primaryTeamId || "") ||
+    progress !== item.progressPercent ||
+    remarkDraft.trim().length > 0;
+
+  const handlePostUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!hasComposerChanges) return;
+    const ok = await runWorkflow(
       {
         itemId: item.id,
-        statusCode: nextStatusCode,
+        statusCode: pendingStatus !== item.statusCode ? pendingStatus : undefined,
+        primaryTeamId: pendingTeamId !== (item.primaryTeamId || "") ? pendingTeamId || null : undefined,
+        progressPercent: progress !== item.progressPercent ? progress : undefined,
         remark: remarkDraft.trim() || undefined,
       },
-      label
+      "Update saved"
     );
-    if (remarkDraft.trim()) setRemarkDraft("");
+    if (ok) {
+      setRemarkDraft("");
+    }
   };
 
-  const handleSaveAssignment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await runWorkflow(
-      {
-        itemId: item.id,
-        ownerId: ownerId || null,
-        secondaryOwnerId: secondaryOwnerId || null,
-        primaryTeamId: primaryTeamId || null,
-        secondaryTeamId: secondaryTeamId || null,
-      },
-      "Owner & team assignment updated"
-    );
-  };
-
-  const handleSaveScheduleAndProgress = async (e: React.FormEvent) => {
+  const handleSaveSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
     const dateChanged =
       targetMode === "DATE" &&
-      !!targetDate &&
-      !!item.currentTargetDate &&
+      Boolean(targetDate) &&
+      Boolean(item.currentTargetDate) &&
       targetDate !== item.currentTargetDate;
     if (dateChanged && !revisionReason.trim()) {
       toast.error("Please enter a reason for shifting the target date.");
@@ -230,23 +270,31 @@ export function TrackerItemDetailClient({
         revisionReason: revisionReason.trim() || undefined,
         progressPercent: progress,
       },
-      "Schedule & progress updated"
+      "Schedule updated"
     );
   };
 
-  const handleAddRemark = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = remarkDraft.trim();
-    if (!clean && statusSelect === item.statusCode) return;
+  const peopleDirty =
+    ownerId !== (item.ownerId || "") ||
+    secondaryOwnerId !== (item.secondaryOwnerId || "") ||
+    primaryTeamId !== (item.primaryTeamId || "") ||
+    secondaryTeamId !== (item.secondaryTeamId || "");
+
+  const handleSavePeople = async () => {
+    if (!peopleDirty) {
+      setEditingField(null);
+      return;
+    }
     await runWorkflow(
       {
         itemId: item.id,
-        statusCode: statusSelect !== item.statusCode ? statusSelect : undefined,
-        remark: clean || undefined,
+        ownerId: ownerId || null,
+        secondaryOwnerId: secondaryOwnerId || null,
+        primaryTeamId: primaryTeamId || null,
+        secondaryTeamId: secondaryTeamId || null,
       },
-      statusSelect !== item.statusCode ? "Status & remark saved" : "Remark logged to audit history"
+      "Owner & team assignment saved"
     );
-    setRemarkDraft("");
   };
 
   const handleToggleSub = async (sub: TrackerSubItemRow) => {
@@ -299,419 +347,295 @@ export function TrackerItemDetailClient({
     }
   };
 
+  const scheduleToneCell =
+    scheduleSummary?.tone === "late"
+      ? "bg-danger-soft/50"
+      : scheduleSummary?.tone === "soon"
+        ? "bg-warning-soft/50"
+        : scheduleSummary?.tone === "done"
+          ? "bg-success-soft/50"
+          : "bg-surface";
+
+  const scheduleToneText =
+    scheduleSummary?.tone === "late"
+      ? "text-danger-text"
+      : scheduleSummary?.tone === "soon"
+        ? "text-warning-text"
+        : scheduleSummary?.tone === "done"
+          ? "text-success-text"
+          : "text-foreground";
+
+  const scheduleToneBar =
+    scheduleSummary?.tone === "late"
+      ? "bg-danger"
+      : scheduleSummary?.tone === "soon"
+        ? "bg-warning"
+        : scheduleSummary?.tone === "done"
+          ? "bg-success"
+          : "bg-primary";
+
   return (
     <div className="w-full min-w-0 space-y-5">
-      <PageHeader
-        title={item.title}
-        description={`${item.siteName}${item.wingLabel ? ` · ${item.wingLabel}` : ""}${item.categoryName ? ` · ${item.categoryName}` : ""}`}
-        icon={<Flag className="h-5 w-5" aria-hidden />}
-        badge={
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="rounded-md border border-border bg-sunken px-2 py-0.5 font-mono text-[12px] font-semibold text-foreground">
-              {item.code}
-            </span>
-            <span className={cn("inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[12px] font-medium", impactTone.pillClass)}>
-              <span className="h-2 w-2 rounded-full bg-current" aria-hidden />
-              {impactTone.label}
-            </span>
-            <span className={cn("inline-flex items-center rounded-md border px-2 py-0.5 text-[12px] font-medium", statusTone.pillClass)}>
-              {statusTone.label}
-            </span>
-          </div>
-        }
-        breadcrumbs={[
-          { label: "Chandak Meet", href: "/meet" },
-          { label: "Task Tracker", href: "/meet/tracker" },
-          { label: item.code },
-        ]}
-        actions={
-          <>
-            <Link
-              href="/meet/tracker"
-              className="inline-flex min-h-11 md:min-h-9 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium text-foreground hover:bg-surface-hover"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden />
-              Back to Tracker
-            </Link>
-            <Link
-              href="/meet/tracker/report"
-              className="inline-flex min-h-11 md:min-h-9 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium text-foreground hover:bg-surface-hover"
-            >
-              <FileSpreadsheet className="h-4 w-4" aria-hidden />
-              Detailed Report
-            </Link>
-            {canManage && (
-              <AppButton
-                type="button"
-                variant="outline"
-                size="md"
-                leftIcon={<Edit3 className="h-4 w-4" aria-hidden />}
-                onClick={() => setEditOpen(true)}
-                className="min-h-11 md:min-h-9"
+      {/* 1. Unified Hero Summary Card (matches /tasks/[taskId] TaskExecutionController) */}
+      <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-xs">
+        <div aria-hidden className="h-1 bg-gradient-to-r from-primary via-accent to-success" />
+        <div className="space-y-4 p-4 sm:p-5">
+          {/* Top navigation & workflow stage actions */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <nav aria-label="Tracker navigation" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+              <Link
+                href="/meet/tracker"
+                className="inline-flex items-center gap-1.5 font-medium text-accent-soft-text hover:underline"
               >
-                Edit Details
-              </AppButton>
-            )}
-            {canAdmin && (
-              <AppButton
-                type="button"
-                variant="ghost"
-                size="md"
-                className="min-h-11 md:min-h-9 text-danger-text hover:bg-danger-soft"
-                onClick={handleDelete}
-                disabled={busy}
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+                Back to Task Tracker
+              </Link>
+              <span aria-hidden className="text-muted">/</span>
+              <Link
+                href="/meet/tracker/report"
+                className="inline-flex items-center gap-1 font-medium text-muted transition-colors hover:text-foreground"
               >
-                <Trash2 className="h-4 w-4" aria-hidden />
-              </AppButton>
-            )}
-          </>
-        }
-      />
+                <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden />
+                Detailed Report
+              </Link>
+            </nav>
 
-      {/* Status-Based Workflow Action Strip */}
-      {canWork && (
-        <section className="flex w-full min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3.5">
-          <div className="space-y-0.5">
-            <div className="text-[12px] font-semibold text-muted">Status Workflow</div>
-            <div className="text-[13.5px] font-medium text-heading">
-              Current Stage: <span className="font-semibold">{statusTone.label}</span>
-              {item.progressPercent > 0 ? ` · ${item.progressPercent}% complete` : ""}
+            <div className="flex flex-wrap items-center gap-2">
+              {canWork && (item.statusCode === "OPEN" || item.statusCode === "ON_HOLD") && (
+                <AppButton
+                  type="button"
+                  size="sm"
+                  variant="primary"
+                  disabled={busy}
+                  leftIcon={<Play className="h-3.5 w-3.5" aria-hidden />}
+                  onClick={() => handleStatusTransition("IN_PROGRESS", "Moved to In Progress")}
+                  className="min-h-10 md:min-h-8"
+                >
+                  Start progress
+                </AppButton>
+              )}
+              {canWork && (item.statusCode === "OPEN" || item.statusCode === "IN_PROGRESS") && (
+                <AppButton
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  leftIcon={<PauseCircle className="h-3.5 w-3.5" aria-hidden />}
+                  onClick={() => handleStatusTransition("ON_HOLD", "Marked On Hold")}
+                  className="min-h-10 md:min-h-8"
+                >
+                  Put on hold
+                </AppButton>
+              )}
+              {canWork && (item.statusCode === "OPEN" || item.statusCode === "IN_PROGRESS" || item.statusCode === "ON_HOLD") && (
+                <AppButton
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy}
+                  leftIcon={<CheckCircle2 className="h-3.5 w-3.5" aria-hidden />}
+                  onClick={() => handleStatusTransition("COMPLETED", "Marked Completed")}
+                  className="min-h-10 md:min-h-8"
+                >
+                  Mark completed
+                </AppButton>
+              )}
+              {canWork && !closed && (
+                <AppButton
+                  type="button"
+                  size="sm"
+                  variant={item.statusCode === "COMPLETED" ? "primary" : "outline"}
+                  disabled={busy}
+                  leftIcon={<CheckCircle2 className="h-3.5 w-3.5" aria-hidden />}
+                  onClick={() => handleStatusTransition("CLOSED", "Closed record cleanly")}
+                  className="min-h-10 md:min-h-8"
+                >
+                  Close flag
+                </AppButton>
+              )}
+              {canWork && closed && (
+                <AppButton
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden />}
+                  onClick={() => handleStatusTransition("OPEN", "Reopened tracker item")}
+                  className="min-h-10 md:min-h-8"
+                >
+                  Reopen
+                </AppButton>
+              )}
+              {canManage && (
+                <AppButton
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  leftIcon={<Edit3 className="h-3.5 w-3.5" aria-hidden />}
+                  onClick={() => setEditOpen(true)}
+                  className="min-h-10 md:min-h-8"
+                >
+                  Edit details
+                </AppButton>
+              )}
+              {canAdmin && (
+                <AppButton
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  title="Delete record"
+                  onClick={handleDelete}
+                  className="min-h-10 md:min-h-8 text-danger-text hover:bg-danger-soft"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                </AppButton>
+              )}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {(item.statusCode === "OPEN" || item.statusCode === "ON_HOLD") && (
-              <AppButton
-                type="button"
-                size="md"
-                variant="primary"
-                disabled={busy}
-                leftIcon={<Play className="h-4 w-4" aria-hidden />}
-                onClick={() => handleStatusTransition("IN_PROGRESS", "Moved to In Progress")}
-                className="min-h-11 md:min-h-9"
-              >
-                Start Progress
-              </AppButton>
-            )}
-            {(item.statusCode === "OPEN" || item.statusCode === "IN_PROGRESS") && (
-              <AppButton
-                type="button"
-                size="md"
-                variant="outline"
-                disabled={busy}
-                leftIcon={<PauseCircle className="h-4 w-4" aria-hidden />}
-                onClick={() => handleStatusTransition("ON_HOLD", "Marked On Hold")}
-                className="min-h-11 md:min-h-9"
-              >
-                Put On Hold
-              </AppButton>
-            )}
-            {(item.statusCode === "OPEN" || item.statusCode === "IN_PROGRESS" || item.statusCode === "ON_HOLD") && (
-              <AppButton
-                type="button"
-                size="md"
-                variant="secondary"
-                disabled={busy}
-                leftIcon={<CheckCircle2 className="h-4 w-4" aria-hidden />}
-                onClick={() => handleStatusTransition("COMPLETED", "Marked Completed")}
-                className="min-h-11 md:min-h-9"
-              >
-                Mark Completed
-              </AppButton>
-            )}
-            {!closed && (
-              <AppButton
-                type="button"
-                size="md"
-                variant={item.statusCode === "COMPLETED" ? "primary" : "outline"}
-                disabled={busy}
-                leftIcon={<CheckCircle2 className="h-4 w-4" aria-hidden />}
-                onClick={() => handleStatusTransition("CLOSED", "Closed record cleanly")}
-                className="min-h-11 md:min-h-9"
-              >
-                Close Flag
-              </AppButton>
-            )}
-            {closed && (
-              <AppButton
-                type="button"
-                size="md"
-                variant="outline"
-                disabled={busy}
-                leftIcon={<RotateCcw className="h-4 w-4" aria-hidden />}
-                onClick={() => handleStatusTransition("IN_PROGRESS", "Reopened to In Progress")}
-                className="min-h-11 md:min-h-9"
-              >
-                Reopen
-              </AppButton>
-            )}
-          </div>
-        </section>
-      )}
+          {/* Hero body */}
+          <div className="flex flex-col gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-md bg-accent-soft px-2 py-0.5 font-mono text-[12px] font-semibold text-accent-soft-text">
+                {item.code}
+              </span>
+              <StatusBadge status={statusTone.label} />
+              <span className="text-[12.5px] text-muted">
+                {item.siteName}
+                {item.wingLabel ? ` · ${item.wingLabel}` : ""}
+                {item.categoryName ? ` · ${item.categoryName}` : ""}
+              </span>
+            </div>
 
-      {/* Target Date Revision Chain Banner */}
-      <section className="w-full min-w-0 rounded-xl border border-border bg-sunken/60 p-3.5">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
-          <span className="flex items-center gap-1.5 font-semibold text-heading">
-            <CalendarClock className="h-4 w-4 text-accent-soft-text" aria-hidden />
-            Target Date Timeline &amp; Slippage Audit
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
-            {totalSlippage !== null && totalSlippage > 0 && (
-              <span className="rounded border border-warning-border bg-warning-soft px-2 py-0.5 text-[11.5px] font-medium text-warning-text tabular-nums">
-                +{totalSlippage}d cumulative slippage ({item.targetRevisionsCount} revisions)
-              </span>
-            )}
-            {overdue && !closed && (
-              <span className="inline-flex items-center gap-1 rounded border border-danger-border bg-danger-soft px-2 py-0.5 text-[11.5px] font-semibold text-danger-text tabular-nums">
-                <AlertCircle className="h-3.5 w-3.5" aria-hidden />
-                {Math.abs(diffDays(item.currentTargetDate, todayIso) || 0)}d Overdue
-              </span>
+            <h1 className="w-full whitespace-normal break-words text-[21px] font-bold leading-snug tracking-[-0.015em] text-heading sm:text-[26px]">
+              {item.title}
+            </h1>
+
+            {item.latestRemarks && (
+              <p className="text-[13.5px] leading-relaxed text-subtle">{item.latestRemarks}</p>
             )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-[12.5px] tabular-nums">
-          <div className="rounded-md border border-border bg-surface px-2.5 py-1">
-            <span className="text-[11px] text-muted">Raised: </span>
-            <span className="font-medium text-foreground">{fmtShortDate(item.raisedOn)}</span>
+        {/* 5-Cell Fact Strip (matches TaskExecutionController factStrip) */}
+        <div className="grid grid-cols-2 gap-px border-t border-border bg-border sm:grid-cols-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)]">
+          <div className="flex flex-col gap-1.5 bg-surface px-4 py-3 sm:px-5">
+            <span className="text-[12px] text-muted">Owner</span>
+            {item.ownerName ? (
+              <span className="flex min-w-0 items-center gap-2 text-[14px] font-semibold text-foreground">
+                <span
+                  aria-hidden
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[10.5px] font-semibold text-accent-soft-text"
+                >
+                  {item.ownerName.substring(0, 2).toUpperCase()}
+                </span>
+                <span className="truncate">{item.ownerName}</span>
+              </span>
+            ) : (
+              <span className="text-[14px] font-semibold text-muted">Unassigned</span>
+            )}
           </div>
-          {item.revisedDates.map((d, idx) => (
-            <React.Fragment key={`${d}-${idx}`}>
-              <ArrowRight className="h-3.5 w-3.5 text-muted" aria-hidden />
-              <div className="rounded-md border border-border bg-surface px-2.5 py-1 text-muted line-through">
-                {fmtShortDate(d)}
+
+          <div className="flex flex-col gap-1.5 bg-surface px-4 py-3 sm:px-5">
+            <span className="text-[12px] text-muted">Impact</span>
+            <div className="flex h-6 items-center">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[12px] font-semibold",
+                  impactTone.pillClass
+                )}
+              >
+                <span className="h-2 w-2 rounded-full bg-current" aria-hidden />
+                {impactTone.label}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5 bg-surface px-4 py-3 sm:px-5">
+            <span className="text-[12px] text-muted">Target Date</span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {item.targetMode === "DATE" && item.currentTargetDate ? (
+                <span className={cn("text-[14px] font-semibold tabular-nums", overdue ? "text-danger-text" : "text-foreground")}>
+                  {fmtShortDate(item.currentTargetDate)}
+                </span>
+              ) : (
+                <span className="text-[14px] font-semibold text-foreground">{getTargetModeLabel(item.targetMode) || "Not set"}</span>
+              )}
+              {item.targetRevisionsCount > 0 && (
+                <span className="rounded border border-warning-border bg-warning-soft px-1.5 py-0.5 text-[10.5px] font-medium text-warning-text tabular-nums">
+                  Rev ×{item.targetRevisionsCount}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5 bg-surface px-4 py-3 sm:px-5">
+            <span className="text-[12px] text-muted">Action Team</span>
+            <span className={cn("truncate text-[14px] font-semibold", item.actionByLabel ? "text-foreground" : "text-muted")}>
+              {item.actionByLabel || "Not set"}
+            </span>
+          </div>
+
+          <div className={cn("col-span-2 flex flex-col justify-center gap-2 px-4 py-3 sm:col-span-4 sm:px-5 lg:col-span-1", scheduleToneCell)}>
+            {scheduleSummary ? (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12px] text-muted">
+                    Schedule · {scheduleSummary.total} {scheduleSummary.total === 1 ? "day" : "days"}
+                  </span>
+                  <span className={cn("text-[12.5px] font-bold tabular-nums", scheduleToneText)}>
+                    {scheduleSummary.label}
+                  </span>
+                </div>
+                <div
+                  className="h-1.5 overflow-hidden rounded-full bg-foreground/10"
+                  role="img"
+                  aria-label={`Schedule: ${scheduleSummary.label}`}
+                >
+                  <div
+                    className={cn("h-full rounded-full transition-[width] duration-700", scheduleToneBar)}
+                    style={{ width: `${scheduleSummary.pct}%` }}
+                  />
+                </div>
+                <div className="flex justify-between text-[11.5px] text-muted tabular-nums">
+                  <span>Raised {fmtShortDate(item.raisedOn)}</span>
+                  <span>Due {fmtShortDate(item.currentTargetDate)}</span>
+                </div>
+              </>
+            ) : (
+              <div className="flex items-center justify-between gap-2 text-[12px] text-muted">
+                <span>Completion · {item.progressPercent}%</span>
+                <span className="tabular-nums">Raised {fmtShortDate(item.raisedOn)}</span>
               </div>
-            </React.Fragment>
-          ))}
-          <ArrowRight className="h-3.5 w-3.5 text-muted" aria-hidden />
-          <div className="rounded-md border border-primary/40 bg-accent-soft px-2.5 py-1 font-semibold text-accent-soft-text">
-            {item.targetMode === "DATE" && item.currentTargetDate
-              ? fmtShortDate(item.currentTargetDate)
-              : getTargetModeLabel(item.targetMode) || "TBD"}
+            )}
           </div>
         </div>
       </section>
 
-      {/* Main 2-Column Workspace */}
-      <div className="grid w-full min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        {/* Left Main Execution Column */}
-        <div className="min-w-0 space-y-5">
-          {/* Context / Description + Progress & Schedule Form */}
-          <section className="w-full min-w-0 space-y-4 rounded-xl border border-border bg-surface p-4 sm:p-5">
-            {item.description && (
-              <div className="space-y-1 border-b border-border pb-3">
-                <h2 className="text-[13px] font-semibold text-heading">Scope &amp; Context</h2>
-                <p className="whitespace-pre-wrap text-[13.5px] text-subtle">{item.description}</p>
-              </div>
-            )}
+      {/* 2. Two-Column Layout matching /tasks/[taskId] */}
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-5">
+        {/* Main Left Column */}
+        <div className="min-w-0 space-y-4">
+          {/* Card 1: Post an update + Collapsible Remark History */}
+          <AppCard className="overflow-hidden border border-border p-0 shadow-xs">
+            <form onSubmit={handlePostUpdate}>
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-border bg-surface px-4 py-3 sm:px-5">
+                <h2 className="text-[15px] font-semibold text-heading">Post an update</h2>
 
-            <form onSubmit={handleSaveScheduleAndProgress} className="space-y-3">
-              <h2 className="text-[14px] font-semibold text-heading">Schedule Target &amp; Progress</h2>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div>
-                  <label htmlFor="detail-target-mode" className="mb-1 block text-[12px] font-medium text-muted">
-                    Target Mode
-                  </label>
-                  <select
-                    id="detail-target-mode"
-                    name="targetMode"
-                    disabled={!canWork || busy}
-                    value={targetMode}
-                    onChange={(e) => setTargetMode(e.target.value as TrackerItemRow["targetMode"])}
-                    className={fieldCls}
-                  >
-                    <option value="DATE">Scheduled Target Date</option>
-                    <option value="ACTION">Action</option>
-                    <option value="INFO_ACTION">Info &amp; Action</option>
-                    <option value="TBD">TBD</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label htmlFor="detail-target-date" className="mb-1 block text-[12px] font-medium text-muted">
-                    Target Date
-                  </label>
-                  <input
-                    id="detail-target-date"
-                    name="targetDate"
-                    type="date"
-                    disabled={!canWork || busy || targetMode !== "DATE"}
-                    value={targetDate}
-                    onChange={(e) => setTargetDate(e.target.value)}
-                    className={fieldCls}
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="detail-progress" className="mb-1 block text-[12px] font-medium text-muted">
-                    Completion ({progress}%)
-                  </label>
-                  <div className="flex h-11 md:h-9 items-center gap-2.5">
-                    <input
-                      id="detail-progress"
-                      name="progress"
-                      type="range"
-                      min={0}
-                      max={100}
-                      step={5}
-                      disabled={!canWork || busy}
-                      value={progress}
-                      onChange={(e) => setProgress(Number(e.target.value))}
-                      className="w-full accent-[var(--color-primary,#4f46e5)]"
-                    />
-                    <span className="w-10 text-right text-[13px] font-semibold text-foreground tabular-nums">
-                      {progress}%
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {targetMode === "DATE" && targetDate && item.currentTargetDate && targetDate !== item.currentTargetDate && (
-                <div className="rounded-lg border border-warning-border bg-warning-soft p-3">
-                  <label htmlFor="detail-rev-reason" className="mb-1 block text-[12px] font-semibold text-warning-text">
-                    Revision Reason Required * (previous date {fmtShortDate(item.currentTargetDate)} will be logged &amp; struck through)
-                  </label>
-                  <input
-                    id="detail-rev-reason"
-                    name="revisionReason"
-                    type="text"
-                    value={revisionReason}
-                    onChange={(e) => setRevisionReason(e.target.value)}
-                    placeholder="Reason for target date shift..."
-                    className={fieldCls}
-                  />
-                </div>
-              )}
-
-              {canWork && (
-                <div className="flex justify-end">
-                  <AppButton type="submit" variant="outline" size="md" isLoading={busy} className="min-h-11 md:min-h-9">
-                    Save Schedule &amp; Progress
-                  </AppButton>
-                </div>
-              )}
-            </form>
-          </section>
-
-          {/* Sub-Items Tracker */}
-          {item.itemKind === "RED_FLAG" && (
-            <section className="w-full min-w-0 space-y-3 rounded-xl border border-border bg-surface p-4 sm:p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="flex items-center gap-2 text-[14.5px] font-semibold text-heading">
-                  <ListChecks className="h-4 w-4 text-accent-soft-text" aria-hidden />
-                  Action Sub-Items ({item.subItems.filter((s) => s.statusCode === "COMPLETED").length}/{item.subItems.length} completed)
-                </h2>
-                {canWork && (
-                  <AppButton
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden />}
-                    onClick={() => setSubModal({ open: true, sub: null })}
-                    className="min-h-10 sm:min-h-8"
-                  >
-                    Add Sub-Item
-                  </AppButton>
-                )}
-              </div>
-
-              {item.subItems.length === 0 ? (
-                <p className="rounded-lg border border-border bg-sunken/40 p-4 text-center text-[13px] text-muted">
-                  No numbered sub-items logged under this Red Flag yet.
-                </p>
-              ) : (
-                <div className="divide-y divide-border rounded-lg border border-border">
-                  {item.subItems.map((sub) => {
-                    const done = sub.statusCode === "COMPLETED" || sub.statusCode === "CLOSED";
-                    const subLate = !done && !!sub.currentTargetDate && sub.currentTargetDate.slice(0, 10) < todayIso;
-                    return (
-                      <div key={sub.id} className="flex flex-wrap items-start justify-between gap-2.5 p-3 text-[13px]">
-                        <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                          {canWork ? (
-                            <AppButton
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              disabled={busy}
-                              title={done ? "Reopen Sub-Item" : "Mark Completed"}
-                              onClick={() => handleToggleSub(sub)}
-                              className={cn("mt-0.5 h-8 w-8 sm:h-6 sm:w-6", done ? "text-success-text" : "text-muted")}
-                            >
-                              <CheckCircle2 className="h-4 w-4" aria-hidden />
-                            </AppButton>
-                          ) : (
-                            <span className="mt-0.5 font-mono text-[12px] text-muted">#{sub.seqNo}</span>
-                          )}
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-mono text-[11.5px] text-muted">#{sub.seqNo}</span>
-                              {sub.wingGroup && (
-                                <span className="rounded border border-border bg-sunken px-1.5 py-0.5 text-[11px] font-medium text-subtle">
-                                  {sub.wingGroup}
-                                </span>
-                              )}
-                              <span className={cn("break-words font-medium", done ? "line-through text-muted" : "text-foreground")}>
-                                {sub.title}
-                              </span>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-muted">
-                              {sub.ownerName && <span>Owner: {sub.ownerName}</span>}
-                              {sub.remarks && <span>· {sub.remarks}</span>}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 text-[12px] tabular-nums">
-                          {sub.revisedDatesHistory.map((r, i) => (
-                            <span key={`${r.date}-${i}`} className="line-through text-muted">
-                              {fmtShortDate(r.date)}
-                            </span>
-                          ))}
-                          <span className={cn("font-medium", done ? "text-success-text" : subLate ? "text-danger-text" : "text-foreground")}>
-                            {fmtShortDate(sub.currentTargetDate)}
-                          </span>
-                          {canWork && (
-                            <AppButton
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              title="Edit Sub-Item"
-                              onClick={() => setSubModal({ open: true, sub })}
-                            >
-                              <Edit3 className="h-3.5 w-3.5" aria-hidden />
-                            </AppButton>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          )}
-
-          {/* Remark Composer & Full Chronological Audit History */}
-          <section className="w-full min-w-0 space-y-4 rounded-xl border border-border bg-surface p-4 sm:p-5">
-            <h2 className="flex items-center gap-2 text-[14.5px] font-semibold text-heading">
-              <History className="h-4 w-4 text-accent-soft-text" aria-hidden />
-              Remarks &amp; Chronological Audit History ({logs.length})
-            </h2>
-
-            {canWork && (
-              <form onSubmit={handleAddRemark} className="space-y-3 rounded-lg border border-border bg-sunken/50 p-3.5">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-[200px_minmax(0,1fr)]">
-                  <div>
-                    <label htmlFor="detail-remark-status" className="mb-1 block text-[11.5px] font-medium text-muted">
+                <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-4">
+                  <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+                    <label htmlFor="detail-update-status" className="text-[12px] text-muted">
                       Status
                     </label>
                     <select
-                      id="detail-remark-status"
-                      name="statusCode"
-                      value={statusSelect}
-                      onChange={(e) => setStatusSelect(e.target.value)}
-                      disabled={busy}
-                      className={fieldCls}
+                      id="detail-update-status"
+                      name="status"
+                      disabled={!canWork || busy}
+                      value={pendingStatus}
+                      onChange={(e) => setPendingStatus(e.target.value)}
+                      className="h-11 md:h-9 w-full sm:w-40 rounded-md border border-border bg-surface px-3 text-[16px] md:text-[13.5px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-60"
                     >
                       {statuses.map((st) => (
                         <option key={st.id} value={st.code}>
@@ -721,223 +645,644 @@ export function TrackerItemDetailClient({
                     </select>
                   </div>
 
-                  <div>
-                    <label htmlFor="detail-remark-text" className="mb-1 block text-[11.5px] font-medium text-muted">
-                      Review Remark / Progress Update
+                  <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+                    <label htmlFor="detail-update-team" className="text-[12px] text-muted">
+                      Action Team
                     </label>
-                    <textarea
-                      id="detail-remark-text"
-                      name="remark"
-                      rows={2}
-                      value={remarkDraft}
-                      onChange={(e) => setRemarkDraft(e.target.value)}
-                      placeholder="Log field progress, blocker note, or closure comment..."
-                      className={textareaCls}
-                    />
+                    <select
+                      id="detail-update-team"
+                      name="team"
+                      disabled={!canManage || busy}
+                      value={pendingTeamId}
+                      onChange={(e) => setPendingTeamId(e.target.value)}
+                      className="h-11 md:h-9 w-full sm:w-44 rounded-md border border-border bg-surface px-3 text-[16px] md:text-[13.5px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-60"
+                    >
+                      <option value="">— No team —</option>
+                      {teams.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
+              </div>
 
-                <div className="flex justify-end">
-                  <AppButton
-                    type="submit"
-                    size="md"
-                    isLoading={busy}
-                    disabled={!remarkDraft.trim() && statusSelect === item.statusCode}
-                    leftIcon={<Send className="h-3.5 w-3.5" aria-hidden />}
-                    className="min-h-11 md:min-h-9"
+              <div className="space-y-4 p-4 sm:p-5">
+                {pendingStatus !== item.statusCode && (
+                  <div
+                    role="status"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning-border bg-warning-soft p-3 text-[13px] text-warning-text"
                   >
-                    {statusSelect !== item.statusCode ? "Save Status & Remark" : "Post Remark"}
-                  </AppButton>
-                </div>
-              </form>
-            )}
-
-            {logs.length === 0 ? (
-              <p className="py-6 text-center text-[13px] text-muted">No audit history entries logged yet.</p>
-            ) : (
-              <ol className="space-y-2.5 border-l-2 border-border pl-4">
-                {logs.map((log) => (
-                  <li key={log.id} className="rounded-lg border border-border bg-surface p-3 text-[12.5px]">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center gap-1 font-semibold text-heading">
-                          <MessageSquarePlus className="h-3.5 w-3.5 text-muted" aria-hidden />
-                          {EVENT_LABELS[log.eventType] || log.eventType}
-                        </span>
-                        {log.slippageDays !== null && log.slippageDays !== 0 && (
-                          <span className="rounded border border-warning-border bg-warning-soft px-1.5 py-0.5 text-[11px] font-medium text-warning-text tabular-nums">
-                            {log.slippageDays > 0 ? `+${log.slippageDays}d slip` : `${log.slippageDays}d earlier`}
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-[11.5px] text-muted tabular-nums">
-                        {fmtShortDate(log.eventDate)} · {log.actorName}
+                    <div className="flex min-w-0 items-center gap-2">
+                      <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
+                      <span>
+                        Status change to{" "}
+                        <strong className="font-semibold">
+                          {statuses.find((s) => s.code === pendingStatus)?.name || pendingStatus}
+                        </strong>{" "}
+                        isn&apos;t saved yet. Select <strong className="font-semibold">Save changes</strong>.
                       </span>
                     </div>
+                    <AppButton
+                      type="button"
+                      variant="link"
+                      size="sm"
+                      onClick={() => setPendingStatus(item.statusCode)}
+                    >
+                      Undo
+                    </AppButton>
+                  </div>
+                )}
 
-                    {(log.oldValue || log.newValue) && (
-                      <div className="mt-1.5 break-words text-[12.5px] text-subtle">
-                        {log.oldValue && <span className="line-through text-muted">{log.oldValue}</span>}
-                        {log.oldValue && log.newValue && " → "}
-                        {log.newValue && <span className="font-medium text-foreground">{log.newValue}</span>}
+                {canWork && (
+                  <div className="space-y-3">
+                    <div>
+                      <label htmlFor="detail-remark-box" className="mb-1.5 block text-[12px] font-medium text-muted">
+                        Add progress remark / blocker note
+                      </label>
+                      <textarea
+                        id="detail-remark-box"
+                        name="remark"
+                        rows={3}
+                        value={remarkDraft}
+                        onChange={(e) => setRemarkDraft(e.target.value)}
+                        placeholder="Write progress update, site remark, dependency note, or closure comment..."
+                        className={textareaCls}
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex min-w-[200px] flex-1 items-center gap-3">
+                        <label htmlFor="detail-progress-inline" className="shrink-0 text-[12px] font-medium text-muted">
+                          Completion
+                        </label>
+                        <input
+                          id="detail-progress-inline"
+                          name="progressInline"
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={5}
+                          disabled={busy}
+                          value={progress}
+                          onChange={(e) => setProgress(Number(e.target.value))}
+                          className="w-full max-w-[180px] accent-primary"
+                        />
+                        <span className="text-[12.5px] font-semibold text-foreground tabular-nums">{progress}%</span>
                       </div>
+
+                      <AppButton
+                        type="submit"
+                        variant="primary"
+                        size="md"
+                        isLoading={busy}
+                        disabled={!hasComposerChanges}
+                        leftIcon={<Send className="h-3.5 w-3.5" aria-hidden />}
+                        className="min-h-11 md:min-h-9"
+                      >
+                        Save changes
+                      </AppButton>
+                    </div>
+                  </div>
+                )}
+
+                {/* Collapsible Remark & Status History inside sunken box */}
+                <div className="overflow-hidden rounded-xl border border-border bg-sunken/40">
+                  <div className="flex items-center justify-between border-b border-border/70 px-3.5 py-2.5">
+                    <span className="flex items-center gap-2 text-[13px] font-semibold text-heading">
+                      <MessageSquarePlus className="h-4 w-4 text-muted" aria-hidden />
+                      Remark &amp; Status History
+                      <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-muted tabular-nums">
+                        {remarkLogs.length}
+                      </span>
+                    </span>
+                    <AppButton
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setIsHistoryCollapsed((prev) => !prev)}
+                      className="h-7 gap-1 px-2 text-[12px] text-muted"
+                    >
+                      {isHistoryCollapsed ? "Expand" : "Collapse"}
+                      {isHistoryCollapsed ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
+                    </AppButton>
+                  </div>
+
+                  {!isHistoryCollapsed && (
+                    <div className="divide-y divide-border p-3.5">
+                      {remarkLogs.length === 0 ? (
+                        <p className="py-3 text-center text-[12.5px] text-muted">
+                          No remarks or status transitions logged yet.
+                        </p>
+                      ) : (
+                        remarkLogs.map((log) => (
+                          <div key={log.id} className="py-2.5 first:pt-0 last:pb-0">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                              <span className="font-semibold text-foreground">{log.actorName}</span>
+                              <span className="text-muted tabular-nums">
+                                {EVENT_LABELS[log.eventType] || log.eventType} · {fmtShortDate(log.eventDate)}
+                              </span>
+                            </div>
+                            {(log.oldValue || log.newValue) && (
+                              <div className="mt-1 text-[12.5px] text-subtle">
+                                {log.oldValue && <span className="line-through text-muted">{log.oldValue}</span>}
+                                {log.oldValue && log.newValue && " → "}
+                                {log.newValue && <span className="font-medium text-foreground">{log.newValue}</span>}
+                              </div>
+                            )}
+                            {log.note && <p className="mt-1 whitespace-pre-wrap break-words text-[12.5px] text-foreground">{log.note}</p>}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </form>
+          </AppCard>
+
+          {/* Card 2: Unified Tabs Card (Sub-Items / Schedule & Revisions / Audit History) */}
+          <AppCard className="overflow-hidden border border-border p-0 shadow-xs">
+            <div className="border-b border-border bg-surface px-4 sm:px-5">
+              <AppTabs
+                variant="underline"
+                aria-label="Record details tabs"
+                value={activeTab}
+                onValueChange={(v) => setActiveTab(v as typeof activeTab)}
+                items={[
+                  ...(item.itemKind === "RED_FLAG"
+                    ? [{ id: "subitems", label: "Sub-Items", count: item.subItems.length }]
+                    : []),
+                  { id: "schedule", label: "Schedule & Revisions", count: item.targetRevisionsCount },
+                  { id: "history", label: "Audit History", count: logs.length },
+                ]}
+              />
+            </div>
+
+            <div className="p-4 sm:p-5">
+              {/* Sub-Items Panel */}
+              {activeTab === "subitems" && item.itemKind === "RED_FLAG" && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-[13px] font-semibold text-heading">
+                      <ListChecks className="h-4 w-4 text-accent-soft-text" aria-hidden />
+                      {item.subItems.filter((s) => s.statusCode === "COMPLETED").length} / {item.subItems.length} completed
+                    </div>
+                    {canWork && (
+                      <AppButton
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden />}
+                        onClick={() => setSubModal({ open: true, sub: null })}
+                        className="min-h-10 sm:min-h-8"
+                      >
+                        Add Sub-Item
+                      </AppButton>
                     )}
+                  </div>
 
-                    {log.note && <div className="mt-1 break-words text-[12px] text-muted">{log.note}</div>}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
-        </div>
+                  {item.subItems.length === 0 ? (
+                    <p className="rounded-lg border border-border bg-sunken/40 p-4 text-center text-[13px] text-muted">
+                      No sub-items added under this Red Flag yet.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-border rounded-lg border border-border">
+                      {item.subItems.map((sub) => {
+                        const done = sub.statusCode === "COMPLETED";
+                        const subOverdue =
+                          !done && Boolean(sub.currentTargetDate) && sub.currentTargetDate!.slice(0, 10) < todayIso;
+                        return (
+                          <div key={sub.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-[13px]">
+                            <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                              {canWork ? (
+                                <AppButton
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  title={done ? "Reopen Sub-Item" : "Mark Completed"}
+                                  onClick={() => handleToggleSub(sub)}
+                                  className={cn("h-8 w-8 shrink-0", done ? "text-success-text" : "text-muted")}
+                                >
+                                  <CheckCircle2 className="h-4 w-4" aria-hidden />
+                                </AppButton>
+                              ) : (
+                                <span className="mt-1 font-mono text-[12px] text-muted">#{sub.seqNo}</span>
+                              )}
 
-        {/* Right Ownership & SLA Metadata Sidebar */}
-        <aside className="min-w-0 space-y-5">
-          {/* Owner & Team Assignment Panel */}
-          <form onSubmit={handleSaveAssignment} className="space-y-3 rounded-xl border border-border bg-surface p-4">
-            <h2 className="flex items-center gap-2 text-[14.5px] font-semibold text-heading">
-              <UserCheck className="h-4 w-4 text-accent-soft-text" aria-hidden />
-              Owner &amp; Team Assignment
-            </h2>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-mono text-[11.5px] text-muted">#{sub.seqNo}</span>
+                                  {sub.wingGroup && (
+                                    <span className="rounded border border-border bg-sunken px-1.5 py-0.5 text-[11px] font-medium text-subtle">
+                                      {sub.wingGroup}
+                                    </span>
+                                  )}
+                                  <span className={cn("font-medium", done ? "line-through text-muted" : "text-foreground")}>
+                                    {sub.title}
+                                  </span>
+                                </div>
+                                {(sub.ownerName || sub.remarks) && (
+                                  <div className="mt-0.5 text-[12px] text-muted">
+                                    {sub.ownerName ? `Owner: ${sub.ownerName}` : ""}
+                                    {sub.ownerName && sub.remarks ? " · " : ""}
+                                    {sub.remarks || ""}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
 
-            <div>
-              <label htmlFor="assign-owner" className="mb-1 block text-[12px] font-medium text-muted">
-                Primary Owner (Actionable User)
-              </label>
-              <select
-                id="assign-owner"
-                name="ownerId"
-                disabled={!canManage || busy}
-                value={ownerId}
-                onChange={(e) => setOwnerId(e.target.value)}
-                className={fieldCls}
-              >
-                <option value="">— Unassigned —</option>
-                {users.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.fullName}
-                  </option>
-                ))}
-              </select>
-            </div>
+                            <div className="flex flex-wrap items-center gap-2 text-[12px] tabular-nums">
+                              {sub.revisedDatesHistory.map((r, i) => (
+                                <span key={`${r.date}-${i}`} className="line-through text-muted">
+                                  {fmtShortDate(r.date)}
+                                </span>
+                              ))}
+                              <span
+                                className={cn(
+                                  "font-medium",
+                                  done ? "text-success-text" : subOverdue ? "text-danger-text" : "text-foreground"
+                                )}
+                              >
+                                {fmtShortDate(sub.currentTargetDate)}
+                              </span>
+                              {canWork && (
+                                <AppButton
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  onClick={() => setSubModal({ open: true, sub })}
+                                  title="Edit Sub-Item"
+                                >
+                                  <Edit3 className="h-3.5 w-3.5" aria-hidden />
+                                </AppButton>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
 
-            <div>
-              <label htmlFor="assign-secondary-owner" className="mb-1 block text-[12px] font-medium text-muted">
-                Secondary / Co-Owner
-              </label>
-              <select
-                id="assign-secondary-owner"
-                name="secondaryOwnerId"
-                disabled={!canManage || busy}
-                value={secondaryOwnerId}
-                onChange={(e) => setSecondaryOwnerId(e.target.value)}
-                className={fieldCls}
-              >
-                <option value="">— None —</option>
-                {users.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.fullName}
-                  </option>
-                ))}
-              </select>
-            </div>
+              {/* Schedule & Target Revisions Panel */}
+              {activeTab === "schedule" && (
+                <form onSubmit={handleSaveSchedule} className="space-y-4">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="detail-target-mode" className="mb-1 block text-[12px] font-medium text-muted">
+                        Target Mode
+                      </label>
+                      <select
+                        id="detail-target-mode"
+                        name="targetMode"
+                        disabled={!canWork || busy}
+                        value={targetMode}
+                        onChange={(e) => setTargetMode(e.target.value as TrackerItemRow["targetMode"])}
+                        className={fieldCls}
+                      >
+                        <option value="DATE">Scheduled Target Date</option>
+                        <option value="ACTION">Action</option>
+                        <option value="INFO_ACTION">Info &amp; Action</option>
+                        <option value="TBD">TBD</option>
+                      </select>
+                    </div>
 
-            <div>
-              <label htmlFor="assign-primary-team" className="mb-1 block text-[12px] font-medium text-muted">
-                Primary Action Team
-              </label>
-              <select
-                id="assign-primary-team"
-                name="primaryTeamId"
-                disabled={!canManage || busy}
-                value={primaryTeamId}
-                onChange={(e) => setPrimaryTeamId(e.target.value)}
-                className={fieldCls}
-              >
-                <option value="">— Unassigned —</option>
-                {teams.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+                    <div>
+                      <label htmlFor="detail-target-date" className="mb-1 block text-[12px] font-medium text-muted">
+                        Current Target Date
+                      </label>
+                      <input
+                        id="detail-target-date"
+                        name="targetDate"
+                        type="date"
+                        disabled={!canWork || busy || targetMode !== "DATE"}
+                        value={targetDate}
+                        onChange={(e) => setTargetDate(e.target.value)}
+                        className={fieldCls}
+                      />
+                    </div>
+                  </div>
 
-            <div>
-              <label htmlFor="assign-secondary-team" className="mb-1 block text-[12px] font-medium text-muted">
-                Secondary Team
-              </label>
-              <select
-                id="assign-secondary-team"
-                name="secondaryTeamId"
-                disabled={!canManage || busy}
-                value={secondaryTeamId}
-                onChange={(e) => setSecondaryTeamId(e.target.value)}
-                className={fieldCls}
-              >
-                <option value="">— None —</option>
-                {teams.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+                  {targetMode === "DATE" && targetDate && item.currentTargetDate && targetDate !== item.currentTargetDate && (
+                    <div className="rounded-lg border border-warning-border bg-warning-soft p-3">
+                      <label htmlFor="detail-rev-reason" className="mb-1 block text-[12px] font-semibold text-warning-text">
+                        Revision Reason Required * (previous date {fmtShortDate(item.currentTargetDate)} will be logged &amp; struck through)
+                      </label>
+                      <input
+                        id="detail-rev-reason"
+                        name="revisionReason"
+                        type="text"
+                        value={revisionReason}
+                        onChange={(e) => setRevisionReason(e.target.value)}
+                        placeholder="Reason for target date shift..."
+                        className={fieldCls}
+                      />
+                    </div>
+                  )}
 
-            {canManage && (
-              <AppButton type="submit" size="md" className="min-h-11 md:min-h-9 w-full" isLoading={busy}>
-                Save Assignment
-              </AppButton>
-            )}
-          </form>
+                  {item.revisedDates.length > 0 && (
+                    <div className="rounded-lg border border-border bg-sunken/40 p-3 text-[12.5px]">
+                      <div className="mb-1 font-medium text-heading">Prior Superseded Target Dates</div>
+                      <div className="flex flex-wrap gap-2">
+                        {item.revisedDates.map((d, idx) => (
+                          <span key={`${d}-${idx}`} className="rounded border border-border bg-surface px-2 py-0.5 line-through text-muted tabular-nums">
+                            {fmtShortDate(d)}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
-          {/* Site Governance & Impact SLA Card */}
-          <section className="space-y-3 rounded-xl border border-border bg-surface p-4 text-[12.5px]">
-            <h2 className="flex items-center gap-2 text-[14.5px] font-semibold text-heading">
-              <Building2 className="h-4 w-4 text-accent-soft-text" aria-hidden />
-              Site &amp; SLA Context
-            </h2>
+                  {canWork && (
+                    <div className="flex justify-end">
+                      <AppButton type="submit" variant="primary" size="md" isLoading={busy} className="min-h-11 md:min-h-9">
+                        Save Schedule Revision
+                      </AppButton>
+                    </div>
+                  )}
+                </form>
+              )}
 
-            <div className="space-y-2">
-              <div className="flex justify-between gap-2">
-                <span className="text-muted">Site / Track</span>
-                <span className="text-right font-medium text-foreground">{item.siteName}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-muted">Site Head</span>
-                <span className="text-right font-medium text-foreground">{siteInfo?.siteHeadName || "Unassigned"}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-muted">Coordinator</span>
-                <span className="text-right font-medium text-foreground">{siteInfo?.coordinatorName || "Unassigned"}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-muted">Category</span>
-                <span className="text-right font-medium text-foreground">{item.categoryName || "General"}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-muted">Raised On</span>
-                <span className="text-right font-medium text-foreground tabular-nums">{fmtShortDate(item.raisedOn)}</span>
-              </div>
-              {item.remarksAsOf && (
-                <div className="flex justify-between gap-2">
-                  <span className="text-muted">Remarks As Of</span>
-                  <span className="text-right font-medium text-foreground tabular-nums">{fmtShortDate(item.remarksAsOf)}</span>
+              {/* Complete Audit Timeline Panel */}
+              {activeTab === "history" && (
+                <div>
+                  {logs.length === 0 ? (
+                    <p className="py-6 text-center text-[13px] text-muted">No audit history entries logged yet.</p>
+                  ) : (
+                    <ol className="space-y-2.5 border-l-2 border-border pl-4">
+                      {logs.map((log) => (
+                        <li key={log.id} className="rounded-lg border border-border bg-sunken/30 p-3 text-[12.5px]">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="inline-flex items-center gap-1 font-semibold text-heading">
+                                <History className="h-3.5 w-3.5 text-muted" aria-hidden />
+                                {EVENT_LABELS[log.eventType] || log.eventType}
+                              </span>
+                              {log.slippageDays !== null && log.slippageDays !== 0 && (
+                                <span className="rounded border border-warning-border bg-warning-soft px-1.5 py-0.5 text-[11px] font-medium text-warning-text tabular-nums">
+                                  {log.slippageDays > 0 ? `+${log.slippageDays}d slip` : `${log.slippageDays}d earlier`}
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[11.5px] text-muted tabular-nums">
+                              {fmtShortDate(log.eventDate)} · {log.actorName}
+                            </span>
+                          </div>
+
+                          {(log.oldValue || log.newValue) && (
+                            <div className="mt-1.5 break-words text-[12.5px] text-subtle">
+                              {log.oldValue && <span className="line-through text-muted">{log.oldValue}</span>}
+                              {log.oldValue && log.newValue && " → "}
+                              {log.newValue && <span className="font-medium text-foreground">{log.newValue}</span>}
+                            </div>
+                          )}
+
+                          {log.note && <div className="mt-1 break-words text-[12px] text-muted">{log.note}</div>}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
                 </div>
               )}
             </div>
+          </AppCard>
+        </div>
 
-            {impactRule && (
-              <div className="rounded-lg border border-border bg-sunken/50 p-2.5">
-                <div className="mb-1 flex items-center gap-1.5 font-semibold text-heading">
-                  <ShieldAlert className="h-3.5 w-3.5 text-muted" aria-hidden />
-                  SLA Rules ({impactRule.name})
+        {/* Sticky Right Sidebar (exact TaskExecutionController "People" + Metadata style) */}
+        <aside aria-label="Tracker people and SLA" className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4">
+          <section aria-label="People" className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs">
+            <div className="mb-1 flex items-center justify-between">
+              <h3 className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">People</h3>
+              {canManage && editingField && (
+                <AppButton type="button" variant="ghost" size="sm" onClick={() => setEditingField(null)} className="h-6 px-2 text-[11.5px]">
+                  Done
+                </AppButton>
+              )}
+            </div>
+
+            <div className="divide-y divide-border">
+              {/* Primary Owner */}
+              <div className="space-y-1.5 py-2.5">
+                <div className="flex min-h-[28px] items-center justify-between gap-2">
+                  <span className="text-[12.5px] text-muted">Primary owner</span>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate text-[13.5px] font-medium text-foreground">
+                      {users.find((u) => u.id === ownerId)?.fullName || <span className="text-muted">Unassigned</span>}
+                    </span>
+                    {canManage && (
+                      <AppButton
+                        type="button"
+                        variant="link"
+                        size="sm"
+                        onClick={() => setEditingField((f) => (f === "owner" ? null : "owner"))}
+                        className="text-[12.5px]"
+                      >
+                        Edit
+                      </AppButton>
+                    )}
+                  </div>
                 </div>
-                <div className="text-[11.5px] text-muted">
-                  Reminder: {impactRule.remindBeforeDays}d before · Escalate: +{impactRule.escalateAfterDays}d overdue · Escalation Level: L{item.escalationLevel}
+                {editingField === "owner" && canManage && (
+                  <select
+                    aria-label="Primary owner"
+                    disabled={busy}
+                    value={ownerId}
+                    onChange={(e) => setOwnerId(e.target.value)}
+                    className={fieldCls}
+                  >
+                    <option value="">— Unassigned —</option>
+                    {users.map((u) => (
+                      <option key={u.id} value={u.id}>{u.fullName}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {/* Secondary Owner */}
+              <div className="space-y-1.5 py-2.5">
+                <div className="flex min-h-[28px] items-center justify-between gap-2">
+                  <span className="text-[12.5px] text-muted">Co-owner</span>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate text-[13.5px] font-medium text-foreground">
+                      {users.find((u) => u.id === secondaryOwnerId)?.fullName || <span className="text-muted">None</span>}
+                    </span>
+                    {canManage && (
+                      <AppButton
+                        type="button"
+                        variant="link"
+                        size="sm"
+                        onClick={() => setEditingField((f) => (f === "coowner" ? null : "coowner"))}
+                        className="text-[12.5px]"
+                      >
+                        Edit
+                      </AppButton>
+                    )}
+                  </div>
                 </div>
+                {editingField === "coowner" && canManage && (
+                  <select
+                    aria-label="Co-owner"
+                    disabled={busy}
+                    value={secondaryOwnerId}
+                    onChange={(e) => setSecondaryOwnerId(e.target.value)}
+                    className={fieldCls}
+                  >
+                    <option value="">— None —</option>
+                    {users.map((u) => (
+                      <option key={u.id} value={u.id}>{u.fullName}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {/* Primary Action Team */}
+              <div className="space-y-1.5 py-2.5">
+                <div className="flex min-h-[28px] items-center justify-between gap-2">
+                  <span className="text-[12.5px] text-muted">Primary team</span>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate text-[13.5px] font-medium text-foreground">
+                      {teams.find((t) => t.id === primaryTeamId)?.name || <span className="text-muted">Unassigned</span>}
+                    </span>
+                    {canManage && (
+                      <AppButton
+                        type="button"
+                        variant="link"
+                        size="sm"
+                        onClick={() => setEditingField((f) => (f === "team" ? null : "team"))}
+                        className="text-[12.5px]"
+                      >
+                        Edit
+                      </AppButton>
+                    )}
+                  </div>
+                </div>
+                {editingField === "team" && canManage && (
+                  <select
+                    aria-label="Primary team"
+                    disabled={busy}
+                    value={primaryTeamId}
+                    onChange={(e) => setPrimaryTeamId(e.target.value)}
+                    className={fieldCls}
+                  >
+                    <option value="">— Unassigned —</option>
+                    {teams.map((t) => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {/* Secondary Action Team */}
+              <div className="space-y-1.5 py-2.5">
+                <div className="flex min-h-[28px] items-center justify-between gap-2">
+                  <span className="text-[12.5px] text-muted">Secondary team</span>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate text-[13.5px] font-medium text-foreground">
+                      {teams.find((t) => t.id === secondaryTeamId)?.name || <span className="text-muted">None</span>}
+                    </span>
+                    {canManage && (
+                      <AppButton
+                        type="button"
+                        variant="link"
+                        size="sm"
+                        onClick={() => setEditingField((f) => (f === "secteam" ? null : "secteam"))}
+                        className="text-[12.5px]"
+                      >
+                        Edit
+                      </AppButton>
+                    )}
+                  </div>
+                </div>
+                {editingField === "secteam" && canManage && (
+                  <select
+                    aria-label="Secondary team"
+                    disabled={busy}
+                    value={secondaryTeamId}
+                    onChange={(e) => setSecondaryTeamId(e.target.value)}
+                    className={fieldCls}
+                  >
+                    <option value="">— None —</option>
+                    {teams.map((t) => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              <div className="flex min-h-[42px] items-center justify-between gap-2 py-2 text-[12.5px]">
+                <span className="text-muted">Site head</span>
+                <span className="truncate font-medium text-foreground">{siteInfo?.siteHeadName || "Unassigned"}</span>
+              </div>
+
+              <div className="flex min-h-[42px] items-center justify-between gap-2 py-2 text-[12.5px]">
+                <span className="text-muted">Coordinator</span>
+                <span className="truncate font-medium text-foreground">{siteInfo?.coordinatorName || "Unassigned"}</span>
+              </div>
+            </div>
+
+            {canManage && peopleDirty && (
+              <div className="mt-2 flex items-center gap-2 border-t border-border pt-3">
+                <AppButton type="button" size="sm" variant="primary" isLoading={busy} onClick={handleSavePeople} className="flex-1">
+                  Save assignment
+                </AppButton>
+                <AppButton
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    setOwnerId(item.ownerId || "");
+                    setSecondaryOwnerId(item.secondaryOwnerId || "");
+                    setPrimaryTeamId(item.primaryTeamId || "");
+                    setSecondaryTeamId(item.secondaryTeamId || "");
+                    setEditingField(null);
+                  }}
+                >
+                  Undo
+                </AppButton>
               </div>
             )}
+          </section>
+
+          {/* Details & SLA Context Card */}
+          <section aria-label="Record details" className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs">
+            <h3 className="mb-1 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">
+              Details &amp; SLA
+            </h3>
+            <div className="divide-y divide-border text-[12.5px]">
+              <div className="flex min-h-[40px] items-center justify-between gap-2 py-2">
+                <span className="text-muted">Site / Track</span>
+                <span className="truncate font-medium text-foreground">{item.siteName}</span>
+              </div>
+              <div className="flex min-h-[40px] items-center justify-between gap-2 py-2">
+                <span className="text-muted">Category</span>
+                <span className="truncate font-medium text-foreground">{item.categoryName || "General"}</span>
+              </div>
+              <div className="flex min-h-[40px] items-center justify-between gap-2 py-2">
+                <span className="text-muted">Raised on</span>
+                <span className="font-medium text-foreground tabular-nums">{fmtShortDate(item.raisedOn)}</span>
+              </div>
+              {item.remarksAsOf && (
+                <div className="flex min-h-[40px] items-center justify-between gap-2 py-2">
+                  <span className="text-muted">Remarks as of</span>
+                  <span className="font-medium text-foreground tabular-nums">{fmtShortDate(item.remarksAsOf)}</span>
+                </div>
+              )}
+              {impactRule && (
+                <div className="py-2.5">
+                  <div className="flex items-center gap-1.5 font-medium text-heading">
+                    <ShieldAlert className="h-3.5 w-3.5 text-muted" aria-hidden />
+                    SLA Rule ({impactRule.name})
+                  </div>
+                  <div className="mt-0.5 text-[11.5px] text-muted tabular-nums">
+                    Remind {impactRule.remindBeforeDays}d before · Escalate +{impactRule.escalateAfterDays}d overdue · L{item.escalationLevel}
+                  </div>
+                </div>
+              )}
+            </div>
           </section>
         </aside>
       </div>
