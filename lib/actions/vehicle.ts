@@ -2289,7 +2289,8 @@ export async function fetchVehiclePortalDetailsAction(
           fitness_expiry_date: fitExp,
           has_hsrp_plate: cached.has_hsrp_plate !== undefined ? cached.has_hsrp_plate : true,
           has_roadside_assistance: cached.has_roadside_assistance !== undefined ? cached.has_roadside_assistance : true,
-          source: "enterprise_registry"
+          source: "enterprise_registry",
+          is_parivahan_verified: false
         }
       };
     }
@@ -2336,8 +2337,8 @@ export async function fetchVehiclePortalDetailsAction(
         vehicle_number: decoded.vehicleNumber,
         has_hsrp_plate: true,
         has_roadside_assistance: true,
-        source: "Government Parivahan RTO Registry",
-        is_parivahan_verified: true
+        source: "Estimated Plate Decode (Offline Fallback)",
+        is_parivahan_verified: false
       }
     };
   } catch (err: any) {
@@ -3636,11 +3637,63 @@ export async function fetchVehicleDocumentContentAction(documentId: string): Pro
       .eq("id", documentId)
       .maybeSingle();
 
-    if (error || !data) {
+    let resolvedDoc: any = data;
+    if (!resolvedDoc) {
+      const [{ data: pol }, { data: puc }] = await Promise.all([
+        supabaseAdmin
+          .from("insurance_policies")
+          .select("id, vehicle_id, insurance_category, policy_number, end_date, policy_document_url, created_at")
+          .eq("id", documentId)
+          .eq("is_deleted", false)
+          .maybeSingle(),
+        supabaseAdmin
+          .from("puc_certificates")
+          .select("id, vehicle_id, certificate_number, valid_upto, certificate_document_url, created_at")
+          .eq("id", documentId)
+          .eq("is_deleted", false)
+          .maybeSingle(),
+      ]);
+
+      if (pol && pol.policy_document_url) {
+        resolvedDoc = {
+          id: pol.id,
+          vehicle_id: pol.vehicle_id,
+          doc_type: pol.insurance_category === "Third Party Insurance" ? "THIRD_PARTY_INSURANCE" : "INSURANCE",
+          title: `${pol.insurance_category || "Insurance"} Policy #${pol.policy_number || ""}`.trim(),
+          file_name: `Policy_${pol.policy_number || pol.id}.pdf`,
+          file_size: null,
+          uploaded_at: pol.created_at,
+          expiry_date: pol.end_date,
+          status: "VALID",
+          document_number: pol.policy_number,
+          file_url: pol.policy_document_url,
+        };
+      } else if (puc && puc.certificate_document_url) {
+        resolvedDoc = {
+          id: puc.id,
+          vehicle_id: puc.vehicle_id,
+          doc_type: "PUC",
+          title: `PUC Certificate #${puc.certificate_number || ""}`.trim(),
+          file_name: `PUC_${puc.certificate_number || puc.id}.pdf`,
+          file_size: null,
+          uploaded_at: puc.created_at,
+          expiry_date: puc.valid_upto,
+          status: "VALID",
+          document_number: puc.certificate_number,
+          file_url: puc.certificate_document_url,
+        };
+      }
+    }
+
+    if (error || !resolvedDoc) {
       return { success: false, error: error?.message || "Document not found." };
     }
 
-    let resolvedUrl = data.file_url || "";
+    if (resolvedDoc.vehicle_id && !(await isVehicleInUserScope(user.id, resolvedDoc.vehicle_id))) {
+      return { success: false, error: "Access Denied: Vehicle out of scope." };
+    }
+
+    let resolvedUrl = resolvedDoc.file_url || "";
     if (resolvedUrl.startsWith("storage:")) {
       const parts = resolvedUrl.replace("storage:", "").split(":");
       const bucket = parts[0];
@@ -3657,10 +3710,10 @@ export async function fetchVehicleDocumentContentAction(documentId: string): Pro
     return {
       success: true,
       document: {
-        ...data,
+        ...resolvedDoc,
         file_url: resolvedUrl,
-        has_file: !!data.file_url,
-        file_type: resolveMimeFromName(data.file_name)
+        has_file: !!resolvedDoc.file_url,
+        file_type: resolveMimeFromName(resolvedDoc.file_name)
       },
       file_url: resolvedUrl
     };

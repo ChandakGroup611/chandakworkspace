@@ -53,7 +53,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const body = JSON.parse(rawBody);
+    let body: any;
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      return NextResponse.json(
+        { error: "BAD_REQUEST", message: "Malformed JSON request payload." },
+        { status: 400 }
+      );
+    }
     const { message, moduleCode = "TASK_WORKFLOW", contextPath = "" } = body;
     let { conversationId } = body;
 
@@ -240,10 +248,8 @@ export async function POST(req: NextRequest) {
               );
 
               if (!targetStatus) {
-                targetStatus = (statuses || []).find((s) => s.status_code === "HOLD") || statuses?.[0];
-              }
-
-              if (targetStatus) {
+                await streamWords("Please specify the target status (for example: In Progress, On Hold, or Closed) before applying a change.");
+              } else if (targetStatus) {
                 const proposal = await createActionProposal({
                   conversationId,
                   userId: user.id,

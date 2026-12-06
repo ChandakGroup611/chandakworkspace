@@ -317,3 +317,60 @@ export async function saveMeetRoleMatrix(matrix: MeetRoleMatrix) {
   }
 }
 
+export interface MeetPolicySettings {
+  whoCreatesMeetings: string;
+  attendeesCanAddPoints: boolean;
+  attendeesCanWriteNotes: boolean;
+  deptHeadsSeeAll: boolean;
+  whoApprovesExtensions: string;
+}
+
+const DEFAULT_MEET_POLICIES: MeetPolicySettings = {
+  whoCreatesMeetings: "all_meet_users",
+  attendeesCanAddPoints: true,
+  attendeesCanWriteNotes: true,
+  deptHeadsSeeAll: true,
+  whoApprovesExtensions: "organizer",
+};
+
+export async function getMeetPolicySettings(): Promise<MeetPolicySettings> {
+  try {
+    const { data } = await supabaseAdmin
+      .from("core_module_settings")
+      .select("value_json")
+      .eq("module_key", "meet")
+      .eq("key", "meeting_policies")
+      .maybeSingle();
+
+    if (data?.value_json && typeof data.value_json === "object") {
+      return { ...DEFAULT_MEET_POLICIES, ...(data.value_json as Partial<MeetPolicySettings>) };
+    }
+    return DEFAULT_MEET_POLICIES;
+  } catch {
+    return DEFAULT_MEET_POLICIES;
+  }
+}
+
+export async function saveMeetPolicySettings(policies: MeetPolicySettings) {
+  try {
+    const { userId } = await requireMeet("MEET_ADMIN", { requireAdmin: true });
+    const { error } = await supabaseAdmin
+      .from("core_module_settings")
+      .upsert(
+        {
+          module_key: "meet",
+          key: "meeting_policies",
+          value_json: policies,
+          updated_by: userId,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "module_key,key" }
+      );
+    if (error) return { success: false, error: error.message };
+    revalidatePath("/meet/admin");
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Failed to save meeting policies" };
+  }
+}
+

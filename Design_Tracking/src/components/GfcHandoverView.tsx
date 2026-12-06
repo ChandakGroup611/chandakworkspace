@@ -43,7 +43,7 @@ export const GfcHandoverView: React.FC<GfcHandoverViewProps> = ({
   }, [propReleases.length]);
 
   const releases = useMemo(() => {
-    if (liveReleases && liveReleases.length > 0) return liveReleases;
+    if (liveReleases !== null) return liveReleases;
     return propReleases;
   }, [liveReleases, propReleases]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -90,26 +90,33 @@ export const GfcHandoverView: React.FC<GfcHandoverViewProps> = ({
   }, [filteredReleases]);
 
   const handleExportCsv = () => {
+    const safeCell = (val: unknown) => {
+      const raw = String(val ?? "").replace(/"/g, '""');
+      const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+      return `"${neutralized}"`;
+    };
     const headers = ["GFC Release ID", "Drawing Code", "Title", "Certified Revision", "Site Engineer", "Contractor Firm", "Handover Date", "Physical Sets"];
     const rows = filteredReleases.map(r => [
-      `"${r.id}"`,
-      `"${r.drawingCode}"`,
-      `"${r.drawingTitle.replace(/"/g, '""')}"`,
-      `"${r.revisionNumber}"`,
-      `"${r.siteEngineerName.replace(/"/g, '""')}"`,
-      `"${r.contractorFirm.replace(/"/g, '""')}"`,
-      `"${r.handoverDate}"`,
-      `"${r.physicalCopiesIssued}"`
+      safeCell(r.id),
+      safeCell(r.drawingCode),
+      safeCell(r.drawingTitle),
+      safeCell(r.revisionNumber),
+      safeCell(r.siteEngineerName),
+      safeCell(r.contractorFirm),
+      safeCell(r.handoverDate),
+      safeCell(r.physicalCopiesIssued),
     ].join(","));
 
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows].join("\n");
-    const encodedUri = encodeURI(csvContent);
+    const csvContent = "\uFEFF" + [headers.map(safeCell).join(","), ...rows].join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const blobUrl = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `GFC_Handover_Manifest_${new Date().toISOString().split("T")[0]}.csv`);
+    link.href = blobUrl;
+    link.download = `GFC_Handover_Manifest_${new Date().toISOString().split("T")[0]}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(blobUrl);
   };
 
   return (

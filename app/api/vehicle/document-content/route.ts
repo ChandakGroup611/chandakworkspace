@@ -90,6 +90,53 @@ export async function GET(request: NextRequest) {
     }
 
     if (!docData) {
+      const [{ data: pol }, { data: puc }] = await Promise.all([
+        supabaseAdmin
+          .from("insurance_policies")
+          .select("id, vehicle_id, insurance_category, policy_number, end_date, policy_document_url, created_at")
+          .eq("id", documentId)
+          .eq("is_deleted", false)
+          .maybeSingle(),
+        supabaseAdmin
+          .from("puc_certificates")
+          .select("id, vehicle_id, certificate_number, valid_upto, certificate_document_url, created_at")
+          .eq("id", documentId)
+          .eq("is_deleted", false)
+          .maybeSingle(),
+      ]);
+
+      if (pol && pol.policy_document_url) {
+        docData = {
+          id: pol.id,
+          vehicle_id: pol.vehicle_id,
+          doc_type: pol.insurance_category === "Third Party Insurance" ? "THIRD_PARTY_INSURANCE" : "INSURANCE",
+          title: `${pol.insurance_category || "Insurance"} Policy #${pol.policy_number || ""}`.trim(),
+          file_name: `Policy_${pol.policy_number || pol.id}.pdf`,
+          file_size: null,
+          uploaded_at: pol.created_at,
+          expiry_date: pol.end_date,
+          status: "VALID",
+          document_number: pol.policy_number,
+          file_url: pol.policy_document_url,
+        };
+      } else if (puc && puc.certificate_document_url) {
+        docData = {
+          id: puc.id,
+          vehicle_id: puc.vehicle_id,
+          doc_type: "PUC",
+          title: `PUC Certificate #${puc.certificate_number || ""}`.trim(),
+          file_name: `PUC_${puc.certificate_number || puc.id}.pdf`,
+          file_size: null,
+          uploaded_at: puc.created_at,
+          expiry_date: puc.valid_upto,
+          status: "VALID",
+          document_number: puc.certificate_number,
+          file_url: puc.certificate_document_url,
+        };
+      }
+    }
+
+    if (!docData) {
       return NextResponse.json({ success: false, error: "Document not found" }, { status: 404 });
     }
 
@@ -103,14 +150,26 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    let resolvedUrl = docData.file_url || "";
+    if (resolvedUrl.startsWith("storage:")) {
+      const parts = resolvedUrl.replace("storage:", "").split(":");
+      const bucket = parts[0];
+      const storagePath = parts.slice(1).join(":");
+      const { data: signedData } = await supabaseAdmin.storage.from(bucket).createSignedUrl(storagePath, 3600);
+      if (signedData?.signedUrl) {
+        resolvedUrl = signedData.signedUrl;
+      }
+    }
+
     return NextResponse.json({
       success: true,
       document: {
         ...docData,
+        file_url: resolvedUrl,
         has_file: Boolean(docData.file_url),
         file_type: resolveMimeFromName(docData.file_name)
       },
-      file_url: docData.file_url || ""
+      file_url: resolvedUrl
     });
   } catch (err: any) {
     console.error("[api-vehicle-document-content] Exception:", err);

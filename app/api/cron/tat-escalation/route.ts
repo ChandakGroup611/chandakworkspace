@@ -44,16 +44,17 @@ export async function GET(request: Request) {
     // =========================================================================
     // 2. TICKETS: Check TAT Escalation (Decision D9)
     // =========================================================================
-    const { data: rawTickets } = await supabaseAdmin
-      .from('tickets')
-      .select(`
-        id, code, title, created_at, status_id, department_id, assignee_id, creator_id,
-        status:status_master(status_name, is_closed, is_terminal),
-        priority:priority_master(priority_name, max_sla_hours, warning_sla_hours),
-        department:departments(id, name, manager_id)
-      `)
-      .eq('is_deleted', false)
-      .limit(500);
+      const { data: rawTickets } = await supabaseAdmin
+        .from('tickets')
+        .select(`
+          id, code, title, created_at, status_id, tat_status, department_id, assignee_id, creator_id,
+          status:status_master(status_name, is_closed, is_terminal),
+          priority:priority_master(priority_name, max_sla_hours, warning_sla_hours),
+          department:departments(id, name, manager_id)
+        `)
+        .eq('is_deleted', false)
+        .or('tat_status.is.null,tat_status.neq.Breached')
+        .limit(500);
 
     const openTickets = (rawTickets || []).filter((t: any) => {
       const s = t.status as any;
@@ -69,7 +70,7 @@ export async function GET(request: Request) {
       const targetWorkingDays = Math.max(1, Math.round(maxHours / 24));
       const ratio = workingDaysElapsed / targetWorkingDays;
 
-      if (ratio >= 1.0) {
+      if (ratio >= 1.0 && ticket.tat_status !== 'Breached') {
         // Red Breach (100% TAT elapsed)
         escalatedTickets++;
 
@@ -82,7 +83,15 @@ export async function GET(request: Request) {
         const deptHeadId = (ticket.department as any)?.manager_id;
         if (deptHeadId) {
           const alertPayload = {
+            target_user_id: deptHeadId,
             recipient_id: deptHeadId,
+            entity_type: 'ticket',
+            entity_id: String(ticket.id),
+            module: 'tickets',
+            action_type: 'ticket_sla_breach',
+            actor: 'System',
+            redirect_url: `/tickets/${ticket.id}`,
+            priority_level: 'CRITICAL',
             payload: {
               title: `SLA Breach Escalation: Ticket ${ticket.code || ticket.id}`,
               message: `Ticket "${ticket.title}" in department ${(ticket.department as any)?.name || 'General'} has breached SLA (${workingDaysElapsed}/${targetWorkingDays} working days elapsed).`,
@@ -106,7 +115,7 @@ export async function GET(request: Request) {
           status_name: (ticket.status as any)?.status_name || 'Open',
           remarks: `SLA Breached: ${workingDaysElapsed}/${targetWorkingDays} working days elapsed.`
         }).catch(() => {});
-      } else if (ratio >= 0.75) {
+      } else if (ratio >= 0.75 && ratio < 1.0 && ticket.tat_status !== 'Warning') {
         // Amber Warning (75% TAT elapsed)
         warnedTickets++;
         await supabaseAdmin.from('tickets').update({
@@ -122,12 +131,13 @@ export async function GET(request: Request) {
     const { data: rawTasks } = await supabaseAdmin
       .from('tasks')
       .select(`
-        id, task_code, subject, created_at, status_id, workspace_id, assigned_to, created_by,
+        id, task_code, subject, created_at, status_id, tat_status, workspace_id, assigned_to, created_by,
         status:status_master!tasks_status_id_fkey(status_name, is_closed, is_terminal),
         priority:priority_master!tasks_priority_id_fkey(priority_name, max_sla_hours, warning_sla_hours),
         workspace:workspaces(id, workspace_name, workspace_owner_id)
       `)
       .eq('is_deleted', false)
+      .or('tat_status.is.null,tat_status.neq.Breached')
       .limit(500);
 
     const openTasks = (rawTasks || []).filter((t: any) => {
@@ -143,7 +153,7 @@ export async function GET(request: Request) {
       const targetWorkingDays = Math.max(1, Math.round(maxHours / 24));
       const ratio = workingDaysElapsed / targetWorkingDays;
 
-      if (ratio >= 1.0) {
+      if (ratio >= 1.0 && task.tat_status !== 'Breached') {
         // Red Breach (100% TAT elapsed)
         escalatedTasks++;
         await supabaseAdmin.from('tasks').update({
@@ -155,7 +165,15 @@ export async function GET(request: Request) {
         const wsOwnerId = (task.workspace as any)?.workspace_owner_id;
         if (wsOwnerId) {
           const alertPayload = {
+            target_user_id: wsOwnerId,
             recipient_id: wsOwnerId,
+            entity_type: 'task',
+            entity_id: String(task.id),
+            module: 'tasks',
+            action_type: 'task_sla_breach',
+            actor: 'System',
+            redirect_url: `/tasks/${task.id}`,
+            priority_level: 'CRITICAL',
             payload: {
               title: `Task SLA Breach Escalation: ${task.task_code || task.subject}`,
               message: `Task "${task.subject}" in workspace ${(task.workspace as any)?.workspace_name || 'General'} has breached SLA (${workingDaysElapsed}/${targetWorkingDays} working days elapsed).`,
@@ -177,7 +195,7 @@ export async function GET(request: Request) {
           status_name: (task.status as any)?.status_name || 'Open',
           remarks: `SLA Breached: ${workingDaysElapsed}/${targetWorkingDays} working days elapsed.`
         }).catch(() => {});
-      } else if (ratio >= 0.75) {
+      } else if (ratio >= 0.75 && ratio < 1.0 && task.tat_status !== 'Warning') {
         // Amber Warning (75% TAT elapsed)
         warnedTasks++;
         await supabaseAdmin.from('tasks').update({
@@ -193,11 +211,12 @@ export async function GET(request: Request) {
     const { data: rawReqs } = await supabaseAdmin
       .from('requirements')
       .select(`
-        id, code, title, created_at, status_id, current_assignee_id, department_id, creator_id,
+        id, code, title, created_at, status_id, tat_status, current_assignee_id, department_id, creator_id, owner_id,
         status:status_master!status_id(status_name, is_closed),
         department:departments!requirements_department_id_fkey(id, name, manager_id)
       `)
-      .neq('approval_status', 'Approved')
+      .or('approval_status.is.null,approval_status.neq.Approved')
+      .or('tat_status.is.null,tat_status.neq.Overdue')
       .eq('is_deleted', false)
       .limit(500);
 
@@ -212,7 +231,7 @@ export async function GET(request: Request) {
       const targetWorkingDays = 7; // Standard 7 working days requirement SLA
       const ratio = workingDaysElapsed / targetWorkingDays;
 
-      if (ratio >= 1.0) {
+      if (ratio >= 1.0 && req.tat_status !== 'Overdue') {
         escalatedReqs++;
         const overdueDays = workingDaysElapsed - targetWorkingDays;
 
@@ -222,20 +241,31 @@ export async function GET(request: Request) {
           updated_at: new Date().toISOString()
         }).eq('id', req.id);
 
-        await logActivityEvent(
-          'REQUIREMENT',
-          req.id,
-          'ESCALATION_TRIGGERED',
-          { tat_status: 'Pending' },
-          { tat_status: 'Overdue', overdue_days: overdueDays, working_days_elapsed: workingDaysElapsed },
-          'SYSTEM'
-        );
+        const validActorId = req.owner_id || req.creator_id || req.current_assignee_id || null;
+        if (validActorId) {
+          await logActivityEvent(
+            'REQUIREMENT',
+            req.id,
+            'ESCALATION_TRIGGERED',
+            { tat_status: req.tat_status || 'Pending' },
+            { tat_status: 'Overdue', overdue_days: overdueDays, working_days_elapsed: workingDaysElapsed },
+            validActorId
+          );
+        }
 
         // Escalate to department head
         const deptHeadId = (req.department as any)?.manager_id;
         if (deptHeadId) {
           await supabaseAdmin.from('notification_queue').insert([{
+            target_user_id: deptHeadId,
             recipient_id: deptHeadId,
+            entity_type: 'requirement',
+            entity_id: String(req.id),
+            module: 'requirements',
+            action_type: 'requirement_sla_breach',
+            actor: 'System',
+            redirect_url: `/requirements/${req.id}`,
+            priority_level: 'CRITICAL',
             payload: {
               title: `Requirement SLA Breach: ${req.code || req.title}`,
               message: `Requirement "${req.title}" has breached SLA (${workingDaysElapsed}/${targetWorkingDays} working days elapsed).`,
@@ -246,7 +276,7 @@ export async function GET(request: Request) {
             is_read: false
           }]);
         }
-      } else if (ratio >= 0.75) {
+      } else if (ratio >= 0.75 && ratio < 1.0 && req.tat_status !== 'Warning') {
         warnedReqs++;
         await supabaseAdmin.from('requirements').update({
           tat_status: 'Warning',

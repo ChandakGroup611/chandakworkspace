@@ -142,8 +142,8 @@ export async function getMeetDashboardKPIs(): Promise<MeetDashboardKPIs> {
         .eq("is_deleted", false),
     ]);
 
-    // Calculate TAT %
-    let tatCompliancePercent = 88; // reasonable default
+    // Calculate TAT % strictly from recorded tasks (avoid hardcoded fake defaults)
+    let tatCompliancePercent = 0;
     const tatTasks = tatRes.data || [];
     if (tatTasks.length > 0) {
       const withinCount = tatTasks.filter((t) => t.tat_result === "within_tat").length;
@@ -246,21 +246,21 @@ export async function getMeetReports(reportKey: string, filters?: any) {
           `)
           .eq("is_deleted", false);
 
-        return (meetings || []).filter((m: any) => isVisible(m.id)).map((m: any) => ({
-          code: m.code,
-          title: m.title,
-          department: m.department?.name || "General",
-          organizer: m.organizer?.full_name || "Unassigned",
-          recurrence: m.recurrence,
-          sessions_held: (m.sessions || []).length,
-          avg_score:
-            m.sessions?.length > 0
-              ? Math.round(
-                  m.sessions.reduce((acc: number, s: any) => acc + (s.effectiveness_score || 80), 0) /
-                    m.sessions.length
-                )
-              : 85,
-        }));
+        return (meetings || []).filter((m: any) => isVisible(m.id)).map((m: any) => {
+          const scored = (m.sessions || []).filter((s: any) => typeof s.effectiveness_score === "number");
+          return {
+            code: m.code,
+            title: m.title,
+            department: m.department?.name || "General",
+            organizer: m.organizer?.full_name || "Unassigned",
+            recurrence: m.recurrence,
+            sessions_held: (m.sessions || []).length,
+            avg_score:
+              scored.length > 0
+                ? Math.round(scored.reduce((acc: number, s: any) => acc + Number(s.effectiveness_score), 0) / scored.length)
+                : null,
+          };
+        });
 
       case "R3": // Pending points
         const { data: pendingPoints } = await supabaseAdmin

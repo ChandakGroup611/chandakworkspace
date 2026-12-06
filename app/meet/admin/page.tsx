@@ -1,7 +1,7 @@
 import React from "react";
 import { MeetHeader } from "@/components/meet/MeetHeader";
 import MeetAdminClient from "./MeetAdminClient";
-import { getMeetingMasters, getMeetSettings, getMeetRoleMatrix } from "@/lib/actions/meet/masters";
+import { getMeetingMasters, getMeetSettings, getMeetRoleMatrix, getMeetPolicySettings } from "@/lib/actions/meet/masters";
 import { getSLAPolicies, getSLAInstances, getAlertRules, getNotificationTemplates } from "@/lib/actions/meet/sla";
 
 import { requireMeet } from "@/lib/permissions/meet";
@@ -47,10 +47,11 @@ export default async function MeetAdminPage({ searchParams }: { searchParams: Pr
     );
   }
 
-  const [masters, settings, roleMatrix, slaPolicies, slaInstances, alertRules, templates, projects] = await Promise.all([
+  const [masters, settings, roleMatrix, policySettings, slaPolicies, slaInstances, alertRules, templates, projects] = await Promise.all([
     getMeetingMasters(),
     getMeetSettings(),
     getMeetRoleMatrix(),
+    getMeetPolicySettings(),
     getSLAPolicies(),
     getSLAInstances(),
     getAlertRules(),
@@ -93,6 +94,7 @@ export default async function MeetAdminPage({ searchParams }: { searchParams: Pr
         <MeetAdminClient
           initialMasters={masters}
           initialSettings={settings}
+          initialPolicySettings={policySettings}
           initialRoleMatrix={roleMatrix}
           initialSLAPolicies={slaPolicies}
           initialSLAInstances={slaInstances}

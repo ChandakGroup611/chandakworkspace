@@ -534,6 +534,11 @@ export async function killSession(sessionId: string) {
       .from("active_sessions")
       .delete()
       .eq("user_id", sessionLog.user_id);
+
+    // Revoke Supabase Auth refresh/JWT tokens immediately for this user
+    await supabase.auth.admin.signOut(sessionLog.user_id, "global").catch((err) => {
+      console.warn("[IAM] auth.admin.signOut non-fatal warning:", err);
+    });
   }
 
   revalidatePath("/iam/sessions");

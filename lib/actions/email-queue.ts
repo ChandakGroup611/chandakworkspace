@@ -8,139 +8,144 @@ const RETRY_BACKOFF_MS = [
   60 * 60 * 1000    // Attempt 4 -> retry in 60 min
 ];
 
-export async function processEmailQueueAsync() {
+export async function processEmailQueueAsync(maxBatches = 5, budgetMs = 40000) {
+  const startedAt = Date.now();
   try {
     if (!supabaseAdmin) {
       console.warn("Supabase Admin client not initialized. Cannot process emails.");
-      return;
+      return { processed: 0 };
     }
 
-    // 1. Claim pending queue items using SELECT ... FOR UPDATE SKIP LOCKED via RPC
-    let queueItems: any[] = [];
-    const { data: claimed, error: rpcErr } = await supabaseAdmin
-      .rpc('claim_email_queue_batch', { p_batch_size: 10 });
+    let totalProcessed = 0;
+    for (let batchIdx = 0; batchIdx < maxBatches; batchIdx++) {
+      if (Date.now() - startedAt > budgetMs) break;
 
-    if (!rpcErr && claimed && claimed.length > 0) {
-      queueItems = claimed;
-    } else if (rpcErr) {
-      console.warn("[Queue Processor] claim_email_queue_batch RPC failed, using fallback query:", rpcErr.message);
-      // Fallback query if RPC encounters unexpected error
-      const { data: fallbackItems, error: fetchErr } = await supabaseAdmin
-        .from("email_queue")
-        .select("*")
-        .eq("is_sent", false)
-        .in("status", ["PENDING", "RETRY", "FAILED"])
-        .or(`next_retry_at.is.null,next_retry_at.lte.${new Date().toISOString()}`)
-        .lt("attempts", 5)
-        .order("created_at", { ascending: true })
-        .limit(10);
+      // 1. Claim pending queue items using SELECT ... FOR UPDATE SKIP LOCKED via RPC
+      let queueItems: any[] = [];
+      const { data: claimed, error: rpcErr } = await supabaseAdmin
+        .rpc('claim_email_queue_batch', { p_batch_size: 10 });
 
-      if (fetchErr) {
-        console.error("[Queue Processor] Fetch Error:", fetchErr);
-        return;
-      }
-      if (fallbackItems && fallbackItems.length > 0) {
-        queueItems = fallbackItems;
-        const queueIds = queueItems.map((q: any) => q.id);
-        await supabaseAdmin
+      if (!rpcErr && claimed && claimed.length > 0) {
+        queueItems = claimed;
+      } else if (rpcErr) {
+        console.warn("[Queue Processor] claim_email_queue_batch RPC failed, using fallback query:", rpcErr.message);
+        const { data: fallbackItems, error: fetchErr } = await supabaseAdmin
           .from("email_queue")
-          .update({ status: "PROCESSING", processed_at: new Date().toISOString() })
-          .in("id", queueIds);
+          .select("*")
+          .eq("is_sent", false)
+          .in("status", ["PENDING", "RETRY", "FAILED"])
+          .or(`next_retry_at.is.null,next_retry_at.lte.${new Date().toISOString()}`)
+          .lt("attempts", 5)
+          .order("created_at", { ascending: true })
+          .limit(10);
+
+        if (fetchErr) {
+          console.error("[Queue Processor] Fetch Error:", fetchErr);
+          return { processed: totalProcessed };
+        }
+        if (fallbackItems && fallbackItems.length > 0) {
+          queueItems = fallbackItems;
+          const queueIds = queueItems.map((q: any) => q.id);
+          await supabaseAdmin
+            .from("email_queue")
+            .update({ status: "PROCESSING", processed_at: new Date().toISOString() })
+            .in("id", queueIds);
+        }
       }
-    }
 
-    if (!queueItems || queueItems.length === 0) {
-      return;
-    }
+      if (!queueItems || queueItems.length === 0) {
+        break;
+      }
 
-    // 2. Fetch Active Providers mapped by Priority
-    const { data: providers } = await supabaseAdmin
-      .from("email_providers")
-      .select("*")
-      .eq("is_active", true)
-      .order("priority_level", { ascending: true });
+      // 2. Fetch Active Providers mapped by Priority
+      const { data: providers } = await supabaseAdmin
+        .from("email_providers")
+        .select("*")
+        .eq("is_active", true)
+        .order("priority_level", { ascending: true });
 
-    if (!providers || providers.length === 0) {
-      await markQueueFailedBatch(queueItems, null, "No active email providers configured.");
-      return;
-    }
+      if (!providers || providers.length === 0) {
+        await markQueueFailedBatch(queueItems, null, "No active email providers configured.");
+        break;
+      }
 
-    // 3. Process each claimed item
-    for (const item of queueItems) {
-      let delivered = false;
-      let lastError = "";
+      // 3. Process each claimed item
+      for (const item of queueItems) {
+        totalProcessed++;
+        let delivered = false;
+        let lastError = "";
 
-      for (const provider of providers) {
-        try {
-          console.log(`[Queue Processor] Attempting to send ${item.id} via ${provider.provider_name}`);
-          const success = await dispatchEmail(item, provider);
-          
-          if (success) {
-            delivered = true;
-            await supabaseAdmin.from("email_delivery_logs").insert({
-              queue_id: item.id,
-              recipient_email: item.recipient_email,
-              status: "DELIVERED",
-              provider_id: provider.id
-            });
+        for (const provider of providers) {
+          try {
+            console.log(`[Queue Processor] Attempting to send ${item.id} via ${provider.provider_name}`);
+            const success = await dispatchEmail(item, provider);
+
+            if (success) {
+              delivered = true;
+              await supabaseAdmin.from("email_delivery_logs").insert({
+                queue_id: item.id,
+                recipient_email: item.recipient_email,
+                status: "DELIVERED",
+                provider_id: provider.id
+              });
+
+              await supabaseAdmin.from("email_queue").update({
+                is_sent: true,
+                status: "COMPLETED",
+                sent_at: new Date().toISOString(),
+                processed_at: new Date().toISOString(),
+                provider_used: provider.id
+              }).eq("id", item.id);
+              break;
+            }
+          } catch (err: any) {
+            lastError = err.message;
+            console.error(`[Queue Processor] Provider ${provider.provider_name} failed:`, err.message);
+          }
+        }
+
+        if (!delivered) {
+          await supabaseAdmin.from("email_delivery_logs").insert({
+            queue_id: item.id,
+            recipient_email: item.recipient_email,
+            status: "FAILED"
+          });
+
+          const currentAttempts = (item.attempts || item.retry_count || 0) + 1;
+
+          if (currentAttempts >= 5) {
+            await supabaseAdmin.from("email_queue").update({
+              is_sent: false,
+              status: "FAILED",
+              attempts: currentAttempts,
+              retry_count: currentAttempts,
+              error_message: lastError || "Permanent failure: all fallback providers failed after 5 attempts.",
+              processed_at: new Date().toISOString(),
+              next_retry_at: null
+            }).eq("id", item.id);
+
+            await alertAdminOnPoisonEmail(item, currentAttempts, lastError);
+          } else {
+            const backoffDelay = RETRY_BACKOFF_MS[currentAttempts - 1] || (60 * 60 * 1000);
+            const nextRetryDate = new Date(Date.now() + backoffDelay).toISOString();
 
             await supabaseAdmin.from("email_queue").update({
-              is_sent: true,
-              status: "COMPLETED",
-              sent_at: new Date().toISOString(),
-              processed_at: new Date().toISOString(),
-              provider_used: provider.id
+              is_sent: false,
+              status: "RETRY",
+              attempts: currentAttempts,
+              retry_count: currentAttempts,
+              next_retry_at: nextRetryDate,
+              error_message: lastError || "Provider delivery failed. Scheduled for progressive retry.",
+              processed_at: new Date().toISOString()
             }).eq("id", item.id);
-            break; 
           }
-        } catch (err: any) {
-          lastError = err.message;
-          console.error(`[Queue Processor] Provider ${provider.provider_name} failed:`, err.message);
         }
       }
 
-      if (!delivered) {
-        await supabaseAdmin.from("email_delivery_logs").insert({
-          queue_id: item.id,
-          recipient_email: item.recipient_email,
-          status: "FAILED"
-        });
-
-        const currentAttempts = (item.attempts || item.retry_count || 0) + 1;
-
-        if (currentAttempts >= 5) {
-          // Max attempts reached: mark as permanent poison failure and alert admin (Item 4.1)
-          await supabaseAdmin.from("email_queue").update({
-            is_sent: false,
-            status: "FAILED",
-            attempts: currentAttempts,
-            retry_count: currentAttempts,
-            error_message: lastError || "Permanent failure: all fallback providers failed after 5 attempts.",
-            processed_at: new Date().toISOString(),
-            next_retry_at: null
-          }).eq("id", item.id);
-
-          await alertAdminOnPoisonEmail(item, currentAttempts, lastError);
-        } else {
-          // Progressive backoff: 1m, 5m, 15m, 60m
-          const backoffDelay = RETRY_BACKOFF_MS[currentAttempts - 1] || (60 * 60 * 1000);
-          const nextRetryDate = new Date(Date.now() + backoffDelay).toISOString();
-
-          await supabaseAdmin.from("email_queue").update({
-            is_sent: false,
-            status: "RETRY",
-            attempts: currentAttempts,
-            retry_count: currentAttempts,
-            next_retry_at: nextRetryDate,
-            error_message: lastError || "Provider delivery failed. Scheduled for progressive retry.",
-            processed_at: new Date().toISOString()
-          }).eq("id", item.id);
-        }
-      }
+      if (queueItems.length < 10) break;
     }
 
-    // R4: No self-rescheduling setTimeout loop. Process once per event; 
-    // the 15-minute cron (/api/cron/process-email-queue) handles scheduled retries cleanly.
+    return { processed: totalProcessed };
   } catch (error: any) {
     console.error("[Queue Processor] Fatal Error:", error);
   }

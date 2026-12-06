@@ -8029,7 +8029,7 @@ export default function FleetDeskHost({
       if (draft.stagedFile && selectedVehicleForPolicyRenew) {
         try {
           const uploadRes = await uploadVehicleDocumentViaRestOrAction(selectedVehicleForPolicyRenew.id, {
-            doc_type: "INSURANCE",
+            doc_type: category === "Third Party Insurance" ? "THIRD_PARTY_INSURANCE" : "INSURANCE",
             title: `${category} Policy #${draft.policyNumber.trim()}`,
             document_number: draft.policyNumber.trim(),
             expiry_date: draft.endDate,

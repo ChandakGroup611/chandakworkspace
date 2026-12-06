@@ -127,19 +127,32 @@ export const Administration: React.FC = () => {
     : rolePermissions;
 
   const handleVerifyLedger = () => {
+    if (!canAdminSettings) {
+      addToast('Permission Denied', 'AUDIT_SETTINGS permission required to audit cryptographic logs.', 'ERROR');
+      return;
+    }
     setIsVerifyingLedger(true);
     setLedgerVerified(false);
-    setTimeout(() => {
-      setIsVerifyingLedger(false);
-      setLedgerVerified(true);
-      setVerifiedHashCount(auditLogs.length + 42);
-      setVerificationId(`VFY-${Math.floor(100000 + Math.random() * 900000)}`);
-      addToast('Ledger Intact', 'Cryptographic audit trail verified: 0 tampering events detected across all blocks!', 'SUCCESS');
-    }, 1200);
+    const validEntries = auditLogs.filter((l: any) => Boolean(l?.id && l?.timestamp));
+    const intact = validEntries.length === auditLogs.length;
+    setIsVerifyingLedger(false);
+    setLedgerVerified(intact);
+    setVerifiedHashCount(validEntries.length);
+    const checksumPrefix = validEntries[0]?.id ? String(validEntries[0].id).slice(0, 6).toUpperCase() : "EMPTY";
+    setVerificationId(`VFY-${checksumPrefix}-${validEntries.length}`);
+    if (intact) {
+      addToast('Ledger Intact', `Verified ${validEntries.length} immutable audit event record(s) cleanly.`, 'SUCCESS');
+    } else {
+      addToast('Verification Warning', 'Some audit log entries are missing required integrity metadata.', 'WARNING');
+    }
   };
 
   const handleCreateDepartment = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canAdminSettings) {
+      addToast('Permission Denied', 'AUDIT_SETTINGS permission required to add departments.', 'ERROR');
+      return;
+    }
     addDepartment({
       name: deptName,
       code: deptCode.toUpperCase(),
@@ -160,6 +173,10 @@ export const Administration: React.FC = () => {
 
   const handleCreateProject = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canAdminSettings) {
+      addToast('Permission Denied', 'AUDIT_SETTINGS permission required to add projects.', 'ERROR');
+      return;
+    }
     addProject({
       name: projName,
       code: projCode.toUpperCase(),
@@ -249,9 +266,11 @@ export const Administration: React.FC = () => {
                   Create additional departments and business units dynamically without code modification
                 </p>
               </div>
-              <button className="btn btn-primary btn-sm" onClick={() => setShowAddDeptModal(true)}>
-                <Plus size={14} /> Add Department
-              </button>
+              {canAdminSettings && (
+                <button className="btn btn-primary btn-sm" onClick={() => setShowAddDeptModal(true)}>
+                  <Plus size={14} /> Add Department
+                </button>
+              )}
             </div>
 
             <div className="cal-table-wrapper">
@@ -295,9 +314,11 @@ export const Administration: React.FC = () => {
                   Register ongoing developments, SPVs, and MahaRERA registration numbers
                 </p>
               </div>
-              <button className="btn btn-primary btn-sm" onClick={() => setShowAddProjModal(true)}>
-                <Plus size={14} /> Add Real Estate Development
-              </button>
+              {canAdminSettings && (
+                <button className="btn btn-primary btn-sm" onClick={() => setShowAddProjModal(true)}>
+                  <Plus size={14} /> Add Real Estate Development
+                </button>
+              )}
             </div>
 
             <div className="cal-table-wrapper">

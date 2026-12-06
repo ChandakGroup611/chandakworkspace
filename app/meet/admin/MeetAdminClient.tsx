@@ -13,7 +13,7 @@ import { AppButton } from "@/components/ui/AppButton";
 import { UniversalRbacConsole } from "@/components/rbac/UniversalRbacConsole";
 import {
   saveMeetingType, savePointCategory, saveMeetingRoom,
-  saveMeetingTemplate, saveMeetSettings,
+  saveMeetingTemplate, saveMeetSettings, saveMeetPolicySettings, type MeetPolicySettings,
 } from "@/lib/actions/meet/masters";
 import { saveMeetProject } from "@/lib/actions/meet/projects";
 import { saveAlertRule, saveNotificationTemplate, acknowledgeEscalation } from "@/lib/actions/meet/sla";
@@ -39,6 +39,7 @@ interface MeetAdminClientProps {
     users?: { id: string; full_name: string; email: string; user_code?: string }[];
   };
   initialSettings: any;
+  initialPolicySettings?: MeetPolicySettings;
   initialRoleMatrix?: MeetRoleMatrix;
   initialSLAPolicies?: MeetSLAPolicy[];
   initialSLAInstances?: MeetSLAInstance[];
@@ -79,6 +80,7 @@ const SECTIONS: { id: AdminTab; label: string; hint: string }[] = [
 export default function MeetAdminClient({
   initialMasters,
   initialSettings,
+  initialPolicySettings,
   initialRoleMatrix,
   initialSLAPolicies = [],
   initialSLAInstances = [],
@@ -113,11 +115,11 @@ export default function MeetAdminClient({
   const [momAckRequired, setMomAckRequired] = useState<boolean>(initialSettings?.mom_ack_required ?? false);
 
   // Policy Settings State
-  const [policyWhoCreates, setPolicyWhoCreates] = useState("all_meet_users");
-  const [policyAttendeesAddPoints, setPolicyAttendeesAddPoints] = useState(true);
-  const [policyAttendeesWriteNotes, setPolicyAttendeesWriteNotes] = useState(true);
-  const [policyDeptHeadsSeeAll, setPolicyDeptHeadsSeeAll] = useState(true);
-  const [policyWhoApprovesExtensions, setPolicyWhoApprovesExtensions] = useState("organizer");
+  const [policyWhoCreates, setPolicyWhoCreates] = useState(initialPolicySettings?.whoCreatesMeetings || "all_meet_users");
+  const [policyAttendeesAddPoints, setPolicyAttendeesAddPoints] = useState(initialPolicySettings?.attendeesCanAddPoints ?? true);
+  const [policyAttendeesWriteNotes, setPolicyAttendeesWriteNotes] = useState(initialPolicySettings?.attendeesCanWriteNotes ?? true);
+  const [policyDeptHeadsSeeAll, setPolicyDeptHeadsSeeAll] = useState(initialPolicySettings?.deptHeadsSeeAll ?? true);
+  const [policyWhoApprovesExtensions, setPolicyWhoApprovesExtensions] = useState(initialPolicySettings?.whoApprovesExtensions || "organizer");
 
   // Selected Email Template for Editor
   const [selectedTemplate, setSelectedTemplate] = useState<MeetNotificationTemplate | null>(emailTemplates[0] || null);
@@ -238,7 +240,20 @@ export default function MeetAdminClient({
 
   // Handlers
   const handleSavePolicySettings = async () => {
-    toast.success("Meeting policies updated successfully");
+    startTransition(async () => {
+      const res = await saveMeetPolicySettings({
+        whoCreatesMeetings: policyWhoCreates,
+        attendeesCanAddPoints: policyAttendeesAddPoints,
+        attendeesCanWriteNotes: policyAttendeesWriteNotes,
+        deptHeadsSeeAll: policyDeptHeadsSeeAll,
+        whoApprovesExtensions: policyWhoApprovesExtensions,
+      });
+      if (res.success) {
+        toast.success("Meeting policies saved successfully");
+      } else {
+        toast.error(res.error || "Failed to save meeting policies");
+      }
+    });
   };
 
   const handleSaveGeneralSettings = async () => {

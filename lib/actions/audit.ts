@@ -601,8 +601,16 @@ export async function saveAuditProjectAction(input: {
   launchYear?: number;
   riskRating?: string;
 }) {
-  const auth = await requireAudit("AUDIT_PLAN_MANAGE");
   const cleanCode = input.code.trim().toUpperCase();
+  const { data: existingProj } = await supabaseAdmin
+    .from("audit_projects")
+    .select("id")
+    .eq("code", cleanCode)
+    .maybeSingle();
+  const auth = await requireAudit(
+    "AUDIT_PLAN_MANAGE",
+    existingProj?.id ? { project_id: existingProj.id } : undefined
+  );
   const { data, error } = await supabaseAdmin
     .from("audit_projects")
     .upsert(
@@ -1175,7 +1183,22 @@ export async function saveAuditReportAction(input: {
   classification?: string;
   reportData?: any;
 }) {
-  const auth = await requireAudit("AUDIT_ENGAGEMENTS_MANAGE");
+  let scopedProjectId: string | undefined;
+  const planId = input.engagementId;
+  if (planId) {
+    const { data: planRow } = await supabaseAdmin.from("audit_plans").select("project_id").eq("id", planId).maybeSingle();
+    if (planRow?.project_id) scopedProjectId = planRow.project_id;
+  } else if (input.id) {
+    const { data: repRow } = await supabaseAdmin.from("audit_reports").select("audit_plan_id").eq("id", input.id).maybeSingle();
+    if (repRow?.audit_plan_id) {
+      const { data: planRow } = await supabaseAdmin.from("audit_plans").select("project_id").eq("id", repRow.audit_plan_id).maybeSingle();
+      if (planRow?.project_id) scopedProjectId = planRow.project_id;
+    }
+  }
+  const auth = await requireAudit(
+    "AUDIT_ENGAGEMENTS_MANAGE",
+    scopedProjectId ? { project_id: scopedProjectId } : undefined
+  );
   if (input.id) {
     const { error } = await supabaseAdmin
       .from("audit_reports")
@@ -1212,7 +1235,16 @@ export async function saveAuditReportAction(input: {
 }
 
 export async function lockFinalAuditReportAction(reportId: string) {
-  const auth = await requireAudit("AUDIT_REPORT_APPROVE");
+  let scopedProjectId: string | undefined;
+  const { data: repRow } = await supabaseAdmin.from("audit_reports").select("audit_plan_id").eq("id", reportId).maybeSingle();
+  if (repRow?.audit_plan_id) {
+    const { data: planRow } = await supabaseAdmin.from("audit_plans").select("project_id").eq("id", repRow.audit_plan_id).maybeSingle();
+    if (planRow?.project_id) scopedProjectId = planRow.project_id;
+  }
+  const auth = await requireAudit(
+    "AUDIT_REPORT_APPROVE",
+    scopedProjectId ? { project_id: scopedProjectId } : undefined
+  );
   const { error } = await supabaseAdmin
     .from("audit_reports")
     .update({

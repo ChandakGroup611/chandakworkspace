@@ -44,27 +44,29 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: 'Ignored invalid or processed event' });
     }
 
-    // 1. Mark as PROCESSING to prevent duplicate workers picking it up
-    const { error: lockError } = await supabase
+    // 1. Atomic claim via .select('id') to prevent duplicate workers processing the same event
+    const { data: claimedRows, error: lockError } = await supabase
       .from('event_queue')
       .update({ status: 'PROCESSING' })
       .eq('id', event.id)
-      .eq('status', 'PENDING');
+      .eq('status', 'PENDING')
+      .select('id');
 
-    if (lockError) {
-      // Could be a race condition, meaning another worker grabbed it. Idempotency check.
+    if (lockError || !claimedRows || claimedRows.length === 0) {
       return NextResponse.json({ message: 'Event already locked or processed' }, { status: 409 });
     }
 
     try {
       // 2. Perform the Heavy Fanout Logic
       if (event.event_type.startsWith('TASK_')) {
-        // Fetch workspace members
+        // Fetch active, non-deleted workspace members
         const { data: members, error: membersError } = await supabase
           .from('workspace_members')
-          .select('user_id')
+          .select('user_id, user_master!inner(id, is_active, is_deleted)')
           .eq('workspace_id', event.workspace_id)
-          .eq('is_deleted', false);
+          .eq('is_deleted', false)
+          .eq('user_master.is_active', true)
+          .eq('user_master.is_deleted', false);
 
         if (membersError) throw membersError;
 

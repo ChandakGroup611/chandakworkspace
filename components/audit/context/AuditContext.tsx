@@ -1302,21 +1302,90 @@ export const AuditProvider: React.FC<{
     }
   };
 
-  // Copilot + Non-persisted auxiliary helpers (preserved cleanly for full UI compatibility)
-  const sendCopilotMessage = (text: string) => {
+  const sendCopilotMessage = async (text: string) => {
+    const trimmed = String(text || "").trim();
+    if (!trimmed) return;
     const now = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    const openF = findings.filter((f) => f.findingStatus !== "FINALIZED").length;
-    const openCapas = correctiveActions.filter((c) => c.status !== "CLOSED").length;
+    const msgId = `AI-${Date.now() + 1}`;
     setCopilotMessages((prev) => [
       ...prev,
-      { id: `USR-${Date.now()}`, sender: "USER", text, timestamp: now },
-      {
-        id: `AI-${Date.now() + 1}`,
-        sender: "COPILOT",
-        text: `Live telemetry across Chandak Audit Lens: ${engagements.length} engagement(s), ${openF} active finding(s), ${openCapas} open CAPA(s), and ${evidenceRequests.length} evidence vault demand(s).`,
-        timestamp: now,
-      },
+      { id: `USR-${Date.now()}`, sender: "USER", text: trimmed, timestamp: now },
+      { id: msgId, sender: "COPILOT", text: "Analyzing Audit Lens records…", timestamp: now },
     ]);
+
+    try {
+      const res = await fetch("/api/copilot/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: trimmed,
+          moduleCode: "AUDIT_LENS",
+          contextPath: typeof window !== "undefined" ? window.location.pathname : "/audit",
+        }),
+      });
+
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => null);
+        throw new Error(errBody?.message || `Copilot request failed (${res.status})`);
+      }
+
+      if (!res.body) {
+        throw new Error("No response stream received.");
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let accumulated = "";
+      let buffer = "";
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          const clean = line.trim();
+          if (!clean) continue;
+          if (clean.startsWith("data:")) {
+            const raw = clean.slice(5).trim();
+            if (raw === "[DONE]") continue;
+            try {
+              const parsed = JSON.parse(raw);
+              const chunk = parsed?.delta || parsed?.token || parsed?.text || parsed?.content || "";
+              if (chunk) accumulated += chunk;
+            } catch {
+              accumulated += raw;
+            }
+          } else {
+            accumulated += line + "\n";
+          }
+        }
+
+        if (accumulated.trim()) {
+          setCopilotMessages((prev) =>
+            prev.map((m) => (m.id === msgId ? { ...m, text: accumulated.trim() } : m))
+          );
+        }
+      }
+
+      if (!accumulated.trim()) {
+        setCopilotMessages((prev) =>
+          prev.map((m) =>
+            m.id === msgId ? { ...m, text: "No response was returned by the Copilot service." } : m
+          )
+        );
+      }
+    } catch (err: any) {
+      setCopilotMessages((prev) =>
+        prev.map((m) =>
+          m.id === msgId
+            ? { ...m, text: `Unable to reach Copilot: ${err?.message || "Service error"}` }
+            : m
+        )
+      );
+    }
   };
 
   return (
