@@ -1,0 +1,52 @@
+/* Chandak loader (owner decision 7 Dec 2026, boards 23-25): five styles built from the Chandak
+   pyramid, taken in a shuffled rotation; colours always come from the active theme's accent. */
+
+.cwl { --a: var(--accent-primary); --s: var(--bg-surface); position: relative; display: inline-block; flex: none; }
+.cwl-in { animation: cwl-show 0.25s ease-out 0.2s both; } /* quick loads never flash it */
+@keyframes cwl-show { from { opacity: 0; } to { opacity: 1; } }
+
+.cwl-iso { position: absolute; left: 50%; width: 0; height: 0; transform-style: preserve-3d; transform: rotateX(58deg) rotateZ(45deg); }
+.cwl-b, .cwl-w { position: absolute; width: var(--sz); height: var(--sz); left: calc(var(--sz) / -2); top: calc(var(--sz) / -2); transform-style: preserve-3d; transform: translateZ(var(--z, 0px)); }
+.cwl-tp { position: absolute; inset: 0; transform: translateZ(var(--t)); border-radius: 2px; background: linear-gradient(135deg, color-mix(in srgb, var(--c) 82%, #fff), var(--c)); }
+.cwl-fs { position: absolute; left: 0; top: 100%; width: 100%; height: var(--t); transform-origin: top; transform: rotateX(90deg); background: color-mix(in srgb, var(--c) 68%, #000); }
+.cwl-fe { position: absolute; top: 0; left: 100%; width: var(--t); height: 100%; transform-origin: left; transform: rotateY(-90deg); background: color-mix(in srgb, var(--c) 45%, #000); }
+
+/* A · build the pyramid */
+.cwl-A .cwl-b { animation: 3.2s cubic-bezier(0.3, 0.9, 0.3, 1.12) infinite; animation-name: var(--k); transform: translateZ(var(--z)) scale(0); }
+.cwl-glow { position: absolute; width: var(--sz); height: var(--sz); left: calc(var(--sz) / -2); top: calc(var(--sz) / -2); border-radius: 30%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--a) 35%, transparent), transparent); animation: cwl-glow 3.2s ease-in-out infinite; }
+@keyframes cwl-glow { 0%, 50% { opacity: 0.35; transform: scale(0.8); } 70% { opacity: 1; transform: scale(1.15); } 88%, 100% { opacity: 0.35; transform: scale(0.8); } }
+@keyframes cwl-a0 { 0%, 3% { transform: translateZ(calc(var(--z) + var(--fall))) scale(0); } 7% { transform: translateZ(calc(var(--z) + var(--fall) * 0.66)) scale(0.6); } 15%, 84% { transform: translateZ(var(--z)) scale(1); } 94%, 100% { transform: translateZ(0px) scale(0); } }
+@keyframes cwl-a1 { 0%, 10% { transform: translateZ(calc(var(--z) + var(--fall))) scale(0); } 14% { transform: translateZ(calc(var(--z) + var(--fall) * 0.66)) scale(0.6); } 22%, 84% { transform: translateZ(var(--z)) scale(1); } 94%, 100% { transform: translateZ(0px) scale(0); } }
+@keyframes cwl-a2 { 0%, 17% { transform: translateZ(calc(var(--z) + var(--fall))) scale(0); } 21% { transform: translateZ(calc(var(--z) + var(--fall) * 0.66)) scale(0.6); } 29%, 84% { transform: translateZ(var(--z)) scale(1); } 94%, 100% { transform: translateZ(0px) scale(0); } }
+@keyframes cwl-a3 { 0%, 24% { transform: translateZ(calc(var(--z) + var(--fall))) scale(0); } 28% { transform: translateZ(calc(var(--z) + var(--fall) * 0.66)) scale(0.6); } 36%, 84% { transform: translateZ(var(--z)) scale(1); } 94%, 100% { transform: translateZ(0px) scale(0); } }
+@keyframes cwl-a4 { 0%, 31% { transform: translateZ(calc(var(--z) + var(--fall))) scale(0); } 35% { transform: translateZ(calc(var(--z) + var(--fall) * 0.66)) scale(0.6); } 43%, 84% { transform: translateZ(var(--z)) scale(1); } 94%, 100% { transform: translateZ(0px) scale(0); } }
+@keyframes cwl-a5 { 0%, 38% { transform: translateZ(calc(var(--z) + var(--fall))) scale(0); } 42% { transform: translateZ(calc(var(--z) + var(--fall) * 0.66)) scale(0.6); } 50%, 84% { transform: translateZ(var(--z)) scale(1); } 94%, 100% { transform: translateZ(0px) scale(0); } }
+@keyframes cwl-a6 { 0%, 45% { transform: translateZ(calc(var(--z) + var(--fall))) scale(0); } 49% { transform: translateZ(calc(var(--z) + var(--fall) * 0.66)) scale(0.6); } 57%, 84% { transform: translateZ(var(--z)) scale(1); } 94%, 100% { transform: translateZ(0px) scale(0); } }
+
+/* B · skyline wave */
+@property --cwl-t { syntax: "<length>"; inherits: true; initial-value: 10px; }
+.cwl-B .cwl-w { --t: var(--cwl-t); animation: cwl-wave 1.3s ease-in-out infinite; }
+@keyframes cwl-wave { 0%, 100% { --cwl-t: var(--lo); } 50% { --cwl-t: var(--hi); } }
+
+/* C · turning pyramid */
+.cwl-C .cwl-iso { animation: cwl-spin 4s linear infinite; }
+@keyframes cwl-spin { from { transform: rotateX(58deg) rotateZ(45deg); } to { transform: rotateX(58deg) rotateZ(405deg); } }
+
+/* D · module orbit */
+.cwl-orbit { position: absolute; left: 0; top: 0; transform-style: preserve-3d; animation: cwl-orb 5s linear infinite; }
+@keyframes cwl-orb { to { transform: rotateZ(360deg); } }
+.cwl-oc { position: absolute; transform-style: preserve-3d; }
+.cwl-D .cwl-oc .cwl-b { animation: cwl-bob 1.6s ease-in-out infinite; }
+@keyframes cwl-bob { 0%, 100% { transform: translateZ(0); } 50% { transform: translateZ(var(--bob)); } }
+
+/* E · logo stripes (also every small loader) */
+.cwl-E { display: inline-flex; align-items: center; justify-content: center; }
+.cwl-stripes { display: flex; flex-direction: column; align-items: center; }
+.cwl-stripes span { border-radius: 2px; animation: cwl-stripe 2.6s cubic-bezier(0.3, 0.9, 0.3, 1) infinite both; }
+@keyframes cwl-stripe { 0% { transform: scaleX(0); } 18%, 72% { transform: scaleX(1); } 88%, 100% { transform: scaleX(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .cwl *, .cwl-in { animation: none !important; }
+  .cwl-A .cwl-b { transform: translateZ(var(--z)) scale(1); }
+}
