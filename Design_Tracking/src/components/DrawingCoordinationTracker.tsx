@@ -66,6 +66,8 @@ const ACTION_LABEL: Record<string, string> = {
   SCHEDULE_AND_HANDOVER_UPDATED: "Schedule and handover updated",
   DESIGN_ACCEPTED: "Drawing coordination completed",
   QUERY_RAISED: "Query raised",
+  REVIEW_OUTCOME_ACCEPT: "Accepted",
+  REVIEW_OUTCOME_QUERY_RAISED: "Query raised",
 };
 const sentence = (v: string) => {
   const t = v.replace(/_/g, " ").trim().toLowerCase();
@@ -77,7 +79,13 @@ const OLD_DISPLAY: Record<string, string> = {
   "Design Accepted": "Drawing coordination completed",
   "Design Received (Auto-marked on Receiver View)": "Drawing received (when the receiver opened it)",
 };
-const displayValue = (v: string | null) => (v === null ? "—" : OLD_DISPLAY[v] || v);
+const displayValue = (v: string | null) => {
+  if (v === null) return "—";
+  if (OLD_DISPLAY[v]) return OLD_DISPLAY[v];
+  // a raw status code (e.g. DRAWING_RECEIVED → DESIGN_ACCEPTED) reads as its name
+  if (/^[A-Z][A-Z0-9_]+$/.test(v)) return statusLabel(v, sentence(v));
+  return v;
+};
 
 const SLA_BADGE: Record<string, string> = {
   WITHIN_SLA: "bg-success-soft text-success-text border-success-border",
