@@ -67,6 +67,8 @@ export default function Navbar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => 
   const [activeIndex, setActiveIndex] = useState(-1);
   const [loggingOut, setLoggingOut] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
+  const [avatarError, setAvatarError] = useState(false);
+  useEffect(() => { setAvatarError(false); }, [profile?.profile_photo]);
   const boxRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -252,9 +254,14 @@ export default function Navbar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => 
           <Popover.Trigger asChild>
             <button type="button" aria-label="Account menu" className="flex shrink-0 items-center gap-2.5 rounded-md py-1 pl-1 pr-1 hover:bg-surface-hover lg:pr-2">
               <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent-soft text-[12px] font-semibold text-accent-soft-text">
-                {profile?.profile_photo ? (
+                {profile?.profile_photo && !avatarError ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={profile.profile_photo} alt="" className="h-full w-full object-cover" />
+                  <img
+                    src={profile.profile_photo}
+                    alt=""
+                    onError={() => setAvatarError(true)}
+                    className="h-full w-full object-cover"
+                  />
                 ) : initials(profile?.full_name)}
               </span>
               <span className="hidden min-w-0 flex-col text-left leading-tight lg:flex">

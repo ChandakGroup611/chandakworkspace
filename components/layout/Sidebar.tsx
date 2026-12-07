@@ -819,6 +819,8 @@ export default function Sidebar({ isOpenMobile, onCloseMobile }: { isOpenMobile?
   // Phone "More" page (approved 1 Dec 2026, board 13): the same permitted items as grouped cards
   // with coloured icon tiles, like a phone app's settings screen.
   const { data: profile } = useProfile();
+  const [avatarError, setAvatarError] = useState(false);
+  useEffect(() => { setAvatarError(false); }, [profile?.profile_photo]);
   const TILE_HUES = [
     "var(--primary)",
     "var(--info)",
@@ -1008,9 +1010,14 @@ export default function Sidebar({ isOpenMobile, onCloseMobile }: { isOpenMobile?
               <div className="flex flex-col gap-5">
                 <Link href="/profile" prefetch={false} onClick={() => onCloseMobile?.()} className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-3.5 shadow-[var(--elevation-sm)]">
                   <span className="app-hero inline-flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[15px] text-[15px] font-bold text-primary-foreground">
-                    {profile?.profile_photo ? (
+                    {profile?.profile_photo && !avatarError ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={profile.profile_photo} alt="" className="h-full w-full object-cover" />
+                      <img
+                        src={profile.profile_photo}
+                        alt=""
+                        onError={() => setAvatarError(true)}
+                        className="h-full w-full object-cover"
+                      />
                     ) : (profile?.full_name || "U").split(" ").map((w: string) => w[0]).slice(0, 2).join("").toUpperCase()}
                   </span>
                   <span className="min-w-0 flex-1">
