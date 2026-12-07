@@ -4,11 +4,27 @@ import { getCachedUser } from "@/lib/auth/cached-user";
 import { getUserAllowedModules } from "@/lib/actions/module-switcher";
 import DesignTrackingHost from "@/components/design/DesignTrackingHost";
 import { SCREEN_TITLE, designTabFor } from "@/components/design/designScreens";
+import { cookies } from "next/headers";
+import { createClient as createWorkspaceClient } from "@/utils/supabase/server";
 
-export async function generateMetadata({ params }: PageProps) {
+export async function generateMetadata({ params, searchParams }: PageProps) {
   const { slug } = await params;
+  const tab = designTabFor(slug || []);
+  // An open design task names the tab after its drawing (7 Dec 2026). Read as the signed-in user,
+  // so Row Level Security decides; if anything fails, the screen name is used.
+  const taskId = tab === "TRACKER" ? (await searchParams)?.task : undefined;
+  if (typeof taskId === "string" && /^[0-9a-f-]{36}$/i.test(taskId)) {
+    try {
+      const sb = createWorkspaceClient(await cookies());
+      const { data } = await sb.from("drawing_coordination_tracker").select("drawing_number").eq("id", taskId).maybeSingle();
+      const num = (data as { drawing_number?: string } | null)?.drawing_number;
+      if (num) return { title: `${num} · Design task · Chandak Workspace` };
+    } catch {
+      /* fall back to the screen name */
+    }
+  }
   return {
-    title: `${SCREEN_TITLE[designTabFor(slug || [])] || "Design and Drawing"} · Chandak Workspace`,
+    title: `${SCREEN_TITLE[tab] || "Design and Drawing"} · Chandak Workspace`,
     description: "Architectural drawings, CAD revisions, stage-gate reviews & site execution releases."
   };
 }
@@ -17,6 +33,7 @@ export const dynamic = "force-dynamic";
 
 interface PageProps {
   params: Promise<{ slug?: string[] }>;
+  searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
 }
 
 export default async function DesignModulePage({ params }: PageProps) {
