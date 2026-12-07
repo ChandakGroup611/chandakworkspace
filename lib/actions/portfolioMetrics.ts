@@ -131,8 +131,9 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
           .limit(1500),
         supabaseAdmin
           .from("sub_tasks")
-          .select("id, created_at, updated_at, created_by, assigned_to, subject, status, task_id")
+          .select("id, created_at, updated_at, created_by, assigned_to, subject, status, task_id, tasks!inner(is_deleted)")
           .eq("is_deleted", false)
+          .eq("tasks.is_deleted", false)
           .order("created_at", { ascending: false })
           .limit(1500),
         supabaseAdmin

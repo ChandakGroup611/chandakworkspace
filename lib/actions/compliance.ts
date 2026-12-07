@@ -50,7 +50,7 @@ async function hydrateTrashMetadata(records: any[]) {
   if (batchIds.length > 0) {
     const { data: batches } = await supabaseAdmin
       .from('delete_batches')
-      .select('id, reason, deleted_by, deleted_at, status')
+      .select('id, reason, deleted_by, deleted_at, status, root_entity_type')
       .in('id', batchIds);
     if (batches) {
       for (const b of batches) {
@@ -78,7 +78,7 @@ async function hydrateTrashMetadata(records: any[]) {
   // belong in the Trash list.
   const visible = records.filter(r => {
     const b = r.delete_batch_id ? batchMap.get(r.delete_batch_id) : null;
-    return !(b && b.status === 'PURGED');
+    return !(b && (b.status === 'PURGED' || b.root_entity_type === 'DESIGN_DRAWING'));
   });
 
   return visible.map(r => {

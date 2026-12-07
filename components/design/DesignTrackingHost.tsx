@@ -604,7 +604,9 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
           {activeTab === "BUILDING_MATRIX" && (
             <BuildingSectionMatrix 
               onOpenReviewModal={(drawingId) => {
-                const found = accessibleDrawings.find(d => d.id === drawingId || d.code === drawingId);
+                const found = accessibleDrawings.find(
+                  (d: any) => d.id === drawingId || d.code === drawingId || d.dmacId === drawingId || d.legacyDrawingId === drawingId
+                );
                 if (found) setSelectedDrawingForReview(found);
               }}
               onOpenUploadModal={() => setIsUploadOpen(true)}
@@ -783,7 +785,7 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
 
           {/* Tab 15b: Super-Admin Drawing Trash Bin */}
           {activeTab === "TRASH" && (
-            <DesignTrashView onChanged={() => DesignMasterStore.refreshDrawings()} />
+            <DesignTrashView onChanged={() => DesignMasterStore.refreshAll()} />
           )}
 
           {/* Tab 16: Learning, Architecture & Lifecycle Guide */}

@@ -6,6 +6,7 @@ import { Clock, AlertTriangle, ShieldAlert, ArrowRight, ExternalLink, CheckCircl
 import { AppBadge } from "@/components/ui/AppBadge";
 import { AppButton } from "@/components/ui/AppButton";
 import { DrillDownFilter } from "./MetricsListModal";
+import { isItemResolved } from "@/lib/dashboard/metric-filters";
 
 interface SlaCountdownWidgetProps {
   metrics?: any[];
@@ -32,7 +33,7 @@ export function SlaCountdownWidget({ metrics = [], onDrillDown }: SlaCountdownWi
     const breached: any[] = [];
 
     metrics.forEach(m => {
-      if (m.status === "Resolved" || !m.dueDate) return;
+      if (isItemResolved(m) || !m.dueDate) return;
 
       const dueMs = new Date(m.dueDate).getTime();
       const diffMs = dueMs - currentTime;

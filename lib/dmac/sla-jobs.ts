@@ -59,7 +59,7 @@ export async function escalate(today: string) {
 
   const ids = (rows || []).map((r: any) => r.drawing_id);
   if (!ids.length) return { overdue: 0, escalated: 0 };
-  const { data: marks } = await supabaseAdmin.from("dmac_drawings").select("id, last_escalated_on").in("id", ids);
+  const { data: marks } = await supabaseAdmin.from("dmac_drawings").select("id, last_escalated_on").in("id", ids).is("deleted_at", null);
   const already = new Set((marks || []).filter((m: any) => m.last_escalated_on === today).map((m: any) => m.id));
 
   const holidayProjects = await projectHolidaysOn(today);
@@ -97,7 +97,8 @@ export async function digest(today: string) {
   const { data: projects } = await supabaseAdmin
     .from("dmac_projects")
     .select("id, name, legacy_design_project_id")
-    .in("id", projectIds);
+    .in("id", projectIds)
+    .is("deleted_at", null);
   const projectById = new Map((projects || []).map((p: any) => [p.id, p]));
 
   const { data: revs } = await supabaseAdmin

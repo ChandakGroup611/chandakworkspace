@@ -166,9 +166,12 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
             if (rev?.drawing_id) {
               const { data: drawing } = await supabaseAdmin
                 .from('dmac_drawings')
-                .select('project_id')
+                .select('project_id, deleted_at')
                 .eq('id', rev.drawing_id)
                 .maybeSingle();
+              if (!drawing || drawing.deleted_at) {
+                return new NextResponse('Attachment Not Found', { status: 404 });
+              }
               designProjectId = await designScopeIdForDmacProject(drawing?.project_id);
             }
           }
@@ -251,6 +254,16 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     if (!attachment) {
       let { data: taskAttachment } = await supabaseAdmin.from('task_attachments').select('*').eq('id', id).single();
       if (taskAttachment && taskAttachment.file_url) {
+        if (taskAttachment.task_id) {
+          const { data: parentTask } = await supabaseAdmin
+            .from('tasks')
+            .select('is_deleted')
+            .eq('id', taskAttachment.task_id)
+            .maybeSingle();
+          if (parentTask?.is_deleted) {
+            return new NextResponse('Attachment Not Found', { status: 404 });
+          }
+        }
         attachment = taskAttachment;
         authCheck = () => canAccessTask(user.id, taskAttachment.task_id);
       }
@@ -296,9 +309,12 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
           if (rev?.drawing_id) {
             const { data: drawing } = await supabaseAdmin
               .from('dmac_drawings')
-              .select('project_id')
+              .select('project_id, deleted_at')
               .eq('id', rev.drawing_id)
               .maybeSingle();
+            if (!drawing || drawing.deleted_at) {
+              return new NextResponse('Attachment Not Found', { status: 404 });
+            }
             designProjectId = await designScopeIdForDmacProject(drawing?.project_id);
           }
           if (rev?.is_gfc && rev?.qr_code_token) {
@@ -314,6 +330,9 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     if (!attachment) {
       let { data: drawingDoc } = await supabaseAdmin.from('design_drawings').select('*').eq('id', id).maybeSingle();
       if (drawingDoc && drawingDoc.file_url) {
+        if ((drawingDoc as any).is_deleted) {
+          return new NextResponse('Attachment Not Found', { status: 404 });
+        }
         designFile = true;
         designProjectId = drawingDoc.project_id || null;
         attachment = {

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CalendarClock, Calendar, AlertCircle, Flame, ArrowUpRight } from "lucide-react";
 import { BaseWidget } from "./BaseWidget";
 import { cn } from "@/lib/utils";
+import { isItemResolved } from "@/lib/dashboard/metric-filters";
 
 interface DeadlinesWidgetProps {
   metrics?: any[];
@@ -14,22 +15,23 @@ interface DeadlinesWidgetProps {
 export function DeadlinesWidget({ metrics = [], onOpenList }: DeadlinesWidgetProps) {
   const router = useRouter();
 
+  const istTodayUtcMs = () => {
+    const istStr = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+    return Date.parse(`${istStr}T00:00:00Z`);
+  };
+
   const getDaysDiff = (dateStr: string) => {
     if (!dateStr) return 0;
-    const d1 = new Date();
-    d1.setHours(0, 0, 0, 0);
-    const d2 = new Date(dateStr);
-    d2.setHours(0, 0, 0, 0);
-    return Math.ceil((d2.getTime() - d1.getTime()) / (1000 * 3600 * 24));
+    const d2Ms = Date.parse(`${String(dateStr).slice(0, 10)}T00:00:00Z`);
+    if (Number.isNaN(d2Ms)) return 0;
+    return Math.ceil((d2Ms - istTodayUtcMs()) / (1000 * 3600 * 24));
   };
 
   const getPendingDays = (startDate: string) => {
     if (!startDate) return null;
-    const d1 = new Date(startDate);
-    d1.setHours(0, 0, 0, 0);
-    const d2 = new Date();
-    d2.setHours(0, 0, 0, 0);
-    const diff = Math.ceil((d2.getTime() - d1.getTime()) / (1000 * 3600 * 24));
+    const d1Ms = Date.parse(`${String(startDate).slice(0, 10)}T00:00:00Z`);
+    if (Number.isNaN(d1Ms)) return 0;
+    const diff = Math.ceil((istTodayUtcMs() - d1Ms) / (1000 * 3600 * 24));
     return diff > 0 ? diff : 0;
   };
   
@@ -37,7 +39,7 @@ export function DeadlinesWidget({ metrics = [], onOpenList }: DeadlinesWidgetPro
     if (!Array.isArray(metrics)) return [];
     return metrics
       .filter(m => {
-        if (!m || !m.dueDate || String(m.status) === 'Resolved' || String(m.status) === 'Done') return false;
+        if (!m || !m.dueDate || isItemResolved(m)) return false;
         const diff = getDaysDiff(m.dueDate);
         return diff <= 3; // Show only if due in 3 days or less (including overdue)
       })

@@ -507,8 +507,19 @@ export function DesignRfiTracker() {
           </div>
         ) : (
           filteredRfis.map(r => {
-            const pBadge = priorityBadges[r.priority];
-            const sBadge = statusBadges[r.status];
+            const pKey = String(r.priority || "NORMAL").toUpperCase();
+            const sKey = String(r.status || "OPEN").toUpperCase();
+            const pBadge = priorityBadges[pKey as RfiPriority] || {
+              label: pKey === "MEDIUM" ? "NORMAL" : pKey,
+              color: "bg-info-soft text-info-text border-info-border",
+            };
+            const sBadge = statusBadges[sKey as RfiStatus] || {
+              label: sKey === "IN_REVIEW" ? "UNDER REVIEW" : sKey === "ANSWERED" ? "CLARIFIED" : sKey.replace(/_/g, " "),
+              color: sKey === "ANSWERED"
+                ? "bg-success-soft text-success-text border-success-border"
+                : "bg-warning-soft text-warning-text border-warning-border",
+              icon: sKey === "ANSWERED" ? CheckCircle2 : Clock,
+            };
             const StatusIcon = sBadge.icon;
 
             return (

@@ -104,7 +104,7 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
   }, [drawings, selectedStatusFilters, selectedDisciplineFilters, selectedProjectFilters, searchQuery]);
 
   const underReviewCount = drawings.filter(d => d.status === "Under Review").length;
-  const revisionReqCount = drawings.filter(d => d.status === "Revision Requested" || d.status === "Not Submitted").length;
+  const revisionReqCount = drawings.filter(d => d.status === "Revision Requested").length;
   const readyForGfcCount = drawings.filter(d => d.status === "Approved").length;
   const completedGfcCount = drawings.filter(d => d.status === "Approved (GFC)" || d.status === "Site Handed Over").length;
 
@@ -406,7 +406,7 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
                   <span>Submitted: <strong className="text-foreground font-mono">{drawing.submittedDate ? designDate(drawing.submittedDate) : "not yet"}</strong></span>
                   {drawing.approvedDate && (
                     <span className="text-success-text font-semibold">
-                      GFC Date: {designDate(drawing.approvedDate)}
+                      {drawing.status === "Approved (GFC)" || drawing.status === "Site Handed Over" ? "GFC Date:" : "Approved Date:"} {designDate(drawing.approvedDate)}
                     </span>
                   )}
                 </div>

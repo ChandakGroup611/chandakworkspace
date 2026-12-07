@@ -128,8 +128,8 @@ export function MyPortfolioSection() {
 
     if (datePreset === "custom") {
       return {
-        startDate: customStartDate ? new Date(customStartDate).toISOString() : null,
-        endDate: customEndDate ? new Date(customEndDate).toISOString() : null
+        startDate: customStartDate ? new Date(`${customStartDate}T00:00:00+05:30`).toISOString() : null,
+        endDate: customEndDate ? new Date(`${customEndDate}T23:59:59+05:30`).toISOString() : null
       };
     }
 
@@ -251,18 +251,21 @@ export function MyPortfolioSection() {
       }
 
       // Due But Not Completed in between period:
-      // Target due date falls between startDate & endDate, and was not resolved on time
+      // Target due date falls between startDate & endDate (past due), and was not resolved within +24h grace
       if (item.dueDate) {
         const dTime = new Date(item.dueDate).getTime();
         if (dTime >= sTime && dTime <= eTime) {
-          if (!isResolved || (item.completedAt && new Date(item.completedAt).getTime() > dTime)) {
+          if (
+            (!isResolved && dTime < Date.now()) ||
+            (isResolved && item.completedAt && new Date(item.completedAt).getTime() > dTime + 24 * 3600 * 1000)
+          ) {
             dueNotCompletedCount++;
           }
         }
       }
 
       // Revisions
-      if ((item.revisionCount && item.revisionCount > 0) || item.revisedAt) {
+      if ((item.revisionCount && item.revisionCount > 0) || item.revisedAt || (item.originalDueDate && item.dueDate && item.originalDueDate !== item.dueDate)) {
         revisionCount++;
       }
     });

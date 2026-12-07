@@ -614,7 +614,7 @@ export async function deleteUserAction(userId: string) {
     supabase.from("tickets").select("*", { count: "exact", head: true }).or(`creator_id.eq.${userId},assignee_id.eq.${userId}`),
     supabase.from("requirements").select("*", { count: "exact", head: true }).eq("requester_id", userId),
     supabase.from("dms_documents").select("*", { count: "exact", head: true }).eq("created_by", userId),
-    supabase.from("dmac_drawings").select("*", { count: "exact", head: true }).or(`created_by.eq.${userId},approved_by.eq.${userId}`),
+    supabase.from("dmac_drawings").select("*", { count: "exact", head: true }).is("deleted_at", null).or(`created_by.eq.${userId},approved_by.eq.${userId}`),
     supabase.from("meet_meetings").select("*", { count: "exact", head: true }).or(`created_by.eq.${userId},chair_id.eq.${userId}`),
     supabase.from("messenger_messages").select("*", { count: "exact", head: true }).eq("sender_id", userId),
   ]);

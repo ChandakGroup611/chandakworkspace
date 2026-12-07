@@ -5,7 +5,7 @@ import { computeAndRecordFieldDiffs, recordDesignFieldAudit } from "@/lib/design
 import { resolveUserDesignDepartmentId } from "@/lib/dmac/design-users-internal";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TERMINAL_COORDINATION = new Set(["DRAWING_COORDINATION_COMPLETED", "CLOSED"]);
+const TERMINAL_COORDINATION = new Set(["DRAWING_COORDINATION_COMPLETED", "CLOSED", "DESIGN_ACCEPTED"]);
 
 /** Month-end safe schedule calculation anchored to server timestamp in Asia/Kolkata. */
 export function computeNextDate(
@@ -470,7 +470,8 @@ export async function createPreApprovalDesignTaskForDrawing(params: {
       .from("dmac_drawings")
       .select("id, drawing_number, reference_number, title, project_id, sub_package, department_id, latest_rev_no, design_owner_id, planned_approval_date, created_by")
       .eq("id", params.drawingId)
-      .single();
+      .is("deleted_at", null)
+      .maybeSingle();
     if (!dr) return { error: "Drawing not found." };
 
     const { data: rev } = await supabaseAdmin
@@ -499,6 +500,7 @@ export async function createPreApprovalDesignTaskForDrawing(params: {
       .from("drawing_coordination_tracker")
       .select("*")
       .eq("drawing_id", dr.id)
+      .eq("is_deleted", false)
       .maybeSingle();
 
     if (existing) {
@@ -646,7 +648,8 @@ export async function initiateDrawingCoordinationOnApproval(params: {
       .from("dmac_drawings")
       .select("id, drawing_number, reference_number, title, project_id, sub_package, department_id, latest_rev_no, design_owner_id, created_by")
       .eq("id", params.drawingId)
-      .single();
+      .is("deleted_at", null)
+      .maybeSingle();
     if (!dr) return { taskSyncStatus: "FAILED", error: "Drawing not found." };
 
     const { data: rev } = await supabaseAdmin
@@ -662,6 +665,7 @@ export async function initiateDrawingCoordinationOnApproval(params: {
       .from("drawing_coordination_tracker")
       .select("*")
       .eq("drawing_id", dr.id)
+      .eq("is_deleted", false)
       .maybeSingle();
 
     let receivingDeptId =
@@ -976,6 +980,7 @@ export async function syncTrackerOnRevisionResubmitted(params: {
     .from("drawing_coordination_tracker")
     .select("*")
     .eq("drawing_id", params.drawingId)
+    .eq("is_deleted", false)
     .maybeSingle();
   if (!t || t.is_closed) return;
 
@@ -1202,7 +1207,8 @@ export async function processDueDrawingCoordinationTasksAndSlaAction(): Promise<
       .from("drawing_coordination_tracker")
       .select("*")
       .eq("is_closed", false)
-      .not("coordination_status_code", "in", "(DRAWING_COORDINATION_COMPLETED,CLOSED)")
+      .eq("is_deleted", false)
+      .not("coordination_status_code", "in", "(DRAWING_COORDINATION_COMPLETED,CLOSED,DESIGN_ACCEPTED)")
       .order("id")
   );
 

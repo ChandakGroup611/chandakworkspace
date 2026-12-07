@@ -116,7 +116,7 @@ export async function fetchExpectedDeliverablesAction(): Promise<{
         supabaseAdmin.from("design_consultants").select("id, firm_name").order("firm_name"),
         supabaseAdmin.from("dmac_drawings").select("id, project_id, building_id, department_id, drawing_number, reference_number, title, sub_package, consultant_name, current_status, latest_rev_no, legacy_drawing_id").is("deleted_at", null),
         supabaseAdmin.from("design_drawings").select("id, status"),
-        supabaseAdmin.from("dmac_projects").select("id, name, legacy_design_project_id"),
+        supabaseAdmin.from("dmac_projects").select("id, name, legacy_design_project_id").is("deleted_at", null),
         supabaseAdmin.from("dmac_departments").select("id, name, legacy_package_id"),
       ]);
 
@@ -368,8 +368,8 @@ export async function fetchDesignCockpitAction(filters?: {
         supabaseAdmin.from("design_drawings").select("id, status, submitted_date, approved_date"),
         supabaseAdmin.from("dmac_drawing_revisions").select("drawing_id, rev_no, submitted_at"),
         supabaseAdmin.from("drawing_coordination_tracker").select("*").eq("is_deleted", false),
-        supabaseAdmin.from("dmac_projects").select("id, legacy_design_project_id, name"),
-        supabaseAdmin.from("dmac_buildings").select("id, project_id, code, name"),
+        supabaseAdmin.from("dmac_projects").select("id, legacy_design_project_id, name").is("deleted_at", null),
+        supabaseAdmin.from("dmac_buildings").select("id, project_id, code, name").is("deleted_at", null),
         supabaseAdmin.from("dmac_departments").select("id, legacy_package_id, name"),
         supabaseAdmin.from("design_departments").select("id, name").eq("is_deleted", false),
         supabaseAdmin.from("design_projects").select("id, name").order("name"),
@@ -433,10 +433,13 @@ export async function fetchDesignCockpitAction(filters?: {
     const todayStr = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
     const next7Str = new Date(Date.now() + 5.5 * 3600 * 1000 + 7 * 86400000).toISOString().slice(0, 10);
 
+    const activeDmacDrawingIds = new Set((drwRes.data || []).map((d: any) => d.id));
+    const isPendingDeliverable = (r: any) => !r.matched_drawing_id || !activeDmacDrawingIds.has(r.matched_drawing_id);
+
     const kpis = {
       totalExpected: deliverables.length,
       totalSubmitted: drawings.filter((d: any) => d.current_status !== "NOT_SUBMITTED").length,
-      pendingSubmissions: deliverables.filter((r: any) => !r.matched_drawing_id).length,
+      pendingSubmissions: deliverables.filter(isPendingDeliverable).length,
       approvedDrawings: drawings.filter((d: any) => d.current_status === "APPROVED" || d.current_status === "GFC").length,
       underCoordination: drawings.filter((d: any) => {
         const t = trackerByDrw.get(d.id);
@@ -447,9 +450,12 @@ export async function fetchDesignCockpitAction(filters?: {
         return d.current_status === "RETURNED" || t?.coordination_status_code === "RETURNED_FOR_REVISION";
       }).length,
       completedCoordination: drawings.filter((d: any) => trackerByDrw.get(d.id)?.is_closed).length,
-      overdueDrawings: deliverables.filter((r: any) => !r.matched_drawing_id && r.planned_submission_date && r.planned_submission_date < todayStr).length,
-      slaBreaches: drawings.filter((d: any) => trackerByDrw.get(d.id)?.sla_status_code === "SLA_BREACHED").length,
-      upcomingSubmissions: deliverables.filter((r: any) => !r.matched_drawing_id && r.planned_submission_date && r.planned_submission_date >= todayStr && r.planned_submission_date <= next7Str).length,
+      overdueDrawings: deliverables.filter((r: any) => isPendingDeliverable(r) && r.planned_submission_date && r.planned_submission_date < todayStr).length,
+      slaBreaches: drawings.filter((d: any) => {
+        const t = trackerByDrw.get(d.id);
+        return t?.sla_status_code === "SLA_BREACHED" && !t.is_closed && !t.sla_paused;
+      }).length,
+      upcomingSubmissions: deliverables.filter((r: any) => isPendingDeliverable(r) && r.planned_submission_date && r.planned_submission_date >= todayStr && r.planned_submission_date <= next7Str).length,
     };
 
     // Package Progress
@@ -533,7 +539,7 @@ export async function fetchDesignCockpitAction(filters?: {
       monthTrend.set(m, mt);
 
       const t = trackerByDrw.get(d.id);
-      if (t && (t.sla_status_code === "SLA_BREACHED" || t.sla_status_code === "DUE_SOON")) {
+      if (t && !t.is_closed && !t.sla_paused && (t.sla_status_code === "SLA_BREACHED" || t.sla_status_code === "DUE_SOON")) {
         const sm = String(t.sla_breached_at || t.updated_at || d.created_at).slice(0, 7);
         const st = slaTrend.get(sm) || { month: sm, breached: 0, dueSoon: 0 };
         if (t.sla_status_code === "SLA_BREACHED") st.breached++;
@@ -543,7 +549,7 @@ export async function fetchDesignCockpitAction(filters?: {
     }
 
     const upcomingDeadlines = deliverables
-      .filter((r: any) => !r.matched_drawing_id && r.planned_submission_date)
+      .filter((r: any) => isPendingDeliverable(r) && r.planned_submission_date)
       .sort((a: any, b: any) => String(a.planned_submission_date).localeCompare(String(b.planned_submission_date)))
       .slice(0, 10)
       .map((r: any) => ({

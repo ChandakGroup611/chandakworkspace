@@ -211,9 +211,20 @@ export async function createLiveTransmittalAction(payload: {
     if (!ws?.id) return { success: false, error: "No active DMS workspace found" };
 
     const year = new Date().getFullYear();
-    const { count } = await supabaseAdmin.from("dmac_transmittals").select("id", { count: "exact", head: true });
-    const seq = String((count || 0) + 1).padStart(4, "0");
-    const transmittalNumber = `TRM-${year}-${seq}`;
+    const prefix = `TRM-${year}-`;
+    const { data: latestTrm } = await supabaseAdmin
+      .from("dmac_transmittals")
+      .select("transmittal_number")
+      .ilike("transmittal_number", `${prefix}%`)
+      .order("transmittal_number", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const lastNum = latestTrm?.transmittal_number
+      ? parseInt(String(latestTrm.transmittal_number).replace(prefix, ""), 10)
+      : 0;
+    const nextSeq = Number.isFinite(lastNum) && lastNum > 0 ? lastNum + 1 : 1;
+    const seq = String(nextSeq).padStart(4, "0");
+    const transmittalNumber = `${prefix}${seq}`;
 
     const { data: created, error: insErr } = await supabaseAdmin
       .from("dmac_transmittals")
@@ -246,7 +257,8 @@ export async function createLiveTransmittalAction(payload: {
     const { data: trackers } = await supabaseAdmin
       .from("drawing_coordination_tracker")
       .select("id, drawing_id, drawing_number, current_rev_no, active_task_id, coordination_status_code")
-      .in("drawing_id", payload.drawingIds);
+      .in("drawing_id", payload.drawingIds)
+      .eq("is_deleted", false);
 
     const trackerMap = new Map((trackers || []).map((t: any) => [t.drawing_id, t]));
     const latestRevMap = new Map<string, { id: string; rev_no: number }>();
@@ -532,8 +544,9 @@ export async function fetchSlaCalendarDashboardAction(year?: number, projectIdFi
         .from("drawing_coordination_tracker")
         .select("id, drawing_id, drawing_number, drawing_title, project_id, coordination_status_code, sla_status_code, sla_due_at, sla_paused, sla_paused_at, sla_pause_reason, sla_total_paused_minutes")
         .eq("is_closed", false)
+        .eq("is_deleted", false)
         .order("sla_due_at", { ascending: true, nullsFirst: false }),
-      supabaseAdmin.from("dmac_projects").select("id, name"),
+      supabaseAdmin.from("dmac_projects").select("id, name").is("deleted_at", null),
       supabaseAdmin
         .from("drawing_sla_pause_logs")
         .select("*")
@@ -863,9 +876,23 @@ export async function fetchDesignNotificationsAction(filter: "ALL" | "UNREAD" = 
       supabaseAdmin.from("user_master").select("id, full_name, email").eq("is_deleted", false),
     ]);
 
+    const qRows = (qRes.data || []) as any[];
+    const candidateEntityIds = Array.from(new Set(qRows.map((q) => q.entity_id).filter(Boolean)));
+    const [activeDrwRes, activeTaskRes] = candidateEntityIds.length
+      ? await Promise.all([
+          supabaseAdmin.from("dmac_drawings").select("id").in("id", candidateEntityIds).not("deleted_at", "is", null),
+          supabaseAdmin.from("tasks").select("id").in("id", candidateEntityIds).eq("is_deleted", true),
+        ])
+      : [{ data: [] as any[] }, { data: [] as any[] }];
+    const deletedEntityIds = new Set([
+      ...(activeDrwRes.data || []).map((d: any) => d.id),
+      ...(activeTaskRes.data || []).map((t: any) => t.id),
+    ]);
+
     const items: DesignNotificationItem[] = [];
 
-    for (const q of qRes.data || []) {
+    for (const q of qRows) {
+      if (q.entity_id && deletedEntityIds.has(q.entity_id)) continue;
       const payload = q.payload && typeof q.payload === "object" ? q.payload : {};
       const mod = String(q.module || "").toLowerCase();
       const url = String(q.redirect_url || q.link_url || q.action_url || "");
@@ -1040,7 +1067,7 @@ export async function fetchConsultantPerformanceAction(projectIdFilter?: string)
       supabaseAdmin.from("dmac_drawings").select("id, project_id, consultant_name, current_status, latest_rev_no, created_at, updated_at").is("deleted_at", null),
       supabaseAdmin.from("drawing_coordination_tracker").select("drawing_id, sla_status_code, sla_breached_at, last_returned_at, closed_at, created_at").eq("is_deleted", false),
       supabaseAdmin.from("design_rfis").select("id, project_id, assigned_consultant, status").eq("is_deleted", false),
-      supabaseAdmin.from("dmac_projects").select("id, name, legacy_design_project_id"),
+      supabaseAdmin.from("dmac_projects").select("id, name, legacy_design_project_id").is("deleted_at", null),
     ]);
 
     const dmacFilterRow = projectIdFilter
@@ -1079,7 +1106,7 @@ export async function fetchConsultantPerformanceAction(projectIdFilter?: string)
           String(d.consultant_name || "").trim().toLowerCase() === cNameLower
       );
 
-      const submittedCount = drawings.length;
+      const submittedCount = drawings.filter((d: any) => d.current_status !== "NOT_SUBMITTED").length;
       const expectedCount = expected.length;
 
       let onTimeHits = 0;

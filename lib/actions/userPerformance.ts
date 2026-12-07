@@ -197,10 +197,11 @@ export async function fetchUserPerformanceWorkingSheet(
       .from("sub_tasks")
       .select(`
         id, subject, status, created_at, updated_at, created_by, assigned_to, is_deleted,
-        task_id, tasks:tasks(id, subject, task_code)
+        task_id, tasks:tasks!inner(id, subject, task_code, is_deleted)
       `)
       .eq("assigned_to", targetUserId)
-      .eq("is_deleted", false);
+      .eq("is_deleted", false)
+      .eq("tasks.is_deleted", false);
 
     if (rangeCutoff) {
       subTasksQuery = subTasksQuery.gte("created_at", rangeCutoff.toISOString());

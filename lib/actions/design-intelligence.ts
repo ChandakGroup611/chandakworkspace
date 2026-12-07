@@ -54,7 +54,7 @@ export async function fetchDesignIntelligenceAction(projectIdFilter?: string): P
       supabaseAdmin.from("dmac_drawings").select("id, drawing_number, title, project_id, current_status, latest_rev_no, updated_at").is("deleted_at", null),
       supabaseAdmin.from("drawing_coordination_tracker").select("*").eq("is_closed", false).eq("is_deleted", false),
       supabaseAdmin.from("design_expected_deliverables").select("*").eq("is_deleted", false),
-      supabaseAdmin.from("dmac_projects").select("id, name, legacy_design_project_id"),
+      supabaseAdmin.from("dmac_projects").select("id, name, legacy_design_project_id").is("deleted_at", null),
     ]);
 
     const projMap = new Map<string, string>([
@@ -92,7 +92,8 @@ export async function fetchDesignIntelligenceAction(projectIdFilter?: string): P
     void legacyProjMap;
 
     const now = Date.now();
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const IST_OFFSET_MS = 5.5 * 3600 * 1000;
+    const todayStr = new Date(now + IST_OFFSET_MS).toISOString().slice(0, 10);
     const anomalies: DesignAnomalyItem[] = [];
 
     const highChurn = drawings.filter((d: any) => Number(d.latest_rev_no || 0) >= 2);
@@ -164,8 +165,8 @@ export async function fetchDesignIntelligenceAction(projectIdFilter?: string): P
     ).length;
     const gfcReadinessPct = drawings.length > 0 ? Math.round((gfcApprovedCount / drawings.length) * 100) : 0;
 
-    const d14 = new Date(now + 14 * 86400000).toISOString().slice(0, 10);
-    const d30 = new Date(now + 30 * 86400000).toISOString().slice(0, 10);
+    const d14 = new Date(now + IST_OFFSET_MS + 14 * 86400000).toISOString().slice(0, 10);
+    const d30 = new Date(now + IST_OFFSET_MS + 30 * 86400000).toISOString().slice(0, 10);
 
     const bucketFor = (label: string, pred: (dt: string) => boolean): ForecastBucket => {
       const rows = expected.filter((e: any) => e.planned_submission_date && pred(e.planned_submission_date));
@@ -222,7 +223,7 @@ export async function exportDesignRegisterCsvAction(projectIdFilter?: string): P
         .select("drawing_number, reference_number, title, project_id, department_id, consultant_name, current_status, latest_rev_no, created_at")
         .is("deleted_at", null)
         .order("created_at", { ascending: false }),
-      supabaseAdmin.from("dmac_projects").select("id, name, legacy_design_project_id"),
+      supabaseAdmin.from("dmac_projects").select("id, name, legacy_design_project_id").is("deleted_at", null),
       supabaseAdmin.from("dmac_departments").select("id, name"),
     ]);
 

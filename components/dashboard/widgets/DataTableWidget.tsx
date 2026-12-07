@@ -65,19 +65,13 @@ export function DataTableWidget({ metrics = [] }: DataTableWidgetProps) {
   const tabCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const tab of ACTION_TABS) {
-      counts[tab.key] =
-        tab.key === "recent"
-          ? metrics.filter((m) => m.id && m.module !== "Workspaces").length
-          : metrics.filter((m) => m.id && matchesDashboardSlice(m, tab.key)).length;
+      counts[tab.key] = metrics.filter((m) => m.id && matchesDashboardSlice(m, tab.key)).length;
     }
     return counts;
   }, [metrics]);
 
   const shownItems = useMemo(() => {
-    const base =
-      activeTab === "recent"
-        ? metrics.filter((m) => m.id && m.module !== "Workspaces")
-        : metrics.filter((m) => m.id && matchesDashboardSlice(m, activeTab));
+    const base = metrics.filter((m) => m.id && matchesDashboardSlice(m, activeTab));
     return base.slice(0, 10);
   }, [metrics, activeTab]);
 

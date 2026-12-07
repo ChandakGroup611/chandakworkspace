@@ -5,6 +5,7 @@ import { BaseWidget } from "./BaseWidget";
 import { Sparkles, AlertCircle, CheckCircle2, Clock, Users, ArrowUpRight, TrendingUp, ShieldAlert } from "lucide-react";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { DrillDownFilter } from "./MetricsListModal";
+import { isItemResolved } from "@/lib/dashboard/metric-filters";
 
 interface ExecutiveDigestWidgetProps {
   metrics?: any[];
@@ -25,12 +26,12 @@ export function ExecutiveDigestWidget({ metrics = [], kpis, onDrillDown }: Execu
       };
     }
 
-    const breachedItems = metrics.filter(m => m.isOverdue || m.slaBreached);
-    const criticalDueSoon = metrics.filter(m => m.slaRemainingMs && m.slaRemainingMs > 0 && m.slaRemainingMs <= 8 * 3600 * 1000 && m.status !== "Resolved");
-    const unassignedItems = metrics.filter(m => (!m.user || m.user === "Unassigned") && m.status !== "Resolved");
-    const staleApprovals = metrics.filter(m => (m.status === "Review" || String(m.rawStatus).toLowerCase().includes("approval") || String(m.rawStatus).toLowerCase().includes("pending")) && (m.daysInStatus || 0) >= 3);
-    const highPriorityActive = metrics.filter(m => (String(m.priority).toLowerCase().includes("critical") || String(m.priority).toLowerCase().includes("high")) && m.status !== "Resolved");
-    const resolvedItems = metrics.filter(m => m.status === "Resolved");
+    const breachedItems = metrics.filter(m => !isItemResolved(m) && (m.isOverdue || m.slaBreached));
+    const criticalDueSoon = metrics.filter(m => m.slaRemainingMs && m.slaRemainingMs > 0 && m.slaRemainingMs <= 8 * 3600 * 1000 && !isItemResolved(m));
+    const unassignedItems = metrics.filter(m => (!m.user || m.user === "Unassigned") && !isItemResolved(m));
+    const staleApprovals = metrics.filter(m => !isItemResolved(m) && (m.status === "Review" || String(m.rawStatus).toLowerCase().includes("approval") || String(m.rawStatus).toLowerCase().includes("pending")) && (m.daysInStatus || 0) >= 3);
+    const highPriorityActive = metrics.filter(m => (String(m.priority).toLowerCase().includes("critical") || String(m.priority).toLowerCase().includes("high")) && !isItemResolved(m));
+    const resolvedItems = metrics.filter(m => isItemResolved(m));
 
     // Health Score calculation (100 base, penalized by breached, critical due, and stale items)
     let penalties = (breachedItems.length * 8) + (criticalDueSoon.length * 4) + (staleApprovals.length * 3) + (unassignedItems.length * 2);

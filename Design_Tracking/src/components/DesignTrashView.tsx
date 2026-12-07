@@ -20,6 +20,7 @@ export function DesignTrashView({
   onChanged?: () => void | Promise<void>;
 }) {
   const [items, setItems] = useState<DesignTrashBatchItem[]>([]);
+  const [activeTab, setActiveTab] = useState<"TRASHED" | "PURGED">("TRASHED");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -28,14 +29,14 @@ export function DesignTrashView({
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
-    const res = await fetchDesignTrashAction();
+    const res = await fetchDesignTrashAction(activeTab);
     setLoading(false);
     if (!res.success) {
       setError(res.error || "Could not load Design trash.");
       return;
     }
     setItems(res.items || []);
-  }, []);
+  }, [activeTab]);
 
   useEffect(() => {
     load();
@@ -63,10 +64,10 @@ export function DesignTrashView({
 
   const handlePurge = async (item: DesignTrashBatchItem) => {
     const ok = await confirmAction({
-      title: `Permanently delete "${item.drawingNumber}"?`,
+      title: `Move "${item.drawingNumber}" to Purged Records?`,
       description:
-        "This permanently erases the drawing, revisions, trackers, linked tasks, transmittals, and RFIs from this trash batch. This cannot be undone.",
-      confirmLabel: "Purge Permanently",
+        "Purged records stay hidden everywhere in the app (and free up the drawing number) and remain accessible only in Purged Records until restored.",
+      confirmLabel: "Move to Purged Records",
       tone: "danger",
     });
     if (!ok) return;
@@ -74,10 +75,10 @@ export function DesignTrashView({
     const res = await purgeDesignTrashBatchAction(item.batchId);
     setBusyBatchId(null);
     if (!res.success) {
-      toast.error(res.error || "Permanent purge failed.");
+      toast.error(res.error || "Purge failed.");
       return;
     }
-    toast.success(`"${item.drawingNumber}" permanently purged.`);
+    toast.success(`"${item.drawingNumber}" moved to Purged Records.`);
     await load();
     await onChanged?.();
   };
@@ -108,30 +109,68 @@ export function DesignTrashView({
         <div>
           <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
             <Trash2 className="h-4 w-4 text-danger-text" />
-            <span>Design Drawing Trash ({items.length})</span>
+            <span>
+              {activeTab === "PURGED"
+                ? `Purged Records (${items.length})`
+                : `Design Drawing Trash (${items.length})`}
+            </span>
           </h2>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Super Admin recovery bin for soft-deleted drawings (including Approved / GFC) and their cascaded downstream records.
+            {activeTab === "PURGED"
+              ? "Purged records remain hidden everywhere else in the system until restored here by a Super Admin."
+              : "Super Admin recovery bin for soft-deleted drawings and their cascaded downstream records."}
           </p>
         </div>
-        <div className="relative w-full sm:w-64">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search drawing code, title, reason…"
-            className="w-full text-xs rounded-lg bg-surface border border-border pl-8 pr-3 py-1.5 text-foreground"
-          />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-border bg-sunken p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setActiveTab("TRASHED")}
+              className={`px-3 py-1.5 rounded-md font-medium cursor-pointer transition-colors ${
+                activeTab === "TRASHED"
+                  ? "bg-surface text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Trash Bin
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("PURGED")}
+              className={`px-3 py-1.5 rounded-md font-medium cursor-pointer transition-colors ${
+                activeTab === "PURGED"
+                  ? "bg-surface text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Purged Records
+            </button>
+          </div>
+          <div className="relative w-full sm:w-64">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search drawing code, title, reason…"
+              className="w-full text-xs rounded-lg bg-surface border border-border pl-8 pr-3 py-1.5 text-foreground"
+            />
+          </div>
         </div>
       </div>
 
       {loading ? (
-        <div className="p-8 text-center text-xs text-muted-foreground">Loading Design trash…</div>
+        <div className="p-8 text-center text-xs text-muted-foreground">
+          {activeTab === "PURGED" ? "Loading Purged Records…" : "Loading Design trash…"}
+        </div>
       ) : filtered.length === 0 ? (
         <EmptyState
-          title="Design trash is empty"
-          description="Drawings trashed by a Super Admin appear here with their linked trackers, tasks, transmittals, RFIs, and deliverables."
+          title={activeTab === "PURGED" ? "No purged records" : "Design trash is empty"}
+          description={
+            activeTab === "PURGED"
+              ? "Purged drawing batches appear exclusively here and stay hidden everywhere else until restored."
+              : "Drawings trashed by a Super Admin appear here with their linked trackers, tasks, transmittals, RFIs, and deliverables."
+          }
         />
       ) : (
         <div className="space-y-3">
@@ -157,8 +196,18 @@ export function DesignTrashView({
                   </div>
                   <div className="text-xs font-semibold text-foreground">{it.drawingTitle}</div>
                   <div className="text-[11px] text-muted-foreground">
-                    Trashed by <span className="font-semibold text-foreground">{it.deletedByName}</span> on{" "}
-                    {designDate(it.deletedAt)}
+                    {activeTab === "PURGED" && it.purgedAt ? (
+                      <>
+                        Purged on {designDate(it.purgedAt)} · Originally trashed by{" "}
+                        <span className="font-semibold text-foreground">{it.deletedByName}</span> on{" "}
+                        {designDate(it.deletedAt)}
+                      </>
+                    ) : (
+                      <>
+                        Trashed by <span className="font-semibold text-foreground">{it.deletedByName}</span> on{" "}
+                        {designDate(it.deletedAt)}
+                      </>
+                    )}
                     {it.reason ? ` · Reason: "${it.reason}"` : ""}
                   </div>
                   <div className="flex flex-wrap gap-1.5 pt-1 text-[11px]">
@@ -190,15 +239,17 @@ export function DesignTrashView({
                     <RotateCcw className="h-3.5 w-3.5" />
                     <span>{busy ? "Working…" : "Restore"}</span>
                   </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => handlePurge(it)}
-                    className="h-10 px-3.5 rounded-lg border border-danger-border bg-danger-soft hover:brightness-95 text-danger-text text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>Purge</span>
-                  </button>
+                  {it.batchStatus === "TRASHED" && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handlePurge(it)}
+                      className="h-10 px-3.5 rounded-lg border border-danger-border bg-danger-soft hover:brightness-95 text-danger-text text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>Purge</span>
+                    </button>
+                  )}
                 </div>
               </div>
             );

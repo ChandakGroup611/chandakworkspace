@@ -1533,11 +1533,12 @@ export async function fetchLiveTenderMatrixAction(): Promise<{
         slaStatusName: tr?.sla_status_code ? slaStMap.get(tr.sla_status_code) || tr.sla_status_code : null,
         lastReturnReason: tr?.last_return_reason || null,
         isClosed: !!tr?.is_closed,
+        slaPaused: !!tr?.sla_paused,
       };
     });
 
     const summary = {
-      totalDeliverables: Math.max((subPkgRes.data || []).length, drawings.length),
+      totalDeliverables: drawings.length,
       submitted: drawings.filter((d) => d.drawingRegisterStatus !== "Not Submitted").length,
       approved: drawings.filter(
         (d) =>
@@ -1566,7 +1567,7 @@ export async function fetchLiveTenderMatrixAction(): Promise<{
           d.coordinationStatusCode === "DRAWING_COORDINATION_COMPLETED" ||
           d.coordinationStatusCode === "CLOSED"
       ).length,
-      slaBreached: drawings.filter((d) => d.slaStatusCode === "SLA_BREACHED").length,
+      slaBreached: drawings.filter((d) => d.slaStatusCode === "SLA_BREACHED" && !d.isClosed && !(d as any).slaPaused).length,
     };
 
     return {

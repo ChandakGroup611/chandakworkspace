@@ -190,6 +190,7 @@ export async function previewEmailTemplate(moduleName: string, htmlBody: string)
       const { data } = await supabaseAdmin
         .from("tasks")
         .select("id, subject, task_code, description, start_date, end_date, created_by, assigned_to, parent_task_id, status_master(status_name), priority_master(priority_name), workspace:workspaces(workspace_name, workspace_code), parent:tasks!parent_task_id(subject)")
+        .eq("is_deleted", false)
         .limit(1)
         .maybeSingle();
 
@@ -236,6 +237,7 @@ export async function previewEmailTemplate(moduleName: string, htmlBody: string)
       const { data } = await supabaseAdmin
         .from("tickets")
         .select("id, code, title, description, creator_id, status_master(status_name), priority_master(priority_name)")
+        .eq("is_deleted", false)
         .limit(1)
         .maybeSingle();
 
@@ -264,6 +266,7 @@ export async function previewEmailTemplate(moduleName: string, htmlBody: string)
       const { data } = await supabaseAdmin
         .from("requirements")
         .select("id, title, code, requirement_details, approval_status, due_date, creator_id")
+        .eq("is_deleted", false)
         .limit(1)
         .maybeSingle();
 

@@ -1660,14 +1660,14 @@ export async function fetchLiveGfcHandoverAction(): Promise<{
         .select(`
           revision_id,
           dmac_transmittals (
-            id, transmittal_number, status, recipient_name, recipient_email, copies_count, issued_at, acknowledged_at
+            id, transmittal_number, status, is_deleted, recipient_name, recipient_email, copies_count, issued_at, acknowledged_at
           )
         `)
         .in("revision_id", revIds);
 
       for (const it of (items || []) as any[]) {
         const trm = Array.isArray(it.dmac_transmittals) ? it.dmac_transmittals[0] : it.dmac_transmittals;
-        if (!trm || trm.status === "CANCELLED") continue;
+        if (!trm || trm.is_deleted || trm.status === "CANCELLED") continue;
         const existing = transmittalByRev.get(it.revision_id);
         if (!existing || String(trm.issued_at || "") > String(existing.issued_at || "")) {
           transmittalByRev.set(it.revision_id, trm);

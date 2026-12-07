@@ -99,7 +99,7 @@ export async function fetchLiveDashboardMetrics() {
         .select(`id, task_code, created_at, updated_at, created_by, assigned_to, subject, status_id, status_master(status_name), priority_id, priority:priority_master(priority_name), end_date, parent_task_id, workspace_id`)
         .eq("is_deleted", false)
         .order("created_at", { ascending: false })
-        .limit(1000)
+        .limit(5000)
         .then(res => ({ data: res.data || [], error: res.error }));
     } else {
       const createdPromise = supabaseAdmin.from("tasks").select(`id, task_code, created_at, updated_at, created_by, assigned_to, subject, status_id, status_master(status_name), priority_id, priority:priority_master(priority_name), end_date, parent_task_id, workspace_id`).in('created_by', userIdsForScope).eq("is_deleted", false).order("created_at", { ascending: false }).limit(1000);
@@ -144,14 +144,15 @@ export async function fetchLiveDashboardMetrics() {
     let subTasksPromise: any;
     if (isSuperAdmin) {
       subTasksPromise = supabaseAdmin.from("sub_tasks")
-        .select(`id, created_at, updated_at, created_by, assigned_to, subject, status, task_id`)
+        .select(`id, created_at, updated_at, created_by, assigned_to, subject, status, task_id, tasks!inner(is_deleted)`)
         .eq("is_deleted", false)
+        .eq("tasks.is_deleted", false)
         .order("created_at", { ascending: false })
-        .limit(1000)
+        .limit(5000)
         .then(res => ({ data: res.data || [], error: res.error }));
     } else {
-      const createdSubPromise = supabaseAdmin.from("sub_tasks").select(`id, created_at, updated_at, created_by, assigned_to, subject, status, task_id`).in('created_by', userIdsForScope).eq("is_deleted", false).order("created_at", { ascending: false }).limit(1000);
-      const assignedSubPromise = supabaseAdmin.from("sub_tasks").select(`id, created_at, updated_at, created_by, assigned_to, subject, status, task_id`).in('assigned_to', userIdsForScope).eq("is_deleted", false).order("created_at", { ascending: false }).limit(1000);
+      const createdSubPromise = supabaseAdmin.from("sub_tasks").select(`id, created_at, updated_at, created_by, assigned_to, subject, status, task_id, tasks!inner(is_deleted)`).in('created_by', userIdsForScope).eq("is_deleted", false).eq("tasks.is_deleted", false).order("created_at", { ascending: false }).limit(2000);
+      const assignedSubPromise = supabaseAdmin.from("sub_tasks").select(`id, created_at, updated_at, created_by, assigned_to, subject, status, task_id, tasks!inner(is_deleted)`).in('assigned_to', userIdsForScope).eq("is_deleted", false).eq("tasks.is_deleted", false).order("created_at", { ascending: false }).limit(2000);
 
       subTasksPromise = Promise.all([createdSubPromise, assignedSubPromise]).then(([cRes, aRes]) => {
         if (cRes.error) return { data: null, error: cRes.error };
@@ -169,7 +170,7 @@ export async function fetchLiveDashboardMetrics() {
         .select(`id, code, created_at, updated_at, creator_id, title, status_id, status_master(status_name), priority_id, priority:priority_master(priority_name), due_date, assignee_id`)
         .eq("is_deleted", false)
         .order("created_at", { ascending: false })
-        .limit(1000)
+        .limit(5000)
         .then(res => ({ data: res.data || [], error: res.error }));
     } else {
       const createdTkPromise = supabaseAdmin.from("tickets").select(`id, code, created_at, updated_at, creator_id, title, status_id, status_master(status_name), priority_id, priority:priority_master(priority_name), due_date, assignee_id`).in('creator_id', userIdsForScope).eq("is_deleted", false).order("created_at", { ascending: false }).limit(1000);
@@ -191,7 +192,7 @@ export async function fetchLiveDashboardMetrics() {
         .select(`id, code, created_at, updated_at, creator_id, title, status_id, approval_status, status_master(status_name), due_date`)
         .eq("is_deleted", false)
         .order("created_at", { ascending: false })
-        .limit(1000);
+        .limit(5000);
     } else {
       requirementsPromise = supabaseAdmin
         .from("requirements")
@@ -209,7 +210,7 @@ export async function fetchLiveDashboardMetrics() {
         .select(`id, workspace_code, created_at, updated_at, workspace_name, parent_workspace_id, status_id, status_master(status_name), end_date, workspace_owner_id, created_by`)
         .eq('is_deleted', false)
         .order("created_at", { ascending: false })
-        .limit(500);
+        .limit(2000);
     } else {
       const idsToFetch = [...workspaceIds];
       workspacesPromise = idsToFetch.length > 0 ? supabaseAdmin
@@ -389,7 +390,7 @@ export async function fetchLiveDashboardMetrics() {
         slaRemainingMs: slaRemainingMs,
         isOverdue: isOverdue(t.end_date, status),
         isUnassigned: !assignedUserId,
-        isOnTimeResolved: status === "Resolved" && (!t.end_date || new Date(updatedAtDate).getTime() <= new Date(t.end_date).getTime()),
+        isOnTimeResolved: status === "Resolved" && (!t.end_date || new Date(updatedAtDate).getTime() <= new Date(t.end_date).getTime() + 24 * 3600 * 1000),
         isEnrolled: myEnrolledTaskIds.has(t.id)
       });
     });

@@ -3858,6 +3858,19 @@ export class DesignMasterStore {
    * Review-loop steps (submit, review, GFC) are saved on the server first; this reloads the
    * register projection so every screen shows what the database now holds.
    */
+  public static async refreshAll(): Promise<void> {
+    const res = await fetchFullDesignTrackingState();
+    if (res.success && res.data) {
+      const state = this.getState();
+      if (Array.isArray(res.data.drawings) && res.data.drawings.length === 0) state.drawings = [];
+      if (Array.isArray(res.data.rfis) && res.data.rfis.length === 0) state.rfis = [];
+      if (Array.isArray(res.data.transmittals) && res.data.transmittals.length === 0) state.transmittals = [];
+      this.hydrateFromDatabase(res.data);
+    } else {
+      await this.refreshDrawings();
+    }
+  }
+
   public static async refreshDrawings(): Promise<void> {
     const res = await fetchDrawingRegisterRowsAction();
     if (res.success && res.rows) {
@@ -3911,11 +3924,11 @@ export class DesignMasterStore {
         await this.refreshDrawings();
         return { success: false, error: res.error || "Could not remove drawing." };
       }
-      await this.refreshDrawings();
+      await this.refreshAll();
       return { success: true, counts: res.counts };
     } catch (err: any) {
       console.error("Failed to sync Drawing delete to database:", err);
-      await this.refreshDrawings();
+      await this.refreshAll();
       return { success: false, error: err?.message || "Failed to delete drawing." };
     }
   }

@@ -436,6 +436,7 @@ async function autoHydratePayload(payload: any, moduleName?: string) {
         .from('tasks')
         .select('id, subject, description, priority_id, status_id, start_date, end_date, assigned_to, created_by, workspace_id, parent_task_id')
         .eq('id', payload.entity_id)
+        .eq('is_deleted', false)
         .maybeSingle();
 
       if (task) {
@@ -458,6 +459,7 @@ async function autoHydratePayload(payload: any, moduleName?: string) {
               .from('workspaces')
               .select('workspace_name, workspace_code')
               .eq('id', task.workspace_id)
+              .eq('is_deleted', false)
               .maybeSingle();
             if (ws) {
               if (!hydrated.workspace_name) hydrated.workspace_name = ws.workspace_name;
@@ -475,6 +477,7 @@ async function autoHydratePayload(payload: any, moduleName?: string) {
               .from('tasks')
               .select('subject')
               .eq('id', task.parent_task_id)
+              .eq('is_deleted', false)
               .maybeSingle();
             if (parentTask?.subject) {
               hydrated.parent_task_name = parentTask.subject;
@@ -503,6 +506,7 @@ async function autoHydratePayload(payload: any, moduleName?: string) {
                   .from('tickets')
                   .select('code')
                   .eq('id', req.source_ticket_id)
+                  .eq('is_deleted', false)
                   .maybeSingle();
                 if (ticket?.code) hydrated.ticket_no = ticket.code;
               } else if (req.code) {
@@ -910,16 +914,16 @@ async function resolveRecipientType(type: string, moduleName: string, payload: a
         ids.push(payload.creator_id);
       } else if (payload.entity_id) {
         if (moduleName === "Task") {
-          const { data } = await supabaseAdmin.from("tasks").select("created_by").eq("id", payload.entity_id).maybeSingle();
+          const { data } = await supabaseAdmin.from("tasks").select("created_by").eq("id", payload.entity_id).eq("is_deleted", false).maybeSingle();
           if (data?.created_by) ids.push(data.created_by);
         } else if (moduleName === "Ticket") {
-          const { data } = await supabaseAdmin.from("tickets").select("creator_id").eq("id", payload.entity_id).maybeSingle();
+          const { data } = await supabaseAdmin.from("tickets").select("creator_id").eq("id", payload.entity_id).eq("is_deleted", false).maybeSingle();
           if (data?.creator_id) ids.push(data.creator_id);
         } else if (moduleName === "Requirement") {
-          const { data } = await supabaseAdmin.from("requirements").select("creator_id").eq("id", payload.entity_id).maybeSingle();
+          const { data } = await supabaseAdmin.from("requirements").select("creator_id").eq("id", payload.entity_id).eq("is_deleted", false).maybeSingle();
           if (data?.creator_id) ids.push(data.creator_id);
         } else if (moduleName === "Workspace") {
-          const { data } = await supabaseAdmin.from("workspaces").select("created_by, workspace_owner_id").eq("id", payload.entity_id).maybeSingle();
+          const { data } = await supabaseAdmin.from("workspaces").select("created_by, workspace_owner_id").eq("id", payload.entity_id).eq("is_deleted", false).maybeSingle();
           if (data?.created_by) ids.push(data.created_by);
           else if (data?.workspace_owner_id) ids.push(data.workspace_owner_id);
         }
@@ -931,19 +935,19 @@ async function resolveRecipientType(type: string, moduleName: string, payload: a
         ids.push(payload.assigned_to);
       } else if (payload.entity_id) {
         if (moduleName === "Task") {
-          const { data } = await supabaseAdmin.from("tasks").select("assigned_to").eq("id", payload.entity_id).maybeSingle();
+          const { data } = await supabaseAdmin.from("tasks").select("assigned_to").eq("id", payload.entity_id).eq("is_deleted", false).maybeSingle();
           if (data?.assigned_to) ids.push(data.assigned_to);
         } else if (moduleName === "Ticket") {
-          const { data } = await supabaseAdmin.from("tickets").select("assignee_id").eq("id", payload.entity_id).maybeSingle();
+          const { data } = await supabaseAdmin.from("tickets").select("assignee_id").eq("id", payload.entity_id).eq("is_deleted", false).maybeSingle();
           if (data?.assignee_id) ids.push(data.assignee_id);
         } else if (moduleName === "Requirement") {
           const { data: tasks } = await supabaseAdmin.from("requirement_tasks").select("task_id").eq("requirement_id", payload.entity_id);
           if (tasks && tasks.length > 0) {
-             const { data: assigned } = await supabaseAdmin.from("tasks").select("assigned_to").in("id", tasks.map(t => t.task_id));
+             const { data: assigned } = await supabaseAdmin.from("tasks").select("assigned_to").in("id", tasks.map(t => t.task_id)).eq("is_deleted", false);
              if (assigned) assigned.forEach(a => { if(a.assigned_to) ids.push(a.assigned_to); });
           }
         } else if (moduleName === "Workspace") {
-          const { data: ws } = await supabaseAdmin.from("workspaces").select("workspace_owner_id").eq("id", payload.entity_id).maybeSingle();
+          const { data: ws } = await supabaseAdmin.from("workspaces").select("workspace_owner_id").eq("id", payload.entity_id).eq("is_deleted", false).maybeSingle();
           if (ws?.workspace_owner_id) ids.push(ws.workspace_owner_id);
           const { data: members } = await supabaseAdmin.from("workspace_members").select("user_id").eq("workspace_id", payload.entity_id).eq("is_deleted", false);
           if (members) members.forEach(m => { if (m.user_id) ids.push(m.user_id); });
@@ -1037,16 +1041,16 @@ async function resolveRecipientType(type: string, moduleName: string, payload: a
       } else if (payload.owner_id) {
         ids.push(payload.owner_id);
       } else if (payload.workspace_id) {
-        const { data } = await supabaseAdmin.from("workspaces").select("workspace_owner_id").eq("id", payload.workspace_id).maybeSingle();
+        const { data } = await supabaseAdmin.from("workspaces").select("workspace_owner_id").eq("id", payload.workspace_id).eq("is_deleted", false).maybeSingle();
         if (data?.workspace_owner_id) ids.push(data.workspace_owner_id);
       } else if (payload.entity_id) {
         if (moduleName === "Workspace") {
-          const { data } = await supabaseAdmin.from("workspaces").select("workspace_owner_id").eq("id", payload.entity_id).maybeSingle();
+          const { data } = await supabaseAdmin.from("workspaces").select("workspace_owner_id").eq("id", payload.entity_id).eq("is_deleted", false).maybeSingle();
           if (data?.workspace_owner_id) ids.push(data.workspace_owner_id);
         } else if (moduleName === "Task") {
-          const { data: task } = await supabaseAdmin.from("tasks").select("workspace_id").eq("id", payload.entity_id).maybeSingle();
+          const { data: task } = await supabaseAdmin.from("tasks").select("workspace_id").eq("id", payload.entity_id).eq("is_deleted", false).maybeSingle();
           if (task?.workspace_id) {
-            const { data: ws } = await supabaseAdmin.from("workspaces").select("workspace_owner_id").eq("id", task.workspace_id).maybeSingle();
+            const { data: ws } = await supabaseAdmin.from("workspaces").select("workspace_owner_id").eq("id", task.workspace_id).eq("is_deleted", false).maybeSingle();
             if (ws?.workspace_owner_id) ids.push(ws.workspace_owner_id);
           }
         }
@@ -1078,7 +1082,7 @@ async function resolveRecipientType(type: string, moduleName: string, payload: a
       } else if (payload.approver_id) {
         ids.push(payload.approver_id);
       } else if (payload.entity_id && moduleName === "Requirement") {
-        const { data: req } = await supabaseAdmin.from("requirements").select("current_assignee_id, owner_id").eq("id", payload.entity_id).maybeSingle();
+        const { data: req } = await supabaseAdmin.from("requirements").select("current_assignee_id, owner_id").eq("id", payload.entity_id).eq("is_deleted", false).maybeSingle();
         if (req?.current_assignee_id) ids.push(req.current_assignee_id);
         else if (req?.owner_id) ids.push(req.owner_id);
       }
@@ -1089,10 +1093,10 @@ async function resolveRecipientType(type: string, moduleName: string, payload: a
       else if (payload.created_by) ids.push(payload.created_by);
       else if (payload.creator_id) ids.push(payload.creator_id);
       else if (payload.entity_id && moduleName === "Ticket") {
-        const { data: t } = await supabaseAdmin.from("tickets").select("creator_id").eq("id", payload.entity_id).maybeSingle();
+        const { data: t } = await supabaseAdmin.from("tickets").select("creator_id").eq("id", payload.entity_id).eq("is_deleted", false).maybeSingle();
         if (t?.creator_id) ids.push(t.creator_id);
       } else if (payload.entity_id && moduleName === "Requirement") {
-        const { data: r } = await supabaseAdmin.from("requirements").select("requester_id, creator_id").eq("id", payload.entity_id).maybeSingle();
+        const { data: r } = await supabaseAdmin.from("requirements").select("requester_id, creator_id").eq("id", payload.entity_id).eq("is_deleted", false).maybeSingle();
         if (r?.requester_id) ids.push(r.requester_id);
         else if (r?.creator_id) ids.push(r.creator_id);
       }

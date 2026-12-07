@@ -347,9 +347,24 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
         }
       }
 
-      const isUpcoming = m.dueDate && !isResolved && 
-        (new Date(m.dueDate).getTime() - Date.now()) / (1000 * 3600 * 24) >= 0 && 
-        (new Date(m.dueDate).getTime() - Date.now()) / (1000 * 3600 * 24) <= 3;
+      const dueEndIstMs = m.dueDate
+        ? new Date(`${String(m.dueDate).slice(0, 10)}T23:59:59+05:30`).getTime()
+        : NaN;
+      const istTodayStartMs = new Date(`${new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10)}T00:00:00+05:30`).getTime();
+      const isUpcoming = Boolean(m.dueDate) && !isResolved && !Number.isNaN(dueEndIstMs) &&
+        dueEndIstMs >= istTodayStartMs &&
+        (dueEndIstMs - istTodayStartMs) <= 4 * 24 * 3600 * 1000;
+
+      // Unified SLA rollup across all actionable modules
+      if (isResolved) {
+        healthy++;
+      } else if (isEscalated || m.isOverdue) {
+        breached++;
+      } else if (!Number.isNaN(dueEndIstMs) && dueEndIstMs - Date.now() <= 3 * 24 * 3600 * 1000) {
+        warning++;
+      } else {
+        healthy++;
+      }
 
       if (m.module === 'Workspaces') {
         wsTotal++;
@@ -361,19 +376,6 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
         tasksTotal++;
         if (isResolved) tasksResolved++;
         if (isUpcoming) tasksUpcoming++;
-        
-        // SLA logic strictly for Tasks
-        if (isResolved) {
-          healthy++;
-        } else {
-          if (isEscalated || m.isOverdue) {
-            breached++;
-          } else if (m.dueDate && new Date(m.dueDate).getTime() - Date.now() <= 3 * 24 * 3600 * 1000) {
-            warning++;
-          } else {
-            healthy++;
-          }
-        }
       } else if (m.module === 'Sub Tasks') {
         subTasksTotal++;
         if (isResolved) subTasksResolved++;
@@ -789,7 +791,7 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
                     <div className="mt-3 grid grid-cols-3 gap-2 text-left">
                       <button type="button" onClick={() => openSlice("open", "Open / Active")} className="rounded-xl app-hero-box px-3 py-2 text-left hover:brightness-110">
                         <span className="flex items-center gap-1.5 text-[11.5px] app-hero-muted"><span aria-hidden className="h-2 w-2 rounded-full bg-chart-1" />Open</span>
-                        <span className="block text-[18px] font-bold tabular-nums">{heroOnTrack}</span>
+                        <span className="block text-[18px] font-bold tabular-nums">{heroHealth.open}</span>
                       </button>
                       <button type="button" onClick={() => openSlice("overdue", "Overdue")} className="rounded-xl app-hero-box px-3 py-2 text-left hover:brightness-110">
                         <span className="flex items-center gap-1.5 text-[11.5px] app-hero-muted"><span aria-hidden className="h-2 w-2 rounded-full bg-danger-solid" />Overdue</span>

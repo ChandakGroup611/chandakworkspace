@@ -749,7 +749,7 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                       </div>
                       {item.approvedDate && (
                         <div className="flex items-center gap-1 text-success-text whitespace-nowrap mt-0.5">
-                          <span>GFC:</span>
+                          <span>{item.status === "Approved (GFC)" || item.status === "Site Handed Over" ? "GFC:" : "Approved:"}</span>
                           <span>{designDate(item.approvedDate)}</span>
                         </div>
                       )}

@@ -261,10 +261,6 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
           const matchFloor = (d.title || "").toLowerCase().includes(fl.name.toLowerCase()) ||
                              (d.code || "").toLowerCase().includes(fl.code.toLowerCase());
           return matchDisc && matchFloor;
-        }) || towerDrawings.find(d => {
-          return d.discipline?.toLowerCase().includes(dp.name.toLowerCase()) ||
-                 dp.name?.toLowerCase().includes(d.discipline?.toLowerCase()) ||
-                 d.discipline === dp.code;
         });
 
         if (matchedDrawing) {

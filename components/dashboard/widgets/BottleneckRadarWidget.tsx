@@ -5,6 +5,7 @@ import { BaseWidget } from "./BaseWidget";
 import { Hourglass, AlertOctagon, Clock, ArrowUpRight, CheckCircle2, ChevronRight, Layers } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { DrillDownFilter } from "./MetricsListModal";
+import { isItemResolved } from "@/lib/dashboard/metric-filters";
 
 interface BottleneckRadarWidgetProps {
   metrics?: any[];
@@ -25,7 +26,7 @@ export function BottleneckRadarWidget({ metrics = [], onDrillDown }: BottleneckR
     const stuckApprovals: any[] = [];
 
     metrics.forEach(m => {
-      if (m.status === "Resolved") return;
+      if (isItemResolved(m)) return;
       activeItemCount++;
 
       const days = m.daysInStatus || 0;

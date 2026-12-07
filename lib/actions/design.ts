@@ -80,7 +80,7 @@ export async function fetchDrawingsListAction(filters?: {
         gfcRecipient: d.gfc_recipient || undefined
       }));
     } else {
-      list = await DesignTrackingService.getDrawings(filters);
+      list = [];
     }
 
     if (filters?.query?.trim()) {
@@ -132,8 +132,7 @@ export async function fetchGfcReleasesAction(): Promise<{
       console.warn("Fallback to local GFC releases:", e);
     }
 
-    const releases = await DesignTrackingService.getGfcReleases();
-    return { success: true, releases };
+    return { success: true, releases: [] };
   } catch (err: any) {
     return { success: false, releases: [], error: err.message || "Failed to fetch GFC releases" };
   }

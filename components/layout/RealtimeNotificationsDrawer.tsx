@@ -107,16 +107,16 @@ export default function RealtimeNotificationsDrawer() {
           ? supabase.from("user_master").select("id, full_name").in("id", validActorUuids)
           : Promise.resolve({ data: [] as any[] }),
         taskUuids.size > 0
-          ? supabase.from("tasks").select("id, subject").in("id", Array.from(taskUuids))
+          ? supabase.from("tasks").select("id, subject").in("id", Array.from(taskUuids)).eq("is_deleted", false)
           : Promise.resolve({ data: [] as any[] }),
         workspaceUuids.size > 0
-          ? supabase.from("workspaces").select("id, workspace_name, workspace_code").in("id", Array.from(workspaceUuids))
+          ? supabase.from("workspaces").select("id, workspace_name, workspace_code").in("id", Array.from(workspaceUuids)).eq("is_deleted", false)
           : Promise.resolve({ data: [] as any[] }),
         designUuids.size > 0
-          ? supabase.from("dmac_drawings").select("id, drawing_number, title").in("id", Array.from(designUuids))
+          ? supabase.from("dmac_drawings").select("id, drawing_number, title").in("id", Array.from(designUuids)).is("deleted_at", null)
           : Promise.resolve({ data: [] as any[] }),
         ticketUuids.size > 0
-          ? supabase.from("tickets").select("id, code, title").in("id", Array.from(ticketUuids))
+          ? supabase.from("tickets").select("id, code, title").in("id", Array.from(ticketUuids)).eq("is_deleted", false)
           : Promise.resolve({ data: [] as any[] }),
       ]);
 
@@ -136,11 +136,22 @@ export default function RealtimeNotificationsDrawer() {
         entityLabelMap[tk.id] = [tk.code, tk.title].filter(Boolean).join(" · ");
       }
 
-      return rawData.map((n: any) => ({
-        ...n,
-        actor_name: userMap[n.actor] || n.actor,
-        resolved_entity_label: entityLabelMap[n.entity_id] || undefined,
-      }));
+      const activeTaskSet = new Set((tasksRes.data || []).map((t: any) => t.id));
+      const activeDesignSet = new Set((designsRes.data || []).map((d: any) => d.id));
+
+      return rawData
+        .filter((n: any) => {
+          const eid = n.entity_id;
+          if (!eid) return true;
+          if (taskUuids.has(eid) && !activeTaskSet.has(eid)) return false;
+          if (designUuids.has(eid) && !activeDesignSet.has(eid)) return false;
+          return true;
+        })
+        .map((n: any) => ({
+          ...n,
+          actor_name: userMap[n.actor] || n.actor,
+          resolved_entity_label: entityLabelMap[n.entity_id] || undefined,
+        }));
     },
     staleTime: 60000,
   });

@@ -57,6 +57,7 @@ export async function loadDrawingContext(drawingId: string): Promise<DrawingCont
       "id, drawing_number, title, project_id, department_id, design_owner_id, engineering_reviewer_id, latest_rev_no, legacy_drawing_id, dmac_projects!inner(name, legacy_design_project_id)"
     )
     .eq("id", drawingId)
+    .is("deleted_at", null)
     .maybeSingle();
   if (!data) return null;
   const p = (data as any).dmac_projects;

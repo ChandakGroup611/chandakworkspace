@@ -908,9 +908,10 @@ export async function deleteTransmittalAction(transmittalId: string): Promise<{ 
   try {
     await requireDesign("transmittals");
     const supabase = await getSupabase();
-    const { error } = await supabase.from("design_transmittals").delete().eq("id", transmittalId);
+    const patch = { is_deleted: true, deleted_at: new Date().toISOString() };
+    const { error } = await supabase.from("design_transmittals").update(patch).eq("id", transmittalId);
     if (error) {
-      const adminRes = await supabaseAdmin.from("design_transmittals").delete().eq("id", transmittalId);
+      const adminRes = await supabaseAdmin.from("design_transmittals").update(patch).eq("id", transmittalId);
       if (adminRes.error) throw adminRes.error;
     }
     return { success: true };
@@ -969,9 +970,10 @@ export async function deleteRfiAction(rfiId: string): Promise<{ success: boolean
     const supabase = await getSupabase();
     const { data: rfiRow } = await supabase.from("design_rfis").select("project_id").eq("id", rfiId).maybeSingle();
     await requireDesign("rfis", rfiRow?.project_id || undefined);
-    const { error } = await supabase.from("design_rfis").delete().eq("id", rfiId);
+    const patch = { is_deleted: true, deleted_at: new Date().toISOString() };
+    const { error } = await supabase.from("design_rfis").update(patch).eq("id", rfiId);
     if (error) {
-      const adminRes = await supabaseAdmin.from("design_rfis").delete().eq("id", rfiId);
+      const adminRes = await supabaseAdmin.from("design_rfis").update(patch).eq("id", rfiId);
       if (adminRes.error) throw adminRes.error;
     }
     return { success: true };
