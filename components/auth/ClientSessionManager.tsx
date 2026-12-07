@@ -67,6 +67,17 @@ export default function ClientSessionManager() {
           }
         } catch {}
 
+        if (!isConcurrent) {
+          // Try refreshing the Supabase session before treating a 401 as a session timeout
+          try {
+            const supabase = createClient();
+            const { data: refreshData, error: refreshErr } = await supabase.auth.refreshSession();
+            if (!refreshErr && refreshData?.session) {
+              return;
+            }
+          } catch {}
+        }
+
         console.warn("[SessionManager] Server returned 401. Session expired or superseded.");
         if (isMountedRef.current) {
           const isAuthPage = window.location.pathname.startsWith('/login') || window.location.pathname.startsWith('/register');
@@ -143,12 +154,15 @@ export default function ClientSessionManager() {
     }
   }, []);
 
-  // ── Check if the session is still valid (JWT check) ─────────────
+  // ── Check if the session is still valid (JWT + refresh check) ───
   const checkSessionValidity = useCallback(async (): Promise<boolean> => {
     try {
       const supabase = createClient();
       const { data: { user }, error } = await supabase.auth.getUser();
-      return !error && !!user;
+      if (!error && user) return true;
+      // Attempt silent token refresh before treating the session as timed out
+      const { data: refreshed, error: refreshErr } = await supabase.auth.refreshSession();
+      return !refreshErr && !!refreshed?.session?.user;
     } catch {
       return false;
     }
