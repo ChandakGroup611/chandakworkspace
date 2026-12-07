@@ -8,7 +8,7 @@ import DashboardDetailsClient from "@/components/dashboard/DashboardDetailsClien
 import { ListPageSkeleton } from "@/components/ui/AppSkeleton";
 
 export const metadata = {
-  title: "Dashboard Details · Chandak Workspace",
+  title: "All deliverables · Chandak Workspace",
 };
 
 export const dynamic = "force-dynamic";
@@ -43,7 +43,7 @@ export default async function DashboardDetailsPage() {
         <DashboardDetailsClient
           initialMetrics={result.data || []}
           backHref="/dashboards"
-          backLabel="Back to Dashboards"
+          backLabel="Dashboards"
         />
       </Suspense>
     </PageContainer>

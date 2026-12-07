@@ -213,6 +213,8 @@ export default function LoginPage() {
       setLoading(true);
       const newToken = crypto.randomUUID();
       if (typeof window !== "undefined") {
+        // play the gold Chandak opening once on the first page after signing in (owner, 7 Dec 2026)
+        try { sessionStorage.setItem("cw_boot_next", "1"); } catch {}
         localStorage.setItem("app_session_token", newToken);
         if (user?.id) localStorage.setItem("chandak_messenger_user_id", user.id);
         if (user?.email) localStorage.setItem("chandak_messenger_user_email", user.email);
@@ -293,6 +295,8 @@ export default function LoginPage() {
       }
 
       const callbackUrl = `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
+      // play the gold Chandak opening on the first page after Microsoft sign-in (owner, 7 Dec 2026)
+      try { sessionStorage.setItem("cw_boot_next", "1"); } catch {}
 
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'azure',
@@ -321,7 +325,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="relative flex h-screen w-full bg-background text-foreground font-sans overflow-hidden">
+    <div className="relative flex h-dvh w-full bg-background text-foreground font-sans overflow-hidden">
       {/* idle "live screen" after 5 minutes without input */}
       <LoginScreensaver disabled={loading || ssoLoading} />
       <div className={loginBlend.seam} aria-hidden />
@@ -350,8 +354,8 @@ export default function LoginPage() {
       {/* RIGHT PANEL - Authentication Form */}
       <div className="w-full lg:w-1/2 h-full flex flex-col overflow-y-auto bg-background lg:bg-transparent relative text-foreground">
         <LoginFormBackdrop />
-        <div className="flex-1 flex items-center justify-center p-6 lg:p-12 xl:p-24 relative z-10 min-h-full">
-          <div className={`w-full max-w-[440px] relative mt-8 lg:mt-0 ${formMotion.card}`}>
+        <div className="flex-1 flex items-center justify-center px-5 py-4 sm:p-6 lg:p-12 xl:p-24 relative z-10 min-h-full">
+          <div className={`w-full max-w-[440px] relative mt-6 lg:mt-0 ${formMotion.card}`}>
             
             {/* Crest logo badge straddling the top border */}
             <div className={formMotion.logoBadgeContainer}>
@@ -368,12 +372,12 @@ export default function LoginPage() {
             </div>
 
             {/* phones and tablets: compact animated header */}
-            <div className="relative mb-6 mt-6 overflow-hidden rounded-xl lg:hidden">
+            <div className="login-compact-scene relative mb-3 mt-5 overflow-hidden rounded-xl lg:hidden">
               <LoginScene3D variant="compact" />
             </div>
 
-            <div className={`mb-8 pt-5 lg:pt-6 ${formMotion.item}`} style={{ "--d": 0 } as React.CSSProperties}>
-              <h2 className={`mb-3 text-[22px] font-semibold text-heading ${formMotion.underline}`}>
+            <div className={`mb-4 pt-2 lg:mb-8 lg:pt-6 ${formMotion.item}`} style={{ "--d": 0 } as React.CSSProperties}>
+              <h2 className={`mb-2 lg:mb-3 text-[22px] font-semibold text-heading ${formMotion.underline}`}>
                 Sign in
               </h2>
               <p className="text-[13.5px] text-subtle">
@@ -383,7 +387,7 @@ export default function LoginPage() {
 
             {/* Desktop Notification Alert Enable */}
             {notifPerm === "default" && (
-              <div className="mb-5 flex items-center justify-between gap-3 rounded-lg border border-info-border bg-info-soft p-3 text-xs text-foreground animate-in fade-in duration-200">
+              <div className="mb-5 hidden items-center justify-between gap-3 rounded-lg border border-info-border bg-info-soft p-3 text-xs lg:flex text-foreground animate-in fade-in duration-200">
                 <div className="flex items-center gap-2">
                   <Bell className="h-4 w-4 text-info-text shrink-0" />
                   <span className="font-medium">Get desktop message alerts even when logged out</span>
@@ -430,8 +434,10 @@ export default function LoginPage() {
               </div>
             )}
 
+            {/* Phones: "Continue with Microsoft" first (most people sign in with it), then "or", then email. Laptops: unchanged. */}
+            <div className="flex flex-col">
             {/* Form */}
-            <form onSubmit={handleStandardAuthSubmit} className="space-y-4">
+            <form onSubmit={handleStandardAuthSubmit} className="order-3 space-y-4 lg:order-none">
               <div className={formMotion.item} style={{ "--d": 1 } as React.CSSProperties}>
               <AppInput 
                 label="Email address"
@@ -486,13 +492,13 @@ export default function LoginPage() {
             </form>
 
             {/* lines on either side of "or" (no background patch, so the animated backdrop shows through) */}
-            <div className={`flex items-center gap-3 py-6 ${formMotion.item}`} style={{ "--d": 4 } as React.CSSProperties}>
+            <div className={`order-2 flex items-center gap-3 py-4 lg:order-none lg:py-6 ${formMotion.item}`} style={{ "--d": 4 } as React.CSSProperties}>
               <span className="flex-1 border-t border-border"></span>
               <span className="text-[12.5px] text-muted">or</span>
               <span className="flex-1 border-t border-border"></span>
             </div>
 
-            <div className={formMotion.item} style={{ "--d": 5 } as React.CSSProperties}>
+            <div className={`order-1 lg:order-none ${formMotion.item}`} style={{ "--d": 5 } as React.CSSProperties}>
             <AppButton
               type="button"
               variant="secondary"
@@ -521,6 +527,7 @@ export default function LoginPage() {
                 </div>
               )}
             </AppButton>
+            </div>
             </div>
 
           </div>

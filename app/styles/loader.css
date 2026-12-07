@@ -1,0 +1,96 @@
+/* Chandak loader (owner decision 7 Dec 2026, boards 23-25): five styles built from the Chandak
+   pyramid, taken in a shuffled rotation; colours always come from the active theme's accent. */
+
+.cwl { --a: var(--accent-primary); --s: var(--bg-surface); position: relative; display: inline-block; flex: none; }
+.cwl-in { animation: cwl-show 0.25s ease-out 0.2s both; } /* quick loads never flash it */
+@keyframes cwl-show { from { opacity: 0; } to { opacity: 1; } }
+
+.cwl-iso { position: absolute; left: 50%; width: 0; height: 0; transform-style: preserve-3d; transform: rotateX(58deg) rotateZ(45deg); }
+.cwl-b, .cwl-w { position: absolute; width: var(--sz); height: var(--sz); left: calc(var(--sz) / -2); top: calc(var(--sz) / -2); transform-style: preserve-3d; transform: translateZ(var(--z, 0px)); }
+.cwl-tp { position: absolute; inset: 0; transform: translateZ(var(--t)); border-radius: 2px; background: linear-gradient(135deg, color-mix(in srgb, var(--c) 82%, #fff), var(--c)); }
+.cwl-fs { position: absolute; left: 0; top: 100%; width: 100%; height: var(--t); transform-origin: top; transform: rotateX(90deg); background: color-mix(in srgb, var(--c) 68%, #000); }
+.cwl-fe { position: absolute; top: 0; left: 100%; width: var(--t); height: 100%; transform-origin: left; transform: rotateY(-90deg); background: color-mix(in srgb, var(--c) 45%, #000); }
+
+/* A · build the pyramid */
+.cwl-A .cwl-b { animation: 3.2s cubic-bezier(0.3, 0.9, 0.3, 1.12) infinite; animation-name: var(--k); transform: translateZ(var(--z)) scale(0); }
+.cwl-glow { position: absolute; width: var(--sz); height: var(--sz); left: calc(var(--sz) / -2); top: calc(var(--sz) / -2); border-radius: 30%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--a) 35%, transparent), transparent); animation: cwl-glow 3.2s ease-in-out infinite; }
+@keyframes cwl-glow { 0%, 50% { opacity: 0.35; transform: scale(0.8); } 70% { opacity: 1; transform: scale(1.15); } 88%, 100% { opacity: 0.35; transform: scale(0.8); } }
+@keyframes cwl-a0 { 0%, 3% { transform: translateZ(calc(var(--z) + var(--fall))) scale(0); } 7% { transform: translateZ(calc(var(--z) + var(--fall) * 0.66)) scale(0.6); } 15%, 84% { transform: translateZ(var(--z)) scale(1); } 94%, 100% { transform: translateZ(0px) scale(0); } }
+@keyframes cwl-a1 { 0%, 10% { transform: translateZ(calc(var(--z) + var(--fall))) scale(0); } 14% { transform: translateZ(calc(var(--z) + var(--fall) * 0.66)) scale(0.6); } 22%, 84% { transform: translateZ(var(--z)) scale(1); } 94%, 100% { transform: translateZ(0px) scale(0); } }
+@keyframes cwl-a2 { 0%, 17% { transform: translateZ(calc(var(--z) + var(--fall))) scale(0); } 21% { transform: translateZ(calc(var(--z) + var(--fall) * 0.66)) scale(0.6); } 29%, 84% { transform: translateZ(var(--z)) scale(1); } 94%, 100% { transform: translateZ(0px) scale(0); } }
+@keyframes cwl-a3 { 0%, 24% { transform: translateZ(calc(var(--z) + var(--fall))) scale(0); } 28% { transform: translateZ(calc(var(--z) + var(--fall) * 0.66)) scale(0.6); } 36%, 84% { transform: translateZ(var(--z)) scale(1); } 94%, 100% { transform: translateZ(0px) scale(0); } }
+@keyframes cwl-a4 { 0%, 31% { transform: translateZ(calc(var(--z) + var(--fall))) scale(0); } 35% { transform: translateZ(calc(var(--z) + var(--fall) * 0.66)) scale(0.6); } 43%, 84% { transform: translateZ(var(--z)) scale(1); } 94%, 100% { transform: translateZ(0px) scale(0); } }
+@keyframes cwl-a5 { 0%, 38% { transform: translateZ(calc(var(--z) + var(--fall))) scale(0); } 42% { transform: translateZ(calc(var(--z) + var(--fall) * 0.66)) scale(0.6); } 50%, 84% { transform: translateZ(var(--z)) scale(1); } 94%, 100% { transform: translateZ(0px) scale(0); } }
+@keyframes cwl-a6 { 0%, 45% { transform: translateZ(calc(var(--z) + var(--fall))) scale(0); } 49% { transform: translateZ(calc(var(--z) + var(--fall) * 0.66)) scale(0.6); } 57%, 84% { transform: translateZ(var(--z)) scale(1); } 94%, 100% { transform: translateZ(0px) scale(0); } }
+
+/* B · skyline wave */
+@property --cwl-t { syntax: "<length>"; inherits: true; initial-value: 10px; }
+.cwl-B .cwl-w { --t: var(--cwl-t); animation: cwl-wave 1.3s ease-in-out infinite; }
+@keyframes cwl-wave { 0%, 100% { --cwl-t: var(--lo); } 50% { --cwl-t: var(--hi); } }
+
+/* C · turning pyramid */
+.cwl-C .cwl-iso { animation: cwl-spin 4s linear infinite; }
+@keyframes cwl-spin { from { transform: rotateX(58deg) rotateZ(45deg); } to { transform: rotateX(58deg) rotateZ(405deg); } }
+
+/* D · module orbit */
+.cwl-orbit { position: absolute; left: 0; top: 0; transform-style: preserve-3d; animation: cwl-orb 5s linear infinite; }
+@keyframes cwl-orb { to { transform: rotateZ(360deg); } }
+.cwl-oc { position: absolute; transform-style: preserve-3d; }
+.cwl-D .cwl-oc .cwl-b { animation: cwl-bob 1.6s ease-in-out infinite; }
+@keyframes cwl-bob { 0%, 100% { transform: translateZ(0); } 50% { transform: translateZ(var(--bob)); } }
+
+/* E · logo stripes (also every small loader) */
+.cwl-E { display: inline-flex; align-items: center; justify-content: center; }
+.cwl-stripes { display: flex; flex-direction: column; align-items: center; }
+.cwl-stripes span { border-radius: 2px; animation: cwl-stripe 2.6s cubic-bezier(0.3, 0.9, 0.3, 1) infinite both; }
+@keyframes cwl-stripe { 0% { transform: scaleX(0); } 18%, 72% { transform: scaleX(1); } 88%, 100% { transform: scaleX(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .cwl *, .cwl-in { animation: none !important; }
+  .cwl-A .cwl-b { transform: translateZ(var(--z)) scale(1); }
+}
+
+/* Opening screen of the installed app: the Chandak pyramid in shiny gold on dark (owner, 7 Dec 2026). */
+.gp-iso{position:absolute;left:50%;width:0;height:0;transform-style:preserve-3d;transform:rotateX(58deg) rotateZ(45deg)}
+.gp-spin{animation:gp-spin 4.5s linear infinite}
+@keyframes gp-spin{from{transform:rotateX(58deg) rotateZ(45deg)}to{transform:rotateX(58deg) rotateZ(405deg)}}
+.gp-b{position:absolute;width:var(--sz);height:var(--sz);left:calc(var(--sz)/-2);top:calc(var(--sz)/-2);transform-style:preserve-3d;transform:translateZ(var(--z))}
+.gp-tp{position:absolute;inset:0;transform:translateZ(var(--t));border-radius:1.5%;
+  background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.55) 48%,transparent 60%) 0 0/250% 100%,
+             linear-gradient(135deg,color-mix(in srgb,var(--c) 45%,#fff) 0%,var(--c) 45%,color-mix(in srgb,var(--c) 78%,#3b1d00) 100%);
+  box-shadow:inset 0 0 0 1px rgba(255,240,200,.55);animation:gp-sheen 3s ease-in-out infinite;animation-delay:var(--sd,0s)}
+@keyframes gp-sheen{0%,35%{background-position:120% 0,0 0}70%,100%{background-position:-60% 0,0 0}}
+.gp-fs{position:absolute;left:0;top:100%;width:100%;height:var(--t);transform-origin:top;transform:rotateX(90deg);background:linear-gradient(90deg,color-mix(in srgb,var(--c) 72%,#2a1400),color-mix(in srgb,var(--c) 92%,#fff6d8))}
+.gp-fe{position:absolute;top:0;left:100%;width:var(--t);height:100%;transform-origin:left;transform:rotateY(-90deg);background:color-mix(in srgb,var(--c) 48%,#1a0c00)}
+.gp-glow{position:absolute;width:var(--sz);height:var(--sz);left:calc(var(--sz)/-2);top:calc(var(--sz)/-2);border-radius:50%;background:radial-gradient(closest-side,rgba(251,191,36,.38),transparent)}
+.cw-boot { display: none; }
+html.cw-booting .cw-boot {
+  position: fixed; inset: 0; z-index: 2147483000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  background: radial-gradient(70% 60% at 50% 42%, #1d2350 0%, #0b1026 55%, #05070f 100%);
+  transition: opacity 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+html.cw-boot-out .cw-boot { opacity: 0; pointer-events: none; }
+.cw-boot-word { font: 700 13px/1 var(--font-inter, system-ui), sans-serif; letter-spacing: 0.34em; padding-left: 0.34em;
+  background: linear-gradient(90deg, #c28a22, #fde58f, #c28a22); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.cw-boot-line { font: 400 13px/1.4 var(--font-inter, system-ui), sans-serif; color: #a9b4d8; }
+
+/* opening screen motion (owner's idea, 7 Dec 2026): the pyramid GROWS from the ground up like a
+   building - each gold step rises out of its base, bottom step first, the next on top of it - while
+   it turns at one even speed. Then CHANDAK, then "Promises made. / Promises kept." held for a second. */
+@property --gpt { syntax: "<length>"; inherits: true; initial-value: 0px; }
+.cw-boot .gp-iso, .cw-boot .gp-b { will-change: transform; }
+.cw-boot .gp-spin { animation: gp-spin 8s linear infinite; }
+.cw-boot .gp-b { --gpt: var(--t); animation: gp-grow 0.45s cubic-bezier(0.33, 1, 0.68, 1) both; animation-delay: calc(0.15s + var(--i) * 0.22s); }
+.cw-boot .gp-fs { height: var(--gpt); }
+.cw-boot .gp-fe { width: var(--gpt); }
+.cw-boot .gp-tp { transform: translateZ(var(--gpt)); animation-duration: 3.6s; animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); }
+@keyframes gp-grow { 0% { --gpt: 0px; transform: translateZ(var(--z)) scale(0.001); } 6% { --gpt: 0px; transform: translateZ(var(--z)) scale(0.96); } 100% { --gpt: var(--t); transform: translateZ(var(--z)) scale(1); } }
+.cw-boot .gp-glow { animation: gp-pulse 2.8s ease-in-out 1s infinite; }
+@keyframes gp-pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.18); opacity: 0.7; } }
+.cw-boot-word { animation: cwl-show 0.6s cubic-bezier(0.22, 1, 0.36, 1) 1.55s both; }
+.cw-boot-motto { white-space: nowrap; margin-top: 2px; padding-left: 0.22em; font: 500 13px/1.2 var(--font-inter, system-ui), sans-serif; letter-spacing: 0.22em;
+  color: #f6e7b8; animation: cw-rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) 1.9s both; }
+@media (min-width: 640px) { .cw-boot-motto { font-size: 15px; } }
+@keyframes cw-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .gp-spin, .gp-tp, .cw-boot .gp-b, .cw-boot .gp-glow, .cw-boot-word, .cw-boot-motto { animation: none !important; } }

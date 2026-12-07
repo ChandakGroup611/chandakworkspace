@@ -5,7 +5,7 @@ import { UniversalRbacConsole } from "@/components/rbac/UniversalRbacConsole";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Dashboards RBAC · Chandak Workspace",
+  title: "Dashboards access · Chandak Workspace",
   description: "Roles, sub-module permissions, and dashboard access governance",
 };
 
@@ -21,7 +21,7 @@ export default async function DashboardsSettingsRbacPage() {
       <UniversalRbacConsole
         initialModule="DASHBOARDS"
         lockModule={true}
-        title="Executive Dashboards — Access & Permissions"
+        title="Dashboards access and permissions"
       />
     </div>
   );

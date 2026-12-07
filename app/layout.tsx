@@ -36,7 +36,7 @@ export const metadata = {
       { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
       { url: '/favicon-16x16.png', sizes: '16x16', type: 'image/png' },
     ],
-    apple: [{ url: '/app-icon-apple-180.png', sizes: '180x180', type: 'image/png' }],
+    apple: [{ url: '/app-icon-gold-apple-180.png', sizes: '180x180', type: 'image/png' }],
     shortcut: '/favicon.ico',
   },
   // Opens full-screen from the iPhone home screen like an app (1 Dec 2026)
@@ -54,6 +54,7 @@ export const metadata = {
 }
 
 import { ThemeScript } from '@/components/theme/ThemeScript';
+import { BootSplash, BootSplashScript } from '@/components/layout/BootSplash';
 
 import { ClientHttpErrorReporter } from "@/components/errors/ClientHttpErrorReporter";
 import { DeploymentVersionBanner } from "@/components/errors/DeploymentVersionBanner";
@@ -79,13 +80,15 @@ export default function RootLayout({
         <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
         <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
         <link rel="icon" type="image/png" href="/chandak-40-icon.png" />
-        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+        <link rel="apple-touch-icon" sizes="180x180" href="/app-icon-gold-apple-180.png" />
+        <BootSplashScript />
         <link rel="shortcut icon" href="/favicon.ico" />
       </head>
       <body className="bg-background text-foreground min-h-screen antialiased font-sans text-base" suppressHydrationWarning>
         <QueryProvider>
           <PermissionsProvider>
             <ThemeProvider>
+              <BootSplash />
               <ClientHttpErrorReporter />
               <DeploymentVersionBanner />
               <ClientSessionManager />

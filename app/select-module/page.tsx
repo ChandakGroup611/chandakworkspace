@@ -10,8 +10,6 @@ import {
   Layers, 
   LineChart, 
   ArrowRight, 
-  CheckCircle2, 
-  ChevronDown, 
   Check,
   Star,
   Loader2,
@@ -21,9 +19,8 @@ import {
 } from "lucide-react";
 import type { UserModulesResult } from "@/lib/actions/module-switcher";
 import { getUserAllowedModules } from "@/lib/actions/module-switcher";
-import ChandakLoader from "@/components/ui/ChandakLoader";
-import { AppButton } from "@/components/ui/AppButton";
 import { Lock } from "lucide-react";
+import { moduleLook } from "@/lib/module-look";
 import { MODULE_CHOSEN_COOKIE, MODULE_HOME, moduleOfPath, isDeepLink, markModuleChosen } from "@/lib/module-gate";
 
 const INITIAL_MODULES_DATA: UserModulesResult = {
@@ -209,210 +206,341 @@ export default function SelectModulePage() {
   const getModuleMeta = (code: string) => {
     switch (code) {
       case "AUDIT_LENS":
-        return {
-          icon: ShieldCheck,
-          badge: "Internal audit & assurance",
-          launchLabel: "Open Chandak Audit Lens",
-          features: ["Audit universe, annual plan & fieldwork testing", "Evidence vault, CAPA tracking & report studio", "RBI / RERA compliance & SOP repository"],
-        };
+        return { icon: ShieldCheck, features: ["Audit universe, annual plan and fieldwork testing", "Evidence vault, CAPA tracking and report studio", "RBI and RERA compliance, SOP repository"] };
       case "ORG_BUDGET":
-        return {
-          icon: Wallet,
-          badge: "Budgets and cost control",
-          launchLabel: "Open Organization Budget",
-          features: ["Project, tower and department budgets with versions", "Excel import or typed entry, cost incurred", "Summary and Detail reports, custom fields"],
-        };
+        return { icon: Wallet, features: ["Project, tower and department budgets with versions", "Excel import or typed entry, cost incurred", "Summary and detail reports, custom fields"] };
       case "CHANDAK_MEET":
-        return {
-          icon: Video,
-          badge: "Meetings and reviews",
-          launchLabel: "Open Chandak Meet",
-          features: ["Meeting series, agendas and Live mode", "Points with automated carry-forward & TAT", "Action items, decision register & MoM PDFs"],
-        };
+        return { icon: Video, features: ["Meeting series, agendas and live mode", "Points carried forward with TAT", "Action items, decision register and MoM PDFs"] };
       case "VEHICLE_DESK":
-        return {
-          icon: Car,
-          badge: "Fleet and logistics",
-          launchLabel: "Open Vehicle Desk",
-          features: ["Vehicle inventory and documents", "Drivers, travellers and trip sheets", "Service bills, job cards and parts"],
-        };
+        return { icon: Car, features: ["Vehicle inventory and documents", "Drivers, travellers and trip sheets", "Service bills, job cards and parts"] };
       case "TASK_WORKFLOW":
-        return {
-          icon: FolderKanban,
-          badge: "Core operations",
-          launchLabel: "Open Task Workflow",
-          features: ["Workspaces, tasks and sprints", "Tickets and requirement approvals", "AMC, SLA and software governance"],
-        };
+        return { icon: FolderKanban, features: ["Workspaces, tasks and sprints", "Tickets and requirement approvals", "AMC, SLA and software governance"] };
       case "DASHBOARDS":
-        return {
-          icon: LineChart,
-          badge: "Budgets and analytics",
-          launchLabel: "Open Dashboards",
-          features: ["IT and marketing budgets on live IN4 data", "KPI drill-downs and Excel exports", "Scheduled report emails"],
-        };
+        return { icon: LineChart, features: ["IT and marketing budgets on live IN4 data", "KPI drill-downs and Excel exports", "Scheduled report emails"] };
       case "DESIGN_TRACKING":
-        return {
-          icon: Compass,
-          badge: "Drawings and engineering",
-          launchLabel: "Open Design Tracking",
-          features: ["Drawing registers and revisions", "Consultant reviews and approvals", "GFC handover to site"],
-        };
+        return { icon: Compass, features: ["Drawing registers and revisions", "Consultant reviews and approvals", "GFC handover to site"] };
       default:
-        return { icon: Layers, badge: "Module", launchLabel: "Open module", features: [] as string[] };
+        return { icon: Layers, features: [] as string[] };
     }
   };
-
-  const selectedModuleObj = data?.modules.find(m => m.code === selectedModuleCode) || data.modules[0];
-  const selectedMeta = getModuleMeta(selectedModuleCode);
 
   const sortedModules = (data?.modules || []).slice().sort((a, b) => {
     const order: Record<string, number> = { TASK_WORKFLOW: 1, VEHICLE_DESK: 2, DESIGN_TRACKING: 3, DASHBOARDS: 4, CHANDAK_MEET: 5, ORG_BUDGET: 6, AUDIT_LENS: 7 };
     return (order[a.code] || 99) - (order[b.code] || 99);
   });
 
+  const selectedModuleObj = sortedModules.find((m) => m.code === selectedModuleCode) || sortedModules[0];
+  const selectedLook = selectedModuleObj ? moduleLook(selectedModuleObj.code, selectedModuleObj.name) : null;
+  const SelectedIcon = selectedModuleObj ? getModuleMeta(selectedModuleObj.code).icon : Layers;
+  const launchLabel = selectedLook ? `Open ${selectedLook.name}` : "Open module";
+
+  // Greeting in India time
+  const now = new Date();
+  const istHour = Number(new Intl.DateTimeFormat("en-IN", { hour: "numeric", hour12: false, timeZone: "Asia/Kolkata" }).format(now));
+  const greeting = istHour < 12 ? "Good morning" : istHour < 17 ? "Good afternoon" : "Good evening";
+  const todayLine = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).format(now).replace(",", ",");
+  const initials = (data?.userFullName || "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join("");
+
+  // Arrow keys move between modules (radio group)
+  const onGroupKey = (e: React.KeyboardEvent) => {
+    if (!sortedModules.length) return;
+    const i = Math.max(0, sortedModules.findIndex((m) => m.code === selectedModuleCode));
+    let n = -1;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") n = (i + 1) % sortedModules.length;
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") n = (i - 1 + sortedModules.length) % sortedModules.length;
+    else if (e.key === "Enter") {
+      e.preventDefault();
+      handleEnterWorkspace();
+      return;
+    }
+    if (n < 0) return;
+    e.preventDefault();
+    const code = sortedModules[n].code;
+    setSelectedModuleCode(code);
+    const el = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(`[data-code="${code}"]`);
+    el?.focus();
+  };
+
+  const tower = (code: string, idx: number, on: boolean, w: number, scale: number, grow: number) => {
+    const look = moduleLook(code);
+    const Icon = getModuleMeta(code).icon;
+    const h = Math.round(look.height * scale) + (on ? grow : 0);
+    return (
+      <div
+        className={`m3d-tw${on ? " is-on" : ""}`}
+        style={{ "--c": look.glow, "--w": `${w}px`, "--h": `${h}px`, "--d": `${idx * 90}ms` } as React.CSSProperties}
+      >
+        <div className="m3d-pad" />
+        <div className="m3d-fs" />
+        <div className="m3d-fe" />
+        <div className="m3d-top">
+          <span className="m3d-roof">
+            <Icon style={{ width: Math.round(w * 0.42), height: Math.round(w * 0.42) }} strokeWidth={2.2} aria-hidden />
+          </span>
+        </div>
+      </div>
+    );
+  };
+
   return (
-    <div className="flex min-h-dvh w-full flex-col bg-background text-foreground">
-      <header className="flex w-full items-center justify-between gap-3 border-b border-border bg-surface px-4 py-3 sm:px-6">
+    <div className="m3d flex w-full flex-col">
+      <div className="m3d-stars" aria-hidden />
+      <header className="relative flex w-full items-center justify-between gap-3 border-b border-white/10 px-4 py-3 sm:px-8 sm:py-4">
         <div className="flex items-center gap-3">
           <Image
             src="/Chandak_Group_Official_Logo.png"
             alt="Chandak Group"
             width={160}
             height={36}
-            className="h-8 w-auto object-contain dark:brightness-0 dark:invert"
+            className="h-7 w-auto object-contain brightness-0 invert sm:h-8"
             priority
           />
-          <span className="hidden h-5 w-px bg-border sm:block" aria-hidden />
-          <span className="hidden text-[13px] font-medium text-subtle sm:inline">Chandak Workspace</span>
+          <span className="hidden h-5 w-px bg-white/20 sm:block" aria-hidden />
+          <span className="m3d-muted hidden text-[13.5px] sm:inline">Chandak Workspace</span>
         </div>
         {data?.userFullName && (
-          <div className="flex items-center gap-2 text-[13px]">
-            <span className="font-medium text-foreground">{data.userFullName}</span>
-            {data.isAdmin && <span className="rounded bg-sunken px-1.5 text-[11.5px] leading-5 text-subtle">Admin</span>}
+          <div className="flex items-center gap-2.5 text-[13.5px]">
+            <span className="m3d-soft hidden sm:inline">
+              {data.userFullName}
+              {data.isAdmin ? " · Admin" : ""}
+            </span>
+            <span
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full m3d-avatar text-[12.5px] font-bold sm:h-9 sm:w-9"
+              title={data.userFullName}
+              aria-hidden
+            >
+              {initials || "?"}
+            </span>
           </div>
         )}
       </header>
 
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-4 py-10 sm:px-6">
-        <div className="mb-8 text-center">
-          <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading mb-1.5">Choose a module</h1>
-          <p className="text-[14px] text-subtle">You can switch modules any time from the sidebar.</p>
+      <main className="relative mx-auto flex w-full max-w-[1320px] flex-1 flex-col px-4 pb-32 pt-5 sm:px-8 lg:pb-10 lg:pt-8">
+        <div className="lg:px-4">
+          <div className="m3d-muted text-[12.5px] sm:text-[13px]">
+            {greeting}
+            <span className="hidden sm:inline"> · {todayLine}</span>
+          </div>
+          <h1 className="mt-1 text-[24px] font-extrabold tracking-[-0.02em] text-white sm:text-[34px]">
+            <span className="sm:hidden">Where to today?</span>
+            <span className="hidden sm:inline">Where do you want to work today?</span>
+          </h1>
+          {!loading && sortedModules.length > 0 && (
+            <p className="m3d-muted mt-1 hidden text-[14.5px] sm:block">
+              {sortedModules.length} {sortedModules.length === 1 ? "module" : "modules"} on your access · switch any time from the sidebar
+            </p>
+          )}
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true" aria-label="Loading modules">
-            {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="theme-card-structural h-[220px] animate-pulse p-5">
-                <div className="mb-4 h-10 w-10 rounded-md bg-sunken" />
-                <div className="mb-2 h-4 w-2/3 rounded bg-sunken" />
-                <div className="h-3 w-full rounded bg-sunken" />
-              </div>
+          <div className="flex h-[300px] items-end justify-center gap-6 pb-16" aria-busy="true" aria-label="Loading modules">
+            {[110, 150, 90, 170, 120, 140, 100].map((h, i) => (
+              <div key={i} className="m3d-ghost" style={{ height: h, animationDelay: `${i * 120}ms` }} />
             ))}
           </div>
         ) : sortedModules.length === 0 ? (
-          <div className="theme-card-structural mx-auto max-w-md p-8 text-center">
-            <div className="mx-auto mb-3 inline-flex h-11 w-11 items-center justify-center rounded-full bg-warning-soft text-warning-text">
+          <div className="m3d-panel mx-auto mt-16 max-w-md p-8 text-center" style={{ "--c": "var(--m3d-accent)" } as React.CSSProperties}>
+            <div className="mx-auto mb-3 inline-flex h-11 w-11 items-center justify-center rounded-full m3d-lock">
               <Lock className="h-5 w-5" aria-hidden />
             </div>
-            <h2 className="text-[15px] font-semibold text-heading">Module Access</h2>
-            <p className="mt-1 text-[13.5px] text-muted">Click below to enter the workspace or retry loading your assigned modules.</p>
+            <h2 className="text-[16px] font-semibold text-white">No modules loaded</h2>
+            <p className="m3d-soft mt-1 text-[13.5px]">Try again, or see which modules you have access to.</p>
             <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-center">
-              <AppButton variant="outline" size="sm" onClick={() => loadModules()}>
-                Retry
-              </AppButton>
-              <AppButton variant="primary" size="sm" onClick={() => router.replace("/no-access")}>
+              <button type="button" onClick={() => loadModules()} className="m3d-chip min-h-10 px-4 text-[13.5px] font-medium">
+                Try again
+              </button>
+              <button
+                type="button"
+                onClick={() => router.replace("/no-access")}
+                className="m3d-cta min-h-10 rounded-xl px-4 text-[13.5px] font-semibold"
+                style={{ "--c": "var(--m3d-accent)" } as React.CSSProperties}
+              >
                 View access status
-              </AppButton>
+              </button>
             </div>
           </div>
         ) : (
           <>
-            <div role="radiogroup" aria-label="Modules" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {sortedModules.map((module) => {
-                const meta = getModuleMeta(module.code);
-                const Icon = meta.icon;
-                const isSelected = selectedModuleCode === module.code;
+            {/* Laptop: the skyline */}
+            <div
+              role="radiogroup"
+              aria-label="Modules"
+              onKeyDown={onGroupKey}
+              className="mt-2 hidden flex-wrap justify-center gap-1.5 lg:flex"
+            >
+              {sortedModules.map((module, idx) => {
+                const look = moduleLook(module.code, module.name);
+                const on = selectedModuleCode === module.code;
                 return (
                   <button
                     key={module.id}
                     type="button"
                     role="radio"
-                    aria-checked={isSelected}
+                    aria-checked={on}
+                    tabIndex={on ? 0 : -1}
+                    data-code={module.code}
+                    title={module.name}
                     onClick={() => setSelectedModuleCode(module.code)}
                     onDoubleClick={() => handleEnterWorkspace(module.code)}
-                    className={`flex flex-col rounded-[10px] border bg-surface p-5 text-left shadow-sm transition-[border-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
-                      isSelected ? "border-primary ring-1 ring-primary" : "border-border hover:border-border-active hover:shadow-md"
-                    }`}
+                    className={`m3d-cell${on ? " is-on" : ""}`}
+                    style={{ "--c": look.glow } as React.CSSProperties}
                   >
-                    <div className="mb-4 flex items-start justify-between gap-2">
-                      <span className={`inline-flex h-10 w-10 items-center justify-center rounded-md ${isSelected ? "bg-primary text-primary-foreground" : "bg-accent-soft text-accent-soft-text"}`}>
-                        <Icon className="h-5 w-5" aria-hidden />
-                      </span>
-                      <span className={`inline-flex h-5 w-5 items-center justify-center rounded-full border ${isSelected ? "border-primary bg-primary text-primary-foreground" : "border-border-active"}`} aria-hidden>
-                        {isSelected && <Check className="h-3.5 w-3.5" />}
-                      </span>
-                    </div>
-                    <span className="theme-label mb-1">{meta.badge}</span>
-                    <span className="flex items-center gap-1.5 text-[15px] font-semibold text-heading">
-                      {module.name}
-                      {module.is_default && (
-                        <span className="inline-flex items-center gap-1 rounded bg-sunken px-1.5 text-[11.5px] font-medium leading-5 text-subtle">
-                          <Star className="h-3 w-3 fill-warning text-warning" aria-hidden /> Default
-                        </span>
-                      )}
+                    <span className="m3d-scene" aria-hidden>
+                      <span className="m3d-iso">{tower(module.code, idx, on, 74, 1, 34)}</span>
                     </span>
-                    {module.description && <span className="mt-1 line-clamp-2 text-[13px] text-muted">{module.description}</span>}
-                    {meta.features.length > 0 && (
-                      <ul className="mt-3 space-y-1.5 border-t border-border pt-3">
-                        {meta.features.map((f) => (
-                          <li key={f} className="flex items-start gap-2 text-[12.5px] text-subtle">
-                            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" aria-hidden />
-                            {f}
-                          </li>
-                        ))}
-                      </ul>
+                    <span className="-mt-1.5 text-center text-[14.5px] font-bold leading-snug text-white">{look.name}</span>
+                    {module.is_default && (
+                      <span className="mt-1 inline-flex items-center gap-1 m3d-default rounded-full px-2 text-[12px] font-semibold leading-5">
+                        <Star className="h-3 w-3 fill-current" aria-hidden /> Default
+                      </span>
                     )}
+                    <span className="m3d-muted mt-1 text-center text-[12.5px]">{look.tagline}</span>
                   </button>
                 );
               })}
             </div>
 
-            <div className="mx-auto mt-8 flex w-full max-w-md flex-col gap-3">
-              {errorMsg && (
-                <div role="alert" className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-center text-[13px] text-danger-text">
-                  {errorMsg}
-                </div>
-              )}
-              <label className="flex cursor-pointer items-center justify-center gap-2.5 text-[13.5px] text-foreground">
-                <input
-                  type="checkbox"
-                  checked={rememberDefault}
-                  onChange={(e) => setRememberDefault(e.target.checked)}
-                  className="h-4 w-4 cursor-pointer"
-                />
-                Open this module automatically next time
-              </label>
-              <AppButton
-                type="button"
-                variant="primary"
-                size="lg"
-                onClick={() => handleEnterWorkspace()}
-                disabled={submitting || !selectedModuleCode}
-                isLoading={submitting}
-                rightIcon={submitting ? undefined : <ArrowRight className="h-4 w-4" />}
-                className="w-full"
-              >
-                {submitting ? "Opening…" : selectedMeta.launchLabel}
-              </AppButton>
-              <p className="text-center text-[12px] text-muted">Tip: double-click a module to open it straight away.</p>
+            {/* Phone and tablet: mini skyline + one row per module */}
+            <div className="lg:hidden">
+              <div className="-mt-2 flex justify-center gap-1 overflow-hidden" aria-hidden>
+                {sortedModules.map((module, idx) => (
+                  <div key={module.id} className="m3d-mini">
+                    <div className="m3d-iso">{tower(module.code, idx, selectedModuleCode === module.code, 34, 0.55, 18)}</div>
+                  </div>
+                ))}
+              </div>
+              <div role="radiogroup" aria-label="Modules" onKeyDown={onGroupKey} className="mx-auto flex max-w-xl flex-col gap-2">
+                {sortedModules.map((module) => {
+                  const look = moduleLook(module.code, module.name);
+                  const Icon = getModuleMeta(module.code).icon;
+                  const on = selectedModuleCode === module.code;
+                  return (
+                    <button
+                      key={module.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      tabIndex={on ? 0 : -1}
+                      data-code={module.code}
+                      onClick={() => setSelectedModuleCode(module.code)}
+                      onDoubleClick={() => handleEnterWorkspace(module.code)}
+                      className={`m3d-row${on ? " is-on" : ""}`}
+                      style={{ "--c": look.glow } as React.CSSProperties}
+                    >
+                      <span className="m3d-cube">
+                        <Icon className="h-[18px] w-[18px]" strokeWidth={2.2} aria-hidden />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5 text-[14.5px] font-bold text-white">
+                          <span className="truncate">{look.name}</span>
+                          {module.is_default && (
+                            <span className="inline-flex shrink-0 items-center gap-1 m3d-default rounded-full px-1.5 text-[12px] font-semibold leading-5">
+                              <Star className="h-3 w-3 fill-current" aria-hidden /> Default
+                            </span>
+                          )}
+                        </span>
+                        <span className="m3d-muted block truncate text-[12.5px]">{look.tagline}</span>
+                      </span>
+                      <span className="m3d-radio" aria-hidden>
+                        {on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+
+            {/* Details of the chosen module + open */}
+            {selectedModuleObj && selectedLook && (
+              <div
+                className="m3d-panel mx-auto mt-4 w-full max-w-xl p-4 sm:p-5 lg:mx-4 lg:mt-3 lg:w-auto lg:max-w-none lg:px-6 lg:py-5"
+                style={{ "--c": selectedLook.glow } as React.CSSProperties}
+              >
+                <div className="flex items-start gap-4">
+                  <span
+                    className="hidden h-[52px] w-[52px] shrink-0 items-center justify-center m3d-ink rounded-[14px] sm:inline-flex"
+                    style={{ background: selectedLook.glow, boxShadow: `0 8px 24px color-mix(in srgb, ${selectedLook.glow} 60%, transparent)` }}
+                  >
+                    <SelectedIcon className="h-[26px] w-[26px]" strokeWidth={2.2} aria-hidden />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="m3d-muted text-[12.5px]">
+                      {selectedLook.tagline}
+                      {selectedModuleObj.is_default ? " · your default" : ""}
+                    </div>
+                    <div className="text-[20px] font-extrabold tracking-[-0.02em] text-white sm:text-[24px]">{selectedLook.name}</div>
+                    {selectedModuleObj.description && (
+                      <p className="m3d-soft mt-1 text-[13.5px] leading-relaxed sm:text-[14px]">{selectedModuleObj.description}</p>
+                    )}
+                  </div>
+                </div>
+                {getModuleMeta(selectedModuleObj.code).features.length > 0 && (
+                  <div className="mt-3 hidden flex-wrap gap-2.5 sm:flex">
+                    {getModuleMeta(selectedModuleObj.code).features.map((f) => (
+                      <span key={f} className="m3d-chip">
+                        <Check className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />
+                        {f}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {errorMsg && (
+                  <div role="alert" className="mt-3 rounded-lg m3d-error px-3 py-2 text-[13px]">
+                    {errorMsg}
+                  </div>
+                )}
+                <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-5">
+                  <button
+                    type="button"
+                    onClick={() => handleEnterWorkspace()}
+                    disabled={submitting || !selectedModuleCode}
+                    className="m3d-cta hidden h-12 items-center justify-center gap-2 rounded-xl px-6 text-[15px] font-bold lg:inline-flex"
+                  >
+                    {submitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+                    {submitting ? "Opening…" : launchLabel}
+                    {!submitting && <ArrowRight className="h-4 w-4" aria-hidden />}
+                  </button>
+                  <label className="m3d-soft flex min-h-10 cursor-pointer items-center gap-2.5 text-[13.5px]">
+                    <input
+                      type="checkbox"
+                      checked={rememberDefault}
+                      onChange={(e) => setRememberDefault(e.target.checked)}
+                      className="h-[18px] w-[18px] cursor-pointer"
+                      style={{ accentColor: selectedLook.glow }}
+                    />
+                    Open this module automatically next time
+                  </label>
+                  <span className="m3d-muted hidden text-[12.5px] lg:ml-auto lg:inline">Tip: double-click a tower to open it straight away.</span>
+                </div>
+              </div>
+            )}
+
+            {/* Phone: the open button stays under the thumb */}
+            {selectedLook && (
+              <div className="m3d-dock lg:hidden">
+                <button
+                  type="button"
+                  onClick={() => handleEnterWorkspace()}
+                  disabled={submitting || !selectedModuleCode}
+                  className="m3d-cta mx-auto flex h-[50px] w-full max-w-xl items-center justify-center gap-2 rounded-[14px] text-[15px] font-bold"
+                  style={{ "--c": selectedLook.glow } as React.CSSProperties}
+                >
+                  {submitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+                  {submitting ? "Opening…" : launchLabel}
+                  {!submitting && <ArrowRight className="h-4 w-4" aria-hidden />}
+                </button>
+              </div>
+            )}
           </>
         )}
       </main>
 
-      <footer className="w-full border-t border-border py-3 text-center text-[12px] text-muted">
-        © {new Date().getFullYear()} Chandak Group
-      </footer>
+      <footer className="m3d-muted relative hidden w-full py-4 text-center text-[12px] lg:block">© {new Date().getFullYear()} Chandak Group</footer>
     </div>
   );
 }

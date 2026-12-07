@@ -498,7 +498,7 @@ export function UniversalRbacConsole({
           {/* Roles Sidebar */}
           <div className="lg:col-span-3 space-y-2 rounded-lg border border-border bg-surface p-3 h-fit">
             <div className="flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <h2 className="text-[13px] font-semibold text-muted-foreground">
                 Module roles
               </h2>
               <button
@@ -580,7 +580,7 @@ export function UniversalRbacConsole({
         <div className="overflow-x-auto rounded-lg border border-border bg-surface">
           <table className="w-full min-w-[600px] border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-border bg-elevated font-semibold uppercase tracking-wide text-muted-foreground">
+              <tr className="border-b border-border bg-elevated font-semibold text-muted-foreground">
                 <th className="px-3 py-2.5">Timestamp</th>
                 <th className="px-3 py-2.5">Action</th>
                 <th className="px-3 py-2.5">Roles affected</th>

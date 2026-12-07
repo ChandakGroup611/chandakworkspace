@@ -7,7 +7,7 @@ import { listAccessibleDashboards } from "@/lib/dashboards/access";
 import { getUserAllowedModules } from "@/lib/actions/module-switcher";
 
 export const metadata = {
-  title: "Dashboards | Chandak Workspace",
+  title: "Dashboards · Chandak Workspace",
   description: "Department budget and expense dashboards on live IN4 data.",
 };
 
@@ -56,7 +56,7 @@ export default async function DashboardsPage({
               href="/select-module?choose=1"
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
             >
-              <ArrowLeft className="h-3.5 w-3.5" /> Back to module navigation
+              <ArrowLeft className="h-3.5 w-3.5" /> All modules
             </Link>
           </div>
         )}
@@ -99,7 +99,7 @@ export default async function DashboardsPage({
               <p className="text-sm text-muted-foreground leading-relaxed">{def.description}</p>
               <div className="flex flex-wrap gap-1.5">
                 {access.perms.map((p) => (
-                  <span key={p} className="text-[11px] font-medium px-2 py-0.5 rounded-full border border-border text-muted-foreground">
+                  <span key={p} className="text-xs font-medium px-2 py-0.5 rounded-full border border-border text-muted-foreground">
                     {PERM_LABEL[p] || p}
                   </span>
                 ))}
