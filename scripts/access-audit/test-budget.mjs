@@ -12,7 +12,9 @@ export async function runBudgetAccessTest() {
   const logPass = (rule, desc) => results.push({ module: 'Organization Budget', rule, desc, status: 'PASS' });
   const logFail = (rule, desc, error) => results.push({ module: 'Organization Budget', rule, desc, status: 'FAIL', error });
 
-  const files = ['lib/budget/actions.ts', 'lib/budget/manual-actions.ts', 'lib/budget/wizard-actions.ts', 'lib/budget/data.ts'];
+  const files = ['lib/budget/supabase.ts', 'lib/budget/actions.ts', 'lib/budget/manual-actions.ts', 'lib/budget/wizard-actions.ts', 'lib/budget/data.ts'];
+  const roleSourceFiles = ['lib/budget/supabase.ts', 'lib/budget/data.ts'];
+  const delegatedActionFiles = ['lib/budget/actions.ts', 'lib/budget/manual-actions.ts', 'lib/budget/wizard-actions.ts'];
 
   // Test 1: Zero metadata role checks across all Budget controllers
   try {
@@ -28,12 +30,17 @@ export async function runBudgetAccessTest() {
 
   // Test 2: Super Admin role derived strictly from user_master and roles table
   try {
-    for (const f of files) {
+    for (const f of roleSourceFiles) {
       const content = fs.readFileSync(f, 'utf8');
       assert(content.includes('from("user_master")') || content.includes('from(\'user_master\')'), `${f} does not query database user_master`);
       assert(content.includes('SUPER_ADMIN'), `${f} does not verify SUPER_ADMIN code from database`);
       // user_master has no platform_role column (ea3cbe0): the admin role comes from user_master.role_id -> roles.code
       assert(content.includes('role:roles(code)'), `${f} does not read the role code from the roles table`);
+      assert(!/\.select\([^)]*platform_role/.test(content), `${f} selects user_master.platform_role, which does not exist`);
+    }
+    for (const f of delegatedActionFiles) {
+      const content = fs.readFileSync(f, 'utf8');
+      assert(content.includes('getEffectiveClient'), `${f} does not delegate auth/role lookup to shared getEffectiveClient`);
       assert(!/\.select\([^)]*platform_role/.test(content), `${f} selects user_master.platform_role, which does not exist`);
     }
     logPass('BUDGET_DB_ROLE_EXTRACTION', 'Super Admin privileges in Budget derived strictly from database user_master and roles tables');
