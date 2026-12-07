@@ -363,7 +363,7 @@ export async function recordReceiverDrawingViewedAction(params: {
       },
     ]);
 
-    await notifyDrawingEvent("Design Auto-Received on View", t.drawing_id, user.id, {
+    await notifyDrawingEvent("Drawing Auto-Received on View", t.drawing_id, user.id, {
       revision: `R${t.current_rev_no}`,
     }).catch(() => {});
 
