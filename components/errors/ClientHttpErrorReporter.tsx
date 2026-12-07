@@ -27,8 +27,21 @@ export function ClientHttpErrorReporter() {
       }
     } catch {}
 
-    // 2. Intercept window.fetch to report all 4xx/5xx responses and connection drops
+    // 2. Intercept window.fetch to report 4xx/5xx responses and connection drops
     const originalFetch = window.fetch;
+    // 7 Dec 2026: while the server is restarting or the host firewall is answering, every report is
+    // one more failing request from this browser, and a burst of failures is what makes the host
+    // firewall block a visitor (403). So: no reports for "server unavailable" answers or dropped
+    // connections, and at most 5 reports a minute for the rest.
+    const SERVER_UNAVAILABLE = new Set([403, 429, 502, 503, 504, 508]);
+    const reportTimes: number[] = [];
+    const mayReport = () => {
+      const now = Date.now();
+      while (reportTimes.length && now - reportTimes[0] > 60_000) reportTimes.shift();
+      if (reportTimes.length >= 5) return false;
+      reportTimes.push(now);
+      return true;
+    };
     window.fetch = async (...args) => {
       try {
         const response = await originalFetch(...args);
@@ -43,7 +56,12 @@ export function ClientHttpErrorReporter() {
           }
 
           // Prevent recursive loop on error logging and background version polling
-          if (!rawUrl.includes("/api/log-http-error") && !rawUrl.includes("/api/version")) {
+          if (
+            !rawUrl.includes("/api/log-http-error") &&
+            !rawUrl.includes("/api/version") &&
+            !SERVER_UNAVAILABLE.has(response.status) &&
+            mayReport()
+          ) {
             const method = (args[1]?.method || (args[0] instanceof Request ? args[0].method : "GET")).toUpperCase();
             originalFetch("/api/log-http-error", {
               method: "POST",
@@ -61,7 +79,11 @@ export function ClientHttpErrorReporter() {
         return response;
       } catch (err: any) {
         const rawUrl = typeof args[0] === "string" ? args[0] : (args[0] instanceof Request ? args[0].url : String(args[0]));
-        if (!rawUrl.includes("/api/log-http-error") && !rawUrl.includes("/api/version")) {
+        // a dropped connection usually means the server is restarting: report it only when the
+        // browser is online and within the per-minute limit
+        const online = typeof navigator === "undefined" || navigator.onLine !== false;
+        const aborted = err?.name === "AbortError";
+        if (online && !aborted && !rawUrl.includes("/api/log-http-error") && !rawUrl.includes("/api/version") && mayReport()) {
           originalFetch("/api/log-http-error", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -184,10 +206,22 @@ function showReloadNoticeAndReload() {
   notice.style.boxShadow = "0 4px 12px rgba(0,0,0,0.15)";
   notice.style.fontSize = "14px";
   notice.style.fontWeight = "500";
-  notice.innerText = "New version available — reloading to update...";
+  // 7 Dec 2026: one quick reload a minute at most. If the page fails again straight after reloading
+  // (the server is still restarting), wait ~30 s instead of reloading every second; a rapid reload
+  // loop is the kind of burst the host firewall blocks with 403. A small random delay also stops every
+  // open tab in the company from reloading in the same instant.
+  const KEY = "cw_auto_reload_at";
+  let last = 0;
+  try { last = Number(sessionStorage.getItem(KEY) || 0); } catch {}
+  const recent = Date.now() - last < 60_000;
+  const delay = recent ? 30_000 + Math.random() * 15_000 : 1200 + Math.random() * 1500;
+  notice.innerText = recent
+    ? "Updating to the new version — retrying in a moment..."
+    : "New version available — reloading to update...";
   document.body.appendChild(notice);
 
   setTimeout(() => {
+    try { sessionStorage.setItem(KEY, String(Date.now())); } catch {}
     window.location.reload();
-  }, 1200);
+  }, delay);
 }

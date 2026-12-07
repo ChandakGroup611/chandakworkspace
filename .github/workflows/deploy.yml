@@ -558,7 +558,7 @@ jobs:
 
       - name: Upload Payload via Direct FTP
         run: |
-          echo "Syncing deploy.zip, sys-deploy-c7a8b9e1.php, and .htaccess to Hostinger via Direct FTP..."
+          echo "Syncing deploy.zip and sys-deploy-c7a8b9e1.php to Hostinger via Direct FTP..."
           curl -sS --connect-timeout 15 --max-time 90 --ftp-create-dirs -T upload-payload/deploy.zip -u "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" "ftp://${{ secrets.FTP_SERVER }}/domains/chandakgroup.tech/deploy.zip" || echo "FTP to domain deploy.zip failed"
           curl -sS --connect-timeout 15 --max-time 90 --ftp-create-dirs -T upload-payload/deploy.zip -u "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" "ftp://${{ secrets.FTP_SERVER }}/domains/chandakgroup.tech/public_html/deploy.zip" || echo "FTP to public_html deploy.zip failed"
           curl -sS --connect-timeout 15 --max-time 45 --ftp-create-dirs -T upload-payload/sys-deploy-c7a8b9e1.php -u "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" "ftp://${{ secrets.FTP_SERVER }}/domains/chandakgroup.tech/public_html/sys-deploy-c7a8b9e1.php" || echo "FTP to domain public_html sys-deploy-c7a8b9e1.php failed"
@@ -568,7 +568,10 @@ jobs:
             curl -sS --connect-timeout 15 --max-time 30 -T upload-payload/.deploy_secret -u "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" "ftp://${{ secrets.FTP_SERVER }}/domains/chandakgroup.tech/.deploy_secret" || echo "FTP domain .deploy_secret sync failed"
           fi
           curl -sS --connect-timeout 15 --max-time 30 --ftp-create-dirs -T upload-payload/ping.php -u "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" "ftp://${{ secrets.FTP_SERVER }}/domains/chandakgroup.tech/public_html/ping.php" || echo "FTP to domain public_html ping.php failed"
-          curl -sS --connect-timeout 15 --max-time 30 --ftp-create-dirs -T upload-payload/.htaccess -u "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" "ftp://${{ secrets.FTP_SERVER }}/domains/chandakgroup.tech/public_html/.htaccess" || echo "FTP to domain public_html .htaccess failed"
+          # 7 Dec 2026: the live public_html/.htaccess is no longer uploaded over FTP. An FTP upload
+          # rewrites it in place over several seconds; while it was half-written LiteSpeed lost the
+          # Node app and answered 403 / 404 / 405. The deploy handler writes it in one step instead,
+          # and only when its content changes.
 
       - name: Record Current Live Target
         id: record_old
@@ -644,6 +647,17 @@ jobs:
             LIVE_COMMIT=$(echo "$LAST_RESPONSE" | grep -o '"commit":"[^"]*"' | cut -d'"' -f4 || echo "")
             echo "Attempt $attempt/36: /api/version HTTP $LAST_HTTP | /login HTTP $LOGIN_HTTP | Live commit: $LIVE_COMMIT | Expected: $EXPECTED_COMMIT"
 
+            # 7 Dec 2026: the new release starts gracefully now (no kill-all). If the previous version is
+            # still answering after a minute, stop only processes left in the swapped-out release folder.
+            if [ "$attempt" = "12" ] && [ -n "$LIVE_COMMIT" ] && [ "$LIVE_COMMIT" != "$EXPECTED_COMMIT" ]; then
+              DEPLOY_KEY="${{ secrets.HOSTINGER_DEPLOY_KEY }}"
+              RTS=$(date +%s)
+              RSIG=$(printf "%s" "$RTS" | openssl dgst -sha256 -hmac "$DEPLOY_KEY" | sed 's/^.* //')
+              echo "Previous version still answering; stopping leftover old-release processes..."
+              curl -sS --connect-timeout 10 --max-time 30 -H "X-Deploy-Key: ${DEPLOY_KEY}" -H "X-Deploy-Timestamp: ${RTS}" -H "X-Deploy-Signature: ${RSIG}" "https://chandakgroup.tech/sys-deploy-c7a8b9e1.php?reap=1" | head -c 300 || true
+              echo
+            fi
+
             if [ "$LAST_HTTP" = "200" ] && [ "$LOGIN_HTTP" = "200" ] && [ "$LIVE_COMMIT" = "$EXPECTED_COMMIT" ]; then
               echo "SUCCESS: Passenger worker is warm, serving commit $EXPECTED_COMMIT, and /login is healthy!"
               echo "$LAST_RESPONSE"
@@ -669,39 +683,9 @@ jobs:
 
           echo "=== VERIFICATION COMPLETE: COMMIT $EXPECTED_COMMIT IS 100% LIVE ==="
 
-      - name: Checkout for Browser Crash Check
-        uses: actions/checkout@v4
-
-      - name: Browser Crash Check (real browser, read-only, no sign-in)
-        timeout-minutes: 6
-        env:
-          OLD_TARGET: ${{ needs.deploy.outputs.old_target }}
-        run: |
-          # Added 26 Nov 2026: every page returned 200 but crashed in the browser, which the
-          # curl checks above cannot see. Fails only if the app's error screen is shown.
-          # Uses the Chrome that GitHub runners already have (Playwright's own browser
-          # download does not support every runner OS). If no browser can start, warn only.
-          mkdir -p /tmp/browser-smoke && cp scripts/browser-smoke.mjs /tmp/browser-smoke/
-          cd /tmp/browser-smoke && npm init -y >/dev/null && npm i --no-audit --no-fund playwright-core@1.55.1 || { echo "::warning::Could not install the browser check; skipped."; exit 0; }
-          export CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser || true)"
-          echo "Browser: ${CHROME_PATH:-none found}"
-          set +e
-          BASE_URL=https://chandakgroup.tech node browser-smoke.mjs
-          CODE=$?
-          set -e
-          if [ "$CODE" = "2" ]; then echo "::warning::Browser crash check could not run on this runner; skipped."; exit 0; fi
-          if [ "$CODE" != "0" ]; then
-            echo "::error::Pages crash in the browser after this deploy. Triggering rollback to $OLD_TARGET..."
-            DEPLOY_KEY="${{ secrets.HOSTINGER_DEPLOY_KEY }}"
-            TS=$(date +%s)
-            SIG=$(printf "%s" "$TS" | openssl dgst -sha256 -hmac "$DEPLOY_KEY" | sed 's/^.* //')
-            curl -sS \
-              -H "X-Deploy-Key: ${DEPLOY_KEY}" \
-              -H "X-Deploy-Timestamp: ${TS}" \
-              -H "X-Deploy-Signature: ${SIG}" \
-              "https://chandakgroup.tech/sys-deploy-c7a8b9e1.php?action=rollback&old=${OLD_TARGET}" || echo "Rollback trigger call failed"
-            exit 1
-          fi
+      # 7 Dec 2026: the headless "Browser Crash Check" was removed. The host firewall answered 403 to
+      # it on every deploy, so it never checked a page; it only added bot-like traffic right after a
+      # restart. scripts/browser-smoke.mjs is kept for running by hand.
 
       - name: Checkout Repository for Smoke Check
         if: needs.pipeline_mode.outputs.is_express != 'true'

@@ -208,6 +208,40 @@ function reapOrphanProcesses() {
     return $killed;
 }
 
+// Helper (7 Dec 2026): write a file in one step (temp file + rename) and only when the content changed.
+// Rewriting .htaccess in place left a moment where LiteSpeed read a half-written file, forgot the
+// Node app and answered 403 / 404 / 405 from the bare folder.
+function writeFileAtomic($path, $content) {
+    if (@file_exists($path) && @file_get_contents($path) === $content) return false;
+    $tmp = $path . '.tmp-' . getmypid();
+    if (@file_put_contents($tmp, $content) === false) return false;
+    if (!@rename($tmp, $path)) { @unlink($tmp); return false; }
+    return true;
+}
+
+// Helper (7 Dec 2026): stop only leftover Node processes still running from an old, swapped-out
+// release folder (or a deleted one). The live app is never touched. Before this, every deploy and
+// every post-deploy cleanup SIGKILLed ALL node processes, the live app included (26 on 7 Dec).
+function reapStaleReleaseProcesses($liveRoot, $releasesBase) {
+    $killed = [];
+    if (!function_exists('posix_kill')) return $killed;
+    $liveReal = @realpath($liveRoot) ?: $liveRoot;
+    $relReal = @realpath($releasesBase) ?: $releasesBase;
+    $myPid = getmypid();
+    foreach ((array)@glob('/proc/[0-9]*') as $pDir) {
+        $pid = (int)basename($pDir);
+        if ($pid <= 1 || $pid === $myPid) continue;
+        $cmd = @file_get_contents($pDir . '/cmdline');
+        if (!$cmd || (strpos($cmd, 'node') === false && strpos($cmd, 'lsnode') === false && strpos($cmd, 'server.js') === false)) continue;
+        $cwd = (string)@readlink($pDir . '/cwd');
+        if ($cwd === '') continue;                                   // unknown: leave it alone
+        if ($cwd === $liveReal || strpos($cwd, $liveReal . '/') === 0) continue;   // the live app: never
+        $stale = (strpos($cwd, $relReal . '/') === 0) || (substr($cwd, -10) === ' (deleted)');
+        if ($stale && @posix_kill($pid, 15)) $killed[] = $pid;       // polite stop, not SIGKILL
+    }
+    return $killed;
+}
+
 // R5: Count active node/lsnode processes before and after release deployment
 function countNodeProcesses() {
     $count = 0;
@@ -227,9 +261,8 @@ function countNodeProcesses() {
 function syncHtaccessToAllRoots($domainRoot, $canonicalAppRoot, $primaryAppRoots, $publicDocRoots, $htaccessHeader, $passengerDirective) {
     $pubHtaccess = $htaccessHeader . "PassengerAppRoot " . $canonicalAppRoot . "\nPassengerRestartDir " . $canonicalAppRoot . "/tmp\n" . $passengerDirective;
     
-    // 1. Write authoritative .htaccess to public_html/.htaccess
-    @file_put_contents($domainRoot . '/public_html/.htaccess', $pubHtaccess);
-    @touch($domainRoot . '/public_html/.htaccess');
+    // 1. Write authoritative .htaccess to public_html/.htaccess (one step, only when changed)
+    writeFileAtomic($domainRoot . '/public_html/.htaccess', $pubHtaccess);
     
     // 2. Synchronize across all primary app directories and public/ folders to prevent LiteSpeed static fallback 403
     $targets = array_unique(array_filter(array_merge(
@@ -244,11 +277,9 @@ function syncHtaccessToAllRoots($domainRoot, $canonicalAppRoot, $primaryAppRoots
     )));
     foreach ($targets as $targetRoot) {
         if ($targetRoot && is_dir($targetRoot)) {
-            @file_put_contents($targetRoot . '/.htaccess', $pubHtaccess);
-            @touch($targetRoot . '/.htaccess');
+            writeFileAtomic($targetRoot . '/.htaccess', $pubHtaccess);
             if (is_dir($targetRoot . '/public')) {
-                @file_put_contents($targetRoot . '/public/.htaccess', $pubHtaccess);
-                @touch($targetRoot . '/public/.htaccess');
+                writeFileAtomic($targetRoot . '/public/.htaccess', $pubHtaccess);
             }
         }
     }
@@ -388,7 +419,7 @@ if (isset($_GET['info']) || isset($_GET['scan']) || isset($_GET['diag']) || isse
 
 // Dedicated Process Reap Action
 if (isset($_GET['reap']) || isset($_GET['kill_orphans'])) {
-    $reaped = reapOrphanProcesses();
+    $reaped = reapStaleReleaseProcesses($canonicalAppRoot, $domainRoot . '/hbuilds/releases');
     echo json_encode([
         'success' => true,
         'action' => 'reap',
@@ -419,8 +450,43 @@ if (isset($_GET['warmup'])) {
 if (isset($_GET['action']) && $_GET['action'] === 'rollback') {
     $oldTarget = isset($_GET['old']) ? trim($_GET['old']) : '';
     $rollbackSuccess = false;
+    $liveNodejs = $domainRoot . '/hbuilds/current/nodejs';
+    // 7 Dec 2026: the workflow passes the live folder itself as "old", which made rollback a no-op.
+    // Releases now swap in by rename, so roll back by swapping the previous release back in.
+    $lastSwapFile = $domainRoot . '/hbuilds/last-swap.json';
+    $lastSwap = @json_decode((string)@file_get_contents($lastSwapFile), true);
+    $liveRealNow = @realpath($liveNodejs) ?: $liveNodejs;
+    if ((!$oldTarget || !is_dir($oldTarget) || (@realpath($oldTarget) ?: $oldTarget) === $liveRealNow)
+        && is_array($lastSwap) && !empty($lastSwap['previous']) && is_dir($lastSwap['previous'])) {
+        $prev = $lastSwap['previous'];
+        $failed = $domainRoot . '/hbuilds/releases/failed-' . date('Ymd-His');
+        $swapped = false;
+        if (is_link($liveNodejs)) {
+            @unlink($liveNodejs . '.rb');
+            @symlink($prev, $liveNodejs . '.rb');
+            $swapped = @rename($liveNodejs . '.rb', $liveNodejs);
+        } elseif (@rename($liveNodejs, $failed)) {
+            $swapped = @rename($prev, $liveNodejs);
+            if (!$swapped) @rename($failed, $liveNodejs);
+        }
+        if ($swapped && !is_link($liveNodejs)) {
+            // the model cache and logs moved with the release that failed; bring them back
+            foreach (['.cache', 'stderr.log', 'console.log'] as $keep) {
+                if (file_exists($failed . '/' . $keep) && !file_exists($liveNodejs . '/' . $keep)) {
+                    @rename($failed . '/' . $keep, $liveNodejs . '/' . $keep);
+                }
+            }
+        }
+        if ($swapped) {
+            @mkdir($liveNodejs . '/tmp', 0755, true);
+            @touch($liveNodejs . '/tmp/restart.txt');
+            safeExec('/usr/local/bin/passenger-config restart-app --ignore-passenger-not-running / 2>&1');
+            @unlink($lastSwapFile);
+        }
+        echo json_encode(['success' => $swapped, 'action' => 'rollback', 'mode' => 'swap', 'restored' => $prev, 'timestamp' => date('Y-m-d H:i:s')], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
     if ($oldTarget && is_dir($oldTarget)) {
-        $liveNodejs = $domainRoot . '/hbuilds/current/nodejs';
         if (is_link($liveNodejs)) {
             @unlink($liveNodejs);
             @symlink($oldTarget, $liveNodejs);
@@ -429,7 +495,6 @@ if (isset($_GET['action']) && $_GET['action'] === 'rollback') {
         }
         @mkdir($liveNodejs . '/tmp', 0755, true);
         @touch($liveNodejs . '/tmp/restart.txt');
-        $reaped = reapOrphanProcesses();
         safeExec('/usr/local/bin/passenger-config restart-app --ignore-passenger-not-running / 2>&1');
         $rollbackSuccess = true;
     }
@@ -490,7 +555,8 @@ if (isset($_GET['action']) && $_GET['action'] === 'post_deploy_cleanup') {
         }
     }
 
-    $reaped = reapOrphanProcesses();
+    // 7 Dec 2026: only leftovers from swapped-out releases; the live app keeps running.
+    $reaped = reapStaleReleaseProcesses($canonicalAppRoot, $releasesBase);
 
     $totalDisk = @disk_total_space($domainRoot) ?: 1;
     $freeDisk = @disk_free_space($domainRoot) ?: 0;
@@ -568,7 +634,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'housekeeping') {
         @mkdir($npmCache, 0755, true);
     }
 
-    $reaped = reapOrphanProcesses();
+    $reaped = reapStaleReleaseProcesses($canonicalAppRoot, $domainRoot . '/hbuilds/releases');
 
     $afterTotal = @disk_total_space($domainRoot) ?: 1;
     $afterFree = @disk_free_space($domainRoot) ?: 0;
@@ -649,113 +715,250 @@ if (function_exists('proc_nice')) {
 safeExec('ionice -c 3 -p ' . getmypid() . ' 2>&1');
 $nodeCountBefore = countNodeProcesses();
 
+// 7 Dec 2026: release switching that keeps the site up.
+// Before: the zip was unpacked straight over the running app (half old, half new for minutes), a
+// full copy of the app was made for the archive, and then every node process was SIGKILLed. The
+// app cold-started under heavy disk load, Hostinger answered 508, open browsers retried, and the
+// host firewall blocked visitors with 403.
+// Now: unpack into a new folder beside the live one, copy its static files out first, carry the
+// model cache and logs across, then swap folders by rename (instant) and restart gracefully. The
+// previous release stays next to it for rollback. Falls back to the old in-place unpack only if
+// the new folder cannot be prepared.
+$swapInfo = ['mode' => 'none'];
 if ($zipFile && class_exists('ZipArchive')) {
-    foreach ($primaryAppRoots as $target) {
-        if (!is_dir($target)) {
-            @mkdir($target, 0755, true);
-        }
-        
-        // Clear stale Next.js cache
-        if (is_dir($target . '/.next/cache')) {
-            recursiveRemove($target . '/.next/cache');
-        }
-        
-        $zip = new ZipArchive();
-        $res = $zip->open($zipFile);
-        $extracted = false;
-        if ($res === TRUE) {
-            $zip->extractTo($target);
-            $zip->close();
-            $extracted = true;
-        }
-        
-        // Signal restart with future timestamp to counter clock skew
-        $futureTime = time() + 120;
-        @mkdir($target . '/tmp', 0755, true);
-        @touch($target . '/tmp/restart.txt', $futureTime);
-        if (file_exists($target . '/server.js')) @touch($target . '/server.js', $futureTime);
-        if (file_exists($target . '/package.json')) @touch($target . '/package.json', $futureTime);
-        
-        $extractionResults[$target] = [
-            'extracted' => $extracted,
-            'build_id' => file_exists($target . '/.next/BUILD_ID') ? trim(@file_get_contents($target . '/.next/BUILD_ID')) : null
-        ];
-    }
-
-    ensurePreviewProps($primaryAppRoots);
-
-    // Locate freshly extracted static chunk assets
-    $sourceStatic = null;
-    foreach ($primaryAppRoots as $root) {
-        if (is_dir($root . '/.next/static')) {
-            $sourceStatic = $root . '/.next/static';
-            break;
-        }
-    }
-
-    // E2: Retain previous releases' static files next to current one.
-    // Merge into current static directory (without destructive wipe), and prune individual files older than 7 days.
-    if ($sourceStatic) {
-        foreach ($publicDocRoots as $pub) {
-            @mkdir($pub . '/_next/static', 0755, true);
-            @mkdir($pub . '/.next/static', 0755, true);
-            recursiveCopy($sourceStatic, $pub . '/_next/static');
-            recursiveCopy($sourceStatic, $pub . '/.next/static');
-            if (is_dir($pub . '/public')) {
-                recursiveCopy($sourceStatic, $pub . '/public/_next/static');
-            }
-            // Prune files older than 7 days (604800 seconds)
-            pruneFilesOlderThan($pub . '/_next/static', 604800);
-            pruneFilesOlderThan($pub . '/.next/static', 604800);
-        }
-    }
-    
-    // Clean up deploy archive
-    foreach (array_unique($candidateZipPaths) as $zPath) {
-        if ($zPath && file_exists($zPath)) {
-            @unlink($zPath);
-        }
-    }
-    @unlink(__DIR__ . '/.ftp-deploy-sync-state.json');
-    @unlink($domainRoot . '/public_html/.ftp-deploy-sync-state.json');
-
-    // Archive release directory and prune older releases (keep 3 newest)
+    $live = $canonicalAppRoot;
+    $hbuilds = $domainRoot . '/hbuilds';
+    $releasesBase = $hbuilds . '/releases';
+    @mkdir($releasesBase, 0755, true);
+    $stamp = date('Ymd-His');
     $requestedSha = isset($_GET['sha']) ? preg_replace('/[^a-zA-Z0-9_-]/', '', $_GET['sha']) : '';
-    if (!empty($requestedSha)) {
-        $releasesBase = $domainRoot . '/hbuilds/releases';
-        @mkdir($releasesBase, 0755, true);
-        $releaseTarget = $releasesBase . '/' . $requestedSha;
-        if (!is_dir($releaseTarget)) {
-            recursiveCopy($canonicalAppRoot, $releaseTarget);
+    $newRel = $releasesBase . '/new-' . ($requestedSha ? substr($requestedSha, 0, 12) . '-' : '') . $stamp;
+    if (is_dir($newRel)) recursiveRemove($newRel);
+    @mkdir($newRel, 0755, true);
+
+    $unpacked = false;
+    $zip = new ZipArchive();
+    if ($zip->open($zipFile) === TRUE) {
+        $unpacked = $zip->extractTo($newRel);
+        $zip->close();
+    }
+    $ready = $unpacked && file_exists($newRel . '/server.js') && file_exists($newRel . '/.next/BUILD_ID');
+
+    if ($ready && $live === $hbuilds . '/current/nodejs') {
+        ensurePreviewProps([$newRel]);
+        @mkdir($newRel . '/tmp', 0755, true);
+
+        // 1. Static files out first, so the new pages never point at files that are not there yet.
+        //    public_html keeps older chunks for 7 days for browsers still on the previous version.
+        $newStatic = $newRel . '/.next/static';
+        if (is_dir($newStatic)) {
+            $liveReal = @realpath($live) ?: $live;
+            foreach ($publicDocRoots as $pub) {
+                $pubReal = @realpath($pub) ?: $pub;
+                if ($pubReal === $liveReal || strpos($pubReal, $liveReal . '/') === 0) continue; // inside the live app: handled below
+                @mkdir($pub . '/_next/static', 0755, true);
+                @mkdir($pub . '/.next/static', 0755, true);
+                recursiveCopy($newStatic, $pub . '/_next/static');
+                recursiveCopy($newStatic, $pub . '/.next/static');
+                pruneFilesOlderThan($pub . '/_next/static', 604800);
+                pruneFilesOlderThan($pub . '/.next/static', 604800);
+            }
+            if (is_dir($newRel . '/public')) {
+                recursiveCopy($newStatic, $newRel . '/public/_next/static');
+                recursiveCopy($newStatic, $newRel . '/public/.next/static');
+            }
         }
-        $allReleases = glob($releasesBase . '/*');
-        if ($allReleases && count($allReleases) > 3) {
-            usort($allReleases, function($a, $b) { return filemtime($b) - filemtime($a); });
-            for ($i = 3; $i < count($allReleases); $i++) {
-                if (is_dir($allReleases[$i])) {
-                    recursiveRemove($allReleases[$i]);
+
+        // 2. Carry across everything in the app folder that the new package does not replace (the
+        //    vehicle-picture model cache, logs, anything the host keeps there), as the old in-place
+        //    unpack did. Build output is never carried: it comes from the new package.
+        $liveEntries = @scandir($live);
+        if ($liveEntries) {
+            foreach ($liveEntries as $entry) {
+                if ($entry === '.' || $entry === '..' || $entry === '.next' || $entry === 'node_modules' || $entry === 'tmp') continue;
+                if (!file_exists($newRel . '/' . $entry)) {
+                    @rename($live . '/' . $entry, $newRel . '/' . $entry);
                 }
             }
         }
+        foreach (['.htaccess', 'public/.htaccess'] as $ht) {
+            if (file_exists($live . '/' . $ht) && is_dir(dirname($newRel . '/' . $ht))) {
+                @copy($live . '/' . $ht, $newRel . '/' . $ht);
+            }
+        }
+
+        // 3. Swap (instant) and restart gracefully. No kill-all.
+        $previous = null;
+        $swapped = false;
+        if (is_link($live)) {
+            $previous = @readlink($live);
+            @unlink($live . '.next-link');
+            if (@symlink($newRel, $live . '.next-link')) {
+                $swapped = @rename($live . '.next-link', $live);
+            }
+        } elseif (is_dir($live)) {
+            $previous = $releasesBase . '/prev-' . $stamp;
+            if (@rename($live, $previous)) {
+                $swapped = @rename($newRel, $live);
+                if (!$swapped) { @rename($previous, $live); $previous = null; }
+            }
+        } else {
+            @mkdir(dirname($live), 0755, true);
+            $swapped = @rename($newRel, $live);
+        }
+
+        if ($swapped) {
+            @mkdir($live . '/tmp', 0755, true);
+            @touch($live . '/tmp/restart.txt');
+            $restartOut = [];
+            safeExec('/usr/local/bin/passenger-config restart-app --ignore-passenger-not-running / 2>&1', $restartOut);
+            if ($previous) {
+                @file_put_contents($hbuilds . '/last-swap.json', json_encode(['previous' => $previous, 'sha' => $requestedSha, 'at' => date('c')]));
+            }
+            $extractionResults[$live] = [
+                'extracted' => true,
+                'mode' => 'swap',
+                'previous' => $previous,
+                'build_id' => trim((string)@file_get_contents($live . '/.next/BUILD_ID'))
+            ];
+            $swapInfo = ['mode' => 'swap', 'previous' => $previous];
+
+            // 4. Keep the 3 newest releases (never the live one, never the rollback target).
+            $keepReal = array_filter([@realpath($live), $previous ? @realpath($previous) : null]);
+            $allReleases = (array)glob($releasesBase . '/*');
+            usort($allReleases, function($a, $b) { return filemtime($b) - filemtime($a); });
+            $kept = 0;
+            foreach ($allReleases as $rel) {
+                if (!is_dir($rel)) continue;
+                if (in_array(@realpath($rel), $keepReal, true)) { $kept++; continue; }
+                if ($kept < 3) { $kept++; continue; }
+                recursiveRemove($rel);
+            }
+        } else {
+            recursiveRemove($newRel);
+            $ready = false;
+        }
+    } else {
+        if (is_dir($newRel)) recursiveRemove($newRel);
+        $ready = false;
     }
 
-    // Prune old logs older than 7 days
-    $candidateLogs = array_merge(
-        (array)glob($domainRoot . '/*.log'),
-        (array)glob($canonicalAppRoot . '/*.log'),
-        (array)glob($domainRoot . '/hbuilds/*/*.log')
-    );
-    $sevenDaysAgo = time() - (7 * 86400);
-    foreach ($candidateLogs as $cLog) {
-        if ($cLog && file_exists($cLog) && filemtime($cLog) < $sevenDaysAgo) {
-            @unlink($cLog);
+    // Clean up deploy archive
+    foreach (array_unique($candidateZipPaths) as $zPath) {
+        if ($zPath && file_exists($zPath) && $ready) {
+            @unlink($zPath);
         }
     }
 
-    $killResults = reapOrphanProcesses();
-    safeExec('/usr/local/bin/passenger-config restart-app --ignore-passenger-not-running / 2>&1', $killResults);
-}
+    if (!$ready) {
+        // Fallback: the previous in-place unpack (kept so a deploy never silently does nothing),
+        // without the kill-all.
+        foreach ($primaryAppRoots as $target) {
+            if (!is_dir($target)) {
+                @mkdir($target, 0755, true);
+            }
+        
+            // Clear stale Next.js cache
+            if (is_dir($target . '/.next/cache')) {
+                recursiveRemove($target . '/.next/cache');
+            }
+        
+            $zip = new ZipArchive();
+            $res = $zip->open($zipFile);
+            $extracted = false;
+            if ($res === TRUE) {
+                $zip->extractTo($target);
+                $zip->close();
+                $extracted = true;
+            }
+        
+            // Signal restart with future timestamp to counter clock skew
+            $futureTime = time() + 120;
+            @mkdir($target . '/tmp', 0755, true);
+            @touch($target . '/tmp/restart.txt', $futureTime);
+            if (file_exists($target . '/server.js')) @touch($target . '/server.js', $futureTime);
+            if (file_exists($target . '/package.json')) @touch($target . '/package.json', $futureTime);
+        
+            $extractionResults[$target] = [
+                'extracted' => $extracted,
+                'build_id' => file_exists($target . '/.next/BUILD_ID') ? trim(@file_get_contents($target . '/.next/BUILD_ID')) : null
+            ];
+        }
 
+        ensurePreviewProps($primaryAppRoots);
+
+        // Locate freshly extracted static chunk assets
+        $sourceStatic = null;
+        foreach ($primaryAppRoots as $root) {
+            if (is_dir($root . '/.next/static')) {
+                $sourceStatic = $root . '/.next/static';
+                break;
+            }
+        }
+
+        // E2: Retain previous releases' static files next to current one.
+        // Merge into current static directory (without destructive wipe), and prune individual files older than 7 days.
+        if ($sourceStatic) {
+            foreach ($publicDocRoots as $pub) {
+                @mkdir($pub . '/_next/static', 0755, true);
+                @mkdir($pub . '/.next/static', 0755, true);
+                recursiveCopy($sourceStatic, $pub . '/_next/static');
+                recursiveCopy($sourceStatic, $pub . '/.next/static');
+                if (is_dir($pub . '/public')) {
+                    recursiveCopy($sourceStatic, $pub . '/public/_next/static');
+                }
+                // Prune files older than 7 days (604800 seconds)
+                pruneFilesOlderThan($pub . '/_next/static', 604800);
+                pruneFilesOlderThan($pub . '/.next/static', 604800);
+            }
+        }
+    
+        // Clean up deploy archive
+        foreach (array_unique($candidateZipPaths) as $zPath) {
+            if ($zPath && file_exists($zPath)) {
+                @unlink($zPath);
+            }
+        }
+        @unlink(__DIR__ . '/.ftp-deploy-sync-state.json');
+        @unlink($domainRoot . '/public_html/.ftp-deploy-sync-state.json');
+
+        // Archive release directory and prune older releases (keep 3 newest)
+        $requestedSha = isset($_GET['sha']) ? preg_replace('/[^a-zA-Z0-9_-]/', '', $_GET['sha']) : '';
+        if (!empty($requestedSha)) {
+            $releasesBase = $domainRoot . '/hbuilds/releases';
+            @mkdir($releasesBase, 0755, true);
+            $releaseTarget = $releasesBase . '/' . $requestedSha;
+            if (!is_dir($releaseTarget)) {
+                recursiveCopy($canonicalAppRoot, $releaseTarget);
+            }
+            $allReleases = glob($releasesBase . '/*');
+            if ($allReleases && count($allReleases) > 3) {
+                usort($allReleases, function($a, $b) { return filemtime($b) - filemtime($a); });
+                for ($i = 3; $i < count($allReleases); $i++) {
+                    if (is_dir($allReleases[$i])) {
+                        recursiveRemove($allReleases[$i]);
+                    }
+                }
+            }
+        }
+
+        // Prune old logs older than 7 days
+        $candidateLogs = array_merge(
+            (array)glob($domainRoot . '/*.log'),
+            (array)glob($canonicalAppRoot . '/*.log'),
+            (array)glob($domainRoot . '/hbuilds/*/*.log')
+        );
+        $sevenDaysAgo = time() - (7 * 86400);
+        foreach ($candidateLogs as $cLog) {
+            if ($cLog && file_exists($cLog) && filemtime($cLog) < $sevenDaysAgo) {
+                @unlink($cLog);
+            }
+        }
+
+        safeExec('/usr/local/bin/passenger-config restart-app --ignore-passenger-not-running / 2>&1', $killResults);
+
+    }
+}
 $nodeCountAfter = countNodeProcesses();
 
 // 1. Sync .htaccess with PassengerAppRoot to ALL roots
@@ -771,7 +974,6 @@ ensurePreviewProps($primaryAppRoots);
 @touch($canonicalAppRoot . '/tmp/restart.txt');
 if (file_exists($canonicalAppRoot . '/server.js')) @touch($canonicalAppRoot . '/server.js');
 if (file_exists($canonicalAppRoot . '/package.json')) @touch($canonicalAppRoot . '/package.json');
-@touch($domainRoot . '/public_html/.htaccess');
 
 // 4. Ensure non-guessable sys-deploy hook is preserved across webroots and eliminate legacy deploy-hook.php
 $selfCode = @file_get_contents(__FILE__);
@@ -795,6 +997,7 @@ echo json_encode([
     'node_count_after' => $nodeCountAfter,
     'reaped_count' => count($killResults),
     'results' => $extractionResults,
+    'swap' => $swapInfo,
     'timestamp' => date('Y-m-d H:i:s')
 ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
 exit;

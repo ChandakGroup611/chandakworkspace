@@ -31,9 +31,10 @@ export function DeploymentVersionBanner() {
               isAutoReloading.current = true;
               // Save open form drafts
               saveOpenDrafts();
+              // 7 Dec 2026: a random 2–10 s delay so open tabs don't all reload in the same instant
               setTimeout(() => {
                 window.location.reload();
-              }, 2000);
+              }, 2000 + Math.random() * 8000);
             }
           }
         })
