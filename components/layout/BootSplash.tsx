@@ -19,7 +19,7 @@ const script = `(function(){try{
   if (!standalone || sessionStorage.getItem('cw_booted')) return;
   sessionStorage.setItem('cw_booted', '1');
   document.documentElement.classList.add('cw-booting');
-  setTimeout(function(){ document.documentElement.classList.remove('cw-booting','cw-boot-out'); }, 4000);
+  setTimeout(function(){ document.documentElement.classList.remove('cw-booting','cw-boot-out'); }, 6000);
 }catch(e){}})();`;
 
 export function BootSplashScript() {
@@ -30,8 +30,8 @@ export function BootSplash() {
   useEffect(() => {
     const html = document.documentElement;
     if (!html.classList.contains("cw-booting")) return;
-    const out = window.setTimeout(() => html.classList.add("cw-boot-out"), 2300);
-    const done = window.setTimeout(() => html.classList.remove("cw-booting", "cw-boot-out"), 2950);
+    const out = window.setTimeout(() => html.classList.add("cw-boot-out"), 3500);
+    const done = window.setTimeout(() => html.classList.remove("cw-booting", "cw-boot-out"), 4150);
     return () => {
       window.clearTimeout(out);
       window.clearTimeout(done);
@@ -59,7 +59,10 @@ export function BootSplash() {
         </div>
       </div>
       <div className="cw-boot-word">CHANDAK</div>
-      <div className="cw-boot-line">Promises made. Promises kept.</div>
+      <div className="cw-boot-motto">
+        <span>Promises made.</span>
+        <span>Promises kept.</span>
+      </div>
     </div>
   );
 }
