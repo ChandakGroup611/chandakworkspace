@@ -265,3 +265,5 @@ All changes to the Chandak Workspace application will be documented in this file
 * **Regression testing performed:** Verified that `business_impact` renders correctly in UI without breaking other forms.
 * **Deployment status:** Ready
 * **Rollback information:** Revert UI grid column changes in `page.tsx` and restore file inputs in `TicketForm*.tsx`.
+
+- `2026-12-07` · `2ed8bf29` · Run `47823924634` PASS · Unified `DESIGN_RECEIVED`, master-driven Design Task tracking status, Latest Sheet/revision counter, scope-filtered audit, and `max-old-space-size=768`.
