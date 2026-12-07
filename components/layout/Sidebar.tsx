@@ -683,6 +683,8 @@ export default function Sidebar({ isOpenMobile, onCloseMobile }: { isOpenMobile?
   const searchParams = useSearchParams();
   const { code: activeModuleCode, groups: navGroups, home: moduleHomeHref } = useModuleContext(pathname);
   const { theme, mode } = useTheme();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
   const darkRail = getTheme(theme).sidebarTone === "dark" || mode === "dark";
 
   const [isCompact, setIsCompact] = useState(false);
@@ -1062,7 +1064,7 @@ export default function Sidebar({ isOpenMobile, onCloseMobile }: { isOpenMobile?
 
         <div className={cn("flex shrink-0 flex-col gap-3", showFull ? "px-3 pb-3 pt-4" : "items-center px-2 pb-2 pt-4")}>
           <Link href={moduleHomeHref} prefetch={false} aria-label="Chandak Workspace home" className={cn("flex items-center", showFull ? "h-11 px-1" : "h-9 w-9 justify-center")}>
-            <Logo compact={!showFull} invert={darkRail} />
+            <Logo compact={!showFull} invert={mounted && darkRail} />
           </Link>
           <ModuleSwitcher isCompact={!showFull} />
         </div>
