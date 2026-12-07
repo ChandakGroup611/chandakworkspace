@@ -121,7 +121,8 @@
 /* a tower you can pick */
 .m3d-cell {
   flex: 1 1 0;
-  min-width: 0;
+  min-width: 124px; /* more modules than fit wrap onto a second row */
+  max-width: 220px;
   display: flex;
   flex-direction: column;
   align-items: center;

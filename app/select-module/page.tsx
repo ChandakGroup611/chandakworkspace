@@ -371,7 +371,7 @@ export default function SelectModulePage() {
               role="radiogroup"
               aria-label="Modules"
               onKeyDown={onGroupKey}
-              className="mt-2 hidden gap-1.5 lg:flex"
+              className="mt-2 hidden flex-wrap justify-center gap-1.5 lg:flex"
             >
               {sortedModules.map((module, idx) => {
                 const look = moduleLook(module.code, module.name);
