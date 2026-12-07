@@ -4,7 +4,7 @@
 .m3d {
   position: relative;
   min-height: 100dvh;
-  overflow-x: hidden;
+  overflow-x: clip;
   color: #e7ecff;
   background:
     radial-gradient(1200px 520px at 50% 112%, rgba(99, 102, 241, 0.38), transparent 60%),
@@ -12,6 +12,14 @@
     linear-gradient(180deg, #0b1026 0%, #0f1733 55%, #121a3d 100%);
   color-scheme: dark;
   --m3d-accent: #818cf8;
+}
+/* /select-module is always a dark night-blue scene even when the app is in light mode:
+   shield white headings and tower labels from legacy-compat.css [data-mode="light"] .text-white overrides. */
+.m3d .text-white,
+[data-mode="light"] .m3d .text-white,
+.m3d h1,
+.m3d h2 {
+  color: #f8fafc !important;
 }
 .m3d::before {
   content: "";
@@ -44,11 +52,11 @@
 .m3d-soft { color: #cdd5f3; }
 
 /* ---------- towers ---------- */
-.m3d-scene { position: relative; height: 250px; width: 100%; }
+.m3d-scene { position: relative; height: 210px; width: 100%; }
 .m3d-iso {
   position: absolute;
   left: 50%;
-  bottom: 52px;
+  bottom: 42px;
   width: 0;
   height: 0;
   transform-style: preserve-3d;

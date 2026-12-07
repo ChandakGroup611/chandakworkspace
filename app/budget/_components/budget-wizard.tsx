@@ -186,7 +186,7 @@ export function BudgetWizard(props: WizardProps) {
 
   if (saved != null) return (
     <section className="panel wz-done">
-      <h2>R{saved} is saved as a draft</h2>
+      <h2>{saved === 1 ? "Original budget saved as a draft" : `Revision R${saved - 1} saved as a draft`}</h2>
       <p className="sub">Every figure is in the budget now. Balance, variance, GST and totals are worked out. When it is final, send it for sign-off from the Overview.</p>
       <div className="actions-group">
         <Link className="btn-action primary" href={`/budget/${props.projectId}/overview?v=${saved}`}>Overview and sign-off</Link>
@@ -226,7 +226,7 @@ export function BudgetWizard(props: WizardProps) {
       <section className={`panel wz-body${sheet ? " wz-sheet" : ""}`}>
         {show(0) && <div className="wz-sec" id="wz-sec-0">
           <fieldset disabled={readOnly} className={readOnly ? "wz-ro record-readonly" : "wz-ro"}>
-          <h2>Version R{number} · {props.projectName}</h2>
+          <h2>{number === 1 ? `Original budget · ${props.projectName}` : `Revision R${number - 1} · ${props.projectName}`}</h2>
           <p className="sub">{readOnly ? `Viewing R${number} as it was entered${props.baseNumber ? `, starting from R${props.baseNumber}` : ""}. Use Next to walk through every step.` : props.draftNumber ? `You are changing draft R${props.draftNumber}.` : props.baseNumber ? `Saving opens R${number} as a draft, starting from the figures of approved R${props.baseNumber}; change what is different below.` : "This is the first budget of the project."}</p>
           <div className="mg-row">
             <label>Figures as on *<input type="date" value={s.asOn} onChange={(e) => up((x) => ({ ...x, asOn: e.target.value }))} /></label>
@@ -238,7 +238,7 @@ export function BudgetWizard(props: WizardProps) {
 
         {show(1) && <div className="wz-sec" id="wz-sec-1">
           <fieldset disabled={readOnly} className={readOnly ? "wz-ro record-readonly" : "wz-ro"}>
-          <h2>Project areas · R{number}</h2>
+          <h2>{number === 1 ? "Project areas · Original budget" : `Project areas · Revision R${number - 1}`}</h2>
           <p className="sub">The areas of the workbook header. Rates per sq ft and PSF figures use them.</p>
           <div className="wz-areas">
             {AREA_INPUTS.map(([k, label, unit]) => (

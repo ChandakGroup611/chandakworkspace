@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import * as M from "@/lib/budget/masters-actions";
 import { useAction } from "./forms";
 import { TablePeek } from "./record-list";
+import { BudgetDependencyDeleteDialog } from "./BudgetDependencyDeleteDialog";
 import {
   Dialog,
   DialogContent,
@@ -394,12 +395,13 @@ function ProjectsMaster({
       )}
 
       {deleteTarget && (
-        <DeleteConfirmDialog
-          title={`Delete Project: ${deleteTarget.name}`}
-          message={`Are you sure you want to delete project ${deleteTarget.name} (${deleteTarget.code})? This will permanently delete the project and all its subprojects if no active transactions exist.`}
+        <BudgetDependencyDeleteDialog
+          entityType="project"
+          entityId={deleteTarget.id}
+          title={`Delete project: ${deleteTarget.name}`}
+          message={`Are you sure you want to permanently delete project ${deleteTarget.name} (${deleteTarget.code})?`}
           open={!!deleteTarget}
           onClose={() => setDeleteTarget(null)}
-          onConfirm={() => M.deleteProjectMaster(deleteTarget.id)}
         />
       )}
     </section>
@@ -723,12 +725,13 @@ function TowersMaster({
       )}
 
       {deleteTarget && (
-        <DeleteConfirmDialog
-          title={`Delete Tower: ${deleteTarget.name}`}
-          message={`Are you sure you want to delete tower "${deleteTarget.name}"? If it carries cost entries or line figures, deletion will be safely rejected by the database.`}
+        <BudgetDependencyDeleteDialog
+          entityType="tower"
+          entityId={deleteTarget.id}
+          title={`Delete tower: ${deleteTarget.name}`}
+          message={`Are you sure you want to permanently delete tower "${deleteTarget.name}"?`}
           open={!!deleteTarget}
           onClose={() => setDeleteTarget(null)}
-          onConfirm={() => M.deleteTowerMaster(deleteTarget.id)}
         />
       )}
     </section>
@@ -1188,12 +1191,13 @@ function DepartmentsMaster({
       )}
 
       {deleteTarget && (
-        <DeleteConfirmDialog
-          title={`Delete Department: ${deleteTarget.name}`}
-          message={`Are you sure you want to delete department "${deleteTarget.name}"? It currently has ${deleteTarget.heads} cost heads.`}
+        <BudgetDependencyDeleteDialog
+          entityType="department"
+          entityId={deleteTarget.id}
+          title={`Delete department: ${deleteTarget.name}`}
+          message={`Are you sure you want to permanently delete department "${deleteTarget.name}"?`}
           open={!!deleteTarget}
           onClose={() => setDeleteTarget(null)}
-          onConfirm={() => M.deleteDepartment(deleteTarget.id)}
         />
       )}
     </section>
@@ -1549,12 +1553,13 @@ function CostHeadsMaster({
       )}
 
       {deleteTarget && (
-        <DeleteConfirmDialog
-          title={`Delete Cost Head: ${deleteTarget.category}`}
-          message={`Are you sure you want to delete cost head "${deleteTarget.category}"? If it carries figures or recorded bills, deletion will be rejected.`}
+        <BudgetDependencyDeleteDialog
+          entityType="cost_head"
+          entityId={deleteTarget.id}
+          title={`Delete cost head: ${deleteTarget.category}`}
+          message={`Are you sure you want to permanently delete cost head "${deleteTarget.category}"?`}
           open={!!deleteTarget}
           onClose={() => setDeleteTarget(null)}
-          onConfirm={() => M.deleteCostHeadMaster(deleteTarget.id)}
         />
       )}
     </section>
@@ -1815,7 +1820,7 @@ function SummaryRowsMaster({
   editable: boolean;
 }) {
   const { pending, run, banner, setNotice } = useAction();
-  const [confirm, setConfirm] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<SummaryRow | null>(null);
   const LOCKED = "Construction";
 
   return (
@@ -1872,16 +1877,10 @@ function SummaryRowsMaster({
                                 type="button"
                                 className="btn-action text-bad hover:bg-bad/10"
                                 disabled={pending}
-                                onClick={() => {
-                                  if (confirm !== k) return setConfirm(k);
-                                  run(
-                                    () => M.deleteSummaryRow(r.category, r.subcategory),
-                                    () => setConfirm(null)
-                                  );
-                                }}
+                                onClick={() => setDeleteTarget(r)}
                               >
                                 <Trash2 className="h-3 w-3 inline mr-1" />
-                                {confirm === k ? "Confirm Delete" : "Delete"}
+                                Delete
                               </button>
                             </td>
                           )}
@@ -1895,6 +1894,17 @@ function SummaryRowsMaster({
           );
         })}
       </div>
+
+      {deleteTarget && (
+        <BudgetDependencyDeleteDialog
+          entityType="summary_row"
+          entityId={`${deleteTarget.category}::${deleteTarget.subcategory}`}
+          title={`Delete summary row: ${deleteTarget.subcategory}`}
+          message={`Are you sure you want to delete "${deleteTarget.category} / ${deleteTarget.subcategory}"?`}
+          open={!!deleteTarget}
+          onClose={() => setDeleteTarget(null)}
+        />
+      )}
     </section>
   );
 }
@@ -2029,12 +2039,13 @@ function GstRulesMaster({
       )}
 
       {deleteTarget && (
-        <DeleteConfirmDialog
-          title={`Delete GST Rule: ${deleteTarget.name}`}
+        <BudgetDependencyDeleteDialog
+          entityType="gst_rule"
+          entityId={deleteTarget.id}
+          title={`Delete GST rule: ${deleteTarget.name}`}
           message={`Are you sure you want to delete rule "${deleteTarget.name}"?`}
           open={!!deleteTarget}
           onClose={() => setDeleteTarget(null)}
-          onConfirm={() => M.deleteGstRule(deleteTarget.id)}
         />
       )}
     </section>
@@ -2346,12 +2357,13 @@ function VendorsMaster({
       )}
 
       {deleteTarget && (
-        <DeleteConfirmDialog
-          title={`Delete Vendor: ${deleteTarget.name}`}
-          message={`Are you sure you want to delete vendor "${deleteTarget.name}"? Deletion will be rejected if any budget bills reference this vendor.`}
+        <BudgetDependencyDeleteDialog
+          entityType="vendor"
+          entityId={deleteTarget.id}
+          title={`Delete vendor: ${deleteTarget.name}`}
+          message={`Are you sure you want to delete vendor "${deleteTarget.name}"?`}
           open={!!deleteTarget}
           onClose={() => setDeleteTarget(null)}
-          onConfirm={() => M.deleteVendorMaster(deleteTarget.id)}
         />
       )}
     </section>
@@ -2480,76 +2492,6 @@ function VendorFormDialog({
           </AppButton>
           <AppButton size="sm" disabled={pending} onClick={handleSave}>
             {pending ? "Saving..." : vendor ? "Save Changes" : "Add Vendor"}
-          </AppButton>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ==========================================
-// SHARED DELETE CONFIRMATION DIALOG
-// ==========================================
-function DeleteConfirmDialog({
-  title,
-  message,
-  open,
-  onClose,
-  onConfirm,
-}: {
-  title: string;
-  message: string;
-  open: boolean;
-  onClose: () => void;
-  onConfirm: () => Promise<M.Result>;
-}) {
-  const [pending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  const router = useRouter();
-
-  const handleConfirm = () => {
-    setError(null);
-    startTransition(async () => {
-      const res = await onConfirm();
-      if (!res.ok) {
-        setError(res.error);
-      } else {
-        onClose();
-        router.refresh();
-      }
-    });
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="budget-dialog max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-base font-semibold text-bad">
-            <Trash2 className="h-5 w-5 text-bad" />
-            {title}
-          </DialogTitle>
-        </DialogHeader>
-
-        {error && (
-          <div className="banner error text-sm p-3 rounded" role="alert">
-            <AlertCircle className="h-4 w-4 inline mr-1 text-bad" />
-            {error}
-          </div>
-        )}
-
-        <p className="text-sm text-foreground my-2">{message}</p>
-
-        <DialogFooter className="mt-4 flex items-center justify-end gap-2">
-          <AppButton variant="outline" size="sm" disabled={pending} onClick={onClose}>
-            Cancel
-          </AppButton>
-          <AppButton
-            variant="destructive"
-            size="sm"
-            disabled={pending}
-            onClick={handleConfirm}
-          >
-            {pending ? "Deleting..." : "Confirm Delete"}
           </AppButton>
         </DialogFooter>
       </DialogContent>

@@ -9,6 +9,7 @@ import type { CustomField } from "@/lib/budget/data";
 import { BUILDING_TYPES, RATE_BASES, dmy, fmt, fmtPct, inputCr, isNeg } from "@/lib/budget/format";
 import { fieldTitle } from "@/lib/budget/fields";
 import { type Cell, CustomInput, NewRecordFields, type Picks, clearNewRecordFields, readNewRecordFields } from "./custom-fields";
+import { BudgetDependencyDeleteDialog } from "./BudgetDependencyDeleteDialog";
 
 // Small interactive pieces of the budget screens. Each calls a server action and shows its refusal inline.
 
@@ -517,8 +518,18 @@ export function ScheduleEditor({ s, editable }: {
         <tr className="total"><td colSpan={editable ? 6 : 5}>Total = CTC of the line</td><td className="n">{rupees(total)}</td><td>{fmt(total / 1e9)} Cr</td>{editable && <td></td>}</tr>
       </tbody></table></div>
       {editable && <div className="row">
-        <button className="btn-action danger" disabled={pending} onClick={() => { if (!confirm) return setConfirm(true); run(() => A.deleteSchedule(s.id)); }}>{confirm ? "Confirm Delete Schedule" : "Delete schedule"}</button>
+        <button className="btn-action danger" disabled={pending} onClick={() => setConfirm(true)}>Delete schedule</button>
         <span className="note">Removing it keeps the line&apos;s last CTC, which can then be typed again.</span></div>}
+      {confirm && (
+        <BudgetDependencyDeleteDialog
+          open={confirm}
+          onClose={() => setConfirm(false)}
+          entityType="schedule"
+          entityId={s.id}
+          title={`Delete schedule: ${s.title || `#${s.id}`}`}
+          message="Remove this schedule? The line's last CTC will be kept."
+        />
+      )}
     </>
   );
 }
@@ -725,14 +736,22 @@ export function ProjectActions({ p, canManage = true }: { p: { id: number; name:
             <button
               className="btn-action danger"
               disabled={pending}
-              onClick={() => {
-                if (!confirm) return setConfirm(true);
-                run(() => A.deleteProject(p.id), () => { setConfirm(false); setNotice("Project deleted"); });
-              }}
+              onClick={() => setConfirm(true)}
               title="Delete project"
             >
-              {confirm ? "Confirm Delete" : "Delete"}
+              Delete
             </button>
+            {confirm && (
+              <BudgetDependencyDeleteDialog
+                open={confirm}
+                onClose={() => setConfirm(false)}
+                entityType="project"
+                entityId={p.id}
+                title={`Delete project: ${p.name}`}
+                message={`Are you sure you want to permanently delete project ${p.name} (${p.code})?`}
+                onDeleted={() => setNotice("Project deleted")}
+              />
+            )}
           </>
         )}
       </div>
@@ -766,6 +785,42 @@ export function ProjectActions({ p, canManage = true }: { p: { id: number; name:
 }
 
 /** Delete with a second click to confirm, for set-up rows. */
+export function DependencyDeleteButton({
+  entityType,
+  entityId,
+  title,
+  message,
+  label = "Delete",
+  onDeleted,
+}: {
+  entityType: import("@/lib/budget/delete-dependencies").BudgetEntityType;
+  entityId: string | number;
+  title: string;
+  message?: string;
+  label?: string;
+  onDeleted?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="btn-action danger" onClick={() => setOpen(true)}>
+        {label}
+      </button>
+      {open && (
+        <BudgetDependencyDeleteDialog
+          open={open}
+          onClose={() => setOpen(false)}
+          entityType={entityType}
+          entityId={entityId}
+          title={title}
+          message={message}
+          onDeleted={onDeleted}
+        />
+      )}
+    </>
+  );
+}
+
 export function ConfirmDelete({ label = "Delete", onConfirm }: { label?: string; onConfirm: () => Promise<A.Result> }) {
   const { pending, run, banner } = useAction();
   const [confirm, setConfirm] = useState(false);
@@ -898,7 +953,12 @@ export function HeadRow({
               <button className="btn-action" onClick={() => setEditing(true)}>
                 Edit / Rename
               </button>
-              <ConfirmDelete onConfirm={() => A.deleteHead(h.id)} />
+              <DependencyDeleteButton
+                entityType="cost_head"
+                entityId={h.id}
+                title={`Delete cost head: ${h.category}`}
+                message={`Are you sure you want to permanently delete cost head "${h.category}"?`}
+              />
             </div>
           )}
           {banner}
@@ -1001,7 +1061,12 @@ export function TowerRow({ t, editable, customFields = [], cells = {}, picks }: 
       {custom}
       <td className="actions">
         <div className="actions-group">
-          <ConfirmDelete onConfirm={() => A.deleteTower(t.id)} />
+          <DependencyDeleteButton
+            entityType="tower"
+            entityId={t.id}
+            title={`Delete tower: ${t.name}`}
+            message={`Are you sure you want to permanently delete tower "${t.name}"?`}
+          />
         </div>
       </td>
     </tr>

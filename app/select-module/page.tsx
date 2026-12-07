@@ -320,7 +320,7 @@ export default function SelectModulePage() {
         )}
       </header>
 
-      <main className="relative mx-auto flex w-full max-w-[1320px] flex-1 flex-col px-4 pb-32 pt-5 sm:px-8 lg:pb-10 lg:pt-8">
+      <main className="relative mx-auto flex w-full max-w-[1320px] flex-1 flex-col px-4 pb-32 pt-4 sm:px-8 lg:pb-6 lg:pt-5">
         <div className="lg:px-4">
           <div className="m3d-muted text-[12.5px] sm:text-[13px]">
             {greeting}
@@ -458,7 +458,7 @@ export default function SelectModulePage() {
             {/* Details of the chosen module + open */}
             {selectedModuleObj && selectedLook && (
               <div
-                className="m3d-panel mx-auto mt-4 w-full max-w-xl p-4 sm:p-5 lg:mx-4 lg:mt-3 lg:w-auto lg:max-w-none lg:px-6 lg:py-5"
+                className="m3d-panel mx-auto mt-3 w-full max-w-xl p-4 sm:p-5 lg:mx-4 lg:mt-2 lg:w-auto lg:max-w-none lg:px-6 lg:py-4"
                 style={{ "--c": selectedLook.glow } as React.CSSProperties}
               >
                 <div className="flex items-start gap-4">
@@ -540,7 +540,7 @@ export default function SelectModulePage() {
         )}
       </main>
 
-      <footer className="m3d-muted relative hidden w-full py-4 text-center text-[12px] lg:block">© {new Date().getFullYear()} Chandak Group</footer>
+      <footer className="m3d-muted relative hidden w-full py-2.5 text-center text-[12px] lg:block">© {new Date().getFullYear()} Chandak Group</footer>
     </div>
   );
 }

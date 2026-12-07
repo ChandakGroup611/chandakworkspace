@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import * as A from "@/lib/budget/actions";
 import { UniversalRbacConsole } from "@/components/rbac/UniversalRbacConsole";
+import { BudgetDependencyDeleteDialog } from "./BudgetDependencyDeleteDialog";
 import type { CustomField, Entity, RoleRow } from "@/lib/budget/data";
 import {
   BUILTINS,
@@ -447,6 +448,7 @@ const blank = (entity: Entity): A.FieldInput => ({
 export function FieldSettings({ fields, projects, permissions }: { fields: CustomField[]; projects: Opt[]; permissions: { code: string; label: string }[] }) {
   const [entity, setEntity] = useState<Entity>("line");
   const [editing, setEditing] = useState<A.FieldInput | null>(null);
+  const [deleteFieldTarget, setDeleteFieldTarget] = useState<CustomField | null>(null);
   const { pending, run, banner, setNotice } = useAction();
   const list = fields.filter((f) => f.entity === entity);
   const pname = new Map(projects.map((p) => [p.id, p.name]));
@@ -474,7 +476,7 @@ export function FieldSettings({ fields, projects, permissions }: { fields: Custo
                 <div className="actions-group">
                   <button className="btn-action" onClick={() => setEditing({ ...f })}>Edit</button>
                   <button className="btn-action" disabled={pending} onClick={() => run(() => A.setFieldActive(f.id, !f.active), () => setNotice(f.active ? `${f.label} is switched off; its values are kept.` : `${f.label} is back on.`))}>{f.active ? "Switch off" : "Switch on"}</button>
-                  <button className="btn-action danger" disabled={pending} onClick={async () => { if (await confirmAction(`Delete ${f.label} and all its values? Switch it off instead to keep the values.`)) run(() => A.deleteField(f.id), () => setNotice(`${f.label} deleted.`)); }}>Delete</button>
+                  <button className="btn-action danger" disabled={pending} onClick={() => setDeleteFieldTarget(f)}>Delete</button>
                 </div>
               </td>
             </tr>
@@ -484,6 +486,17 @@ export function FieldSettings({ fields, projects, permissions }: { fields: Custo
         {!editing && <div className="row"><button className="primary" onClick={() => setEditing({ ...blank(entity), sort: (list.at(-1)?.sort ?? 0) + 1 })}>Add a field to {ENTITIES.find((e) => e.entity === entity)!.label}</button></div>}
       </section>
       {editing && <FieldEditor key={editing.id ?? "new"} start={editing} fields={fields} projects={projects} permissions={permissions} onDone={(msg) => { setEditing(null); if (msg) setNotice(msg); }} />}
+      {deleteFieldTarget && (
+        <BudgetDependencyDeleteDialog
+          open={!!deleteFieldTarget}
+          onClose={() => setDeleteFieldTarget(null)}
+          entityType="custom_field"
+          entityId={deleteFieldTarget.id}
+          title={`Delete custom field: ${deleteFieldTarget.label}`}
+          message={`Delete "${deleteFieldTarget.label}"? Switch it off instead if you want to keep its recorded values.`}
+          onDeleted={() => setNotice(`${deleteFieldTarget.label} deleted.`)}
+        />
+      )}
     </>
   );
 }

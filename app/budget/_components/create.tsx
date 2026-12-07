@@ -21,7 +21,7 @@ export async function CreateBudget(c: Ctx, mode: "create" | "edit" = "create") {
   const nextNo = Math.max(0, ...versions.map((v) => v.number)) + 1;
   if (mode === "edit") {
     // Edit budget always changes the open draft; an approved or signed-off version is opened read-only on its page.
-    if (!realOpen) return <Notice kind="locked">{lastApp ? <>R{lastApp.number} is approved and locked, so it cannot be edited. <Link href={`/budget/${pid}/view?v=${lastApp.number}`}>Open R{lastApp.number}</Link>{D.can(me, "version.open", pid) && <> or <Link href={`/budget/${pid}/create`}>start revision R{nextNo}</Link> from its figures</>}.</> : <>This project has no budget yet. <Link href={`/budget/${pid}/create`}>Create R1</Link>.</>}</Notice>;
+    if (!realOpen) return <Notice kind="locked">{lastApp ? <>{lastApp.number === 1 ? "Original budget" : `Revision R${lastApp.number - 1}`} is approved and locked, so it cannot be edited. <Link href={`/budget/${pid}/view?v=${lastApp.number}`}>Open {lastApp.number === 1 ? "original budget" : `R${lastApp.number - 1}`}</Link>{D.can(me, "version.open", pid) && <> or <Link href={`/budget/${pid}/create`}>start revision R{nextNo - 1}</Link> from its figures</>}.</> : <>This project has no budget yet. <Link href={`/budget/${pid}/create`}>Create budget</Link>.</>}</Notice>;
     if (realOpen.status === "in_review") return <Notice kind="draft">R{realOpen.number} is under sign-off, so its figures are locked. <Link href={`/budget/${pid}/view?v=${realOpen.number}`}>Open R{realOpen.number}</Link> and use Take back to change it.</Notice>;
     if (!D.canChangeDraft(me, realOpen)) return <Notice>Only the person who prepared R{realOpen.number} (or an administrator) edits the whole budget. {D.can(me, "budget.edit", pid) ? <>You can change your department&apos;s lines on the <Link href={`/budget/${pid}/entry?v=${realOpen.number}&mode=form`}>budget sheet</Link>.</> : null}</Notice>;
   } else {
@@ -90,17 +90,19 @@ export async function CreateBudget(c: Ctx, mode: "create" | "edit" = "create") {
         <div>
           <h2>
             {open
-              ? `Edit ${open.number === 1 ? "Original Baseline Budget" : `Revision ${open.number - 1}`} · R${open.number} draft`
+              ? open.number === 1
+                ? "Edit original budget (draft)"
+                : `Edit revision R${open.number - 1} (draft)`
               : next === 1
-              ? "Create Original Baseline Budget (R1)"
-              : `Create Revision ${next - 1} (R${next})`}
+              ? "Create original budget"
+              : `Create revision R${next - 1}`}
           </h2>
           <p className="sub">
             {open
               ? "Every part of the budget on one page: change what you need and press Save changes. Totals update as you type."
               : next === 1
-              ? "Establishes the initial baseline budget for this project against which all future revisions, actual costs, and variances will be tracked."
-              : `Starts from the figures of approved R${base?.number}; change only what moved.`}
+              ? "Establishes the original budget for this project. Future monthly revisions (R1, R2…) will track changes against it."
+              : `Starts from the figures of approved ${base?.number === 1 ? "original budget" : `Revision R${(base?.number ?? 2) - 1}`}; change only what moved.`}
           </p>
         </div>
         <div className="actions-group">
