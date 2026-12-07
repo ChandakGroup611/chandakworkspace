@@ -520,7 +520,7 @@ jobs:
           PassengerNodejs /opt/alt/alt-nodejs20/root/bin/node
           PassengerStartupFile server.js
           PassengerBaseURI /
-          SetEnv NODE_OPTIONS "--v8-pool-size=1 --max-old-space-size=512"
+          SetEnv NODE_OPTIONS "--v8-pool-size=1 --max-old-space-size=1024"
           SetEnv LSNODE_CONSOLE_LOG console.log
           SetEnv TOKIO_WORKER_THREADS 1
           SetEnv UV_THREADPOOL_SIZE 1

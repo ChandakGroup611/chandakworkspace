@@ -17,7 +17,11 @@ jobs:
     steps:
       - name: Ping Live Endpoint
         run: |
-          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 5 --max-time 10 "https://chandakgroup.tech/api/version" || echo "000")
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 10 --max-time 45 "https://chandakgroup.tech/api/version" || echo "000")
+          if [ "$HTTP_CODE" != "200" ]; then
+            sleep 3
+            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 10 --max-time 45 "https://chandakgroup.tech/api/version" || echo "000")
+          fi
           echo "Keepalive status code: $HTTP_CODE"
           if [ "$HTTP_CODE" = "200" ]; then
             echo "Worker is warm and online."
