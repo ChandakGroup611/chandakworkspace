@@ -128,8 +128,8 @@
   /* One z-index scale. Popovers sit ABOVE modals/drawers so selects inside a
      modal are visible (previously drawer = 999999, popover = 100). */
   --z-sticky: 10;
-  --z-sidebar: 30;
   --z-header: 35;
+  --z-sidebar: 36;
   --z-mobile-nav: 40;
   --z-overlay: 50;
   --z-modal: 51;
@@ -234,8 +234,27 @@
   .font-bold { font-weight: var(--ui-weight-bold, 700); }
   .font-extrabold { font-weight: var(--ui-weight-extrabold, 800); }
 
-  .scrollbar-hide { scrollbar-width: none; }
-  .scrollbar-hide::-webkit-scrollbar { display: none; }
+  .scrollbar-hide { scrollbar-width: none; -ms-overflow-style: none; }
+  .scrollbar-hide::-webkit-scrollbar { display: none; width: 0; height: 0; }
+}
+
+/* Permanent owner rule (7 Dec 2026): sidebar remains scrollable with wheel/touch
+   but never displays a visible scrollbar across any theme or future UI update. */
+aside[data-app-sidebar],
+aside[data-app-sidebar] nav,
+[data-sidebar-nav="true"] {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+aside[data-app-sidebar]::-webkit-scrollbar,
+aside[data-app-sidebar] nav::-webkit-scrollbar,
+[data-sidebar-nav="true"]::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+@layer utilities {
 
   .tabular { font-variant-numeric: tabular-nums; }
 

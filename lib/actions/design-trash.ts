@@ -433,95 +433,214 @@ export async function fetchDesignTrashAction(
   }
 }
 
+async function restoreSingleBatchInternal(
+  batchId: string
+): Promise<{ success: boolean; error?: string }> {
+  if (!UUID_RE.test(batchId)) return { success: false, error: "Invalid batch ID." };
+
+  const { data: batch } = await supabaseAdmin
+    .from("delete_batches")
+    .select("id, root_entity_id, status")
+    .eq("id", batchId)
+    .eq("root_entity_type", "DESIGN_DRAWING")
+    .maybeSingle();
+  if (!batch || (batch.status !== "TRASHED" && batch.status !== "PURGED")) {
+    return { success: false, error: "Trash/Purged batch not found or already restored." };
+  }
+
+  // Ensure drawing_number wasn't reused by a newer active drawing while deleted/purged
+  const { data: trashedDrw } = await supabaseAdmin
+    .from("dmac_drawings")
+    .select("id, project_id, drawing_number")
+    .eq("id", batch.root_entity_id)
+    .maybeSingle();
+  if (trashedDrw?.drawing_number && trashedDrw?.project_id) {
+    const { data: conflict } = await supabaseAdmin
+      .from("dmac_drawings")
+      .select("id")
+      .eq("project_id", trashedDrw.project_id)
+      .eq("drawing_number", trashedDrw.drawing_number)
+      .is("deleted_at", null)
+      .neq("id", trashedDrw.id)
+      .maybeSingle();
+    if (conflict) {
+      return {
+        success: false,
+        error: `Cannot restore: drawing number "${trashedDrw.drawing_number}" is already used by an active drawing.`,
+      };
+    }
+  }
+
+  const restorePatch = {
+    is_deleted: false,
+    deleted_at: null,
+    deleted_by: null,
+    delete_reason: null,
+    delete_batch_id: null,
+  };
+
+  const { data: batchTasks } = await supabaseAdmin
+    .from("tasks")
+    .select("id")
+    .eq("delete_batch_id", batchId);
+  const batchTaskIds = (batchTasks || []).map((t: any) => t.id);
+
+  // Restore drawing first (trigger automatically re-projects active design_drawings row)
+  await supabaseAdmin
+    .from("dmac_drawings")
+    .update({
+      deleted_at: null,
+      deleted_by: null,
+      delete_reason: null,
+      delete_batch_id: null,
+    })
+    .eq("delete_batch_id", batchId);
+
+  await Promise.all([
+    supabaseAdmin.from("drawing_coordination_tracker").update(restorePatch).eq("delete_batch_id", batchId),
+    supabaseAdmin.from("tasks").update(restorePatch).eq("delete_batch_id", batchId),
+    batchTaskIds.length
+      ? supabaseAdmin.from("sub_tasks").update({ is_deleted: false, deleted_at: null }).in("task_id", batchTaskIds)
+      : Promise.resolve(),
+    supabaseAdmin.from("dmac_transmittals").update(restorePatch).eq("delete_batch_id", batchId),
+    supabaseAdmin.from("design_transmittals").update(restorePatch).eq("delete_batch_id", batchId),
+    supabaseAdmin.from("design_rfis").update(restorePatch).eq("delete_batch_id", batchId),
+    supabaseAdmin.from("design_expected_deliverables").update(restorePatch).eq("delete_batch_id", batchId),
+  ]);
+
+  await supabaseAdmin
+    .from("delete_batches")
+    .update({ status: "RESTORED", purged_at: null, purged_by: null })
+    .eq("id", batchId);
+
+  return { success: true };
+}
+
 /** Atomically restores a trashed or purged Design drawing and all cascaded downstream references. */
 export async function restoreDesignTrashBatchAction(
   batchId: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
     await requireSuperAdminForDesignTrash();
-    if (!UUID_RE.test(batchId)) return { success: false, error: "Invalid batch ID." };
-
-    const { data: batch } = await supabaseAdmin
-      .from("delete_batches")
-      .select("id, root_entity_id, status")
-      .eq("id", batchId)
-      .eq("root_entity_type", "DESIGN_DRAWING")
-      .maybeSingle();
-    if (!batch || (batch.status !== "TRASHED" && batch.status !== "PURGED")) {
-      return { success: false, error: "Trash/Purged batch not found or already restored." };
-    }
-
-    // Ensure drawing_number wasn't reused by a newer active drawing while deleted/purged
-    const { data: trashedDrw } = await supabaseAdmin
-      .from("dmac_drawings")
-      .select("id, project_id, drawing_number")
-      .eq("id", batch.root_entity_id)
-      .maybeSingle();
-    if (trashedDrw?.drawing_number && trashedDrw?.project_id) {
-      const { data: conflict } = await supabaseAdmin
-        .from("dmac_drawings")
-        .select("id")
-        .eq("project_id", trashedDrw.project_id)
-        .eq("drawing_number", trashedDrw.drawing_number)
-        .is("deleted_at", null)
-        .neq("id", trashedDrw.id)
-        .maybeSingle();
-      if (conflict) {
-        return {
-          success: false,
-          error: `Cannot restore: drawing number "${trashedDrw.drawing_number}" is already used by an active drawing.`,
-        };
-      }
-    }
-
-    const restorePatch = {
-      is_deleted: false,
-      deleted_at: null,
-      deleted_by: null,
-      delete_reason: null,
-      delete_batch_id: null,
-    };
-
-    const { data: batchTasks } = await supabaseAdmin
-      .from("tasks")
-      .select("id")
-      .eq("delete_batch_id", batchId);
-    const batchTaskIds = (batchTasks || []).map((t: any) => t.id);
-
-    // Restore drawing first (trigger automatically re-projects active design_drawings row)
-    await supabaseAdmin
-      .from("dmac_drawings")
-      .update({
-        deleted_at: null,
-        deleted_by: null,
-        delete_reason: null,
-        delete_batch_id: null,
-      })
-      .eq("delete_batch_id", batchId);
-
-    await Promise.all([
-      supabaseAdmin.from("drawing_coordination_tracker").update(restorePatch).eq("delete_batch_id", batchId),
-      supabaseAdmin.from("tasks").update(restorePatch).eq("delete_batch_id", batchId),
-      batchTaskIds.length
-        ? supabaseAdmin.from("sub_tasks").update({ is_deleted: false, deleted_at: null }).in("task_id", batchTaskIds)
-        : Promise.resolve(),
-      supabaseAdmin.from("dmac_transmittals").update(restorePatch).eq("delete_batch_id", batchId),
-      supabaseAdmin.from("design_transmittals").update(restorePatch).eq("delete_batch_id", batchId),
-      supabaseAdmin.from("design_rfis").update(restorePatch).eq("delete_batch_id", batchId),
-      supabaseAdmin.from("design_expected_deliverables").update(restorePatch).eq("delete_batch_id", batchId),
-    ]);
-
-    await supabaseAdmin
-      .from("delete_batches")
-      .update({ status: "RESTORED", purged_at: null, purged_by: null })
-      .eq("id", batchId);
-
+    const res = await restoreSingleBatchInternal(batchId);
+    if (!res.success) return res;
     revalidatePath("/design");
     revalidatePath("/dashboards");
     return { success: true };
   } catch (err: any) {
     return { success: false, error: err?.message || "Failed to restore drawing from trash." };
   }
+}
+
+/** Bulk restores multiple trashed or purged Design drawing batches (Super Admin only). */
+export async function bulkRestoreDesignTrashBatchesAction(
+  batchIds: string[]
+): Promise<{
+  success: boolean;
+  restoredCount: number;
+  failed: Array<{ batchId: string; error: string }>;
+  error?: string;
+}> {
+  try {
+    await requireSuperAdminForDesignTrash();
+    const uniqueIds = Array.from(new Set((batchIds || []).filter((id) => typeof id === "string" && id.trim())));
+    if (uniqueIds.length === 0) {
+      return { success: false, restoredCount: 0, failed: [], error: "No drawings selected." };
+    }
+
+    let restoredCount = 0;
+    const failed: Array<{ batchId: string; error: string }> = [];
+
+    for (const batchId of uniqueIds) {
+      try {
+        const res = await restoreSingleBatchInternal(batchId);
+        if (res.success) {
+          restoredCount += 1;
+        } else {
+          failed.push({ batchId, error: res.error || "Restore failed." });
+        }
+      } catch (err: any) {
+        failed.push({ batchId, error: err?.message || "Restore failed." });
+      }
+    }
+
+    if (restoredCount > 0) {
+      revalidatePath("/design");
+      revalidatePath("/dashboards");
+    }
+
+    return {
+      success: restoredCount > 0,
+      restoredCount,
+      failed,
+      error: restoredCount === 0 && failed.length > 0 ? failed[0].error : undefined,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      restoredCount: 0,
+      failed: [],
+      error: err?.message || "Failed to restore selected drawings.",
+    };
+  }
+}
+
+async function purgeSingleBatchInternal(
+  batchId: string,
+  actorId: string
+): Promise<{ success: boolean; error?: string }> {
+  if (!UUID_RE.test(batchId)) return { success: false, error: "Invalid batch ID." };
+
+  const { data: batch } = await supabaseAdmin
+    .from("delete_batches")
+    .select("id, root_entity_id, status")
+    .eq("id", batchId)
+    .eq("root_entity_type", "DESIGN_DRAWING")
+    .maybeSingle();
+  if (!batch || batch.status !== "TRASHED") {
+    return { success: false, error: "Trash batch not found or already processed." };
+  }
+
+  const now = new Date().toISOString();
+  const { data: batchTasks } = await supabaseAdmin
+    .from("tasks")
+    .select("id")
+    .eq("delete_batch_id", batchId);
+  const batchTaskIds = (batchTasks || []).map((t: any) => t.id);
+
+  // Ensure every cascaded entity remains soft-deleted before marking batch PURGED
+  await Promise.all([
+    supabaseAdmin
+      .from("dmac_drawings")
+      .update({ deleted_at: now, delete_batch_id: batchId })
+      .eq("id", batch.root_entity_id)
+      .is("deleted_at", null),
+    supabaseAdmin
+      .from("drawing_coordination_tracker")
+      .update({ is_deleted: true, deleted_at: now })
+      .eq("delete_batch_id", batchId)
+      .eq("is_deleted", false),
+    supabaseAdmin
+      .from("tasks")
+      .update({ is_deleted: true, deleted_at: now })
+      .eq("delete_batch_id", batchId)
+      .eq("is_deleted", false),
+    batchTaskIds.length
+      ? supabaseAdmin
+          .from("sub_tasks")
+          .update({ is_deleted: true, deleted_at: now })
+          .in("task_id", batchTaskIds)
+          .eq("is_deleted", false)
+      : Promise.resolve(),
+  ]);
+
+  const { error: updateErr } = await supabaseAdmin
+    .from("delete_batches")
+    .update({ status: "PURGED", purged_at: now, purged_by: actorId })
+    .eq("id", batchId);
+  if (updateErr) throw updateErr;
+
+  return { success: true };
 }
 
 /**
@@ -534,61 +653,65 @@ export async function purgeDesignTrashBatchAction(
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const user = await requireSuperAdminForDesignTrash();
-    if (!UUID_RE.test(batchId)) return { success: false, error: "Invalid batch ID." };
-
-    const { data: batch } = await supabaseAdmin
-      .from("delete_batches")
-      .select("id, root_entity_id, status")
-      .eq("id", batchId)
-      .eq("root_entity_type", "DESIGN_DRAWING")
-      .maybeSingle();
-    if (!batch || batch.status !== "TRASHED") {
-      return { success: false, error: "Trash batch not found or already processed." };
-    }
-
-    const now = new Date().toISOString();
-    const { data: batchTasks } = await supabaseAdmin
-      .from("tasks")
-      .select("id")
-      .eq("delete_batch_id", batchId);
-    const batchTaskIds = (batchTasks || []).map((t: any) => t.id);
-
-    // Ensure every cascaded entity remains soft-deleted before marking batch PURGED
-    await Promise.all([
-      supabaseAdmin
-        .from("dmac_drawings")
-        .update({ deleted_at: now, delete_batch_id: batchId })
-        .eq("id", batch.root_entity_id)
-        .is("deleted_at", null),
-      supabaseAdmin
-        .from("drawing_coordination_tracker")
-        .update({ is_deleted: true, deleted_at: now })
-        .eq("delete_batch_id", batchId)
-        .eq("is_deleted", false),
-      supabaseAdmin
-        .from("tasks")
-        .update({ is_deleted: true, deleted_at: now })
-        .eq("delete_batch_id", batchId)
-        .eq("is_deleted", false),
-      batchTaskIds.length
-        ? supabaseAdmin
-            .from("sub_tasks")
-            .update({ is_deleted: true, deleted_at: now })
-            .in("task_id", batchTaskIds)
-            .eq("is_deleted", false)
-        : Promise.resolve(),
-    ]);
-
-    const { error: updateErr } = await supabaseAdmin
-      .from("delete_batches")
-      .update({ status: "PURGED", purged_at: now, purged_by: user.id })
-      .eq("id", batchId);
-    if (updateErr) throw updateErr;
-
+    const res = await purgeSingleBatchInternal(batchId, user.id);
+    if (!res.success) return res;
     revalidatePath("/design");
     revalidatePath("/dashboards");
     return { success: true };
   } catch (err: any) {
     return { success: false, error: err?.message || "Failed to purge drawing." };
+  }
+}
+
+/** Bulk moves multiple trashed Design drawing batches into Purged Records ('PURGED') (Super Admin only). */
+export async function bulkPurgeDesignTrashBatchesAction(
+  batchIds: string[]
+): Promise<{
+  success: boolean;
+  purgedCount: number;
+  failed: Array<{ batchId: string; error: string }>;
+  error?: string;
+}> {
+  try {
+    const user = await requireSuperAdminForDesignTrash();
+    const uniqueIds = Array.from(new Set((batchIds || []).filter((id) => typeof id === "string" && id.trim())));
+    if (uniqueIds.length === 0) {
+      return { success: false, purgedCount: 0, failed: [], error: "No drawings selected." };
+    }
+
+    let purgedCount = 0;
+    const failed: Array<{ batchId: string; error: string }> = [];
+
+    for (const batchId of uniqueIds) {
+      try {
+        const res = await purgeSingleBatchInternal(batchId, user.id);
+        if (res.success) {
+          purgedCount += 1;
+        } else {
+          failed.push({ batchId, error: res.error || "Purge failed." });
+        }
+      } catch (err: any) {
+        failed.push({ batchId, error: err?.message || "Purge failed." });
+      }
+    }
+
+    if (purgedCount > 0) {
+      revalidatePath("/design");
+      revalidatePath("/dashboards");
+    }
+
+    return {
+      success: purgedCount > 0,
+      purgedCount,
+      failed,
+      error: purgedCount === 0 && failed.length > 0 ? failed[0].error : undefined,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      purgedCount: 0,
+      failed: [],
+      error: err?.message || "Failed to purge selected drawings.",
+    };
   }
 }

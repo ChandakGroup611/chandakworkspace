@@ -729,7 +729,7 @@ export default function Sidebar({ isOpenMobile, onCloseMobile }: { isOpenMobile?
     });
     setTimeout(() => {
       isTogglingRef.current = false;
-    }, 400);
+    }, 750);
   };
 
   // open the group that contains the current page; close the mobile drawer on navigation
@@ -897,7 +897,11 @@ export default function Sidebar({ isOpenMobile, onCloseMobile }: { isOpenMobile?
   );
 
   const renderNav = (compact: boolean) => (
-    <nav aria-label="Main navigation" className="flex-1 overflow-y-auto overflow-x-hidden px-2 pb-24 pt-1 md:pb-4">
+    <nav
+      aria-label="Main navigation"
+      data-sidebar-nav="true"
+      className="scrollbar-hide flex-1 overflow-y-auto overflow-x-hidden px-2 pb-24 pt-1 md:pb-4"
+    >
       {visibleNavTree.map((group, gi) => (
         <div key={group.label} className={cn(gi > 0 && "mt-4")}>
           {compact ? (
@@ -1041,8 +1045,9 @@ export default function Sidebar({ isOpenMobile, onCloseMobile }: { isOpenMobile?
 
       {/* Desktop rail: adjusts width responsively so header and search bar adapt seamlessly */}
       <aside
+        data-app-sidebar="true"
         className={cn(
-          "relative z-[var(--z-sidebar)] hidden h-full shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 ease-in-out select-none md:flex",
+          "relative z-[var(--z-sidebar)] hidden h-full shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] select-none md:flex",
           showFull ? "w-[248px]" : "w-[64px]"
         )}
         onMouseEnter={() => scheduleHover(true)}
@@ -1050,16 +1055,25 @@ export default function Sidebar({ isOpenMobile, onCloseMobile }: { isOpenMobile?
         onFocusCapture={() => { if (isCompact && !isTogglingRef.current) { if (hoverTimer.current) clearTimeout(hoverTimer.current); setHoverOpen(true); } }}
         onBlurCapture={(e) => { if (isCompact && !e.currentTarget.contains(e.relatedTarget as Node | null)) scheduleHover(false); }}
       >
-        {/* collapse / expand arrow on the rail edge */}
+        {/* collapse / expand arrow on the rail edge — centered on the topbar divider (56px) so it never overlaps the logo */}
         <button
           type="button"
           onClick={toggleCompact}
-          aria-label={isCompact ? "Expand sidebar" : "Collapse sidebar"}
+          aria-label={isCompact ? "Expand sidebar" : "Minimize sidebar"}
           aria-pressed={isCompact}
-          title={isCompact ? "Expand sidebar" : "Collapse sidebar"}
-          className="absolute -right-3 top-7 z-50 inline-flex h-6 w-6 items-center justify-center rounded-full border border-sidebar-border bg-sidebar text-sidebar-muted shadow-sm transition-colors hover:bg-sidebar-hover hover:text-sidebar-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="group/toggle absolute -right-[13px] top-[43px] z-50 inline-flex h-[26px] w-[26px] items-center justify-center rounded-full border-2 border-background bg-theme-btn-primary text-theme-btn-primary-text shadow-sm transition-all duration-300 hover:shadow-md hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
         >
-          {isCompact ? <ChevronsRight className="h-3.5 w-3.5" aria-hidden /> : <ChevronsLeft className="h-3.5 w-3.5" aria-hidden />}
+          {isCompact ? (
+            <ChevronsRight className="h-3.5 w-3.5" strokeWidth={2.25} aria-hidden />
+          ) : (
+            <ChevronsLeft className="h-3.5 w-3.5" strokeWidth={2.25} aria-hidden />
+          )}
+          <span
+            role="tooltip"
+            className="pointer-events-none absolute left-full ml-2 top-1/2 -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-md border border-border bg-foreground px-2.5 py-1 text-[11.5px] font-medium text-background opacity-0 shadow-md transition-all duration-200 group-hover/toggle:translate-x-0 group-hover/toggle:opacity-100 group-focus-visible/toggle:translate-x-0 group-focus-visible/toggle:opacity-100"
+          >
+            {isCompact ? "Click to expand sidebar" : "Click to minimize sidebar"}
+          </span>
         </button>
 
         <div className={cn("flex shrink-0 flex-col gap-3", showFull ? "px-3 pb-3 pt-4" : "items-center px-2 pb-2 pt-4")}>
