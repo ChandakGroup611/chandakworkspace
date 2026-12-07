@@ -424,8 +424,9 @@ export const DrawingCoordinationTracker: React.FC = () => {
       !selected.isClosed &&
       ["RETURNED_FOR_REVISION", "QUERY_RAISED", "DRAWING_RECEIVED", "DESIGN_RECEIVED", "UNDER_REVIEW", "REVISION_IN_PROGRESS", "AWAITING_FINAL_ACCEPTANCE"].includes(sc);
     const isPendingApproval = !selected.isClosed && (sc === "AWAITING_APPROVAL" || sc === "REVISED_DRAWING_SUBMITTED");
+    const effectiveStatusCode = sc === "DRAWING_RECEIVED" ? "DESIGN_RECEIVED" : sc;
     const masterTaskStatuses = (masters?.statuses || []).filter(
-      (s) => s.isActive && !["PENDING_UPLOAD", "AWAITING_APPROVAL"].includes(s.code)
+      (s) => s.isActive && !["PENDING_UPLOAD", "AWAITING_APPROVAL", "DRAWING_RECEIVED"].includes(s.code)
     );
     const canEditReceiverTeam =
       !selected.isClosed &&
@@ -571,6 +572,61 @@ export const DrawingCoordinationTracker: React.FC = () => {
                   Accept &amp; Complete
                 </AppButton>
               ) : null}
+            </div>
+          </div>
+
+          {/* Workspace-Task-style Fact Strip */}
+          <div className="grid grid-cols-2 gap-px border-t border-border bg-border sm:grid-cols-4 [&>div]:min-w-0">
+            <div className="flex flex-col gap-1 bg-surface px-4 py-2.5">
+              <span className="text-[11px] text-muted-foreground">Responsible Dept</span>
+              <span className="text-xs font-semibold text-foreground truncate">
+                {selected.currentResponsibleDepartmentName || selected.receivingDepartmentName || selected.senderDepartmentName || "—"}
+              </span>
+            </div>
+            <div className="flex flex-col gap-1 bg-surface px-4 py-2.5">
+              <span className="text-[11px] text-muted-foreground">Tracking Status</span>
+              {isDesignTaskActive && !selected.isClosed && masterTaskStatuses.length > 0 ? (
+                <select
+                  aria-label="Tracking Status"
+                  disabled={busy}
+                  value={effectiveStatusCode}
+                  onChange={(e) => {
+                    const nextCode = e.target.value;
+                    if (!nextCode || nextCode === sc) return;
+                    const label = masterTaskStatuses.find((s) => s.code === nextCode)?.name || nextCode;
+                    void runAction(
+                      () => updateDesignTaskTrackingStatusAction({ trackerId: selected.id, statusCode: nextCode }),
+                      `Tracking status updated to ${label}.`
+                    );
+                  }}
+                  className="-ml-1 h-7 w-full cursor-pointer rounded-md border border-transparent bg-transparent px-1 text-xs font-semibold text-foreground outline-none hover:border-border focus:border-primary"
+                >
+                  {!masterTaskStatuses.some((s) => s.code === effectiveStatusCode) && (
+                    <option value={effectiveStatusCode}>{sc === "DRAWING_RECEIVED" ? "Design Received" : selected.coordinationStatusName}</option>
+                  )}
+                  {masterTaskStatuses.map((s) => (
+                    <option key={s.id} value={s.code}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="text-xs font-semibold text-foreground truncate">
+                  {sc === "DRAWING_RECEIVED" ? "Design Received" : selected.coordinationStatusName}
+                </span>
+              )}
+            </div>
+            <div className="flex flex-col gap-1 bg-surface px-4 py-2.5">
+              <span className="text-[11px] text-muted-foreground">Latest Sheet</span>
+              <span className="text-xs font-semibold text-foreground truncate">
+                R{selected.currentRevNo} ({selected.currentRevNo === 0 ? "Initial" : `Revised ${selected.currentRevNo}×`})
+              </span>
+            </div>
+            <div className="flex flex-col gap-1 bg-surface px-4 py-2.5">
+              <span className="text-[11px] text-muted-foreground">Next Action</span>
+              <span className="text-xs font-semibold text-primary truncate" title={selected.pendingAction || "Completed"}>
+                {selected.pendingAction || "Completed"}
+              </span>
             </div>
           </div>
         </div>
@@ -1124,67 +1180,8 @@ export const DrawingCoordinationTracker: React.FC = () => {
             </div>
           </div>
 
-          {/* Right Rail: Task Properties, Departments, Teams & Record Facts (4 cols) */}
+          {/* Right Rail: Departments, Teams & Record Facts (4 cols) */}
           <aside className="lg:col-span-4 space-y-4">
-            {/* Workspace-Task-Style Properties Card (Clearly distinguishes editable controls) */}
-            <div className="bg-surface border border-border rounded-xl p-4 space-y-3 shadow-xs">
-              <div className="font-semibold text-sm text-foreground pb-1.5 border-b border-border flex items-center justify-between">
-                <span>Task Properties</span>
-                <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
-                  {isDesignTaskActive ? "Design Task" : "Handover"}
-                </span>
-              </div>
-              <div className="space-y-1">
-                <label className="block text-[11px] font-semibold text-muted-foreground">
-                  Tracking Status {isDesignTaskActive && !selected.isClosed && <span className="text-primary">(Editable)</span>}
-                </label>
-                {isDesignTaskActive && !selected.isClosed && masterTaskStatuses.length > 0 ? (
-                  <select
-                    aria-label="Tracking Status"
-                    disabled={busy}
-                    value={sc}
-                    onChange={(e) => {
-                      const nextCode = e.target.value;
-                      if (!nextCode || nextCode === sc) return;
-                      const label = masterTaskStatuses.find((s) => s.code === nextCode)?.name || nextCode;
-                      void runAction(
-                        () => updateDesignTaskTrackingStatusAction({ trackerId: selected.id, statusCode: nextCode }),
-                        `Tracking status updated to ${label}.`
-                      );
-                    }}
-                    className="w-full h-9 rounded-lg border border-border bg-background px-2.5 text-xs font-semibold text-foreground cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/30"
-                  >
-                    {!masterTaskStatuses.some((s) => s.code === sc) && (
-                      <option value={sc}>{sc === "DRAWING_RECEIVED" ? "Design Received" : selected.coordinationStatusName}</option>
-                    )}
-                    {masterTaskStatuses.map((s) => (
-                      <option key={s.id} value={s.code}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <div className="h-9 px-2.5 rounded-lg border border-border bg-sunken/40 flex items-center text-xs font-semibold text-foreground">
-                    {sc === "DRAWING_RECEIVED" ? "Design Received" : selected.coordinationStatusName}
-                  </div>
-                )}
-              </div>
-              <div className="grid grid-cols-2 gap-2 pt-1 text-[11px]">
-                <div className="p-2 rounded-lg bg-sunken/40 border border-border">
-                  <div className="text-muted-foreground">Latest Sheet</div>
-                  <div className="font-semibold text-foreground mt-0.5">
-                    R{selected.currentRevNo} ({selected.currentRevNo === 0 ? "Initial" : `Revised ${selected.currentRevNo}×`})
-                  </div>
-                </div>
-                <div className="p-2 rounded-lg bg-sunken/40 border border-border">
-                  <div className="text-muted-foreground">Next Action</div>
-                  <div className="font-semibold text-primary mt-0.5 truncate" title={selected.pendingAction || "Completed"}>
-                    {selected.pendingAction || "Completed"}
-                  </div>
-                </div>
-              </div>
-            </div>
-
             {/* Department Scope & Transfer Card */}
             <div className="bg-surface border border-border rounded-xl p-4 space-y-3 shadow-xs">
               <div className="flex items-center justify-between gap-2">
