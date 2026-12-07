@@ -13,7 +13,13 @@ import { createHash } from "crypto";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { getAllowedDmacProjectIds, requireDesign, safeStorageSegment } from "@/lib/permissions/design-guard";
 import { notifyDrawingEvent } from "@/lib/dmac/notify";
-import { initiateDrawingCoordinationOnApproval, syncTrackerOnRevisionResubmitted } from "@/lib/dmac/coordination-internal";
+import {
+  createPreApprovalDesignTaskForDrawing,
+  initiateDrawingCoordinationOnApproval,
+  syncTrackerOnRevisionResubmitted,
+} from "@/lib/dmac/coordination-internal";
+import { getDesignModuleUsers } from "@/lib/dmac/design-users-internal";
+import { recordDesignFieldAudit } from "@/lib/design/field-audit";
 import { autoMatchDrawingToExpectedDeliverable } from "@/lib/actions/design-cockpit";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -434,26 +440,15 @@ export async function defineBuildingFloorsAction(input: {
     const excessFloors = (activeFloors || []).filter((f: any) => !desiredCodes.has(f.code));
     if (excessFloors.length > 0) {
       const excessIds = excessFloors.map((f: any) => f.id);
-      const [primaryRefs, joinRefs] = await Promise.all([
-        supabaseAdmin
-          .from("dmac_drawings")
-          .select("primary_floor_id")
-          .eq("building_id", building.id)
-          .is("deleted_at", null)
-          .in("primary_floor_id", excessIds),
-        supabaseAdmin
-          .from("dmac_drawing_floors")
-          .select("floor_id, dmac_drawings!inner(id, building_id, deleted_at)")
-          .in("floor_id", excessIds)
-          .eq("dmac_drawings.building_id", building.id)
-          .is("dmac_drawings.deleted_at", null),
-      ]);
+      const { data: joinRefs } = await supabaseAdmin
+        .from("dmac_drawing_floors")
+        .select("floor_id, dmac_drawings!inner(id, building_id, deleted_at)")
+        .in("floor_id", excessIds)
+        .eq("dmac_drawings.building_id", building.id)
+        .is("dmac_drawings.deleted_at", null);
 
       const referencedIds = new Set<string>();
-      for (const r of primaryRefs.data || []) {
-        if ((r as any).primary_floor_id) referencedIds.add((r as any).primary_floor_id);
-      }
-      for (const r of joinRefs.data || []) {
+      for (const r of joinRefs || []) {
         if ((r as any).floor_id) referencedIds.add((r as any).floor_id);
       }
 
@@ -685,21 +680,52 @@ export async function fetchDrawingDetailAction(drawingRef: string) {
     };
 
     const revisionIds = (revisions || []).map((r: any) => r.id);
-    let comments: any[] = [];
-    if (revisionIds.length) {
-      const { data, error } = await supabaseAdmin
-        .from("dmac_drawing_comments")
-        .select(`id, revision_id, comment_number, category, severity, comment_text, markup_geometry, status,
-          resolved_in_revision_id, created_by, author_email, author_role, created_at,
-          dmac_comment_threads (id, author_id, author_role, author_email, message, revision_id, created_at)`)
-        .in("revision_id", revisionIds)
-        .order("comment_number", { ascending: true });
-      if (error) throw error;
-      comments = data || [];
-    }
+    const [commentsRes, trackerRes, deptsRes, teamCandidates] = await Promise.all([
+      revisionIds.length
+        ? supabaseAdmin
+            .from("dmac_drawing_comments")
+            .select(`id, revision_id, comment_number, category, severity, comment_text, markup_geometry, status,
+              resolved_in_revision_id, created_by, author_email, author_role, created_at,
+              dmac_comment_threads (id, author_id, author_role, author_email, message, revision_id, created_at)`)
+            .in("revision_id", revisionIds)
+            .order("comment_number", { ascending: true })
+        : Promise.resolve({ data: [] as any[], error: null }),
+      supabaseAdmin
+        .from("drawing_coordination_tracker")
+        .select("*")
+        .eq("drawing_id", d.id)
+        .eq("is_deleted", false)
+        .maybeSingle(),
+      supabaseAdmin
+        .from("design_departments")
+        .select("id, code, name")
+        .eq("is_deleted", false)
+        .eq("is_active", true)
+        .order("sort_order")
+        .order("name"),
+      getDesignModuleUsers({ includeInactive: false }),
+    ]);
+    if (commentsRes.error) throw commentsRes.error;
+    const comments = commentsRes.data || [];
 
     // The storage key never leaves the server; files open through /api/proxy-attachment/<file id>
-    return { success: true as const, data: { drawing: enrichedDrawing, revisions: revisions || [], comments } };
+    return {
+      success: true as const,
+      data: {
+        drawing: enrichedDrawing,
+        revisions: revisions || [],
+        comments,
+        tracker: trackerRes.data || null,
+        departments: (deptsRes.data || []).map((dp: any) => ({ id: dp.id, code: dp.code || "", name: dp.name })),
+        teamCandidates: teamCandidates.map((u) => ({
+          id: u.id,
+          fullName: u.fullName || u.email,
+          email: u.email,
+          designDepartmentId: u.designDepartmentId || null,
+          designDepartmentName: u.designDepartmentName || null,
+        })),
+      },
+    };
   } catch (err) {
     return fail(err, "Failed to fetch drawing details");
   }
@@ -715,7 +741,7 @@ export async function fetchDrawingDetailAction(drawingRef: string) {
  * changeSummary, file (primary sheet), cadFile (optional).
  */
 export async function submitNewDrawingAction(formData: FormData): Promise<
-  ActionResult<{ drawingId: string; drawingRef: string; drawingNumber: string; revision: string; submitted: boolean; submitError?: string }>
+  ActionResult<{ drawingId: string; drawingRef: string; drawingNumber: string; revision: string; submitted: boolean; taskId?: string; trackerId?: string; submitError?: string }>
 > {
   try {
     const project = await resolveProject(String(formData.get("projectId") || ""));
@@ -831,10 +857,33 @@ export async function submitNewDrawingAction(formData: FormData): Promise<
         }
       } catch { /* non-blocking attachment sync */ }
 
+      let senderTeamIds: string[] = [];
+      try {
+        senderTeamIds = JSON.parse(String(formData.get("senderTeamIds") || "[]")).filter((x: unknown) => typeof x === "string" && UUID_RE.test(x));
+      } catch {
+        senderTeamIds = [];
+      }
+      const dueDateParam = dateOrNull("plannedApprovalDate");
+      const taskCreated = await createPreApprovalDesignTaskForDrawing({
+        drawingId: drawingId as string,
+        actorId: user.id,
+        actorEmail: user.email || null,
+        senderTeamIds,
+        dueDateIso: dueDateParam ? `${dueDateParam}T18:00:00.000Z` : null,
+      }).catch(() => ({ trackerId: undefined, taskId: undefined }));
+
       await notifyDrawingEvent("Drawing Submitted", drawingId as string, user.id, { revision: (rev as any)?.revision || "R0" });
       return {
         success: true,
-        data: { drawingId: drawingId as string, drawingRef: drawingId as string, drawingNumber, revision: (rev as any)?.revision || "R0", submitted: true },
+        data: {
+          drawingId: drawingId as string,
+          drawingRef: drawingId as string,
+          drawingNumber,
+          revision: (rev as any)?.revision || "R0",
+          submitted: true,
+          taskId: taskCreated.taskId,
+          trackerId: taskCreated.trackerId,
+        },
       };
     } catch (subErr: any) {
       if (uploadedPaths.length > 0) {
@@ -867,7 +916,20 @@ export async function submitDrawingRevisionAction(formData: FormData): Promise<A
   try {
     const d = await resolveDrawing(String(formData.get("drawingId") || ""));
     const user = await requireDesign("drawings", [scopeOf(d)]);
-    if (d.current_status === "UNDER_REVIEW") throw new Error(`R${d.latest_rev_no} is still under review.`);
+    const { data: activeTracker } = await supabaseAdmin
+      .from("drawing_coordination_tracker")
+      .select("id, coordination_status_code")
+      .eq("drawing_id", d.id)
+      .eq("is_deleted", false)
+      .maybeSingle();
+    const canReviseOnTracker =
+      activeTracker &&
+      ["RETURNED_FOR_REVISION", "QUERY_RAISED", "DRAWING_RECEIVED", "DESIGN_RECEIVED", "UNDER_REVIEW", "AWAITING_DRAWING_RECEIPT", "PENDING_UPLOAD"].includes(
+        activeTracker.coordination_status_code
+      );
+    if (d.current_status === "UNDER_REVIEW" && !canReviseOnTracker) {
+      throw new Error(`R${d.latest_rev_no} is still under initial approval review.`);
+    }
 
     let responses: { commentId: string; message: string }[] = [];
     try {
@@ -909,11 +971,13 @@ export async function submitDrawingRevisionAction(formData: FormData): Promise<A
     // The database returns revNo, not a revision label
     const revNo = Number((data as any)?.revNo ?? (d.latest_rev_no ?? -1) + 1);
     const revision = `R${revNo}`;
+    const changeSummaryText = String(formData.get("changeSummary") || "").trim() || null;
     await syncTrackerOnRevisionResubmitted({
       drawingId: d.id,
       revNo,
       actorId: user.id,
       actorEmail: user.email || null,
+      changeSummary: changeSummaryText,
     }).catch((e) => console.error("[dmac] coordination tracker not updated on resubmit:", e?.message || e));
 
     // Automatically attach uploaded drawing file(s) to any linked Workflow Task (e.g. auto-scheduled floor task)
@@ -970,11 +1034,11 @@ export async function fetchPendingScheduledDrawingsAction(params: {
 
     let q = supabaseAdmin
       .from("dmac_drawings")
-      .select("id, drawing_number, title, building_id, department_id, primary_floor_id, planned_submission, dmac_floors(code)")
+      .select("id, drawing_number, title, building_id, department_id, planned_submission_date, dmac_drawing_floors(floor_id, is_primary, dmac_floors(id, code))")
       .eq("project_id", project.id)
       .eq("current_status", "NOT_SUBMITTED")
       .is("deleted_at", null)
-      .order("planned_submission", { ascending: true, nullsFirst: false })
+      .order("planned_submission_date", { ascending: true, nullsFirst: false })
       .order("created_at", { ascending: true });
 
     if (params.buildingId && UUID_RE.test(params.buildingId)) {
@@ -1000,16 +1064,22 @@ export async function fetchPendingScheduledDrawingsAction(params: {
     }
 
     const result: PendingScheduledDrawingItem[] = (rows || []).map((r: any) => {
-      const fl = Array.isArray(r.dmac_floors) ? r.dmac_floors[0] : r.dmac_floors;
+      const joinRows = Array.isArray(r.dmac_drawing_floors) ? r.dmac_drawing_floors : [];
+      const primaryJoin = joinRows.find((jf: any) => jf.is_primary) || joinRows[0];
+      const flObj = primaryJoin?.dmac_floors
+        ? Array.isArray(primaryJoin.dmac_floors)
+          ? primaryJoin.dmac_floors[0]
+          : primaryJoin.dmac_floors
+        : null;
       return {
         drawingId: r.id,
         drawingNumber: r.drawing_number,
         title: r.title,
         buildingId: r.building_id,
         departmentId: r.department_id,
-        primaryFloorId: r.primary_floor_id || null,
-        floorCode: fl?.code || "—",
-        plannedSubmission: r.planned_submission || null,
+        primaryFloorId: primaryJoin?.floor_id || flObj?.id || null,
+        floorCode: flObj?.code || "—",
+        plannedSubmission: r.planned_submission_date || null,
         activeTaskId: trackerMap.get(r.id) ?? null,
       };
     });
@@ -1134,6 +1204,13 @@ export async function reviewDrawingRevisionAction(params: {
   revisionId?: string;
   decisionCode: ReviewCode;
   remarks: string;
+  senderDepartmentId?: string | null;
+  senderTeamIds?: string[];
+  receivingDepartmentId?: string | null;
+  receiverTeamIds?: string[];
+  receiverLeadUserId?: string | null;
+  transferScopeNote?: string | null;
+  reapprovalRequiredOnRevision?: boolean;
   comments?: {
     category?: "DESIGN" | "COORDINATION" | "COMPLIANCE" | "DRAFTING";
     severity?: "LOW" | "MEDIUM" | "HIGH" | "BLOCKER";
@@ -1216,12 +1293,53 @@ export async function reviewDrawingRevisionAction(params: {
         drawingId: d.id,
         actorId: user.id,
         actorEmail: user.email || null,
+        senderDepartmentId: params.senderDepartmentId || null,
+        senderTeamIds: params.senderTeamIds,
+        receivingDepartmentId: params.receivingDepartmentId || null,
+        receiverTeamIds: params.receiverTeamIds,
+        receiverLeadUserId: params.receiverLeadUserId || null,
+        transferScopeNote: params.transferScopeNote || null,
+        reapprovalRequiredOnRevision: params.reapprovalRequiredOnRevision,
       }).catch((e) => ({ taskSyncStatus: "FAILED" as const, taskId: undefined, error: e?.message }));
       outcome.taskSyncStatus = coord.taskSyncStatus;
       if (coord.taskId) outcome.taskId = coord.taskId;
       if (coord.error) outcome.taskSyncError = coord.error;
       if (coord.taskSyncStatus === "FAILED") console.error("[dmac] coordination not started after approval:", coord.error);
+    } else if (outcome.status === "RETURNED") {
+      // Sync tracker back to RETURNED_FOR_REVISION when Approval requests C/D revision
+      await supabaseAdmin
+        .from("drawing_coordination_tracker")
+        .update({
+          approval_status: "RETURNED",
+          coordination_status_code: "RETURNED_FOR_REVISION",
+          pending_action: "Upload Revised Drawing",
+          last_returned_at: new Date().toISOString(),
+          last_returned_by: user.id,
+          last_return_reason: params.remarks || "Revision requested during Approval",
+          updated_at: new Date().toISOString(),
+        })
+        .eq("drawing_id", d.id)
+        .eq("is_closed", false);
     }
+
+    await recordDesignFieldAudit([
+      {
+        drawingId: d.id,
+        drawingNumber: d.drawing_number,
+        revisionNo: Number(d.latest_rev_no || 0),
+        entityType: "APPROVAL",
+        action: `APPROVAL_CODE_${params.decisionCode}`,
+        fieldName: "approval_decision",
+        fieldLabel: "Approval Decision",
+        oldValue: d.current_status,
+        newValue: outcome.status,
+        oldDisplay: d.current_status,
+        newDisplay: `${outcome.status} (Code ${params.decisionCode})`,
+        reason: params.remarks || null,
+        actorId: user.id,
+        actorEmail: user.email || null,
+      },
+    ]);
     await notifyDrawingEvent(outcome.status === "APPROVED" ? "Drawing Approved" : "Drawing Returned", d.id, user.id, {
       code: params.decisionCode,
       remarks: params.remarks,

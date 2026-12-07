@@ -33,6 +33,7 @@ import { AppCard, AppCardContent, AppCardHeader, AppCardTitle } from "@/componen
 import { AppButton } from "@/components/ui/AppButton";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { fetchDesignDrawingSignedUrlAction } from "@/lib/actions/design";
+import { recordReceiverDrawingViewedAction } from "@/lib/actions/drawing-coordination";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { DesignTrashConfirmModal } from "./DesignTrashConfirmModal";
 import { designDate } from "../utils/designDate";
@@ -286,6 +287,13 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
   };
 
   const handleViewDrawing = async (item: DrawingItem) => {
+    recordReceiverDrawingViewedAction({ drawingId: item.id })
+      .then((vr) => {
+        if (vr.success && vr.autoMarkedReceived) {
+          toast.info(`${item.code} viewed by Receiving Department — marked Received.`);
+        }
+      })
+      .catch(() => {});
     if (item.fileUrl) {
       if (item.fileUrl.startsWith("storage:")) {
         const res = await fetchDesignDrawingSignedUrlAction(item.fileUrl);

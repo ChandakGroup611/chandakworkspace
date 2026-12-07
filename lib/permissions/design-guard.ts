@@ -13,6 +13,9 @@ export type DesignCap =
   | "matrix"
   | "drawings"
   | "gfc"
+  | "design_tasks"
+  | "dept_transfer"
+  | "design_accept"
   | "transmittals"
   | "rfis"
   | "dms_view"
@@ -26,6 +29,9 @@ const CAP_COLUMN: Record<Exclude<DesignCap, "any" | "admin">, string> = {
   matrix: "can_matrix_edit",
   drawings: "can_drawings_upload",
   gfc: "can_drawings_approve_gfc",
+  design_tasks: "can_drawings_upload",
+  dept_transfer: "can_drawings_approve_gfc",
+  design_accept: "can_drawings_approve_gfc",
   transmittals: "can_transmittals_create",
   rfis: "can_rfis_manage",
   dms_view: "can_drawings_upload",
@@ -41,6 +47,9 @@ const CAP_LABEL: Record<DesignCap, string> = {
   matrix: "edit the design matrix",
   drawings: "upload or change drawings",
   gfc: "approve drawings for GFC",
+  design_tasks: "view design tasks and handoffs",
+  dept_transfer: "transfer design tasks between departments",
+  design_accept: "accept designs and close coordination",
   transmittals: "create transmittals",
   rfis: "manage RFIs",
   dms_view: "view DMS folders",
@@ -57,6 +66,9 @@ const CAP_PERMISSION_MAP: Record<DesignCap, string> = {
   matrix: "MATRIX_EDIT",
   drawings: "DRAWINGS_UPLOAD",
   gfc: "DRAWINGS_APPROVE_GFC",
+  design_tasks: "DESIGN_TASKS_VIEW",
+  dept_transfer: "DESIGN_DEPT_TRANSFER",
+  design_accept: "DESIGN_ACCEPT",
   transmittals: "TRANSMITTALS_CREATE",
   rfis: "RFIS_RAISE",
   dms_view: "DMS_VIEW",
@@ -209,6 +221,23 @@ export async function requireDesign(
     }
   }
   return user;
+}
+
+/** Succeeds if the user passes at least one of the listed Design capabilities within project scope. */
+export async function requireDesignAny(
+  caps: DesignCap[],
+  projectIds?: (string | null | undefined)[] | string | null,
+  subProjectIds?: (string | null | undefined)[] | string | null
+) {
+  let lastErr: unknown;
+  for (const cap of caps) {
+    try {
+      return await requireDesign(cap, projectIds, subProjectIds);
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("Access denied for this Design action.");
 }
 
 // Files this module may hand out signed links for. Anything else (tickets, vehicles, meet…) is refused.

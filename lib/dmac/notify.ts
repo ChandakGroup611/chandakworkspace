@@ -29,7 +29,11 @@ export type DesignEvent =
   | "Drawing SLA Breached"
   | "Drawing Task Closed"
   | "Drawing Transmittal Issued"
-  | "Drawing Transmittal Acknowledged";
+  | "Drawing Transmittal Acknowledged"
+  | "Drawing Auto-Received on View"
+  | "Drawing Department Transferred"
+  | "Drawing Query Raised"
+  | "Drawing Accepted";
 
 interface DrawingContext {
   id: string;
@@ -145,9 +149,13 @@ function drawingLink(event: DesignEvent) {
     event === "Drawing Next Task Created" ||
     event === "Drawing SLA Due Soon" ||
     event === "Drawing SLA Breached" ||
-    event === "Drawing Task Closed"
+    event === "Drawing Task Closed" ||
+    event === "Drawing Auto-Received on View" ||
+    event === "Drawing Department Transferred" ||
+    event === "Drawing Query Raised" ||
+    event === "Drawing Accepted"
   ) {
-    return "/design/tracker";
+    return "/design/tasks";
   }
   if (
     event === "Drawing Transmittal Issued" ||
@@ -164,7 +172,7 @@ export async function notifyDrawingEvent(
   event: DesignEvent,
   drawingId: string,
   actorId: string | null,
-  extra: { revision?: string; code?: string; remarks?: string; openComments?: number; days?: number; next_check_date?: string | null; sla_due_date?: string | null; transmittal_number?: string; recipient_email?: string } = {}
+  extra: { revision?: string; code?: string; remarks?: string; openComments?: number; days?: number; next_check_date?: string | null; sla_due_date?: string | null; transmittal_number?: string; recipient_email?: string; responsible_department?: string } = {}
 ) {
   try {
     const d = await loadDrawingContext(drawingId);
@@ -200,6 +208,10 @@ export async function notifyDrawingEvent(
       "Drawing Task Closed": `Drawing coordination task for ${revision} was formally closed.`,
       "Drawing Transmittal Issued": `Transmittal ${extra.transmittal_number || ""} issued for ${revision} to ${extra.recipient_email || "recipient"}.`,
       "Drawing Transmittal Acknowledged": `Transmittal ${extra.transmittal_number || ""} was acknowledged for ${revision}.`,
+      "Drawing Auto-Received on View": `${revision} was viewed by the Receiving Department and automatically marked Received.`,
+      "Drawing Department Transferred": `${revision} was transferred to ${extra.responsible_department || "receiving department"} scope.`,
+      "Drawing Query Raised": `A query/clarification was raised on ${revision}.`,
+      "Drawing Accepted": `${revision} was marked Design Accepted and coordination completed.`,
     };
 
     await queueBusinessEvent("Design", event, {

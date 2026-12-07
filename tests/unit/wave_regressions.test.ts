@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { moduleOfPath, MODULE_HOME, isDeepLink } from "../../lib/module-gate";
+import { designTabFor } from "../../components/design/designScreens";
+import designManifest from "../../lib/modules/manifests/design.manifest";
 import {
   toISTDateString,
   countWorkingDaysIST,
@@ -171,4 +173,14 @@ test("drawing register codes sort naturally ascending (001 -> 002 -> 003 -> 004 
     "JBNA-SOCI1-HVAC-004",
     "JBNA-SOCI1-HVAC-010",
   ]);
+});
+
+test("design task routes & manifest permissions support Design Tasks, Dept Transfer & Acceptance", () => {
+  assert.equal(moduleOfPath("/design/tasks"), "DESIGN_TRACKING");
+  assert.equal(designTabFor(["tasks"]), "TRACKER");
+  assert.equal(designTabFor(["tracker"]), "TRACKER");
+  const permCodes = new Set(designManifest.permissions.map((p) => p.code));
+  assert.equal(permCodes.has("DESIGN_TASKS_VIEW"), true);
+  assert.equal(permCodes.has("DESIGN_DEPT_TRANSFER"), true);
+  assert.equal(permCodes.has("DESIGN_ACCEPT"), true);
 });

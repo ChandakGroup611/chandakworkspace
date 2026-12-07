@@ -749,21 +749,52 @@ export async function saveDrawingAction(drawing: DrawingItem): Promise<{
     if (!found) {
       return { success: false, error: "New drawings are registered through Upload drawing, so they enter review." };
     }
-    await requireDesign("drawings", found.scope);
+    const actor = await requireDesign("drawings", found.scope);
+
+    const { data: beforeRow } = await supabaseAdmin
+      .from("dmac_drawings")
+      .select("drawing_number, title, consultant_name, sub_package, reference_number, drawing_date, drawing_type, current_status, latest_rev_no")
+      .eq("id", found.id)
+      .maybeSingle();
+
+    const nextValues = {
+      title: String(drawing.title || "").trim() || beforeRow?.title || undefined,
+      consultant_name: (drawing as any).consultantName || drawing.consultant || null,
+      sub_package: (drawing as any).subPackage || null,
+      reference_number: (drawing as any).referenceNumber ? String((drawing as any).referenceNumber).trim() : null,
+      drawing_date: (drawing as any).drawingDate || null,
+      drawing_type: (drawing as any).drawingType || null,
+      updated_at: new Date().toISOString(),
+    };
 
     const { error } = await supabaseAdmin
       .from("dmac_drawings")
-      .update({
-        title: String(drawing.title || "").trim() || undefined,
-        consultant_name: (drawing as any).consultantName || drawing.consultant || null,
-        sub_package: (drawing as any).subPackage || null,
-        reference_number: (drawing as any).referenceNumber ? String((drawing as any).referenceNumber).trim() : null,
-        drawing_date: (drawing as any).drawingDate || null,
-        drawing_type: (drawing as any).drawingType || null,
-        updated_at: new Date().toISOString(),
-      })
+      .update(nextValues)
       .eq("id", found.id);
     if (error) throw error;
+
+    if (beforeRow) {
+      const { computeAndRecordFieldDiffs } = await import("@/lib/design/field-audit");
+      await computeAndRecordFieldDiffs({
+        drawingId: found.id,
+        drawingNumber: beforeRow.drawing_number,
+        revisionNo: Number(beforeRow.latest_rev_no || 0),
+        entityType: "DRAWING",
+        action: "DRAWING_METADATA_UPDATED",
+        actorId: actor.id,
+        actorEmail: actor.email || null,
+        before: beforeRow,
+        after: { ...beforeRow, ...nextValues },
+        fields: [
+          { key: "title", label: "Drawing Title" },
+          { key: "consultant_name", label: "Consultant" },
+          { key: "sub_package", label: "Sub-Package" },
+          { key: "reference_number", label: "Reference Number" },
+          { key: "drawing_date", label: "Drawing Date" },
+          { key: "drawing_type", label: "Drawing Type" },
+        ],
+      });
+    }
 
     // Site hand-over is the one status recorded outside the loop, and only on a GFC sheet
     if (drawing.status === "Site Handed Over" && found.status === "GFC") {
@@ -774,6 +805,24 @@ export async function saveDrawingAction(drawing: DrawingItem): Promise<{
         .update({ status: "Site Handed Over", gfc_recipient: (drawing as any).gfcRecipient || null })
         .eq("id", ref);
       if (hoErr) throw hoErr;
+      const { recordDesignFieldAudit } = await import("@/lib/design/field-audit");
+      await recordDesignFieldAudit([
+        {
+          drawingId: found.id,
+          drawingNumber: beforeRow?.drawing_number || drawing.code,
+          revisionNo: Number(beforeRow?.latest_rev_no || 0),
+          entityType: "DRAWING",
+          action: "SITE_HANDED_OVER",
+          fieldName: "status",
+          fieldLabel: "Drawing Status",
+          oldValue: found.status,
+          newValue: "Site Handed Over",
+          oldDisplay: "GFC",
+          newDisplay: `Site Handed Over${(drawing as any).gfcRecipient ? ` (${(drawing as any).gfcRecipient})` : ""}`,
+          actorId: actor.id,
+          actorEmail: actor.email || null,
+        },
+      ]);
     }
     return { success: true, data: drawing };
   } catch (err: any) {

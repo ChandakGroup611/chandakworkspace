@@ -1,7 +1,7 @@
 "use server";
 
 import { supabaseAdmin } from "@/lib/supabase/service_role";
-import { requireDesign, getAllowedDmacProjectIds, designScopeIdForDmacProject } from "@/lib/permissions/design-guard";
+import { requireDesign, requireDesignAny, getAllowedDmacProjectIds, designScopeIdForDmacProject } from "@/lib/permissions/design-guard";
 import { hasPermission } from "@/lib/permissions";
 import { notifyDrawingEvent } from "@/lib/dmac/notify";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
@@ -11,8 +11,15 @@ import {
   computeNextDate,
   initiateDrawingCoordinationOnApproval,
   resolveScheduleInterval,
+  syncTaskParticipantsForTracker,
   syncTaskStatusFromCoordination,
 } from "@/lib/dmac/coordination-internal";
+import {
+  computeAndRecordFieldDiffs,
+  fetchUnifiedDesignFieldAuditLogs,
+  recordDesignFieldAudit,
+  type UnifiedDesignAuditItem,
+} from "@/lib/design/field-audit";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -37,12 +44,28 @@ export interface DrawingTrackerRow {
   taskSyncError: string | null;
   designOwnerId: string | null;
   designOwnerName: string | null;
+  senderDepartmentId: string | null;
+  senderDepartmentName: string | null;
+  senderTeamIds: string[];
+  senderTeamUsers: { id: string; fullName: string }[];
   receivingDepartmentId: string | null;
   receivingDepartmentName: string | null;
+  receiverTeamIds: string[];
+  receiverTeamUsers: { id: string; fullName: string }[];
   currentResponsibleDepartmentId: string | null;
   currentResponsibleDepartmentName: string | null;
   currentResponsibleUserId: string | null;
   currentResponsibleUserName: string | null;
+  transferScopeNote: string | null;
+  autoReceivedOnViewAt: string | null;
+  viewedRevisionNo: number | null;
+  reapprovalRequiredOnRevision: boolean;
+  lastAcceptedAt: string | null;
+  drawingStatus: string;
+  buildingName: string | null;
+  primaryFileId: string | null;
+  primaryFileName: string | null;
+  openCommentsCount: number;
   coordinationStatusCode: string;
   coordinationStatusName: string;
   pendingAction: string | null;
@@ -123,7 +146,7 @@ async function assertDepartmentOrAdmin(userId: string, departmentId: string | nu
 const ALLOWED_FROM: Record<"RECEIPT" | "DESIGN_RECEIVED" | "OUTCOME", string[]> = {
   RECEIPT: ["AWAITING_DRAWING_RECEIPT", "AWAITING_RE_RECEIPT"],
   DESIGN_RECEIVED: ["DRAWING_RECEIVED"],
-  OUTCOME: ["DESIGN_RECEIVED", "UNDER_REVIEW"],
+  OUTCOME: ["DRAWING_RECEIVED", "DESIGN_RECEIVED", "UNDER_REVIEW", "QUERY_RAISED", "REVISED_DRAWING_SUBMITTED"],
 };
 
 function assertTransition(step: keyof typeof ALLOWED_FROM, current: string) {
@@ -209,9 +232,422 @@ export async function confirmDrawingReceivedAction(params: {
     });
 
     await notifyDrawingEvent("Drawing Receipt Confirmed", t.drawing_id, user.id, {}).catch(() => {});
+    await recordDesignFieldAudit([
+      {
+        drawingId: t.drawing_id,
+        drawingNumber: t.drawing_number,
+        trackerId: t.id,
+        taskId: t.active_task_id,
+        revisionNo: t.current_rev_no,
+        entityType: "COORDINATION",
+        action: "DRAWING_RECEIVED_CONFIRMED",
+        fieldName: "coordination_status_code",
+        fieldLabel: "Workflow Status",
+        oldValue: prev,
+        newValue: "DRAWING_RECEIVED",
+        oldDisplay: prev,
+        newDisplay: "Drawing Received",
+        reason: params.remarks || null,
+        actorId: user.id,
+        actorEmail: user.email || null,
+        actorDepartmentId: t.receiving_department_id,
+      },
+    ]);
     return { success: true };
   } catch (err: any) {
     return { success: false, error: err?.message || "Could not confirm drawing receipt." };
+  }
+}
+
+/**
+ * Automatically sets Drawing status to Received when an authorized member of the Receiving Department
+ * (or assigned Receiver Team) views/opens the drawing while awaiting receipt. Safe and idempotent.
+ */
+export async function recordReceiverDrawingViewedAction(params: {
+  drawingId: string;
+  trackerId?: string | null;
+}): Promise<{ success: boolean; autoMarkedReceived?: boolean; statusCode?: string; error?: string }> {
+  try {
+    if (!UUID_RE.test(params.drawingId)) return { success: false, error: "Invalid drawing ID." };
+    const { data: t } = await supabaseAdmin
+      .from("drawing_coordination_tracker")
+      .select("*")
+      .eq("drawing_id", params.drawingId)
+      .eq("is_deleted", false)
+      .maybeSingle();
+    if (!t || t.is_closed) return { success: true, autoMarkedReceived: false };
+
+    const user = await requireDesign("any", await designScopeIdForDmacProject(t.project_id));
+    if (!["AWAITING_DRAWING_RECEIPT", "AWAITING_RE_RECEIPT"].includes(t.coordination_status_code)) {
+      return { success: true, autoMarkedReceived: false, statusCode: t.coordination_status_code };
+    }
+
+    const userDeptId = await resolveUserDesignDepartmentId(user.id);
+    const receiverTeam: string[] = Array.isArray(t.receiver_team_ids) ? t.receiver_team_ids : [];
+    const isReceiverMatch =
+      (t.receiving_department_id && userDeptId === t.receiving_department_id) ||
+      receiverTeam.includes(user.id) ||
+      t.current_responsible_user_id === user.id;
+
+    if (!isReceiverMatch) {
+      return { success: true, autoMarkedReceived: false, statusCode: t.coordination_status_code };
+    }
+
+    const nowIso = new Date().toISOString();
+    const prev = t.coordination_status_code;
+    const { data: updated } = await supabaseAdmin
+      .from("drawing_coordination_tracker")
+      .update({
+        ...(await freshSla(t, nowIso)),
+        coordination_status_code: "DRAWING_RECEIVED",
+        pending_action: "Review Drawing (Raise Query / Accept)",
+        last_received_at: nowIso,
+        last_received_by: user.id,
+        last_received_rev_no: t.current_rev_no,
+        auto_received_on_view_at: nowIso,
+        viewed_revision_no: t.current_rev_no,
+        current_responsible_department_id: t.receiving_department_id,
+        current_responsible_user_id: t.current_responsible_user_id || user.id,
+        updated_at: nowIso,
+      })
+      .eq("id", t.id)
+      .in("coordination_status_code", ["AWAITING_DRAWING_RECEIPT", "AWAITING_RE_RECEIPT"])
+      .eq("is_closed", false)
+      .select("id");
+
+    if (!updated || updated.length === 0) {
+      return { success: true, autoMarkedReceived: false, statusCode: "DRAWING_RECEIVED" };
+    }
+
+    await syncTaskStatusFromCoordination(t.active_task_id, "DRAWING_RECEIVED");
+    await appendAudit({
+      trackerId: t.id,
+      drawingId: t.drawing_id,
+      drawingNumber: t.drawing_number,
+      revNo: t.current_rev_no,
+      taskId: t.active_task_id,
+      previousStatus: prev,
+      newStatus: "DRAWING_RECEIVED",
+      action: "AUTO_RECEIVED_ON_VIEW",
+      actorId: user.id,
+      actorEmail: user.email,
+      newDeptId: t.receiving_department_id,
+      newUserId: user.id,
+      details: { autoReceivedOnView: true, revNo: t.current_rev_no },
+    });
+
+    await recordDesignFieldAudit([
+      {
+        drawingId: t.drawing_id,
+        drawingNumber: t.drawing_number,
+        trackerId: t.id,
+        taskId: t.active_task_id,
+        revisionNo: t.current_rev_no,
+        entityType: "COORDINATION",
+        action: "AUTO_RECEIVED_ON_VIEW",
+        fieldName: "coordination_status_code",
+        fieldLabel: "Workflow Status",
+        oldValue: prev,
+        newValue: "DRAWING_RECEIVED",
+        oldDisplay: prev === "AWAITING_RE_RECEIPT" ? "Awaiting Re-Receipt" : "Awaiting Receipt",
+        newDisplay: "Received (Auto-marked on Receiver View)",
+        actorId: user.id,
+        actorEmail: user.email || null,
+        actorDepartmentId: t.receiving_department_id,
+      },
+    ]);
+
+    await notifyDrawingEvent("Drawing Auto-Received on View", t.drawing_id, user.id, {
+      revision: `R${t.current_rev_no}`,
+    }).catch(() => {});
+
+    return { success: true, autoMarkedReceived: true, statusCode: "DRAWING_RECEIVED" };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Could not record receiver view." };
+  }
+}
+
+/** Assigns or updates Sender Team and/or Receiver Department Team on an active Design Task & Tracker. */
+export async function assignCoordinationTeamsAction(params: {
+  trackerId: string;
+  senderDepartmentId?: string | null;
+  senderTeamIds?: string[];
+  receiverTeamIds?: string[];
+  receiverLeadUserId?: string | null;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    if (!UUID_RE.test(params.trackerId)) throw new Error("Invalid tracker ID.");
+    const { data: t } = await supabaseAdmin.from("drawing_coordination_tracker").select("*").eq("id", params.trackerId).single();
+    if (!t) throw new Error("Tracker not found.");
+    if (t.is_closed) throw new Error("Cannot edit teams on an accepted/closed Design Task.");
+    const user = await requireDesign("any", await designScopeIdForDmacProject(t.project_id));
+
+    const isSuper = await hasPermission(user.id, "SUPER_ADMIN");
+    const { data: da } = await supabaseAdmin.from("design_user_access").select("design_role").eq("user_id", user.id).maybeSingle();
+    const isAdmin = isSuper || da?.design_role === "DESIGN_ADMIN";
+    const userDeptId = await resolveUserDesignDepartmentId(user.id);
+    const existingSenderTeam: string[] = Array.isArray(t.sender_team_ids) ? t.sender_team_ids : [];
+    const existingReceiverTeam: string[] = Array.isArray(t.receiver_team_ids) ? t.receiver_team_ids : [];
+
+    const updates: Record<string, any> = { updated_at: new Date().toISOString() };
+
+    if (params.senderTeamIds !== undefined || params.senderDepartmentId !== undefined) {
+      const canEditSender =
+        isAdmin ||
+        t.design_owner_id === user.id ||
+        existingSenderTeam.includes(user.id) ||
+        (t.sender_department_id && userDeptId === t.sender_department_id);
+      if (!canEditSender) throw new Error("Only the Sender Team, Sender Department, or Design Admin can update Sender Team.");
+      if (params.senderDepartmentId !== undefined) {
+        updates.sender_department_id = params.senderDepartmentId && UUID_RE.test(params.senderDepartmentId) ? params.senderDepartmentId : null;
+      }
+      if (params.senderTeamIds !== undefined) {
+        updates.sender_team_ids = Array.from(new Set(params.senderTeamIds.filter((id) => UUID_RE.test(id))));
+      }
+    }
+
+    if (params.receiverTeamIds !== undefined || params.receiverLeadUserId !== undefined) {
+      const canEditReceiver =
+        isAdmin ||
+        (t.receiving_department_id && userDeptId === t.receiving_department_id) ||
+        existingReceiverTeam.includes(user.id) ||
+        t.current_responsible_user_id === user.id;
+      if (!canEditReceiver) {
+        throw new Error("Only the Receiving Department or Design Admin can select the Receiver Team.");
+      }
+      const nextReceiverTeam =
+        params.receiverTeamIds !== undefined
+          ? Array.from(new Set(params.receiverTeamIds.filter((id) => UUID_RE.test(id))))
+          : existingReceiverTeam;
+      const nextLead =
+        params.receiverLeadUserId !== undefined
+          ? params.receiverLeadUserId && UUID_RE.test(params.receiverLeadUserId)
+            ? params.receiverLeadUserId
+            : nextReceiverTeam[0] || null
+          : t.current_responsible_user_id;
+
+      if (nextLead && !nextReceiverTeam.includes(nextLead)) {
+        nextReceiverTeam.unshift(nextLead);
+      }
+      updates.receiver_team_ids = nextReceiverTeam;
+      updates.current_responsible_user_id = nextLead;
+      if (t.coordination_status_code === "AWAITING_DRAWING_RECEIPT" && nextReceiverTeam.length > 0) {
+        updates.pending_action = "View Drawing to Confirm Receipt";
+      }
+    }
+
+    const { error } = await supabaseAdmin.from("drawing_coordination_tracker").update(updates).eq("id", t.id);
+    if (error) throw error;
+
+    const finalSenderTeam: string[] = updates.sender_team_ids ?? existingSenderTeam;
+    const finalReceiverTeam: string[] = updates.receiver_team_ids ?? existingReceiverTeam;
+    const finalLead = updates.current_responsible_user_id ?? t.current_responsible_user_id ?? t.design_owner_id;
+
+    if (t.active_task_id) {
+      await supabaseAdmin
+        .from("tasks")
+        .update({ assigned_to: finalLead, updated_at: new Date().toISOString() })
+        .eq("id", t.active_task_id);
+      await syncTaskParticipantsForTracker({
+        taskId: t.active_task_id,
+        ownerId: finalLead,
+        senderTeamIds: finalSenderTeam,
+        receiverTeamIds: finalReceiverTeam,
+      });
+    }
+
+    const usersAll = await getDesignModuleUsers({ includeInactive: true });
+    const uMap = new Map(usersAll.map((u) => [u.id, u.fullName || u.email]));
+    const formatUsers = (v: unknown) => {
+      const arr = Array.isArray(v) ? v : [];
+      return arr.length ? arr.map((id) => uMap.get(String(id)) || String(id)).join(", ") : "Unassigned";
+    };
+
+    await computeAndRecordFieldDiffs({
+      drawingId: t.drawing_id,
+      drawingNumber: t.drawing_number,
+      trackerId: t.id,
+      taskId: t.active_task_id,
+      revisionNo: t.current_rev_no,
+      entityType: "TEAM",
+      action: "TEAM_ASSIGNMENT_UPDATED",
+      actorId: user.id,
+      actorEmail: user.email || null,
+      before: {
+        sender_team_ids: existingSenderTeam,
+        receiver_team_ids: existingReceiverTeam,
+        current_responsible_user_id: t.current_responsible_user_id,
+      },
+      after: {
+        sender_team_ids: finalSenderTeam,
+        receiver_team_ids: finalReceiverTeam,
+        current_responsible_user_id: updates.current_responsible_user_id ?? t.current_responsible_user_id,
+      },
+      fields: [
+        { key: "sender_team_ids", label: "Sender Team", format: formatUsers },
+        { key: "receiver_team_ids", label: "Receiver Team", format: formatUsers },
+        {
+          key: "current_responsible_user_id",
+          label: "Responsible Lead",
+          format: (v) => (v ? uMap.get(String(v)) || String(v) : "Unassigned"),
+        },
+      ],
+    });
+
+    await appendAudit({
+      trackerId: t.id,
+      drawingId: t.drawing_id,
+      drawingNumber: t.drawing_number,
+      revNo: t.current_rev_no,
+      taskId: t.active_task_id,
+      previousStatus: t.coordination_status_code,
+      newStatus: t.coordination_status_code,
+      action: "TEAM_ASSIGNMENT_UPDATED",
+      actorId: user.id,
+      actorEmail: user.email,
+      prevUserId: t.current_responsible_user_id,
+      newUserId: updates.current_responsible_user_id ?? t.current_responsible_user_id,
+      details: { senderTeamCount: finalSenderTeam.length, receiverTeamCount: finalReceiverTeam.length },
+    });
+
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Could not update team members." };
+  }
+}
+
+/** Transfers Design Task into a different Receiving Department's scope and optionally updates Receiver Team & scope note. */
+export async function transferDesignTaskDepartmentAction(params: {
+  trackerId: string;
+  receivingDepartmentId: string;
+  receiverTeamIds?: string[];
+  receiverLeadUserId?: string | null;
+  transferScopeNote?: string | null;
+  reapprovalRequiredOnRevision?: boolean;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    if (!UUID_RE.test(params.trackerId) || !UUID_RE.test(params.receivingDepartmentId)) {
+      throw new Error("Select a valid tracker and destination department.");
+    }
+    const { data: t } = await supabaseAdmin.from("drawing_coordination_tracker").select("*").eq("id", params.trackerId).single();
+    if (!t) throw new Error("Tracker not found.");
+    if (t.is_closed) throw new Error("Cannot transfer an already accepted/closed Design Task.");
+    const user = await requireDesignAny(["dept_transfer", "gfc"], await designScopeIdForDmacProject(t.project_id));
+
+    const { data: deptRows } = await supabaseAdmin
+      .from("design_departments")
+      .select("id, name")
+      .eq("is_deleted", false)
+      .eq("is_active", true);
+    const deptMap = new Map((deptRows || []).map((d: any) => [d.id, d.name]));
+    if (!deptMap.has(params.receivingDepartmentId)) throw new Error("Destination department does not exist.");
+
+    const nowIso = new Date().toISOString();
+    const deptChanged = t.receiving_department_id !== params.receivingDepartmentId;
+    const nextReceiverTeam =
+      params.receiverTeamIds !== undefined
+        ? Array.from(new Set(params.receiverTeamIds.filter((id) => UUID_RE.test(id))))
+        : deptChanged
+        ? []
+        : Array.isArray(t.receiver_team_ids)
+        ? t.receiver_team_ids
+        : [];
+    const nextLead =
+      params.receiverLeadUserId && UUID_RE.test(params.receiverLeadUserId)
+        ? params.receiverLeadUserId
+        : nextReceiverTeam[0] || null;
+
+    const nextStatus = deptChanged && !["AWAITING_APPROVAL", "RETURNED_FOR_REVISION"].includes(t.coordination_status_code)
+      ? "AWAITING_DRAWING_RECEIPT"
+      : t.coordination_status_code;
+
+    await supabaseAdmin
+      .from("drawing_coordination_tracker")
+      .update({
+        receiving_department_id: params.receivingDepartmentId,
+        current_responsible_department_id: params.receivingDepartmentId,
+        receiver_team_ids: nextReceiverTeam,
+        current_responsible_user_id: nextLead,
+        transfer_scope_note: params.transferScopeNote !== undefined ? params.transferScopeNote : t.transfer_scope_note,
+        reapproval_required_on_revision:
+          params.reapprovalRequiredOnRevision !== undefined
+            ? params.reapprovalRequiredOnRevision
+            : Boolean(t.reapproval_required_on_revision),
+        coordination_status_code: nextStatus,
+        pending_action: nextReceiverTeam.length === 0 ? "Assign Receiver Team & View Drawing" : "View Drawing to Confirm Receipt",
+        last_handover_at: nowIso,
+        updated_at: nowIso,
+      })
+      .eq("id", t.id);
+
+    if (t.active_task_id) {
+      await syncTaskStatusFromCoordination(t.active_task_id, nextStatus);
+      await supabaseAdmin
+        .from("tasks")
+        .update({ assigned_to: nextLead || t.design_owner_id, updated_at: nowIso })
+        .eq("id", t.active_task_id);
+      await syncTaskParticipantsForTracker({
+        taskId: t.active_task_id,
+        ownerId: nextLead || t.design_owner_id,
+        senderTeamIds: Array.isArray(t.sender_team_ids) ? t.sender_team_ids : [],
+        receiverTeamIds: nextReceiverTeam,
+      });
+    }
+
+    await computeAndRecordFieldDiffs({
+      drawingId: t.drawing_id,
+      drawingNumber: t.drawing_number,
+      trackerId: t.id,
+      taskId: t.active_task_id,
+      revisionNo: t.current_rev_no,
+      entityType: "DEPARTMENT",
+      action: "DEPARTMENT_TRANSFERRED",
+      reason: params.transferScopeNote || null,
+      actorId: user.id,
+      actorEmail: user.email || null,
+      before: {
+        receiving_department_id: t.receiving_department_id,
+        coordination_status_code: t.coordination_status_code,
+        transfer_scope_note: t.transfer_scope_note,
+      },
+      after: {
+        receiving_department_id: params.receivingDepartmentId,
+        coordination_status_code: nextStatus,
+        transfer_scope_note: params.transferScopeNote !== undefined ? params.transferScopeNote : t.transfer_scope_note,
+      },
+      fields: [
+        { key: "receiving_department_id", label: "In-Scope Department", format: (v) => (v ? deptMap.get(String(v)) || String(v) : "Unassigned") },
+        { key: "coordination_status_code", label: "Workflow Status" },
+        { key: "transfer_scope_note", label: "Transfer Scope Note" },
+      ],
+    });
+
+    await appendAudit({
+      trackerId: t.id,
+      drawingId: t.drawing_id,
+      drawingNumber: t.drawing_number,
+      revNo: t.current_rev_no,
+      taskId: t.active_task_id,
+      previousStatus: t.coordination_status_code,
+      newStatus: nextStatus,
+      action: "DEPARTMENT_TRANSFERRED",
+      actorId: user.id,
+      actorEmail: user.email,
+      prevDeptId: t.receiving_department_id,
+      newDeptId: params.receivingDepartmentId,
+      prevUserId: t.current_responsible_user_id,
+      newUserId: nextLead,
+      details: { scopeNote: params.transferScopeNote || null },
+    });
+
+    await notifyDrawingEvent("Drawing Department Transferred", t.drawing_id, user.id, {
+      responsible_department: deptMap.get(params.receivingDepartmentId) || "Department",
+      remarks: params.transferScopeNote || undefined,
+    }).catch(() => {});
+
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Could not transfer department scope." };
   }
 }
 
@@ -289,33 +725,90 @@ export async function submitCoordinationReviewOutcomeAction(params: {
 
     const nowIso = new Date().toISOString();
     const prev = t.coordination_status_code;
-    const nextStatus = outcome.target_coordination_status;
     const isReturn = params.outcomeCode === "RETURN_FOR_REVISION";
+    const isQuery = params.outcomeCode === "QUERY_RAISED";
     const isAccept = params.outcomeCode === "ACCEPT";
+    const nextStatus = isAccept ? "DESIGN_ACCEPTED" : outcome.target_coordination_status;
 
-    // Accept completes and closes the tracker, so no more reminders or monthly tasks are made.
-    // A return asks Design for a new revision. That revision goes through the normal review loop,
-    // and coordination starts again (receipt first) once it is approved.
+    if (isAccept) {
+      try {
+        await requireDesignAny(["design_accept", "gfc"], await designScopeIdForDmacProject(t.project_id));
+      } catch {
+        await assertDepartmentOrAdmin(user.id, t.receiving_department_id);
+      }
+    }
+
     await updateTrackerFrom(t.id, prev, {
         ...(isAccept
-          ? { sla_status_code: "RESOLVED", is_closed: true, closed_at: nowIso, closed_by: user.id }
-          : isReturn
+          ? {
+              sla_status_code: "RESOLVED",
+              is_closed: true,
+              closed_at: nowIso,
+              closed_by: user.id,
+              last_accepted_at: nowIso,
+              last_accepted_by: user.id,
+            }
+          : isReturn || isQuery
           ? { sla_status_code: "WITHIN_SLA", sla_breached_at: null, sla_paused: true }
           : await freshSla(t, nowIso)),
         coordination_status_code: nextStatus,
         pending_action: isReturn
           ? "Upload Revised Drawing"
+          : isQuery
+          ? "Sender Response / Revision Required"
           : isAccept
           ? null
           : "Complete Pending Review",
-        last_returned_at: isReturn ? nowIso : t.last_returned_at,
-        last_returned_by: isReturn ? user.id : t.last_returned_by,
-        last_return_reason: isReturn ? remarks : t.last_return_reason,
-        current_responsible_user_id: isReturn ? t.design_owner_id : user.id,
+        last_returned_at: isReturn || isQuery ? nowIso : t.last_returned_at,
+        last_returned_by: isReturn || isQuery ? user.id : t.last_returned_by,
+        last_return_reason: isReturn || isQuery ? remarks : t.last_return_reason,
+        current_responsible_department_id: isReturn || isQuery ? t.sender_department_id : t.receiving_department_id,
+        current_responsible_user_id: isReturn || isQuery ? t.design_owner_id : user.id,
         updated_at: nowIso,
       });
 
+    if (isReturn) {
+      await supabaseAdmin
+        .from("dmac_drawings")
+        .update({
+          current_status: "RETURNED",
+          current_holder: "DESIGN",
+          status_changed_at: nowIso,
+          updated_at: nowIso,
+        })
+        .eq("id", t.drawing_id);
+    }
+
+    if (isReturn || isQuery) {
+      const { data: revRow } = await supabaseAdmin
+        .from("dmac_drawing_revisions")
+        .select("id")
+        .eq("drawing_id", t.drawing_id)
+        .eq("is_superseded", false)
+        .maybeSingle();
+      if (revRow?.id && remarks) {
+        const { count: cCount } = await supabaseAdmin
+          .from("dmac_drawing_comments")
+          .select("id", { count: "exact", head: true })
+          .eq("revision_id", revRow.id);
+        await supabaseAdmin.from("dmac_drawing_comments").insert({
+          revision_id: revRow.id,
+          comment_number: (cCount || 0) + 1,
+          category: "COORDINATION",
+          severity: isReturn ? "HIGH" : "MEDIUM",
+          comment_text: remarks,
+          status: "OPEN",
+          created_by: user.id,
+          author_email: user.email || null,
+          author_role: "RECEIVER",
+        });
+      }
+    }
+
     await syncTaskStatusFromCoordination(t.active_task_id, nextStatus);
+    if (isAccept && t.active_task_id) {
+      await supabaseAdmin.from("tasks").update({ updated_at: nowIso }).eq("id", t.active_task_id);
+    }
     await appendAudit({
       trackerId: t.id,
       drawingId: t.drawing_id,
@@ -328,14 +821,38 @@ export async function submitCoordinationReviewOutcomeAction(params: {
       actorId: user.id,
       actorEmail: user.email,
       prevUserId: t.current_responsible_user_id,
-      newUserId: isReturn ? t.design_owner_id : user.id,
+      newUserId: isReturn || isQuery ? t.design_owner_id : user.id,
       details: { outcomeCode: params.outcomeCode, outcomeName: outcome.name, remarks },
     });
 
+    await recordDesignFieldAudit([
+      {
+        drawingId: t.drawing_id,
+        drawingNumber: t.drawing_number,
+        trackerId: t.id,
+        taskId: t.active_task_id,
+        revisionNo: t.current_rev_no,
+        entityType: "COORDINATION",
+        action: isAccept ? "DESIGN_ACCEPTED" : isReturn ? "RETURNED_FOR_REVISION" : "QUERY_RAISED",
+        fieldName: "coordination_status_code",
+        fieldLabel: "Workflow Status",
+        oldValue: prev,
+        newValue: nextStatus,
+        oldDisplay: prev,
+        newDisplay: isAccept ? "Design Accepted" : isReturn ? "Returned for Revision" : isQuery ? "Query Raised to Sender" : nextStatus,
+        reason: remarks || null,
+        actorId: user.id,
+        actorEmail: user.email || null,
+        actorDepartmentId: t.receiving_department_id,
+      },
+    ]);
+
     if (isReturn) {
       await notifyDrawingEvent("Drawing Returned for Revision", t.drawing_id, user.id, { remarks }).catch(() => {});
+    } else if (isQuery) {
+      await notifyDrawingEvent("Drawing Query Raised", t.drawing_id, user.id, { remarks }).catch(() => {});
     } else if (isAccept) {
-      await notifyDrawingEvent("Drawing Coordination Completed", t.drawing_id, user.id, { remarks }).catch(() => {});
+      await notifyDrawingEvent("Drawing Accepted", t.drawing_id, user.id, { remarks }).catch(() => {});
     }
 
     return { success: true };
@@ -467,25 +984,61 @@ export async function fetchDrawingCoordinationTrackersAction(): Promise<{
   success: boolean;
   trackers?: DrawingTrackerRow[];
   departments?: { id: string; code: string; name: string }[];
+  teamCandidates?: { id: string; fullName: string; email: string; designDepartmentId: string | null; designDepartmentName: string | null }[];
+  currentUser?: {
+    id: string;
+    fullName: string;
+    designDepartmentId: string | null;
+    designDepartmentName: string | null;
+    isAdmin: boolean;
+    canTransfer: boolean;
+    canAccept: boolean;
+  };
   error?: string;
 }> {
   try {
-    const viewer = await requireDesign("any");
+    const viewer = await requireDesignAny(["design_tasks", "any"]);
     const allowedProjects = await getAllowedDmacProjectIds(viewer.id);
-    const [trRes, projRes, depRes, deptRes, stRes, slaRes, usersList] = await Promise.all([
+    const [trRes, projRes, bldRes, drwRes, revRes, depRes, deptRes, stRes, slaRes, usersList, isSuper, daRow, viewerDeptId] = await Promise.all([
       fetchAllRows(() => supabaseAdmin.from("drawing_coordination_tracker").select("*").eq("is_deleted", false).order("updated_at", { ascending: false }).order("id")),
       supabaseAdmin.from("dmac_projects").select("id, name"),
+      supabaseAdmin.from("dmac_buildings").select("id, name"),
+      supabaseAdmin.from("dmac_drawings").select("id, building_id, current_status").is("deleted_at", null),
+      supabaseAdmin.from("dmac_drawing_revisions").select("id, drawing_id, rev_no, dmac_revision_files(id, file_role, file_name)").eq("is_superseded", false),
       supabaseAdmin.from("dmac_departments").select("id, name"),
       supabaseAdmin.from("design_departments").select("id, code, name").eq("is_deleted", false).eq("is_active", true).order("sort_order").order("name"),
       supabaseAdmin.from("drawing_coordination_statuses").select("code, name"),
       supabaseAdmin.from("drawing_sla_statuses").select("code, name"),
       getDesignModuleUsers({ includeInactive: true }),
+      hasPermission(viewer.id, "SUPER_ADMIN"),
+      supabaseAdmin.from("design_user_access").select("design_role, can_drawings_approve_gfc").eq("user_id", viewer.id).maybeSingle(),
+      resolveUserDesignDepartmentId(viewer.id),
     ]);
     if (trRes.error) throw trRes.error;
     // Only trackers for the person's own projects
     if (allowedProjects) trRes.data = (trRes.data || []).filter((r: any) => allowedProjects.has(r.project_id));
 
     const projMap = new Map((projRes.data || []).map((p: any) => [p.id, p.name]));
+    const bldMap = new Map((bldRes.data || []).map((b: any) => [b.id, b.name]));
+    const drawMap = new Map((drwRes.data || []).map((d: any) => [d.id, d]));
+    const revByDrawing = new Map<string, any>();
+    const activeRevIds: string[] = [];
+    for (const rv of revRes.data || []) {
+      revByDrawing.set(rv.drawing_id, rv);
+      activeRevIds.push(rv.id);
+    }
+    const openCommentsByRev = new Map<string, number>();
+    if (activeRevIds.length > 0) {
+      const { data: openC } = await supabaseAdmin
+        .from("dmac_drawing_comments")
+        .select("revision_id")
+        .in("revision_id", activeRevIds)
+        .eq("status", "OPEN");
+      for (const c of openC || []) {
+        openCommentsByRev.set(c.revision_id, (openCommentsByRev.get(c.revision_id) || 0) + 1);
+      }
+    }
+
     const discMap = new Map((depRes.data || []).map((d: any) => [d.id, d.name]));
     const deptMap = new Map((deptRes.data || []).map((d: any) => [d.id, d.name]));
     const stMap = new Map((stRes.data || []).map((s: any) => [s.code, s.name]));
@@ -500,11 +1053,39 @@ export async function fetchDrawingCoordinationTrackersAction(): Promise<{
     const tsMap = new Map((taskStatuses || []).map((s: any) => [s.id, s.status_name]));
     const taskMap = new Map((taskRows || []).map((t: any) => [t.id, t]));
 
+    const isAdmin = Boolean(isSuper || daRow.data?.design_role === "DESIGN_ADMIN");
+    const isLeadOrApprover = Boolean(isAdmin || daRow.data?.design_role === "DESIGN_LEAD" || daRow.data?.can_drawings_approve_gfc);
+
     return {
       success: true,
       departments: (deptRes.data || []).map((d: any) => ({ id: d.id, code: d.code || "", name: d.name })),
+      teamCandidates: usersList
+        .filter((u) => u.isActive)
+        .map((u) => ({
+          id: u.id,
+          fullName: u.fullName || u.email,
+          email: u.email,
+          designDepartmentId: u.designDepartmentId || null,
+          designDepartmentName: u.designDepartmentName || null,
+        })),
+      currentUser: {
+        id: viewer.id,
+        fullName: uMap.get(viewer.id) || viewer.email || "User",
+        designDepartmentId: viewerDeptId,
+        designDepartmentName: viewerDeptId ? deptMap.get(viewerDeptId) || null : null,
+        isAdmin,
+        canTransfer: isLeadOrApprover,
+        canAccept: isLeadOrApprover || Boolean(viewerDeptId),
+      },
       trackers: (trRes.data || []).map((r: any) => {
         const tk = r.active_task_id ? taskMap.get(r.active_task_id) : null;
+        const drw = drawMap.get(r.drawing_id);
+        const curRev = revByDrawing.get(r.drawing_id);
+        const files = Array.isArray(curRev?.dmac_revision_files) ? curRev.dmac_revision_files : [];
+        const pFile = files.find((f: any) => f.file_role === "PRIMARY_PDF") || files[0] || null;
+        const senderIds: string[] = Array.isArray(r.sender_team_ids) ? r.sender_team_ids : [];
+        const receiverIds: string[] = Array.isArray(r.receiver_team_ids) ? r.receiver_team_ids : [];
+
         return {
           id: r.id,
           drawingId: r.drawing_id,
@@ -526,12 +1107,28 @@ export async function fetchDrawingCoordinationTrackersAction(): Promise<{
           taskSyncError: r.task_sync_error || null,
           designOwnerId: r.design_owner_id || null,
           designOwnerName: r.design_owner_id ? uMap.get(r.design_owner_id) || null : null,
+          senderDepartmentId: r.sender_department_id || null,
+          senderDepartmentName: r.sender_department_id ? deptMap.get(r.sender_department_id) || null : null,
+          senderTeamIds: senderIds,
+          senderTeamUsers: senderIds.map((uid) => ({ id: uid, fullName: uMap.get(uid) || "User" })),
           receivingDepartmentId: r.receiving_department_id || null,
           receivingDepartmentName: r.receiving_department_id ? deptMap.get(r.receiving_department_id) || null : null,
+          receiverTeamIds: receiverIds,
+          receiverTeamUsers: receiverIds.map((uid) => ({ id: uid, fullName: uMap.get(uid) || "User" })),
           currentResponsibleDepartmentId: r.current_responsible_department_id || null,
           currentResponsibleDepartmentName: r.current_responsible_department_id ? deptMap.get(r.current_responsible_department_id) || null : null,
           currentResponsibleUserId: r.current_responsible_user_id || null,
           currentResponsibleUserName: r.current_responsible_user_id ? uMap.get(r.current_responsible_user_id) || null : null,
+          transferScopeNote: r.transfer_scope_note || null,
+          autoReceivedOnViewAt: r.auto_received_on_view_at || null,
+          viewedRevisionNo: r.viewed_revision_no ?? null,
+          reapprovalRequiredOnRevision: Boolean(r.reapproval_required_on_revision),
+          lastAcceptedAt: r.last_accepted_at || null,
+          drawingStatus: drw?.current_status || r.approval_status || "UNDER_REVIEW",
+          buildingName: drw?.building_id ? bldMap.get(drw.building_id) || null : null,
+          primaryFileId: pFile?.id || null,
+          primaryFileName: pFile?.file_name || null,
+          openCommentsCount: curRev?.id ? openCommentsByRev.get(curRev.id) || 0 : 0,
           coordinationStatusCode: r.coordination_status_code,
           coordinationStatusName: stMap.get(r.coordination_status_code) || r.coordination_status_code,
           pendingAction: r.pending_action || null,
@@ -563,15 +1160,27 @@ export async function fetchDrawingCoordinationTrackersAction(): Promise<{
 export async function fetchDrawingCoordinationDetailAction(trackerId: string): Promise<{
   success: boolean;
   auditLogs?: DrawingAuditTimelineRow[];
+  fieldAuditLogs?: UnifiedDesignAuditItem[];
+  revisions?: {
+    id: string;
+    revNo: number;
+    submittedByName: string | null;
+    submittedAt: string;
+    changeSummary: string | null;
+    isSuperseded: boolean;
+    isGfc: boolean;
+    files: { id: string; fileRole: string; fileName: string; fileSizeBytes: number; mimeType: string }[];
+  }[];
+  openComments?: { id: string; revisionId: string; commentNumber: number; category: string; severity: string; commentText: string; authorEmail: string | null; createdAt: string }[];
   generations?: { generationNo: number; taskId: string; scheduledFor: string | null; revNo: number; createdAt: string }[];
   error?: string;
 }> {
   try {
     if (!UUID_RE.test(trackerId)) throw new Error("Invalid tracker ID.");
-    const { data: tr } = await supabaseAdmin.from("drawing_coordination_tracker").select("project_id").eq("id", trackerId).maybeSingle();
+    const { data: tr } = await supabaseAdmin.from("drawing_coordination_tracker").select("project_id, drawing_id").eq("id", trackerId).maybeSingle();
     if (!tr) throw new Error("Tracker not found.");
     await requireDesign("any", await designScopeIdForDmacProject(tr.project_id));
-    const [auditRes, genRes] = await Promise.all([
+    const [auditRes, genRes, revRes, fieldAuditLogs] = await Promise.all([
       supabaseAdmin
         .from("drawing_coordination_audit_logs")
         .select("*")
@@ -582,9 +1191,25 @@ export async function fetchDrawingCoordinationDetailAction(trackerId: string): P
         .select("generation_no, task_id, scheduled_for, rev_no, created_at")
         .eq("tracker_id", trackerId)
         .order("generation_no", { ascending: false }),
+      supabaseAdmin
+        .from("dmac_drawing_revisions")
+        .select("id, rev_no, submitted_by_name, submitted_at, change_summary, is_superseded, is_gfc, dmac_revision_files(id, file_role, file_name, file_size_bytes, mime_type)")
+        .eq("drawing_id", tr.drawing_id)
+        .order("rev_no", { ascending: false }),
+      fetchUnifiedDesignFieldAuditLogs({ drawingId: tr.drawing_id, trackerId, limit: 120 }),
     ]);
     if (auditRes.error) throw auditRes.error;
     if (genRes.error) throw genRes.error;
+
+    const revIds = (revRes.data || []).map((r: any) => r.id);
+    const { data: openCommentRows } = revIds.length
+      ? await supabaseAdmin
+          .from("dmac_drawing_comments")
+          .select("id, revision_id, comment_number, category, severity, comment_text, author_email, created_at")
+          .in("revision_id", revIds)
+          .eq("status", "OPEN")
+          .order("comment_number", { ascending: true })
+      : { data: [] as any[] };
 
     return {
       success: true,
@@ -599,6 +1224,33 @@ export async function fetchDrawingCoordinationDetailAction(trackerId: string): P
         details: a.details || {},
         createdAt: a.created_at,
       })),
+      fieldAuditLogs,
+      revisions: (revRes.data || []).map((r: any) => ({
+        id: r.id,
+        revNo: Number(r.rev_no || 0),
+        submittedByName: r.submitted_by_name || null,
+        submittedAt: r.submitted_at,
+        changeSummary: r.change_summary || null,
+        isSuperseded: Boolean(r.is_superseded),
+        isGfc: Boolean(r.is_gfc),
+        files: (r.dmac_revision_files || []).map((f: any) => ({
+          id: f.id,
+          fileRole: f.file_role,
+          fileName: f.file_name,
+          fileSizeBytes: Number(f.file_size_bytes || 0),
+          mimeType: f.mime_type || "application/pdf",
+        })),
+      })),
+      openComments: (openCommentRows || []).map((c: any) => ({
+        id: c.id,
+        revisionId: c.revision_id,
+        commentNumber: c.comment_number,
+        category: c.category,
+        severity: c.severity,
+        commentText: c.comment_text,
+        authorEmail: c.author_email || null,
+        createdAt: c.created_at,
+      })),
       generations: (genRes.data || []).map((g: any) => ({
         generationNo: g.generation_no,
         taskId: g.task_id,
@@ -609,6 +1261,23 @@ export async function fetchDrawingCoordinationDetailAction(trackerId: string): P
     };
   } catch (err: any) {
     return { success: false, error: err?.message || "Failed to load coordination timeline." };
+  }
+}
+
+/** Standalone unified field-to-field audit log loader for Drawing Register & Revision History views. */
+export async function fetchDrawingFieldAuditAction(params: {
+  drawingId: string;
+  limit?: number;
+}): Promise<{ success: boolean; logs?: UnifiedDesignAuditItem[]; error?: string }> {
+  try {
+    if (!UUID_RE.test(params.drawingId)) return { success: false, error: "Invalid drawing ID." };
+    const { data: dr } = await supabaseAdmin.from("dmac_drawings").select("project_id").eq("id", params.drawingId).maybeSingle();
+    if (!dr) return { success: false, error: "Drawing not found." };
+    await requireDesign("any", await designScopeIdForDmacProject(dr.project_id));
+    const logs = await fetchUnifiedDesignFieldAuditLogs({ drawingId: params.drawingId, limit: params.limit || 120 });
+    return { success: true, logs };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Failed to load field audit logs." };
   }
 }
 

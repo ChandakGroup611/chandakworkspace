@@ -247,7 +247,7 @@ const designNavGroups: NavGroup[] = [
       },
       { label: "DMS approval", href: "/design/dms-approvals", icon: CheckCircle2, permission: ["DMS_QC_APPROVE", "DRAWINGS_APPROVE_GFC"] },
       { label: "Drawing register", href: "/design/drawings", icon: FileText, permission: ["DRAWINGS_VIEW", "DRAWINGS_UPLOAD"] },
-      { label: "Drawing tracker", href: "/design/tracker", icon: FileCheck2, permission: ["DRAWINGS_VIEW", "DRAWINGS_UPLOAD"] },
+      { label: "Design tasks", href: "/design/tasks", icon: FileCheck2, permission: ["DESIGN_TASKS_VIEW", "DRAWINGS_VIEW", "DRAWINGS_UPLOAD"] },
       { label: "SLA & holiday calendar", href: "/design/sla-calendar", icon: PauseCircle, permission: "DRAWINGS_VIEW" },
       { label: "Approval chains", href: "/design/approval-chains", icon: Workflow, permission: ["DRAWINGS_VIEW", "DRAWINGS_APPROVE_GFC"] },
       { label: "Design notifications", href: "/design/notifications", icon: Bell, permission: ["DESIGN_PROJECTS_VIEW", "DRAWINGS_VIEW"] },

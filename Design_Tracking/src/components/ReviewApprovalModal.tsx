@@ -37,6 +37,7 @@ import {
   submitDrawingRevisionAction,
   type ReviewCode,
 } from "@/lib/actions/dmac-drawings";
+import { recordReceiverDrawingViewedAction } from "@/lib/actions/drawing-coordination";
 
 interface ReviewApprovalModalProps {
   drawing: DrawingItem | null;
@@ -98,6 +99,13 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
   const [showPostGfcRevise, setShowPostGfcRevise] = useState(false);
 
   const drawingId = drawing?.id || null;
+  // Department Transfer / Scope & Sender-Receiver Team state (for Approval handoff)
+  const [receivingDeptId, setReceivingDeptId] = useState<string>("");
+  const [transferScopeNote, setTransferScopeNote] = useState<string>("");
+  const [senderTeamIds, setSenderTeamIds] = useState<string[]>([]);
+  const [receiverTeamIds, setReceiverTeamIds] = useState<string[]>([]);
+  const [reapprovalRequired, setReapprovalRequired] = useState<boolean>(false);
+
   const loadedDrawingIdRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -125,10 +133,36 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
     setLoading(true);
     setLoadError(null);
     const res = await fetchDrawingDetailAction(drawingId);
-    if (res.success) setDetail(res.data);
-    else setLoadError(res.error);
+    if (res.success) {
+      setDetail(res.data);
+      const tr = (res.data as any).tracker;
+      const depts = ((res.data as any).departments || []) as { id: string; code: string; name: string }[];
+      setReceivingDeptId(tr?.receiving_department_id || depts[0]?.id || "");
+      setTransferScopeNote(tr?.transfer_scope_note || "");
+      setSenderTeamIds(
+        Array.isArray(tr?.sender_team_ids) && tr.sender_team_ids.length > 0
+          ? tr.sender_team_ids
+          : res.data.drawing?.design_owner_id
+          ? [res.data.drawing.design_owner_id]
+          : []
+      );
+      setReceiverTeamIds(Array.isArray(tr?.receiver_team_ids) ? tr.receiver_team_ids : []);
+      setReapprovalRequired(Boolean(tr?.reapproval_required_on_revision));
+      if (tr && (tr.coordination_status_code === "AWAITING_DRAWING_RECEIPT" || tr.coordination_status_code === "AWAITING_RE_RECEIPT")) {
+        recordReceiverDrawingViewedAction({ drawingId, trackerId: tr.id })
+          .then((vr) => {
+            if (vr.success && vr.autoMarkedReceived) {
+              toast.info("Drawing opened by Receiving Department — status automatically marked Received.");
+              onReviewRecorded();
+            }
+          })
+          .catch(() => {});
+      }
+    } else {
+      setLoadError(res.error);
+    }
     setLoading(false);
-  }, [drawingId]);
+  }, [drawingId, onReviewRecorded]);
 
   useEffect(() => {
     if (!drawingId) {
@@ -192,12 +226,21 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
     if ((code === "C" || code === "D") && filled.length === 0 && openOnCurrent.length === 0) {
       return toast.info("Add at least one comment so the designer knows what to change.");
     }
+    if ((code === "A" || code === "B") && ((detail?.departments || []).length > 0) && !receivingDeptId) {
+      return toast.info("Select the Receiving Department scope to transfer this Design Task upon approval.");
+    }
     setSubmitting(true);
     const res = await reviewDrawingRevisionAction({
       drawingId: drawing.id,
       revisionId: current?.id,
       decisionCode: code,
       remarks,
+      receivingDepartmentId: code === "A" || code === "B" ? receivingDeptId || null : null,
+      senderTeamIds: code === "A" || code === "B" ? senderTeamIds : undefined,
+      receiverTeamIds: code === "A" || code === "B" ? receiverTeamIds : undefined,
+      receiverLeadUserId: code === "A" || code === "B" ? receiverTeamIds[0] || null : null,
+      transferScopeNote: code === "A" || code === "B" ? transferScopeNote.trim() || null : null,
+      reapprovalRequiredOnRevision: code === "A" || code === "B" ? reapprovalRequired : undefined,
       comments: filled.map((c) => ({ commentText: c.text, severity: c.severity, category: c.category })),
     });
     if (!res.success) {
@@ -727,15 +770,133 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                   </div>
 
                   {(code === "A" || code === "B") && (
-                    <label className="flex items-center gap-2 p-3 rounded-lg border border-success-border bg-success-soft/40 text-xs font-semibold text-success-text cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={finalizeGfcOnApprove}
-                        onChange={(e) => setFinalizeGfcOnApprove(e.target.checked)}
-                        className="h-4 w-4 rounded"
-                      />
-                      <span>Also finalize GFC release &amp; QR pass immediately upon approval (complete cycle in 1 click)</span>
-                    </label>
+                    <div className="space-y-3 rounded-lg border border-border bg-sunken/50 p-3.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+                        <span className="font-semibold text-foreground">
+                          Department Transfer, Scope &amp; Team Handoff
+                        </span>
+                        <span className="text-[11px] text-muted-foreground">
+                          Receiver Team is optional if Sender only knows the Department
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <label className="block space-y-1">
+                          <span className="font-semibold text-muted-foreground">
+                            Transfer to Department (In-Scope) <span className="text-danger-text">*</span>
+                          </span>
+                          <select
+                            value={receivingDeptId}
+                            onChange={(e) => {
+                              setReceivingDeptId(e.target.value);
+                              setReceiverTeamIds([]);
+                            }}
+                            className="w-full h-9 rounded-lg border border-border bg-surface px-2.5 text-xs text-foreground"
+                          >
+                            <option value="">Select department…</option>
+                            {((detail?.departments || []) as { id: string; name: string }[]).map((dept) => (
+                              <option key={dept.id} value={dept.id}>
+                                {dept.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+
+                        <label className="block space-y-1">
+                          <span className="font-semibold text-muted-foreground">Scope / Handoff Note</span>
+                          <input
+                            type="text"
+                            value={transferScopeNote}
+                            onChange={(e) => setTransferScopeNote(e.target.value)}
+                            placeholder="e.g. Structural reinforcement check & site GFC prep"
+                            className="w-full h-9 rounded-lg border border-border bg-surface px-2.5 text-xs text-foreground"
+                          />
+                        </label>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <span className="font-semibold text-muted-foreground block">
+                            Sender Team ({senderTeamIds.length} selected)
+                          </span>
+                          <div className="max-h-28 overflow-y-auto rounded-lg border border-border bg-surface p-2 space-y-1">
+                            {((detail?.teamCandidates || []) as { id: string; fullName: string; designDepartmentName: string | null }[]).map((u) => {
+                              const checked = senderTeamIds.includes(u.id);
+                              return (
+                                <label key={u.id} className="flex items-center gap-2 text-[11px] cursor-pointer hover:bg-sunken px-1.5 py-0.5 rounded">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={(e) =>
+                                      setSenderTeamIds((prev) =>
+                                        e.target.checked ? [...prev, u.id] : prev.filter((x) => x !== u.id)
+                                      )
+                                    }
+                                    className="h-3.5 w-3.5 rounded"
+                                  />
+                                  <span className="truncate text-foreground">{u.fullName}</span>
+                                  {u.designDepartmentName && (
+                                    <span className="ml-auto text-[10px] text-muted-foreground shrink-0">{u.designDepartmentName}</span>
+                                  )}
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <span className="font-semibold text-muted-foreground block">
+                            Receiver Team (Optional — {receiverTeamIds.length} selected)
+                          </span>
+                          <div className="max-h-28 overflow-y-auto rounded-lg border border-border bg-surface p-2 space-y-1">
+                            {((detail?.teamCandidates || []) as { id: string; fullName: string; designDepartmentId: string | null; designDepartmentName: string | null }[])
+                              .filter((u) => !receivingDeptId || !u.designDepartmentId || u.designDepartmentId === receivingDeptId)
+                              .map((u) => {
+                                const checked = receiverTeamIds.includes(u.id);
+                                return (
+                                  <label key={u.id} className="flex items-center gap-2 text-[11px] cursor-pointer hover:bg-sunken px-1.5 py-0.5 rounded">
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={(e) =>
+                                        setReceiverTeamIds((prev) =>
+                                          e.target.checked ? [...prev, u.id] : prev.filter((x) => x !== u.id)
+                                        )
+                                      }
+                                      className="h-3.5 w-3.5 rounded"
+                                    />
+                                    <span className="truncate text-foreground">{u.fullName}</span>
+                                    {u.designDepartmentName && (
+                                      <span className="ml-auto text-[10px] text-muted-foreground shrink-0">{u.designDepartmentName}</span>
+                                    )}
+                                  </label>
+                                );
+                              })}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-2 pt-1">
+                        <label className="flex items-center gap-2 text-xs text-foreground cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={reapprovalRequired}
+                            onChange={(e) => setReapprovalRequired(e.target.checked)}
+                            className="h-4 w-4 rounded"
+                          />
+                          <span>Require re-approval on revised drawing after Receiver raises query / return</span>
+                        </label>
+                        <label className="flex items-center gap-2 p-2.5 rounded-lg border border-success-border bg-success-soft/40 text-xs font-semibold text-success-text cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={finalizeGfcOnApprove}
+                            onChange={(e) => setFinalizeGfcOnApprove(e.target.checked)}
+                            className="h-4 w-4 rounded"
+                          />
+                          <span>Also finalize GFC release &amp; QR pass immediately upon approval (complete cycle in 1 click)</span>
+                        </label>
+                      </div>
+                    </div>
                   )}
 
                   <div className="space-y-2">

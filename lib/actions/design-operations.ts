@@ -375,17 +375,58 @@ export async function acknowledgeLiveTransmittalAction(transmittalId: string, no
     if (trackerIds.length > 0) {
       const { data: trackers } = await supabaseAdmin
         .from("drawing_coordination_tracker")
-        .select("id, drawing_number, current_rev_no, active_task_id, coordination_status_code")
+        .select("id, drawing_id, drawing_number, current_rev_no, active_task_id, coordination_status_code, receiving_department_id, is_closed")
         .in("id", trackerIds);
       for (const t of trackers || []) trackerMap.set(t.id, t);
     }
 
     const ackAuditLogs: any[] = [];
     const ackDrawingIds: string[] = [];
+    const receivedTrackerIds: string[] = [];
+    const { syncTaskStatusFromCoordination } = await import("@/lib/dmac/coordination-internal");
+    const { recordDesignFieldAudit } = await import("@/lib/design/field-audit");
 
     for (const it of itemRows) {
       const tr = it.tracker_id ? trackerMap.get(it.tracker_id) : null;
       if (tr && it.drawing_id) {
+        const shouldMarkReceived =
+          !tr.is_closed && ["AWAITING_DRAWING_RECEIPT", "AWAITING_RE_RECEIPT"].includes(tr.coordination_status_code);
+        const nextStatus = shouldMarkReceived ? "DRAWING_RECEIVED" : tr.coordination_status_code;
+        if (shouldMarkReceived) {
+          receivedTrackerIds.push(tr.id);
+          await supabaseAdmin
+            .from("drawing_coordination_tracker")
+            .update({
+              coordination_status_code: "DRAWING_RECEIVED",
+              pending_action: "Confirm Design Received / Start Review",
+              last_received_at: nowIso,
+              last_received_by: user.id,
+              last_received_rev_no: tr.current_rev_no,
+              updated_at: nowIso,
+            })
+            .eq("id", tr.id);
+          await syncTaskStatusFromCoordination(tr.active_task_id, "DRAWING_RECEIVED");
+          await recordDesignFieldAudit([
+            {
+              drawingId: it.drawing_id,
+              drawingNumber: tr.drawing_number,
+              trackerId: tr.id,
+              taskId: tr.active_task_id,
+              revisionNo: tr.current_rev_no,
+              entityType: "COORDINATION",
+              action: "TRANSMITTAL_ACKNOWLEDGED_RECEIVED",
+              fieldName: "coordination_status_code",
+              fieldLabel: "Workflow Status",
+              oldValue: tr.coordination_status_code,
+              newValue: "DRAWING_RECEIVED",
+              oldDisplay: tr.coordination_status_code,
+              newDisplay: "Drawing Received (via Transmittal)",
+              reason: notes || null,
+              actorId: user.id,
+              actorEmail: user.email || null,
+            },
+          ]);
+        }
         ackAuditLogs.push({
           tracker_id: tr.id,
           drawing_id: it.drawing_id,
@@ -393,11 +434,11 @@ export async function acknowledgeLiveTransmittalAction(transmittalId: string, no
           rev_no: tr.current_rev_no,
           task_id: tr.active_task_id,
           previous_status: tr.coordination_status_code,
-          new_status: tr.coordination_status_code,
+          new_status: nextStatus,
           action: "TRANSMITTAL_ACKNOWLEDGED",
           actor_id: user.id,
           actor_email: user.email,
-          details: { transmittalNumber: trm.transmittal_number, notes: notes || null },
+          details: { transmittalNumber: trm.transmittal_number, notes: notes || null, advancedToReceived: shouldMarkReceived },
         });
       }
       if (it.drawing_id) ackDrawingIds.push(it.drawing_id);

@@ -37,6 +37,8 @@ import { formatDate } from "@/components/ui/data";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { designDate } from "../utils/designDate";
 import { fetchAllRevisionLogsAction, type LiveRevisionLogItem } from "@/lib/actions/dmac-drawings";
+import { fetchDrawingFieldAuditAction } from "@/lib/actions/drawing-coordination";
+import type { UnifiedDesignAuditItem } from "@/lib/design/field-audit";
 import { PenTool } from "lucide-react";
 
 interface RevisionHistoryProps {
@@ -85,10 +87,22 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
   const [selectedAuditProject, setSelectedAuditProject] = useState<string>("ALL");
   const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
 
-  // State for Drawing Revisions
+  // State for Drawing Revisions & Field-to-Field Audit inspection
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedDisciplines, setSelectedDisciplines] = useState<string[]>([]);
   const [selectedProjects, setSelectedProjects] = useState<string[]>([]);
+  const [fieldAuditDrawing, setFieldAuditDrawing] = useState<{ drawingId: string; code: string; title: string } | null>(null);
+  const [fieldAuditRows, setFieldAuditRows] = useState<UnifiedDesignAuditItem[]>([]);
+  const [loadingFieldAudit, setLoadingFieldAudit] = useState(false);
+
+  const openFieldAuditForDrawing = async (entry: { drawingId: string; drawingCode: string; drawingTitle: string }) => {
+    setFieldAuditDrawing({ drawingId: entry.drawingId, code: entry.drawingCode, title: entry.drawingTitle });
+    setLoadingFieldAudit(true);
+    const res = await fetchDrawingFieldAuditAction({ drawingId: entry.drawingId, limit: 120 });
+    setLoadingFieldAudit(false);
+    if (res.success) setFieldAuditRows(res.logs || []);
+    else setFieldAuditRows([]);
+  };
 
   // Subscribe to Master Store Audit Logs
   useEffect(() => {
@@ -854,9 +868,18 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
                       <td className="p-3.5 font-mono text-[11px] text-muted-foreground whitespace-nowrap min-w-[140px]">
                         {entry.submittedDate ? designDate(entry.submittedDate) : "—"}
                       </td>
-                      <td className="p-3.5 text-right font-mono text-[11px] text-muted-foreground whitespace-nowrap min-w-[150px]">
-                        <div className="inline-flex items-center justify-end gap-2">
+                      <td className="p-3.5 text-right font-mono text-[11px] text-muted-foreground whitespace-nowrap min-w-[190px]">
+                        <div className="inline-flex items-center justify-end gap-1.5">
                           <span>{entry.fileSize}</span>
+                          <button
+                            type="button"
+                            onClick={() => void openFieldAuditForDrawing(entry)}
+                            className="h-7 px-2 rounded-lg border border-border bg-surface hover:bg-sunken text-foreground text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            title="Inspect Field-to-Field Change History"
+                          >
+                            <History className="h-3 w-3 text-primary" />
+                            <span>Field Logs</span>
+                          </button>
                           {onOpenMarkupStudio && (
                             <button
                               type="button"
@@ -883,6 +906,68 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
                 )}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {fieldAuditDrawing && (
+        <div className="fixed inset-0 z-50 bg-overlay/70 flex items-center justify-center p-4" onClick={() => setFieldAuditDrawing(null)}>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-surface border border-border rounded-xl shadow-xl max-w-3xl w-full max-h-[calc(100dvh-2rem)] overflow-y-auto p-4 space-y-3 text-xs"
+          >
+            <div className="flex items-center justify-between border-b border-border pb-2.5">
+              <div>
+                <div className="font-semibold text-sm text-foreground flex items-center gap-2">
+                  <History className="h-4 w-4 text-primary" />
+                  <span>Field-to-Field Audit Log — {fieldAuditDrawing.code}</span>
+                </div>
+                <div className="text-[11px] text-muted-foreground">{fieldAuditDrawing.title}</div>
+              </div>
+              <button
+                type="button"
+                aria-label="Close field audit modal"
+                onClick={() => setFieldAuditDrawing(null)}
+                className="h-8 w-8 rounded-lg border border-border bg-background hover:bg-sunken inline-flex items-center justify-center cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {loadingFieldAudit ? (
+              <p className="py-8 text-center text-muted-foreground">Loading field-level changes…</p>
+            ) : fieldAuditRows.length === 0 ? (
+              <p className="py-8 text-center text-muted-foreground">No field audit entries found for this drawing yet.</p>
+            ) : (
+              <div className="space-y-2">
+                {fieldAuditRows.map((a) => (
+                  <div key={a.id} className="p-3 rounded-lg border border-border bg-sunken/30 space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="px-1.5 py-0.5 rounded bg-surface border border-border text-[10px] font-mono">
+                          {a.entityType}
+                        </span>
+                        <span className="font-semibold text-foreground">{a.action.replace(/_/g, " ")}</span>
+                        {a.fieldLabel && <span className="text-primary font-medium">· {a.fieldLabel}</span>}
+                      </div>
+                      <span className="font-mono text-[11px] text-muted-foreground">R{a.revisionNo}</span>
+                    </div>
+                    {(a.oldDisplay !== null || a.newDisplay !== null) && (
+                      <div className="flex flex-wrap items-center gap-1.5 bg-surface border border-border rounded px-2 py-1 text-[11px]">
+                        <span className="text-danger-text line-through break-all">{a.oldDisplay ?? "—"}</span>
+                        <span className="text-muted-foreground">&rarr;</span>
+                        <span className="text-success-text font-semibold break-all">{a.newDisplay ?? "—"}</span>
+                      </div>
+                    )}
+                    {a.reason && <div className="text-[11px] text-muted-foreground">{a.reason}</div>}
+                    <div className="text-[10px] text-muted-foreground flex justify-between">
+                      <span>{a.actorName}{a.actorDepartmentName ? ` (${a.actorDepartmentName})` : ""}</span>
+                      <span>{new Date(a.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
