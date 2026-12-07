@@ -882,7 +882,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 min-w-0 w-full sm:w-auto">
+              <div className="grid grid-cols-[36px_minmax(0,1fr)] sm:flex sm:flex-nowrap items-center gap-2 w-full sm:w-auto sm:shrink-0">
                 <button
                   aria-label="Refresh folders"
                   type="button"
@@ -908,13 +908,13 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                     const found = findNode(folders);
                     if (found && found.canOpen !== false) setSelectedFolder(found);
                   }}
-                  className="h-9 text-xs rounded-lg bg-surface border border-border px-2.5 text-foreground w-48 max-w-full shrink-0"
+                  className="h-9 text-xs rounded-lg bg-surface border border-border px-2.5 text-foreground w-full sm:w-48 min-w-0 shrink-0"
                 >
                   {openableFlatFolders.map((f) => (
                     <option key={f.id} value={f.id}>{f.name}</option>
                   ))}
                 </select>
-                <div className="relative flex-1 sm:flex-none sm:w-48 min-w-[140px]">
+                <div className="relative col-span-2 sm:col-span-1 w-full sm:w-48 shrink-0">
                   <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                   <input
                     type="text"
