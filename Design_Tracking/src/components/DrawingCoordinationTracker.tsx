@@ -38,6 +38,7 @@ import {
   submitCoordinationReviewOutcomeAction,
   transferDesignTaskDepartmentAction,
   updateCoordinationScheduleAction,
+  updateDesignTaskTrackingStatusAction,
   type DrawingAuditTimelineRow,
   type DrawingTrackerRow,
 } from "@/lib/actions/drawing-coordination";
@@ -73,6 +74,8 @@ const STAGE_BADGE: Record<string, string> = {
   DRAWING_RECEIVED: "bg-info-soft text-info-text border-info-border",
   DESIGN_RECEIVED: "bg-info-soft text-info-text border-info-border",
   UNDER_REVIEW: "bg-info-soft text-info-text border-info-border",
+  REVISION_IN_PROGRESS: "bg-warning-soft text-warning-text border-warning-border",
+  AWAITING_FINAL_ACCEPTANCE: "bg-info-soft text-info-text border-info-border",
   QUERY_RAISED: "bg-warning-soft text-warning-text border-warning-border",
   RETURNED_FOR_REVISION: "bg-danger-soft text-danger-text border-danger-border",
   DESIGN_ACCEPTED: "bg-success-soft text-success-text border-success-border",
@@ -121,7 +124,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
   // Selected Design Task Detail Workspace
   const [selected, setSelected] = useState<DrawingTrackerRow | null>(null);
   const [centerTab, setCenterTab] = useState<CenterTab>("AUDIT");
-  const [auditFilter, setAuditFilter] = useState<"ALL" | "FIELD" | "TEAM_DEPT" | "REVISIONS">("ALL");
+  const [auditFilter, setAuditFilter] = useState<"ALL" | "FIELD" | "SENDER_SCOPE" | "RECEIVER_SCOPE" | "TEAM_DEPT" | "REVISIONS">("ALL");
   const [, setLegacyAuditLogs] = useState<DrawingAuditTimelineRow[]>([]);
   const [fieldAuditLogs, setFieldAuditLogs] = useState<UnifiedDesignAuditItem[]>([]);
   const [revisions, setRevisions] = useState<
@@ -390,6 +393,16 @@ export const DrawingCoordinationTracker: React.FC = () => {
   const displayedAuditLogs = useMemo(() => {
     if (auditFilter === "ALL") return fieldAuditLogs;
     if (auditFilter === "FIELD") return fieldAuditLogs.filter((a) => a.source === "FIELD_AUDIT");
+    if (auditFilter === "SENDER_SCOPE") {
+      return fieldAuditLogs.filter(
+        (a) => Boolean(selected?.senderDepartmentId) && a.actorDepartmentId === selected?.senderDepartmentId
+      );
+    }
+    if (auditFilter === "RECEIVER_SCOPE") {
+      return fieldAuditLogs.filter(
+        (a) => Boolean(selected?.receivingDepartmentId) && a.actorDepartmentId === selected?.receivingDepartmentId
+      );
+    }
     if (auditFilter === "TEAM_DEPT") {
       return fieldAuditLogs.filter((a) =>
         ["TEAM", "DEPARTMENT", "APPROVAL"].includes(a.entityType) ||
@@ -399,19 +412,23 @@ export const DrawingCoordinationTracker: React.FC = () => {
       );
     }
     return fieldAuditLogs.filter((a) => a.entityType === "REVISION" || a.action.includes("REVISION") || a.action.includes("QUERY") || a.action.includes("RETURNED"));
-  }, [fieldAuditLogs, auditFilter]);
+  }, [fieldAuditLogs, auditFilter, selected?.senderDepartmentId, selected?.receivingDepartmentId]);
 
   if (selected) {
     const sc = selected.coordinationStatusCode;
+    const isDesignTaskActive = !["PENDING_UPLOAD", "AWAITING_APPROVAL", "AWAITING_DRAWING_RECEIPT", "AWAITING_RE_RECEIPT"].includes(sc);
     const canConfirmReceipt = !selected.isClosed && (sc === "AWAITING_DRAWING_RECEIPT" || sc === "AWAITING_RE_RECEIPT");
     const canConfirmDesignReceived = !selected.isClosed && sc === "DRAWING_RECEIVED";
     const canReceiverAct =
       !selected.isClosed &&
-      ["DRAWING_RECEIVED", "DESIGN_RECEIVED", "UNDER_REVIEW", "QUERY_RAISED", "REVISED_DRAWING_SUBMITTED"].includes(sc);
+      ["DRAWING_RECEIVED", "DESIGN_RECEIVED", "UNDER_REVIEW", "QUERY_RAISED", "REVISION_IN_PROGRESS", "REVISED_DRAWING_SUBMITTED", "AWAITING_FINAL_ACCEPTANCE"].includes(sc);
     const canSenderRevise =
       !selected.isClosed &&
-      ["RETURNED_FOR_REVISION", "QUERY_RAISED", "DRAWING_RECEIVED", "DESIGN_RECEIVED", "UNDER_REVIEW"].includes(sc);
+      ["RETURNED_FOR_REVISION", "QUERY_RAISED", "DRAWING_RECEIVED", "DESIGN_RECEIVED", "UNDER_REVIEW", "REVISION_IN_PROGRESS", "AWAITING_FINAL_ACCEPTANCE"].includes(sc);
     const isPendingApproval = !selected.isClosed && (sc === "AWAITING_APPROVAL" || sc === "REVISED_DRAWING_SUBMITTED");
+    const masterTaskStatuses = (masters?.statuses || []).filter(
+      (s) => s.isActive && !["PENDING_UPLOAD", "AWAITING_APPROVAL"].includes(s.code)
+    );
     const canEditReceiverTeam =
       !selected.isClosed &&
       Boolean(
@@ -464,11 +481,43 @@ export const DrawingCoordinationTracker: React.FC = () => {
                 )}
                 <span className="font-mono font-semibold text-sm text-foreground">{selected.drawingNumber}</span>
                 <span className="px-2 py-0.5 rounded bg-accent-soft text-primary font-mono font-semibold">
-                  R{selected.currentRevNo}
+                  Latest: R{selected.currentRevNo}
                 </span>
-                <span className={`px-2.5 py-0.5 rounded-full border font-semibold ${STAGE_BADGE[sc] || "bg-sunken border-border"}`}>
-                  {selected.coordinationStatusName}
-                </span>
+                {selected.currentRevNo > 0 && (
+                  <span className="px-2 py-0.5 rounded bg-sunken border border-border text-[11px] font-medium text-muted-foreground">
+                    Revised {selected.currentRevNo}×
+                  </span>
+                )}
+                {isDesignTaskActive && !selected.isClosed && masterTaskStatuses.length > 0 ? (
+                  <select
+                    aria-label="Tracking Status"
+                    disabled={busy}
+                    value={sc}
+                    onChange={(e) => {
+                      const nextCode = e.target.value;
+                      if (!nextCode || nextCode === sc) return;
+                      const label = masterTaskStatuses.find((s) => s.code === nextCode)?.name || nextCode;
+                      void runAction(
+                        () => updateDesignTaskTrackingStatusAction({ trackerId: selected.id, statusCode: nextCode }),
+                        `Tracking status updated to ${label}.`
+                      );
+                    }}
+                    className={`h-7 px-2.5 rounded-full border text-xs font-semibold cursor-pointer ${STAGE_BADGE[sc] || "bg-sunken border-border text-foreground"}`}
+                  >
+                    {!masterTaskStatuses.some((s) => s.code === sc) && (
+                      <option value={sc}>{selected.coordinationStatusName}</option>
+                    )}
+                    {masterTaskStatuses.map((s) => (
+                      <option key={s.id} value={s.code} className="bg-surface text-foreground">
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className={`px-2.5 py-0.5 rounded-full border font-semibold ${STAGE_BADGE[sc] || "bg-sunken border-border"}`}>
+                    {selected.coordinationStatusName}
+                  </span>
+                )}
                 <span className={`px-2 py-0.5 rounded-full border font-semibold ${SLA_BADGE[selected.slaStatusCode] || SLA_BADGE.WITHIN_SLA}`}>
                   {selected.slaStatusName}
                 </span>
@@ -538,6 +587,17 @@ export const DrawingCoordinationTracker: React.FC = () => {
                   Start Dept Review
                 </AppButton>
               )}
+              {canSenderRevise && (
+                <AppButton
+                  size="sm"
+                  variant={sc === "RETURNED_FOR_REVISION" || sc === "QUERY_RAISED" ? "primary" : "outline"}
+                  disabled={busy}
+                  onClick={() => setCenterTab("QUERY_REVISION")}
+                >
+                  <Upload className="h-3.5 w-3.5 mr-1" />
+                  Upload Revised (R{selected.currentRevNo + 1})
+                </AppButton>
+              )}
               {canReceiverAct && (
                 <>
                   <AppButton
@@ -600,8 +660,13 @@ export const DrawingCoordinationTracker: React.FC = () => {
                 <div className="flex items-center gap-2 min-w-0">
                   <FileText className="h-4 w-4 text-primary shrink-0" />
                   <div className="min-w-0">
-                    <div className="font-semibold text-foreground truncate">
-                      R{activeRevision?.revNo ?? selected.currentRevNo}: {activePreviewFile.fileName}
+                    <div className="font-semibold text-foreground truncate flex items-center gap-1.5">
+                      <span className="px-1.5 py-0.5 rounded bg-accent-soft text-primary text-[10px] font-semibold shrink-0">
+                        Latest Sheet
+                      </span>
+                      <span className="truncate">
+                        R{activeRevision?.revNo ?? selected.currentRevNo}: {activePreviewFile.fileName}
+                      </span>
                     </div>
                     {activeRevision?.changeSummary && (
                       <div className="text-[11px] text-muted-foreground truncate">{activeRevision.changeSummary}</div>
@@ -694,6 +759,8 @@ export const DrawingCoordinationTracker: React.FC = () => {
                           [
                             { id: "ALL" as const, label: "All" },
                             { id: "FIELD" as const, label: "Field Diffs" },
+                            { id: "SENDER_SCOPE" as const, label: "Sender Scope" },
+                            { id: "RECEIVER_SCOPE" as const, label: "Receiver Scope" },
                             { id: "TEAM_DEPT" as const, label: "Depts & Teams" },
                             { id: "REVISIONS" as const, label: "Queries & Revisions" },
                           ] as const
@@ -841,7 +908,18 @@ export const DrawingCoordinationTracker: React.FC = () => {
                 {centerTab === "QUERY_REVISION" && (
                   <div className="space-y-5">
                     {/* Receiver Query / Send-Back / Acceptance Card */}
-                    {canReceiverAct && (
+                    {canSenderRevise && (
+                <AppButton
+                  size="sm"
+                  variant={sc === "RETURNED_FOR_REVISION" || sc === "QUERY_RAISED" ? "primary" : "outline"}
+                  disabled={busy}
+                  onClick={() => setCenterTab("QUERY_REVISION")}
+                >
+                  <Upload className="h-3.5 w-3.5 mr-1" />
+                  Upload Revised (R{selected.currentRevNo + 1})
+                </AppButton>
+              )}
+              {canReceiverAct && (
                       <div className="p-4 rounded-lg border border-border bg-sunken/40 space-y-3">
                         <div className="font-semibold text-sm text-foreground">
                           Receiver Review, Query &amp; Send Back (R{selected.currentRevNo})
@@ -1390,6 +1468,12 @@ export const DrawingCoordinationTracker: React.FC = () => {
             <div className="bg-surface border border-border rounded-xl p-4 space-y-2 text-[11px] shadow-xs">
               <div className="font-semibold text-sm text-foreground pb-1 border-b border-border">Task Record</div>
               <div className="flex justify-between gap-2">
+                <span className="text-muted-foreground">Latest Sheet</span>
+                <span className="font-semibold text-foreground text-right">
+                  R{selected.currentRevNo} ({selected.currentRevNo === 0 ? "Initial" : `Revised ${selected.currentRevNo}×`})
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
                 <span className="text-muted-foreground">Pending Action</span>
                 <span className="font-semibold text-primary text-right">{selected.pendingAction || "Completed"}</span>
               </div>
@@ -1426,8 +1510,14 @@ export const DrawingCoordinationTracker: React.FC = () => {
     },
     {
       id: "RECEIVED",
-      title: "Received & Under Review",
-      items: filtered.filter((t) => !t.isClosed && ["DRAWING_RECEIVED", "DESIGN_RECEIVED", "UNDER_REVIEW"].includes(t.coordinationStatusCode)),
+      title: "Design Task Active (Received / In Progress)",
+      items: filtered.filter(
+        (t) =>
+          !t.isClosed &&
+          ["DRAWING_RECEIVED", "DESIGN_RECEIVED", "UNDER_REVIEW", "REVISION_IN_PROGRESS", "AWAITING_FINAL_ACCEPTANCE"].includes(
+            t.coordinationStatusCode
+          )
+      ),
     },
     {
       id: "QUERY",

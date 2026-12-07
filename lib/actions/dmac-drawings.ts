@@ -924,7 +924,7 @@ export async function submitDrawingRevisionAction(formData: FormData): Promise<A
       .maybeSingle();
     const canReviseOnTracker =
       activeTracker &&
-      ["RETURNED_FOR_REVISION", "QUERY_RAISED", "DRAWING_RECEIVED", "DESIGN_RECEIVED", "UNDER_REVIEW", "AWAITING_DRAWING_RECEIPT", "PENDING_UPLOAD"].includes(
+      ["RETURNED_FOR_REVISION", "QUERY_RAISED", "DRAWING_RECEIVED", "DESIGN_RECEIVED", "UNDER_REVIEW", "REVISION_IN_PROGRESS", "AWAITING_RE_RECEIPT", "AWAITING_FINAL_ACCEPTANCE", "AWAITING_DRAWING_RECEIPT", "PENDING_UPLOAD"].includes(
         activeTracker.coordination_status_code
       );
     if (d.current_status === "UNDER_REVIEW" && !canReviseOnTracker) {

@@ -991,7 +991,7 @@ export async function syncTrackerOnRevisionResubmitted(params: {
     !isInitialUploadOnAutoTask &&
     Boolean(t.receiving_department_id) &&
     !t.reapproval_required_on_revision &&
-    ["RETURNED_FOR_REVISION", "QUERY_RAISED"].includes(prev);
+    ["RETURNED_FOR_REVISION", "QUERY_RAISED", "REVISION_IN_PROGRESS", "DESIGN_RECEIVED", "UNDER_REVIEW", "AWAITING_FINAL_ACCEPTANCE"].includes(prev);
 
   const nextStatus = directToReceiver ? "AWAITING_RE_RECEIPT" : isInitialUploadOnAutoTask ? "AWAITING_APPROVAL" : "REVISED_DRAWING_SUBMITTED";
   const nextPending = directToReceiver

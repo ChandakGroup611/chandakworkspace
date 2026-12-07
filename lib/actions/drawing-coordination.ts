@@ -205,16 +205,19 @@ export async function confirmDrawingReceivedAction(params: {
     const prev = t.coordination_status_code;
     await updateTrackerFrom(t.id, prev, {
         ...(await freshSla(t, nowIso)),
-        coordination_status_code: "DRAWING_RECEIVED",
-        pending_action: "Confirm Design Received",
+        coordination_status_code: "DESIGN_RECEIVED",
+        pending_action: "Design Task Active — Track Status / Review",
         last_received_at: nowIso,
         last_received_by: user.id,
         last_received_rev_no: t.current_rev_no,
+        design_received_at: nowIso,
+        design_received_by: user.id,
+        design_received_rev_no: t.current_rev_no,
         current_responsible_user_id: user.id,
         updated_at: nowIso,
       });
 
-    await syncTaskStatusFromCoordination(t.active_task_id, "DRAWING_RECEIVED");
+    await syncTaskStatusFromCoordination(t.active_task_id, "DESIGN_RECEIVED");
     await appendAudit({
       trackerId: t.id,
       drawingId: t.drawing_id,
@@ -222,8 +225,8 @@ export async function confirmDrawingReceivedAction(params: {
       revNo: t.current_rev_no,
       taskId: t.active_task_id,
       previousStatus: prev,
-      newStatus: "DRAWING_RECEIVED",
-      action: "DRAWING_RECEIVED_CONFIRMED",
+      newStatus: "DESIGN_RECEIVED",
+      action: "DESIGN_RECEIVED_CONFIRMED",
       actorId: user.id,
       actorEmail: user.email,
       newDeptId: t.receiving_department_id,
@@ -231,7 +234,7 @@ export async function confirmDrawingReceivedAction(params: {
       details: { remarks: params.remarks || null },
     });
 
-    await notifyDrawingEvent("Drawing Receipt Confirmed", t.drawing_id, user.id, {}).catch(() => {});
+    await notifyDrawingEvent("Design Received", t.drawing_id, user.id, {}).catch(() => {});
     await recordDesignFieldAudit([
       {
         drawingId: t.drawing_id,
@@ -240,13 +243,13 @@ export async function confirmDrawingReceivedAction(params: {
         taskId: t.active_task_id,
         revisionNo: t.current_rev_no,
         entityType: "COORDINATION",
-        action: "DRAWING_RECEIVED_CONFIRMED",
+        action: "DESIGN_RECEIVED_CONFIRMED",
         fieldName: "coordination_status_code",
         fieldLabel: "Workflow Status",
         oldValue: prev,
-        newValue: "DRAWING_RECEIVED",
+        newValue: "DESIGN_RECEIVED",
         oldDisplay: prev,
-        newDisplay: "Drawing Received",
+        newDisplay: "Design Received",
         reason: params.remarks || null,
         actorId: user.id,
         actorEmail: user.email || null,
@@ -299,11 +302,14 @@ export async function recordReceiverDrawingViewedAction(params: {
       .from("drawing_coordination_tracker")
       .update({
         ...(await freshSla(t, nowIso)),
-        coordination_status_code: "DRAWING_RECEIVED",
-        pending_action: "Review Drawing (Raise Query / Accept)",
+        coordination_status_code: "DESIGN_RECEIVED",
+        pending_action: "Design Task Active — Track Status / Review",
         last_received_at: nowIso,
         last_received_by: user.id,
         last_received_rev_no: t.current_rev_no,
+        design_received_at: nowIso,
+        design_received_by: user.id,
+        design_received_rev_no: t.current_rev_no,
         auto_received_on_view_at: nowIso,
         viewed_revision_no: t.current_rev_no,
         current_responsible_department_id: t.receiving_department_id,
@@ -316,10 +322,10 @@ export async function recordReceiverDrawingViewedAction(params: {
       .select("id");
 
     if (!updated || updated.length === 0) {
-      return { success: true, autoMarkedReceived: false, statusCode: "DRAWING_RECEIVED" };
+      return { success: true, autoMarkedReceived: false, statusCode: "DESIGN_RECEIVED" };
     }
 
-    await syncTaskStatusFromCoordination(t.active_task_id, "DRAWING_RECEIVED");
+    await syncTaskStatusFromCoordination(t.active_task_id, "DESIGN_RECEIVED");
     await appendAudit({
       trackerId: t.id,
       drawingId: t.drawing_id,
@@ -327,7 +333,7 @@ export async function recordReceiverDrawingViewedAction(params: {
       revNo: t.current_rev_no,
       taskId: t.active_task_id,
       previousStatus: prev,
-      newStatus: "DRAWING_RECEIVED",
+      newStatus: "DESIGN_RECEIVED",
       action: "AUTO_RECEIVED_ON_VIEW",
       actorId: user.id,
       actorEmail: user.email,
@@ -348,20 +354,20 @@ export async function recordReceiverDrawingViewedAction(params: {
         fieldName: "coordination_status_code",
         fieldLabel: "Workflow Status",
         oldValue: prev,
-        newValue: "DRAWING_RECEIVED",
+        newValue: "DESIGN_RECEIVED",
         oldDisplay: prev === "AWAITING_RE_RECEIPT" ? "Awaiting Re-Receipt" : "Awaiting Receipt",
-        newDisplay: "Received (Auto-marked on Receiver View)",
+        newDisplay: "Design Received (Auto-marked on Receiver View)",
         actorId: user.id,
         actorEmail: user.email || null,
         actorDepartmentId: t.receiving_department_id,
       },
     ]);
 
-    await notifyDrawingEvent("Drawing Auto-Received on View", t.drawing_id, user.id, {
+    await notifyDrawingEvent("Design Auto-Received on View", t.drawing_id, user.id, {
       revision: `R${t.current_rev_no}`,
     }).catch(() => {});
 
-    return { success: true, autoMarkedReceived: true, statusCode: "DRAWING_RECEIVED" };
+    return { success: true, autoMarkedReceived: true, statusCode: "DESIGN_RECEIVED" };
   } catch (err: any) {
     return { success: false, error: err?.message || "Could not record receiver view." };
   }
@@ -692,9 +698,158 @@ export async function confirmDesignReceivedAction(params: {
     });
 
     await notifyDrawingEvent("Design Received", t.drawing_id, user.id, {}).catch(() => {});
+    await recordDesignFieldAudit([
+      {
+        drawingId: t.drawing_id,
+        drawingNumber: t.drawing_number,
+        trackerId: t.id,
+        taskId: t.active_task_id,
+        revisionNo: t.current_rev_no,
+        entityType: "COORDINATION",
+        action: "DESIGN_RECEIVED_CONFIRMED",
+        fieldName: "coordination_status_code",
+        fieldLabel: "Workflow Status",
+        oldValue: prev,
+        newValue: "DESIGN_RECEIVED",
+        oldDisplay: prev,
+        newDisplay: "Design Received",
+        reason: params.remarks || null,
+        actorId: user.id,
+        actorEmail: user.email || null,
+        actorDepartmentId: t.receiving_department_id,
+      },
+    ]);
     return { success: true };
   } catch (err: any) {
     return { success: false, error: err?.message || "Could not confirm design received." };
+  }
+}
+
+/**
+ * Updates a Design Task's tracking status directly from the Coordination Status Master
+ * once Design/Drawing has been received (In Progress, Resent, Recheck, etc.).
+ */
+export async function updateDesignTaskTrackingStatusAction(params: {
+  trackerId: string;
+  statusCode: string;
+  remarks?: string;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    if (!UUID_RE.test(params.trackerId)) throw new Error("Invalid tracker ID.");
+    const statusCode = String(params.statusCode || "").trim().toUpperCase();
+    if (!statusCode) throw new Error("Tracking status is required.");
+
+    const { data: t } = await supabaseAdmin
+      .from("drawing_coordination_tracker")
+      .select("*")
+      .eq("id", params.trackerId)
+      .eq("is_deleted", false)
+      .maybeSingle();
+    if (!t) throw new Error("Design Task not found.");
+    if (t.is_closed) throw new Error("This Design Task is already closed.");
+
+    const user = await requireDesign("any", await designScopeIdForDmacProject(t.project_id));
+    const userDeptId = await resolveUserDesignDepartmentId(user.id);
+    const isAdmin = await isSuperAdminUser(user.id);
+    const senderTeam: string[] = Array.isArray(t.sender_team_ids) ? t.sender_team_ids : [];
+    const receiverTeam: string[] = Array.isArray(t.receiver_team_ids) ? t.receiver_team_ids : [];
+    const canAct =
+      isAdmin ||
+      t.design_owner_id === user.id ||
+      t.current_responsible_user_id === user.id ||
+      senderTeam.includes(user.id) ||
+      receiverTeam.includes(user.id) ||
+      (userDeptId && (userDeptId === t.sender_department_id || userDeptId === t.receiving_department_id));
+
+    if (!canAct) {
+      throw new Error("Only Sender/Receiver Department or Task Team members can update tracking status.");
+    }
+
+    const { data: targetStatus } = await supabaseAdmin
+      .from("drawing_coordination_statuses")
+      .select("code, name, is_terminal")
+      .eq("code", statusCode)
+      .eq("is_active", true)
+      .eq("is_deleted", false)
+      .maybeSingle();
+    if (!targetStatus) throw new Error(`Invalid or inactive tracking status: ${statusCode}`);
+
+    const prev = t.coordination_status_code;
+    if (prev === statusCode) return { success: true };
+
+    const nowIso = new Date().toISOString();
+    const isTerminal = Boolean(targetStatus.is_terminal);
+    const isAccept = statusCode === "DESIGN_ACCEPTED" || statusCode === "DRAWING_COORDINATION_COMPLETED";
+    const isSenderSide = ["RETURNED_FOR_REVISION", "QUERY_RAISED", "REVISION_IN_PROGRESS"].includes(statusCode);
+    const pendingLabel = isTerminal
+      ? null
+      : statusCode === "RETURNED_FOR_REVISION"
+      ? "Upload Revised Drawing"
+      : `${targetStatus.name} — Action Pending`;
+
+    await updateTrackerFrom(t.id, prev, {
+      ...(isTerminal
+        ? {
+            sla_status_code: "RESOLVED",
+            is_closed: true,
+            closed_at: nowIso,
+            closed_by: user.id,
+            ...(isAccept ? { last_accepted_at: nowIso, last_accepted_by: user.id } : {}),
+          }
+        : isSenderSide
+        ? { sla_status_code: "WITHIN_SLA", sla_breached_at: null, sla_paused: true }
+        : await freshSla(t, nowIso)),
+      coordination_status_code: statusCode,
+      pending_action: pendingLabel,
+      current_responsible_department_id: isSenderSide
+        ? t.sender_department_id || t.receiving_department_id
+        : t.receiving_department_id || t.sender_department_id,
+      updated_at: nowIso,
+    });
+
+    await syncTaskStatusFromCoordination(t.active_task_id, statusCode);
+
+    await appendAudit({
+      trackerId: t.id,
+      drawingId: t.drawing_id,
+      drawingNumber: t.drawing_number,
+      revNo: t.current_rev_no,
+      taskId: t.active_task_id,
+      previousStatus: prev,
+      newStatus: statusCode,
+      action: "TRACKING_STATUS_UPDATED",
+      actorId: user.id,
+      actorEmail: user.email,
+      newDeptId: userDeptId || t.current_responsible_department_id,
+      newUserId: user.id,
+      details: { statusName: targetStatus.name, remarks: params.remarks || null },
+    });
+
+    await recordDesignFieldAudit([
+      {
+        drawingId: t.drawing_id,
+        drawingNumber: t.drawing_number,
+        trackerId: t.id,
+        taskId: t.active_task_id,
+        revisionNo: t.current_rev_no,
+        entityType: "COORDINATION",
+        action: "TRACKING_STATUS_UPDATED",
+        fieldName: "coordination_status_code",
+        fieldLabel: "Tracking Status",
+        oldValue: prev,
+        newValue: statusCode,
+        oldDisplay: prev,
+        newDisplay: targetStatus.name,
+        reason: params.remarks || null,
+        actorId: user.id,
+        actorEmail: user.email || null,
+        actorDepartmentId: userDeptId || t.current_responsible_department_id || null,
+      },
+    ]);
+
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Could not update tracking status." };
   }
 }
 
