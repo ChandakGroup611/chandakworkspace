@@ -189,6 +189,30 @@ export const DrawingCoordinationTracker: React.FC = () => {
     if (selected) {
       const updated = list.find((x) => x.id === selected.id) || null;
       setSelected(updated);
+    } else if (typeof window !== "undefined") {
+      const qs = new URLSearchParams(window.location.search);
+      const qDrawing = qs.get("drawing");
+      const qTask = qs.get("task");
+      const deepMatch = list.find(
+        (x) => (qDrawing && x.drawingId === qDrawing) || (qTask && (x.id === qTask || x.activeTaskId === qTask))
+      );
+      if (deepMatch) {
+        setSelected(deepMatch);
+        setReceivingDeptId(deepMatch.receivingDepartmentId || "");
+        setTransferScopeNote(deepMatch.transferScopeNote || "");
+        setDraftSenderTeam(deepMatch.senderTeamIds || []);
+        setDraftReceiverTeam(deepMatch.receiverTeamIds || []);
+        setDraftReceiverLead(deepMatch.currentResponsibleUserId || deepMatch.receiverTeamIds?.[0] || "");
+        void fetchDrawingCoordinationDetailAction(deepMatch.id).then((det) => {
+          if (det.success) {
+            setLegacyAuditLogs(det.auditLogs || []);
+            setFieldAuditLogs(det.fieldAuditLogs || []);
+            setRevisions(det.revisions || []);
+            setOpenComments(det.openComments || []);
+            setGenerations(det.generations || []);
+          }
+        });
+      }
     }
     return list;
   }, [selected?.id]);
@@ -467,16 +491,14 @@ export const DrawingCoordinationTracker: React.FC = () => {
 
             {/* Stage Pipeline Primary Action Controls */}
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {selected.activeTaskId && (
-                <Link
-                  href={`/tasks/${selected.activeTaskId}`}
-                  className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg border border-border bg-surface hover:bg-sunken font-semibold text-foreground"
-                  title="Open linked Core Workspace Task"
-                >
-                  <ExternalLink className="h-3.5 w-3.5 text-primary" />
-                  <span>Core Task</span>
-                </Link>
-              )}
+              <Link
+                href={`/design/drawings?id=${selected.drawingId}`}
+                className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg border border-border bg-surface hover:bg-sunken font-semibold text-foreground"
+                title="Open this drawing in Design Register"
+              >
+                <Layers className="h-3.5 w-3.5 text-primary" />
+                <span>Drawing Register</span>
+              </Link>
               {isPendingApproval && (
                 <Link
                   href="/design/approvals"
