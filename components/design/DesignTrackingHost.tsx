@@ -52,6 +52,14 @@ const DmsApprovalsPage = dynamic(() => import("../../Design_Tracking/src/compone
   ssr: false,
   loading: () => <AppTableSkeleton rows={8} />
 });
+const DmsTransferView = dynamic(() => import("../../Design_Tracking/src/components/DmsTransferView").then(m => m.DmsTransferView), {
+  ssr: false,
+  loading: () => <AppTableSkeleton rows={8} />
+});
+const DmsReportsView = dynamic(() => import("../../Design_Tracking/src/components/DmsReportsView").then(m => m.DmsReportsView), {
+  ssr: false,
+  loading: () => <AppTableSkeleton rows={8} />
+});
 const DrawingCoordinationTracker = dynamic(() => import("../../Design_Tracking/src/components/DrawingCoordinationTracker").then(m => m.DrawingCoordinationTracker), {
   ssr: false,
   loading: () => <AppTableSkeleton rows={8} />
@@ -252,6 +260,8 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
       MATRIX: "/design/matrix",
       BUILDING_MATRIX: "/design/building-matrix",
       DMS: "/design/dms",
+      DMS_TRANSFER: "/design/dms-transfer",
+      DMS_REPORTS: "/design/dms-reports",
       DMS_APPROVALS: "/design/dms-approvals",
       TRACKER: "/design/tracker",
       EXPECTED: "/design/expected",
@@ -604,6 +614,16 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
           {/* Tab DMS: Enterprise DMS Folder Repository & Split Indexing */}
           {activeTab === "DMS" && (
             <DmsFolderRepository currentUser={currentUser} />
+          )}
+
+          {/* DMS Folder & Document Transfer */}
+          {activeTab === "DMS_TRANSFER" && (
+            <DmsTransferView />
+          )}
+
+          {/* DMS Folders & Documents Analytics Report */}
+          {activeTab === "DMS_REPORTS" && (
+            <DmsReportsView />
           )}
 
           {/* Dedicated DMS Folder & Document Approval Page */}

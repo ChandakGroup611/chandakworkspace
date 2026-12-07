@@ -234,7 +234,17 @@ const designNavGroups: NavGroup[] = [
   {
     label: "Drawings and site execution",
     items: [
-      { label: "DMS folders", href: "/design/dms", icon: FolderTree, permission: ["DMS_VIEW", "DMS_UPLOAD"] },
+      {
+        label: "DMS folders",
+        href: "/design/dms",
+        icon: FolderTree,
+        permission: ["DMS_VIEW", "DMS_UPLOAD"],
+        subItems: [
+          { label: "Folders & documents", href: "/design/dms", permission: ["DMS_VIEW", "DMS_UPLOAD"] },
+          { label: "Transfer folders & docs", href: "/design/dms-transfer", permission: ["DMS_UPLOAD", "DMS_MASTERS_MANAGE", "DMS_SETTINGS"] },
+          { label: "Folder & doc reports", href: "/design/dms-reports", permission: ["DMS_VIEW"] },
+        ],
+      },
       { label: "DMS approval", href: "/design/dms-approvals", icon: CheckCircle2, permission: ["DMS_QC_APPROVE", "DRAWINGS_APPROVE_GFC"] },
       { label: "Drawing register", href: "/design/drawings", icon: FileText, permission: ["DRAWINGS_VIEW", "DRAWINGS_UPLOAD"] },
       { label: "Drawing tracker", href: "/design/tracker", icon: FileCheck2, permission: ["DRAWINGS_VIEW", "DRAWINGS_UPLOAD"] },

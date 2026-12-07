@@ -62,6 +62,7 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
   const [selectedProjectFilters, setSelectedProjectFilters] = useState<string[]>([]);
   const [filtersSheetOpen, setFiltersSheetOpen] = useState(false); // phones: Filters sheet (1 Dec 2026)
   const [selectedStatusFilters, setSelectedStatusFilters] = useState<string[]>([]);
+  const [sortMode, setSortMode] = useState<"CODE_ASC" | "CODE_DESC" | "NEWEST">("CODE_ASC");
   const [previewDrawing, setPreviewDrawing] = useState<DrawingItem | null>(null);
   // Record standard: a saved drawing opens in the same form it was registered with.
   const [drawingForm, setDrawingForm] = useState<{ drawing: DrawingItem; mode: "view" | "edit" } | null>(null);
@@ -120,7 +121,7 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
   }, [drawings, accessibleProjects]);
 
   const filteredDrawings = useMemo(() => {
-    return drawings.filter(item => {
+    const filtered = drawings.filter(item => {
       if (selectedDisciplineFilters.length > 0 && !selectedDisciplineFilters.includes(item.discipline)) return false;
       if (selectedProjectFilters.length > 0 && !selectedProjectFilters.includes(item.project)) return false;
       if (selectedStatusFilters.length > 0 && !selectedStatusFilters.includes(item.status)) return false;
@@ -135,7 +136,19 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
       }
       return true;
     });
-  }, [drawings, selectedDisciplineFilters, selectedProjectFilters, selectedStatusFilters, searchQuery]);
+    return [...filtered].sort((a, b) => {
+      if (sortMode === "NEWEST") {
+        const ta = new Date(a.submittedDate || a.drawingDate || 0).getTime() || 0;
+        const tb = new Date(b.submittedDate || b.drawingDate || 0).getTime() || 0;
+        if (tb !== ta) return tb - ta;
+      }
+      const cmp = String(a.code || "").localeCompare(String(b.code || ""), undefined, {
+        numeric: true,
+        sensitivity: "base",
+      });
+      return sortMode === "CODE_DESC" ? -cmp : cmp;
+    });
+  }, [drawings, selectedDisciplineFilters, selectedProjectFilters, selectedStatusFilters, searchQuery, sortMode]);
 
   // Dropdown options
   const disciplineOptions = useMemo<DropdownOption[]>(() => {
@@ -457,6 +470,17 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                     searchPlaceholder="Filter status..."
                     showSearch={false}
                   />
+
+                  <select
+                    aria-label="Drawing sort order"
+                    value={sortMode}
+                    onChange={(e) => setSortMode(e.target.value as "CODE_ASC" | "CODE_DESC" | "NEWEST")}
+                    className="h-9 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-foreground cursor-pointer"
+                  >
+                    <option value="CODE_ASC">Order: Ascending (001 →)</option>
+                    <option value="CODE_DESC">Order: Descending (→ 001)</option>
+                    <option value="NEWEST">Order: Newest first</option>
+                  </select>
                 </div>
               </>
             }

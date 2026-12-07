@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Copy, ExternalLink, Link2, ShieldAlert, ShieldOff, X } from "lucide-react";
+import { ArrowLeft, Copy, ExternalLink, Link2, ShieldAlert, ShieldOff, Trash2, X } from "lucide-react";
 import { toast } from "react-toastify";
+import { confirmAction } from "@/components/ui/feedback/confirm";
+import { deleteShareHistoryAction } from "@/lib/actions/dms-enterprise";
 import {
   createShareAction,
   fetchShareAccessLogAction,
@@ -412,6 +414,27 @@ function AccessLog({ shareId }: { shareId: string }) {
 
 function ShareRow({ s, showSharer, onChanged }: { s: ShareRegisterRow; showSharer: boolean; onChanged: () => void }) {
   const [open, setOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleDeleteHistory = async () => {
+    const ok = await confirmAction({
+      title: "Delete shared link history?",
+      description: `Permanently delete share record and access logs for ${s.recipientEmail}?`,
+      confirmLabel: "Delete History",
+      tone: "danger",
+    });
+    if (!ok) return;
+    setDeleting(true);
+    const res = await deleteShareHistoryAction({ shareIds: [s.id] });
+    setDeleting(false);
+    if (!res.success || (res.deletedCount || 0) === 0) {
+      toast.error(res.success ? "Revoke active share link before deleting its history." : res.error);
+      return;
+    }
+    toast.success("Shared link history deleted.");
+    onChanged();
+  };
+
   return (
     <div className="border border-border rounded-lg p-2.5 space-y-1.5">
       <div className="flex flex-wrap items-center gap-2 justify-between">
@@ -420,7 +443,20 @@ function ShareRow({ s, showSharer, onChanged }: { s: ShareRegisterRow; showShare
           <span className={`ml-2 inline-block px-1.5 py-0.5 rounded-full border text-xs font-semibold ${STATUS_STYLE[s.status]}`}>{STATUS_LABEL[s.status]}</span>
           {s.title && <span className="block text-muted-foreground truncate">{s.title}</span>}
         </div>
-        <RevokeButton share={s} onDone={onChanged} />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <RevokeButton share={s} onDone={onChanged} />
+          {s.status !== "ACTIVE" && (
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={handleDeleteHistory}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-border text-danger-text hover:bg-danger-soft/50 font-semibold disabled:opacity-50"
+              title="Permanently delete this inactive share record and access logs"
+            >
+              <Trash2 className="h-3 w-3" /> {deleting ? "Deleting…" : "Delete"}
+            </button>
+          )}
+        </div>
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-muted-foreground items-center">
         {showSharer && <span>By {s.sharedByMe ? "you" : s.sharedByName}</span>}
@@ -623,6 +659,29 @@ export function DmsSharesView() {
           <option value="PASSWORD">Password protected</option>
         </select>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find by email, title or document" className="rounded-lg border border-border bg-surface px-2.5 py-1.5 flex-1 min-w-40" />
+        {rows.some((s) => s.status !== "ACTIVE") && (
+          <button
+            type="button"
+            onClick={async () => {
+              const inactiveIds = rows.filter((s) => s.status !== "ACTIVE").map((s) => s.id);
+              const ok = await confirmAction({
+                title: "Delete inactive share history?",
+                description: `Permanently clear ${inactiveIds.length} revoked, expired, or locked share record(s) and their access logs? Active links remain untouched.`,
+                confirmLabel: "Clear History",
+                tone: "danger",
+              });
+              if (!ok) return;
+              const res = await deleteShareHistoryAction({ shareIds: inactiveIds });
+              if (!res.success) return toast.error(res.error);
+              toast.success(`Cleared ${res.deletedCount} share history record(s).`);
+              load();
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-danger-border bg-danger-soft text-danger-text font-semibold hover:opacity-90"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            <span>Clear Inactive ({rows.filter((s) => s.status !== "ACTIVE").length})</span>
+          </button>
+        )}
         {isAdmin && !editPolicy && (
           <button type="button" onClick={() => setEditPolicy(true)} className="px-3 py-1.5 rounded-lg border border-border font-semibold">
             Share policy

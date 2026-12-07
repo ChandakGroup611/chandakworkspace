@@ -35,7 +35,8 @@ export async function fetchDrawingsListAction(filters?: {
       let query = supabaseAdmin
         .from("design_drawings")
         .select("*")
-        .order("created_at", { ascending: false });
+        .order("code", { ascending: true })
+        .order("created_at", { ascending: true });
 
       if (filters?.discipline && filters.discipline !== "ALL") {
         query = query.eq("discipline", filters.discipline);

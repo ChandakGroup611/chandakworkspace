@@ -5,6 +5,7 @@ import { dmsActor, dmsError, isUuid, resolveWorkspaceId } from "@/lib/dms/access
 import { namesFor } from "@/lib/dms/documents";
 import { ensureShareSecret, escapeHtml, hashSharePassword, hmac, newLinkToken, newSharePassword, ShareNotConfiguredError, shareConfigured } from "@/lib/dms/share-crypto";
 import { mailFrame, queueShareEmail, siteUrl } from "@/lib/dms/share-session";
+import { notifyDmsEvent } from "@/lib/dms/notify";
 
 /**
  * Sharing documents with people outside the company: create, list (share register), revoke,
@@ -246,6 +247,20 @@ ${passwordBlock}
         rendered.htmlBody
       );
     }
+    const { data: firstDocMeta } = ids.length
+      ? await supabaseAdmin.from("dms_documents").select("folder_id, title").in("id", ids).limit(1).maybeSingle()
+      : { data: null };
+    await notifyDmsEvent({
+      folderId: firstDocMeta?.folder_id || undefined,
+      documentId: ids[0] || undefined,
+      actorId: actor.id,
+      actorName: from,
+      eventCode: "DMS_SHARE_CREATED",
+      entityCode: params.title || firstDocMeta?.title || "Share",
+      title: `Documents Shared: ${params.title || firstDocMeta?.title || `${ids.length} document(s)`}`,
+      message: `${from} shared ${ids.length} document(s) with ${String(params.recipientEmail).toLowerCase().trim()} (expires ${expiresAtFormatted} IST).`,
+      link: "/design/dms",
+    });
     return { success: true, shareId: shareId as string, url, password, expiresAt };
   } catch (err) {
     return { success: false, error: dmsError(err, "Could not create the share.") };
@@ -374,6 +389,10 @@ export async function revokeShareAction(shareId: string, reason?: string): Promi
   try {
     if (!isUuid(shareId)) return { success: false, error: "Share not found." };
     const actor = await dmsActor();
+    const [{ data: shareMeta }, { data: itemMeta }] = await Promise.all([
+      supabaseAdmin.from("dms_shares").select("title, recipient_email, created_by").eq("id", shareId).maybeSingle(),
+      supabaseAdmin.from("dms_share_items").select("document_id, dms_documents(folder_id)").eq("share_id", shareId).limit(1).maybeSingle(),
+    ]);
     const { error } = await supabaseAdmin.rpc("fn_dms_revoke_share", {
       p_actor: actor.id,
       p_base: actor.base,
@@ -381,6 +400,23 @@ export async function revokeShareAction(shareId: string, reason?: string): Promi
       p_reason: reason || null,
     });
     if (error) throw error;
+    const actorNames = await namesFor([actor.id]);
+    const actorName = actorNames.get(actor.id) || actor.email || "User";
+    const linkedDoc = Array.isArray((itemMeta as any)?.dms_documents)
+      ? (itemMeta as any).dms_documents[0]
+      : (itemMeta as any)?.dms_documents;
+    await notifyDmsEvent({
+      folderId: linkedDoc?.folder_id || undefined,
+      documentId: itemMeta?.document_id || undefined,
+      actorId: actor.id,
+      actorName,
+      eventCode: "DMS_SHARE_REVOKED",
+      entityCode: shareMeta?.title || shareMeta?.recipient_email || "Share",
+      title: `Share Link Revoked: ${shareMeta?.title || shareMeta?.recipient_email || "External Share"}`,
+      message: `${actorName} revoked share link for ${shareMeta?.recipient_email || "recipient"}${reason ? ` (${reason})` : ""}.`,
+      link: "/design/dms",
+      extraUserIds: shareMeta?.created_by ? [shareMeta.created_by] : [],
+    });
     return { success: true };
   } catch (err) {
     return { success: false, error: dmsError(err, "Could not revoke the link.") };

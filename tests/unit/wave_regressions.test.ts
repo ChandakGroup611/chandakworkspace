@@ -137,4 +137,38 @@ test("notification formatter suppresses raw backend UUIDs, digest IDs, and #mess
   assert.equal(msgView.title, "Message from Avinash Pise");
   assert.equal(msgView.moduleLabel, "Messenger");
   assert.equal(msgView.badgeCode, null);
+
+  const dmsView = formatNotificationDisplay({
+    entity_type: "dms",
+    entity_id: "50b17ecb-19c7-4bd6-9f2d-a0c97a554ff8",
+    module: "dms",
+    action_type: "DMS_FOLDER_RENAMED",
+    actor: "Avinash Pise",
+    redirect_url: "/design/dms",
+    payload: {
+      title: "Folder Renamed: Structural Drawings",
+      message: "Avinash Pise renamed \"Structural\" to \"Structural Drawings\" (updated 4 child folder paths).",
+      entity_code: "Structural Drawings",
+    },
+  });
+  assert.equal(dmsView.title, "Folder Renamed: Structural Drawings");
+  assert.equal(dmsView.badgeCode, null);
+});
+
+test("drawing register codes sort naturally ascending (001 -> 002 -> 003 -> 004 -> 010)", () => {
+  const unsorted = [
+    "JBNA-SOCI1-HVAC-004",
+    "JBNA-SOCI1-HVAC-010",
+    "JBNA-SOCI1-HVAC-001",
+    "JBNA-SOCI1-HVAC-003",
+    "JBNA-SOCI1-HVAC-002",
+  ];
+  const sorted = [...unsorted].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }));
+  assert.deepEqual(sorted, [
+    "JBNA-SOCI1-HVAC-001",
+    "JBNA-SOCI1-HVAC-002",
+    "JBNA-SOCI1-HVAC-003",
+    "JBNA-SOCI1-HVAC-004",
+    "JBNA-SOCI1-HVAC-010",
+  ]);
 });

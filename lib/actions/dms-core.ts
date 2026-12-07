@@ -19,6 +19,7 @@ import {
   type DmsRights,
 } from "@/lib/dms/access";
 import { DOC_SELECT, namesFor, summarize } from "@/lib/dms/documents";
+import { notifyDmsEvent } from "@/lib/dms/notify";
 
 /**
  * DMS core: folders, documents, versions, check-out, recycle bin, purge and QC.
@@ -58,6 +59,8 @@ export interface DmsFolderNode {
   parentId: string | null;
   name: string;
   path: string;
+  displayPath?: string;
+  colorToken?: string | null;
   depth: number;
   approvalRequired: boolean;
   inheritPermissions: boolean;
@@ -276,6 +279,8 @@ function toNode(
     parentId: f.parent_id,
     name: f.name,
     path,
+    displayPath: f.display_path || f.name,
+    colorToken: f.color_token || null,
     depth: Math.max(0, path.split(".").length - 1),
     approvalRequired: !!f.approval_required,
     inheritPermissions: f.inherit_permissions !== false,
@@ -317,7 +322,7 @@ export async function fetchFolderTreeAction(workspaceId?: string): Promise<{
     const [{ data: folders, error }, { data: rightsRows, error: rErr }, { data: docRows }] = await Promise.all([
       supabaseAdmin
         .from("dms_folders")
-        .select("id, workspace_id, parent_id, name, path, approval_required, inherit_permissions, rename_pattern, qa_assignee_id, qa_status")
+        .select("id, workspace_id, parent_id, name, path, display_path, color_token, approval_required, inherit_permissions, rename_pattern, qa_assignee_id, qa_status")
         .eq("workspace_id", wsId)
         .is("deleted_at", null)
         .order("path", { ascending: true }),
@@ -374,6 +379,7 @@ export async function createFolderAction(params: {
   workspaceId: string;
   parentId?: string;
   name: string;
+  colorToken?: string | null;
   approvalRequired?: boolean;
   qaAssigneeId?: string | null;
   replicateFromFolderId?: string;
@@ -435,6 +441,7 @@ export async function createFolderAction(params: {
       p_approval_required: sourceSettings ? !!sourceSettings.approval_required : (params.approvalRequired ?? true),
       p_inherit_permissions: shareSettings.inheritByDefault,
       p_qa_assignee: isUuid(params.qaAssigneeId) ? params.qaAssigneeId : null,
+      p_color_token: params.colorToken ? String(params.colorToken).trim().toLowerCase() : null,
     });
     if (error) throw error;
     if (sourceSettings && (sourceSettings.auto_index_pattern || sourceSettings.rename_pattern)) {
@@ -448,9 +455,25 @@ export async function createFolderAction(params: {
     }
     const { data: f } = await supabaseAdmin
       .from("dms_folders")
-      .select("id, workspace_id, parent_id, name, path, approval_required, inherit_permissions, rename_pattern, qa_assignee_id, qa_status")
+      .select("id, workspace_id, parent_id, name, path, display_path, color_token, approval_required, inherit_permissions, rename_pattern, qa_assignee_id, qa_status")
       .eq("id", id)
       .single();
+
+    const actorNames = await namesFor([actor.id]);
+    const actorName = actorNames.get(actor.id) || actor.email || "User";
+    await notifyDmsEvent({
+      folderId: id as string,
+      secondaryFolderId: parentId,
+      actorId: actor.id,
+      actorName,
+      eventCode: "DMS_FOLDER_CREATED",
+      entityCode: f?.name || params.name,
+      title: `Subfolder Created: ${f?.name || params.name}`,
+      message: `${actorName} created folder "${f?.name || params.name}" under ${f?.display_path || "DMS"}.`,
+      link: `/design/dms?folder=${encodeURIComponent(id as string)}`,
+      extraUserIds: isUuid(params.qaAssigneeId) ? [params.qaAssigneeId as string] : [],
+    });
+
     return { success: true, folder: toNode(f, new Map(), await folderRights(actor, id as string)) };
   } catch (err: any) {
     return { success: false, error: dmsError(err, "Could not create the folder.") };
@@ -460,21 +483,29 @@ export async function createFolderAction(params: {
 export async function updateFolderAction(params: {
   folderId: string;
   name?: string;
+  colorToken?: string | null;
   approvalRequired?: boolean;
   qaAssigneeId?: string | null;
   renamePattern?: DmsFolderRenamePattern | null;
-}): Promise<Result> {
+}): Promise<Result<{ propagatedChildren?: number }>> {
   try {
     const actor = await dmsActor();
-    if (params.name !== undefined || params.approvalRequired !== undefined) {
-      const { error } = await supabaseAdmin.rpc("fn_dms_update_folder", {
+    let propagatedChildren = 0;
+    let renamedMeta: { renamed?: boolean; old_name?: string; new_name?: string } | null = null;
+    if (params.name !== undefined || params.approvalRequired !== undefined || params.colorToken !== undefined) {
+      const { data: rpcRes, error } = await supabaseAdmin.rpc("fn_dms_update_folder", {
         p_actor: actor.id,
         p_base: actor.base,
         p_folder: params.folderId,
         p_name: params.name ?? null,
         p_approval_required: params.approvalRequired ?? null,
+        p_color_token: params.colorToken === null ? "__CLEAR__" : (params.colorToken ?? null),
       });
       if (error) throw error;
+      if (rpcRes && typeof rpcRes === "object") {
+        renamedMeta = rpcRes as any;
+        propagatedChildren = Number((rpcRes as any).propagated_children || 0);
+      }
       if (params.approvalRequired !== undefined) {
         const nextQaStatus = params.approvalRequired ? "PENDING" : "NOT_REQUIRED";
         await supabaseAdmin
@@ -509,7 +540,34 @@ export async function updateFolderAction(params: {
         .eq("id", params.folderId);
       if (rpErr) throw rpErr;
     }
-    return { success: true };
+
+    const { data: fInfo } = await supabaseAdmin
+      .from("dms_folders")
+      .select("name, display_path, parent_id")
+      .eq("id", params.folderId)
+      .maybeSingle();
+    const actorNames = await namesFor([actor.id]);
+    const actorName = actorNames.get(actor.id) || actor.email || "User";
+    const folderLabel = fInfo?.name || renamedMeta?.new_name || "Folder";
+    const isRename = Boolean(renamedMeta?.renamed);
+    await notifyDmsEvent({
+      folderId: params.folderId,
+      secondaryFolderId: fInfo?.parent_id || null,
+      actorId: actor.id,
+      actorName,
+      eventCode: isRename ? "DMS_FOLDER_RENAMED" : "DMS_FOLDER_UPDATED",
+      entityCode: folderLabel,
+      title: isRename
+        ? `Folder Renamed: ${renamedMeta?.old_name} → ${folderLabel}`
+        : `Folder Updated: ${folderLabel}`,
+      message: isRename
+        ? `${actorName} renamed "${renamedMeta?.old_name}" to "${folderLabel}"${propagatedChildren > 0 ? ` (propagated hierarchy across ${propagatedChildren} subfolder(s))` : ""}.`
+        : `${actorName} updated settings for folder "${folderLabel}".`,
+      link: `/design/dms?folder=${encodeURIComponent(params.folderId)}`,
+      extraUserIds: isUuid(params.qaAssigneeId) ? [params.qaAssigneeId as string] : [],
+    });
+
+    return { success: true, propagatedChildren };
   } catch (err: any) {
     return { success: false, error: dmsError(err, "Could not update the folder.") };
   }
@@ -518,8 +576,27 @@ export async function updateFolderAction(params: {
 export async function deleteFolderAction(folderId: string): Promise<Result> {
   try {
     const actor = await dmsActor();
+    const { data: meta } = await supabaseAdmin
+      .from("dms_folders")
+      .select("name, parent_id, display_path")
+      .eq("id", folderId)
+      .maybeSingle();
     const { error } = await supabaseAdmin.rpc("fn_dms_delete_folder", { p_actor: actor.id, p_base: actor.base, p_folder: folderId });
     if (error) throw error;
+
+    const actorNames = await namesFor([actor.id]);
+    const actorName = actorNames.get(actor.id) || actor.email || "User";
+    await notifyDmsEvent({
+      folderId: meta?.parent_id || undefined,
+      actorId: actor.id,
+      actorName,
+      eventCode: "DMS_FOLDER_DELETED",
+      entityCode: meta?.name || "Folder",
+      title: `Folder Deleted: ${meta?.name || "Folder"}`,
+      message: `${actorName} deleted folder "${meta?.display_path || meta?.name || folderId}".`,
+      link: meta?.parent_id ? `/design/dms?folder=${encodeURIComponent(meta.parent_id)}` : "/design/dms",
+    });
+
     return { success: true };
   } catch (err: any) {
     return { success: false, error: dmsError(err, "Could not delete the folder.") };
@@ -1184,7 +1261,20 @@ export async function addDmsDocumentAction(formData: FormData): Promise<Result<{
       });
     }
 
-    const { data: doc } = await supabaseAdmin.from("dms_documents").select("approval_status").eq("id", documentId).single();
+    const { data: doc } = await supabaseAdmin.from("dms_documents").select("approval_status, title").eq("id", documentId).single();
+    const docTitle = doc?.title || String(formData.get("title") || "Document");
+    const actorNames = await namesFor([actor.id]);
+    const actorName = actorNames.get(actor.id) || actor.email || "User";
+    await notifyDmsEvent({
+      folderId,
+      documentId: documentId as string,
+      actorId: actor.id,
+      actorName,
+      eventCode: "DMS_DOCUMENT_UPLOADED",
+      entityCode: docTitle,
+      title: `Document Indexed: ${docTitle}`,
+      message: `${actorName} indexed "${docTitle}" into folder.`,
+    });
     return { success: true, documentId: documentId as string, approvalStatus: doc?.approval_status || "PENDING" };
   } catch (err: any) {
     if (storedKey) await removeStoredFiles([storedKey]);
@@ -1284,6 +1374,22 @@ export async function uploadDocumentVersionAction(formData: FormData): Promise<R
         previous_version_locked: doc?.current_version_no || null,
       },
     });
+    const [{ data: docInfo }, actorNames] = await Promise.all([
+      supabaseAdmin.from("dms_documents").select("title").eq("id", documentId).maybeSingle(),
+      namesFor([actor.id]),
+    ]);
+    const actorName = actorNames.get(actor.id) || actor.email || "User";
+    await notifyDmsEvent({
+      folderId: doc?.folder_id || undefined,
+      documentId,
+      actorId: actor.id,
+      actorName,
+      eventCode: "DMS_DOCUMENT_VERSION_ADDED",
+      entityCode: docInfo?.title || "Document",
+      title: `New Document Version (v${versionNo}): ${docInfo?.title || "Document"}`,
+      message: `${actorName} uploaded v${versionNo} of "${docInfo?.title || "document"}".`,
+      link: doc?.folder_id ? `/design/dms?folder=${encodeURIComponent(doc.folder_id)}` : "/design/dms",
+    });
     return { success: true, versionNo: versionNo as number };
   } catch (err: any) {
     if (storedKey) await removeStoredFiles([storedKey]);
@@ -1296,8 +1402,28 @@ export async function uploadDocumentVersionAction(formData: FormData): Promise<R
 export async function deleteDocumentAction(documentId: string): Promise<Result> {
   try {
     const actor = await dmsActor();
+    const { data: meta } = await supabaseAdmin
+      .from("dms_documents")
+      .select("title, folder_id")
+      .eq("id", documentId)
+      .maybeSingle();
     const { error } = await supabaseAdmin.rpc("fn_dms_delete_document", { p_actor: actor.id, p_base: actor.base, p_document: documentId });
     if (error) throw error;
+
+    const actorNames = await namesFor([actor.id]);
+    const actorName = actorNames.get(actor.id) || actor.email || "User";
+    await notifyDmsEvent({
+      folderId: meta?.folder_id || undefined,
+      documentId,
+      actorId: actor.id,
+      actorName,
+      eventCode: "DMS_DOCUMENT_DELETED",
+      entityCode: meta?.title || "Document",
+      title: `Document Deleted: ${meta?.title || "Document"}`,
+      message: `${actorName} moved "${meta?.title || "document"}" to Recycle Bin and auto-revoked orphaned share links.`,
+      link: meta?.folder_id ? `/design/dms?folder=${encodeURIComponent(meta.folder_id)}` : "/design/dms",
+    });
+
     return { success: true };
   } catch (err: any) {
     return { success: false, error: dmsError(err, "Could not delete the document.") };
@@ -1369,6 +1495,24 @@ export async function moveDocumentAction(params: { documentId: string; targetFol
       p_entity_type: "DOCUMENT",
       p_entity_id: documentId,
       p_details: { from_folder: doc.folder_id, to_folder: targetFolderId },
+    });
+    const [{ data: movedDocMeta }, { data: targetMeta }, actorNames] = await Promise.all([
+      supabaseAdmin.from("dms_documents").select("title").eq("id", documentId).maybeSingle(),
+      supabaseAdmin.from("dms_folders").select("name").eq("id", targetFolderId).maybeSingle(),
+      namesFor([actor.id]),
+    ]);
+    const actorName = actorNames.get(actor.id) || actor.email || "User";
+    await notifyDmsEvent({
+      folderId: targetFolderId,
+      secondaryFolderId: doc.folder_id,
+      documentId,
+      actorId: actor.id,
+      actorName,
+      eventCode: "DMS_DOCUMENT_MOVED",
+      entityCode: movedDocMeta?.title || "Document",
+      title: `Document Moved: ${movedDocMeta?.title || "Document"}`,
+      message: `${actorName} moved "${movedDocMeta?.title || "document"}" into "${targetMeta?.name || "destination folder"}".`,
+      link: `/design/dms?folder=${encodeURIComponent(targetFolderId)}`,
     });
     return { success: true };
   } catch (err: any) {
@@ -1662,6 +1806,24 @@ export async function submitQcDecisionAction(params: {
       p_comment: params.decisionComment || null,
     });
     if (error) throw error;
+    const { data: docMeta } = await supabaseAdmin
+      .from("dms_documents")
+      .select("title, folder_id, created_by")
+      .eq("id", params.documentId)
+      .maybeSingle();
+    const actorNames = await namesFor([actor.id]);
+    const actorName = actorNames.get(actor.id) || actor.email || "User";
+    await notifyDmsEvent({
+      folderId: docMeta?.folder_id || undefined,
+      documentId: params.documentId,
+      actorId: actor.id,
+      actorName,
+      eventCode: params.status === "APPROVED" ? "DMS_QC_APPROVED" : "DMS_QC_REJECTED",
+      entityCode: docMeta?.title || "Document",
+      title: `DMS QC ${params.status === "APPROVED" ? "Approved" : "Rejected"}: ${docMeta?.title || "Document"}`,
+      message: `${actorName} marked "${docMeta?.title || "document"}" as ${params.status}${params.decisionComment ? ` — ${params.decisionComment}` : ""}.`,
+      extraUserIds: docMeta?.created_by ? [docMeta.created_by] : [],
+    });
     return { success: true };
   } catch (err: any) {
     return { success: false, error: dmsError(err, "Could not record the QC decision.") };

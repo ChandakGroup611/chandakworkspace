@@ -4,6 +4,8 @@ export type ActiveTabType =
   | "MATRIX" 
   | "BUILDING_MATRIX"
   | "DMS"
+  | "DMS_TRANSFER"
+  | "DMS_REPORTS"
   | "DMS_APPROVALS"
   | "TRACKER"
   | "EXPECTED"
@@ -43,6 +45,8 @@ export const DESIGN_ROUTE_TABS: Record<string, ActiveTabType> = {
   expected: "EXPECTED", "expected-deliverables": "EXPECTED",
   cockpit: "COCKPIT",
   dms: "DMS", "folder-repo": "DMS", "doc-repo": "DMS", repository: "DMS",
+  "dms-transfer": "DMS_TRANSFER",
+  "dms-reports": "DMS_REPORTS",
   "building-matrix": "BUILDING_MATRIX", "section-matrix": "BUILDING_MATRIX", "heat-matrix": "BUILDING_MATRIX", "floor-matrix": "BUILDING_MATRIX",
   "sub-packages": "SUB_PACKAGES", "sub-package": "SUB_PACKAGES", subpackages: "SUB_PACKAGES",
   packages: "PACKAGES", categories: "PACKAGES", disciplines: "PACKAGES", "work-packages": "PACKAGES",
@@ -74,6 +78,8 @@ export const SCREEN_TITLE: Record<ActiveTabType, string> = {
   MATRIX: "Tender design matrix",
   BUILDING_MATRIX: "Building section matrix",
   DMS: "DMS folders",
+  DMS_TRANSFER: "Transfer folders & documents",
+  DMS_REPORTS: "DMS folders & documents reports",
   DMS_APPROVALS: "DMS and drawing approval",
   TRACKER: "Drawing register tracker",
   EXPECTED: "Expected drawing deliverables",
