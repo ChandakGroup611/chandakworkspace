@@ -22,6 +22,8 @@
 .hero { --B: clamp(190px, 20vw, 280px); --R: clamp(165px, 17vw, 240px); }
 .backdrop { --B: clamp(220px, 24vw, 340px); --R: clamp(200px, 22vw, 320px); position: fixed; }
 .compact { --B: 96px; position: relative; height: 190px; border-radius: 16px; perspective: 700px; }
+/* phones (7 Dec 2026): a shorter header so "Continue with Microsoft" and the form fit on one screen */
+@media (max-width: 1023px) and (max-height: 900px) { .compact { --B: 64px; height: 118px; } }
 
 /* soft accent glow behind the pyramid */
 .glow {
