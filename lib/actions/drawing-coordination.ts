@@ -750,7 +750,13 @@ export async function updateDesignTaskTrackingStatusAction(params: {
 
     const user = await requireDesign("any", await designScopeIdForDmacProject(t.project_id));
     const userDeptId = await resolveUserDesignDepartmentId(user.id);
-    const isAdmin = await isSuperAdminUser(user.id);
+    const isSuper = await hasPermission(user.id, "SUPER_ADMIN");
+    const { data: da } = await supabaseAdmin
+      .from("design_user_access")
+      .select("design_role")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    const isAdmin = isSuper || da?.design_role === "DESIGN_ADMIN";
     const senderTeam: string[] = Array.isArray(t.sender_team_ids) ? t.sender_team_ids : [];
     const receiverTeam: string[] = Array.isArray(t.receiver_team_ids) ? t.receiver_team_ids : [];
     const canAct =

@@ -395,12 +395,12 @@ export const DrawingCoordinationTracker: React.FC = () => {
     if (auditFilter === "FIELD") return fieldAuditLogs.filter((a) => a.source === "FIELD_AUDIT");
     if (auditFilter === "SENDER_SCOPE") {
       return fieldAuditLogs.filter(
-        (a) => Boolean(selected?.senderDepartmentId) && a.actorDepartmentId === selected?.senderDepartmentId
+        (a) => Boolean(selected?.senderDepartmentName) && a.actorDepartmentName === selected?.senderDepartmentName
       );
     }
     if (auditFilter === "RECEIVER_SCOPE") {
       return fieldAuditLogs.filter(
-        (a) => Boolean(selected?.receivingDepartmentId) && a.actorDepartmentId === selected?.receivingDepartmentId
+        (a) => Boolean(selected?.receivingDepartmentName) && a.actorDepartmentName === selected?.receivingDepartmentName
       );
     }
     if (auditFilter === "TEAM_DEPT") {
@@ -412,7 +412,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
       );
     }
     return fieldAuditLogs.filter((a) => a.entityType === "REVISION" || a.action.includes("REVISION") || a.action.includes("QUERY") || a.action.includes("RETURNED"));
-  }, [fieldAuditLogs, auditFilter, selected?.senderDepartmentId, selected?.receivingDepartmentId]);
+  }, [fieldAuditLogs, auditFilter, selected?.senderDepartmentName, selected?.receivingDepartmentName]);
 
   if (selected) {
     const sc = selected.coordinationStatusCode;
