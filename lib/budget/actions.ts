@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "./supabase";
+import { createClient, getEffectiveClient } from "./supabase";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { invalidateModuleAccessCache } from "@/lib/permissions/module-access";
 import type { CustomField, Entity } from "./data";
@@ -16,27 +16,6 @@ const fail = (e: { message: string } | string): { ok: false; error: string } => 
 const refresh = () => revalidatePath("/budget", "layout");
 const AMOUNT = /^\d*\.?\d+$/;
 
-async function getEffectiveClient() {
-  const sbUser = await createClient();
-  const { data: { user } } = await sbUser.auth.getUser();
-  if (!user) return { sb: sbUser, user: null, isSuper: false };
-
-  // Super-admin comes only from the database role (user_master / roles), never from user_metadata or app_metadata or hardcoded emails.
-  try {
-    const { data: um } = await supabaseAdmin
-      .from("user_master")
-      .select("role_id, role:roles(code)") // user_master has no platform_role column
-      .eq("id", user.id)
-      .maybeSingle();
-
-    const roleCode = (Array.isArray(um?.role) ? (um?.role[0] as any)?.code : (um?.role as any)?.code)?.toUpperCase();
-    if (["SUPER_ADMIN", "ROLE_SUPER_ADMIN"].includes(roleCode)) {
-      return { sb: supabaseAdmin, user, isSuper: true };
-    }
-  } catch {}
-
-  return { sb: sbUser, user, isSuper: false };
-}
 
 
 export async function updateLine(lineId: number, field: "initial" | "ctc" | "remark", raw: string, isTax: boolean): Promise<Result> {

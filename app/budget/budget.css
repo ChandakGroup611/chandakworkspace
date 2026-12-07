@@ -278,7 +278,9 @@
 }
 
 /* Buttons */
-.budget-app button:not([data-uds] button) {
+/* :where() keeps this base rule weaker than button.primary / .link below (a plain :not([data-uds] button)
+   out-ranked them, so primary buttons showed white text on white) */
+.budget-app button:not(:where([data-uds] button)) {
   cursor: pointer;
   border-radius: 6px;
   border: 1px solid var(--line-strong);

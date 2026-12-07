@@ -1,8 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "./supabase";
-import { supabaseAdmin } from "@/lib/supabase/service_role";
+import { createClient, getEffectiveClient } from "./supabase";
 import BudgetImporter from "./importer";
 
 // Writes behind the guided, typed set-up of a budget (no Excel needed): a project with its towers in one
@@ -15,18 +14,9 @@ const fail = (e: { message: string } | string): { ok: false; error: string } => 
 const refresh = () => revalidatePath("/budget", "layout");
 const AMOUNT = /^\d*\.?\d+$/;
 
+/** Super Admins get the service-role client with .rpc() run as themselves (see getEffectiveClient). */
 async function client() {
-  const sbUser = await createClient();
-  const { data: { user } } = await sbUser.auth.getUser();
-  if (!user) return sbUser;
-  // Super-admin comes only from the database role (user_master / roles), never from user_metadata or app_metadata or email lists.
-  try {
-    const { data: um } = await supabaseAdmin.from("user_master").select("role:roles(code)").eq("id", user.id).maybeSingle();
-    const role = um?.role as { code?: string } | { code?: string }[] | null | undefined;
-    const code = (Array.isArray(role) ? role[0]?.code : role?.code)?.toUpperCase();
-    if ((code && ["SUPER_ADMIN", "ROLE_SUPER_ADMIN"].includes(code))) return supabaseAdmin;
-  } catch {}
-  return sbUser;
+  return (await getEffectiveClient()).sb;
 }
 
 /** Crores typed by a person → paise; "" is null. Refuses anything that is not a plain positive amount. */
