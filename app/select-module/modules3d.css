@@ -1,0 +1,236 @@
+/* All modules as a 3D skyline (owner approved, board 22, 7 Dec 2026).
+   A welcome screen: always the night-blue scene, in light and dark mode. Pure CSS 3D, no library. */
+
+.m3d {
+  position: relative;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  color: #e7ecff;
+  background:
+    radial-gradient(1200px 520px at 50% 112%, rgba(99, 102, 241, 0.38), transparent 60%),
+    radial-gradient(700px 380px at 85% -10%, rgba(56, 189, 248, 0.18), transparent 60%),
+    linear-gradient(180deg, #0b1026 0%, #0f1733 55%, #121a3d 100%);
+  color-scheme: dark;
+  --m3d-accent: #818cf8;
+}
+.m3d::before {
+  content: "";
+  position: absolute;
+  inset: auto -20% -30% -20%;
+  height: 70%;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(129, 140, 248, 0.16) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(129, 140, 248, 0.16) 1px, transparent 1px);
+  background-size: 44px 44px;
+  transform: perspective(600px) rotateX(62deg);
+  transform-origin: top;
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 40%);
+  mask-image: linear-gradient(180deg, transparent, #000 40%);
+}
+.m3d-stars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(1px 1px at 12% 18%, #ffffff88, transparent),
+    radial-gradient(1px 1px at 32% 8%, #ffffff66, transparent),
+    radial-gradient(1.5px 1.5px at 58% 14%, #ffffff99, transparent),
+    radial-gradient(1px 1px at 76% 22%, #ffffff55, transparent),
+    radial-gradient(1px 1px at 90% 10%, #ffffff77, transparent),
+    radial-gradient(1px 1px at 46% 26%, #ffffff44, transparent);
+}
+.m3d-muted { color: #a9b4d8; }
+.m3d-soft { color: #cdd5f3; }
+
+/* ---------- towers ---------- */
+.m3d-scene { position: relative; height: 250px; width: 100%; }
+.m3d-iso {
+  position: absolute;
+  left: 50%;
+  bottom: 52px;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+  transform: rotateX(58deg) rotateZ(45deg);
+}
+.m3d-tw {
+  position: absolute;
+  width: var(--w);
+  height: var(--w);
+  left: calc(var(--w) / -2);
+  top: calc(var(--w) / -2);
+  transform-style: preserve-3d;
+  animation: m3d-rise 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: var(--d, 0ms);
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes m3d-rise {
+  from { transform: translateZ(-60px) scale(0.6); }
+  to { transform: translateZ(0); }
+}
+.m3d-top {
+  position: absolute;
+  inset: 0;
+  transform: translateZ(var(--h));
+  border-radius: 6px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--c) 92%, #fff), var(--c));
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.3s;
+}
+.m3d-roof { transform: rotate(-45deg); display: inline-flex; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25)); }
+.m3d-fs,
+.m3d-fe { position: absolute; transition: width 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), height 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.m3d-fs {
+  left: 0;
+  top: 100%;
+  width: 100%;
+  height: var(--h);
+  transform-origin: top;
+  transform: rotateX(90deg);
+  background:
+    repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0 2px, transparent 2px 13px),
+    linear-gradient(0deg, color-mix(in srgb, var(--c) 70%, #0b1026), color-mix(in srgb, var(--c) 45%, #0b1026));
+}
+.m3d-fe {
+  top: 0;
+  left: 100%;
+  width: var(--h);
+  height: 100%;
+  transform-origin: left;
+  transform: rotateY(-90deg);
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.14) 0 2px, transparent 2px 13px),
+    linear-gradient(90deg, color-mix(in srgb, var(--c) 38%, #0b1026), color-mix(in srgb, var(--c) 24%, #0b1026));
+}
+.m3d-pad {
+  position: absolute;
+  inset: -14px;
+  border-radius: 14px;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 45%, transparent), transparent);
+  opacity: 0.55;
+}
+.m3d-tw.is-on .m3d-pad { opacity: 1; inset: -26px; animation: m3d-pulse 2.4s ease-in-out infinite; }
+.m3d-tw.is-on .m3d-top { box-shadow: inset 0 0 0 2px #fff, 0 0 40px var(--c); }
+@keyframes m3d-pulse { 50% { opacity: 0.55; transform: scale(1.08); } }
+
+/* a tower you can pick */
+.m3d-cell {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 18px;
+  padding: 0 4px 14px;
+  background: transparent;
+  transition: background 0.25s;
+  cursor: pointer;
+}
+.m3d-cell:hover { background: rgba(255, 255, 255, 0.04); }
+.m3d-cell:hover .m3d-tw:not(.is-on) { transform: translateZ(14px); }
+.m3d-cell.is-on { background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--c) 14%, transparent)); }
+.m3d-cell:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
+
+.m3d-panel {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-radius: 20px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 30%, transparent), 0 20px 60px rgba(0, 0, 0, 0.35);
+}
+.m3d-chip {
+  font-size: 13px;
+  color: #e7ecff;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  padding: 5px 12px;
+}
+.m3d-cta {
+  background: var(--c);
+  color: #1a1205;
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--c) 40%, transparent);
+  transition: filter 0.2s, transform 0.2s;
+}
+.m3d-cta:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); }
+.m3d-cta:disabled { opacity: 0.7; }
+
+/* phone rows */
+.m3d-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  min-height: 60px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.m3d-row.is-on {
+  background: color-mix(in srgb, var(--c) 16%, transparent);
+  border-color: color-mix(in srgb, var(--c) 60%, transparent);
+}
+.m3d-row:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
+.m3d-cube {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: var(--c);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 3px 4px 0 color-mix(in srgb, var(--c) 45%, #0b1026), 0 8px 16px rgba(0, 0, 0, 0.35);
+}
+.m3d-radio {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #1a1205;
+}
+.m3d-row.is-on .m3d-radio { background: var(--c); border-color: var(--c); }
+.m3d-mini { position: relative; width: 46px; height: 150px; flex: none; }
+.m3d-mini .m3d-iso { bottom: 26px; }
+.m3d-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  padding: 12px 14px calc(14px + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, transparent, #0f1733 30%);
+}
+
+.m3d-avatar { background: #4f46e5; color: #fff; }
+.m3d-default { background: #fbbf24; color: #1a1205; }
+.m3d-ink { color: #1a1205; }
+.m3d-lock { background: rgba(251, 191, 36, 0.2); color: #fcd34d; }
+.m3d-error { border: 1px solid rgba(251, 113, 133, 0.4); background: rgba(244, 63, 94, 0.15); color: #fecdd3; }
+
+/* loading pillars */
+.m3d-ghost {
+  width: 54px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(129, 140, 248, 0.28), rgba(129, 140, 248, 0.06));
+  animation: m3d-breathe 1.4s ease-in-out infinite;
+}
+@keyframes m3d-breathe { 50% { opacity: 0.45; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .m3d-tw, .m3d-tw.is-on .m3d-pad, .m3d-ghost { animation: none; }
+  .m3d-tw, .m3d-top, .m3d-fs, .m3d-fe, .m3d-cta { transition: none; }
+}

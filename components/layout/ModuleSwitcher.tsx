@@ -21,6 +21,7 @@ import * as Popover from "@radix-ui/react-popover";
 import { FolderKanban, Car, Compass, Layers, LineChart, Video, Wallet, ShieldCheck, MessageSquare, ChevronsUpDown, Check, Star, Loader2, ExternalLink } from "lucide-react";
 import type { UserModulesResult } from "@/lib/actions/module-switcher";
 import { cn } from "@/lib/utils";
+import { moduleLook } from "@/lib/module-look";
 
 const ICONS: Record<string, React.ElementType> = {
   TASK_WORKFLOW: FolderKanban,
@@ -246,8 +247,8 @@ export default function ModuleSwitcher({ isCompact = false, onCloseMobile, class
                 >
                   <span className={cn(
                     "flex h-[58px] w-full items-center justify-center rounded-2xl",
-                    current ? "app-hero text-white" : "border border-border bg-surface text-foreground shadow-[var(--elevation-sm)]"
-                  )}>
+                    current ? "app-hero text-white" : "border border-border bg-surface text-[var(--mc)] dark:text-[var(--mc-glow)] shadow-[var(--elevation-sm)]"
+                  )} style={current ? undefined : ({ "--mc": moduleLook(m.code).ink, "--mc-glow": moduleLook(m.code).glow } as React.CSSProperties)}>
                     {busy === m.code ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : <Icon className="h-[22px] w-[22px]" aria-hidden />}
                   </span>
                   <span className={cn("w-full truncate text-[11.5px]", current ? "font-bold text-foreground" : "font-medium text-subtle")}>{SHORT_NAMES[m.code] ?? m.name}</span>
@@ -277,7 +278,10 @@ export default function ModuleSwitcher({ isCompact = false, onCloseMobile, class
                 aria-current={current ? "true" : undefined}
                 className={cn("flex min-w-0 flex-1 items-center gap-2.5 px-2 text-left", inline ? "min-h-11 py-2" : "py-2")}
               >
-                <span className={cn("inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md", current ? "bg-primary text-primary-foreground" : "bg-sunken text-muted")}>
+                <span
+                  className={cn("inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md", current ? "bg-primary text-primary-foreground" : "text-[var(--mc)] dark:text-[var(--mc-glow)]")}
+                  style={current ? undefined : ({ "--mc": moduleLook(m.code).ink, "--mc-glow": moduleLook(m.code).glow, background: `color-mix(in srgb, ${moduleLook(m.code).glow} 16%, transparent)` } as React.CSSProperties)}
+                >
                   {busy === m.code ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Icon className="h-4 w-4" aria-hidden />}
                 </span>
                 <span className="min-w-0 flex-1">
