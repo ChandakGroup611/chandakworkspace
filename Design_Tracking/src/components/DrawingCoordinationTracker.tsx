@@ -648,7 +648,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
 
           {/* Fact strip (shared standard §1.1): who has it, status, due, sheet, next step */}
           <div className="grid grid-cols-2 gap-px border-t border-border bg-border lg:grid-cols-5 [&>div]:min-w-0">
-            <div className="flex flex-col gap-1 bg-surface px-4 py-2.5">
+            <div className="col-span-2 lg:col-span-1 flex flex-col gap-1 bg-surface px-4 py-2.5">
               <span className="text-xs text-muted-foreground">With</span>
               <span className="text-[13.5px] font-semibold text-foreground truncate">
                 {[selected.currentResponsibleUserName, selected.currentResponsibleDepartmentName || selected.receivingDepartmentName || selected.senderDepartmentName]
@@ -656,7 +656,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                   .join(" · ") || "—"}
               </span>
             </div>
-            <div className="flex flex-col gap-1 bg-surface px-4 py-2.5">
+            <div className="col-span-2 lg:col-span-1 flex flex-col gap-1 bg-surface px-4 py-2.5">
               <span className="text-xs text-muted-foreground">Status</span>
               {isDesignTaskActive && !selected.isClosed && masterTaskStatuses.length > 0 ? (
                 <select

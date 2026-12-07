@@ -256,8 +256,10 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
   const screenTitle = SCREEN_TITLE[activeTab] ?? "Design and Drawing";
   // Browser tab names each screen (was "Design & Drawing" on all 30 pages), 1 Dec 2026
   useEffect(() => {
+    // An open design task names the tab itself (DrawingCoordinationTracker)
+    if (activeTab === "TRACKER" && new URLSearchParams(window.location.search).get("task")) return;
     document.title = `${screenTitle} · Chandak Workspace`;
-  }, [screenTitle]);
+  }, [screenTitle, activeTab]);
 
   const handleTabChange = (tab: ActiveTabType) => {
     const routeMap: Record<ActiveTabType, string> = {
