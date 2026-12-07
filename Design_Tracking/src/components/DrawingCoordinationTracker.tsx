@@ -29,7 +29,6 @@ import { AppButton } from "@/components/ui/AppButton";
 import { toast } from "react-toastify";
 import {
   assignCoordinationTeamsAction,
-  confirmDesignReceivedAction,
   confirmDrawingReceivedAction,
   fetchDrawingCoordinationDetailAction,
   fetchDrawingCoordinationTrackersAction,
@@ -418,7 +417,6 @@ export const DrawingCoordinationTracker: React.FC = () => {
     const sc = selected.coordinationStatusCode;
     const isDesignTaskActive = !["PENDING_UPLOAD", "AWAITING_APPROVAL", "AWAITING_DRAWING_RECEIPT", "AWAITING_RE_RECEIPT"].includes(sc);
     const canConfirmReceipt = !selected.isClosed && (sc === "AWAITING_DRAWING_RECEIPT" || sc === "AWAITING_RE_RECEIPT");
-    const canConfirmDesignReceived = !selected.isClosed && sc === "DRAWING_RECEIVED";
     const canReceiverAct =
       !selected.isClosed &&
       ["DRAWING_RECEIVED", "DESIGN_RECEIVED", "UNDER_REVIEW", "QUERY_RAISED", "REVISION_IN_PROGRESS", "REVISED_DRAWING_SUBMITTED", "AWAITING_FINAL_ACCEPTANCE"].includes(sc);
@@ -488,36 +486,9 @@ export const DrawingCoordinationTracker: React.FC = () => {
                     Revised {selected.currentRevNo}×
                   </span>
                 )}
-                {isDesignTaskActive && !selected.isClosed && masterTaskStatuses.length > 0 ? (
-                  <select
-                    aria-label="Tracking Status"
-                    disabled={busy}
-                    value={sc}
-                    onChange={(e) => {
-                      const nextCode = e.target.value;
-                      if (!nextCode || nextCode === sc) return;
-                      const label = masterTaskStatuses.find((s) => s.code === nextCode)?.name || nextCode;
-                      void runAction(
-                        () => updateDesignTaskTrackingStatusAction({ trackerId: selected.id, statusCode: nextCode }),
-                        `Tracking status updated to ${label}.`
-                      );
-                    }}
-                    className={`h-7 px-2.5 rounded-full border text-xs font-semibold cursor-pointer ${STAGE_BADGE[sc] || "bg-sunken border-border text-foreground"}`}
-                  >
-                    {!masterTaskStatuses.some((s) => s.code === sc) && (
-                      <option value={sc}>{selected.coordinationStatusName}</option>
-                    )}
-                    {masterTaskStatuses.map((s) => (
-                      <option key={s.id} value={s.code} className="bg-surface text-foreground">
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <span className={`px-2.5 py-0.5 rounded-full border font-semibold ${STAGE_BADGE[sc] || "bg-sunken border-border"}`}>
-                    {selected.coordinationStatusName}
-                  </span>
-                )}
+                <span className={`px-2.5 py-0.5 rounded-full border font-semibold ${STAGE_BADGE[sc] || "bg-sunken border-border"}`}>
+                  {sc === "DRAWING_RECEIVED" ? "Design Received" : selected.coordinationStatusName}
+                </span>
                 <span className={`px-2 py-0.5 rounded-full border font-semibold ${SLA_BADGE[selected.slaStatusCode] || SLA_BADGE.WITHIN_SLA}`}>
                   {selected.slaStatusName}
                 </span>
@@ -538,7 +509,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
               </div>
             </div>
 
-            {/* Stage Pipeline Primary Action Controls */}
+            {/* Stage Pipeline Primary Action Controls (max 1 primary + 1 secondary link) */}
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <Link
                 href={`/design/drawings?id=${selected.drawingId}`}
@@ -548,7 +519,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                 <Layers className="h-3.5 w-3.5 text-primary" />
                 <span>Drawing Register</span>
               </Link>
-              {isPendingApproval && (
+              {isPendingApproval ? (
                 <Link
                   href="/design/approvals"
                   className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg bg-warning text-white font-semibold hover:opacity-90"
@@ -556,83 +527,50 @@ export const DrawingCoordinationTracker: React.FC = () => {
                   <ShieldCheck className="h-3.5 w-3.5" />
                   <span>Go to Approval Queue</span>
                 </Link>
-              )}
-              {canConfirmReceipt && (
+              ) : canConfirmReceipt ? (
                 <AppButton
                   size="sm"
                   disabled={busy}
                   onClick={() =>
                     runAction(
                       () => confirmDrawingReceivedAction({ trackerId: selected.id, revNo: selected.currentRevNo, remarks }),
-                      "Drawing marked Received."
+                      "Design marked Received."
                     )
                   }
                 >
                   <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
-                  Mark Received
+                  Mark Design Received
                 </AppButton>
-              )}
-              {canConfirmDesignReceived && (
+              ) : sc === "RETURNED_FOR_REVISION" || sc === "QUERY_RAISED" ? (
                 <AppButton
                   size="sm"
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() =>
-                    runAction(
-                      () => confirmDesignReceivedAction({ trackerId: selected.id, revNo: selected.currentRevNo, remarks }),
-                      "Moved to Technical Review."
-                    )
-                  }
-                >
-                  Start Dept Review
-                </AppButton>
-              )}
-              {canSenderRevise && (
-                <AppButton
-                  size="sm"
-                  variant={sc === "RETURNED_FOR_REVISION" || sc === "QUERY_RAISED" ? "primary" : "outline"}
                   disabled={busy}
                   onClick={() => setCenterTab("QUERY_REVISION")}
                 >
                   <Upload className="h-3.5 w-3.5 mr-1" />
                   Upload Revised (R{selected.currentRevNo + 1})
                 </AppButton>
-              )}
-              {canReceiverAct && (
-                <>
-                  <AppButton
-                    size="sm"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => {
-                      setOutcomeCode("RETURN_FOR_REVISION");
-                      setCenterTab("QUERY_REVISION");
-                    }}
-                  >
-                    <MessageSquareWarning className="h-3.5 w-3.5 mr-1 text-warning-text" />
-                    Query / Send Back
-                  </AppButton>
-                  <AppButton
-                    size="sm"
-                    disabled={busy}
-                    onClick={() =>
-                      runAction(
-                        () =>
-                          submitCoordinationReviewOutcomeAction({
-                            trackerId: selected.id,
-                            outcomeCode: "ACCEPT",
-                            revNo: selected.currentRevNo,
-                            remarks: remarks || "Design accepted by Receiving Department",
-                          }),
-                        "Design marked Accepted and coordination completed."
-                      )
-                    }
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
-                    Accept Design
-                  </AppButton>
-                </>
-              )}
+              ) : canReceiverAct ? (
+                <AppButton
+                  size="sm"
+                  disabled={busy}
+                  onClick={() =>
+                    runAction(
+                      () =>
+                        submitCoordinationReviewOutcomeAction({
+                          trackerId: selected.id,
+                          outcomeCode: "ACCEPT",
+                          revNo: selected.currentRevNo,
+                          remarks: remarks || "Design accepted by Receiving Department",
+                        }),
+                      "Design marked Accepted and coordination completed."
+                    )
+                  }
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
+                  Accept &amp; Complete
+                </AppButton>
+              ) : null}
             </div>
           </div>
         </div>
@@ -698,9 +636,9 @@ export const DrawingCoordinationTracker: React.FC = () => {
                   <a
                     href={`/api/proxy-attachment/${activePreviewFile.id}?download=1`}
                     download={activePreviewFile.fileName}
-                    className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg bg-primary text-primary-foreground font-semibold hover:opacity-90"
+                    className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-border bg-background hover:bg-sunken font-semibold text-foreground"
                   >
-                    <Download className="h-3.5 w-3.5" />
+                    <Download className="h-3.5 w-3.5 text-primary" />
                     <span>Download</span>
                   </a>
                 </div>
@@ -1186,8 +1124,67 @@ export const DrawingCoordinationTracker: React.FC = () => {
             </div>
           </div>
 
-          {/* Right Rail: Departments, Teams & Record Facts (4 cols) */}
+          {/* Right Rail: Task Properties, Departments, Teams & Record Facts (4 cols) */}
           <aside className="lg:col-span-4 space-y-4">
+            {/* Workspace-Task-Style Properties Card (Clearly distinguishes editable controls) */}
+            <div className="bg-surface border border-border rounded-xl p-4 space-y-3 shadow-xs">
+              <div className="font-semibold text-sm text-foreground pb-1.5 border-b border-border flex items-center justify-between">
+                <span>Task Properties</span>
+                <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
+                  {isDesignTaskActive ? "Design Task" : "Handover"}
+                </span>
+              </div>
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-muted-foreground">
+                  Tracking Status {isDesignTaskActive && !selected.isClosed && <span className="text-primary">(Editable)</span>}
+                </label>
+                {isDesignTaskActive && !selected.isClosed && masterTaskStatuses.length > 0 ? (
+                  <select
+                    aria-label="Tracking Status"
+                    disabled={busy}
+                    value={sc}
+                    onChange={(e) => {
+                      const nextCode = e.target.value;
+                      if (!nextCode || nextCode === sc) return;
+                      const label = masterTaskStatuses.find((s) => s.code === nextCode)?.name || nextCode;
+                      void runAction(
+                        () => updateDesignTaskTrackingStatusAction({ trackerId: selected.id, statusCode: nextCode }),
+                        `Tracking status updated to ${label}.`
+                      );
+                    }}
+                    className="w-full h-9 rounded-lg border border-border bg-background px-2.5 text-xs font-semibold text-foreground cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/30"
+                  >
+                    {!masterTaskStatuses.some((s) => s.code === sc) && (
+                      <option value={sc}>{sc === "DRAWING_RECEIVED" ? "Design Received" : selected.coordinationStatusName}</option>
+                    )}
+                    {masterTaskStatuses.map((s) => (
+                      <option key={s.id} value={s.code}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="h-9 px-2.5 rounded-lg border border-border bg-sunken/40 flex items-center text-xs font-semibold text-foreground">
+                    {sc === "DRAWING_RECEIVED" ? "Design Received" : selected.coordinationStatusName}
+                  </div>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2 pt-1 text-[11px]">
+                <div className="p-2 rounded-lg bg-sunken/40 border border-border">
+                  <div className="text-muted-foreground">Latest Sheet</div>
+                  <div className="font-semibold text-foreground mt-0.5">
+                    R{selected.currentRevNo} ({selected.currentRevNo === 0 ? "Initial" : `Revised ${selected.currentRevNo}×`})
+                  </div>
+                </div>
+                <div className="p-2 rounded-lg bg-sunken/40 border border-border">
+                  <div className="text-muted-foreground">Next Action</div>
+                  <div className="font-semibold text-primary mt-0.5 truncate" title={selected.pendingAction || "Completed"}>
+                    {selected.pendingAction || "Completed"}
+                  </div>
+                </div>
+              </div>
+            </div>
+
             {/* Department Scope & Transfer Card */}
             <div className="bg-surface border border-border rounded-xl p-4 space-y-3 shadow-xs">
               <div className="flex items-center justify-between gap-2">
