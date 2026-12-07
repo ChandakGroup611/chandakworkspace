@@ -197,6 +197,32 @@ export const DrawingCoordinationTracker: React.FC = () => {
     void load();
   }, []);
 
+  const triggerReceiverViewReceipt = useCallback(
+    async (t: DrawingTrackerRow) => {
+      const viewKey = `${t.id}:R${t.currentRevNo}`;
+      if (
+        t.isClosed ||
+        (t.coordinationStatusCode !== "AWAITING_DRAWING_RECEIPT" && t.coordinationStatusCode !== "AWAITING_RE_RECEIPT") ||
+        autoViewedRef.current.has(viewKey)
+      ) {
+        return;
+      }
+      autoViewedRef.current.add(viewKey);
+      const vr = await recordReceiverDrawingViewedAction({ drawingId: t.drawingId, trackerId: t.id });
+      if (vr.success && vr.autoMarkedReceived) {
+        toast.info(`Drawing ${t.drawingNumber} viewed by Receiver — status changed to Drawing Received.`);
+        const fresh = await load();
+        const freshRow = fresh?.find((x) => x.id === t.id);
+        if (freshRow) {
+          setSelected(freshRow);
+          const refreshedDet = await fetchDrawingCoordinationDetailAction(t.id);
+          if (refreshedDet.success) setFieldAuditLogs(refreshedDet.fieldAuditLogs || []);
+        }
+      }
+    },
+    [load]
+  );
+
   const loadDetail = useCallback(async (t: DrawingTrackerRow, openTab?: CenterTab) => {
     setSelected(t);
     if (openTab) setCenterTab(openTab);
@@ -223,27 +249,11 @@ export const DrawingCoordinationTracker: React.FC = () => {
       setGenerations(res.generations || []);
     }
 
-    // Auto-Received when Receiver views the drawing in AWAITING_DRAWING_RECEIPT / AWAITING_RE_RECEIPT
-    const viewKey = `${t.id}:R${t.currentRevNo}`;
-    if (
-      !t.isClosed &&
-      (t.coordinationStatusCode === "AWAITING_DRAWING_RECEIPT" || t.coordinationStatusCode === "AWAITING_RE_RECEIPT") &&
-      !autoViewedRef.current.has(viewKey)
-    ) {
-      autoViewedRef.current.add(viewKey);
-      const vr = await recordReceiverDrawingViewedAction({ drawingId: t.drawingId, trackerId: t.id });
-      if (vr.success && vr.autoMarkedReceived) {
-        toast.info(`Drawing ${t.drawingNumber} viewed by Receiver — status marked Received.`);
-        const fresh = await load();
-        const freshRow = fresh?.find((x) => x.id === t.id);
-        if (freshRow) {
-          setSelected(freshRow);
-          const refreshedDet = await fetchDrawingCoordinationDetailAction(t.id);
-          if (refreshedDet.success) setFieldAuditLogs(refreshedDet.fieldAuditLogs || []);
-        }
-      }
+    // Only auto-mark Drawing Received when explicitly opening Preview / View Inline
+    if (openTab === "PREVIEW") {
+      await triggerReceiverViewReceipt(t);
     }
-  }, [load]);
+  }, [triggerReceiverViewReceipt]);
 
   const metrics: MetricItem[] = useMemo(() => {
     const myDeptId = currentUser?.designDepartmentId;
@@ -579,7 +589,10 @@ export const DrawingCoordinationTracker: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                   <button
                     type="button"
-                    onClick={() => setCenterTab("PREVIEW")}
+                    onClick={() => {
+                      setCenterTab("PREVIEW");
+                      void triggerReceiverViewReceipt(selected);
+                    }}
                     className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-border bg-background hover:bg-sunken font-semibold text-foreground cursor-pointer"
                   >
                     <Eye className="h-3.5 w-3.5 text-primary" />
@@ -589,6 +602,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                     href={`/api/proxy-attachment/${activePreviewFile.id}`}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => void triggerReceiverViewReceipt(selected)}
                     className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-border bg-background hover:bg-sunken font-semibold text-foreground"
                   >
                     <ExternalLink className="h-3.5 w-3.5 text-primary" />
@@ -627,7 +641,12 @@ export const DrawingCoordinationTracker: React.FC = () => {
                     <button
                       key={tb.id}
                       type="button"
-                      onClick={() => setCenterTab(tb.id)}
+                      onClick={() => {
+                        setCenterTab(tb.id);
+                        if (tb.id === "PREVIEW") {
+                          void triggerReceiverViewReceipt(selected);
+                        }
+                      }}
                       className={`inline-flex items-center gap-1.5 px-3 h-8 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
                         active
                           ? "bg-surface text-primary border border-border shadow-xs"
