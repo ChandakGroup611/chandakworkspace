@@ -33,12 +33,16 @@ The project is deployed on a custom domain portal/server (standard Node environm
 
 ## Zero-Downtime Deployment, Anti-503 Warmup & Anti-403 Guarantee
 
-Deployments to the production server must strictly prevent `503 Service Unavailable` and `403 Forbidden` errors:
-- **Zero Destructive Pre-Wipes**: Never delete `.next/server` prior to extracting deployment packages. Extraction must overwrite in-place to avoid `ENOENT` runtime crashes on in-flight requests.
-- **Standalone Runtime Manifests**: Always guarantee `preview-props.json` exists in standalone builds.
-- **Multi-Docroot .htaccess Synchronization**: Never delete `.htaccess` from target app directories. Synchronize `.htaccess` with `PassengerAppRoot` to `public_html`, all versioned app roots, and `public/` directories to prevent LiteSpeed static fallback 403 Forbidden errors.
-- **Automated Warmup Gate**: Every CI/CD deployment pipeline and deploy script MUST poll `/api/version` until `HTTP 200` (`status: "online"`) is received before notifying the user or declaring deployment done. Cold-boot latency must be absorbed by the deployment pipeline, never exposed to users.
-- **Orphan Process Cleanup**: Ensure orphan `lsnode.js` workers are reaped to prevent hitting CloudLinux LVE NPROC thread limits.
+Deployments to the production server must not cause `403`, `404`, `405`, `503` or `508` for visitors. The deploy files are `.github/workflows/deploy.yml` and `public/sys-deploy-c7a8b9e1.php`. Their current design was fixed on 7 Dec 2026 after daily 403/404/405 outages; keep it.
+
+- **Swap, never unpack over the live app**: the handler unpacks each package into a new folder in `hbuilds/releases/`, copies static files out first, carries the app folder's own files across (model cache, logs), then swaps it in by rename and restarts gracefully. Never go back to extracting in place over `hbuilds/current/nodejs`: for minutes the app is half old, half new.
+- **Never kill all node processes**: do not SIGKILL every `node`/`lsnode` process, in the deploy or in any cleanup. That killed the live app (26 processes on 7 Dec). Only `reapStaleReleaseProcesses()` may stop processes, and only those whose folder is a retired release.
+- **Never upload or rewrite `.htaccess` in place**: no FTP upload of `public_html/.htaccess`. The handler writes it with `writeFileAtomic()` (temp file + rename), and only when its content changes. A half-written `.htaccess` makes LiteSpeed serve the bare folder: `/` 403, pages 404, form posts 405.
+- **Rollback swaps the previous release back** (`hbuilds/last-swap.json`). Keep at least the previous release folder.
+- **Standalone runtime manifests**: always guarantee `preview-props.json` exists in standalone builds.
+- **Automated warmup gate**: the pipeline polls `/api/version` until HTTP 200 with the new commit before declaring a deploy done.
+- **Deploy only by pushing to `main`**: GitHub Actions is the only deploy path. Hostinger's own Git auto-deploy is off; do not turn it on, and do not upload app files by FTP or File Manager, or restart the app from hPanel.
+- **Changing the deploy files**: only when the user asks, with the reason in the commit message and `[approved]`. Rehearse handler changes against a mock of the Hostinger folder layout (deploy, cleanup, rollback) before pushing.
 
 ## Mandatory Self-Verification
 
