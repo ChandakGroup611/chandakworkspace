@@ -11,3 +11,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ## Deployment (read before touching deploy files)
 
 Rules for `.github/workflows/deploy.yml` and `public/sys-deploy-c7a8b9e1.php` are in `.agents/AGENTS.md`, section "Zero-Downtime Deployment". In short: releases swap in by rename (never unpack over the live app), never kill all node processes, never upload or rewrite `.htaccess` in place, deploy only by pushing to `main`.
+
+## UI/UX standard (read before building or changing any screen)
+
+`.agents/rules/ui-standard.md` is the one UI/UX standard for every agent: page blueprints (home, list, record, form) with reference implementations, sentence case and plain words, dates (`07 Dec 2026`, India "today"), money with ₹ and unit, phone behaviour, and a checklist. Show the owner a preview before changing layout or behaviour.

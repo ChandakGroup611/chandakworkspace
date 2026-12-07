@@ -90,6 +90,8 @@ Whenever any file/document upload capability is implemented or available in the 
 
 ## Enterprise UI/UX Cleanup & Standardization (Human-Designed, Minimal, Professional UI)
 
+> **The concrete UI/UX standard is `.agents/rules/ui-standard.md`** (page blueprints for home, list, record and form screens; wording; dates and money; phone behaviour; checklist). Read it before building or changing any screen and copy its reference implementations. Where a rule below and that file differ on how a screen looks or reads, that file wins.
+
 This rule is MANDATORY for all present and future developments across all modules (**Task Workflow**, **Vehicle Desk**, **Design Tracking**, **AMC**, **IAM**, etc.).
 
 ### 1. Non-Negotiable Core Rule: Zero Functional Regression
@@ -105,7 +107,7 @@ This rule is MANDATORY for all present and future developments across all module
 
 ### 3. Minimal Copy & Text Elimination
 - Non-dashboard screens (forms, tables, lists, modals, drawers, settings, CRUD views) must NOT contain AI-style explanatory paragraphs, "Welcome" banners, "Manage your..." descriptions, decorative marketing copy, or obvious instructions.
-- Prefer self-explanatory, concise field labels (e.g., `Registration Number`, `Category`, `Due Date`) over paragraphs.
+- Prefer self-explanatory, concise field labels in sentence case (e.g., `Registration number`, `Category`, `Due date`) over paragraphs.
 - Keep helper text strictly contextual, short, and only when non-obvious business rules require it.
 - Keep error and success notifications concise and direct (e.g. `Registration number already exists`, `Vehicle created successfully`).
 
@@ -126,7 +128,7 @@ This rule is MANDATORY for all present and future developments across all module
 
 ### 7. Form, Modal & Table Standards
 - **Content Hierarchy**: `Page Header → Section Title → Field Label → Control`.
-- **Long Pages**: Group logically by business domain (e.g., `Basic Information`, `Registration`, `Ownership`, `Compliance`, `Documents`) rather than generic numbered containers.
+- **Long Pages**: Group logically by business domain (e.g., `Basic information`, `Registration`, `Ownership`, `Compliance`, `Documents`) rather than generic numbered containers.
 - **Tables**: Maximize information density, use compact row heights, clear column headers, and unobtrusive actions.
 - **Buttons**: Exactly ONE primary action per contextual group; secondary actions use outline/ghost; destructive actions use distinct, safe styling.
 - **Modals**: Focused solely on title, relevant fields, and explicit actions.
