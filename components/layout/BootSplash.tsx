@@ -31,7 +31,7 @@ export function BootSplash() {
     const html = document.documentElement;
     if (!html.classList.contains("cw-booting")) return;
     const out = window.setTimeout(() => html.classList.add("cw-boot-out"), 2300);
-    const done = window.setTimeout(() => html.classList.remove("cw-booting", "cw-boot-out"), 2750);
+    const done = window.setTimeout(() => html.classList.remove("cw-booting", "cw-boot-out"), 2950);
     return () => {
       window.clearTimeout(out);
       window.clearTimeout(done);

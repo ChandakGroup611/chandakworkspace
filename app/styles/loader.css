@@ -68,18 +68,21 @@
 html.cw-booting .cw-boot {
   position: fixed; inset: 0; z-index: 2147483000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
   background: radial-gradient(70% 60% at 50% 42%, #1d2350 0%, #0b1026 55%, #05070f 100%);
-  transition: opacity 0.4s ease;
+  transition: opacity 0.6s cubic-bezier(0.4, 0, 0.2, 1);
 }
 html.cw-boot-out .cw-boot { opacity: 0; pointer-events: none; }
 .cw-boot-word { font: 700 13px/1 var(--font-inter, system-ui), sans-serif; letter-spacing: 0.34em; padding-left: 0.34em;
   background: linear-gradient(90deg, #c28a22, #fde58f, #c28a22); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .cw-boot-line { font: 400 13px/1.4 var(--font-inter, system-ui), sans-serif; color: #a9b4d8; }
 
-/* opening screen motion: gold slabs drop in one by one (base first), then the pyramid keeps turning */
-.cw-boot .gp-spin { animation: gp-spin 2.6s cubic-bezier(0.45, 0.05, 0.35, 1) infinite; }
-.cw-boot .gp-b { animation: gp-drop 0.55s cubic-bezier(0.3, 0.9, 0.3, 1.2) both; animation-delay: calc(var(--i) * 0.11s); }
-@keyframes gp-drop { from { transform: translateZ(calc(var(--z) + 140px)) scale(0.3); } to { transform: translateZ(var(--z)) scale(1); } }
-.cw-boot .gp-glow { animation: gp-pulse 1.6s ease-in-out 0.8s infinite; }
-@keyframes gp-pulse { 50% { transform: scale(1.25); opacity: 0.6; } }
-.cw-boot-word, .cw-boot-line { animation: cwl-show 0.5s ease-out 0.75s both; }
+/* opening screen motion (smooth, 7 Dec 2026): slabs glide down one by one (base first) and settle softly;
+   the pyramid turns at one even speed the whole time; the glow breathes slowly. Transform-only, GPU friendly. */
+.cw-boot .gp-iso, .cw-boot .gp-b { will-change: transform; }
+.cw-boot .gp-spin { animation: gp-spin 7s linear infinite; }
+.cw-boot .gp-b { animation: gp-drop 0.9s cubic-bezier(0.22, 1, 0.36, 1) both; animation-delay: calc(var(--i) * 0.1s); }
+@keyframes gp-drop { from { transform: translateZ(calc(var(--z) + 110px)) scale(0.55); } to { transform: translateZ(var(--z)) scale(1); } }
+.cw-boot .gp-glow { animation: gp-pulse 2.8s ease-in-out 0.9s infinite; }
+@keyframes gp-pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.18); opacity: 0.7; } }
+.cw-boot .gp-tp { animation-duration: 3.6s; animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); }
+.cw-boot-word, .cw-boot-line { animation: cwl-show 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.8s both; }
 @media (prefers-reduced-motion: reduce) { .gp-spin, .gp-tp, .cw-boot .gp-b, .cw-boot .gp-glow, .cw-boot-word, .cw-boot-line { animation: none !important; } }
