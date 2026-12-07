@@ -72,6 +72,7 @@ import {
   fetchFullDesignTrackingState
 } from "@/lib/actions/designTracking";
 import { toast } from "react-toastify";
+import { todayIST } from "@/lib/utils/date-utils";
 
 // The browser cache is kept per user: one shared key let the next person on the same browser see
 // the previous person's projects. The old shared key is removed on first use.
@@ -722,7 +723,7 @@ export class DesignMasterStore {
         consultant: d.consultant_name || "",
         consultantName: d.consultant_name || undefined,
         fileUrl: d.file_url || undefined,
-        fileSize: d.file_size || "2.4 MB",
+        fileSize: d.file_size || "", // unknown size: shown as "—", never a made-up value
         submittedDate: d.submitted_date || "", // never submitted: empty, not today (1 Dec 2026)
         approvedDate: d.approved_date || undefined,
         tags: d.tags || [],
@@ -3029,7 +3030,7 @@ export class DesignMasterStore {
     const key = `${projectId}__${towerId}__${packageId}`;
     const prevEntry = state.packageStatuses[key];
 
-    const todayIso = new Date().toISOString().split("T")[0];
+    const todayIso = todayIST();
     const finalPlanned = (plannedDate && plannedDate.trim()) ? plannedDate.trim() : (prevEntry?.plannedDate || todayIso);
     let finalActual = (actualDate && actualDate.trim()) ? actualDate.trim() : (prevEntry?.actualDate || (status === "Received" ? todayIso : "-"));
 
@@ -3963,7 +3964,7 @@ export class DesignMasterStore {
     const item = (state.transmittals || []).find(t => t.id === id);
     if (item) {
       item.status = "ACKNOWLEDGED";
-      item.acknowledgedAt = new Date().toISOString().split("T")[0];
+      item.acknowledgedAt = todayIST();
       item.acknowledgedBy = acknowledgedBy;
       this.notify();
       this.persist("Transmittal", () => saveTransmittalAction(item));
@@ -4014,7 +4015,7 @@ export class DesignMasterStore {
       item.status = "CLARIFIED";
       item.consultantResponse = response;
       item.respondedBy = respondedBy;
-      item.respondedDate = new Date().toISOString().split("T")[0];
+      item.respondedDate = todayIST();
       if (resolvingRevisionNumber) {
         item.resolvingRevisionNumber = resolvingRevisionNumber;
       }

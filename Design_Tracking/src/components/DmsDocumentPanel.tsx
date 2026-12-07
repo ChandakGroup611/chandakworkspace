@@ -182,7 +182,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
         <div className="flex flex-wrap items-center gap-1.5">
           <span
-            className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+            className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
               doc.approvalStatus === "APPROVED"
                 ? "bg-success-soft text-success-text"
                 : doc.approvalStatus === "REJECTED"
@@ -192,17 +192,17 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
           >
             {doc.approvalStatus === "PENDING" ? "Waiting for QC" : doc.approvalStatus === "APPROVED" ? "Approved" : "Rejected"}
           </span>
-          <span className="px-2 py-1 rounded text-[11px] font-mono bg-sunken border border-border text-muted-foreground">
+          <span className="px-2 py-1 rounded text-xs font-mono bg-sunken border border-border text-muted-foreground">
             v{doc.currentVersionNo} Live
           </span>
           {doc.isLocked && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-warning-soft text-warning-text">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-warning-soft text-warning-text">
               <Lock className="h-3 w-3" />
               {doc.lockedByMe ? "Checked out by you" : `Checked out by ${doc.lockedByName}`}
             </span>
           )}
           {current?.qcStatus === "REJECTED" && current.qcComment && (
-            <span className="text-[11px] text-danger-text ml-2">
+            <span className="text-xs text-danger-text ml-2">
               Rejected by {current.qcByName}: {current.qcComment}
             </span>
           )}
@@ -311,7 +311,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
               type="file"
               aria-label="New version file"
               onChange={(e) => setNewFile(e.target.files?.[0] || null)}
-              className="block w-full text-[11px]"
+              className="block w-full text-xs"
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <input
@@ -352,7 +352,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
             >
               <Upload className="h-3.5 w-3.5" /> Check in v{doc.currentVersionNo + 1}
             </button>
-            {doc.lockedByMe && <p className="text-[11px] text-muted-foreground">Checking in releases your check-out.</p>}
+            {doc.lockedByMe && <p className="text-xs text-muted-foreground">Checking in releases your check-out.</p>}
           </div>
         )}
 
@@ -361,7 +361,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
           <div className="rounded-lg border border-border bg-sunken/30 p-3 space-y-2">
             <div className="font-semibold text-foreground">QC decision on v{doc.currentVersionNo}</div>
             {ownUpload && !r.admin ? (
-              <p className="text-[11px] text-muted-foreground">You uploaded this version, so another QC approver has to decide.</p>
+              <p className="text-xs text-muted-foreground">You uploaded this version, so another QC approver has to decide.</p>
             ) : (
               <>
                 <textarea
@@ -432,9 +432,9 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
       <div className="flex-1 overflow-y-auto p-3 space-y-2">
         {tab === "details" && editing && r.edit && !lockedByOther && (
           <div className="rounded-lg border border-primary/40 bg-accent-soft/30 p-2.5 space-y-2">
-            <div className="text-[11px] font-semibold text-foreground">Edit document details</div>
+            <div className="text-xs font-semibold text-foreground">Edit document details</div>
             <label className="block space-y-1">
-              <span className="text-[11px] text-muted-foreground">Title</span>
+              <span className="text-xs text-muted-foreground">Title</span>
               <input
                 value={editTitle}
                 onChange={(e) => setEditTitle(e.target.value)}
@@ -442,7 +442,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-[11px] text-muted-foreground">Document Reference Number (Optional)</span>
+              <span className="text-xs text-muted-foreground">Document reference number (optional)</span>
               <input
                 value={editReferenceNumber}
                 maxLength={100}
@@ -453,7 +453,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
             </label>
             {fields.map((f) => (
               <label key={f.id} className="block space-y-1">
-                <span className="text-[11px] text-muted-foreground">{f.label}</span>
+                <span className="text-xs text-muted-foreground">{f.label}</span>
                 <input
                   value={editFields[f.id] ?? ""}
                   onChange={(e) => setEditFields((prev) => ({ ...prev, [f.id]: e.target.value }))}
@@ -462,7 +462,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
               </label>
             ))}
             <div className="flex justify-end gap-1.5">
-              <button type="button" onClick={() => setEditing(false)} className="px-2.5 py-1 rounded border border-border text-[11px]">
+              <button type="button" onClick={() => setEditing(false)} className="px-2.5 py-1 rounded border border-border text-xs">
                 Cancel
               </button>
               <button
@@ -481,7 +481,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
                   );
                   if (ok) setEditing(false);
                 }}
-                className="px-2.5 py-1 rounded bg-primary text-primary-foreground text-[11px] font-semibold disabled:opacity-50"
+                className="px-2.5 py-1 rounded bg-primary text-primary-foreground text-xs font-semibold disabled:opacity-50"
               >
                 Save
               </button>
@@ -501,7 +501,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
                   toast.success(res.isFavourite ? "Added to Favourites" : "Removed from Favourites");
                 } else toast.error(res.error);
               }}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[11px] font-medium ${
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-xs font-medium ${
                 isFav ? "border-warning-border bg-warning-soft text-warning-text" : "border-border bg-surface text-foreground"
               }`}
             >
@@ -518,8 +518,8 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
                     "Private View updated"
                   )
                 }
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border bg-surface text-[11px] font-medium text-foreground"
-                title="Private View: visible only to the uploader and admins"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border bg-surface text-xs font-medium text-foreground"
+                title="Private view: visible only to the uploader and admins"
               >
                 <EyeOff className="h-3 w-3" />
                 {(doc as any).isPrivate ? "Private: On" : "Private View"}
@@ -530,7 +530,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
         {tab === "details" && <DmsDocumentTags documentId={doc.id} />}
         {tab === "details" && r.edit && folders.length > 1 && (
           <div className="rounded-lg border border-border p-2.5 space-y-1.5 bg-surface/60">
-            <div className="text-[11px] font-semibold text-muted-foreground">Also show in folders (Category Tagging)</div>
+            <div className="text-xs font-semibold text-muted-foreground">Also show in folders (category tagging)</div>
             <div className="flex flex-wrap gap-1">
               {folders
                 .filter((f) => f.id !== doc.folderId)
@@ -548,7 +548,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
                           active ? `Untagged from ${f.name}` : `Tagged in ${f.name}`
                         )
                       }
-                      className={`px-2 py-0.5 rounded-full text-[11px] border ${
+                      className={`px-2 py-0.5 rounded-full text-xs border ${
                         active ? "border-primary bg-primary/10 text-primary font-semibold" : "border-border text-muted-foreground"
                       }`}
                     >
@@ -562,9 +562,9 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
         )}
         {tab === "details" && (
           <div className="rounded-lg border border-border p-2.5 space-y-1.5 bg-surface/60">
-            <div className="text-[11px] font-semibold text-muted-foreground">Linked documents</div>
+            <div className="text-xs font-semibold text-muted-foreground">Linked documents</div>
             {docLinks.length > 0 ? (
-              <ul className="space-y-1 text-[11px]">
+              <ul className="space-y-1 text-xs">
                 {docLinks.map((lnk) => (
                   <li key={lnk.id} className="flex items-center justify-between gap-2">
                     <span className="truncate text-foreground">
@@ -584,7 +584,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
                 ))}
               </ul>
             ) : (
-              <p className="text-[11px] text-muted-foreground">No linked documents.</p>
+              <p className="text-xs text-muted-foreground">No linked documents.</p>
             )}
             {r.edit && (
               <div className="flex items-center gap-1 pt-1">
@@ -593,7 +593,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
                     value={linkTargetId}
                     onChange={(e) => setLinkTargetId(e.target.value)}
                     aria-label="Target document"
-                    className="flex-1 min-w-0 rounded border border-border bg-background px-2 py-1 text-[11px]"
+                    className="flex-1 min-w-0 rounded border border-border bg-background px-2 py-1 text-xs"
                   >
                     <option value="">Choose document to link…</option>
                     {folderDocs.map((d) => (
@@ -606,15 +606,15 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
                   <input
                     value={linkTargetId}
                     onChange={(e) => setLinkTargetId(e.target.value)}
-                    placeholder="Target Document UUID"
-                    className="flex-1 min-w-0 rounded border border-border bg-background px-2 py-1 text-[11px]"
+                    placeholder="Target document UUID"
+                    className="flex-1 min-w-0 rounded border border-border bg-background px-2 py-1 text-xs"
                   />
                 )}
                 <input
                   value={linkNote}
                   onChange={(e) => setLinkNote(e.target.value)}
-                  placeholder="Type / Note"
-                  className="w-24 rounded border border-border bg-background px-2 py-1 text-[11px]"
+                  placeholder="Type / note"
+                  className="w-24 rounded border border-border bg-background px-2 py-1 text-xs"
                 />
                 <button
                   type="button"
@@ -629,7 +629,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
                       setLinkNote("");
                     }
                   }}
-                  className="px-2 py-1 rounded bg-primary text-primary-foreground text-[11px] font-semibold disabled:opacity-50"
+                  className="px-2 py-1 rounded bg-primary text-primary-foreground text-xs font-semibold disabled:opacity-50"
                 >
                   Link
                 </button>
@@ -641,7 +641,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
         {tab === "details" && (r.manage || r.admin || r.own) && (
           <div className="rounded-lg border border-border p-2.5 space-y-2 bg-surface/60">
             <div className="flex items-center justify-between gap-2">
-              <div className="text-[11px] font-semibold text-muted-foreground">Document access (RBAC)</div>
+              <div className="text-xs font-semibold text-muted-foreground">Document access (RBAC)</div>
               <span className="text-xs text-muted-foreground">
                 {docGrants.length === 0 ? "All folder users" : `${docGrants.length} custom`}
               </span>
@@ -654,7 +654,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
                 aria-label="Add folder user, group, department or role to document RBAC"
                 value={pickPrincipalKey}
                 onChange={(e) => setPickPrincipalKey(e.target.value)}
-                className="flex-1 min-w-0 rounded border border-border bg-background px-2 py-1 text-[11px]"
+                className="flex-1 min-w-0 rounded border border-border bg-background px-2 py-1 text-xs"
               >
                 <option value="">Choose user, group, department or role…</option>
                 {eligiblePrincipals
@@ -700,7 +700,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
                   ]);
                   setPickPrincipalKey("");
                 }}
-                className="px-2 py-1 rounded bg-primary text-primary-foreground text-[11px] font-semibold disabled:opacity-50"
+                className="px-2 py-1 rounded bg-primary text-primary-foreground text-xs font-semibold disabled:opacity-50"
               >
                 Add
               </button>
@@ -755,16 +755,16 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
                     "Document RBAC saved."
                   )
                 }
-                className="px-2.5 py-1 rounded bg-primary text-primary-foreground text-[11px] font-semibold disabled:opacity-50"
+                className="px-2.5 py-1 rounded bg-primary text-primary-foreground text-xs font-semibold disabled:opacity-50"
               >
-                Save Document RBAC
+                Save document RBAC
               </button>
             </div>
           </div>
         )}
         {tab === "details" && r.edit && folders.length > 1 && (
           <div className="rounded-lg border border-border p-2.5 space-y-1.5 bg-surface/60">
-            <div className="text-[11px] font-semibold text-muted-foreground">Move to another folder</div>
+            <div className="text-xs font-semibold text-muted-foreground">Move to another folder</div>
             <div className="flex items-center gap-1.5">
               <select
                 value={moveTargetId}
@@ -791,7 +791,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
                     true
                   )
                 }
-                className="px-2.5 py-1 rounded-md bg-primary text-primary-foreground text-[11px] font-semibold disabled:opacity-50"
+                className="px-2.5 py-1 rounded-md bg-primary text-primary-foreground text-xs font-semibold disabled:opacity-50"
               >
                 Move
               </button>
@@ -818,16 +818,16 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
             </dl>
             <div className="rounded-lg border border-border p-2.5 space-y-1.5 bg-surface/60">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-muted-foreground">Recent Audit History</span>
-                <button type="button" onClick={() => setTab("activity")} className="text-[11px] text-primary font-semibold hover:underline">
+                <span className="text-xs font-semibold text-muted-foreground">Recent audit history</span>
+                <button type="button" onClick={() => setTab("activity")} className="text-xs text-primary font-semibold hover:underline">
                   View all ({activity.length})
                 </button>
               </div>
               {activity.length === 0 ? (
-                <p className="text-[11px] text-muted-foreground">No audit entries yet.</p>
+                <p className="text-xs text-muted-foreground">No audit entries yet.</p>
               ) : (
                 activity.slice(0, 4).map((a, i) => (
-                  <div key={i} className="flex items-start gap-1.5 text-[11px]">
+                  <div key={i} className="flex items-start gap-1.5 text-xs">
                     <Clock className="h-3 w-3 mt-0.5 text-muted-foreground shrink-0" />
                     <div className="min-w-0">
                       <span className="text-foreground font-medium">{ACTION_LABEL[a.action] || a.action.toLowerCase().replace(/_/g, " ")}</span>
@@ -877,7 +877,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
                 </div>
                 <div className="text-muted-foreground truncate">{v.fileName}</div>
                 {v.changeNote && <div className="text-foreground">{v.changeNote}</div>}
-                <div className="text-[11px] text-muted-foreground flex items-center gap-1">
+                <div className="text-xs text-muted-foreground flex items-center gap-1">
                   <History className="h-3 w-3" /> {v.uploadedByName} · {when(v.createdAt)}
                   {v.qcStatus && (
                     <span className="ml-auto">
@@ -903,7 +903,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
                     {a.details?.version_no ? ` v${a.details.version_no}` : ""}
                     {a.details?.comment ? `: ${a.details.comment}` : a.details?.note ? `: ${a.details.note}` : ""}
                   </div>
-                  <div className="text-[11px] text-muted-foreground">
+                  <div className="text-xs text-muted-foreground">
                     {a.actorEmail || "system"} · {when(a.createdAt)}
                   </div>
                 </div>

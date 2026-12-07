@@ -18,6 +18,7 @@ import {
   StatutoryClearanceEntry
 } from "../types/masterTypes";
 import { ConsultantPartner } from "../types";
+import { todayIST } from "@/lib/utils/date-utils";
 
 export type MasterImportType = 
   | "PACKAGES" 
@@ -1556,6 +1557,6 @@ export class MasterImportExportService {
   }
 
   private static getDatestamp(): string {
-    return new Date().toISOString().split("T")[0];
+    return todayIST();
   }
 }

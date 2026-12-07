@@ -163,7 +163,7 @@ export function DmsReportsView({ workspaceId = "CHANDAK_CORP" }: { workspaceId?:
             className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground hover:bg-sunken"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Back to DMS Folders</span>
+            <span>Back to DMS folders</span>
           </Link>
         </div>
       </div>
@@ -176,7 +176,7 @@ export function DmsReportsView({ workspaceId = "CHANDAK_CORP" }: { workspaceId?:
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             <AppCard>
               <AppCardContent className="p-3.5 space-y-1">
-                <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span>Folders</span>
                   <FolderTree className="h-3.5 w-3.5 text-primary" />
                 </div>
@@ -185,20 +185,20 @@ export function DmsReportsView({ workspaceId = "CHANDAK_CORP" }: { workspaceId?:
             </AppCard>
             <AppCard>
               <AppCardContent className="p-3.5 space-y-1">
-                <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span>Documents</span>
                   <FileText className="h-3.5 w-3.5 text-primary" />
                 </div>
                 <div className="text-xl font-semibold text-foreground tabular-nums">{report.totals.documents}</div>
-                <div className="text-[11px] text-muted-foreground">
+                <div className="text-xs text-muted-foreground">
                   {report.totals.approvedDocs} approved · {report.totals.pendingQcDocs} pending
                 </div>
               </AppCardContent>
             </AppCard>
             <AppCard>
               <AppCardContent className="p-3.5 space-y-1">
-                <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                  <span>Storage Used</span>
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>Storage used</span>
                   <HardDrive className="h-3.5 w-3.5 text-info-text" />
                 </div>
                 <div className="text-xl font-semibold text-foreground tabular-nums">
@@ -208,8 +208,8 @@ export function DmsReportsView({ workspaceId = "CHANDAK_CORP" }: { workspaceId?:
             </AppCard>
             <AppCard>
               <AppCardContent className="p-3.5 space-y-1">
-                <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                  <span>Checked Out</span>
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>Checked out</span>
                   <Lock className="h-3.5 w-3.5 text-warning-text" />
                 </div>
                 <div className="text-xl font-semibold text-foreground tabular-nums">{report.totals.lockedDocs}</div>
@@ -217,20 +217,20 @@ export function DmsReportsView({ workspaceId = "CHANDAK_CORP" }: { workspaceId?:
             </AppCard>
             <AppCard>
               <AppCardContent className="p-3.5 space-y-1">
-                <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                  <span>Share Links</span>
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>Share links</span>
                   <Link2 className="h-3.5 w-3.5 text-success-text" />
                 </div>
                 <div className="text-xl font-semibold text-foreground tabular-nums">{report.totals.activeShares} active</div>
-                <div className="text-[11px] text-muted-foreground">
+                <div className="text-xs text-muted-foreground">
                   {report.totals.revokedOrExpiredShares} revoked/expired
                 </div>
               </AppCardContent>
             </AppCard>
             <AppCard>
               <AppCardContent className="p-3.5 space-y-1">
-                <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                  <span>Recycle Bin</span>
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>Recycle bin</span>
                   <Trash2 className="h-3.5 w-3.5 text-danger-text" />
                 </div>
                 <div className="text-xl font-semibold text-foreground tabular-nums">{report.totals.recycleBinDocs}</div>
@@ -249,8 +249,8 @@ export function DmsReportsView({ workspaceId = "CHANDAK_CORP" }: { workspaceId?:
                   <AppTableHeader>
                     <AppTableRow>
                       <AppTableHead>Folder</AppTableHead>
-                      <AppTableHead>Hierarchy Path</AppTableHead>
-                      <AppTableHead>QC Status</AppTableHead>
+                      <AppTableHead>Hierarchy path</AppTableHead>
+                      <AppTableHead>QC status</AppTableHead>
                       <AppTableHead className="text-right">Docs</AppTableHead>
                       <AppTableHead className="text-right">Approved</AppTableHead>
                       <AppTableHead className="text-right">Pending</AppTableHead>
@@ -272,7 +272,7 @@ export function DmsReportsView({ workspaceId = "CHANDAK_CORP" }: { workspaceId?:
                         <AppTableCell className="text-muted-foreground">{row.displayPath}</AppTableCell>
                         <AppTableCell>
                           <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
                               row.qaStatus === "COMPLETED"
                                 ? "bg-success-soft text-success-text"
                                 : row.qaStatus === "NOT_REQUIRED"
@@ -303,7 +303,7 @@ export function DmsReportsView({ workspaceId = "CHANDAK_CORP" }: { workspaceId?:
               </AppCardHeader>
               <AppCardContent className="space-y-4 text-xs">
                 <div className="space-y-1.5">
-                  <div className="font-semibold text-muted-foreground">By Document-Set Type</div>
+                  <div className="font-semibold text-muted-foreground">By document-set type</div>
                   {report.docTypeBreakdown.length === 0 ? (
                     <p className="text-muted-foreground">No indexed documents yet.</p>
                   ) : (
@@ -321,10 +321,10 @@ export function DmsReportsView({ workspaceId = "CHANDAK_CORP" }: { workspaceId?:
                 </div>
 
                 <div className="space-y-1.5">
-                  <div className="font-semibold text-muted-foreground">By File Extension</div>
+                  <div className="font-semibold text-muted-foreground">By file extension</div>
                   <div className="flex flex-wrap gap-2">
                     {report.formatBreakdown.map((ext) => (
-                      <span key={ext.ext} className="rounded-lg border border-border bg-sunken px-2.5 py-1 text-[11px] font-mono">
+                      <span key={ext.ext} className="rounded-lg border border-border bg-sunken px-2.5 py-1 text-xs font-mono">
                         {ext.ext}: <strong>{ext.count}</strong> ({formatBytes(ext.totalBytes)})
                       </span>
                     ))}
@@ -337,7 +337,7 @@ export function DmsReportsView({ workspaceId = "CHANDAK_CORP" }: { workspaceId?:
               <AppCardHeader>
                 <AppCardTitle>Recent Folder &amp; Document Audit Events ({report.totals.auditEventsInRange})</AppCardTitle>
               </AppCardHeader>
-              <AppCardContent className="p-0 max-h-[360px] overflow-y-auto divide-y divide-border text-xs">
+              <AppCardContent className="p-0 lg:max-h-[360px] lg:overflow-y-auto divide-y divide-border text-xs">
                 {report.recentAudit.length === 0 ? (
                   <p className="p-6 text-center text-muted-foreground">No audit events recorded in this period.</p>
                 ) : (
@@ -348,11 +348,11 @@ export function DmsReportsView({ workspaceId = "CHANDAK_CORP" }: { workspaceId?:
                           <Clock className="h-3 w-3 text-primary" />
                           {a.action} &middot; {a.targetLabel}
                         </span>
-                        <span className="font-mono text-[11px] text-muted-foreground">
+                        <span className="font-mono text-xs text-muted-foreground">
                           {new Date(a.createdAt).toLocaleString()}
                         </span>
                       </div>
-                      <div className="text-[11px] text-muted-foreground">
+                      <div className="text-xs text-muted-foreground">
                         Actor: <strong className="text-foreground">{a.actorName}</strong> ({a.entityType})
                       </div>
                     </div>

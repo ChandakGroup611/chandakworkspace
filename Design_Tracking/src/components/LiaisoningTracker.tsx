@@ -28,6 +28,7 @@ import { DesignMultiSelectDropdown, DropdownOption } from "./DesignMultiSelectDr
 import { TransactionFormLayout } from "./DesignTransactionLayout";
 import { AppCard, AppCardContent, AppCardHeader, AppCardTitle } from "@/components/ui/AppCard";
 import { AppButton } from "@/components/ui/AppButton";
+import { todayIST } from "@/lib/utils/date-utils";
 
 export const LiaisoningTracker: React.FC = () => {
   const [storeState, setStoreState] = useState(() => DesignMasterStore.getState());
@@ -180,11 +181,11 @@ export const LiaisoningTracker: React.FC = () => {
     const lower = val.toLowerCase();
 
     if (lower === "na" || lower === "-") {
-      return <span className="text-[11px] text-muted-foreground/30 font-mono select-none whitespace-nowrap">—</span>;
+      return <span className="text-xs text-muted-foreground/30 font-mono select-none whitespace-nowrap">—</span>;
     }
     if (lower.includes("not onboard")) {
       return (
-        <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-danger-soft text-danger-text border border-danger-border inline-flex items-center gap-1 shadow-2xs whitespace-nowrap">
+        <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-danger-soft text-danger-text border border-danger-border inline-flex items-center gap-1 shadow-2xs whitespace-nowrap">
           <span className="h-1.5 w-1.5 rounded-full bg-danger-solid shrink-0" />
           <span>Not onboard</span>
         </span>
@@ -192,7 +193,7 @@ export const LiaisoningTracker: React.FC = () => {
     }
     if (lower.includes("onboard")) {
       return (
-        <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-success-soft text-success-text border border-success-border inline-flex items-center gap-1 shadow-2xs whitespace-nowrap">
+        <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-success-soft text-success-text border border-success-border inline-flex items-center gap-1 shadow-2xs whitespace-nowrap">
           <span className="h-1.5 w-1.5 rounded-full bg-success shrink-0" />
           <span>{lower.includes("pending") ? "Compliance Pending" : "Onboard"}</span>
         </span>
@@ -200,14 +201,14 @@ export const LiaisoningTracker: React.FC = () => {
     }
     if (lower.includes("fixed") || lower.includes("cleared") || lower.includes("obtained")) {
       return (
-        <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-info-soft text-info-text border border-info-border inline-flex items-center gap-1 shadow-2xs whitespace-nowrap">
+        <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-info-soft text-info-text border border-info-border inline-flex items-center gap-1 shadow-2xs whitespace-nowrap">
           <span className="h-1.5 w-1.5 rounded-full bg-info shrink-0" />
           <span>{val}</span>
         </span>
       );
     }
     return (
-      <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-sunken text-foreground border border-border whitespace-nowrap">
+      <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-sunken text-foreground border border-border whitespace-nowrap">
         {val}
       </span>
     );
@@ -243,7 +244,7 @@ export const LiaisoningTracker: React.FC = () => {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `Chandak_Statutory_Liaisoning_${new Date().toISOString().split("T")[0]}.csv`);
+    link.setAttribute("download", `Chandak_Statutory_Liaisoning_${todayIST()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -367,7 +368,7 @@ export const LiaisoningTracker: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-3 sm:shrink-0">
-            <span className="text-[11px] text-muted-foreground font-medium whitespace-nowrap">Compliance Readiness:</span>
+            <span className="text-xs text-muted-foreground font-medium whitespace-nowrap">Compliance readiness:</span>
             <span className="text-xs font-semibold text-accent-soft-text dark:text-muted-foreground font-mono">{complianceStats.rate}%</span>
             <div className="w-28 h-2 rounded-full bg-sunken overflow-hidden shrink-0">
               <div
@@ -381,15 +382,15 @@ export const LiaisoningTracker: React.FC = () => {
         {/* Active Selected Filter Badges */}
         {totalActiveFilterCount > 0 && (
           <div className="pt-2 border-t border-border flex flex-wrap items-center gap-1.5 text-xs animate-in fade-in duration-100">
-            <span className="text-[11px] font-semibold text-muted-foreground mr-1 shrink-0">
-              Active Filters:
+            <span className="text-xs font-semibold text-muted-foreground mr-1 shrink-0">
+              Active filters:
             </span>
 
             {/* Project Badges */}
             {selectedProjectFilters.map(p => (
               <span
                 key={`proj-${p}`}
-                className="px-2 py-0.5 rounded-lg bg-info-soft text-info-text border border-info-border text-[11px] font-semibold inline-flex items-center gap-1 shadow-2xs"
+                className="px-2 py-0.5 rounded-lg bg-info-soft text-info-text border border-info-border text-xs font-semibold inline-flex items-center gap-1 shadow-2xs"
               >
                 <Building className="h-2.5 w-2.5" />
                 <span>{p}</span>
@@ -407,7 +408,7 @@ export const LiaisoningTracker: React.FC = () => {
             {selectedOnboardingFilters.map(f => (
               <span
                 key={`onb-${f}`}
-                className="px-2 py-0.5 rounded-lg bg-surface text-foreground dark:text-muted-foreground border border-border text-[11px] font-semibold inline-flex items-center gap-1 shadow-2xs"
+                className="px-2 py-0.5 rounded-lg bg-surface text-foreground dark:text-muted-foreground border border-border text-xs font-semibold inline-flex items-center gap-1 shadow-2xs"
               >
                 <CheckCircle2 className="h-2.5 w-2.5" />
                 <span>{f === "ONBOARD" ? "Onboarded / Cleared" : "Pending Onboarding"}</span>
@@ -424,7 +425,7 @@ export const LiaisoningTracker: React.FC = () => {
             <button
               type="button"
               onClick={handleClearAllFilters}
-              className="text-[11px] text-muted-foreground hover:text-danger-text underline ml-1 cursor-pointer font-medium"
+              className="text-xs text-muted-foreground hover:text-danger-text underline ml-1 cursor-pointer font-medium"
             >
               Clear all
             </button>
@@ -448,16 +449,16 @@ export const LiaisoningTracker: React.FC = () => {
             <table className="w-full text-left text-xs border-collapse min-w-max">
               <thead className="sticky top-0 z-20 bg-sunken border-b border-border shadow-xs">
                 <tr>
-                  <th className="p-3.5 sticky left-0 z-30 bg-sunken border-r border-border min-w-[280px] font-semibold text-foreground text-[11px] shadow-sm whitespace-nowrap">
+                  <th className="p-3.5 sticky left-0 z-30 bg-sunken border-r border-border min-w-[280px] font-semibold text-foreground text-xs shadow-sm whitespace-nowrap">
                     Statutory authority / scope
                   </th>
                   {dynamicColumns.map((col, idx) => (
                     <th
                       key={idx}
-                      className="p-2.5 text-center font-semibold text-foreground border-r border-border/40 text-[11px] bg-sunken min-w-[140px] whitespace-nowrap"
+                      className="p-2.5 text-center font-semibold text-foreground border-r border-border/40 text-xs bg-sunken min-w-[140px] whitespace-nowrap"
                     >
                       <div className="truncate font-semibold text-foreground whitespace-nowrap">{col.projectName}</div>
-                      <div className="text-muted-foreground font-mono font-semibold text-[11px] mt-0.5 px-1.5 py-0.5 rounded bg-sunken inline-block whitespace-nowrap">
+                      <div className="text-muted-foreground font-mono font-semibold text-xs mt-0.5 px-1.5 py-0.5 rounded bg-sunken inline-block whitespace-nowrap">
                         {col.towerName}
                       </div>
                     </th>
@@ -476,7 +477,7 @@ export const LiaisoningTracker: React.FC = () => {
                             {item.authorityName}
                           </div>
                           {item.scope && (
-                            <div className="text-[11px] text-muted-foreground mt-0.5">
+                            <div className="text-xs text-muted-foreground mt-0.5">
                               {item.scope}
                             </div>
                           )}
@@ -536,7 +537,7 @@ export const LiaisoningTracker: React.FC = () => {
                         <h4 className="text-xs font-semibold text-foreground leading-snug">
                           {item.authorityName}
                         </h4>
-                        <span className="text-[11px] text-muted-foreground">
+                        <span className="text-xs text-muted-foreground">
                           {item.scope || item.category}
                         </span>
                       </div>
@@ -555,7 +556,7 @@ export const LiaisoningTracker: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="pt-2.5 border-t border-border flex items-center justify-between text-[11px] text-muted-foreground">
+                <div className="pt-2.5 border-t border-border flex items-center justify-between text-xs text-muted-foreground">
                   <span>{onboardTowers} of {totalTowers} towers covered</span>
                   <span className="text-accent-soft-text font-semibold">Verified scope</span>
                 </div>
@@ -576,8 +577,8 @@ export const LiaisoningTracker: React.FC = () => {
           iconBg="bg-surface text-accent-soft-text dark:text-muted-foreground"
           description={`Update statutory approval status and consultant onboarding scope for ${activeCell.col.projectName} • Wing ${activeCell.col.towerName}.`}
           breadcrumbs={[
-            { label: "Design Tracking Desk" },
-            { label: "Statutory Liaisoning", onClick: () => setActiveCell(null) },
+            { label: "Design tracking desk" },
+            { label: "Statutory liaisoning", onClick: () => setActiveCell(null) },
             { label: activeCell.authority.authorityName }
           ]}
           onBack={() => setActiveCell(null)}
@@ -594,14 +595,14 @@ export const LiaisoningTracker: React.FC = () => {
               <AppCardContent className="space-y-4 text-xs">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="p-3.5 rounded-lg bg-muted/20 border border-border space-y-1">
-                    <span className="text-[11px] font-semibold text-muted-foreground block">Statutory authority body</span>
+                    <span className="text-xs font-semibold text-muted-foreground block">Statutory authority body</span>
                     <span className="text-sm font-semibold text-foreground">{activeCell.authority.authorityName}</span>
-                    <p className="text-[11px] text-muted-foreground">{activeCell.authority.scope || activeCell.authority.category}</p>
+                    <p className="text-xs text-muted-foreground">{activeCell.authority.scope || activeCell.authority.category}</p>
                   </div>
                   <div className="p-3.5 rounded-lg bg-muted/20 border border-border space-y-1">
-                    <span className="text-[11px] font-semibold text-muted-foreground block">Target development & wing</span>
+                    <span className="text-xs font-semibold text-muted-foreground block">Target development & wing</span>
                     <span className="text-sm font-semibold text-foreground">{activeCell.col.projectName}</span>
-                    <p className="text-[11px] text-muted-foreground">Wing {activeCell.col.towerName}</p>
+                    <p className="text-xs text-muted-foreground">Wing {activeCell.col.towerName}</p>
                   </div>
                 </div>
 

@@ -166,7 +166,7 @@ export function DesignDepartmentAndUsersMasterView() {
         className="p-3.5 rounded-lg border border-border bg-surface-elevated/40 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end"
       >
         <div>
-          <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Code *</label>
+          <label className="text-xs font-semibold text-muted-foreground block mb-1">Code *</label>
           <input
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, "_"))}
@@ -175,7 +175,7 @@ export function DesignDepartmentAndUsersMasterView() {
           />
         </div>
         <div className="lg:col-span-2">
-          <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Department Name *</label>
+          <label className="text-xs font-semibold text-muted-foreground block mb-1">Department Name *</label>
           <input
             value={name}
             onChange={(e) => {
@@ -191,7 +191,7 @@ export function DesignDepartmentAndUsersMasterView() {
           />
         </div>
         <div>
-          <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Description</label>
+          <label className="text-xs font-semibold text-muted-foreground block mb-1">Description</label>
           <input
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -200,7 +200,7 @@ export function DesignDepartmentAndUsersMasterView() {
           />
         </div>
         <div>
-          <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Order &amp; Status</label>
+          <label className="text-xs font-semibold text-muted-foreground block mb-1">Order &amp; Status</label>
           <div className="flex items-center gap-2">
             <input
               type="number"
@@ -248,18 +248,18 @@ export function DesignDepartmentAndUsersMasterView() {
             >
               <div className="min-w-0 space-y-1">
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-accent-soft text-accent-soft-text border border-border">
+                  <span className="text-xs font-mono px-1.5 py-0.5 rounded bg-accent-soft text-accent-soft-text border border-border">
                     {d.code}
                   </span>
                   {!d.isActive && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-sunken text-muted-foreground">
+                    <span className="text-xs px-1.5 py-0.5 rounded bg-sunken text-muted-foreground">
                       Inactive
                     </span>
                   )}
                 </div>
                 <div className="text-xs font-semibold text-foreground truncate">{d.name}</div>
                 {d.description && (
-                  <p className="text-[11px] text-muted-foreground line-clamp-1">{d.description}</p>
+                  <p className="text-xs text-muted-foreground line-clamp-1">{d.description}</p>
                 )}
               </div>
               <div className="flex items-center gap-1 shrink-0">
@@ -310,7 +310,7 @@ export function DesignDepartmentAndUsersMasterView() {
               type="text"
               value={userQuery}
               onChange={(e) => setUserQuery(e.target.value)}
-              placeholder="Search Design users…"
+              placeholder="Search design users…"
               className="w-full text-xs rounded-lg bg-surface border border-border pl-8 pr-3 py-1.5 text-foreground"
             />
           </div>
@@ -318,11 +318,11 @@ export function DesignDepartmentAndUsersMasterView() {
 
         <div className="overflow-x-auto rounded-lg border border-border bg-surface">
           <table className="w-full text-xs text-left">
-            <thead className="bg-sunken/60 border-b border-border text-[11px] uppercase text-muted-foreground">
+            <thead className="bg-sunken/60 border-b border-border text-xs text-muted-foreground">
               <tr>
                 <th className="px-3 py-2 font-semibold">User</th>
                 <th className="px-3 py-2 font-semibold">Role</th>
-                <th className="px-3 py-2 font-semibold">Assigned Design Department</th>
+                <th className="px-3 py-2 font-semibold">Assigned design department</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -330,10 +330,10 @@ export function DesignDepartmentAndUsersMasterView() {
                 <tr key={u.id} className="hover:bg-sunken/30">
                   <td className="px-3 py-2">
                     <div className="font-semibold text-foreground">{u.fullName}</div>
-                    <div className="text-[11px] text-muted-foreground">{u.email}</div>
+                    <div className="text-xs text-muted-foreground">{u.email}</div>
                   </td>
                   <td className="px-3 py-2">
-                    <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-sunken text-foreground border border-border">
+                    <span className="text-xs font-mono px-1.5 py-0.5 rounded bg-sunken text-foreground border border-border">
                       {u.roleCode}
                     </span>
                   </td>
@@ -345,7 +345,7 @@ export function DesignDepartmentAndUsersMasterView() {
                       onChange={(e) => handleAssignUserDept(u.id, e.target.value)}
                       className="w-full text-xs rounded-md border border-border bg-surface px-2.5 py-1.5 text-foreground"
                     >
-                      <option value="">Unassigned (Common doc types only)</option>
+                      <option value="">Unassigned (common doc types only)</option>
                       {activeDepts.map((dd) => (
                         <option key={dd.id} value={dd.id}>
                           {dd.name} ({dd.code})
@@ -358,7 +358,7 @@ export function DesignDepartmentAndUsersMasterView() {
               {filteredUsers.length === 0 && (
                 <tr>
                   <td colSpan={3} className="px-3 py-6 text-center text-muted-foreground">
-                    No matching Design module users found.
+                    No matching design module users found.
                   </td>
                 </tr>
               )}

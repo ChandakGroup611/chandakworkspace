@@ -39,6 +39,7 @@ import { DesignTrashConfirmModal } from "./DesignTrashConfirmModal";
 import { designDate } from "../utils/designDate";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { UniversalFilterBar } from "@/components/ui/UniversalFilterBar";
+import { todayIST } from "@/lib/utils/date-utils";
 
 interface DrawingRegisterProps {
   drawings: DrawingItem[];
@@ -280,7 +281,7 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `Chandak_Drawing_Register_${new Date().toISOString().split("T")[0]}.csv`);
+    link.setAttribute("download", `Chandak_Drawing_Register_${todayIST()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -487,7 +488,7 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                   >
                     <option value="CODE_ASC">Order: Ascending (001 →)</option>
                     <option value="CODE_DESC">Order: Descending (→ 001)</option>
-                    <option value="NEWEST">Order: Newest first</option>
+                    <option value="NEWEST">Order: newest first</option>
                   </select>
                 </div>
               </>
@@ -500,13 +501,13 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
             activeChips={
               totalActiveFilterCount > 0 ? (
                 <>
-                  <span className="text-[11px] font-semibold text-muted-foreground mr-1 shrink-0">
-                    Active Filters:
+                  <span className="text-xs font-semibold text-muted-foreground mr-1 shrink-0">
+                    Active filters:
                   </span>
                   {selectedDisciplineFilters.map(d => (
                     <span
                       key={`disc-${d}`}
-                      className="px-2 py-0.5 rounded-lg bg-success-soft text-success-text border border-success-border text-[11px] font-semibold inline-flex items-center gap-1"
+                      className="px-2 py-0.5 rounded-lg bg-success-soft text-success-text border border-success-border text-xs font-semibold inline-flex items-center gap-1"
                     >
                       <SlidersHorizontal className="h-2.5 w-2.5" />
                       <span>{d}</span>
@@ -523,7 +524,7 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                   {selectedProjectFilters.map(p => (
                     <span
                       key={`proj-${p}`}
-                      className="px-2 py-0.5 rounded-lg bg-info-soft text-info-text border border-info-border text-[11px] font-semibold inline-flex items-center gap-1"
+                      className="px-2 py-0.5 rounded-lg bg-info-soft text-info-text border border-info-border text-xs font-semibold inline-flex items-center gap-1"
                     >
                       <Building className="h-2.5 w-2.5" />
                       <span>{p}</span>
@@ -540,7 +541,7 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                   {selectedStatusFilters.map(st => (
                     <span
                       key={`st-${st}`}
-                      className="px-2 py-0.5 rounded-lg bg-warning-soft text-warning-text border border-warning-border text-[11px] font-semibold inline-flex items-center gap-1"
+                      className="px-2 py-0.5 rounded-lg bg-warning-soft text-warning-text border border-warning-border text-xs font-semibold inline-flex items-center gap-1"
                     >
                       <CheckCircle2 className="h-2.5 w-2.5" />
                       <span>{st}</span>
@@ -654,7 +655,7 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
         <div className="overflow-x-auto custom-scrollbar">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-sunken border-b border-border text-[11px] text-muted-foreground font-semibold">
+              <tr className="bg-sunken border-b border-border text-xs text-muted-foreground font-semibold">
                 <th className="p-3.5 whitespace-nowrap min-w-[260px]">Drawing code & discipline</th>
                 <th className="p-3.5 whitespace-nowrap min-w-[320px]">Sheet title & description</th>
                 <th className="p-3.5 whitespace-nowrap min-w-[160px]">Project</th>
@@ -696,15 +697,15 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                   >
                     <td className="p-3.5 whitespace-nowrap min-w-[260px]">
                       <div className="flex items-center gap-2.5 whitespace-nowrap">
-                        <span className={`px-2 py-0.5 rounded text-[11px] font-semibold border whitespace-nowrap shrink-0 ${getDisciplineBadge(item.discipline)}`}>
+                        <span className={`px-2 py-0.5 rounded text-xs font-semibold border whitespace-nowrap shrink-0 ${getDisciplineBadge(item.discipline)}`}>
                           {item.discipline}
                         </span>
                         <div className="min-w-0">
                           <span className="font-mono font-semibold text-foreground block text-xs whitespace-nowrap select-all tracking-tight">
                             {item.code}
                           </span>
-                          <span className="text-[11px] text-muted-foreground whitespace-nowrap block mt-0.5">
-                            {item.fileSize}
+                          <span className="text-xs text-muted-foreground whitespace-nowrap block mt-0.5">
+                            {item.fileSize || "—"}
                           </span>
                         </div>
                       </div>
@@ -714,7 +715,7 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                         {item.title}
                       </div>
                       {item.description && (
-                        <div className="text-[11px] text-muted-foreground mt-0.5 line-clamp-1">
+                        <div className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
                           {item.description}
                         </div>
                       )}
@@ -731,7 +732,7 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                       </span>
                     </td>
                     <td className="p-3.5 whitespace-nowrap min-w-[170px]">
-                      <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border inline-flex items-center gap-1 whitespace-nowrap ${getStatusBadge(item.status)}`}>
+                      <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1 whitespace-nowrap ${getStatusBadge(item.status)}`}>
                         {item.status === "Approved (GFC)" && <CheckCircle2 className="h-3 w-3 shrink-0" />}
                         {item.status === "Under Review" && <Clock className="h-3 w-3 shrink-0" />}
                         {item.status === "Revision Requested" && <AlertCircle className="h-3 w-3 shrink-0" />}
@@ -742,7 +743,7 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                     <td className="p-3.5 text-foreground font-medium whitespace-nowrap min-w-[200px]">
                       {item.consultant}
                     </td>
-                    <td className="p-3.5 font-mono text-[11px] text-muted-foreground whitespace-nowrap min-w-[160px]">
+                    <td className="p-3.5 font-mono text-xs text-muted-foreground whitespace-nowrap min-w-[160px]">
                       <div className="flex items-center gap-1 whitespace-nowrap">
                         <span className="text-muted-foreground/80">Sub:</span>
                         <span className="text-foreground">{item.submittedDate ? designDate(item.submittedDate) : "Not submitted yet"}</span>
@@ -807,7 +808,7 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                             type="button"
                             onClick={() => onOpenMarkupStudio(item)}
                             className="h-7 px-2 rounded-lg border border-border bg-surface hover:bg-sunken text-foreground font-semibold text-xs inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
-                            title="Markup Studio & Revision Compare"
+                            title="Markup studio & revision compare"
                           >
                             <PenTool className="h-3 w-3 text-primary shrink-0" />
                             <span>Markup</span>
@@ -827,7 +828,7 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                             type="button"
                             onClick={() => setTrashTarget(item)}
                             className="h-7 w-7 rounded-lg hover:bg-danger-soft text-muted-foreground hover:text-danger-text inline-flex items-center justify-center transition-colors cursor-pointer"
-                            title="Move drawing to trash (Super Admin)"
+                            title="Move drawing to trash (super admin)"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -855,8 +856,8 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
           iconBg="bg-surface text-accent-soft-text dark:text-muted-foreground"
           description={`High-fidelity vector engineering sheet verification for ${previewDrawing.project} (${previewDrawing.discipline}).`}
           breadcrumbs={[
-            { label: "Design Tracking Desk" },
-            { label: "Drawing Register", onClick: () => setPreviewDrawing(null) },
+            { label: "Design tracking desk" },
+            { label: "Drawing register", onClick: () => setPreviewDrawing(null) },
             { label: `${previewDrawing.code} - ${previewDrawing.title}` }
           ]}
           onBack={() => setPreviewDrawing(null)}
@@ -926,19 +927,19 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
             {/* Blueprint Overview Info Header */}
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               <div className="p-3.5 rounded-lg bg-muted/20 border border-border space-y-1">
-                <span className="text-[11px] font-semibold text-muted-foreground block">Project / development</span>
+                <span className="text-xs font-semibold text-muted-foreground block">Project / development</span>
                 <span className="text-xs font-semibold text-foreground">{previewDrawing.project}</span>
               </div>
               <div className="p-3.5 rounded-lg bg-muted/20 border border-border space-y-1">
-                <span className="text-[11px] font-semibold text-muted-foreground block">Discipline</span>
+                <span className="text-xs font-semibold text-muted-foreground block">Discipline</span>
                 <span className="text-xs font-semibold text-foreground">{previewDrawing.discipline}</span>
               </div>
               <div className="p-3.5 rounded-lg bg-muted/20 border border-border space-y-1">
-                <span className="text-[11px] font-semibold text-muted-foreground block">Author consultant</span>
+                <span className="text-xs font-semibold text-muted-foreground block">Author consultant</span>
                 <span className="text-xs font-semibold text-foreground">{previewDrawing.consultant}</span>
               </div>
               <div className="p-3.5 rounded-lg bg-muted/20 border border-border space-y-1">
-                <span className="text-[11px] font-semibold text-muted-foreground block">Revision & date</span>
+                <span className="text-xs font-semibold text-muted-foreground block">Revision & date</span>
                 <span className="text-xs font-semibold font-mono text-foreground">Rev {previewDrawing.revision} • {previewDrawing.submittedDate ? designDate(previewDrawing.submittedDate) : "Not submitted yet"}</span>
               </div>
             </div>
@@ -952,7 +953,7 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
               }}
             >
               {/* Engineering Coordinate Grid Markers */}
-              <div className="flex items-center justify-between text-[11px] text-muted-foreground font-semibold">
+              <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
                 <span>GRID COORD: A1-F8 | SCALE: 1:100 METRIC | PROJECTION: ORTHOGRAPHIC</span>
                 <span>Chandak design & engineering studio</span>
               </div>
@@ -964,11 +965,11 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                     <span className="text-sm font-semibold text-muted-foreground tracking-wider">
                       {previewDrawing.title}
                     </span>
-                    <span className="text-[11px] text-muted-foreground/80 font-mono mt-1">
+                    <span className="text-xs text-muted-foreground/80 font-mono mt-1">
                       Sheet {previewDrawing.code} • REV {previewDrawing.revision}
                     </span>
                   </div>
-                  <div className="absolute -top-3 bg-surface px-3 text-[11px] text-muted-foreground font-semibold border border-border rounded">
+                  <div className="absolute -top-3 bg-surface px-3 text-xs text-muted-foreground font-semibold border border-border rounded">
                     Section x-x' elevation architectural
                   </div>
                 </div>
@@ -976,7 +977,7 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
 
               {/* Title Block Bottom Right */}
               <div className="flex items-end justify-between border-t border-border pt-3">
-                <div className="text-[11px] text-muted space-y-0.5">
+                <div className="text-xs text-muted space-y-0.5">
                   <div>Author: <strong className="text-foreground font-semibold">{previewDrawing.consultant}</strong></div>
                   <div>Sheet no: <strong className="text-foreground font-mono font-semibold">{previewDrawing.code}</strong></div>
                   <div>Workflow status: <strong className="text-success-text font-semibold">{previewDrawing.status}</strong></div>

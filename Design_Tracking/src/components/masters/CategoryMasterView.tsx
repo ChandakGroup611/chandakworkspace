@@ -29,6 +29,7 @@ import {
 import { DeleteDependencyModal } from "../DeleteDependencyModal";
 import { MasterBulkImportModal } from "./MasterBulkImportModal";
 import { TransactionFormLayout } from "../DesignTransactionLayout";
+import { CategoryIcon } from "../../utils/CategoryIcon";
 
 interface CategoryMasterViewProps {
   onCategorySelect?: (categoryName: string) => void;
@@ -204,14 +205,14 @@ export const CategoryMasterView: React.FC<CategoryMasterViewProps> = () => {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="p-3 rounded-lg bg-surface border border-border flex items-center justify-between">
           <div>
-            <span className="text-[11px] font-semibold text-muted-foreground block">Total packages</span>
+            <span className="text-xs font-semibold text-muted-foreground block">Total packages</span>
             <span className="text-lg font-semibold text-foreground">{categories.length}</span>
           </div>
           <Tag className="h-4 w-4 text-accent-soft-text" />
         </div>
         <div className="p-3 rounded-lg bg-surface border border-border flex items-center justify-between">
           <div>
-            <span className="text-[11px] font-semibold text-muted-foreground block">Mapped consultants</span>
+            <span className="text-xs font-semibold text-muted-foreground block">Mapped consultants</span>
             <span className="text-lg font-semibold text-success-text">
               {consultants.length}
             </span>
@@ -220,7 +221,7 @@ export const CategoryMasterView: React.FC<CategoryMasterViewProps> = () => {
         </div>
         <div className="p-3 rounded-lg bg-surface border border-border flex items-center justify-between">
           <div>
-            <span className="text-[11px] font-semibold text-muted-foreground block">Sub-Packages</span>
+            <span className="text-xs font-semibold text-muted-foreground block">Sub-Packages</span>
             <span className="text-lg font-semibold text-info-text">
               {packages.length}
             </span>
@@ -229,7 +230,7 @@ export const CategoryMasterView: React.FC<CategoryMasterViewProps> = () => {
         </div>
         <div className="p-3 rounded-lg bg-surface border border-border flex items-center justify-between">
           <div>
-            <span className="text-[11px] font-semibold text-muted-foreground block">Active projects</span>
+            <span className="text-xs font-semibold text-muted-foreground block">Active projects</span>
             <span className="text-lg font-semibold text-warning-text">
               {store.projects.length}
             </span>
@@ -261,7 +262,7 @@ export const CategoryMasterView: React.FC<CategoryMasterViewProps> = () => {
         </div>
 
         <div className="text-xs text-muted-foreground font-medium self-start sm:self-auto">
-          Showing <strong>{filteredCategories.length}</strong> of {categories.length} Packages
+          Showing <strong>{filteredCategories.length}</strong> of {categories.length} packages
         </div>
       </div>
 
@@ -289,12 +290,12 @@ export const CategoryMasterView: React.FC<CategoryMasterViewProps> = () => {
                 {/* Header with Icon & Code */}
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="text-xl shrink-0 select-none">
-                      {cat.icon || "🏛️"}
+                    <span className="h-9 w-9 rounded-lg bg-accent-soft flex items-center justify-center shrink-0">
+                      <CategoryIcon icon={cat.icon} className="h-[18px] w-[18px]" />
                     </span>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className={`px-2 py-0.5 rounded text-[11px] font-mono font-semibold ${theme.bg} ${theme.text} border ${theme.border}`}>
+                        <span className={`px-2 py-0.5 rounded text-xs font-mono font-semibold ${theme.bg} ${theme.text} border ${theme.border}`}>
                           {cat.code}
                         </span>
                       </div>
@@ -338,25 +339,25 @@ export const CategoryMasterView: React.FC<CategoryMasterViewProps> = () => {
               </div>
 
               {/* Linked Counts Chips */}
-              <div className="pt-2.5 border-t border-border flex items-center justify-between text-xs">
+              <div className="pt-2.5 border-t border-border flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2 text-muted-foreground">
                   <span className="inline-flex items-center gap-1">
                     <Users className="h-3 w-3 text-accent-soft-text" />
                     <span className="font-semibold text-foreground">{linkedConsultants.length}</span>
-                    <span className="text-[11px]">Consultants</span>
+                    <span className="text-xs">consultants</span>
                   </span>
                   <span>•</span>
                   <span className="inline-flex items-center gap-1">
                     <Layers className="h-3 w-3 text-info-text" />
                     <span className="font-semibold text-foreground">{linkedPackages.length}</span>
-                    <span className="text-[11px]">Packages</span>
+                    <span className="text-xs">packages</span>
                   </span>
                 </div>
 
                 <button
                   type="button"
                   onClick={() => handleOpenEdit(cat)}
-                  className="h-6 px-2.5 rounded-lg bg-surface hover:bg-surface text-accent-soft-text dark:text-muted-foreground border border-border text-[11px] font-semibold inline-flex items-center transition-colors cursor-pointer"
+                  className="shrink-0 h-7 px-2.5 rounded-lg bg-surface hover:bg-sunken text-accent-soft-text dark:text-muted-foreground border border-border text-xs font-semibold inline-flex items-center transition-colors cursor-pointer"
                 >
                   Configure
                 </button>
@@ -378,8 +379,8 @@ export const CategoryMasterView: React.FC<CategoryMasterViewProps> = () => {
           onBack={() => setIsModalOpen(false)}
           backLabel="Back to Packages"
           breadcrumbs={[
-            { label: "Design Masters", onClick: () => setIsModalOpen(false) },
-            { label: "Package Master", onClick: () => setIsModalOpen(false) },
+            { label: "Design masters", onClick: () => setIsModalOpen(false) },
+            { label: "Package master", onClick: () => setIsModalOpen(false) },
             { label: editingCategory ? (name || editingCategory.name) : "Create Package" }
           ]}
           onSave={handleSubmit}
@@ -437,13 +438,15 @@ export const CategoryMasterView: React.FC<CategoryMasterViewProps> = () => {
                       key={icon}
                       type="button"
                       onClick={() => setSelectedIcon(icon)}
-                      className={`h-8 w-8 rounded-lg flex items-center justify-center text-base transition-all cursor-pointer ${
+                      aria-label="Choose this icon"
+                      aria-pressed={selectedIcon === icon}
+                      className={`h-9 w-9 rounded-lg flex items-center justify-center transition-all cursor-pointer border ${
                         selectedIcon === icon
-                          ? "bg-primary text-primary-foreground shadow-xs"
-                          : "hover:bg-sunken"
+                          ? "bg-accent-soft border-primary shadow-xs"
+                          : "border-transparent hover:bg-surface"
                       }`}
                     >
-                      {icon}
+                      <CategoryIcon icon={icon} />
                     </button>
                   ))}
                 </div>
@@ -460,7 +463,7 @@ export const CategoryMasterView: React.FC<CategoryMasterViewProps> = () => {
                       key={theme.id}
                       type="button"
                       onClick={() => setSelectedColor(theme.id)}
-                      className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer flex flex-col items-center gap-1 ${
+                      className={`px-2 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer flex flex-col items-center gap-1 ${
                         selectedColor === theme.id
                           ? `${theme.bg} ${theme.text} ${theme.border} ring-2 ring-ring`
                           : "bg-background border-border text-muted-foreground hover:text-foreground"

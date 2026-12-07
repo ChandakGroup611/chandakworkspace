@@ -231,7 +231,7 @@ export function DmsTransferView({ workspaceId = "CHANDAK_CORP" }: { workspaceId?
             onClick={() => setTab("FOLDERS")}
             leftIcon={<Folder className="h-3.5 w-3.5" />}
           >
-            Transfer Folders
+            Transfer folders
           </AppButton>
           <AppButton
             size="sm"
@@ -239,7 +239,7 @@ export function DmsTransferView({ workspaceId = "CHANDAK_CORP" }: { workspaceId?
             onClick={() => setTab("DOCUMENTS")}
             leftIcon={<ArrowRightLeft className="h-3.5 w-3.5" />}
           >
-            Transfer Documents
+            Transfer documents
           </AppButton>
         </div>
 
@@ -257,7 +257,7 @@ export function DmsTransferView({ workspaceId = "CHANDAK_CORP" }: { workspaceId?
             className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground hover:bg-sunken"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Back to DMS Folders</span>
+            <span>Back to DMS folders</span>
           </Link>
         </div>
       </div>
@@ -304,10 +304,10 @@ export function DmsTransferView({ workspaceId = "CHANDAK_CORP" }: { workspaceId?
                         <Dms3dFolderIcon folderName={f.name} colorToken={f.colorToken} open={selected} className="h-5 w-5 shrink-0" />
                         <div className="min-w-0">
                           <div className="font-semibold text-foreground truncate">{f.name}</div>
-                          <div className="text-[11px] text-muted-foreground truncate">{f.displayPath}</div>
+                          <div className="text-xs text-muted-foreground truncate">{f.displayPath}</div>
                         </div>
                       </div>
-                      <span className="shrink-0 rounded-full border border-border bg-surface px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
+                      <span className="shrink-0 rounded-full border border-border bg-surface px-2 py-0.5 font-mono text-xs text-muted-foreground">
                         {f.documentCount} docs
                       </span>
                     </div>
@@ -324,7 +324,7 @@ export function DmsTransferView({ workspaceId = "CHANDAK_CORP" }: { workspaceId?
             <AppCardContent>
               <form onSubmit={handleFolderTransfer} className="space-y-4 text-xs">
                 <div className="rounded-lg border border-border bg-sunken/50 p-3">
-                  <div className="text-[11px] text-muted-foreground font-medium">Selected source</div>
+                  <div className="text-xs text-muted-foreground font-medium">Selected source</div>
                   <div className="font-semibold text-foreground mt-0.5 truncate">
                     {selectedSourceFolder ? selectedSourceFolder.displayPath : "Choose a folder on the left"}
                   </div>
@@ -361,8 +361,8 @@ export function DmsTransferView({ workspaceId = "CHANDAK_CORP" }: { workspaceId?
                       className="mt-0.5"
                     />
                     <span>
-                      <span className="font-medium text-foreground block">Inherit destination ACL (Recommended)</span>
-                      <span className="text-[11px] text-muted-foreground">
+                      <span className="font-medium text-foreground block">Inherit destination ACL (recommended)</span>
+                      <span className="text-xs text-muted-foreground">
                         Realigns access rules with the new parent folder automatically.
                       </span>
                     </span>
@@ -377,7 +377,7 @@ export function DmsTransferView({ workspaceId = "CHANDAK_CORP" }: { workspaceId?
                     />
                     <span>
                       <span className="font-medium text-foreground block">Keep custom grants</span>
-                      <span className="text-[11px] text-muted-foreground">
+                      <span className="text-xs text-muted-foreground">
                         Preserves folder-level explicit user/group grants after move.
                       </span>
                     </span>
@@ -450,13 +450,13 @@ export function DmsTransferView({ workspaceId = "CHANDAK_CORP" }: { workspaceId?
                         <Dms3dFileIcon fileName={d.originalFileName} className="h-5 w-5 shrink-0" />
                         <div className="min-w-0">
                           <div className="font-semibold text-foreground truncate">{d.title}</div>
-                          <div className="text-[11px] text-muted-foreground truncate">
+                          <div className="text-xs text-muted-foreground truncate">
                             {d.docTypeCode} · v{d.currentVersionNo} · {formatSizeWithPages(d.fileSizeBytes, d.pageCount)}
                           </div>
                         </div>
                       </div>
                       {d.isLocked && !d.lockedByMe ? (
-                        <span className="shrink-0 text-[11px] text-warning-text font-medium">Checked out</span>
+                        <span className="shrink-0 text-xs text-warning-text font-medium">Checked out</span>
                       ) : d.approvalStatus === "APPROVED" ? (
                         <CheckCircle2 className="h-3.5 w-3.5 text-success-text shrink-0" />
                       ) : null}

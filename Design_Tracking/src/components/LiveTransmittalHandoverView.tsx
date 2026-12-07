@@ -187,7 +187,7 @@ export function LiveTransmittalHandoverView() {
               className="inline-flex items-center gap-1.5 px-3.5 min-h-10 sm:h-9 rounded-[var(--radius-button)] bg-theme-btn-primary text-theme-btn-primary-text text-xs font-semibold cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              Issue Drawing Transmittal
+              Issue drawing transmittal
             </button>
           </div>
         }
@@ -199,7 +199,7 @@ export function LiveTransmittalHandoverView() {
               aria-label="Filter by project"
               className="px-3 min-h-10 sm:h-9 rounded-[var(--radius-input)] border border-border bg-surface text-xs font-medium text-foreground"
             >
-              <option value="">All Projects</option>
+              <option value="">All projects</option>
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
@@ -212,7 +212,7 @@ export function LiveTransmittalHandoverView() {
               aria-label="Filter by status"
               className="px-3 min-h-10 sm:h-9 rounded-[var(--radius-input)] border border-border bg-surface text-xs font-medium text-foreground"
             >
-              <option value="">All Statuses</option>
+              <option value="">All statuses</option>
               <option value="ISSUED">Issued</option>
               <option value="ACKNOWLEDGED">Acknowledged</option>
             </select>
@@ -240,21 +240,21 @@ export function LiveTransmittalHandoverView() {
         items={[
           {
             id: "total",
-            label: "Total Transmittals",
+            label: "Total transmittals",
             value: transmittals.length,
             tone: "neutral",
             icon: <FileText className="w-4 h-4" />,
           },
           {
             id: "issued",
-            label: "Issued / Pending Receipt",
+            label: "Issued / pending receipt",
             value: issuedCount,
             tone: issuedCount > 0 ? "warning" : "neutral",
             icon: <Clock className="w-4 h-4" />,
           },
           {
             id: "ack",
-            label: "Acknowledged Handovers",
+            label: "Acknowledged handovers",
             value: ackCount,
             tone: ackCount > 0 ? "success" : "neutral",
             icon: <CheckCircle2 className="w-4 h-4" />,
@@ -282,7 +282,7 @@ export function LiveTransmittalHandoverView() {
                   <tr className="border-b border-border text-left text-xs text-muted-foreground">
                     <th className="py-2.5 pr-3">Transmittal #</th>
                     <th className="py-2.5 pr-3">Project</th>
-                    <th className="py-2.5 pr-3">Subject & Purpose</th>
+                    <th className="py-2.5 pr-3">Subject & purpose</th>
                     <th className="py-2.5 pr-3">Recipient</th>
                     <th className="py-2.5 pr-3">Drawings</th>
                     <th className="py-2.5 pr-3">Status</th>
@@ -295,7 +295,7 @@ export function LiveTransmittalHandoverView() {
                     <tr key={t.id} className="hover:bg-elevated/50">
                       <td className="py-2.5 pr-3 font-medium whitespace-nowrap">
                         <div>{t.transmittalNumber}</div>
-                        <span className="text-[11px] text-muted-foreground">{t.direction}</span>
+                        <span className="text-xs text-muted-foreground">{t.direction}</span>
                       </td>
                       <td className="py-2.5 pr-3">{t.projectName}</td>
                       <td className="py-2.5 pr-3">
@@ -372,7 +372,7 @@ export function LiveTransmittalHandoverView() {
         <div className="fixed inset-0 z-50 bg-[var(--overlay)] flex items-center justify-center p-4">
           <div className="bg-surface border border-border rounded-lg w-full max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold">Issue Live Drawing Transmittal</h3>
+              <h3 className="text-base font-semibold">Issue live drawing transmittal</h3>
               <button
                 type="button"
                 onClick={() => setShowCreate(false)}
@@ -410,8 +410,8 @@ export function LiveTransmittalHandoverView() {
                     onChange={(e) => setDirection(e.target.value as "OUTBOUND" | "INBOUND")}
                     className="w-full px-3 py-2 min-h-11 rounded-md border border-border bg-surface text-sm"
                   >
-                    <option value="OUTBOUND">Outbound (Issue to Site / Consultant)</option>
-                    <option value="INBOUND">Inbound (Received from Consultant)</option>
+                    <option value="OUTBOUND">Outbound (issue to site / consultant)</option>
+                    <option value="INBOUND">Inbound (received from consultant)</option>
                   </select>
                 </div>
                 <div>
@@ -440,12 +440,12 @@ export function LiveTransmittalHandoverView() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium mb-1">Recipient Name</label>
+                  <label className="block text-xs font-medium mb-1">Recipient name</label>
                   <input
                     type="text"
                     value={recipientName}
                     onChange={(e) => setRecipientName(e.target.value)}
-                    placeholder="Site Engineer / Consultant Lead"
+                    placeholder="Site engineer / consultant lead"
                     className="w-full px-3 py-2 min-h-11 rounded-md border border-border bg-surface text-sm"
                   />
                 </div>
@@ -461,7 +461,7 @@ export function LiveTransmittalHandoverView() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium mb-1">Receiving Department</label>
+                  <label className="block text-xs font-medium mb-1">Receiving department</label>
                   <select
                     value={recipientDepartmentId}
                     onChange={(e) => setRecipientDepartmentId(e.target.value)}
@@ -482,7 +482,7 @@ export function LiveTransmittalHandoverView() {
                     required
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}
-                    placeholder="GFC Structural Package — Tower A"
+                    placeholder="GFC structural package — tower A"
                     className="w-full px-3 py-2 min-h-11 rounded-md border border-border bg-surface text-sm"
                   />
                 </div>
@@ -510,7 +510,7 @@ export function LiveTransmittalHandoverView() {
                           />
                           <span className="font-medium">{d.drawingNumber}</span>
                           <span className="text-muted-foreground truncate flex-1">{d.title}</span>
-                          <span className="text-[11px] text-muted-foreground">Rev {d.currentRevNo}</span>
+                          <span className="text-xs text-muted-foreground">Rev {d.currentRevNo}</span>
                         </label>
                       );
                     })
@@ -591,7 +591,7 @@ export function LiveTransmittalHandoverView() {
           <div className="bg-surface border border-border rounded-lg w-full max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto p-6 space-y-4">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <p className="text-xs text-muted-foreground theme-label">Drawing Transmittal Slip</p>
+                <p className="text-xs text-muted-foreground theme-label">Drawing transmittal slip</p>
                 <h3 className="text-lg font-semibold">{activeSlip.transmittalNumber}</h3>
               </div>
               <div className="flex gap-2 print:hidden">

@@ -63,7 +63,7 @@ export function DesignIntelligenceView() {
           onChange={(e) => setProjectFilter(e.target.value)}
           className="px-3 py-2 min-h-11 rounded-md border border-border bg-surface text-sm"
         >
-          <option value="">All Projects</option>
+          <option value="">All projects</option>
           {(data?.projects || []).map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -78,7 +78,7 @@ export function DesignIntelligenceView() {
             className="inline-flex items-center gap-1.5 px-3 py-2 min-h-11 rounded-md border border-border bg-surface text-sm hover:bg-elevated"
           >
             <Download className="w-4 h-4" />
-            Export Register CSV
+            Export register CSV
           </button>
           <button
             type="button"
@@ -106,28 +106,28 @@ export function DesignIntelligenceView() {
             items={[
               {
                 id: "gfc",
-                label: "GFC Readiness Index",
+                label: "GFC readiness index",
                 value: `${data.gfcReadinessPct}%`,
                 sublabel: `${data.gfcApprovedCount} / ${data.totalDrawings} drawings ready`,
                 tone: "success",
               },
               {
                 id: "churn",
-                label: "High Revision Churn",
+                label: "High revision churn",
                 value: data.highChurnCount,
                 sublabel: "Drawings with 2+ revisions",
                 tone: data.highChurnCount > 0 ? "warning" : "neutral",
               },
               {
                 id: "stalled",
-                label: "Stalled Trackers",
+                label: "Stalled trackers",
                 value: data.stalledCount,
                 sublabel: "Idle 7+ days",
                 tone: data.stalledCount > 0 ? "info" : "neutral",
               },
               {
                 id: "overdue",
-                label: "Overdue Expected",
+                label: "Overdue expected",
                 value: data.overdueExpectedCount,
                 sublabel: "Unmatched past due date",
                 tone: data.overdueExpectedCount > 0 ? "danger" : "neutral",
@@ -174,7 +174,7 @@ export function DesignIntelligenceView() {
                     <div key={a.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${SEV_CLASS[a.severity]}`}>
+                          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${SEV_CLASS[a.severity]}`}>
                             <AlertTriangle className="w-3 h-3" />
                             {a.severity}
                           </span>

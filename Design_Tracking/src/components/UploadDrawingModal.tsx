@@ -23,6 +23,7 @@ import { AppCard, AppCardContent, AppCardHeader, AppCardTitle } from "@/componen
 import { toast } from "react-toastify";
 import { fetchDmacSetupAction, defineBuildingFloorsAction, submitNewDrawingAction, submitDrawingRevisionAction, scheduleRecurringFloorDrawingsAction, fetchPendingScheduledDrawingsAction, type DmacSetup, type PendingScheduledDrawingItem } from "@/lib/actions/dmac-drawings";
 import { designDate } from "../utils/designDate";
+import { todayIST } from "@/lib/utils/date-utils";
 
 export interface UploadDrawingPrefill {
   projectId?: string;
@@ -753,7 +754,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
         const firstRes = await submitNewDrawingAction(fd);
         if (!firstRes.success) throw new Error(firstRes.error);
 
-        const baseDate = plannedSubmission || drawingDate || new Date().toISOString().split("T")[0];
+        const baseDate = plannedSubmission || drawingDate || todayIST();
         let scheduledCount = 0;
         if (remainingFloors.length > 0) {
           const schedRes = await scheduleRecurringFloorDrawingsAction({
@@ -872,7 +873,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
       iconBg="bg-success-soft text-success-text border-success-border"
       description="Register new CAD, DWG, DXF, STEP, or PDF revision into the official drawing control register."
       breadcrumbs={[
-        { label: "Drawing Register", onClick: onClose },
+        { label: "Drawing register", onClick: onClose },
         { label: isCreate ? "Upload drawing sheet" : d?.code ?? "Drawing" }
       ]}
       onBack={onClose}
@@ -918,7 +919,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                   : "text-muted-foreground hover:text-foreground hover:bg-surface"
               }`}
             >
-              Register New Drawing
+              Register new drawing
             </button>
             <button
               type="button"
@@ -929,7 +930,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                   : "text-muted-foreground hover:text-foreground hover:bg-surface"
               }`}
             >
-              Upload Design to Auto-Scheduled Floor / Task
+              Upload design to auto-scheduled floor / task
             </button>
           </div>
         )}
@@ -982,7 +983,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                 </div>
               ) : (
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-foreground">Building / tower (Sub-project)</label>
+                  <label className="text-xs font-semibold text-foreground">Building / tower (sub-project)</label>
                   <select
                     value={buildingId}
                     disabled
@@ -1171,7 +1172,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                       </select>
                     ) : (
                       <p className="text-xs text-muted-foreground">
-                        No pending auto-scheduled floor drawings found for this project/tower/discipline. Switch to <strong>Register New Drawing</strong> to create one.
+                        No pending auto-scheduled floor drawings found for this project/tower/discipline. Switch to <strong>Register new drawing</strong> to create one.
                       </p>
                     )}
                   </div>
@@ -1182,7 +1183,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                       Floors this sheet covers <span className="font-normal text-muted-foreground">(first ticked is primary; pick multiple for typical-floor or batch creation)</span>
                     </label>
                     {building && building.floors.length > 0 && (
-                      <div className="flex items-center gap-2 text-[11px]">
+                      <div className="flex items-center gap-2 text-xs">
                         <button
                           type="button"
                           onClick={() => setFloorIds([...building.floors].sort((a, b) => a.floorOrder - b.floorOrder).map((f) => f.id))}
@@ -1212,7 +1213,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                             key={f.id}
                             type="button"
                             onClick={() => setFloorIds((cur) => (on ? cur.filter((x) => x !== f.id) : [...cur, f.id]))}
-                            className={`h-8 px-2.5 rounded-md border text-[11px] font-mono font-semibold cursor-pointer transition-colors ${
+                            className={`h-8 px-2.5 rounded-md border text-xs font-mono font-semibold cursor-pointer transition-colors ${
                               on ? "border-primary bg-primary/10 text-primary" : "border-border bg-background text-muted-foreground hover:text-foreground"
                             }`}
                           >
@@ -1227,7 +1228,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
 
                   {/* Inline Floor Generator (e.g., define 10 floors right here) */}
                   <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/60">
-                    <span className="text-[11px] font-semibold text-muted-foreground">Define floors for {building?.name || "tower"}:</span>
+                    <span className="text-xs font-semibold text-muted-foreground">Define floors for {building?.name || "tower"}:</span>
                     <input
                       type="number"
                       min={1}
@@ -1237,7 +1238,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                       aria-label="Number of floors"
                       className="h-8 w-20 rounded-md border border-border bg-background px-2 text-xs text-foreground font-mono"
                     />
-                    <label className="inline-flex items-center gap-1.5 text-[11px] text-foreground cursor-pointer">
+                    <label className="inline-flex items-center gap-1.5 text-xs text-foreground cursor-pointer">
                       <input
                         type="checkbox"
                         checked={floorGenIncludeGround}
@@ -1368,7 +1369,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
               </div>
             </div>
             {recordMode === "edit" && (
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Drawing number and revision are fixed once registered. A new revision or file goes through Review.
               </p>
             )}
@@ -1394,10 +1395,10 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                   className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
                 >
                   <option value="">Select type (optional)</option>
-                  <option value="General Arrangement">General Arrangement</option>
-                  <option value="Detail Drawing">Detail Drawing</option>
-                  <option value="Shop Drawing">Shop Drawing</option>
-                  <option value="Section / Elevation">Section / Elevation</option>
+                  <option value="General Arrangement">General arrangement</option>
+                  <option value="Detail Drawing">Detail drawing</option>
+                  <option value="Shop Drawing">Shop drawing</option>
+                  <option value="Section / Elevation">Section / elevation</option>
                   <option value="Schematic">Schematic</option>
                   <option value="As-Built">As-Built</option>
                   <option value="Other">Other</option>
@@ -1422,7 +1423,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                     {fileSize ? `File Size: ${fileSize}` : "File size will be calculated after file selection"}
                   </span>
                   {fileTypeLabel && (
-                    <span className="text-[11px] font-mono text-foreground">{fileTypeLabel}</span>
+                    <span className="text-xs font-mono text-foreground">{fileTypeLabel}</span>
                   )}
                 </div>
               </div>
@@ -1448,7 +1449,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                 <FileText className="h-4 w-4 text-success-text" />
                 <span>Digital CAD / PDF file attachment</span>
               </div>
-              <span className="text-[11px] font-normal text-muted-foreground">
+              <span className="text-xs font-normal text-muted-foreground">
                 Supported: PDF, DWG, DXF, ZIP, PNG, JPG, TIFF (up to 28 MB)
               </span>
             </AppCardTitle>
@@ -1476,7 +1477,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                     <div className="text-xs font-semibold text-foreground truncate">
                       {d?.fileName || (d?.fileUrl ? "Attached drawing file" : "No file attached")}
                     </div>
-                    <div className="text-[11px] text-muted-foreground font-mono mt-0.5">
+                    <div className="text-xs text-muted-foreground font-mono mt-0.5">
                       {d?.fileSize || "—"} · Rev {d?.revision} · {d?.submittedDate ? `submitted ${designDate(d.submittedDate)}` : "not submitted yet"}
                     </div>
                   </div>
@@ -1526,7 +1527,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                     <div className="text-xs font-semibold text-foreground truncate select-all">
                       {selectedFile.name}
                     </div>
-                    <div className="text-[11px] text-muted-foreground font-mono flex items-center gap-2 mt-0.5">
+                    <div className="text-xs text-muted-foreground font-mono flex items-center gap-2 mt-0.5">
                       <span>{fileSize}</span>
                       <span>•</span>
                       <span className="text-success-text flex items-center gap-0.5 font-semibold">
@@ -1599,7 +1600,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                   <div className="p-3 rounded-lg border border-border bg-surface flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-foreground truncate">{stagedCadFile.name}</div>
-                      <div className="text-[11px] text-muted-foreground font-mono">{formatBytes(stagedCadFile.size)}</div>
+                      <div className="text-xs text-muted-foreground font-mono">{formatBytes(stagedCadFile.size)}</div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       {cadPreviewUrl && (

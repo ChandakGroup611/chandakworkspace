@@ -40,6 +40,7 @@ import { fetchAllRevisionLogsAction, type LiveRevisionLogItem } from "@/lib/acti
 import { fetchDrawingFieldAuditAction } from "@/lib/actions/drawing-coordination";
 import type { UnifiedDesignAuditItem } from "@/lib/design/field-audit";
 import { PenTool } from "lucide-react";
+import { todayIST } from "@/lib/utils/date-utils";
 
 interface RevisionHistoryProps {
   drawings: DrawingItem[];
@@ -282,7 +283,7 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `Chandak_Drawing_Revisions_${new Date().toISOString().split("T")[0]}.csv`);
+    link.setAttribute("download", `Chandak_Drawing_Revisions_${todayIST()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -321,7 +322,7 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `Chandak_Audit_Trail_Foreign_Key_${new Date().toISOString().split("T")[0]}.csv`);
+    link.setAttribute("download", `Chandak_Audit_Trail_Foreign_Key_${todayIST()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -331,28 +332,28 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
     switch (action) {
       case "CASCADE_DELETE":
         return (
-          <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-danger-soft text-danger-text border border-danger-border inline-flex items-center gap-1 shadow-2xs">
+          <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-danger-soft text-danger-text border border-danger-border inline-flex items-center gap-1 shadow-2xs">
             <AlertTriangle className="h-3 w-3 text-danger-text" />
             <span>Cascade delete</span>
           </span>
         );
       case "DELETE":
         return (
-          <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-danger-soft text-danger-text border border-danger-border inline-flex items-center gap-1">
+          <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-danger-soft text-danger-text border border-danger-border inline-flex items-center gap-1">
             <Trash2 className="h-3 w-3 text-danger-text" />
             <span>Delete</span>
           </span>
         );
       case "UPDATE":
         return (
-          <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-info-soft text-info-text border border-info-border inline-flex items-center gap-1">
+          <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-info-soft text-info-text border border-info-border inline-flex items-center gap-1">
             <Edit2 className="h-3 w-3 text-info-text" />
             <span>Update</span>
           </span>
         );
       case "CREATE":
         return (
-          <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-success-soft text-success-text border border-success-border inline-flex items-center gap-1">
+          <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-success-soft text-success-text border border-success-border inline-flex items-center gap-1">
             <Plus className="h-3 w-3 text-success-text" />
             <span>Create</span>
           </span>
@@ -360,7 +361,7 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
       case "STATUS_CHANGE":
       default:
         return (
-          <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-surface text-accent-soft-text dark:text-muted-foreground border border-border inline-flex items-center gap-1">
+          <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-surface text-accent-soft-text dark:text-muted-foreground border border-border inline-flex items-center gap-1">
             <Layers className="h-3 w-3 text-accent-soft-text" />
             <span>Status change</span>
           </span>
@@ -371,20 +372,20 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
   const getEntityTypeBadge = (entityType?: string) => {
     switch (entityType) {
       case "PROJECT":
-        return <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-sunken text-foreground border border-border">Master project</span>;
+        return <span className="px-1.5 py-0.5 rounded text-xs font-semibold bg-sunken text-foreground border border-border">Master project</span>;
       case "SUB_PROJECT":
-        return <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-warning-soft text-warning-text border border-warning-border">Sub-Project</span>;
+        return <span className="px-1.5 py-0.5 rounded text-xs font-semibold bg-warning-soft text-warning-text border border-warning-border">Sub-Project</span>;
       case "TOWER":
-        return <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-info-soft text-info-text border border-info-border">Tower / wing</span>;
+        return <span className="px-1.5 py-0.5 rounded text-xs font-semibold bg-info-soft text-info-text border border-info-border">Tower / wing</span>;
       case "PACKAGE":
-        return <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-success-soft text-success-text border border-success-border">Work package</span>;
+        return <span className="px-1.5 py-0.5 rounded text-xs font-semibold bg-success-soft text-success-text border border-success-border">Work package</span>;
       case "CONSULTANT":
-        return <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-surface text-foreground dark:text-muted-foreground border border-border">Consultant</span>;
+        return <span className="px-1.5 py-0.5 rounded text-xs font-semibold bg-surface text-foreground dark:text-muted-foreground border border-border">Consultant</span>;
       case "AUTHORITY":
-        return <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-surface text-foreground dark:text-muted-foreground border border-border">Authority</span>;
+        return <span className="px-1.5 py-0.5 rounded text-xs font-semibold bg-surface text-foreground dark:text-muted-foreground border border-border">Authority</span>;
       case "MATRIX_CELL":
       default:
-        return <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-sunken text-muted-foreground border border-border">Matrix cell</span>;
+        return <span className="px-1.5 py-0.5 rounded text-xs font-semibold bg-sunken text-muted-foreground border border-border">Matrix cell</span>;
     }
   };
 
@@ -440,19 +441,19 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
             {/* Fast Stats Row */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="p-3 rounded-lg bg-surface border border-border">
-                <span className="text-[11px] font-semibold text-muted-foreground block">Total audit events</span>
+                <span className="text-xs font-semibold text-muted-foreground block">Total audit events</span>
                 <span className="text-lg font-semibold text-foreground font-mono">{auditStats.total}</span>
               </div>
               <div className="p-3 rounded-lg bg-danger-soft border border-danger-border">
-                <span className="text-[11px] font-semibold text-danger-text block">Deletions & cascades</span>
+                <span className="text-xs font-semibold text-danger-text block">Deletions & cascades</span>
                 <span className="text-lg font-semibold text-danger-text font-mono">{auditStats.deletes}</span>
               </div>
               <div className="p-3 rounded-lg bg-info-soft border border-info-border">
-                <span className="text-[11px] font-semibold text-info-text block">Master updates</span>
+                <span className="text-xs font-semibold text-info-text block">Master updates</span>
                 <span className="text-lg font-semibold text-info-text font-mono">{auditStats.updates}</span>
               </div>
               <div className="p-3 rounded-lg bg-success-soft border border-success-border">
-                <span className="text-[11px] font-semibold text-success-text block">Status / matrix fills</span>
+                <span className="text-xs font-semibold text-success-text block">Status / matrix fills</span>
                 <span className="text-lg font-semibold text-success-text font-mono">{auditStats.statusChanges + auditStats.creates}</span>
               </div>
             </div>
@@ -605,7 +606,7 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
           <div className="overflow-x-auto custom-scrollbar">
             <table className="w-full text-left text-xs border-collapse min-w-[1100px]">
               <thead>
-                <tr className="bg-sunken border-b border-border text-[11px] text-muted-foreground font-semibold">
+                <tr className="bg-sunken border-b border-border text-xs text-muted-foreground font-semibold">
                   <th className="p-3.5 whitespace-nowrap min-w-[160px]">Timestamp & operator</th>
                   <th className="p-3.5 whitespace-nowrap min-w-[130px]">Action</th>
                   <th className="p-3.5 whitespace-nowrap min-w-[200px]">Target entity</th>
@@ -635,13 +636,13 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
                           {/* Timestamp & Operator */}
                           <td className="p-3.5 whitespace-nowrap min-w-[160px]">
                             <div>
-                              <span className="font-mono text-[11px] font-semibold text-foreground block">
+                              <span className="font-mono text-xs font-semibold text-foreground block">
                                 {formatDate(log.timestamp)}
                               </span>
-                              <span className="font-mono text-[11px] text-muted-foreground block">
+                              <span className="font-mono text-xs text-muted-foreground block">
                                 {new Date(log.timestamp).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
                               </span>
-                              <span className="text-[11px] font-semibold text-accent-soft-text dark:text-muted-foreground block mt-0.5">
+                              <span className="text-xs font-semibold text-accent-soft-text dark:text-muted-foreground block mt-0.5">
                                 {log.changedBy || "Design Manager"}
                               </span>
                             </div>
@@ -666,27 +667,27 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
                           <td className="p-3.5 whitespace-nowrap min-w-[240px]">
                             <div className="flex flex-wrap gap-1 max-w-[280px]">
                               {log.projectName && (
-                                <span className="px-1.5 py-0.5 rounded text-[11px] bg-info-soft text-info-text border border-info-border font-medium truncate max-w-[130px]">
+                                <span className="px-1.5 py-0.5 rounded text-xs bg-info-soft text-info-text border border-info-border font-medium truncate max-w-[130px]">
                                   {log.projectName}
                                 </span>
                               )}
                               {log.towerName && (
-                                <span className="px-1.5 py-0.5 rounded text-[11px] bg-sunken text-foreground border border-border font-medium">
+                                <span className="px-1.5 py-0.5 rounded text-xs bg-sunken text-foreground border border-border font-medium">
                                   {log.towerName}
                                 </span>
                               )}
                               {log.packageName && (
-                                <span className="px-1.5 py-0.5 rounded text-[11px] bg-success-soft text-success-text border border-success-border font-medium truncate max-w-[130px]">
+                                <span className="px-1.5 py-0.5 rounded text-xs bg-success-soft text-success-text border border-success-border font-medium truncate max-w-[130px]">
                                   {log.packageName}
                                 </span>
                               )}
                               {log.consultantName && (
-                                <span className="px-1.5 py-0.5 rounded text-[11px] bg-surface text-foreground dark:text-muted-foreground border border-border font-medium truncate max-w-[130px]">
+                                <span className="px-1.5 py-0.5 rounded text-xs bg-surface text-foreground dark:text-muted-foreground border border-border font-medium truncate max-w-[130px]">
                                   {log.consultantName}
                                 </span>
                               )}
                               {!log.projectName && !log.towerName && !log.packageName && !log.consultantName && (
-                                <span className="text-[11px] text-muted-foreground italic">— Standalone —</span>
+                                <span className="text-xs text-muted-foreground italic">— Standalone —</span>
                               )}
                             </div>
                           </td>
@@ -699,7 +700,7 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
                             {log.foreignKeyDependencies && log.foreignKeyDependencies.length > 0 && (
                               <div className="mt-1 flex flex-wrap gap-1">
                                 {log.foreignKeyDependencies.map((dep, idx) => (
-                                  <span key={idx} className="px-1.5 py-0.2 rounded text-[11px] bg-warning-soft text-warning-text font-mono">
+                                  <span key={idx} className="px-1.5 py-0.2 rounded text-xs bg-warning-soft text-warning-text font-mono">
                                     {dep.count} {dep.referencedEntityType}
                                   </span>
                                 ))}
@@ -719,7 +720,7 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
                             <button
                               type="button"
                               onClick={() => setExpandedLogId(isExpanded ? null : log.id)}
-                              className="px-2 py-1 rounded-lg border border-border hover:bg-surface-hover text-muted-foreground hover:text-foreground text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                              className="px-2 py-1 rounded-lg border border-border hover:bg-surface-hover text-muted-foreground hover:text-foreground text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
                             >
                               <span>{isExpanded ? "Hide" : "Diff"}</span>
                               {isExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
@@ -737,16 +738,16 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
                                     <Info className="h-3.5 w-3.5 text-accent-soft-text" />
                                     <span>Audit snapshot & foreign key relationship inspection</span>
                                   </span>
-                                  <span className="font-mono text-[11px] text-muted-foreground">ID: {log.id}</span>
+                                  <span className="font-mono text-xs text-muted-foreground">ID: {log.id}</span>
                                 </div>
 
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                                   {/* Previous State Snapshot */}
                                   <div className="space-y-1">
-                                    <span className="text-[11px] font-semibold text-danger-text block">
+                                    <span className="text-xs font-semibold text-danger-text block">
                                       Previous state snapshot (before change):
                                     </span>
-                                    <pre className="p-2.5 rounded-lg bg-sunken border border-border text-[11px] font-mono text-muted-foreground overflow-x-auto max-h-48 custom-scrollbar">
+                                    <pre className="p-2.5 rounded-lg bg-sunken border border-border text-xs font-mono text-muted-foreground overflow-x-auto max-h-48 custom-scrollbar">
                                       {log.previousValue 
                                         ? JSON.stringify(log.previousValue, null, 2) 
                                         : (log.previousStatus ? `Status: ${log.previousStatus}\nPlanned Date: ${log.previousPlannedDate || "—"}\nActual Date: ${log.previousActualDate || "—"}` : "None / Initial State")}
@@ -755,10 +756,10 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
 
                                   {/* New State Snapshot */}
                                   <div className="space-y-1">
-                                    <span className="text-[11px] font-semibold text-success-text block">
+                                    <span className="text-xs font-semibold text-success-text block">
                                       New state snapshot (after change):
                                     </span>
-                                    <pre className="p-2.5 rounded-lg bg-sunken border border-border text-[11px] font-mono text-foreground overflow-x-auto max-h-48 custom-scrollbar">
+                                    <pre className="p-2.5 rounded-lg bg-sunken border border-border text-xs font-mono text-foreground overflow-x-auto max-h-48 custom-scrollbar">
                                       {log.newValue 
                                         ? JSON.stringify(log.newValue, null, 2) 
                                         : (log.action === "DELETE" || log.action === "CASCADE_DELETE" ? "DELETED (Purged from active dataset)" : `Status: ${log.newStatus || "—"}\nPlanned Date: ${log.newPlannedDate || "—"}\nActual Date: ${log.newActualDate || "—"}`)}
@@ -792,7 +793,7 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
           <div className="overflow-x-auto custom-scrollbar">
             <table className="w-full text-left text-xs border-collapse min-w-[1250px]">
               <thead>
-                <tr className="bg-sunken border-b border-border text-[11px] text-muted-foreground font-semibold">
+                <tr className="bg-sunken border-b border-border text-xs text-muted-foreground font-semibold">
                   <th className="p-3.5 whitespace-nowrap min-w-[260px]">Drawing code & discipline</th>
                   <th className="p-3.5 whitespace-nowrap min-w-[160px]">Project</th>
                   <th className="p-3.5 text-center whitespace-nowrap min-w-[140px]">Version delta</th>
@@ -817,7 +818,7 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
                           <span className="font-mono font-semibold text-foreground block text-xs whitespace-nowrap select-all">
                             {entry.drawingCode}
                           </span>
-                          <span className="text-[11px] text-muted-foreground whitespace-nowrap block mt-0.5">
+                          <span className="text-xs text-muted-foreground whitespace-nowrap block mt-0.5">
                             {entry.drawingTitle}
                           </span>
                         </div>
@@ -845,17 +846,17 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
                         </p>
                         <div className="flex flex-wrap items-center gap-2 mt-1">
                           {entry.reviewCode && (
-                            <span className="px-1.5 py-0.5 rounded bg-sunken border border-border font-mono text-[10px] font-semibold text-foreground">
+                            <span className="px-1.5 py-0.5 rounded bg-sunken border border-border font-mono text-xs font-semibold text-foreground">
                               Code {entry.reviewCode}
                             </span>
                           )}
                           {entry.reviewRemarks && (
-                            <span className="text-[11px] text-muted-foreground truncate max-w-[240px]" title={entry.reviewRemarks}>
+                            <span className="text-xs text-muted-foreground truncate max-w-[240px]" title={entry.reviewRemarks}>
                               {entry.reviewRemarks}
                             </span>
                           )}
                           {entry.certifiedGfcDate && (
-                            <span className="text-[11px] text-success-text font-semibold inline-flex items-center gap-1 whitespace-nowrap">
+                            <span className="text-xs text-success-text font-semibold inline-flex items-center gap-1 whitespace-nowrap">
                               <CheckCircle2 className="h-3 w-3 shrink-0" />
                               <span>Certified GFC on {designDate(entry.certifiedGfcDate)}</span>
                             </span>
@@ -865,20 +866,20 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
                       <td className="p-3.5 font-medium text-foreground whitespace-nowrap min-w-[180px]">
                         {entry.consultant}
                       </td>
-                      <td className="p-3.5 font-mono text-[11px] text-muted-foreground whitespace-nowrap min-w-[140px]">
+                      <td className="p-3.5 font-mono text-xs text-muted-foreground whitespace-nowrap min-w-[140px]">
                         {entry.submittedDate ? designDate(entry.submittedDate) : "—"}
                       </td>
-                      <td className="p-3.5 text-right font-mono text-[11px] text-muted-foreground whitespace-nowrap min-w-[190px]">
+                      <td className="p-3.5 text-right font-mono text-xs text-muted-foreground whitespace-nowrap min-w-[190px]">
                         <div className="inline-flex items-center justify-end gap-1.5">
                           <span>{entry.fileSize}</span>
                           <button
                             type="button"
                             onClick={() => void openFieldAuditForDrawing(entry)}
-                            className="h-7 px-2 rounded-lg border border-border bg-surface hover:bg-sunken text-foreground text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                            title="Inspect Field-to-Field Change History"
+                            className="h-7 px-2 rounded-lg border border-border bg-surface hover:bg-sunken text-foreground text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            title="Inspect field-to-field change history"
                           >
                             <History className="h-3 w-3 text-primary" />
-                            <span>Field Logs</span>
+                            <span>Field logs</span>
                           </button>
                           {onOpenMarkupStudio && (
                             <button
@@ -892,8 +893,8 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
                                   project: entry.project,
                                 })
                               }
-                              className="h-7 px-2 rounded-lg border border-border bg-surface hover:bg-sunken text-foreground text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                              title="Open Markup Studio & Compare Revisions"
+                              className="h-7 px-2 rounded-lg border border-border bg-surface hover:bg-sunken text-foreground text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                              title="Open markup studio & compare revisions"
                             >
                               <PenTool className="h-3 w-3 text-primary" />
                               <span>Compare</span>
@@ -922,7 +923,7 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
                   <History className="h-4 w-4 text-primary" />
                   <span>Field-to-Field Audit Log — {fieldAuditDrawing.code}</span>
                 </div>
-                <div className="text-[11px] text-muted-foreground">{fieldAuditDrawing.title}</div>
+                <div className="text-xs text-muted-foreground">{fieldAuditDrawing.title}</div>
               </div>
               <button
                 type="button"
@@ -944,23 +945,23 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
                   <div key={a.id} className="p-3 rounded-lg border border-border bg-sunken/30 space-y-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="px-1.5 py-0.5 rounded bg-surface border border-border text-[10px] font-mono">
+                        <span className="px-1.5 py-0.5 rounded bg-surface border border-border text-xs font-mono">
                           {a.entityType}
                         </span>
                         <span className="font-semibold text-foreground">{a.action.replace(/_/g, " ")}</span>
                         {a.fieldLabel && <span className="text-primary font-medium">· {a.fieldLabel}</span>}
                       </div>
-                      <span className="font-mono text-[11px] text-muted-foreground">R{a.revisionNo}</span>
+                      <span className="font-mono text-xs text-muted-foreground">R{a.revisionNo}</span>
                     </div>
                     {(a.oldDisplay !== null || a.newDisplay !== null) && (
-                      <div className="flex flex-wrap items-center gap-1.5 bg-surface border border-border rounded px-2 py-1 text-[11px]">
+                      <div className="flex flex-wrap items-center gap-1.5 bg-surface border border-border rounded px-2 py-1 text-xs">
                         <span className="text-danger-text line-through break-all">{a.oldDisplay ?? "—"}</span>
                         <span className="text-muted-foreground">&rarr;</span>
                         <span className="text-success-text font-semibold break-all">{a.newDisplay ?? "—"}</span>
                       </div>
                     )}
-                    {a.reason && <div className="text-[11px] text-muted-foreground">{a.reason}</div>}
-                    <div className="text-[10px] text-muted-foreground flex justify-between">
+                    {a.reason && <div className="text-xs text-muted-foreground">{a.reason}</div>}
+                    <div className="text-xs text-muted-foreground flex justify-between">
                       <span>{a.actorName}{a.actorDepartmentName ? ` (${a.actorDepartmentName})` : ""}</span>
                       <span>{new Date(a.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })}</span>
                     </div>

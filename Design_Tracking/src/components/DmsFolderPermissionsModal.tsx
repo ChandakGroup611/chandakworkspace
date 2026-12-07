@@ -323,7 +323,7 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
                 <h2 className="text-base sm:text-lg font-semibold text-foreground truncate">
                   Folder access & permissions
                 </h2>
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sunken text-foreground border border-border">
+                <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-sunken text-foreground border border-border">
                   {folder.name}
                 </span>
               </div>
@@ -350,7 +350,7 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
               onClick={() => setPermTab("FOLDER")}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${permTab === "FOLDER" ? "bg-primary text-primary-foreground" : "border border-border text-muted-foreground"}`}
             >
-              Folder Access
+              Folder access
             </button>
             <button
               type="button"
@@ -371,7 +371,7 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
               }}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${permTab === "DOCTYPE" ? "bg-primary text-primary-foreground" : "border border-border text-muted-foreground"}`}
             >
-              Doc-Type Rights (Layer 4)
+              Doc-type rights (layer 4)
             </button>
           </div>
 
@@ -409,9 +409,9 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
               </div>
               <div className="overflow-x-auto border border-border rounded-lg">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-sunken border-b border-border text-[11px] font-semibold text-muted-foreground">
+                  <thead className="bg-sunken border-b border-border text-xs font-semibold text-muted-foreground">
                     <tr>
-                      <th className="py-2 px-3">Document Type</th>
+                      <th className="py-2 px-3">Document type</th>
                       <th className="py-2 px-2 text-center">Add</th>
                       <th className="py-2 px-2 text-center">View</th>
                       <th className="py-2 px-2 text-center">Edit</th>
@@ -473,7 +473,7 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
                 <Layers className="h-4 w-4 text-primary" />
                 <span className="text-xs font-semibold text-foreground">Permission inheritance</span>
               </div>
-              <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+              <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
                 inheritPermissions 
                   ? "bg-info-soft text-info-text border border-info-border" 
                   : "bg-warning-soft text-warning-text border border-warning-border"
@@ -497,7 +497,7 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
                 />
                 <div>
                   <p className="text-xs font-semibold text-foreground">Inherit from parent folder</p>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                  <p className="text-xs text-muted-foreground mt-0.5">
                     Users who have access to parent folders automatically receive access to this folder.
                   </p>
                 </div>
@@ -517,7 +517,7 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
                 />
                 <div>
                   <p className="text-xs font-semibold text-foreground">Custom permissions (break inheritance)</p>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                  <p className="text-xs text-muted-foreground mt-0.5">
                     Define an explicit list of authorised users and their specific View, Upload, Download, and Delete rights.
                   </p>
                 </div>
@@ -533,7 +533,7 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
                   <Users className="h-3.5 w-3.5 text-primary" />
                   <span>Folder access list ({assignedPermissions.length} User{assignedPermissions.length !== 1 ? "s" : ""})</span>
                 </h3>
-                <p className="text-[11px] text-muted-foreground mt-0.5">
+                <p className="text-xs text-muted-foreground mt-0.5">
                   Configure who can view, upload, download, and delete documents under this folder.
                 </p>
               </div>
@@ -641,7 +641,7 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
                   className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-foreground"
                 >
                   <option value="">+ Add Role…</option>
-                  <option value="DESIGN_ADMIN">Design Admin</option>
+                  <option value="DESIGN_ADMIN">Design admin</option>
                   <option value="DESIGN_ARCHITECT">Architect</option>
                   <option value="DESIGN_ENGINEER">Engineer</option>
                   <option value="DESIGN_REVIEWER">Reviewer / QC</option>
@@ -668,7 +668,7 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
                     <Search className="h-4 w-4 text-primary" />
                     <span className="text-xs font-semibold text-foreground">Select multiple workspace users</span>
                   </div>
-                  <div className="flex items-center gap-2 text-[11px]">
+                  <div className="flex items-center gap-2 text-xs">
                     <button
                       type="button"
                       onClick={selectAllFilteredUsers}
@@ -727,17 +727,17 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
                             />
                             <div className="min-w-0">
                               <p className="font-semibold text-foreground truncate">{user.fullName}</p>
-                              <p className="text-[11px] text-muted-foreground truncate">{user.email}</p>
+                              <p className="text-xs text-muted-foreground truncate">{user.email}</p>
                             </div>
                           </div>
 
                           <div className="flex items-center gap-1.5 shrink-0">
                             {user.departmentName && (
-                              <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-sunken text-muted-foreground border border-border">
+                              <span className="text-xs font-mono px-2 py-0.5 rounded-md bg-sunken text-muted-foreground border border-border">
                                 {user.departmentName}
                               </span>
                             )}
-                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-accent-soft text-primary border border-border-active">
+                            <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-accent-soft text-primary border border-border-active">
                               {user.roleCode || "USER"}
                             </span>
                           </div>
@@ -750,7 +750,7 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
                 {/* Bottom Preset & Add Button */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-border">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-muted-foreground font-semibold">Initial Preset:</span>
+                    <span className="text-xs text-muted-foreground font-semibold">Initial preset:</span>
                     <select
                       value={defaultPresetForNewUsers}
                       onChange={(e) => setDefaultPresetForNewUsers(e.target.value as any)}
@@ -808,7 +808,7 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
                     <th className="py-2.5 px-2 text-center w-20" title="Can approve/reject QA & QC documents in this folder">
                       <div className="flex flex-col items-center gap-0.5">
                         <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
-                        <span>QA Approve</span>
+                        <span>QA approve</span>
                       </div>
                     </th>
                     <th className="py-2.5 px-2 text-center w-20" title="Can manage folder permissions and settings">
@@ -833,7 +833,7 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
                       <td colSpan={9} className="py-8 text-center text-muted-foreground space-y-1.5">
                         <Users className="h-6 w-6 mx-auto opacity-40 text-primary" />
                         <p className="font-semibold text-xs text-foreground">No explicit users assigned.</p>
-                        <p className="text-[11px]">
+                        <p className="text-xs">
                           {inheritPermissions 
                             ? "All users inherit permissions from the parent folder." 
                             : "Click '+ Add Users' above to grant access."}
@@ -866,7 +866,7 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
                               <p className="font-semibold text-foreground truncate">
                                 {displayTitle}
                               </p>
-                              <p className="text-[11px] text-muted-foreground truncate font-mono">
+                              <p className="text-xs text-muted-foreground truncate font-mono">
                                 {displaySub}
                               </p>
                             </div>
@@ -939,7 +939,7 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
                             <button
                               type="button"
                               onClick={() => applyPresetToRow(index, "VIEW_ONLY")}
-                              className="px-1.5 py-0.5 rounded text-[11px] bg-sunken hover:bg-surface-hover text-muted-foreground hover:text-foreground cursor-pointer"
+                              className="px-1.5 py-0.5 rounded text-xs bg-sunken hover:bg-surface-hover text-muted-foreground hover:text-foreground cursor-pointer"
                               title="Set view & download only"
                             >
                               Read
@@ -947,7 +947,7 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
                             <button
                               type="button"
                               onClick={() => applyPresetToRow(index, "CONTRIBUTOR")}
-                              className="px-1.5 py-0.5 rounded text-[11px] bg-accent-soft text-primary hover:bg-accent-soft font-semibold cursor-pointer"
+                              className="px-1.5 py-0.5 rounded text-xs bg-accent-soft text-primary hover:bg-accent-soft font-semibold cursor-pointer"
                               title="Set view + upload + download"
                             >
                               Edit
@@ -955,7 +955,7 @@ export const DmsFolderPermissionsModal: React.FC<DmsFolderPermissionsModalProps>
                             <button
                               type="button"
                               onClick={() => applyPresetToRow(index, "FULL_ACCESS")}
-                              className="px-1.5 py-0.5 rounded text-[11px] bg-accent-soft text-accent-soft-text hover:bg-accent-soft font-semibold cursor-pointer"
+                              className="px-1.5 py-0.5 rounded text-xs bg-accent-soft text-accent-soft-text hover:bg-accent-soft font-semibold cursor-pointer"
                               title="Set full admin rights"
                             >
                               Full

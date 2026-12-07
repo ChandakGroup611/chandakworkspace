@@ -1,4 +1,5 @@
 import { DrawingItem, DrawingStatus, ConsultantPartner, GfcRelease, DesignDiscipline } from "../types";
+import { todayIST } from "@/lib/utils/date-utils";
 
 /**
  * Design Tracking Module Service Client
@@ -58,7 +59,7 @@ export class DesignTrackingService {
     this.drawings[idx] = {
       ...this.drawings[idx],
       status: newStatus,
-      approvedDate: newStatus === "Approved (GFC)" ? (approvedDate || new Date().toISOString().split("T")[0]) : this.drawings[idx].approvedDate
+      approvedDate: newStatus === "Approved (GFC)" ? (approvedDate || todayIST()) : this.drawings[idx].approvedDate
     };
 
     return this.drawings[idx];

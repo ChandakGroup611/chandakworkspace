@@ -299,13 +299,13 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
         activeChips={
           totalActiveFilterCount > 0 ? (
             <>
-              <span className="text-[11px] font-semibold text-muted mr-1 shrink-0">
+              <span className="text-xs font-semibold text-muted mr-1 shrink-0">
                 Active filters:
               </span>
               {selectedStatusFilters.map((st) => (
                 <span
                   key={`st-${st}`}
-                  className="px-2 py-0.5 rounded-full bg-sunken text-foreground border border-border text-[11px] font-medium inline-flex items-center gap-1"
+                  className="px-2 py-0.5 rounded-full bg-sunken text-foreground border border-border text-xs font-medium inline-flex items-center gap-1"
                 >
                   <span>{st}</span>
                   <button
@@ -321,7 +321,7 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
               {selectedDisciplineFilters.map((d) => (
                 <span
                   key={`disc-${d}`}
-                  className="px-2 py-0.5 rounded-full bg-sunken text-foreground border border-border text-[11px] font-medium inline-flex items-center gap-1"
+                  className="px-2 py-0.5 rounded-full bg-sunken text-foreground border border-border text-xs font-medium inline-flex items-center gap-1"
                 >
                   <span>{d}</span>
                   <button
@@ -337,7 +337,7 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
               {selectedProjectFilters.map((p) => (
                 <span
                   key={`proj-${p}`}
-                  className="px-2 py-0.5 rounded-full bg-sunken text-foreground border border-border text-[11px] font-medium inline-flex items-center gap-1"
+                  className="px-2 py-0.5 rounded-full bg-sunken text-foreground border border-border text-xs font-medium inline-flex items-center gap-1"
                 >
                   <span>{p}</span>
                   <button
@@ -374,13 +374,13 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
                   <span className="font-mono font-semibold text-xs text-foreground bg-sunken px-2 py-0.5 rounded border border-border">
                     {drawing.code}
                   </span>
-                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sunken text-muted-foreground">
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-sunken text-muted-foreground">
                     {drawing.discipline}
                   </span>
-                  <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded bg-info-soft text-info-text border border-info-border">
+                  <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-info-soft text-info-text border border-info-border">
                     Rev {drawing.revision}
                   </span>
-                  <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
+                  <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${
                     drawing.status === "Approved (GFC)" || drawing.status === "Site Handed Over"
                       ? "bg-success-soft text-success-text border-success-border"
                       : drawing.status === "Approved"
@@ -425,7 +425,7 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
                     type="button"
                     onClick={() => onOpenMarkupStudio(drawing)}
                     className="h-8 px-3 rounded-lg border border-border bg-surface hover:bg-sunken text-foreground text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer"
-                    title="Open interactive Vector Markup Studio & Compare"
+                    title="Open interactive vector markup studio & compare"
                   >
                     <PenTool className="h-3.5 w-3.5 text-primary" />
                     <span>Markup &amp; Compare</span>
@@ -458,7 +458,7 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
                     type="button"
                     onClick={() => setTrashTarget(drawing)}
                     className="h-8 px-2.5 rounded-lg border border-danger-border bg-danger-soft text-danger-text text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                    title="Move drawing to trash (Super Admin)"
+                    title="Move drawing to trash (super admin)"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     <span>Trash</span>

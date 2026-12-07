@@ -151,7 +151,7 @@ export const DesignMultiSelectDropdown: React.FC<DesignMultiSelectDropdownProps>
       >
         <div className="flex items-center gap-1.5 truncate">
           {icon && <span className={`shrink-0 ${themeClasses.icon}`}>{icon}</span>}
-          <span className="text-[11px] font-semibold text-muted-foreground shrink-0">{label}:</span>
+          <span className="text-xs font-semibold text-muted-foreground shrink-0">{label}:</span>
           <span className="truncate font-medium" title={triggerText}>
             {triggerText}
           </span>
@@ -188,12 +188,12 @@ export const DesignMultiSelectDropdown: React.FC<DesignMultiSelectDropdownProps>
               <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
                 {icon && <span className={themeClasses.icon}>{icon}</span>}
                 <span>Filter by {label}</span>
-                <span className="text-[11px] px-1.5 py-0.2 rounded-md bg-sunken text-muted-foreground font-semibold">
+                <span className="text-xs px-1.5 py-0.2 rounded-md bg-sunken text-muted-foreground font-semibold">
                   {selectedValues.length}/{options.length}
                 </span>
               </span>
 
-              <div className="flex items-center gap-1.5 text-[11px]">
+              <div className="flex items-center gap-1.5 text-xs">
                 <button
                   type="button"
                   onClick={handleSelectAll}
@@ -283,7 +283,7 @@ export const DesignMultiSelectDropdown: React.FC<DesignMultiSelectDropdownProps>
                           {option.label}
                         </span>
                         {option.subtitle && (
-                          <span className="text-[11px] text-muted-foreground block truncate">
+                          <span className="text-xs text-muted-foreground block truncate">
                             {option.subtitle}
                           </span>
                         )}
@@ -294,7 +294,7 @@ export const DesignMultiSelectDropdown: React.FC<DesignMultiSelectDropdownProps>
                     <div className="shrink-0 flex items-center gap-1.5">
                       {option.badge && (
                         <span
-                          className={`text-[11px] px-1.5 py-0.5 rounded-md font-semibold ${
+                          className={`text-xs px-1.5 py-0.5 rounded-md font-semibold ${
                             option.badgeColor ||
                             (option.badge === "Onboard"
                               ? "bg-success-soft text-success-text border border-success-border"
@@ -305,7 +305,7 @@ export const DesignMultiSelectDropdown: React.FC<DesignMultiSelectDropdownProps>
                         </span>
                       )}
                       {typeof option.count === "number" && (
-                        <span className="text-[11px] font-mono text-muted-foreground bg-sunken px-1.5 py-0.5 rounded-md">
+                        <span className="text-xs font-mono text-muted-foreground bg-sunken px-1.5 py-0.5 rounded-md">
                           {option.count}
                         </span>
                       )}
@@ -317,7 +317,7 @@ export const DesignMultiSelectDropdown: React.FC<DesignMultiSelectDropdownProps>
           </div>
 
           {/* Menu Footer */}
-          <div className="p-2 border-t border-border bg-sunken flex items-center justify-between text-[11px]">
+          <div className="p-2 border-t border-border bg-sunken flex items-center justify-between text-xs">
             <span className="text-muted-foreground">
               {selectedValues.length === 0
                 ? `Showing all ${options.length}`

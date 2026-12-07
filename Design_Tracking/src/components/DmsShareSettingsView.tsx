@@ -61,7 +61,7 @@ export function DmsShareSettingsView() {
         <div className="rounded-lg border border-border bg-sunken/40 p-4 space-y-3">
           <div className="flex items-center gap-2 font-semibold text-sm text-foreground">
             <ShieldCheck className="h-4 w-4 text-primary" />
-            <span>Folder Sharing Methods</span>
+            <span>Folder sharing methods</span>
           </div>
           <div className="space-y-2.5">
             {(
@@ -86,7 +86,7 @@ export function DmsShareSettingsView() {
                 />
                 <span>
                   <span className="font-semibold text-foreground block">{label}</span>
-                  <span className="text-[11px] text-muted-foreground">{hint}</span>
+                  <span className="text-xs text-muted-foreground">{hint}</span>
                 </span>
               </label>
             ))}
@@ -97,7 +97,7 @@ export function DmsShareSettingsView() {
         <div className="rounded-lg border border-border bg-sunken/40 p-4 space-y-3">
           <div className="flex items-center gap-2 font-semibold text-sm text-foreground">
             <ShieldCheck className="h-4 w-4 text-primary" />
-            <span>Document Sharing Methods</span>
+            <span>Document sharing methods</span>
           </div>
           <div className="space-y-2.5">
             {(
@@ -122,7 +122,7 @@ export function DmsShareSettingsView() {
                 />
                 <span>
                   <span className="font-semibold text-foreground block">{label}</span>
-                  <span className="text-[11px] text-muted-foreground">{hint}</span>
+                  <span className="text-xs text-muted-foreground">{hint}</span>
                 </span>
               </label>
             ))}
@@ -144,7 +144,7 @@ export function DmsShareSettingsView() {
             />
             <span>
               <span className="font-semibold text-foreground block">Inherit folder permissions by default</span>
-              <span className="text-[11px] text-muted-foreground">New subfolders and documents inherit parent folder access unless overridden.</span>
+              <span className="text-xs text-muted-foreground">New subfolders and documents inherit parent folder access unless overridden.</span>
             </span>
           </label>
           <label className="flex items-start gap-2.5 p-2.5 rounded-lg border border-border bg-surface cursor-pointer">
@@ -157,7 +157,7 @@ export function DmsShareSettingsView() {
             />
             <span>
               <span className="font-semibold text-foreground block">Allow document-level restrictions</span>
-              <span className="text-[11px] text-muted-foreground">Authorized users can narrow access on individual documents below folder access.</span>
+              <span className="text-xs text-muted-foreground">Authorized users can narrow access on individual documents below folder access.</span>
             </span>
           </label>
         </div>

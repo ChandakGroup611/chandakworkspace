@@ -105,7 +105,7 @@ export function DmsFolderEditModal({
               autoFocus
               className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs text-foreground"
             />
-            <p className="mt-1 text-[11px] text-muted-foreground">
+            <p className="mt-1 text-xs text-muted-foreground">
               Renaming updates this folder path across all nested subfolders automatically.
             </p>
           </div>
@@ -129,7 +129,7 @@ export function DmsFolderEditModal({
                     key={c.key}
                     type="button"
                     onClick={() => setColorToken(c.key)}
-                    className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-medium cursor-pointer transition-colors ${
+                    className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
                       selected
                         ? "border-primary bg-accent-soft text-foreground font-semibold"
                         : "border-border bg-background text-muted-foreground hover:bg-sunken"
@@ -151,7 +151,7 @@ export function DmsFolderEditModal({
               Cancel
             </AppButton>
             <AppButton type="submit" size="sm" isLoading={saving} disabled={!name.trim()}>
-              Save Changes
+              Save changes
             </AppButton>
           </div>
         </form>
@@ -237,7 +237,7 @@ export function DmsDeleteFolderDependencyModal({
                 <Dms3dFolderIcon folderName={preflight.folderName} colorToken={folder.colorToken} className="h-7 w-7 shrink-0" />
                 <div className="min-w-0">
                   <div className="font-semibold text-foreground truncate">{preflight.folderName}</div>
-                  <div className="text-[11px] text-muted-foreground truncate">{preflight.displayPath}</div>
+                  <div className="text-xs text-muted-foreground truncate">{preflight.displayPath}</div>
                 </div>
               </div>
 
@@ -261,37 +261,37 @@ export function DmsDeleteFolderDependencyModal({
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 <div className="rounded-lg border border-border bg-background p-2.5">
-                  <div className="text-[11px] text-muted-foreground">Child Subfolders</div>
+                  <div className="text-xs text-muted-foreground">Child subfolders</div>
                   <div className="text-sm font-semibold text-foreground tabular-nums">
                     {preflight.dependencies.activeSubfoldersCount}
                   </div>
                 </div>
                 <div className="rounded-lg border border-border bg-background p-2.5">
-                  <div className="text-[11px] text-muted-foreground">Active Documents</div>
+                  <div className="text-xs text-muted-foreground">Active documents</div>
                   <div className="text-sm font-semibold text-foreground tabular-nums">
                     {preflight.dependencies.activeDocumentsCount}
                   </div>
                 </div>
                 <div className="rounded-lg border border-border bg-background p-2.5">
-                  <div className="text-[11px] text-muted-foreground">Recycle Bin Docs</div>
+                  <div className="text-xs text-muted-foreground">Recycle bin docs</div>
                   <div className="text-sm font-semibold text-foreground tabular-nums">
                     {preflight.dependencies.recycleBinCount}
                   </div>
                 </div>
                 <div className="rounded-lg border border-border bg-background p-2.5">
-                  <div className="text-[11px] text-muted-foreground">Active Share Links</div>
+                  <div className="text-xs text-muted-foreground">Active share links</div>
                   <div className="text-sm font-semibold text-foreground tabular-nums">
                     {preflight.dependencies.activeShareCount}
                   </div>
                 </div>
                 <div className="rounded-lg border border-border bg-background p-2.5">
-                  <div className="text-[11px] text-muted-foreground">Permission Grants</div>
+                  <div className="text-xs text-muted-foreground">Permission grants</div>
                   <div className="text-sm font-semibold text-foreground tabular-nums">
                     {preflight.dependencies.permissionGrantCount}
                   </div>
                 </div>
                 <div className="rounded-lg border border-border bg-background p-2.5">
-                  <div className="text-[11px] text-muted-foreground">Doc-Type Links</div>
+                  <div className="text-xs text-muted-foreground">Doc-type links</div>
                   <div className="text-sm font-semibold text-foreground tabular-nums">
                     {preflight.dependencies.docTypeLinkCount}
                   </div>
@@ -300,10 +300,10 @@ export function DmsDeleteFolderDependencyModal({
 
               {preflight.dependencies.activeSubfolders.length > 0 && (
                 <div className="space-y-1">
-                  <div className="font-semibold text-muted-foreground">Nested Subfolders</div>
+                  <div className="font-semibold text-muted-foreground">Nested subfolders</div>
                   <div className="max-h-24 overflow-y-auto rounded-lg border border-border bg-background divide-y divide-border">
                     {preflight.dependencies.activeSubfolders.map((sf) => (
-                      <div key={sf.id} className="px-2.5 py-1.5 text-[11px] flex items-center gap-2">
+                      <div key={sf.id} className="px-2.5 py-1.5 text-xs flex items-center gap-2">
                         <Folder className="h-3 w-3 text-muted-foreground shrink-0" />
                         <span className="truncate">{sf.displayPath}</span>
                       </div>
@@ -314,15 +314,15 @@ export function DmsDeleteFolderDependencyModal({
 
               {preflight.dependencies.activeDocuments.length > 0 && (
                 <div className="space-y-1">
-                  <div className="font-semibold text-muted-foreground">Documents Inside</div>
+                  <div className="font-semibold text-muted-foreground">Documents inside</div>
                   <div className="max-h-24 overflow-y-auto rounded-lg border border-border bg-background divide-y divide-border">
                     {preflight.dependencies.activeDocuments.map((doc) => (
-                      <div key={doc.id} className="px-2.5 py-1.5 text-[11px] flex items-center justify-between gap-2">
+                      <div key={doc.id} className="px-2.5 py-1.5 text-xs flex items-center justify-between gap-2">
                         <span className="flex items-center gap-1.5 min-w-0 truncate">
                           <FileText className="h-3 w-3 text-muted-foreground shrink-0" />
                           <span className="truncate">{doc.title}</span>
                         </span>
-                        <span className="text-[10px] font-mono text-muted-foreground shrink-0">{doc.approvalStatus}</span>
+                        <span className="text-xs font-mono text-muted-foreground shrink-0">{doc.approvalStatus}</span>
                       </div>
                     ))}
                   </div>
@@ -343,7 +343,7 @@ export function DmsDeleteFolderDependencyModal({
                     onOpenBin();
                   }}
                 >
-                  Open Recycle Bin
+                  Open recycle bin
                 </AppButton>
               )}
               {preflight &&
@@ -359,7 +359,7 @@ export function DmsDeleteFolderDependencyModal({
                     }}
                     leftIcon={<ArrowRightLeft className="h-3.5 w-3.5" />}
                   >
-                    Transfer Items
+                    Transfer items
                   </AppButton>
                 )}
             </div>
@@ -376,7 +376,7 @@ export function DmsDeleteFolderDependencyModal({
                 isLoading={deleting}
                 onClick={handleConfirmDelete}
               >
-                Delete Folder
+                Delete folder
               </AppButton>
             </div>
           </div>
@@ -475,7 +475,7 @@ export function DmsTransferDialog({
 
         <form onSubmit={handleTransfer} className="p-4 space-y-4 text-xs">
           <div className="rounded-lg border border-border bg-sunken/50 p-3 space-y-1">
-            <div className="text-[11px] font-semibold text-muted-foreground">
+            <div className="text-xs font-semibold text-muted-foreground">
               {mode === "FOLDER" ? "Source folder (with all subfolders & docs)" : "Selected documents"}
             </div>
             {mode === "FOLDER" && sourceFolder ? (
@@ -525,8 +525,8 @@ export function DmsTransferDialog({
                   className="mt-0.5"
                 />
                 <span>
-                  <span className="font-medium block text-foreground">Inherit destination access (Recommended)</span>
-                  <span className="text-[11px] text-muted-foreground">
+                  <span className="font-medium block text-foreground">Inherit destination access (recommended)</span>
+                  <span className="text-xs text-muted-foreground">
                     Aligns transferred folder visibility with the new parent hierarchy.
                   </span>
                 </span>
@@ -541,7 +541,7 @@ export function DmsTransferDialog({
                 />
                 <span>
                   <span className="font-medium block text-foreground">Preserve existing folder grants</span>
-                  <span className="text-[11px] text-muted-foreground">
+                  <span className="text-xs text-muted-foreground">
                     Keeps custom user/group grants attached to the moved folder.
                   </span>
                 </span>
@@ -554,7 +554,7 @@ export function DmsTransferDialog({
               Cancel
             </AppButton>
             <AppButton type="submit" size="sm" isLoading={busy} disabled={!targetId}>
-              Confirm Transfer
+              Confirm transfer
             </AppButton>
           </div>
         </form>
@@ -682,7 +682,7 @@ export function DmsFolderInfoAuditDrawer({
                 onClick={() => setTab("INFO")}
                 leftIcon={<Info className="h-3.5 w-3.5" />}
               >
-                Folder Info
+                Folder info
               </AppButton>
               <AppButton
                 size="sm"
@@ -704,25 +704,25 @@ export function DmsFolderInfoAuditDrawer({
             <div className="space-y-4">
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 <div className="rounded-lg border border-border bg-surface p-3">
-                  <div className="text-[11px] text-muted-foreground">Documents (Subtree)</div>
+                  <div className="text-xs text-muted-foreground">Documents (subtree)</div>
                   <div className="text-base font-semibold text-foreground tabular-nums">
                     {data.metrics.totalDocuments}
                   </div>
-                  <div className="text-[11px] text-muted-foreground">Direct: {data.metrics.directDocuments}</div>
+                  <div className="text-xs text-muted-foreground">Direct: {data.metrics.directDocuments}</div>
                 </div>
                 <div className="rounded-lg border border-border bg-surface p-3">
-                  <div className="text-[11px] text-muted-foreground">Subfolders</div>
+                  <div className="text-xs text-muted-foreground">Subfolders</div>
                   <div className="text-base font-semibold text-foreground tabular-nums">
                     {data.metrics.totalSubfolders}
                   </div>
-                  <div className="text-[11px] text-muted-foreground">Direct: {data.metrics.directSubfolders}</div>
+                  <div className="text-xs text-muted-foreground">Direct: {data.metrics.directSubfolders}</div>
                 </div>
                 <div className="rounded-lg border border-border bg-surface p-3">
-                  <div className="text-[11px] text-muted-foreground">Storage Used</div>
+                  <div className="text-xs text-muted-foreground">Storage used</div>
                   <div className="text-base font-semibold text-foreground tabular-nums">
                     {formatBytes(data.metrics.totalStorageBytes)}
                   </div>
-                  <div className="text-[11px] text-muted-foreground">
+                  <div className="text-xs text-muted-foreground">
                     In bin: {data.metrics.recycleBinDocuments}
                   </div>
                 </div>
@@ -730,34 +730,34 @@ export function DmsFolderInfoAuditDrawer({
 
               <div className="rounded-lg border border-border bg-surface divide-y divide-border">
                 <div className="flex justify-between gap-3 px-3 py-2">
-                  <span className="text-muted-foreground">Full Hierarchy Path</span>
+                  <span className="text-muted-foreground">Full hierarchy path</span>
                   <span className="font-medium text-foreground text-right">{data.folder.displayPath}</span>
                 </div>
                 <div className="flex justify-between gap-3 px-3 py-2">
-                  <span className="text-muted-foreground">Created By</span>
+                  <span className="text-muted-foreground">Created by</span>
                   <span className="font-medium text-foreground">{data.folder.createdByName}</span>
                 </div>
                 <div className="flex justify-between gap-3 px-3 py-2">
-                  <span className="text-muted-foreground">Created At</span>
-                  <span className="font-mono text-[11px] text-foreground">
+                  <span className="text-muted-foreground">Created at</span>
+                  <span className="font-mono text-xs text-foreground">
                     {new Date(data.folder.createdAt).toLocaleString()}
                   </span>
                 </div>
                 <div className="flex justify-between gap-3 px-3 py-2">
-                  <span className="text-muted-foreground">Last Updated</span>
-                  <span className="font-mono text-[11px] text-foreground">
+                  <span className="text-muted-foreground">Last updated</span>
+                  <span className="font-mono text-xs text-foreground">
                     {new Date(data.folder.updatedAt).toLocaleString()}
                   </span>
                 </div>
                 <div className="flex justify-between gap-3 px-3 py-2">
-                  <span className="text-muted-foreground">Access Inheritance</span>
+                  <span className="text-muted-foreground">Access inheritance</span>
                   <span className="inline-flex items-center gap-1 font-medium text-foreground">
                     <ShieldCheck className="h-3.5 w-3.5 text-primary" />
                     {data.folder.inheritPermissions ? "Inherits Parent + Grants" : "Restricted (Custom ACL)"} ({data.metrics.permissionGrants})
                   </span>
                 </div>
                 <div className="flex justify-between gap-3 px-3 py-2">
-                  <span className="text-muted-foreground">QC Workflow</span>
+                  <span className="text-muted-foreground">QC workflow</span>
                   <span className="font-medium text-foreground">
                     {data.folder.approvalRequired
                       ? `${data.folder.qaStatus}${data.folder.qaAssigneeName ? ` (${data.folder.qaAssigneeName})` : ""}`
@@ -765,17 +765,17 @@ export function DmsFolderInfoAuditDrawer({
                   </span>
                 </div>
                 <div className="flex justify-between gap-3 px-3 py-2">
-                  <span className="text-muted-foreground">QC Breakdown</span>
-                  <span className="font-mono text-[11px] text-foreground">
+                  <span className="text-muted-foreground">QC breakdown</span>
+                  <span className="font-mono text-xs text-foreground">
                     {data.metrics.approvedDocuments} Approved · {data.metrics.pendingQcDocuments} Pending · {data.metrics.rejectedDocuments} Rejected
                   </span>
                 </div>
                 {data.metrics.linkedDocTypes.length > 0 && (
                   <div className="flex flex-col gap-1 px-3 py-2">
-                    <span className="text-muted-foreground">Restricted Document Types</span>
+                    <span className="text-muted-foreground">Restricted document types</span>
                     <div className="flex flex-wrap gap-1">
                       {data.metrics.linkedDocTypes.map((dt) => (
-                        <span key={dt} className="rounded bg-sunken border border-border px-1.5 py-0.5 text-[11px] text-foreground">
+                        <span key={dt} className="rounded bg-sunken border border-border px-1.5 py-0.5 text-xs text-foreground">
                           {dt}
                         </span>
                       ))}
@@ -824,16 +824,16 @@ export function DmsFolderInfoAuditDrawer({
                             {ACTION_BADGE_LABELS[entry.action] || entry.action}
                             {detailTitle ? <span className="font-normal text-muted-foreground">· {String(detailTitle)}</span> : null}
                           </span>
-                          <span className="font-mono text-[11px] text-muted-foreground">
+                          <span className="font-mono text-xs text-muted-foreground">
                             {new Date(entry.createdAt).toLocaleString()}
                           </span>
                         </div>
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                           <span>
                             By <strong className="text-foreground">{entry.actorName}</strong>
                             {entry.actorEmail ? ` (${entry.actorEmail})` : ""}
                           </span>
-                          <span className="font-mono text-[10px]">{entry.entityType}</span>
+                          <span className="font-mono text-xs">{entry.entityType}</span>
                         </div>
                       </div>
                     );

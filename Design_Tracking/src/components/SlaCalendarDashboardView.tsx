@@ -141,7 +141,7 @@ export function SlaCalendarDashboardView() {
             onChange={(e) => setProjectFilter(e.target.value)}
             className="px-3 py-2 min-h-11 rounded-md border border-border bg-surface text-sm"
           >
-            <option value="">All Projects</option>
+            <option value="">All projects</option>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -177,11 +177,11 @@ export function SlaCalendarDashboardView() {
       <MetricStrip
         columns={6}
         items={[
-          { id: "active", label: "Active Trackers", value: summary.totalActive, tone: "neutral" },
+          { id: "active", label: "Active trackers", value: summary.totalActive, tone: "neutral" },
           { id: "within", label: "Within SLA", value: summary.withinSla, tone: "success" },
-          { id: "soon", label: "Due Soon", value: summary.dueSoon, tone: "warning" },
+          { id: "soon", label: "Due soon", value: summary.dueSoon, tone: "warning" },
           { id: "breached", label: "Breached", value: summary.breached, tone: "danger" },
-          { id: "paused", label: "SLA Paused", value: summary.paused, tone: "info" },
+          { id: "paused", label: "SLA paused", value: summary.paused, tone: "info" },
           { id: "holidays", label: `Holidays (${year})`, value: summary.holidayCount, tone: "neutral" },
         ]}
       />
@@ -202,10 +202,10 @@ export function SlaCalendarDashboardView() {
                   <tr className="border-b border-border text-left text-xs text-muted-foreground">
                     <th className="py-2 pr-3">Drawing</th>
                     <th className="py-2 pr-3">Project</th>
-                    <th className="py-2 pr-3">SLA Status</th>
-                    <th className="py-2 pr-3">Due Date</th>
-                    <th className="py-2 pr-3">Total Paused</th>
-                    <th className="py-2 pr-3">Pause Reason</th>
+                    <th className="py-2 pr-3">SLA status</th>
+                    <th className="py-2 pr-3">Due date</th>
+                    <th className="py-2 pr-3">Total paused</th>
+                    <th className="py-2 pr-3">Pause reason</th>
                     <th className="py-2 text-right">Action</th>
                   </tr>
                 </thead>
@@ -305,7 +305,7 @@ export function SlaCalendarDashboardView() {
                 onChange={(e) => setHolidayProjectId(e.target.value)}
                 className="px-2.5 py-2 min-h-10 rounded-md border border-border bg-surface text-xs"
               >
-                <option value="">Global (All)</option>
+                <option value="">Global (all)</option>
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
@@ -331,7 +331,7 @@ export function SlaCalendarDashboardView() {
               <label htmlFor="stat-hol">Statutory holiday</label>
             </div>
 
-            <div className="max-h-72 overflow-y-auto divide-y divide-border border border-border rounded-md">
+            <div className="lg:max-h-72 lg:overflow-y-auto divide-y divide-border border border-border rounded-md">
               {holidays.length === 0 ? (
                 <p className="text-xs text-muted-foreground p-3">No holidays configured for {year}.</p>
               ) : (
@@ -366,7 +366,7 @@ export function SlaCalendarDashboardView() {
             {pauseLogs.length === 0 ? (
               <p className="text-xs text-muted-foreground py-6 text-center">No SLA pause or resume events recorded yet.</p>
             ) : (
-              <div className="max-h-80 overflow-y-auto divide-y divide-border">
+              <div className="lg:max-h-80 lg:overflow-y-auto divide-y divide-border">
                 {pauseLogs.map((l) => (
                   <div key={l.id} className="py-2.5 text-xs space-y-0.5">
                     <div className="flex items-center justify-between">

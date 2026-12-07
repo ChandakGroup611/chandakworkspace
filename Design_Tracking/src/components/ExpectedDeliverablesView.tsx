@@ -128,12 +128,12 @@ export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> =
       <MetricStrip
         columns={6}
         items={[
-          { id: "total", label: "Total Expected", value: summary.totalExpected, tone: "neutral" },
+          { id: "total", label: "Total expected", value: summary.totalExpected, tone: "neutral" },
           { id: "submitted", label: "Submitted", value: summary.submitted, tone: "accent" },
           { id: "pending", label: "Pending", value: summary.pending, tone: "warning" },
           { id: "approved", label: "Approved", value: summary.approved, tone: "success" },
           { id: "overdue", label: "Overdue", value: summary.overdue, tone: "danger" },
-          { id: "unmatched", label: "Unmatched Drawings", value: summary.unmatched, tone: "info" },
+          { id: "unmatched", label: "Unmatched drawings", value: summary.unmatched, tone: "info" },
         ]}
       />
 
@@ -149,7 +149,7 @@ export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> =
               className="inline-flex items-center gap-1.5 px-3 min-h-10 sm:h-9 rounded-[var(--radius-button)] border border-border bg-surface hover:bg-sunken font-semibold text-foreground"
             >
               <ExternalLink className="h-3.5 w-3.5 text-primary" />
-              <span>Open Tracker</span>
+              <span>Open tracker</span>
             </Link>
             <button
               type="button"
@@ -170,7 +170,7 @@ export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> =
               className="inline-flex items-center gap-1.5 px-3.5 min-h-10 sm:h-9 rounded-[var(--radius-button)] bg-theme-btn-primary text-theme-btn-primary-text font-semibold cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>Add Expected Deliverable</span>
+              <span>Add expected deliverable</span>
             </button>
           </div>
         }
@@ -212,9 +212,9 @@ export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> =
               </select>
             </label>
             <label className="space-y-1 block">
-              <span className="font-semibold text-muted-foreground">Sub-project / Tower</span>
+              <span className="font-semibold text-muted-foreground">Sub-project / tower</span>
               <select value={towerId} onChange={(e) => setTowerId(e.target.value)} className={inputCls}>
-                <option value="">All / Site-wide</option>
+                <option value="">All / site-wide</option>
                 {masters.towers.filter((t) => t.projectId === projectId).map((t) => (
                   <option key={t.id} value={t.id}>{t.name}</option>
                 ))}
@@ -259,7 +259,7 @@ export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> =
               </select>
             </label>
             <label className="space-y-1 block">
-              <span className="font-semibold text-muted-foreground">Expected Drawing Ref</span>
+              <span className="font-semibold text-muted-foreground">Expected drawing ref</span>
               <input value={expectedRef} onChange={(e) => setExpectedRef(e.target.value)} className={`${inputCls} font-mono`} placeholder="e.g. EXP-STR-001" />
             </label>
             <label className="space-y-1 block sm:col-span-2">
@@ -267,20 +267,20 @@ export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> =
               <input required value={title} onChange={(e) => setTitle(e.target.value)} className={inputCls} placeholder="e.g. Podium Slab Reinforcement Plan" />
             </label>
             <label className="space-y-1 block">
-              <span className="font-semibold text-muted-foreground">Planned Submission Date</span>
+              <span className="font-semibold text-muted-foreground">Planned submission date</span>
               <input type="date" value={plannedDate} onChange={(e) => setPlannedDate(e.target.value)} className={inputCls} />
             </label>
             <label className="space-y-1 block">
-              <span className="font-semibold text-muted-foreground">Responsible Party</span>
+              <span className="font-semibold text-muted-foreground">Responsible party</span>
               <input value={responsibleParty} onChange={(e) => setResponsibleParty(e.target.value)} className={inputCls} placeholder="Team or contact" />
             </label>
             <label className="space-y-1 block">
               <span className="font-semibold text-muted-foreground">Priority</span>
               <select value={priority} onChange={(e) => setPriority(e.target.value as any)} className={inputCls}>
-                <option value="LOW">LOW</option>
-                <option value="MEDIUM">MEDIUM</option>
-                <option value="HIGH">HIGH</option>
-                <option value="CRITICAL">CRITICAL</option>
+                <option value="LOW">Low</option>
+                <option value="MEDIUM">Medium</option>
+                <option value="HIGH">High</option>
+                <option value="CRITICAL">Critical</option>
               </select>
             </label>
             <label className="space-y-1 block">
@@ -301,13 +301,13 @@ export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> =
       {tab === "EXPECTED" ? (
         <div className="bg-surface border border-border rounded-xl overflow-x-auto">
           <table className="w-full text-left border-collapse">
-            <thead className="bg-sunken border-b border-border text-[11px] text-muted-foreground theme-label">
+            <thead className="bg-sunken border-b border-border text-xs text-muted-foreground theme-label">
               <tr>
                 <th className="py-2.5 px-3">Ref &amp; Title</th>
-                <th className="py-2.5 px-3">Project / Package</th>
+                <th className="py-2.5 px-3">Project / package</th>
                 <th className="py-2.5 px-3">Consultant</th>
-                <th className="py-2.5 px-3">Planned Date</th>
-                <th className="py-2.5 px-3">Matched Drawing</th>
+                <th className="py-2.5 px-3">Planned date</th>
+                <th className="py-2.5 px-3">Matched drawing</th>
                 <th className="py-2.5 px-3 text-right">Actions</th>
               </tr>
             </thead>
@@ -321,11 +321,11 @@ export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> =
                   <tr key={d.id} className="hover:bg-sunken/30">
                     <td className="py-2.5 px-3">
                       <div className="font-semibold text-foreground">{d.title}</div>
-                      <div className="text-[11px] font-mono text-muted-foreground">{d.expectedDrawingRef || "—"} • {d.priority}</div>
+                      <div className="text-xs font-mono text-muted-foreground">{d.expectedDrawingRef || "—"} • {d.priority}</div>
                     </td>
                     <td className="py-2.5 px-3">
                       <div>{d.projectName}{d.towerName ? ` / ${d.towerName}` : ""}</div>
-                      <div className="text-[11px] text-muted-foreground">{d.packageName}{d.subPackageName ? ` / ${d.subPackageName}` : ""}</div>
+                      <div className="text-xs text-muted-foreground">{d.packageName}{d.subPackageName ? ` / ${d.subPackageName}` : ""}</div>
                     </td>
                     <td className="py-2.5 px-3">{d.consultantName || "—"}</td>
                     <td className="py-2.5 px-3">
@@ -354,11 +354,11 @@ export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> =
                               <ExternalLink className="h-3 w-3" />
                             </Link>
                           )}
-                          <div className="text-[11px] text-muted-foreground">{d.matchedDrawingStatus}</div>
+                          <div className="text-xs text-muted-foreground">{d.matchedDrawingStatus}</div>
                         </div>
                       ) : (
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-warning-text font-semibold">Pending Submission</span>
+                          <span className="text-warning-text font-semibold">Pending submission</span>
                           {onOpenUploadModal && (
                             <button
                               type="button"
@@ -373,7 +373,7 @@ export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> =
                                   title: d.title,
                                 })
                               }
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-primary/40 bg-accent-soft text-primary text-[11px] font-semibold hover:opacity-90 cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-primary/40 bg-accent-soft text-primary text-xs font-semibold hover:opacity-90 cursor-pointer"
                               title="Upload drawing prefilled with this deliverable"
                             >
                               <Upload className="h-3 w-3" /> Upload
@@ -428,12 +428,12 @@ export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> =
       ) : (
         <div className="bg-surface border border-border rounded-xl overflow-x-auto">
           <table className="w-full text-left border-collapse">
-            <thead className="bg-sunken border-b border-border text-[11px] text-muted-foreground theme-label">
+            <thead className="bg-sunken border-b border-border text-xs text-muted-foreground theme-label">
               <tr>
                 <th className="py-2.5 px-3">Drawing</th>
-                <th className="py-2.5 px-3">Project / Package</th>
+                <th className="py-2.5 px-3">Project / package</th>
                 <th className="py-2.5 px-3">Status</th>
-                <th className="py-2.5 px-3">Match to Expected Deliverable</th>
+                <th className="py-2.5 px-3">Match to expected deliverable</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -444,11 +444,11 @@ export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> =
                   <tr key={u.drawingId}>
                     <td className="py-2.5 px-3">
                       <div className="font-mono font-semibold">{u.drawingNumber}</div>
-                      <div className="text-[11px] text-muted-foreground">{u.title}</div>
+                      <div className="text-xs text-muted-foreground">{u.title}</div>
                     </td>
                     <td className="py-2.5 px-3">
                       <div>{u.projectName}</div>
-                      <div className="text-[11px] text-muted-foreground">{u.packageName}</div>
+                      <div className="text-xs text-muted-foreground">{u.packageName}</div>
                     </td>
                     <td className="py-2.5 px-3">{u.drawingRegisterStatus}</td>
                     <td className="py-2.5 px-3">

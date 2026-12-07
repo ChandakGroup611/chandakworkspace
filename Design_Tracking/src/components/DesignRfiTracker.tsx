@@ -33,6 +33,7 @@ import { confirmAction } from "@/components/ui/feedback/confirm";
 import { designDate } from "../utils/designDate";
 import { MetricStrip } from "@/components/ui/MetricStrip";
 import { UniversalFilterBar } from "@/components/ui/UniversalFilterBar";
+import { addDaysYYYYMMDD, todayIST } from "@/lib/utils/date-utils";
 
 export function DesignRfiTracker() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -119,7 +120,7 @@ export function DesignRfiTracker() {
     { value: "OPEN", label: "Open / awaiting response", count: rfis.filter(r => r.status === "OPEN").length },
     { value: "UNDER_REVIEW", label: "Under review / escalated", count: rfis.filter(r => r.status === "UNDER_REVIEW").length },
     { value: "CLARIFIED", label: "Clarified / resolved", count: rfis.filter(r => r.status === "CLARIFIED").length },
-    { value: "CLOSED", label: "Closed & Signed-off", count: rfis.filter(r => r.status === "CLOSED").length }
+    { value: "CLOSED", label: "Closed & signed-off", count: rfis.filter(r => r.status === "CLOSED").length }
   ], [rfis]);
 
   const priorityFilterOptions = useMemo(() => [
@@ -238,10 +239,10 @@ export function DesignRfiTracker() {
       subject: subject.trim(),
       queryDescription: queryDescription.trim(),
       raisedBy: raisedBy.trim(),
-      raisedDate: new Date().toISOString().split("T")[0],
+      raisedDate: todayIST(),
       assignedConsultant: assignedConsultant.trim(),
       priority,
-      targetResolutionDate: targetResolutionDate || new Date(Date.now() + 3 * 86400000).toISOString().split("T")[0],
+      targetResolutionDate: targetResolutionDate || addDaysYYYYMMDD(todayIST(), 3) || todayIST(),
       status: "OPEN"
     };
 
@@ -291,16 +292,16 @@ export function DesignRfiTracker() {
   };
 
   const priorityBadges: Record<RfiPriority, { label: string; color: string }> = {
-    URGENT: { label: "URGENT", color: "bg-danger-soft text-danger-text border-danger-border" },
-    HIGH: { label: "HIGH", color: "bg-warning-soft text-warning-text border-warning-border" },
-    NORMAL: { label: "NORMAL", color: "bg-info-soft text-info-text border-info-border" }
+    URGENT: { label: "Urgent", color: "bg-danger-soft text-danger-text border-danger-border" },
+    HIGH: { label: "High", color: "bg-warning-soft text-warning-text border-warning-border" },
+    NORMAL: { label: "Normal", color: "bg-info-soft text-info-text border-info-border" }
   };
 
   const statusBadges: Record<RfiStatus, { label: string; color: string; icon: any }> = {
-    OPEN: { label: "OPEN", color: "bg-danger-soft text-danger-text border-danger-border", icon: AlertTriangle },
-    UNDER_REVIEW: { label: "UNDER REVIEW", color: "bg-warning-soft text-warning-text border-warning-border", icon: Clock },
-    CLARIFIED: { label: "CLARIFIED", color: "bg-success-soft text-success-text border-success-border", icon: CheckCircle2 },
-    CLOSED: { label: "CLOSED", color: "bg-sunken text-subtle border-border", icon: CheckCircle2 }
+    OPEN: { label: "Open", color: "bg-danger-soft text-danger-text border-danger-border", icon: AlertTriangle },
+    UNDER_REVIEW: { label: "Under review", color: "bg-warning-soft text-warning-text border-warning-border", icon: Clock },
+    CLARIFIED: { label: "Clarified", color: "bg-success-soft text-success-text border-success-border", icon: CheckCircle2 },
+    CLOSED: { label: "Closed", color: "bg-sunken text-subtle border-border", icon: CheckCircle2 }
   };
 
   return (
@@ -420,13 +421,13 @@ export function DesignRfiTracker() {
           selectedStatuses.length > 0 ||
           selectedPriorities.length > 0 ? (
             <>
-              <span className="text-[11px] font-semibold text-muted-foreground mr-1">Active:</span>
+              <span className="text-xs font-semibold text-muted-foreground mr-1">Active:</span>
               {selectedProjects.map(id => {
                 const p = projects.find(proj => proj.id === id);
                 return (
                   <span
                     key={id}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-info-soft text-info-text border border-info-border text-[11px] font-medium"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-info-soft text-info-text border border-info-border text-xs font-medium"
                   >
                     <span>Project: {p?.name || id}</span>
                     <button
@@ -443,7 +444,7 @@ export function DesignRfiTracker() {
               {selectedDisciplines.map(disc => (
                 <span
                   key={disc}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-success-soft text-success-text border border-success-border text-[11px] font-medium"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-success-soft text-success-text border border-success-border text-xs font-medium"
                 >
                   <span>Discipline: {disc}</span>
                   <button
@@ -461,7 +462,7 @@ export function DesignRfiTracker() {
                 return (
                   <span
                     key={st}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-surface text-foreground dark:text-muted-foreground border border-border text-[11px] font-medium"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-surface text-foreground dark:text-muted-foreground border border-border text-xs font-medium"
                   >
                     <span>Status: {opt?.label || st}</span>
                     <button
@@ -480,7 +481,7 @@ export function DesignRfiTracker() {
                 return (
                   <span
                     key={prio}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-danger-soft text-danger-text border border-danger-border text-[11px] font-medium"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-danger-soft text-danger-text border border-danger-border text-xs font-medium"
                   >
                     <span>Priority: {opt?.label || prio}</span>
                     <button
@@ -539,19 +540,19 @@ export function DesignRfiTracker() {
                     >
                       {r.rfiNumber}
                     </button>
-                    <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${pBadge.color}`}>
+                    <span className={`px-2 py-0.5 rounded-md text-xs font-semibold border ${pBadge.color}`}>
                       {pBadge.label}
                     </span>
-                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${sBadge.color}`}>
+                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold border ${sBadge.color}`}>
                       <StatusIcon className="h-3 w-3" />
                       <span>{sBadge.label}</span>
                     </span>
-                    <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-sunken text-muted-foreground">
+                    <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-sunken text-muted-foreground">
                       {r.discipline}
                     </span>
                   </div>
 
-                  <div className="text-[11px] text-muted-foreground flex items-center gap-2 font-mono">
+                  <div className="text-xs text-muted-foreground flex items-center gap-2 font-mono">
                     <span>Target TAT: {designDate(r.targetResolutionDate)}</span>
                   </div>
                 </div>
@@ -580,7 +581,7 @@ export function DesignRfiTracker() {
                   </div>
 
                   {r.drawingCode && (
-                    <div className="flex items-center gap-1.5 text-info-text font-mono text-[11px]">
+                    <div className="flex items-center gap-1.5 text-info-text font-mono text-xs">
                       <FileText className="h-3.5 w-3.5" />
                       <span>{r.drawingCode}</span>
                     </div>
@@ -593,14 +594,14 @@ export function DesignRfiTracker() {
 
                   <div className="flex items-center gap-1.5 text-muted-foreground">
                     <Tag className="h-3.5 w-3.5" />
-                    <span>Assigned Consultant: <b className="text-foreground">{r.assignedConsultant}</b></span>
+                    <span>Assigned consultant: <b className="text-foreground">{r.assignedConsultant}</b></span>
                   </div>
                 </div>
 
                 {/* Consultant Response Box if Clarified */}
                 {r.consultantResponse && (
                   <div className="p-3.5 rounded-lg bg-success-soft border border-success-border text-xs space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px] font-semibold text-success-text">
+                    <div className="flex items-center justify-between text-xs font-semibold text-success-text">
                       <div className="flex items-center gap-1.5">
                         <CornerDownRight className="h-3.5 w-3.5" />
                         <span>Consultant clarification & solution:</span>
@@ -613,7 +614,7 @@ export function DesignRfiTracker() {
                       {r.consultantResponse}
                     </p>
                     {r.resolvingRevisionNumber && (
-                      <div className="pl-5 pt-1 text-[11px] text-info-text font-semibold flex items-center gap-1">
+                      <div className="pl-5 pt-1 text-xs text-info-text font-semibold flex items-center gap-1">
                         <span>Resolved in drawing revision:</span>
                         <span className="font-mono font-semibold px-1.5 py-0.2 rounded bg-info-soft">{r.resolvingRevisionNumber}</span>
                       </div>
@@ -787,8 +788,8 @@ export function DesignRfiTracker() {
                       className="w-full h-10 px-3 text-xs rounded-lg border border-border bg-background text-foreground font-semibold focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer"
                     >
                       <option value="URGENT">Urgent (site stoppage risk)</option>
-                      <option value="HIGH">High (Upcoming Activity)</option>
-                      <option value="NORMAL">Normal (Pre-construction / Planning)</option>
+                      <option value="HIGH">High (upcoming activity)</option>
+                      <option value="NORMAL">Normal (pre-construction / planning)</option>
                     </select>
                   </div>
                 </div>
@@ -948,19 +949,19 @@ export function DesignRfiTracker() {
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs pt-1">
                   <div className="p-2.5 rounded-lg bg-sunken border border-border">
-                    <span className="text-[11px] text-muted-foreground block font-semibold">Project:</span>
+                    <span className="text-xs text-muted-foreground block font-semibold">Project:</span>
                     <span className="font-semibold text-foreground">{selectedRfiForReply.projectName}</span>
                   </div>
                   <div className="p-2.5 rounded-lg bg-sunken border border-border">
-                    <span className="text-[11px] text-muted-foreground block font-semibold">Discipline:</span>
+                    <span className="text-xs text-muted-foreground block font-semibold">Discipline:</span>
                     <span className="font-semibold text-foreground">{selectedRfiForReply.discipline}</span>
                   </div>
                   <div className="p-2.5 rounded-lg bg-sunken border border-border">
-                    <span className="text-[11px] text-muted-foreground block font-semibold">Raised By:</span>
+                    <span className="text-xs text-muted-foreground block font-semibold">Raised by:</span>
                     <span className="font-semibold text-foreground">{selectedRfiForReply.raisedBy}</span>
                   </div>
                   <div className="p-2.5 rounded-lg bg-sunken border border-border">
-                    <span className="text-[11px] text-muted-foreground block font-semibold">Assigned To:</span>
+                    <span className="text-xs text-muted-foreground block font-semibold">Assigned to:</span>
                     <span className="font-semibold text-accent-soft-text dark:text-muted-foreground">{selectedRfiForReply.assignedConsultant}</span>
                   </div>
                 </div>

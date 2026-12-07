@@ -52,10 +52,10 @@ type Severity = "LOW" | "MEDIUM" | "HIGH" | "BLOCKER";
 type Category = "DESIGN" | "COORDINATION" | "COMPLIANCE" | "DRAFTING";
 
 const CODES: { id: ReviewCode; label: string; desc: string; tone: string }[] = [
-  { id: "A", label: "Approve (Code A)", desc: "Approved cleanly with no comments. Ready for Final GFC Release.", tone: "border-success-border bg-success-soft text-success-text" },
-  { id: "B", label: "Approve w/ Comments (Code B)", desc: "Approved with minor remarks to carry into the next issue.", tone: "border-success-border bg-success-soft text-success-text" },
-  { id: "C", label: "Request Resubmit (Code C)", desc: "Returned to design team with comments; next revision required.", tone: "border-warning-border bg-warning-soft text-warning-text" },
-  { id: "D", label: "Reject (Code D)", desc: "Rejected / not acceptable; designer must re-upload corrected revision.", tone: "border-danger-border bg-danger-soft text-danger-text" },
+  { id: "A", label: "Approve (code A)", desc: "Approved cleanly with no comments. Ready for Final GFC Release.", tone: "border-success-border bg-success-soft text-success-text" },
+  { id: "B", label: "Approve w/ comments (code B)", desc: "Approved with minor remarks to carry into the next issue.", tone: "border-success-border bg-success-soft text-success-text" },
+  { id: "C", label: "Request resubmit (code C)", desc: "Returned to design team with comments; next revision required.", tone: "border-warning-border bg-warning-soft text-warning-text" },
+  { id: "D", label: "Reject (code D)", desc: "Rejected / not acceptable; designer must re-upload corrected revision.", tone: "border-danger-border bg-danger-soft text-danger-text" },
 ];
 
 const STATUS_LABEL: Record<string, string> = {
@@ -341,10 +341,10 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
           run: handleRecordDecision,
         }
       : status === "APPROVED"
-      ? { label: "Finalize Approval & Issue GFC", run: handleRelease }
+      ? { label: "Finalize approval & issue GFC", run: handleRelease }
       : status === "RETURNED" || status === "NOT_SUBMITTED" || (status === "GFC" && showPostGfcRevise)
       ? { label: status === "NOT_SUBMITTED" ? "Submit R0 for review" : `Submit R${(current?.rev_no ?? -1) + 1} for Approval`, run: handleResubmit }
-      : { label: "Done / Close", run: async () => { onClose(); } };
+      : { label: "Done / close", run: async () => { onClose(); } };
 
   return (
     <TransactionFormLayout
@@ -354,7 +354,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
       icon={ShieldCheck}
       iconBg="bg-primary/15 text-primary border-primary/25"
       description={`Review codes A–D, comment responses and release for construction for ${drawing.project}.`}
-      breadcrumbs={[{ label: "Drawing Register", onClick: onClose }, { label: `Review: ${drawing.code}` }]}
+      breadcrumbs={[{ label: "Drawing register", onClick: onClose }, { label: `Review: ${drawing.code}` }]}
       onBack={onClose}
       backLabel="Back to Drawing Register"
       onSave={primaryAction && !loading && !loadError ? (e?: React.FormEvent) => { e?.preventDefault(); void primaryAction.run(); } : undefined}
@@ -434,7 +434,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                     <span>{st.label}</span>
                     {st.done && <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />}
                   </div>
-                  <div className="text-[11px] opacity-85 mt-0.5">{st.sub}</div>
+                  <div className="text-xs opacity-85 mt-0.5">{st.sub}</div>
                 </div>
               ))}
             </div>
@@ -452,7 +452,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                         {dInfo.display_rev || drawing.revision || "R0"}
                       </span>
                       <span
-                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                        className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
                           status === "APPROVED" || status === "GFC"
                             ? "bg-success-soft text-success-text border-success-border"
                             : status === "RETURNED"
@@ -463,7 +463,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                         {STATUS_LABEL[status] || status || drawing.status}
                       </span>
                       {dInfo.is_overdue && (
-                        <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-danger-soft text-danger-text border border-danger-border">
+                        <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-danger-soft text-danger-text border border-danger-border">
                           Overdue ({dInfo.days_in_current_state}d)
                         </span>
                       )}
@@ -479,7 +479,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                         type="button"
                         onClick={() => onOpenMarkupStudio(drawing)}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface hover:bg-sunken text-xs font-semibold text-foreground cursor-pointer"
-                        title="Open interactive Vector Markup Studio & Revision Compare"
+                        title="Open interactive vector markup studio & revision compare"
                       >
                         <PenTool className="h-3.5 w-3.5 text-primary" />
                         <span>Markup &amp; Compare</span>
@@ -577,11 +577,11 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                 {/* Floors Covered */}
                 {Array.isArray(dInfo.floors) && dInfo.floors.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    <span className="text-[11px] font-semibold text-muted-foreground mr-1">Floors Covered:</span>
+                    <span className="text-xs font-semibold text-muted-foreground mr-1">Floors covered:</span>
                     {dInfo.floors.map((fl: any) => (
                       <span
                         key={fl.id}
-                        className="px-2 py-0.5 rounded bg-sunken border border-border font-mono text-[11px] font-semibold text-foreground"
+                        className="px-2 py-0.5 rounded bg-sunken border border-border font-mono text-xs font-semibold text-foreground"
                         title={fl.name}
                       >
                         {fl.code}
@@ -593,7 +593,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                 {/* Submission Change Summary / Markup Notes */}
                 {(current?.change_summary || drawing.description) && (
                   <div className="p-3 rounded-lg bg-sunken/50 border border-border space-y-1">
-                    <span className="text-[11px] font-semibold text-muted-foreground block">
+                    <span className="text-xs font-semibold text-muted-foreground block">
                       Submission Summary & Notes ({dInfo.display_rev || `R${current?.rev_no ?? 0}`})
                     </span>
                     <p className="text-xs text-foreground whitespace-pre-wrap">
@@ -605,7 +605,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                 {/* Attached Files with explicit View & Download (Zero Blind Uploads) */}
                 {revFiles.length > 0 && (
                   <div className="pt-2 border-t border-border space-y-2">
-                    <span className="text-[11px] font-semibold text-muted-foreground block">
+                    <span className="text-xs font-semibold text-muted-foreground block">
                       Attached Drawing Files ({dInfo.display_rev || `R${current?.rev_no ?? 0}`})
                     </span>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -618,7 +618,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                           >
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5">
-                                <span className="px-1.5 py-0.5 rounded bg-accent-soft text-primary text-[10px] font-semibold uppercase shrink-0">
+                                <span className="px-1.5 py-0.5 rounded bg-accent-soft text-primary text-xs font-semibold shrink-0">
                                   {f.file_role === "CAD_DWG" ? "CAD" : "Sheet"}
                                 </span>
                                 <span className="font-semibold text-foreground truncate" title={f.file_name}>
@@ -626,7 +626,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                                 </span>
                               </div>
                               {sizeStr && (
-                                <span className="text-[11px] font-mono text-muted-foreground">{sizeStr}</span>
+                                <span className="text-xs font-mono text-muted-foreground">{sizeStr}</span>
                               )}
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
@@ -634,14 +634,14 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                                 href={`/api/proxy-attachment/${f.id}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-border bg-background hover:bg-sunken text-[11px] font-semibold text-foreground"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-border bg-background hover:bg-sunken text-xs font-semibold text-foreground"
                               >
                                 <Eye className="h-3 w-3 text-primary" /> View
                               </a>
                               <a
                                 href={`/api/proxy-attachment/${f.id}?download=1`}
                                 download={f.file_name}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-primary text-primary-foreground hover:opacity-90 text-[11px] font-semibold"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-primary text-primary-foreground hover:opacity-90 text-xs font-semibold"
                               >
                                 <Download className="h-3 w-3" /> Download
                               </a>
@@ -671,14 +671,14 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                             href={`/api/proxy-attachment/${previewableFile.id}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-border bg-surface hover:bg-sunken text-[11px] font-semibold text-foreground"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-border bg-surface hover:bg-sunken text-xs font-semibold text-foreground"
                           >
-                            <ExternalLink className="h-3 w-3" /> Open Full Tab
+                            <ExternalLink className="h-3 w-3" /> Open full tab
                           </a>
                           <a
                             href={`/api/proxy-attachment/${previewableFile.id}?download=1`}
                             download={previewableFile.file_name}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-border bg-surface hover:bg-sunken text-[11px] font-semibold text-foreground"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-border bg-surface hover:bg-sunken text-xs font-semibold text-foreground"
                           >
                             <Download className="h-3 w-3" /> Download
                           </a>
@@ -723,7 +723,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                         <span className="ml-1.5 font-normal text-muted-foreground">(Select one decision A–D)</span>
                       </label>
                       {codeError && !code && (
-                        <span className="text-[11px] font-semibold text-danger-text flex items-center gap-1">
+                        <span className="text-xs font-semibold text-danger-text flex items-center gap-1">
                           <AlertCircle className="h-3.5 w-3.5" /> Select a review code to continue
                         </span>
                       )}
@@ -775,7 +775,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                         <span className="font-semibold text-foreground">
                           Department Transfer, Scope &amp; Team Handoff
                         </span>
-                        <span className="text-[11px] text-muted-foreground">
+                        <span className="text-xs text-muted-foreground">
                           Receiver Team is optional if Sender only knows the Department
                         </span>
                       </div>
@@ -783,7 +783,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <label className="block space-y-1">
                           <span className="font-semibold text-muted-foreground">
-                            Transfer to Department (In-Scope) <span className="text-danger-text">*</span>
+                            Transfer to department (in-scope) <span className="text-danger-text">*</span>
                           </span>
                           <select
                             value={receivingDeptId}
@@ -803,7 +803,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                         </label>
 
                         <label className="block space-y-1">
-                          <span className="font-semibold text-muted-foreground">Scope / Handoff Note</span>
+                          <span className="font-semibold text-muted-foreground">Scope / handoff note</span>
                           <input
                             type="text"
                             value={transferScopeNote}
@@ -823,7 +823,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                             {((detail?.teamCandidates || []) as { id: string; fullName: string; designDepartmentName: string | null }[]).map((u) => {
                               const checked = senderTeamIds.includes(u.id);
                               return (
-                                <label key={u.id} className="flex items-center gap-2 text-[11px] cursor-pointer hover:bg-sunken px-1.5 py-0.5 rounded">
+                                <label key={u.id} className="flex items-center gap-2 text-xs cursor-pointer hover:bg-sunken px-1.5 py-0.5 rounded">
                                   <input
                                     type="checkbox"
                                     checked={checked}
@@ -836,7 +836,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                                   />
                                   <span className="truncate text-foreground">{u.fullName}</span>
                                   {u.designDepartmentName && (
-                                    <span className="ml-auto text-[10px] text-muted-foreground shrink-0">{u.designDepartmentName}</span>
+                                    <span className="ml-auto text-xs text-muted-foreground shrink-0">{u.designDepartmentName}</span>
                                   )}
                                 </label>
                               );
@@ -854,7 +854,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                               .map((u) => {
                                 const checked = receiverTeamIds.includes(u.id);
                                 return (
-                                  <label key={u.id} className="flex items-center gap-2 text-[11px] cursor-pointer hover:bg-sunken px-1.5 py-0.5 rounded">
+                                  <label key={u.id} className="flex items-center gap-2 text-xs cursor-pointer hover:bg-sunken px-1.5 py-0.5 rounded">
                                     <input
                                       type="checkbox"
                                       checked={checked}
@@ -867,7 +867,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                                     />
                                     <span className="truncate text-foreground">{u.fullName}</span>
                                     {u.designDepartmentName && (
-                                      <span className="ml-auto text-[10px] text-muted-foreground shrink-0">{u.designDepartmentName}</span>
+                                      <span className="ml-auto text-xs text-muted-foreground shrink-0">{u.designDepartmentName}</span>
                                     )}
                                   </label>
                                 );
@@ -991,7 +991,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border bg-surface hover:bg-sunken font-semibold text-foreground"
                     >
                       <FileCheck2 className="h-3.5 w-3.5 text-primary" />
-                      <span>Open Drawing Tracker</span>
+                      <span>Open drawing tracker</span>
                     </Link>
                   </div>
                 </AppCardContent>
@@ -1026,7 +1026,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                         className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-theme-btn-primary text-theme-btn-primary-text font-semibold"
                       >
                         <QrCode className="h-3.5 w-3.5" />
-                        <span>Open Site QR Verification Pass</span>
+                        <span>Open site QR verification pass</span>
                         <ExternalLink className="h-3 w-3" />
                       </a>
                     )}
@@ -1035,14 +1035,14 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border bg-surface hover:bg-sunken font-semibold text-foreground"
                     >
                       <Send className="h-3.5 w-3.5 text-primary" />
-                      <span>Issue Site Transmittal</span>
+                      <span>Issue site transmittal</span>
                     </Link>
                     <Link
                       href="/design/tracker"
                       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border bg-surface hover:bg-sunken font-semibold text-foreground"
                     >
                       <FileCheck2 className="h-3.5 w-3.5 text-primary" />
-                      <span>Open Drawing Tracker</span>
+                      <span>Open drawing tracker</span>
                     </Link>
                     <button
                       type="button"
@@ -1077,7 +1077,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                           R{current?.rev_no ?? 0} was {retStep?.decision_code === "D" ? "Rejected (Code D)" : "Returned for Resubmit (Code C)"}
                         </div>
                         {retStep?.remarks && <div className="text-foreground">Reviewer remarks: {retStep.remarks}</div>}
-                        <div className="text-[11px]">
+                        <div className="text-xs">
                           Answer any open reviewer comments and upload the revised drawing below to send R{(current?.rev_no ?? -1) + 1} back for Approve / Reject decision.
                         </div>
                       </div>
@@ -1105,7 +1105,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                     <span className="font-semibold text-foreground block">Revised sheet (PDF) *</span>
                     <input type="file" accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff" onChange={(e) => setFile(e.target.files?.[0] || null)} />
                     {file && (
-                      <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-muted-foreground">
+                      <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-muted-foreground">
                         <span className="font-mono text-foreground truncate max-w-[220px]">{file.name}</span>
                         <span>({formatBytes(file.size)})</span>
                         {filePreviewUrl && (
@@ -1141,7 +1141,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
                     <span className="font-semibold text-foreground block">CAD file (optional)</span>
                     <input type="file" accept=".dwg,.dxf,.zip" onChange={(e) => setCadFile(e.target.files?.[0] || null)} />
                     {cadFile && (
-                      <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-muted-foreground">
+                      <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-muted-foreground">
                         <span className="font-mono text-foreground truncate max-w-[220px]">{cadFile.name}</span>
                         <span>({formatBytes(cadFile.size)})</span>
                         {cadPreviewUrl && (
@@ -1240,7 +1240,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
 function Fact({ label, value, icon }: { label: string; value: React.ReactNode; icon?: React.ReactNode }) {
   return (
     <div className="p-3 rounded-lg bg-muted/20 border border-border space-y-1 min-w-0">
-      <span className="text-muted-foreground text-[11px] flex items-center gap-1.5">
+      <span className="text-muted-foreground text-xs flex items-center gap-1.5">
         {icon}
         <span className="truncate">{label}</span>
       </span>

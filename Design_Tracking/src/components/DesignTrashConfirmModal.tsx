@@ -34,7 +34,7 @@ export function DesignTrashConfirmModal({
         <div className="p-4 border-b border-border flex items-center justify-between">
           <div className="flex items-center gap-2 text-danger-text">
             <AlertTriangle className="h-4 w-4 shrink-0" />
-            <h3 className="text-sm font-semibold text-foreground">Move Drawing to Trash?</h3>
+            <h3 className="text-sm font-semibold text-foreground">Move drawing to trash?</h3>
           </div>
           <button
             type="button"
@@ -56,13 +56,13 @@ export function DesignTrashConfirmModal({
           <div className="p-2.5 rounded-md bg-sunken border border-border space-y-1">
             <div className="font-mono font-semibold text-foreground">{drawing.code}</div>
             <div className="text-foreground">{drawing.title}</div>
-            <div className="text-[11px] text-muted-foreground">
+            <div className="text-xs text-muted-foreground">
               {drawing.project} · Status: {drawing.status} · {drawing.revision}
             </div>
           </div>
 
           <p className="text-muted-foreground leading-relaxed">
-            Super Admin action: moving this drawing to <span className="font-semibold text-foreground">Design Trash</span> will also move all linked coordination trackers, synced tasks, transmittals, RFIs, and deliverable matches into Trash. You can restore or permanently purge the full batch anytime from <span className="font-semibold text-foreground">Drawing trash</span>.
+            Super admin action: moving this drawing to <span className="font-semibold text-foreground">Design trash</span> will also move all linked coordination trackers, synced tasks, transmittals, RFIs, and deliverable matches into Trash. You can restore or permanently purge the full batch anytime from <span className="font-semibold text-foreground">Drawing trash</span>.
           </p>
 
           <div>

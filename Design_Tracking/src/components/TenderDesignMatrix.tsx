@@ -46,6 +46,7 @@ import {
 } from "lucide-react";
 import { formatDateTime } from "@/components/ui/data";
 import { designDate } from "../utils/designDate";
+import { todayIST } from "@/lib/utils/date-utils";
 
 interface MatrixColumn {
   colKey: string;
@@ -229,7 +230,7 @@ export const TenderDesignMatrix: React.FC = () => {
 
     if (lower === "na" || lower === "not applicable" || lower === "-") {
       return (
-        <span className="text-[11px] font-mono text-muted-foreground/30 select-none">
+        <span className="text-xs font-mono text-muted-foreground/30 select-none">
           —
         </span>
       );
@@ -254,14 +255,14 @@ export const TenderDesignMatrix: React.FC = () => {
 
     return (
       <div className="flex flex-col items-center gap-0.5 max-w-[130px] mx-auto">
-        <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border inline-flex items-center gap-1 shadow-2xs whitespace-nowrap ${badgeClass}`}>
+        <span className={`px-2 py-0.5 rounded-md text-xs font-semibold border inline-flex items-center gap-1 shadow-2xs whitespace-nowrap ${badgeClass}`}>
           <span className={`h-1.5 w-1.5 rounded-full ${dotClass} shrink-0`} />
           <span className="truncate max-w-[100px]" title={val}>{val}</span>
         </span>
         
         {/* Planned and Actual Date mini tags */}
         {(entry?.plannedDate || entry?.actualDate) && (
-          <div className="flex items-center gap-1 text-[11px] font-mono text-muted-foreground mt-0.5">
+          <div className="flex items-center gap-1 text-xs font-mono text-muted-foreground mt-0.5">
             {entry.plannedDate && (
               <span title={`Planned Date: ${designDate(entry.plannedDate)}`}>
                 P: {entry.plannedDate.slice(5)}
@@ -280,7 +281,7 @@ export const TenderDesignMatrix: React.FC = () => {
 
         {/* Remarks Tag if present */}
         {entry?.remarks && (
-          <div className="flex items-center gap-0.5 text-[8.5px] text-muted-foreground max-w-[110px] truncate mt-0.5" title={`Remark: ${entry.remarks}`}>
+          <div className="flex items-center gap-0.5 text-[11px] text-muted-foreground max-w-[110px] truncate mt-0.5" title={`Remark: ${entry.remarks}`}>
             <MessageSquare className="h-2.5 w-2.5 shrink-0 text-muted" />
             <span className="truncate italic">{entry.remarks}</span>
           </div>
@@ -381,7 +382,7 @@ export const TenderDesignMatrix: React.FC = () => {
       }
     }
 
-    const today = new Date().toISOString().split("T")[0];
+    const today = todayIST();
     setCellStatus(entry?.status || "Received");
     setCellPlannedDate(entry?.plannedDate || today);
     setCellActualDate(entry?.actualDate || (entry?.status === "Received" ? today : "-"));
@@ -475,7 +476,7 @@ export const TenderDesignMatrix: React.FC = () => {
     setBatchSelectedTowers(allTwrIds);
     setBatchDiscipline(selectedDisciplines.length > 0 ? selectedDisciplines[0] : "ALL");
     setBatchStatus("Received");
-    const today = new Date().toISOString().split("T")[0];
+    const today = todayIST();
     setBatchPlannedDate(today);
     setBatchActualDate(today);
     setBatchConsultantName("");
@@ -571,7 +572,7 @@ export const TenderDesignMatrix: React.FC = () => {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `Chandak_Design_Matrix_${new Date().toISOString().split("T")[0]}.csv`);
+    link.setAttribute("download", `Chandak_Design_Matrix_${todayIST()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -689,7 +690,7 @@ export const TenderDesignMatrix: React.FC = () => {
               matrixMode === "LIVE" ? "bg-surface text-primary shadow-xs border border-border" : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            Live Drawing Matrix
+            Live drawing matrix
           </button>
           <button
             type="button"
@@ -698,7 +699,7 @@ export const TenderDesignMatrix: React.FC = () => {
               matrixMode === "MASTER" ? "bg-surface text-primary shadow-xs border border-border" : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            Master Grid
+            Master grid
           </button>
         </div>
       </div>
@@ -856,8 +857,8 @@ export const TenderDesignMatrix: React.FC = () => {
         {/* Active Selected Filter Badges (Removable Tags Bar) */}
         {totalActiveFilterCount > 0 && (
           <div className="pt-2 border-t border-border flex flex-wrap items-center gap-1.5 text-xs animate-in fade-in duration-100">
-            <span className="text-[11px] font-semibold text-muted-foreground mr-1 shrink-0">
-              Active Filters:
+            <span className="text-xs font-semibold text-muted-foreground mr-1 shrink-0">
+              Active filters:
             </span>
 
             {/* Project Badges */}
@@ -866,7 +867,7 @@ export const TenderDesignMatrix: React.FC = () => {
               return (
                 <span
                   key={`proj-${pId}`}
-                  className="px-2 py-0.5 rounded-lg bg-info-soft text-info-text border border-info-border text-[11px] font-semibold inline-flex items-center gap-1 shadow-2xs"
+                  className="px-2 py-0.5 rounded-lg bg-info-soft text-info-text border border-info-border text-xs font-semibold inline-flex items-center gap-1 shadow-2xs"
                 >
                   <Building className="h-2.5 w-2.5" />
                   <span>{p?.name || pId}</span>
@@ -885,7 +886,7 @@ export const TenderDesignMatrix: React.FC = () => {
             {selectedDisciplines.map(d => (
               <span
                 key={`disc-${d}`}
-                className="px-2 py-0.5 rounded-lg bg-success-soft text-success-text border border-success-border text-[11px] font-semibold inline-flex items-center gap-1 shadow-2xs"
+                className="px-2 py-0.5 rounded-lg bg-success-soft text-success-text border border-success-border text-xs font-semibold inline-flex items-center gap-1 shadow-2xs"
               >
                 <SlidersHorizontal className="h-2.5 w-2.5" />
                 <span>{d}</span>
@@ -903,7 +904,7 @@ export const TenderDesignMatrix: React.FC = () => {
             {selectedConsultants.map(cName => (
               <span
                 key={`cons-${cName}`}
-                className="px-2 py-0.5 rounded-lg bg-surface text-foreground dark:text-muted-foreground border border-border text-[11px] font-semibold inline-flex items-center gap-1 shadow-2xs"
+                className="px-2 py-0.5 rounded-lg bg-surface text-foreground dark:text-muted-foreground border border-border text-xs font-semibold inline-flex items-center gap-1 shadow-2xs"
               >
                 <Users className="h-2.5 w-2.5" />
                 <span>{cName}</span>
@@ -923,7 +924,7 @@ export const TenderDesignMatrix: React.FC = () => {
               return (
                 <span
                   key={`st-${st}`}
-                  className="px-2 py-0.5 rounded-lg bg-warning-soft text-warning-text border border-warning-border text-[11px] font-semibold inline-flex items-center gap-1 shadow-2xs"
+                  className="px-2 py-0.5 rounded-lg bg-warning-soft text-warning-text border border-warning-border text-xs font-semibold inline-flex items-center gap-1 shadow-2xs"
                 >
                   <span
                     className="h-1.5 w-1.5 rounded-full"
@@ -944,7 +945,7 @@ export const TenderDesignMatrix: React.FC = () => {
             <button
               type="button"
               onClick={handleClearAllFilters}
-              className="text-[11px] text-muted-foreground hover:text-danger-text underline ml-1 cursor-pointer font-medium"
+              className="text-xs text-muted-foreground hover:text-danger-text underline ml-1 cursor-pointer font-medium"
             >
               Clear all
             </button>
@@ -959,17 +960,17 @@ export const TenderDesignMatrix: React.FC = () => {
             <thead className="sticky top-0 z-20 bg-sunken border-b border-border shadow-xs">
               <tr>
                 <th 
-                  className="p-3.5 sticky left-0 z-30 bg-sunken border-r border-border min-w-[280px] max-w-[320px] font-semibold text-foreground text-[11px] shadow-sm whitespace-nowrap"
+                  className="p-3.5 sticky left-0 z-30 bg-sunken border-r border-border min-w-[280px] max-w-[320px] font-semibold text-foreground text-xs shadow-sm whitespace-nowrap"
                 >
                   Package & sub-package deliverables
                 </th>
                 {visibleColumns.map((col, idx) => (
                   <th
                     key={idx}
-                    className="p-2.5 text-center font-semibold text-foreground border-r border-border/40 text-[11px] bg-sunken min-w-[140px] whitespace-nowrap"
+                    className="p-2.5 text-center font-semibold text-foreground border-r border-border/40 text-xs bg-sunken min-w-[140px] whitespace-nowrap"
                   >
                     <div className="truncate font-semibold text-foreground">{col.projectName}</div>
-                    <div className="text-muted-foreground font-mono font-semibold text-[11px] mt-0.5 px-1.5 py-0.5 rounded bg-sunken inline-block">
+                    <div className="text-muted-foreground font-mono font-semibold text-xs mt-0.5 px-1.5 py-0.5 rounded bg-sunken inline-block">
                       {col.towerName}
                     </div>
                   </th>
@@ -994,7 +995,7 @@ export const TenderDesignMatrix: React.FC = () => {
                     {/* Frozen Package Name Column */}
                     <td className="p-3.5 sticky left-0 z-10 bg-surface group-hover:bg-sunken border-r border-border font-medium text-foreground shadow-sm">
                       <div className="flex items-center gap-1.5 mb-1">
-                        <span className="text-[11px] font-semibold px-1.5 py-0.2 rounded bg-success-soft text-success-text border border-success-border">
+                        <span className="text-xs font-semibold px-1.5 py-0.2 rounded bg-success-soft text-success-text border border-success-border">
                           {pkg.disciplineName}
                         </span>
                       </div>
@@ -1056,7 +1057,7 @@ export const TenderDesignMatrix: React.FC = () => {
               <AppCardHeader>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <span className="text-[11px] font-semibold text-muted-foreground block">Deliverable package scope</span>
+                    <span className="text-xs font-semibold text-muted-foreground block">Deliverable package scope</span>
                     <AppCardTitle className="text-base font-semibold text-foreground">{activeCell.pkg.packageName}</AppCardTitle>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       {activeCell.col.projectName} • Wing {activeCell.col.towerName} • <span className="text-success-text font-semibold">{activeCell.pkg.disciplineName}</span>
@@ -1196,7 +1197,7 @@ export const TenderDesignMatrix: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setIsReassigningConsultant(!isReassigningConsultant)}
-                      className="h-6 px-2.5 rounded-lg border border-border bg-surface hover:bg-surface text-foreground dark:text-muted-foreground text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                      className="h-6 px-2.5 rounded-lg border border-border bg-surface hover:bg-surface text-foreground dark:text-muted-foreground text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
                     >
                       {isReassigningConsultant ? "Keep Designated Partner" : "Change / Reassign"}
                     </button>
@@ -1214,11 +1215,11 @@ export const TenderDesignMatrix: React.FC = () => {
                             <span className="text-xs font-semibold text-foreground truncate">
                               {resolvedCellConsultant.name}
                             </span>
-                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-surface text-foreground dark:text-muted-foreground border border-border">
+                            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-surface text-foreground dark:text-muted-foreground border border-border">
                               {resolvedCellConsultant.category || activeCell.pkg.disciplineName}
                             </span>
                           </div>
-                          <p className="text-[11px] text-muted-foreground flex items-center gap-2 flex-wrap">
+                          <p className="text-xs text-muted-foreground flex items-center gap-2 flex-wrap">
                             <span>Lead: <strong className="text-foreground">{resolvedCellConsultant.leadContact || "Lead Consultant"}</strong></span>
                             {resolvedCellConsultant.email && <span>• {resolvedCellConsultant.email}</span>}
                             {resolvedCellConsultant.phone && <span>• {resolvedCellConsultant.phone}</span>}
@@ -1227,7 +1228,7 @@ export const TenderDesignMatrix: React.FC = () => {
                       </div>
 
                       <div className="shrink-0">
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-success-soft text-success-text border border-success-border">
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-success-soft text-success-text border border-success-border">
                           <CheckCircle2 className="h-3 w-3" />
                           <span>Assigned for {activeCell.col.projectName}</span>
                         </span>
@@ -1239,7 +1240,7 @@ export const TenderDesignMatrix: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setIsReassigningConsultant(true)}
-                        className="h-6 px-2.5 rounded-lg bg-primary hover:opacity-90 text-white text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                        className="h-6 px-2.5 rounded-lg bg-primary hover:opacity-90 text-white text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
                       >
                         + Assign partner
                       </button>
@@ -1249,7 +1250,7 @@ export const TenderDesignMatrix: React.FC = () => {
                   {/* Optional Reassignment Dropdown */}
                   {isReassigningConsultant && (
                     <div className="p-3.5 rounded-lg bg-muted/30 border border-border animate-in fade-in duration-150 space-y-1.5">
-                      <label className="text-[11px] font-semibold text-foreground">
+                      <label className="text-xs font-semibold text-foreground">
                         Select new consultant partner from consultant master:
                       </label>
                       <select
@@ -1291,7 +1292,7 @@ export const TenderDesignMatrix: React.FC = () => {
                   <h5 className="text-xs font-semibold text-foreground">
                     Change audit history for this deliverable
                   </h5>
-                  <span className="text-[11px] text-muted-foreground font-mono">
+                  <span className="text-xs text-muted-foreground font-mono">
                     {DesignMasterStore.getAuditLogs({ entryKey: `${activeCell.col.projectId}__${activeCell.col.towerId}__${activeCell.pkg.id}` }).length} Logs recorded
                   </span>
                 </div>
@@ -1309,23 +1310,23 @@ export const TenderDesignMatrix: React.FC = () => {
                             <span className="h-2 w-2 rounded-full bg-success" />
                             <span>Status: <strong>{log.newStatus}</strong> (was: {log.previousStatus})</span>
                           </span>
-                          <span className="text-[11px] text-muted-foreground font-mono">
+                          <span className="text-xs text-muted-foreground font-mono">
                             {new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </span>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2 text-[11px] text-muted-foreground">
+                        <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
                           <div>Planned: <strong className="text-foreground">{designDate(log.newPlannedDate)}</strong></div>
                           <div>Actual: <strong className="text-foreground">{designDate(log.newActualDate)}</strong></div>
                         </div>
 
                         {log.remarks && (
-                          <div className="text-[11px] text-muted-foreground italic bg-surface p-2 rounded-lg border border-border">
+                          <div className="text-xs text-muted-foreground italic bg-surface p-2 rounded-lg border border-border">
                             &ldquo;{log.remarks}&rdquo;
                           </div>
                         )}
 
-                        <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1 border-t border-border">
+                        <div className="flex items-center justify-between text-xs text-muted-foreground pt-1 border-t border-border">
                           <span>Changed by: <strong className="text-foreground">{log.changedBy}</strong></span>
                           <span className="text-info-text font-semibold flex items-center gap-1">
                             <Mail className="h-3 w-3" />
@@ -1396,14 +1397,14 @@ export const TenderDesignMatrix: React.FC = () => {
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-semibold text-foreground text-sm">{log.projectName}</span>
-                        <span className="text-[11px] px-2 py-0.5 rounded-md bg-sunken text-foreground border border-border font-mono">
+                        <span className="text-xs px-2 py-0.5 rounded-md bg-sunken text-foreground border border-border font-mono">
                           {log.towerName}
                         </span>
-                        <span className="text-[11px] px-2 py-0.5 rounded-md bg-success-soft text-success-text font-semibold border border-success-border">
+                        <span className="text-xs px-2 py-0.5 rounded-md bg-success-soft text-success-text font-semibold border border-success-border">
                           {log.newStatus}
                         </span>
                       </div>
-                      <span className="text-[11px] text-muted-foreground font-mono">
+                      <span className="text-xs text-muted-foreground font-mono">
                         {formatDateTime(log.timestamp)} IST
                       </span>
                     </div>
@@ -1412,37 +1413,37 @@ export const TenderDesignMatrix: React.FC = () => {
                       Package: {log.packageName}
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] p-2.5 rounded-lg bg-muted/20 border border-border">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs p-2.5 rounded-lg bg-muted/20 border border-border">
                       <div>
-                        <span className="text-muted-foreground block text-[11px]">Planned Date:</span>
+                        <span className="text-muted-foreground block text-xs">Planned date:</span>
                         <strong className="text-foreground font-mono">{designDate(log.newPlannedDate)}</strong>
                       </div>
                       <div>
-                        <span className="text-muted-foreground block text-[11px]">Actual Date:</span>
+                        <span className="text-muted-foreground block text-xs">Actual date:</span>
                         <strong className="text-foreground font-mono">{designDate(log.newActualDate)}</strong>
                       </div>
                       <div>
-                        <span className="text-muted-foreground block text-[11px]">Consultant:</span>
+                        <span className="text-muted-foreground block text-xs">Consultant:</span>
                         <strong className="text-accent-soft-text dark:text-muted-foreground">{log.consultantName || "Not tagged"}</strong>
                       </div>
                       <div>
-                        <span className="text-muted-foreground block text-[11px]">Changed By:</span>
+                        <span className="text-muted-foreground block text-xs">Changed by:</span>
                         <strong className="text-foreground">{log.changedBy}</strong>
                       </div>
                     </div>
 
                     {log.remarks && (
-                      <div className="text-[11px] text-muted-foreground italic bg-muted/30 p-2 rounded-lg">
+                      <div className="text-xs text-muted-foreground italic bg-muted/30 p-2 rounded-lg">
                         &ldquo;{log.remarks}&rdquo;
                       </div>
                     )}
 
-                    <div className="flex items-center justify-between pt-1 border-t border-border text-[11px]">
+                    <div className="flex items-center justify-between pt-1 border-t border-border text-xs">
                       <span className="text-info-text font-semibold flex items-center gap-1">
                         <Mail className="h-3 w-3" />
                         <span>Audit email dispatched ({log.mailRecipientCount || 3} recipients)</span>
                       </span>
-                      <span className="text-muted-foreground font-mono text-[11px]">
+                      <span className="text-muted-foreground font-mono text-xs">
                         ID: {log.id}
                       </span>
                     </div>
@@ -1473,7 +1474,7 @@ export const TenderDesignMatrix: React.FC = () => {
           onBack={() => setIsBatchModalOpen(false)}
           backLabel="Back to Tender Design Matrix"
           onReset={() => {
-            const today = new Date().toISOString().split("T")[0];
+            const today = todayIST();
             setBatchPlannedDate(today);
             setBatchActualDate(today);
             setBatchRemarks("");
@@ -1549,7 +1550,7 @@ export const TenderDesignMatrix: React.FC = () => {
                     <Layers className="h-4 w-4 text-accent-soft-text dark:text-muted-foreground" />
                     <span>Target wings & sub-projects (line item selection)</span>
                   </label>
-                  <div className="flex items-center gap-2 text-[11px]">
+                  <div className="flex items-center gap-2 text-xs">
                     <span className="font-semibold text-info-text">
                       {batchSelectedTowers.length} of {batchRelatedTowers.length} selected
                     </span>
@@ -1593,7 +1594,7 @@ export const TenderDesignMatrix: React.FC = () => {
                   <div className="w-full p-3 rounded-lg bg-warning-soft border border-warning-border text-warning-text text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <AlertTriangle className="h-4 w-4 shrink-0 text-warning-text" />
-                      <span>No Wings or Sub-Projects configured for this project yet.</span>
+                      <span>No wings or sub-projects configured for this project yet.</span>
                     </div>
                     <button
                       type="button"
@@ -1605,7 +1606,7 @@ export const TenderDesignMatrix: React.FC = () => {
                         });
                         setBatchSelectedTowers([newTwr.id]);
                       }}
-                      className="px-2.5 py-1 rounded-lg bg-warning hover:bg-warning text-white font-semibold text-[11px] shadow-xs cursor-pointer flex items-center gap-1 shrink-0"
+                      className="px-2.5 py-1 rounded-lg bg-warning hover:bg-warning text-white font-semibold text-xs shadow-xs cursor-pointer flex items-center gap-1 shrink-0"
                     >
                       <Plus className="h-3 w-3" />
                       <span>Quick add &ldquo;wing a&rdquo;</span>
@@ -1642,16 +1643,16 @@ export const TenderDesignMatrix: React.FC = () => {
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <span className="font-semibold text-xs text-foreground">{twr.towerName}</span>
                                   {twr.isSubProjectTower && (
-                                    <span className="px-1.5 py-0.2 rounded text-[11px] font-semibold bg-surface text-foreground dark:text-muted-foreground border border-border">
+                                    <span className="px-1.5 py-0.2 rounded text-xs font-semibold bg-surface text-foreground dark:text-muted-foreground border border-border">
                                       {twr.subProjectName || "Sub-Project"}
                                     </span>
                                   )}
-                                  <span className="px-1.5 py-0.2 rounded text-[11px] font-medium bg-sunken text-muted-foreground border border-border">
+                                  <span className="px-1.5 py-0.2 rounded text-xs font-medium bg-sunken text-muted-foreground border border-border">
                                     {twr.towerType || "Sale"}
                                   </span>
                                 </div>
 
-                                <div className="flex items-center gap-2 text-[11px] text-muted-foreground mt-0.5">
+                                <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
                                   {twr.taggedConsultants && twr.taggedConsultants.length > 0 ? (
                                     <span>Assigned: <strong className="text-foreground">{twr.taggedConsultants.slice(0, 2).join(", ")}{twr.taggedConsultants.length > 2 ? ` +${twr.taggedConsultants.length - 2}` : ""}</strong></span>
                                   ) : (
@@ -1662,7 +1663,7 @@ export const TenderDesignMatrix: React.FC = () => {
                             </div>
 
                             <div className="shrink-0 flex items-center gap-2">
-                              <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md transition-colors ${
+                              <span className={`text-xs font-semibold px-2 py-0.5 rounded-md transition-colors ${
                                 isChecked 
                                   ? "bg-info-soft text-info-text border border-border" 
                                   : "bg-sunken text-muted-foreground border border-border"
@@ -1684,7 +1685,7 @@ export const TenderDesignMatrix: React.FC = () => {
                     <ShieldCheck className="h-3.5 w-3.5 text-accent-soft-text" />
                     <span>Assign consultant partner</span>
                   </span>
-                  <span className="text-[11px] text-muted-foreground">Optional</span>
+                  <span className="text-xs text-muted-foreground">Optional</span>
                 </label>
                 <select
                   value={batchConsultantName}
@@ -1740,7 +1741,7 @@ export const TenderDesignMatrix: React.FC = () => {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {[
                     { id: "Received", label: "Received", dotColor: "var(--success)", activeClass: "border-success-border bg-success-soft text-success-text ring-1 ring-success-border font-semibold" },
-                    { id: "In progress", label: "In Progress", dotColor: "var(--warning)", activeClass: "border-warning-border bg-warning-soft text-warning-text ring-1 ring-warning-border font-semibold" },
+                    { id: "In progress", label: "In progress", dotColor: "var(--warning)", activeClass: "border-warning-border bg-warning-soft text-warning-text ring-1 ring-warning-border font-semibold" },
                     { id: "Pending", label: "Pending", dotColor: "var(--danger)", activeClass: "border-danger-border bg-danger-soft text-danger-text ring-1 ring-danger-border font-semibold" },
                     { id: "Target Date", label: "Target Date", dotColor: "var(--info)", activeClass: "border-info-border bg-info-soft text-info-text ring-1 ring-info-border font-semibold" },
                   ].map(st => {

@@ -126,10 +126,10 @@ export const DeleteDependencyModal: React.FC<DeleteDependencyModalProps> = ({
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-danger-soft text-danger-text border border-danger-border">
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-danger-soft text-danger-text border border-danger-border">
                   Foreign key referential cheque
                 </span>
-                <span className="text-[11px] font-semibold text-muted-foreground">
+                <span className="text-xs font-semibold text-muted-foreground">
                   {getEntityBadgeLabel()}
                 </span>
               </div>
@@ -159,7 +159,7 @@ export const DeleteDependencyModal: React.FC<DeleteDependencyModalProps> = ({
                   <div className="font-semibold text-xs">
                     Foreign key dependency alert: {totalDependentRecords} Dependent record{totalDependentRecords > 1 ? "s" : ""} Attached
                   </div>
-                  <p className="text-[11px] opacity-90 mt-0.5">
+                  <p className="text-xs opacity-90 mt-0.5">
                     This entity is currently referenced as a foreign key across multiple transaction and master records. Deleting it will trigger a safe cascade cleanup to prevent orphaned data.
                   </p>
                 </div>
@@ -167,7 +167,7 @@ export const DeleteDependencyModal: React.FC<DeleteDependencyModalProps> = ({
 
               {/* Dependency Breakdown Table */}
               <div className="space-y-1.5 pt-1 border-t border-warning-border">
-                <span className="text-[11px] font-semibold text-muted-foreground block">
+                <span className="text-xs font-semibold text-muted-foreground block">
                   Referencing foreign key entities:
                 </span>
                 <div className="space-y-1">
@@ -182,16 +182,16 @@ export const DeleteDependencyModal: React.FC<DeleteDependencyModalProps> = ({
                           {dep.referencedEntityType}
                         </span>
                         {dep.previewItems.length > 0 && (
-                          <span className="text-[11px] text-muted-foreground hidden sm:inline truncate max-w-[140px]">
+                          <span className="text-xs text-muted-foreground hidden sm:inline truncate max-w-[140px]">
                             ({dep.previewItems.join(", ")})
                           </span>
                         )}
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded bg-warning-soft text-warning-text">
+                        <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-warning-soft text-warning-text">
                           {dep.count} record{dep.count > 1 ? "s" : ""}
                         </span>
-                        <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-danger-soft text-danger-text">
+                        <span className="text-xs font-semibold px-1.5 py-0.5 rounded bg-danger-soft text-danger-text">
                           {dep.canCascade ? "Cascade Purge" : "Untag"}
                         </span>
                       </div>
@@ -205,7 +205,7 @@ export const DeleteDependencyModal: React.FC<DeleteDependencyModalProps> = ({
               <CheckCircle2 className="h-4 w-4 text-success-text shrink-0 mt-0.5" />
               <div>
                 <div className="font-semibold text-xs">Safe to delete — no active foreign key references</div>
-                <p className="text-[11px] opacity-90 mt-0.5">
+                <p className="text-xs opacity-90 mt-0.5">
                   No other active sub-projects, drawings, matrix cells, or transmittals currently reference this entity. It can be safely removed without cascade effects.
                 </p>
               </div>
@@ -216,7 +216,7 @@ export const DeleteDependencyModal: React.FC<DeleteDependencyModalProps> = ({
           <div className="space-y-1.5">
             <label className="font-semibold text-foreground flex items-center justify-between">
               <span>Reason for deletion (logged in revision audit trail) *</span>
-              <span className="text-[11px] text-muted-foreground font-normal">Mandatory for audit compliance</span>
+              <span className="text-xs text-muted-foreground font-normal">Mandatory for audit compliance</span>
             </label>
             <textarea
               required
@@ -228,7 +228,7 @@ export const DeleteDependencyModal: React.FC<DeleteDependencyModalProps> = ({
           </div>
 
           {/* Security Notice */}
-          <div className="p-3 rounded-lg bg-sunken border border-border text-[11px] text-muted-foreground flex items-start gap-2">
+          <div className="p-3 rounded-lg bg-sunken border border-border text-xs text-muted-foreground flex items-start gap-2">
             <Info className="h-3.5 w-3.5 text-muted-foreground shrink-0 mt-0.5" />
             <span>
               This operation is irreversible and will be logged under <strong>Revision history & audit logs</strong> with the before snapshot and list of cascaded foreign keys.

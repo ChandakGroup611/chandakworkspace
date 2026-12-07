@@ -59,7 +59,7 @@ export function DmsRecycleBinView({ workspaceId, onRestored }: { workspaceId: st
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
       <table className="w-full text-left text-xs">
-        <thead className="bg-surface/50 border-b border-border text-muted-foreground font-semibold text-[11px]">
+        <thead className="bg-surface/50 border-b border-border text-muted-foreground font-semibold text-xs">
           <tr>
             <th className="py-2.5 px-3">Document</th>
             <th className="py-2.5 px-3">Folder</th>
@@ -73,12 +73,12 @@ export function DmsRecycleBinView({ workspaceId, onRestored }: { workspaceId: st
               <tr>
                 <td className="py-2.5 px-3">
                   <div className="font-semibold text-foreground">{i.title}</div>
-                  <div className="text-[11px] text-muted-foreground font-mono">{i.fileName}</div>
+                  <div className="text-xs text-muted-foreground font-mono">{i.fileName}</div>
                 </td>
                 <td className="py-2.5 px-3">{i.folderName}</td>
                 <td className="py-2.5 px-3">
                   {when(i.deletedAt)}
-                  <div className="text-[11px] text-muted-foreground">{i.deletedByName}</div>
+                  <div className="text-xs text-muted-foreground">{i.deletedByName}</div>
                 </td>
                 <td className="py-2.5 px-3 text-right space-x-2 whitespace-nowrap">
                   {i.canRestore && (
@@ -210,19 +210,19 @@ export function DmsQcQueueView({
             <span className="text-xs font-semibold text-foreground">
               Folders Pending QA Sign-Off ({visibleQaFolders.length})
             </span>
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               Folders marked for QC verification awaiting completion
             </span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-surface/50 border-b border-border text-muted-foreground font-semibold text-[11px]">
+              <thead className="bg-surface/50 border-b border-border text-muted-foreground font-semibold text-xs">
                 <tr>
                   <th className="py-2 px-3">Folder</th>
-                  <th className="py-2 px-3">QA Assignee</th>
-                  <th className="py-2 px-3">Pending Docs</th>
+                  <th className="py-2 px-3">QA assignee</th>
+                  <th className="py-2 px-3">Pending docs</th>
                   <th className="py-2 px-3">Updated</th>
-                  <th className="py-2 px-3 text-right">Folder QA Action</th>
+                  <th className="py-2 px-3 text-right">Folder QA action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -230,11 +230,11 @@ export function DmsQcQueueView({
                   <tr key={f.folderId} className="hover:bg-surface/60">
                     <td className="py-2 px-3">
                       <div className="font-semibold text-foreground">{f.name}</div>
-                      <div className="text-[11px] text-muted-foreground font-mono truncate max-w-xs">{f.path}</div>
+                      <div className="text-xs text-muted-foreground font-mono truncate max-w-xs">{f.path}</div>
                     </td>
                     <td className="py-2 px-3">{f.qaAssigneeName}</td>
                     <td className="py-2 px-3 tabular-nums">
-                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${f.pendingDocCount > 0 ? "bg-warning-soft text-warning-text" : "bg-info-soft text-info-text"}`}>
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${f.pendingDocCount > 0 ? "bg-warning-soft text-warning-text" : "bg-info-soft text-info-text"}`}>
                         {f.pendingDocCount} pending
                       </span>
                     </td>
@@ -256,15 +256,15 @@ export function DmsQcQueueView({
                             toast.error(res.error);
                           }
                         }}
-                        className="px-2.5 py-1 rounded bg-theme-btn-primary text-theme-btn-primary-text hover:opacity-90 text-[11px] font-semibold disabled:opacity-50"
+                        className="px-2.5 py-1 rounded bg-theme-btn-primary text-theme-btn-primary-text hover:opacity-90 text-xs font-semibold disabled:opacity-50"
                       >
-                        Approve Folder QA
+                        Approve folder QA
                       </button>
                       {onOpenFolder && (
                         <button
                           type="button"
                           onClick={() => onOpenFolder(f.folderId)}
-                          className="px-2.5 py-1 rounded border border-border bg-surface text-[11px] font-medium hover:bg-sunken"
+                          className="px-2.5 py-1 rounded border border-border bg-surface text-xs font-medium hover:bg-sunken"
                         >
                           Open
                         </button>
@@ -305,7 +305,7 @@ export function DmsQcQueueView({
               All folders ({items.length})
             </button>
           </div>
-          <span className="text-[11px] text-muted-foreground">{visibleItems.length} pending approval</span>
+          <span className="text-xs text-muted-foreground">{visibleItems.length} pending approval</span>
         </div>
       )}
 
@@ -341,13 +341,13 @@ export function DmsQcQueueView({
             }}
             className="px-3 py-1 rounded bg-primary text-primary-foreground font-semibold disabled:opacity-50"
           >
-            Bulk Approve
+            Bulk approve
           </button>
         </div>
       )}
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full text-left text-xs">
-          <thead className="bg-surface/50 border-b border-border text-muted-foreground font-semibold text-[11px]">
+          <thead className="bg-surface/50 border-b border-border text-muted-foreground font-semibold text-xs">
             <tr>
               <th className="py-2.5 px-3 w-8">
                 <input
@@ -363,7 +363,7 @@ export function DmsQcQueueView({
               <th className="py-2.5 px-3">Document</th>
               <th className="py-2.5 px-3">Folder</th>
               <th className="py-2.5 px-3">Uploaded</th>
-              <th className="py-2.5 px-3 text-right">Approval Decision</th>
+              <th className="py-2.5 px-3 text-right">Approval decision</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -387,13 +387,13 @@ export function DmsQcQueueView({
                   </td>
                   <td className="py-2.5 px-3">
                     <span className="font-semibold text-foreground">{i.title}</span>
-                    <span className="ml-1.5 font-mono text-[11px] text-muted-foreground">v{i.versionNo}</span>
-                    {i.ownUpload && <span className="ml-1.5 text-[11px] text-muted-foreground">(your upload)</span>}
+                    <span className="ml-1.5 font-mono text-xs text-muted-foreground">v{i.versionNo}</span>
+                    {i.ownUpload && <span className="ml-1.5 text-xs text-muted-foreground">(your upload)</span>}
                   </td>
                   <td className="py-2.5 px-3">{i.folderName}</td>
                   <td className="py-2.5 px-3">
                     {when(i.uploadedAt)}
-                    <div className="text-[11px] text-muted-foreground">{i.uploadedByName}</div>
+                    <div className="text-xs text-muted-foreground">{i.uploadedByName}</div>
                   </td>
                   <td className="py-2.5 px-3 text-right" onClick={(e) => e.stopPropagation()}>
                     <div className="flex items-center justify-end gap-1.5">
@@ -420,7 +420,7 @@ export function DmsQcQueueView({
                             onChanged?.();
                           } else toast.error(res.error);
                         }}
-                        className="px-2.5 py-1 rounded bg-success text-primary-foreground hover:opacity-90 text-[11px] font-semibold disabled:opacity-50 cursor-pointer"
+                        className="px-2.5 py-1 rounded bg-success text-primary-foreground hover:opacity-90 text-xs font-semibold disabled:opacity-50 cursor-pointer"
                       >
                         Approve
                       </button>
@@ -431,14 +431,14 @@ export function DmsQcQueueView({
                           setRejectingId((cur) => (cur === i.documentId ? null : i.documentId));
                           setRejectReason("");
                         }}
-                        className="px-2.5 py-1 rounded border border-danger-border/60 text-danger-text text-[11px] font-semibold hover:bg-danger-soft/40 disabled:opacity-50 cursor-pointer"
+                        className="px-2.5 py-1 rounded border border-danger-border/60 text-danger-text text-xs font-semibold hover:bg-danger-soft/40 disabled:opacity-50 cursor-pointer"
                       >
                         Reject
                       </button>
                       <button
                         type="button"
                         onClick={() => onOpen(i)}
-                        className="px-2.5 py-1 rounded border border-border bg-surface text-[11px] font-medium hover:bg-sunken cursor-pointer"
+                        className="px-2.5 py-1 rounded border border-border bg-surface text-xs font-medium hover:bg-sunken cursor-pointer"
                       >
                         Details
                       </button>
@@ -482,7 +482,7 @@ export function DmsQcQueueView({
                           }}
                           className="px-3 py-1 rounded bg-danger-solid hover:opacity-90 text-white text-xs font-semibold disabled:opacity-50"
                         >
-                          Confirm Reject
+                          Confirm reject
                         </button>
                         <button
                           type="button"

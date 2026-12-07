@@ -142,12 +142,12 @@ export const MasterBulkImportModal: React.FC<MasterBulkImportModalProps> = ({
   });
 
   const masterTabOptions: Array<{ id: MasterImportType; label: string; icon: any; color: string }> = [
-    { id: "PACKAGES", label: "Package Master", icon: Tag, color: "text-accent-soft-text bg-surface border-border" },
+    { id: "PACKAGES", label: "Package master", icon: Tag, color: "text-accent-soft-text bg-surface border-border" },
     { id: "SUB_PACKAGES", label: "Sub-package master", icon: Layers, color: "text-info-text bg-info-soft border-border" },
-    { id: "PROJECTS", label: "Project Master", icon: Building2, color: "text-info-text bg-info-soft border-info-border" },
+    { id: "PROJECTS", label: "Project master", icon: Building2, color: "text-info-text bg-info-soft border-info-border" },
     { id: "SUB_PROJECTS", label: "Sub-project / wings", icon: FolderTree, color: "text-accent-soft-text bg-surface border-border" },
-    { id: "CONSULTANTS", label: "Consultant Master", icon: Users, color: "text-success-text bg-success-soft border-success-border" },
-    { id: "AUTHORITIES", label: "Statutory Authorities", icon: ShieldCheck, color: "text-warning-text bg-warning-soft border-warning-border" },
+    { id: "CONSULTANTS", label: "Consultant master", icon: Users, color: "text-success-text bg-success-soft border-success-border" },
+    { id: "AUTHORITIES", label: "Statutory authorities", icon: ShieldCheck, color: "text-warning-text bg-warning-soft border-warning-border" },
     { id: "ALL", label: "All masters (consolidated)", icon: FileSpreadsheet, color: "text-info-text bg-info-soft border-border" }
   ];
 
@@ -166,7 +166,7 @@ export const MasterBulkImportModal: React.FC<MasterBulkImportModalProps> = ({
             <div>
               <h3 className="text-base font-semibold text-foreground flex items-center gap-2">
                 <span>Bulk import & template center</span>
-                <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-info-soft text-info-text border border-info-border">
+                <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded-full bg-info-soft text-info-text border border-info-border">
                   Excel & CSV
                 </span>
               </h3>
@@ -215,7 +215,7 @@ export const MasterBulkImportModal: React.FC<MasterBulkImportModalProps> = ({
                         <Icon className="h-3.5 w-3.5" />
                       </div>
                       {isSelected && (
-                        <div className="h-4 w-4 rounded-full bg-info text-white flex items-center justify-center text-[11px]">
+                        <div className="h-4 w-4 rounded-full bg-info text-white flex items-center justify-center text-xs">
                           <Check className="h-2.5 w-2.5 stroke-[3]" />
                         </div>
                       )}
@@ -299,7 +299,7 @@ export const MasterBulkImportModal: React.FC<MasterBulkImportModalProps> = ({
                     </div>
                     <div>
                       <div className="text-xs font-semibold text-foreground">{file.name}</div>
-                      <div className="text-[11px] text-muted-foreground mt-0.5 font-mono">
+                      <div className="text-xs text-muted-foreground mt-0.5 font-mono">
                         {(file.size / 1024).toFixed(1)} KB • click or drop another file to replace
                       </div>
                     </div>
@@ -313,7 +313,7 @@ export const MasterBulkImportModal: React.FC<MasterBulkImportModalProps> = ({
                       <div className="text-xs font-semibold text-foreground">
                         Click to browse or drag & drop spreadsheet
                       </div>
-                      <div className="text-[11px] text-muted-foreground mt-0.5">
+                      <div className="text-xs text-muted-foreground mt-0.5">
                         Supports Microsoft Excel (.xlsx, .xls) and CSV (.csv)
                       </div>
                     </div>
@@ -350,7 +350,7 @@ export const MasterBulkImportModal: React.FC<MasterBulkImportModalProps> = ({
                       }`}
                     >
                       <span>{key.replace("_", " ")}</span>
-                      <span className="text-[11px] px-1.5 py-0.2 rounded-full bg-sunken font-mono">
+                      <span className="text-xs px-1.5 py-0.2 rounded-full bg-sunken font-mono">
                         {sResult.totalRows}
                       </span>
                     </button>
@@ -362,7 +362,7 @@ export const MasterBulkImportModal: React.FC<MasterBulkImportModalProps> = ({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="p-3.5 rounded-lg bg-surface border border-border flex items-center justify-between">
                   <div>
-                    <span className="text-[11px] font-semibold text-muted-foreground block">Total rows</span>
+                    <span className="text-xs font-semibold text-muted-foreground block">Total rows</span>
                     <span className="text-lg font-semibold text-foreground">{currentResult?.totalRows || 0}</span>
                   </div>
                   <Layers className="h-4 w-4 text-muted-foreground" />
@@ -370,7 +370,7 @@ export const MasterBulkImportModal: React.FC<MasterBulkImportModalProps> = ({
 
                 <div className="p-3.5 rounded-lg bg-success-soft border border-success-border flex items-center justify-between">
                   <div>
-                    <span className="text-[11px] font-semibold text-success-text block">Valid new</span>
+                    <span className="text-xs font-semibold text-success-text block">Valid new</span>
                     <span className="text-lg font-semibold text-success-text">
                       {currentResult?.validCount || 0}
                     </span>
@@ -380,7 +380,7 @@ export const MasterBulkImportModal: React.FC<MasterBulkImportModalProps> = ({
 
                 <div className="p-3.5 rounded-lg bg-warning-soft border border-warning-border flex items-center justify-between">
                   <div>
-                    <span className="text-[11px] font-semibold text-warning-text block">Existing duplicates</span>
+                    <span className="text-xs font-semibold text-warning-text block">Existing duplicates</span>
                     <span className="text-lg font-semibold text-warning-text">
                       {currentResult?.duplicateCount || 0}
                     </span>
@@ -390,7 +390,7 @@ export const MasterBulkImportModal: React.FC<MasterBulkImportModalProps> = ({
 
                 <div className="p-3.5 rounded-lg bg-danger-soft border border-danger-border flex items-center justify-between">
                   <div>
-                    <span className="text-[11px] font-semibold text-danger-text block">Errors / issues</span>
+                    <span className="text-xs font-semibold text-danger-text block">Errors / issues</span>
                     <span className="text-lg font-semibold text-danger-text">
                       {currentResult?.invalidCount || 0}
                     </span>
@@ -403,7 +403,7 @@ export const MasterBulkImportModal: React.FC<MasterBulkImportModalProps> = ({
               <div className="p-3.5 rounded-lg border border-border bg-sunken flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 {/* Duplicate Strategy Radio */}
                 <div className="flex items-center gap-3 text-xs">
-                  <span className="font-semibold text-foreground text-[11px]">Duplicate Action:</span>
+                  <span className="font-semibold text-foreground text-xs">Duplicate action:</span>
                   <label className="flex items-center gap-1.5 cursor-pointer">
                     <input
                       type="radio"
@@ -485,10 +485,10 @@ export const MasterBulkImportModal: React.FC<MasterBulkImportModalProps> = ({
                   <table className="w-full text-left text-xs border-collapse">
                     <thead className="sticky top-0 bg-sunken border-b border-border z-10">
                       <tr>
-                        <th className="p-2.5 font-semibold text-foreground text-[11px] w-12 text-center">Row</th>
-                        <th className="p-2.5 font-semibold text-foreground text-[11px] w-24">Status</th>
+                        <th className="p-2.5 font-semibold text-foreground text-xs w-12 text-center">Row</th>
+                        <th className="p-2.5 font-semibold text-foreground text-xs w-24">Status</th>
                         {(currentResult?.columns || []).map((col, idx) => (
-                          <th key={idx} className="p-2.5 font-semibold text-foreground text-[11px] whitespace-nowrap">
+                          <th key={idx} className="p-2.5 font-semibold text-foreground text-xs whitespace-nowrap">
                             {col}
                           </th>
                         ))}
@@ -517,22 +517,22 @@ export const MasterBulkImportModal: React.FC<MasterBulkImportModalProps> = ({
                                   : "hover:bg-sunken"
                               }`}
                             >
-                              <td className="p-2.5 text-center font-mono text-[11px] text-muted-foreground font-semibold">
+                              <td className="p-2.5 text-center font-mono text-xs text-muted-foreground font-semibold">
                                 {r.rowNumber}
                               </td>
                               <td className="p-2.5 whitespace-nowrap">
                                 {isErr ? (
-                                  <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-danger-soft text-danger-text border border-danger-border inline-flex items-center gap-1" title={r.errors.join("; ")}>
+                                  <span className="px-2 py-0.5 rounded text-xs font-semibold bg-danger-soft text-danger-text border border-danger-border inline-flex items-center gap-1" title={r.errors.join("; ")}>
                                     <AlertCircle className="h-3 w-3" />
                                     <span>Error ({r.errors.length})</span>
                                   </span>
                                 ) : isDup ? (
-                                  <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-warning-soft text-warning-text border border-warning-border inline-flex items-center gap-1">
+                                  <span className="px-2 py-0.5 rounded text-xs font-semibold bg-warning-soft text-warning-text border border-warning-border inline-flex items-center gap-1">
                                     <AlertTriangle className="h-3 w-3" />
                                     <span>Duplicate</span>
                                   </span>
                                 ) : (
-                                  <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-success-soft text-success-text border border-success-border inline-flex items-center gap-1">
+                                  <span className="px-2 py-0.5 rounded text-xs font-semibold bg-success-soft text-success-text border border-success-border inline-flex items-center gap-1">
                                     <Check className="h-3 w-3" />
                                     <span>Valid</span>
                                   </span>

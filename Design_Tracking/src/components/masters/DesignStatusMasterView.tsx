@@ -17,7 +17,7 @@ const inputCls =
   "w-full text-xs rounded-lg bg-surface border border-border px-2.5 py-1.5 text-foreground";
 
 const SCOPES: { id: DesignStatusScope; label: string }[] = [
-  { id: "DRAWING", label: "Drawing Register" },
+  { id: "DRAWING", label: "Drawing register" },
   { id: "TRANSMITTAL", label: "Transmittals" },
   { id: "RFI", label: "RFIs" },
 ];
@@ -149,7 +149,7 @@ export function DesignStatusMasterView() {
         className="p-3.5 rounded-lg border border-border bg-surface-elevated/40 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end"
       >
         <div>
-          <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Code *</label>
+          <label className="text-xs font-semibold text-muted-foreground block mb-1">Code *</label>
           <input
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, "_"))}
@@ -158,7 +158,7 @@ export function DesignStatusMasterView() {
           />
         </div>
         <div className="lg:col-span-2">
-          <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Status Label *</label>
+          <label className="text-xs font-semibold text-muted-foreground block mb-1">Status Label *</label>
           <input
             value={name}
             onChange={(e) => {
@@ -168,13 +168,13 @@ export function DesignStatusMasterView() {
                 setCode(v.toUpperCase().replace(/[^A-Z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 32));
               }
             }}
-            placeholder="Under Review"
+            placeholder="Under review"
             className={inputCls}
             required
           />
         </div>
         <div>
-          <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Badge Color &amp; Order</label>
+          <label className="text-xs font-semibold text-muted-foreground block mb-1">Badge Color &amp; Order</label>
           <div className="flex items-center gap-2">
             <input
               type="color"
@@ -232,7 +232,7 @@ export function DesignStatusMasterView() {
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border bg-surface">
           <table className="w-full text-xs text-left">
-            <thead className="bg-sunken/60 border-b border-border text-[11px] uppercase text-muted-foreground">
+            <thead className="bg-sunken/60 border-b border-border text-xs text-muted-foreground">
               <tr>
                 <th className="px-3 py-2 font-semibold">Status</th>
                 <th className="px-3 py-2 font-semibold">Code</th>
@@ -253,21 +253,21 @@ export function DesignStatusMasterView() {
                       <span>{s.name}</span>
                     </span>
                   </td>
-                  <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">{s.code}</td>
+                  <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{s.code}</td>
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap gap-1">
                       {s.isDefault && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-info-soft text-info-text border border-info-border">
+                        <span className="text-xs px-1.5 py-0.5 rounded bg-info-soft text-info-text border border-info-border">
                           Default
                         </span>
                       )}
                       {s.isTerminal && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-success-soft text-success-text border border-success-border">
+                        <span className="text-xs px-1.5 py-0.5 rounded bg-success-soft text-success-text border border-success-border">
                           Terminal
                         </span>
                       )}
                       {!s.isActive && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-sunken text-muted-foreground">
+                        <span className="text-xs px-1.5 py-0.5 rounded bg-sunken text-muted-foreground">
                           Inactive
                         </span>
                       )}

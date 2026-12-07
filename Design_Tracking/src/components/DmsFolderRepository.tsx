@@ -532,7 +532,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
 
           <div className="flex items-center gap-1 shrink-0">
             {node.documentCount !== undefined && node.documentCount > 0 && (
-              <span className="text-[11px] font-mono text-muted-foreground px-1.5 py-0.5 rounded-full bg-surface border border-border">
+              <span className="text-xs font-mono text-muted-foreground px-1.5 py-0.5 rounded-full bg-surface border border-border">
                 {node.documentCount}
               </span>
             )}
@@ -635,7 +635,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
               title="Folder access, rename, QC & download settings"
             >
               <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-              <span>Folder Settings</span>
+              <span>Folder settings</span>
               <ChevronDown className="h-3 w-3" />
             </button>
             {showFolderSettingsMenu && selectedFolder && (
@@ -781,14 +781,14 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-sm font-semibold text-foreground truncate">{selectedDoc.title}</h2>
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-accent-soft text-primary">
+                    <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-accent-soft text-primary">
                       {selectedDoc.docTypeCode}
                     </span>
-                    <span className="px-1.5 py-0.5 rounded text-[11px] font-mono bg-surface border border-border text-muted-foreground">
+                    <span className="px-1.5 py-0.5 rounded text-xs font-mono bg-surface border border-border text-muted-foreground">
                       v{selectedDoc.currentVersionNo} Live
                     </span>
                   </div>
-                  <p className="text-[11px] font-mono text-muted-foreground truncate">
+                  <p className="text-xs font-mono text-muted-foreground truncate">
                     {selectedDoc.originalFileName} &bull; {formatSizeWithPages(selectedDoc.fileSizeBytes, selectedDoc.pageCount)}
                   </p>
                 </div>
@@ -800,7 +800,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                   className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-surface border border-border hover:bg-sunken text-foreground inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Eye className="h-3.5 w-3.5 text-primary" />
-                  <span>Preview Document</span>
+                  <span>Preview document</span>
                 </button>
                 <a
                   href={`/api/proxy-attachment/${selectedDoc.id}`}
@@ -957,7 +957,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                       </div>
                       <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                         {sub.documentCount !== undefined && sub.documentCount > 0 && (
-                          <span className="text-[11px] font-mono text-muted-foreground px-1.5 py-0.5 rounded-full bg-sunken border border-border">
+                          <span className="text-xs font-mono text-muted-foreground px-1.5 py-0.5 rounded-full bg-sunken border border-border">
                             {sub.documentCount}
                           </span>
                         )}
@@ -1155,15 +1155,15 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                 )}
                 {selectedFolder?.approvalRequired && (
                   <>
-                    <span className="inline-flex h-7 items-center px-2.5 rounded-full text-[11px] font-semibold bg-warning-soft text-warning-text">
+                    <span className="inline-flex h-7 items-center px-2.5 rounded-full text-xs font-semibold bg-warning-soft text-warning-text">
                       QC approval required
                     </span>
                     {selectedFolder.qaStatus === "COMPLETED" && (selectedFolder.pendingQcCount || 0) === 0 ? (
-                      <span className="inline-flex h-7 items-center px-2.5 rounded-full text-[11px] font-semibold bg-success-soft text-success-text">
+                      <span className="inline-flex h-7 items-center px-2.5 rounded-full text-xs font-semibold bg-success-soft text-success-text">
                         QC completed
                       </span>
                     ) : (
-                      <span className="inline-flex h-7 items-center px-2.5 rounded-full text-[11px] font-semibold bg-info-soft text-info-text">
+                      <span className="inline-flex h-7 items-center px-2.5 rounded-full text-xs font-semibold bg-info-soft text-info-text">
                         QA testing pending{(selectedFolder.pendingQcCount || 0) > 0 ? ` (${selectedFolder.pendingQcCount})` : ""}
                       </span>
                     )}
@@ -1171,7 +1171,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                       <div className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-surface border border-border px-2.5 text-xs text-muted-foreground">
                         <span className="font-medium shrink-0">QA:</span>
                         <select
-                          aria-label="Folder QA Reviewer"
+                          aria-label="Folder QA reviewer"
                           value={selectedFolder.qaAssigneeId || ""}
                           onChange={async (e) => {
                             const nextId = e.target.value || null;
@@ -1219,7 +1219,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                       title="Rename folder or change color"
                     >
                       <Palette className="h-3.5 w-3.5 text-primary" />
-                      <span>Edit / Color</span>
+                      <span>Edit / color</span>
                     </button>
                   )}
                   {(folderRights?.admin || folderRights?.manage) && selectedFolder.parentId && (
@@ -1238,7 +1238,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
             </div>
 
             {selectedFolder && editingRenamePattern && (
-                <div className="mt-2 p-2 rounded-lg border border-border bg-surface/60 flex flex-wrap items-center gap-1.5 text-[11px]">
+                <div className="mt-2 p-2 rounded-lg border border-border bg-surface/60 flex flex-wrap items-center gap-1.5 text-xs">
                   <span className="font-semibold text-muted-foreground">Auto-rename on download:</span>
                   <select
                     aria-label="Download rename separator"
@@ -1298,7 +1298,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
             {/* Document Search, Show Fields & Bulk Actions */}
             <div className="flex flex-wrap items-center gap-2 relative">
               {selectedDocIds.size > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-primary/30 bg-accent-soft/50 px-2.5 py-1 text-[11px]">
+                <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-primary/30 bg-accent-soft/50 px-2.5 py-1 text-xs">
                   <span className="font-semibold text-foreground">{selectedDocIds.size} selected</span>
                   <button
                     type="button"
@@ -1457,7 +1457,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                 <Link
                   href="/design/dms-approvals"
                   className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground hover:bg-sunken cursor-pointer"
-                  title="Open dedicated Approval queue"
+                  title="Open dedicated approval queue"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
                   <span>Approval queue</span>
@@ -1485,7 +1485,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                   className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground hover:bg-sunken cursor-pointer"
                 >
                   <Filter className="h-3.5 w-3.5 text-muted-foreground" />
-                  <span>Show Fields</span>
+                  <span>Show fields</span>
                 </button>
                 {showFieldsMenu && (
                   <>
@@ -1539,7 +1539,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                       toast.success("Folder index template exported");
                     }}
                     className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground hover:bg-sunken cursor-pointer"
-                    title="Export folder document index CSV (Bulk Indexing template)"
+                    title="Export folder document index CSV (bulk indexing template)"
                   >
                     <Download className="h-3.5 w-3.5 text-muted-foreground" />
                     <span>Index CSV</span>
@@ -1670,7 +1670,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                           <Dms3dFileIcon fileName={doc.originalFileName} className="h-9 w-9 shrink-0" />
                           <div className="min-w-0">
                             <div className="text-xs font-semibold text-foreground truncate">{doc.title}</div>
-                            <div className="text-[11px] font-mono text-muted-foreground truncate">{doc.originalFileName}</div>
+                            <div className="text-xs font-mono text-muted-foreground truncate">{doc.originalFileName}</div>
                           </div>
                         </div>
                         <button
@@ -1694,7 +1694,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                         </button>
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
                         <span className="px-2 py-0.5 rounded bg-sunken border border-border font-medium text-foreground">
                           {doc.docTypeCode} · v{doc.currentVersionNo}
                         </span>
@@ -1711,7 +1711,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                         </span>
                       </div>
 
-                      <div className="flex items-center justify-between pt-2 border-t border-border text-[11px] text-muted-foreground" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center justify-between pt-2 border-t border-border text-xs text-muted-foreground" onClick={(e) => e.stopPropagation()}>
                         <span>{formatSizeWithPages(doc.fileSizeBytes, doc.pageCount)}</span>
                         <div className="flex items-center gap-1">
                           <button
@@ -1723,7 +1723,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                               setSelectedDoc(doc);
                             }}
                             className="p-1.5 rounded hover:bg-sunken text-muted-foreground hover:text-foreground"
-                            title="Document Info"
+                            title="Document info"
                           >
                             <Info className="h-3.5 w-3.5" />
                           </button>
@@ -1790,16 +1790,16 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                         ) : (
                           <div className="flex flex-col items-center gap-2 p-4 text-center">
                             <Dms3dFileIcon fileName={doc.originalFileName} className="h-14 w-14" />
-                            <span className="text-[11px] font-mono text-muted-foreground">
+                            <span className="text-xs font-mono text-muted-foreground">
                               {formatSizeWithPages(doc.fileSizeBytes, doc.pageCount)}
                             </span>
                           </div>
                         )}
-                        <span className="absolute top-2 left-2 rounded-md bg-surface/95 border border-border px-2 py-0.5 text-[10px] font-mono font-semibold text-foreground">
+                        <span className="absolute top-2 left-2 rounded-md bg-surface/95 border border-border px-2 py-0.5 text-xs font-mono font-semibold text-foreground">
                           v{doc.currentVersionNo}
                         </span>
                         <span
-                          className={`absolute top-2 right-2 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          className={`absolute top-2 right-2 rounded-full px-2 py-0.5 text-xs font-semibold ${
                             doc.approvalStatus === "APPROVED"
                               ? "bg-success-soft text-success-text"
                               : doc.approvalStatus === "REJECTED"
@@ -1813,11 +1813,11 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                       <div className="p-3 space-y-1.5 flex-1 flex flex-col justify-between">
                         <div>
                           <div className="text-xs font-semibold text-foreground truncate">{doc.title}</div>
-                          <div className="text-[11px] text-muted-foreground truncate">
+                          <div className="text-xs text-muted-foreground truncate">
                             {doc.docTypeName}{doc.referenceNumber ? ` · ${doc.referenceNumber}` : ""}
                           </div>
                         </div>
-                        <div className="flex items-center justify-between pt-2 border-t border-border text-[11px] text-muted-foreground" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center justify-between pt-2 border-t border-border text-xs text-muted-foreground" onClick={(e) => e.stopPropagation()}>
                           <span className="truncate">{doc.createdByName || "User"}</span>
                           <div className="flex items-center gap-1 shrink-0">
                             <button
@@ -1829,7 +1829,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                                 setSelectedDoc(doc);
                               }}
                               className="p-1 rounded hover:bg-sunken hover:text-foreground"
-                              title="Audit & Details"
+                              title="Audit & details"
                             >
                               <Info className="h-3.5 w-3.5" />
                             </button>
@@ -1901,7 +1901,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                 <div className="hidden md:block overflow-x-auto rounded-lg border border-border">
                   {/* table wrapper */}
             <table className="w-full text-left text-xs">
-              <thead className="bg-surface/50 border-b border-border text-muted-foreground font-semibold text-[11px]">
+              <thead className="bg-surface/50 border-b border-border text-muted-foreground font-semibold text-xs">
                 <tr>
                   <th className="py-2.5 px-3 w-8">
                     <input
@@ -1916,12 +1916,12 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                   </th>
                   <th className="py-2.5 px-2 w-12 text-center">#</th>
                   {visibleCols.docId && <th className="py-2.5 px-3">ID</th>}
-                  <th className="py-2.5 px-3">Doc Name</th>
-                  {visibleCols.refNo && <th className="py-2.5 px-3">Doc Ref. No.</th>}
-                  {visibleCols.uploadedDate && <th className="py-2.5 px-3">Uploaded Date</th>}
-                  {visibleCols.uploadedBy && <th className="py-2.5 px-3">Uploaded By</th>}
+                  <th className="py-2.5 px-3">Doc name</th>
+                  {visibleCols.refNo && <th className="py-2.5 px-3">Doc ref. no.</th>}
+                  {visibleCols.uploadedDate && <th className="py-2.5 px-3">Uploaded date</th>}
+                  {visibleCols.uploadedBy && <th className="py-2.5 px-3">Uploaded by</th>}
                   {visibleCols.size && <th className="py-2.5 px-3">Size &amp; Pages</th>}
-                  {visibleCols.docType && <th className="py-2.5 px-3">Doc-Set Type</th>}
+                  {visibleCols.docType && <th className="py-2.5 px-3">Doc-set type</th>}
                   {visibleCols.version && <th className="py-2.5 px-3">Version</th>}
                   {visibleCols.qc && <th className="py-2.5 px-3">Status</th>}
                   {visibleCols.lock && <th className="py-2.5 px-3">Lock</th>}
@@ -1947,7 +1947,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                       {!favouritesOnly && folderRights?.upload && (
                         <button type="button"
                           onClick={() => setShowIndexingWizard(true)}
-                          className="text-[11px] text-primary font-semibold hover:underline"
+                          className="text-xs text-primary font-semibold hover:underline"
                         >
                           Upload and index the first document &rarr;
                         </button>
@@ -1981,11 +1981,11 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                           }}
                         />
                       </td>
-                      <td className="py-2.5 px-2 text-center font-mono text-[11px] text-muted-foreground tabular-nums">
+                      <td className="py-2.5 px-2 text-center font-mono text-xs text-muted-foreground tabular-nums">
                         {rowIdx + 1}
                       </td>
                       {visibleCols.docId && (
-                        <td className="py-2.5 px-3 font-mono text-[11px] text-muted-foreground" title={doc.id}>
+                        <td className="py-2.5 px-3 font-mono text-xs text-muted-foreground" title={doc.id}>
                           {doc.id.slice(0, 8)}
                         </td>
                       )}
@@ -2001,7 +2001,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                                 </span>
                               )}
                             </div>
-                            <span className="text-[11px] text-muted-foreground font-mono truncate block">
+                            <span className="text-xs text-muted-foreground font-mono truncate block">
                               {doc.originalFileName}
                             </span>
                           </div>
@@ -2009,42 +2009,42 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                       </td>
 
                       {visibleCols.refNo && (
-                        <td className="py-2.5 px-3 font-mono text-[11px] text-foreground whitespace-nowrap">
+                        <td className="py-2.5 px-3 font-mono text-xs text-foreground whitespace-nowrap">
                           {doc.referenceNumber || "–"}
                         </td>
                       )}
 
                       {visibleCols.uploadedDate && (
-                        <td className="py-2.5 px-3 text-[11px] text-muted-foreground whitespace-nowrap">
+                        <td className="py-2.5 px-3 text-xs text-muted-foreground whitespace-nowrap">
                           {new Date(doc.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })}
                         </td>
                       )}
 
                       {visibleCols.uploadedBy && (
-                        <td className="py-2.5 px-3 text-[11px] text-foreground truncate max-w-[140px]">
+                        <td className="py-2.5 px-3 text-xs text-foreground truncate max-w-[140px]">
                           {doc.createdByName || "–"}
                         </td>
                       )}
 
                       {visibleCols.size && (
-                        <td className="py-2.5 px-3 font-mono text-[11px] text-muted-foreground whitespace-nowrap">
+                        <td className="py-2.5 px-3 font-mono text-xs text-muted-foreground whitespace-nowrap">
                           {formatSizeWithPages(doc.fileSizeBytes, doc.pageCount)}
                         </td>
                       )}
 
                       {visibleCols.docType && (
                         <td className="py-2.5 px-3">
-                          <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-accent-soft text-primary whitespace-nowrap">
+                          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-accent-soft text-primary whitespace-nowrap">
                             {doc.docTypeCode}
                           </span>
                         </td>
                       )}
 
                       {visibleCols.version && (
-                        <td className="py-2.5 px-3 font-mono text-[11px]">
+                        <td className="py-2.5 px-3 font-mono text-xs">
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-accent-soft text-primary font-semibold">
                             v{doc.currentVersionNo}
-                            <span className="text-xs uppercase">Live</span>
+                            <span className="text-xs">Live</span>
                           </span>
                         </td>
                       )}
@@ -2052,7 +2052,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                       {visibleCols.qc && (
                         <td className="py-2.5 px-3">
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${
+                            className={`px-2 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap ${
                               doc.approvalStatus === "APPROVED"
                                 ? "bg-success-soft text-success-text"
                                 : doc.approvalStatus === "REJECTED"
@@ -2068,7 +2068,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                       {visibleCols.lock && (
                         <td className="py-2.5 px-3">
                           <span
-                            className={`inline-flex items-center gap-1 text-[11px] ${doc.isLocked ? "text-warning-text" : "text-muted-foreground"}`}
+                            className={`inline-flex items-center gap-1 text-xs ${doc.isLocked ? "text-warning-text" : "text-muted-foreground"}`}
                             title={doc.isLocked ? `Checked out by ${doc.lockedByMe ? "you" : doc.lockedByName}` : "Available"}
                           >
                             {doc.isLocked ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
@@ -2116,7 +2116,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                                 setOpenActionMenuId(doc.id);
                               }
                             }}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-border bg-surface text-[11px] font-semibold text-foreground hover:bg-sunken cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-border bg-surface text-xs font-semibold text-foreground hover:bg-sunken cursor-pointer"
                             title="Document actions"
                           >
                             <span>Actions</span>
@@ -2241,7 +2241,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                                   }}
                                   className="w-full px-3 py-1.5 hover:bg-surface flex items-center gap-2 text-foreground"
                                 >
-                                  <Clock className="h-3.5 w-3.5 text-primary" /> File Status / Audit
+                                  <Clock className="h-3.5 w-3.5 text-primary" /> File status / audit
                                 </button>
                                 <button
                                   type="button"
@@ -2364,7 +2364,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                         key={c.key}
                         type="button"
                         onClick={() => setNewFolderColor(selected ? "" : c.key)}
-                        className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-medium cursor-pointer transition-colors ${
+                        className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
                           selected
                             ? "border-primary bg-accent-soft text-foreground font-semibold"
                             : "border-border bg-background text-muted-foreground hover:bg-sunken"
@@ -2381,7 +2381,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
               <div className="flex items-center justify-between pt-2 border-t border-border">
                 <div>
                   <span className="text-xs font-semibold text-foreground">Require QC verification</span>
-                  <p className="text-[11px] text-muted-foreground">New documents will require QC sign-off.</p>
+                  <p className="text-xs text-muted-foreground">New documents will require QC sign-off.</p>
                 </div>
                 <input
                   type="checkbox"
@@ -2394,7 +2394,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
               {newFolderApprovalRequired && (
                 <div>
                   <label className="text-xs font-semibold text-muted-foreground">
-                    QA Reviewer (optional)
+                    QA reviewer (optional)
                   </label>
                   <select
                     value={newFolderQaAssigneeId}
@@ -2427,7 +2427,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                     </option>
                   ))}
                 </select>
-                <p className="text-[11px] text-muted-foreground mt-1">
+                <p className="text-xs text-muted-foreground mt-1">
                   Copies QC, auto-index, and download rename settings (user permissions are not copied).
                 </p>
               </div>
@@ -2543,14 +2543,14 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <h3 className="text-sm font-semibold text-foreground truncate">{selectedDoc.title}</h3>
-                  <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-accent-soft text-primary shrink-0">
+                  <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-accent-soft text-primary shrink-0">
                     {selectedDoc.docTypeCode}
                   </span>
-                  <span className="px-1.5 py-0.5 rounded text-[11px] font-mono bg-surface border border-border text-muted-foreground shrink-0">
+                  <span className="px-1.5 py-0.5 rounded text-xs font-mono bg-surface border border-border text-muted-foreground shrink-0">
                     v{selectedDoc.currentVersionNo}
                   </span>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
+                    className={`px-2 py-0.5 rounded-full text-xs font-semibold shrink-0 ${
                       selectedDoc.approvalStatus === "APPROVED"
                         ? "bg-success-soft text-success-text"
                         : selectedDoc.approvalStatus === "REJECTED"
@@ -2561,7 +2561,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                     {selectedDoc.approvalStatus}
                   </span>
                 </div>
-                <p className="text-[11px] font-mono text-muted-foreground truncate">
+                <p className="text-xs font-mono text-muted-foreground truncate">
                   {selectedDoc.originalFileName} &bull; {formatBytes(selectedDoc.fileSizeBytes)}
                 </p>
               </div>
@@ -2577,7 +2577,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                 >
                   <ZoomOut className="h-3.5 w-3.5" />
                 </button>
-                <span className="text-[11px] font-mono font-medium px-1 text-foreground min-w-[36px] text-center">
+                <span className="text-xs font-mono font-medium px-1 text-foreground min-w-[36px] text-center">
                   {Math.round(docViewerZoom * 100)}%
                 </span>
                 <button aria-label="Zoom in" type="button"
@@ -2679,7 +2679,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                   </div>
                   <div className="p-3 bg-surface/50 border border-border rounded-lg text-left text-xs space-y-1.5">
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Document Type:</span>
+                      <span className="text-muted-foreground">Document type:</span>
                       <span className="font-semibold text-foreground">{selectedDoc.docTypeName}</span>
                     </div>
                     <div className="flex justify-between">
@@ -2687,7 +2687,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                       <span className="font-mono text-foreground">v{selectedDoc.currentVersionNo}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Approval Status:</span>
+                      <span className="text-muted-foreground">Approval status:</span>
                       <span className="font-semibold text-foreground">{selectedDoc.approvalStatus}</span>
                     </div>
                   </div>
@@ -2726,7 +2726,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                 <h3 className="text-sm font-semibold text-foreground">
                   Upload Version v{versionUploadDoc.currentVersionNo + 1}
                 </h3>
-                <p className="text-[11px] text-muted-foreground truncate">
+                <p className="text-xs text-muted-foreground truncate">
                   {versionUploadDoc.title} · Locks v{versionUploadDoc.currentVersionNo} and makes v{versionUploadDoc.currentVersionNo + 1} live
                 </p>
               </div>

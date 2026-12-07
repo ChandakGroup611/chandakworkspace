@@ -29,14 +29,14 @@ const makePalette = (key: string, label: string, token: string): FolderPalette =
 });
 
 export const DMS_FOLDER_COLORS = [
-  { key: "blue", label: "Cobalt Blue", token: "var(--info)" },
-  { key: "amber", label: "Warm Amber", token: "var(--warning)" },
-  { key: "emerald", label: "Emerald Green", token: "var(--success)" },
-  { key: "violet", label: "Royal Accent", token: "var(--accent-primary)" },
-  { key: "rose", label: "Crimson Rose", token: "var(--danger)" },
-  { key: "teal", label: "Teal Cyan", token: "var(--chart-2)" },
-  { key: "indigo", label: "Indigo Steel", token: "var(--chart-4)" },
-  { key: "slate", label: "Graphite Slate", token: "var(--text-muted)" },
+  { key: "blue", label: "Cobalt blue", token: "var(--info)" },
+  { key: "amber", label: "Warm amber", token: "var(--warning)" },
+  { key: "emerald", label: "Emerald green", token: "var(--success)" },
+  { key: "violet", label: "Royal accent", token: "var(--accent-primary)" },
+  { key: "rose", label: "Crimson rose", token: "var(--danger)" },
+  { key: "teal", label: "Teal cyan", token: "var(--chart-2)" },
+  { key: "indigo", label: "Indigo steel", token: "var(--chart-4)" },
+  { key: "slate", label: "Graphite slate", token: "var(--text-muted)" },
 ] as const;
 
 const FOLDER_PALETTES: FolderPalette[] = DMS_FOLDER_COLORS.map((c) =>

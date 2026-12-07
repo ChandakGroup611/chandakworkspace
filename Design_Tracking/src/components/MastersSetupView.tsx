@@ -58,6 +58,7 @@ import {
 } from "@/lib/actions/dms-core";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { DrawingCoordinationMastersView } from "./DrawingCoordinationMastersView";
+import { todayIST } from "@/lib/utils/date-utils";
 
 export type MasterSubTab = 
   | "PROJECTS" 
@@ -328,7 +329,7 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
                 { id: "CONSULTANTS" as MasterSubTab, label: "Consultants", icon: Users, count: storeState.consultants.length, color: "text-info-text" },
                 { id: "DEPARTMENTS" as MasterSubTab, label: "Departments", icon: Building2, count: designDepartments.length, color: "text-primary" },
                 { id: "STATUSES" as MasterSubTab, label: "Statuses", icon: Activity, color: "text-warning-text" },
-                { id: "PACKAGES" as MasterSubTab, label: "Package Master", icon: Tag, count: categories.length, color: "text-accent-soft-text" },
+                { id: "PACKAGES" as MasterSubTab, label: "Package master", icon: Tag, count: categories.length, color: "text-accent-soft-text" },
                 { id: "SUB_PACKAGES" as MasterSubTab, label: "Sub-Packages", icon: Layers, count: storeState.packages.length, color: "text-info-text" },
                 { id: "AUTHORITIES" as MasterSubTab, label: "Authorities", icon: ShieldCheck, count: storeState.authorities.length, color: "text-warning-text" },
                 { id: "DOC_TYPES" as MasterSubTab, label: "Document types", icon: Tag, count: docTypes.length, color: "text-accent-soft-text" },
@@ -351,7 +352,7 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
                     <Icon className={`h-3.5 w-3.5 ${isSelected ? "text-current" : tab.color}`} />
                     <span>{tab.label}</span>
                     {tab.count !== undefined && (
-                      <span className={`text-[11px] px-1.5 py-0.2 rounded-full font-mono ${
+                      <span className={`text-xs px-1.5 py-0.2 rounded-full font-mono ${
                         isSelected ? "bg-surface/20 text-current" : "bg-sunken text-muted"
                       }`}>
                         {tab.count}
@@ -472,9 +473,9 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
 
               {/* Parent Package Filter Chips */}
               <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1 text-xs">
-                <span className="text-[11px] font-semibold text-muted-foreground mr-1 shrink-0 flex items-center gap-1">
+                <span className="text-xs font-semibold text-muted-foreground mr-1 shrink-0 flex items-center gap-1">
                   <SlidersHorizontal className="h-3 w-3" />
-                  <span>Parent Package:</span>
+                  <span>Parent package:</span>
                 </span>
                 <button
                   type="button"
@@ -501,7 +502,7 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
                       }`}
                     >
                       <span>{cat.name}</span>
-                      <span className="opacity-70 text-[11px]">({count})</span>
+                      <span className="opacity-70 text-xs">({count})</span>
                     </button>
                   );
                 })}
@@ -517,16 +518,16 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[11px] font-mono font-semibold px-1.5 py-0.2 rounded bg-info-soft text-info-text border border-info-border">
+                      <span className="text-xs font-mono font-semibold px-1.5 py-0.2 rounded bg-info-soft text-info-text border border-info-border">
                         {pkg.subPackageCode || pkg.packageCode || "PKG"}
                       </span>
-                      <span className="text-[11px] font-semibold text-muted-foreground bg-sunken px-1.5 py-0.2 rounded">
+                      <span className="text-xs font-semibold text-muted-foreground bg-sunken px-1.5 py-0.2 rounded">
                         {pkg.disciplineName}
                       </span>
                     </div>
                     <h5 className="text-xs font-semibold text-foreground truncate">{pkg.subPackageName || pkg.packageName}</h5>
                     {pkg.description && (
-                      <p className="text-[11px] text-muted-foreground line-clamp-1">{pkg.description}</p>
+                      <p className="text-xs text-muted-foreground line-clamp-1">{pkg.description}</p>
                     )}
                   </div>
 
@@ -593,11 +594,11 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
                 className="p-3.5 rounded-lg border border-border bg-surface hover:border-border-active shadow-xs transition-all flex items-start justify-between gap-3"
               >
                 <div className="space-y-1 min-w-0">
-                  <span className="text-[11px] font-semibold px-1.5 py-0.2 rounded bg-surface text-foreground dark:text-muted-foreground border border-border">
+                  <span className="text-xs font-semibold px-1.5 py-0.2 rounded bg-surface text-foreground dark:text-muted-foreground border border-border">
                     {auth.category}
                   </span>
                   <h5 className="text-xs font-semibold text-foreground truncate">{auth.authorityName}</h5>
-                  <p className="text-[11px] text-muted-foreground line-clamp-1">{auth.scope}</p>
+                  <p className="text-xs text-muted-foreground line-clamp-1">{auth.scope}</p>
                 </div>
 
                 <button aria-label="Delete"
@@ -638,7 +639,7 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
                 onChange={e => setDocTypeDeptFilter(e.target.value)}
                 className="text-xs rounded-lg bg-surface border border-border px-2.5 py-1.5 text-foreground"
               >
-                <option value="ALL">All Departments</option>
+                <option value="ALL">All departments</option>
                 {designDepartments.map(dd => (
                   <option key={dd.id} value={dd.id}>{dd.name}</option>
                 ))}
@@ -682,7 +683,7 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
                 >
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-mono font-semibold px-1.5 py-0.5 rounded bg-accent-soft text-accent-soft-text border border-border">
+                      <span className="text-xs font-mono font-semibold px-1.5 py-0.5 rounded bg-accent-soft text-accent-soft-text border border-border">
                         {dt.code}
                       </span>
                       <button
@@ -692,31 +693,31 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
                           setEditMapCommon(Boolean(dt.isCommon));
                           setEditMapDeptIds(dt.departmentIds || []);
                         }}
-                        className="text-[11px] font-semibold text-primary hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
+                        className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
                       >
                         <Edit2 className="h-3 w-3" />
                         <span>Map depts</span>
                       </button>
                     </div>
                     <h5 className="text-xs font-semibold text-foreground truncate">{dt.name}</h5>
-                    <p className="text-[11px] text-muted-foreground line-clamp-2">
+                    <p className="text-xs text-muted-foreground line-clamp-2">
                       {dt.description || "Core DMS classification set"}
                     </p>
                   </div>
 
                   <div className="flex flex-wrap gap-1 pt-2 border-t border-border/60">
                     {dt.isCommon && (
-                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-info-soft text-info-text border border-info-border">
-                        All Departments (Common)
+                      <span className="text-xs font-semibold px-1.5 py-0.5 rounded bg-info-soft text-info-text border border-info-border">
+                        All departments (common)
                       </span>
                     )}
                     {(dt.departmentNames || []).map((dn) => (
-                      <span key={dn} className="text-[10px] px-1.5 py-0.5 rounded bg-sunken text-foreground border border-border">
+                      <span key={dn} className="text-xs px-1.5 py-0.5 rounded bg-sunken text-foreground border border-border">
                         {dn}
                       </span>
                     ))}
                     {!dt.isCommon && (!dt.departmentNames || dt.departmentNames.length === 0) && (
-                      <span className="text-[10px] text-warning-text">No department mapped</span>
+                      <span className="text-xs text-warning-text">No department mapped</span>
                     )}
                   </div>
                 </div>
@@ -758,7 +759,7 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
                   const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(DesignMasterStore.exportToJson());
                   const downloadAnchor = document.createElement("a");
                   downloadAnchor.setAttribute("href", dataStr);
-                  downloadAnchor.setAttribute("download", `chandak_design_masters_${new Date().toISOString().split("T")[0]}.json`);
+                  downloadAnchor.setAttribute("download", `chandak_design_masters_${todayIST()}.json`);
                   document.body.appendChild(downloadAnchor);
                   downloadAnchor.click();
                   downloadAnchor.remove();
@@ -1089,16 +1090,16 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
                     checked={newDocTypeCommon}
                     onChange={(e) => setNewDocTypeCommon(e.target.checked)}
                   />
-                  <span>Visible to all departments (Common)</span>
+                  <span>Visible to all departments (common)</span>
                 </label>
-                <div className="text-[11px] font-semibold text-muted-foreground">Mapped Design Departments</div>
+                <div className="text-xs font-semibold text-muted-foreground">Mapped design departments</div>
                 <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-2 rounded-lg border border-border bg-sunken/30">
                   {designDepartments.map((dd) => {
                     const checked = newDocTypeDeptIds.includes(dd.id);
                     return (
                       <label
                         key={dd.id}
-                        className={`inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] border cursor-pointer ${
+                        className={`inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs border cursor-pointer ${
                           checked ? "border-primary bg-primary/10 text-primary font-semibold" : "border-border bg-surface"
                         }`}
                       >
@@ -1167,11 +1168,11 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
                   checked={editMapCommon}
                   onChange={(e) => setEditMapCommon(e.target.checked)}
                 />
-                <span>Visible to all departments (Common)</span>
+                <span>Visible to all departments (common)</span>
               </label>
 
               <div className="space-y-1.5">
-                <div className="text-xs font-semibold text-muted-foreground">Design Departments</div>
+                <div className="text-xs font-semibold text-muted-foreground">Design departments</div>
                 <div className="flex flex-wrap gap-1.5 max-h-56 overflow-y-auto p-2.5 rounded-lg border border-border bg-sunken/30">
                   {designDepartments.map((dd) => {
                     const checked = editMapDeptIds.includes(dd.id);

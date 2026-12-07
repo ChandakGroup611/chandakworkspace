@@ -71,7 +71,7 @@ export async function fetchDrawingsListAction(filters?: {
         consultant: d.consultant_name || "",
         consultantName: d.consultant_name || undefined,
         fileUrl: d.file_url || undefined,
-        fileSize: d.file_size || "2.4 MB",
+        fileSize: d.file_size || "", // unknown size: shown as "—", never a made-up value
         submittedDate: d.submitted_date || "", // never submitted: empty, not today (1 Dec 2026)
         approvedDate: d.approved_date || undefined,
         tags: d.tags || [],
@@ -121,10 +121,11 @@ export async function fetchGfcReleasesAction(): Promise<{
           drawingCode: d.code,
           drawingTitle: d.title,
           revisionNumber: d.current_revision || "R0",
-          siteEngineerName: d.gfc_recipient || "Site Engineer",
-          contractorFirm: "General Execution Contractor",
-          handoverDate: d.gfc_released_date || d.approved_date || new Date().toISOString().split("T")[0],
-          physicalCopiesIssued: 3
+          // Only what was recorded (7 Dec 2026); no made-up recipient, contractor, copies or date.
+          siteEngineerName: d.gfc_recipient || "",
+          contractorFirm: "",
+          handoverDate: d.gfc_released_date || "",
+          physicalCopiesIssued: 0
         }));
         return { success: true, releases: mapped };
       }

@@ -230,7 +230,7 @@ export function DmsGroupsView() {
             <h3 className="text-sm font-semibold text-foreground">
               {editingGroup ? `Edit Group · ${editingGroup.name}` : "Create Group"}
             </h3>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Groups allow folder and document sharing with multiple team members at once.
             </p>
           </div>
@@ -262,7 +262,7 @@ export function DmsGroupsView() {
                 />
               </label>
               <label className="block space-y-1">
-                <span className="font-semibold text-foreground">Group Code</span>
+                <span className="font-semibold text-foreground">Group code</span>
                 <input
                   maxLength={40}
                   value={code}
@@ -308,7 +308,7 @@ export function DmsGroupsView() {
                   checked={isActive}
                   onChange={(e) => setIsActive(e.target.checked)}
                 />
-                <span className="font-semibold text-foreground">Group is Active</span>
+                <span className="font-semibold text-foreground">Group is active</span>
               </label>
             )}
           </div>
@@ -322,7 +322,7 @@ export function DmsGroupsView() {
                 <button
                   type="button"
                   onClick={() => setSelectedMemberIds(new Set())}
-                  className="text-[11px] text-primary hover:underline cursor-pointer"
+                  className="text-xs text-primary hover:underline cursor-pointer"
                 >
                   Clear all
                 </button>
@@ -357,7 +357,7 @@ export function DmsGroupsView() {
                       />
                       <div className="min-w-0 flex-1">
                         <div className="font-medium text-foreground truncate">{u.fullName}</div>
-                        <div className="text-[11px] text-muted-foreground truncate">{u.email}</div>
+                        <div className="text-xs text-muted-foreground truncate">{u.email}</div>
                       </div>
                     </label>
                   );
@@ -389,7 +389,7 @@ export function DmsGroupsView() {
             <h3 className="text-sm font-semibold text-foreground">
               Manage Members · {managingMembersFor.name}
             </h3>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Select active users who belong to this group ({selectedMemberIds.size} selected).
             </p>
           </div>
@@ -440,7 +440,7 @@ export function DmsGroupsView() {
                 />
                 <div className="min-w-0">
                   <div className="font-semibold text-foreground truncate">{u.fullName}</div>
-                  <div className="text-[11px] text-muted-foreground truncate">{u.email}</div>
+                  <div className="text-xs text-muted-foreground truncate">{u.email}</div>
                 </div>
               </label>
             );
@@ -496,7 +496,7 @@ export function DmsGroupsView() {
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-primary text-primary-foreground font-semibold cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>New Group</span>
+            <span>New group</span>
           </button>
         )}
       </div>
@@ -515,7 +515,7 @@ export function DmsGroupsView() {
       ) : (
         <div className="overflow-x-auto border border-border rounded-lg">
           <table className="w-full text-left border-collapse">
-            <thead className="bg-sunken border-b border-border text-[11px] text-muted-foreground uppercase">
+            <thead className="bg-sunken border-b border-border text-xs text-muted-foreground">
               <tr>
                 <th className="py-2.5 px-3">Group</th>
                 <th className="py-2.5 px-3">Department</th>
@@ -537,7 +537,7 @@ export function DmsGroupsView() {
                       )}
                     </div>
                     {g.description && (
-                      <div className="text-[11px] text-muted-foreground truncate max-w-md">{g.description}</div>
+                      <div className="text-xs text-muted-foreground truncate max-w-md">{g.description}</div>
                     )}
                   </td>
                   <td className="py-2.5 px-3 text-muted-foreground">
@@ -579,7 +579,7 @@ export function DmsGroupsView() {
                         <button
                           type="button"
                           onClick={() => openMembers(g)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-border bg-surface hover:bg-sunken text-[11px] font-medium cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-border bg-surface hover:bg-sunken text-xs font-medium cursor-pointer"
                           title="Manage members"
                         >
                           <UserPlus className="h-3 w-3" />
@@ -588,7 +588,7 @@ export function DmsGroupsView() {
                         <button
                           type="button"
                           onClick={() => openEdit(g)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-border bg-surface hover:bg-sunken text-[11px] font-medium cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-border bg-surface hover:bg-sunken text-xs font-medium cursor-pointer"
                           title="Edit group"
                         >
                           <Edit3 className="h-3 w-3" />
@@ -597,7 +597,7 @@ export function DmsGroupsView() {
                         <button
                           type="button"
                           onClick={() => handleToggleActive(g)}
-                          className="px-2 py-1 rounded border border-border bg-surface hover:bg-sunken text-[11px] font-medium cursor-pointer"
+                          className="px-2 py-1 rounded border border-border bg-surface hover:bg-sunken text-xs font-medium cursor-pointer"
                         >
                           {g.isActive ? "Deactivate" : "Activate"}
                         </button>

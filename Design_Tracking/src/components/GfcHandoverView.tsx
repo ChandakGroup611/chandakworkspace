@@ -19,6 +19,7 @@ import { EmptyState } from "@/components/ui/feedback/States";
 import { UniversalFilterBar } from "@/components/ui/UniversalFilterBar";
 import { designDate } from "../utils/designDate";
 import { fetchLiveGfcHandoverAction } from "@/lib/actions/dmac-drawings";
+import { todayIST } from "@/lib/utils/date-utils";
 
 interface GfcHandoverViewProps {
   releases: GfcRelease[];
@@ -112,7 +113,7 @@ export const GfcHandoverView: React.FC<GfcHandoverViewProps> = ({
     const blobUrl = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = blobUrl;
-    link.download = `GFC_Handover_Manifest_${new Date().toISOString().split("T")[0]}.csv`;
+    link.download = `GFC_Handover_Manifest_${todayIST()}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -140,7 +141,7 @@ export const GfcHandoverView: React.FC<GfcHandoverViewProps> = ({
             className="h-8 px-3 rounded-lg bg-theme-btn-primary text-theme-btn-primary-text text-xs font-semibold inline-flex items-center gap-1.5 transition-opacity hover:opacity-90"
           >
             <Send className="h-3.5 w-3.5" />
-            <span>Issue Transmittal</span>
+            <span>Issue transmittal</span>
           </Link>
           <button
             type="button"
@@ -164,22 +165,22 @@ export const GfcHandoverView: React.FC<GfcHandoverViewProps> = ({
       {/* KPI Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div className="p-4 rounded-lg bg-card border border-border">
-          <div className="text-[11px] font-semibold text-muted-foreground">Total GFC dispatches</div>
+          <div className="text-xs font-semibold text-muted-foreground">Total GFC dispatches</div>
           <div className="text-xl font-semibold text-foreground mt-1">{releases.length}</div>
         </div>
 
         <div className="p-4 rounded-lg bg-card border border-border">
-          <div className="text-[11px] font-semibold text-success-text">Physical sets issued</div>
+          <div className="text-xs font-semibold text-success-text">Physical sets issued</div>
           <div className="text-xl font-semibold text-success-text mt-1">{totalCopies}</div>
         </div>
 
         <div className="p-4 rounded-lg bg-card border border-border">
-          <div className="text-[11px] font-semibold text-info-text">Contractor firms</div>
+          <div className="text-xs font-semibold text-info-text">Contractor firms</div>
           <div className="text-xl font-semibold text-info-text mt-1">{contractorOptions.length}</div>
         </div>
 
         <div className="p-4 rounded-lg bg-card border border-border">
-          <div className="text-[11px] font-semibold text-accent-soft-text dark:text-muted-foreground">Filtered records</div>
+          <div className="text-xs font-semibold text-accent-soft-text dark:text-muted-foreground">Filtered records</div>
           <div className="text-xl font-semibold text-accent-soft-text dark:text-muted-foreground mt-1">{filteredReleases.length}</div>
         </div>
       </div>
@@ -220,11 +221,11 @@ export const GfcHandoverView: React.FC<GfcHandoverViewProps> = ({
         activeChips={
           selectedContractors.length > 0 || selectedRevisions.length > 0 ? (
             <>
-              <span className="text-[11px] font-semibold text-muted-foreground mr-1">Active:</span>
+              <span className="text-xs font-semibold text-muted-foreground mr-1">Active:</span>
               {selectedContractors.map(c => (
                 <span
                   key={c}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-info-soft text-info-text border border-info-border text-[11px] font-medium"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-info-soft text-info-text border border-info-border text-xs font-medium"
                 >
                   <span>Contractor: {c}</span>
                   <button
@@ -240,7 +241,7 @@ export const GfcHandoverView: React.FC<GfcHandoverViewProps> = ({
               {selectedRevisions.map(rev => (
                 <span
                   key={rev}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-success-soft text-success-text border border-success-border text-[11px] font-medium"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-success-soft text-success-text border border-success-border text-xs font-medium"
                 >
                   <span>Revision: {rev}</span>
                   <button
@@ -262,7 +263,7 @@ export const GfcHandoverView: React.FC<GfcHandoverViewProps> = ({
         <div className="overflow-x-auto custom-scrollbar">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-sunken border-b border-border text-[11px] text-muted-foreground font-semibold">
+              <tr className="bg-sunken border-b border-border text-xs text-muted-foreground font-semibold">
                 <th className="p-3.5 whitespace-nowrap min-w-[120px]">GFC release ID</th>
                 <th className="p-3.5 whitespace-nowrap min-w-[280px]">Drawing code & title</th>
                 <th className="p-3.5 text-center whitespace-nowrap min-w-[130px]">Certified revision</th>
@@ -288,27 +289,27 @@ export const GfcHandoverView: React.FC<GfcHandoverViewProps> = ({
                     </td>
                     <td className="p-3.5 min-w-[280px]">
                       <div className="font-mono font-semibold text-foreground whitespace-nowrap select-all">{rel.drawingCode}</div>
-                      <div className="text-[11px] text-muted-foreground mt-0.5 line-clamp-1">{rel.drawingTitle}</div>
+                      <div className="text-xs text-muted-foreground mt-0.5 line-clamp-1">{rel.drawingTitle}</div>
                     </td>
                     <td className="p-3.5 text-center whitespace-nowrap min-w-[130px]">
-                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-success-soft text-success-text border border-success-border whitespace-nowrap">
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-success-soft text-success-text border border-success-border whitespace-nowrap">
                         {rel.revisionNumber} GFC
                       </span>
                     </td>
                     <td className="p-3.5 font-medium text-foreground whitespace-nowrap min-w-[160px]">
-                      {rel.siteEngineerName}
+                      {rel.siteEngineerName || "—"}
                     </td>
                     <td className="p-3.5 text-foreground font-semibold whitespace-nowrap min-w-[190px]">
                       <div className="flex items-center gap-1.5 whitespace-nowrap">
                         <Building2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                        <span>{rel.contractorFirm}</span>
+                        <span>{rel.contractorFirm || "—"}</span>
                       </div>
                     </td>
                     <td className="p-3.5 font-mono text-muted-foreground whitespace-nowrap min-w-[130px]">
-                      {rel.handoverDate ? designDate(rel.handoverDate) : "—"}
+                      {rel.handoverDate ? designDate(rel.handoverDate) : "Not handed over yet"}
                     </td>
                     <td className="p-3.5 text-center font-mono font-semibold text-foreground whitespace-nowrap min-w-[120px]">
-                      {rel.physicalCopiesIssued > 0 ? `${rel.physicalCopiesIssued} Sets` : "Pending dispatch"}
+                      {rel.physicalCopiesIssued > 0 ? `${rel.physicalCopiesIssued} sets` : "—"}
                     </td>
                     <td className="p-3.5 text-right whitespace-nowrap min-w-[160px]">
                       <div className="inline-flex items-center justify-end gap-1.5">

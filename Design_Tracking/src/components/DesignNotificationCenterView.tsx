@@ -13,6 +13,12 @@ import {
 import { AppCard, AppCardContent, AppCardHeader, AppCardTitle } from "@/components/ui/AppCard";
 import { EmptyState } from "@/components/ui/feedback/States";
 
+// Event tags in plain words (shared standard §2): "DRAWING_SUBMITTED" → "Drawing submitted"
+const readableEvent = (code?: string | null) => {
+  const t = String(code || "").replace(/_/g, " ").trim().toLowerCase();
+  return t ? t[0].toUpperCase() + t.slice(1) : "";
+};
+
 export function DesignNotificationCenterView() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<"ALL" | "UNREAD">("ALL");
@@ -76,7 +82,7 @@ export function DesignNotificationCenterView() {
               filter === "ALL" ? "bg-theme-btn-primary text-theme-btn-primary-text border-transparent" : "border-border bg-surface"
             }`}
           >
-            All Notifications
+            All notifications
           </button>
           <button
             type="button"
@@ -97,7 +103,7 @@ export function DesignNotificationCenterView() {
               className="inline-flex items-center gap-1.5 px-3 py-2 min-h-11 rounded-md border border-border bg-surface text-sm hover:bg-elevated"
             >
               <Play className="w-4 h-4" />
-              Run SLA & Task Sweep
+              Run SLA & task sweep
             </button>
           )}
           <button
@@ -107,7 +113,7 @@ export function DesignNotificationCenterView() {
             className="inline-flex items-center gap-1.5 px-3 py-2 min-h-11 rounded-md border border-border bg-surface text-sm hover:bg-elevated disabled:opacity-50"
           >
             <CheckCheck className="w-4 h-4" />
-            Mark All Read
+            Mark all read
           </button>
           <button
             type="button"
@@ -134,7 +140,7 @@ export function DesignNotificationCenterView() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <AppCard className="lg:col-span-2">
           <AppCardHeader>
-            <AppCardTitle className="text-base">Design notifications</AppCardTitle>
+            <AppCardTitle className="sr-only">Design notifications</AppCardTitle>
           </AppCardHeader>
           <AppCardContent>
             {loading ? (
@@ -154,12 +160,12 @@ export function DesignNotificationCenterView() {
                       <div className="flex flex-wrap items-center gap-2">
                         {!n.isRead && <span className="w-2 h-2 rounded-full bg-info" />}
                         <span className="text-sm font-medium">{n.title}</span>
-                        <span className="text-[11px] rounded border border-border px-1.5 py-0.5 text-muted-foreground">
-                          {n.eventType}
+                        <span className="text-xs rounded border border-border px-1.5 py-0.5 text-muted-foreground">
+                          {readableEvent(n.eventType)}
                         </span>
                       </div>
                       <p className="text-xs text-muted-foreground">{n.message}</p>
-                      <p className="text-[11px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         {new Date(n.createdAt).toLocaleString("en-IN")}
                       </p>
                     </div>

@@ -140,7 +140,7 @@ export function DmsShareDialog({
         <span className="font-semibold text-sm flex items-center gap-2 text-foreground">
           <Link2 className="h-4 w-4 text-primary shrink-0" /> Share outside the company
         </span>
-        <span className="px-2 py-0.5 rounded-full bg-surface border border-border text-[11px] font-medium text-muted-foreground">
+        <span className="px-2 py-0.5 rounded-full bg-surface border border-border text-xs font-medium text-muted-foreground">
           {documents.length === 1 ? documents[0].title : `${documents.length} documents`}
         </span>
       </div>
@@ -249,14 +249,14 @@ export function DmsShareDialog({
                 <input type="radio" name="viewMode" checked={!oneTimeView} onChange={() => setOneTimeView(false)} className="mt-0.5" />
                 <span>
                   <span className="font-semibold block text-foreground">Multiple views</span>
-                  <span className="text-[11px] text-muted-foreground">Active until expiry</span>
+                  <span className="text-xs text-muted-foreground">Active until expiry</span>
                 </span>
               </label>
               <label className={`flex items-start gap-2 p-2.5 rounded-lg border cursor-pointer ${oneTimeView ? "border-primary bg-accent-soft/40" : "border-border bg-surface"}`}>
                 <input type="radio" name="viewMode" checked={oneTimeView} onChange={() => setOneTimeView(true)} className="mt-0.5" />
                 <span>
                   <span className="font-semibold block text-foreground">One-time view only</span>
-                  <span className="text-[11px] text-muted-foreground">Expires right after 1st view</span>
+                  <span className="text-xs text-muted-foreground">Expires right after 1st view</span>
                 </span>
               </label>
             </div>
@@ -299,7 +299,7 @@ export function DmsShareDialog({
                 </div>
                 {passwordMode === "MANUAL" && (
                   <label className="block space-y-1">
-                    <span className="text-[11px] font-semibold text-muted-foreground">Enter password (min 6 characters)</span>
+                    <span className="text-xs font-semibold text-muted-foreground">Enter password (min 6 characters)</span>
                     <input type="text" required minLength={6} value={manualPassword} onChange={(e) => setManualPassword(e.target.value)} className={input} placeholder="Enter password…" />
                   </label>
                 )}
@@ -311,7 +311,7 @@ export function DmsShareDialog({
             )}
           </div>
 
-          <div className="rounded-lg border border-warning-border bg-warning-soft/60 p-3 flex items-start gap-2 text-[11px] text-warning-text">
+          <div className="rounded-lg border border-warning-border bg-warning-soft/60 p-3 flex items-start gap-2 text-xs text-warning-text">
             <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
             <span>
               <strong>Strict email lock:</strong> Only the exact recipient email can open this link. If forwarded or opened with any different email, the link expires immediately and sends an escalation email back to you.
@@ -366,7 +366,7 @@ function RevokeButton({ share, onDone }: { share: ShareRegisterRow; onDone: () =
     );
   return (
     <span className="inline-flex items-center gap-1.5">
-      <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (optional)" className="text-[11px] rounded border border-border px-1.5 py-1 w-36 bg-surface" />
+      <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (optional)" className="text-xs rounded border border-border px-1.5 py-1 w-36 bg-surface" />
       <button
         type="button"
         disabled={busy}
@@ -401,7 +401,7 @@ function AccessLog({ shareId }: { shareId: string }) {
   return (
     <ul className="space-y-1">
       {rows.map((a, i) => (
-        <li key={i} className="flex flex-wrap gap-x-3 text-[11px]">
+        <li key={i} className="flex flex-wrap gap-x-3 text-xs">
           <span className="text-muted-foreground w-36 shrink-0">{fmt(a.at)}</span>
           <span className={a.ok ? "" : "text-danger-text font-semibold"}>{ATTEMPT_LABEL[a.type] || a.type}</span>
           {a.email && <span className="text-muted-foreground">{a.email}</span>}
@@ -458,7 +458,7 @@ function ShareRow({ s, showSharer, onChanged }: { s: ShareRegisterRow; showShare
           )}
         </div>
       </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-muted-foreground items-center">
+      <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground items-center">
         {showSharer && <span>By {s.sharedByMe ? "you" : s.sharedByName}</span>}
         <span>Created {fmt(s.createdAt)}</span>
         <span>{s.status === "ACTIVE" ? "Expires" : "Expiry"} {fmt(s.expiresAt)}</span>
@@ -473,8 +473,8 @@ function ShareRow({ s, showSharer, onChanged }: { s: ShareRegisterRow; showShare
         {s.failedAttempts > 0 && <span className="text-danger-text">{s.failedAttempts} failed check{s.failedAttempts === 1 ? "" : "s"}</span>}
         {s.lastAccessAt && <span>Last opened {fmt(s.lastAccessAt)}</span>}
       </div>
-      {s.revokedReason && s.status !== "ACTIVE" && <p className="text-[11px] text-muted-foreground">{s.revokedReason}</p>}
-      <div className="text-[11px]">
+      {s.revokedReason && s.status !== "ACTIVE" && <p className="text-xs text-muted-foreground">{s.revokedReason}</p>}
+      <div className="text-xs">
         {s.documents.map((d) => d.title).join(", ")}
         <button type="button" onClick={() => setOpen((o) => !o)} className="ml-2 text-primary font-semibold">
           {open ? "Hide access log" : "Access log"}

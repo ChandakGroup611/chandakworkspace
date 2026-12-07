@@ -3,6 +3,10 @@ import "./design-refresh.css";
 
 import React, { useState, useMemo, useEffect } from "react";
 import { type ActiveTabType, DESIGN_ROUTE_TABS, SCREEN_TITLE } from "./designScreens";
+
+// Pages where uploading a drawing is the main job; elsewhere the button stays but is not the purple
+// main button, so each page has one main action (shared standard §6, 7 Dec 2026).
+const UPLOAD_IS_MAIN_ACTION = new Set<ActiveTabType>(["MATRIX", "DRAWINGS", "TRACKER"]);
 import { usePathname, useRouter } from "next/navigation";
 import { 
   Compass, 
@@ -453,11 +457,12 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
         drawingTitle: d.title,
         revisionNumber: d.revision,
         certifiedDate: d.approvedDate || d.submittedDate,
-        siteEngineerName: "Site Execution Team",
-        contractorFirm: "General Civil Contractor",
-        physicalCopiesIssued: 3,
-        digitalStampVerified: true,
-        handoverDate: d.approvedDate || new Date().toISOString().slice(0, 10),
+        // Only what was recorded (7 Dec 2026). These used to be filled with a made-up recipient,
+        // contractor, "3 physical copies", "digital stamp verified" and today's date.
+        siteEngineerName: "",
+        contractorFirm: "",
+        physicalCopiesIssued: 0,
+        handoverDate: "",
         status: "Active GFC" as const
       }));
   }, [accessibleDrawings]);
@@ -535,13 +540,13 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
         <>
           {/* Top Header & Actions Bar */}
           {/* Stacks until xl: on tablets the open side menu left too little room and the buttons covered the title */}
-          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4 border-b border-border pb-3 sm:pb-4">
+          <div className="design-module-header flex flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4 border-b border-border pb-3 sm:pb-4">
             <div className="flex items-center gap-3 min-w-0">
               <div className="hidden sm:flex h-10 w-10 rounded-lg bg-accent-soft text-accent-soft-text items-center justify-center border border-border-active shrink-0">
                 <Compass className="h-5 w-5" />
               </div>
               <div className="min-w-0">
-                <p className="hidden sm:block text-[12.5px] text-muted mb-0.5">Design and Drawing</p>
+                <p className="hidden sm:block text-[12.5px] text-muted mb-0.5">Design and drawing</p>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading">
                     {screenTitle}
@@ -592,7 +597,11 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
               <button
                 type="button"
                 onClick={() => setIsUploadOpen(true)}
-                className="flex items-center gap-1.5 h-10 sm:h-9 px-3.5 rounded-[var(--radius-button)] bg-primary hover:bg-primary-hover text-primary-foreground text-[13px] font-semibold transition-colors cursor-pointer"
+                className={`flex items-center gap-1.5 h-10 sm:h-9 px-3.5 rounded-[var(--radius-button)] text-[13px] font-semibold transition-colors cursor-pointer ${
+                  UPLOAD_IS_MAIN_ACTION.has(activeTab)
+                    ? "bg-primary hover:bg-primary-hover text-primary-foreground"
+                    : "border border-border-active bg-surface hover:bg-surface-hover text-foreground"
+                }`}
               >
                 <Upload className="h-3.5 w-3.5" />
                 <span>Upload drawing</span>

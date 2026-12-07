@@ -172,11 +172,11 @@ export function DrawingCoordinationMastersView() {
           {tab === "INTERVALS" && (
             <>
               <label className="space-y-1 block">
-                <span className="font-semibold text-muted-foreground">Interval Type</span>
+                <span className="font-semibold text-muted-foreground">Interval type</span>
                 <select value={intervalType} onChange={(e) => setIntervalType(e.target.value as any)} className={inputCls}>
-                  <option value="WEEKLY">WEEKLY</option>
-                  <option value="MONTHLY">MONTHLY</option>
-                  <option value="CUSTOM">CUSTOM</option>
+                  <option value="WEEKLY">Weekly</option>
+                  <option value="MONTHLY">Monthly</option>
+                  <option value="CUSTOM">Custom</option>
                 </select>
               </label>
               <label className="space-y-1 block">
@@ -189,7 +189,7 @@ export function DrawingCoordinationMastersView() {
           {tab === "STATUSES" && (
             <>
               <label className="space-y-1 block">
-                <span className="font-semibold text-muted-foreground">Mapped Task Status</span>
+                <span className="font-semibold text-muted-foreground">Mapped task status</span>
                 <select value={taskStatusCode} onChange={(e) => setTaskStatusCode(e.target.value)} className={inputCls}>
                   {(data?.taskStatusCodes || []).map((t) => (
                     <option key={t.code} value={t.code}>
@@ -200,7 +200,7 @@ export function DrawingCoordinationMastersView() {
               </label>
               <label className="flex items-center gap-2 pt-5">
                 <input type="checkbox" checked={isTerminal} onChange={(e) => setIsTerminal(e.target.checked)} />
-                <span>Terminal / Closed</span>
+                <span>Terminal / closed</span>
               </label>
             </>
           )}
@@ -208,19 +208,19 @@ export function DrawingCoordinationMastersView() {
           {tab === "OUTCOMES" && (
             <>
               <label className="space-y-1 block">
-                <span className="font-semibold text-muted-foreground">Target Status Code</span>
+                <span className="font-semibold text-muted-foreground">Target status code</span>
                 <input required value={targetCoordStatus} onChange={(e) => setTargetCoordStatus(e.target.value)} className={`${inputCls} font-mono`} />
               </label>
               <label className="flex items-center gap-2 pt-5">
                 <input type="checkbox" checked={requiresComment} onChange={(e) => setRequiresComment(e.target.checked)} />
-                <span>Requires Comment</span>
+                <span>Requires comment</span>
               </label>
             </>
           )}
 
           {tab === "SLA" && (
             <label className="space-y-1 block">
-              <span className="font-semibold text-muted-foreground">Badge Color</span>
+              <span className="font-semibold text-muted-foreground">Badge color</span>
               <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-8 w-20 rounded border border-border bg-surface" />
             </label>
           )}
@@ -254,7 +254,7 @@ export function DrawingCoordinationMastersView() {
           <p className="py-8 text-center text-muted-foreground">Loading…</p>
         ) : (
           <table className="w-full text-left border-collapse">
-            <thead className="bg-sunken border-b border-border text-[11px] text-muted-foreground uppercase">
+            <thead className="bg-sunken border-b border-border text-xs text-muted-foreground">
               <tr>
                 <th className="py-2 px-3">Code</th>
                 <th className="py-2 px-3">Name</th>

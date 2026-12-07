@@ -240,7 +240,7 @@ export default function DesignLearningGuide({ onNavigateTab }: DesignLearningGui
           </div>
 
           {/* Quick Guide Tab Switcher */}
-          <div className="flex items-center gap-1.5 bg-sunken p-1.5 rounded-lg border border-border shrink-0 self-start lg:self-center">
+          <div className="flex items-center gap-1.5 bg-sunken p-1.5 rounded-lg border border-border max-w-full overflow-x-auto self-start lg:self-center [&>*]:shrink-0">
             <button
               type="button"
               onClick={() => setActiveGuideView("FLOWCHART")}
@@ -306,16 +306,16 @@ export default function DesignLearningGuide({ onNavigateTab }: DesignLearningGui
                     <div className={`h-8 w-8 rounded-lg flex items-center justify-center ${phase.bgColor} ${phase.color} border ${phase.borderColor}`}>
                       <Icon className="h-4 w-4" />
                     </div>
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sunken text-muted-foreground">
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-sunken text-muted-foreground">
                       Phase {phase.phaseNumber}
                     </span>
                   </div>
                   <div>
                     <h3 className="font-semibold text-xs text-foreground leading-snug">{phase.name}</h3>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">{phase.badge}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{phase.badge}</p>
                   </div>
                   {isSelected && (
-                    <div className="flex items-center gap-1 text-[11px] font-semibold text-primary pt-1 border-t border-border">
+                    <div className="flex items-center gap-1 text-xs font-semibold text-primary pt-1 border-t border-border">
                       <span>Viewing active details</span>
                       <ChevronRight className="h-3 w-3" />
                     </div>
@@ -341,7 +341,7 @@ export default function DesignLearningGuide({ onNavigateTab }: DesignLearningGui
                         <span className="theme-label text-muted-foreground">
                           Phase {activePhase.phaseNumber} of 5
                         </span>
-                        <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sunken text-foreground border border-border">
+                        <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-sunken text-foreground border border-border">
                           {activePhase.badge}
                         </span>
                       </div>
@@ -413,7 +413,7 @@ export default function DesignLearningGuide({ onNavigateTab }: DesignLearningGui
                             <td className="py-3 px-3 text-muted-foreground">
                               {step.action}
                             </td>
-                            <td className="py-3 px-3 font-mono text-[11px] text-muted-foreground">
+                            <td className="py-3 px-3 font-mono text-xs text-muted-foreground">
                               {step.fields}
                             </td>
                             <td className="py-3 px-3 text-foreground font-medium">

@@ -483,7 +483,7 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
                 {matrixData.summary.totalDrawings}
               </div>
               <div className="text-xs text-muted-foreground mt-0.5">Drawings in register</div>
-              <div className="text-[11px] font-mono text-muted-foreground mt-1">All disciplines</div>
+              <div className="text-xs font-mono text-muted-foreground mt-1">All disciplines</div>
             </button>
 
             <button type="button"
@@ -498,7 +498,7 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
                 {matrixData.summary.underReview}
               </div>
               <div className="text-xs text-muted-foreground mt-0.5">With engineering</div>
-              <div className="text-[11px] font-mono font-semibold text-danger-text mt-1">
+              <div className="text-xs font-mono font-semibold text-danger-text mt-1">
                 {matrixData.summary.underReviewOverdue > 0
                   ? `${matrixData.summary.underReviewOverdue} overdue (>5d)`
                   : "On Target"}
@@ -517,7 +517,7 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
                 {matrixData.summary.returnedForRevision}
               </div>
               <div className="text-xs text-muted-foreground mt-0.5">With design (revision)</div>
-              <div className="text-[11px] font-mono font-semibold text-danger-text mt-1">
+              <div className="text-xs font-mono font-semibold text-danger-text mt-1">
                 {matrixData.summary.returnedOverdue > 0
                   ? `${matrixData.summary.returnedOverdue} overdue (>7d)`
                   : "On Target"}
@@ -538,7 +538,7 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
               <div className="text-xs text-muted-foreground mt-0.5">
                 Approved ({Math.round(((matrixData.summary.approved + matrixData.summary.gfc) / (matrixData.summary.totalDrawings || 1)) * 100)}%)
               </div>
-              <div className="text-[11px] font-mono text-success-text mt-1">
+              <div className="text-xs font-mono text-success-text mt-1">
                 {matrixData.summary.gfc} GFC released
               </div>
             </button>
@@ -555,7 +555,7 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
                 {matrixData.summary.notSubmitted}
               </div>
               <div className="text-xs text-muted-foreground mt-0.5">Not yet submitted</div>
-              <div className="text-[11px] font-mono text-muted-foreground mt-1">Planned register</div>
+              <div className="text-xs font-mono text-muted-foreground mt-1">Planned register</div>
             </button>
 
             <div className="p-3.5 rounded-lg border border-border bg-surface">
@@ -563,7 +563,7 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
                 {matrixData.summary.avgRoundsToApproval}
               </div>
               <div className="text-xs text-muted-foreground mt-0.5">Avg rounds to approval</div>
-              <div className="text-[11px] font-mono text-success-text mt-1">
+              <div className="text-xs font-mono text-success-text mt-1">
                 Target &lt; 2.0
               </div>
             </div>
@@ -597,15 +597,15 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
                   <table className="w-full border-separate border-spacing-1.5 min-w-[620px]">
                     <thead>
                       <tr>
-                        <th className="text-right pr-3 text-[11px] font-mono font-semibold text-muted-foreground w-24">
+                        <th className="text-right pr-3 text-xs font-mono font-semibold text-muted-foreground w-24">
                           Floor
                         </th>
                         {matrixData.disciplines.map(d => (
-                          <th key={d.code} className="text-center text-[11px] font-mono font-semibold text-muted-foreground pb-1">
+                          <th key={d.code} className="text-center text-xs font-mono font-semibold text-muted-foreground pb-1">
                             {d.name}
                           </th>
                         ))}
-                        <th className="text-center text-[11px] font-mono font-semibold text-muted-foreground w-28">
+                        <th className="text-center text-xs font-mono font-semibold text-muted-foreground w-28">
                           Approved
                         </th>
                       </tr>
@@ -627,7 +627,7 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
                               if (!cell) {
                                 return (
                                   <td key={dp.code}>
-                                    <div className="h-11 rounded border border-border bg-muted/10 flex items-center justify-center text-[11px] text-muted-foreground font-mono">
+                                    <div className="h-11 rounded border border-border bg-muted/10 flex items-center justify-center text-xs text-muted-foreground font-mono">
                                       –
                                     </div>
                                   </td>
@@ -653,10 +653,10 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
                                         className="absolute top-1 right-1 w-2 h-2 rounded-full bg-danger-solid animate-pulse ring-2 ring-background"
                                       />
                                     )}
-                                    <span className="text-[11px] font-mono font-semibold leading-tight">
+                                    <span className="text-xs font-mono font-semibold leading-tight">
                                       {cell.displayRev}
                                     </span>
-                                    <span className="text-[11px] font-semibold leading-tight mt-0.5 truncate max-w-[80px]">
+                                    <span className="text-xs font-semibold leading-tight mt-0.5 truncate max-w-[80px]">
                                       {badge.label}
                                     </span>
                                   </button>
@@ -671,7 +671,7 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
                                     style={{ width: `${pct}%` }}
                                   />
                                 </div>
-                                <span className="text-[11px] font-semibold text-muted-foreground">
+                                <span className="text-xs font-semibold text-muted-foreground">
                                   {approvedInFloor}/{totalInFloor}
                                 </span>
                               </div>
@@ -684,7 +684,7 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
 
                   {/* Legend */}
                   <div className="mt-5 pt-3 border-t border-border flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-                    <span className="font-semibold text-foreground text-[11px] font-mono">Legend:</span>
+                    <span className="font-semibold text-foreground text-xs font-mono">Legend:</span>
                     <span className="inline-flex items-center gap-1.5">
                       <span className="w-3 h-3 rounded bg-sunken border border-border" /> Not submitted
                     </span>
@@ -692,7 +692,7 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
                       <span className="w-3 h-3 rounded bg-info-soft text-info-text border border-info-border" /> Under review
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="w-3 h-3 rounded bg-warning-soft text-warning-text border border-warning-border" /> Returned (Revision)
+                      <span className="w-3 h-3 rounded bg-warning-soft text-warning-text border border-warning-border" /> Returned (revision)
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                       <span className="w-3 h-3 rounded bg-success-soft text-success-text border border-success-border" /> Approved
@@ -717,7 +717,7 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
                     <Clock className="w-4 h-4 text-warning-text" />
                     Waiting longest (ball-in-court)
                   </AppCardTitle>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Engg SLA: 5 working days · design SLA: 7 working days
                   </p>
                 </AppCardHeader>
@@ -737,7 +737,7 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
                           <div className="text-xs font-mono font-semibold text-foreground truncate">
                             {item.drawingNumber} · {item.displayRev}
                           </div>
-                          <div className="text-[11px] text-muted-foreground truncate">
+                          <div className="text-xs text-muted-foreground truncate">
                             {item.title}
                           </div>
                         </div>
@@ -749,7 +749,7 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
                           >
                             {item.daysInCurrentState}d
                           </div>
-                          <div className="text-[11px] text-muted-foreground font-semibold">
+                          <div className="text-xs text-muted-foreground font-semibold">
                             {item.currentHolder === "ENGINEERING" ? "With Engg" : "With Design"}
                           </div>
                         </div>
@@ -782,7 +782,7 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
                           <div className="font-semibold text-foreground truncate">
                             {log.entityName || log.entryKey || "Drawing Review"} · {log.action || log.newStatus}
                           </div>
-                          <div className="text-[11px] text-muted-foreground">
+                          <div className="text-xs text-muted-foreground">
                             {log.changedBy || "System User"} · {log.timestamp ? formatDate(log.timestamp) : "Just now"}
                           </div>
                         </div>
@@ -810,27 +810,27 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
           <AppCardContent className="p-6 space-y-6 text-sm leading-relaxed">
             <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
               <div className="p-3 rounded-lg border border-border bg-surface">
-                <span className="text-[11px] font-mono font-semibold text-primary block mb-1">Step 1 · design</span>
+                <span className="text-xs font-mono font-semibold text-primary block mb-1">Step 1 · design</span>
                 <div className="font-semibold text-foreground">Submit R0</div>
                 <p className="text-xs text-muted-foreground mt-1">Upload floor drawings with drawing number & CAD/PDF sets.</p>
               </div>
               <div className="p-3 rounded-lg border border-border bg-surface">
-                <span className="text-[11px] font-mono font-semibold text-info-text block mb-1">Step 2 · engg</span>
+                <span className="text-xs font-mono font-semibold text-info-text block mb-1">Step 2 · engg</span>
                 <div className="font-semibold text-foreground">Review & markup</div>
                 <p className="text-xs text-muted-foreground mt-1">Engineer marks up PDF canvas with numbered issues.</p>
               </div>
               <div className="p-3 rounded-lg border border-border bg-surface">
-                <span className="text-[11px] font-mono font-semibold text-warning-text block mb-1">Step 3 · decision</span>
+                <span className="text-xs font-mono font-semibold text-warning-text block mb-1">Step 3 · decision</span>
                 <div className="font-semibold text-foreground">Code A/B/C/D</div>
                 <p className="text-xs text-muted-foreground mt-1">Code c/d returns drawing to design for revision.</p>
               </div>
               <div className="p-3 rounded-lg border border-border bg-surface">
-                <span className="text-[11px] font-mono font-semibold text-primary block mb-1">Step 4 · design</span>
+                <span className="text-xs font-mono font-semibold text-primary block mb-1">Step 4 · design</span>
                 <div className="font-semibold text-foreground">Resolve & resubmit</div>
                 <p className="text-xs text-muted-foreground mt-1">Design answers all open comments & submits R1.</p>
               </div>
               <div className="p-3 rounded-lg border border-border bg-success-soft">
-                <span className="text-[11px] font-mono font-semibold text-success-text block mb-1">Step 5 · site</span>
+                <span className="text-xs font-mono font-semibold text-success-text block mb-1">Step 5 · site</span>
                 <div className="font-semibold text-foreground">GFC release</div>
                 <p className="text-xs text-muted-foreground mt-1">Official IFC stamp & site QR verification token issued.</p>
               </div>
@@ -917,11 +917,11 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
                         <div className="flex items-center justify-between w-full">
                           <div className="w-[45%] p-3 rounded-lg bg-info-soft border border-info-border text-xs space-y-1">
                             <div className="font-semibold text-foreground">R{rev.rev_no} submitted</div>
-                            <div className="text-[11px] text-muted-foreground">
+                            <div className="text-xs text-muted-foreground">
                               {rev.submitted_by_name || "Design team"}
                               {rev.change_summary ? ` · ${rev.change_summary}` : ""}
                             </div>
-                            <div className="text-[11px] font-mono text-primary">
+                            <div className="text-xs font-mono text-primary">
                               {rev.submitted_at ? formatDate(rev.submitted_at) : "Recorded"}
                             </div>
                           </div>
@@ -948,9 +948,9 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
                                 Code {decidedStep.decision_code}{rev.is_gfc ? " · GFC" : ""}
                               </div>
                               {decidedStep.remarks && (
-                                <div className="text-[11px] text-muted-foreground">{decidedStep.remarks}</div>
+                                <div className="text-xs text-muted-foreground">{decidedStep.remarks}</div>
                               )}
-                              <div className="text-[11px] font-mono text-muted-foreground">
+                              <div className="text-xs font-mono text-muted-foreground">
                                 {decidedStep.decided_at ? formatDate(decidedStep.decided_at) : "Recorded"}
                               </div>
                             </div>
@@ -986,7 +986,7 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
                 >
                   {selectedCell.currentStatus === "RETURNED" ? (
                     <>
-                      <RotateCcw className="w-4 h-4 mr-1.5" /> Resubmit / Review
+                      <RotateCcw className="w-4 h-4 mr-1.5" /> Resubmit / review
                     </>
                   ) : (
                     <>

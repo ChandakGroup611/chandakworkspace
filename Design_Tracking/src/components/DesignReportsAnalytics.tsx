@@ -143,7 +143,7 @@ export const DesignReportsAnalytics: React.FC<DesignReportsAnalyticsProps> = ({
           </div>
           <div className="mt-3">
             <h3 className="text-2xl sm:text-3xl font-semibold text-foreground">{totalDrawings}</h3>
-            <span className="text-[11px] text-muted-foreground">Across all active developments</span>
+            <span className="text-xs text-muted-foreground">Across all active developments</span>
           </div>
         </div>
 
@@ -156,7 +156,7 @@ export const DesignReportsAnalytics: React.FC<DesignReportsAnalyticsProps> = ({
           </div>
           <div className="mt-3">
             <h3 className="text-2xl sm:text-3xl font-semibold text-success-text font-mono">{gfcApprovalRate}%</h3>
-            <span className="text-[11px] text-muted-foreground">{approvedGfc} of {totalDrawings} certified</span>
+            <span className="text-xs text-muted-foreground">{approvedGfc} of {totalDrawings} certified</span>
           </div>
         </div>
 
@@ -169,7 +169,7 @@ export const DesignReportsAnalytics: React.FC<DesignReportsAnalyticsProps> = ({
           </div>
           <div className="mt-3">
             <h3 className="text-2xl sm:text-3xl font-semibold text-warning-text">{underReview}</h3>
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               {revisionRequested} revision req. · Avg TAT: {avgTatDays !== null ? `${avgTatDays}d` : "—"}
             </span>
           </div>
@@ -184,7 +184,7 @@ export const DesignReportsAnalytics: React.FC<DesignReportsAnalyticsProps> = ({
           </div>
           <div className="mt-3">
             <h3 className="text-2xl sm:text-3xl font-semibold text-accent-soft-text">{consultants.length}</h3>
-            <span className="text-[11px] text-muted-foreground">Specialist firms engaged</span>
+            <span className="text-xs text-muted-foreground">Specialist firms engaged</span>
           </div>
         </div>
       </div>
@@ -242,11 +242,11 @@ export const DesignReportsAnalytics: React.FC<DesignReportsAnalyticsProps> = ({
                   <div key={proj} className="p-3 rounded-lg bg-sunken border border-border flex items-center justify-between">
                     <div>
                       <h5 className="text-xs font-semibold text-foreground">{proj}</h5>
-                      <span className="text-[11px] text-muted-foreground">{stats.total} Total drawing sheets</span>
+                      <span className="text-xs text-muted-foreground">{stats.total} Total drawing sheets</span>
                     </div>
                     <div className="text-right">
                       <span className="text-sm font-semibold font-mono text-success-text">{gfcPct}%</span>
-                      <span className="block text-[11px] text-muted-foreground font-medium">{stats.gfc} GFC certified</span>
+                      <span className="block text-xs text-muted-foreground font-medium">{stats.gfc} GFC certified</span>
                     </div>
                   </div>
                 );
@@ -267,7 +267,7 @@ export const DesignReportsAnalytics: React.FC<DesignReportsAnalyticsProps> = ({
         <div className="overflow-x-auto custom-scrollbar">
           <table className="w-full text-left text-xs border-collapse min-w-[850px]">
             <thead>
-              <tr className="bg-sunken border-b border-border text-[11px] text-muted-foreground font-semibold">
+              <tr className="bg-sunken border-b border-border text-xs text-muted-foreground font-semibold">
                 <th className="p-3 whitespace-nowrap min-w-[200px]">Consultant firm</th>
                 <th className="p-3 whitespace-nowrap min-w-[130px]">Category</th>
                 <th className="p-3 whitespace-nowrap min-w-[160px]">Lead contact</th>
@@ -304,7 +304,7 @@ export const DesignReportsAnalytics: React.FC<DesignReportsAnalyticsProps> = ({
                   <tr key={c.id} className="hover:bg-sunken">
                     <td className="p-3 font-semibold text-foreground whitespace-nowrap min-w-[200px]">{c.name}</td>
                     <td className="p-3 whitespace-nowrap min-w-[130px]">
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary/10 text-primary border border-primary/20 whitespace-nowrap">
+                      <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-primary/10 text-primary border border-primary/20 whitespace-nowrap">
                         {c.category}
                       </span>
                     </td>

@@ -601,7 +601,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                 in <strong className="font-semibold text-foreground">{targetFolder?.name || "Root"}</strong>
               </span>
             </h2>
-            <p className="text-[11px] font-mono text-muted-foreground">{targetFolder?.path || "chandak.root"}</p>
+            <p className="text-xs font-mono text-muted-foreground">{targetFolder?.path || "chandak.root"}</p>
           </div>
         </div>
 
@@ -665,7 +665,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                 <h4 className="text-xs font-semibold text-foreground mt-2">
                   Select or drop {mode === "SPLIT_PDF" ? "a PDF to split" : "one or multiple documents"} here
                 </h4>
-                <p className="text-[11px] text-muted-foreground mt-1">
+                <p className="text-xs text-muted-foreground mt-1">
                   PDF, DWG CAD, XLSX, DOCX, PNG (up to 28MB each • multiple files supported)
                 </p>
                 <input
@@ -687,7 +687,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                       <p className="text-xs font-semibold text-foreground truncate">
                         {activeStagedFile?.file.name}
                       </p>
-                      <p className="text-[11px] text-muted-foreground font-mono">
+                      <p className="text-xs text-muted-foreground font-mono">
                         {formatSizeWithPages(activeStagedFile?.file.size, activeStagedFile?.pageCount)}
                         {stagedFiles.length > 1 && ` • ${activeFileIndex + 1} of ${stagedFiles.length}`}
                       </p>
@@ -729,13 +729,13 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                 {(mode === "BATCH" || stagedFiles.length > 1) && (
                   <div className="rounded-lg border border-border bg-sunken/40 p-2.5 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold text-foreground">
+                      <span className="text-xs font-semibold text-foreground">
                         Document line items ({stagedFiles.length})
                       </span>
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline cursor-pointer"
                       >
                         <Plus className="h-3 w-3" /> Add more files
                       </button>
@@ -762,7 +762,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                                 selectStagedIndex(idx);
                               }
                             }}
-                            className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-[11px] cursor-pointer transition-colors ${
+                            className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs cursor-pointer transition-colors ${
                               isActive
                                 ? "border-primary bg-surface shadow-xs"
                                 : "border-border bg-surface/60 hover:bg-surface"
@@ -773,17 +773,17 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                                 <span className="font-mono text-muted-foreground shrink-0">#{idx + 1}</span>
                                 <span className="font-semibold text-foreground truncate">{item.title || item.file.name}</span>
                               </div>
-                              <div className="text-[10px] font-mono text-muted-foreground truncate">
+                              <div className="text-xs font-mono text-muted-foreground truncate">
                                 {item.file.name} &bull; {formatSizeWithPages(item.file.size, item.pageCount)}
                                 {item.referenceNumber ? ` • Ref: ${item.referenceNumber}` : ""}
                               </div>
                               {item.uploadStatus === "error" && item.uploadError && (
-                                <div className="text-[10px] text-danger-text truncate">{item.uploadError}</div>
+                                <div className="text-xs text-danger-text truncate">{item.uploadError}</div>
                               )}
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
                               <span
-                                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                className={`px-1.5 py-0.5 rounded text-xs font-semibold ${
                                   item.uploadStatus === "uploaded"
                                     ? "bg-success-soft text-success-text"
                                     : item.uploadStatus === "error"
@@ -832,7 +832,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                       })}
                     </div>
                     {batchProgress && (
-                      <div className="text-[11px] font-medium text-primary">
+                      <div className="text-xs font-medium text-primary">
                         Uploading {batchProgress.done} of {batchProgress.total} documents…
                       </div>
                     )}
@@ -850,7 +850,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                     <span>Page range specification</span>
                   </span>
                 </div>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Specify page range for this document dossier (e.g., 1-5, 6-10, or 12).
                 </p>
                 <input
@@ -872,7 +872,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                       Document type set *
                     </label>
                     {userDepartmentName && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-accent-soft text-accent-soft-text border border-border truncate">
+                      <span className="text-xs px-1.5 py-0.5 rounded bg-accent-soft text-accent-soft-text border border-border truncate">
                         {userDepartmentName}
                       </span>
                     )}
@@ -880,7 +880,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowAddDocTypeModal(true)}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline hover:brightness-110 cursor-pointer shrink-0"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline hover:brightness-110 cursor-pointer shrink-0"
                     title="Add new document type master"
                   >
                     <Plus className="h-3 w-3 stroke-[2.5]" />
@@ -893,12 +893,12 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                       aria-label="Filter document type set by department"
                       value={selectedDeptFilter}
                       onChange={(e) => setSelectedDeptFilter(e.target.value)}
-                      className="w-full text-[11px] rounded-md bg-surface border border-border px-2 py-1 text-muted-foreground"
+                      className="w-full text-xs rounded-md bg-surface border border-border px-2 py-1 text-muted-foreground"
                     >
                       {userDepartmentId && (
                         <option value="MINE">My Department ({userDepartmentName})</option>
                       )}
-                      <option value="ALL">All Departments (Admin View)</option>
+                      <option value="ALL">All departments (admin view)</option>
                       {designDepartments.map((dd) => (
                         <option key={dd.id} value={dd.id}>
                           Department: {dd.name}
@@ -929,7 +929,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                   </button>
                 </div>
                 {!isAdminUser && !userDepartmentId && (
-                  <p className="text-[11px] text-warning-text mt-1">
+                  <p className="text-xs text-warning-text mt-1">
                     No Design department is assigned to your account yet — showing common document types only.
                   </p>
                 )}
@@ -938,7 +938,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
               {activeStagedFile && (
                 <div className="rounded-lg border border-border bg-surface/60 p-2.5 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-muted-foreground">Auto-index from filename</span>
+                    <span className="text-xs font-semibold text-muted-foreground">Auto-index from filename</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -960,7 +960,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                         }
                         toast.success("Applied filename parts");
                       }}
-                      className="px-2 py-0.5 rounded bg-primary text-primary-foreground text-[11px] font-semibold"
+                      className="px-2 py-0.5 rounded bg-primary text-primary-foreground text-xs font-semibold"
                     >
                       Apply
                     </button>
@@ -970,7 +970,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                       aria-label="Filename separator"
                       value={autoSep}
                       onChange={(e) => setAutoSep(e.target.value as AutoIndexSeparator)}
-                      className="rounded border border-border bg-background px-2 py-1 text-[11px]"
+                      className="rounded border border-border bg-background px-2 py-1 text-xs"
                     >
                       <option value="_">_ (Underscore)</option>
                       <option value="-">- (Hyphen)</option>
@@ -980,7 +980,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                       value={autoPattern}
                       onChange={(e) => setAutoPattern(e.target.value)}
                       placeholder="docType,title,ignore"
-                      className="flex-1 min-w-0 rounded border border-border bg-background px-2 py-1 text-[11px]"
+                      className="flex-1 min-w-0 rounded border border-border bg-background px-2 py-1 text-xs"
                       title="Comma-separated roles (max 5 parts): docType, title, ignore, or fieldId"
                     />
                   </div>
@@ -993,7 +993,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                     Existing document detected (v{dupInfo.currentVersionNo}). Uploading will lock v{dupInfo.currentVersionNo} and make v{(dupInfo.currentVersionNo || 1) + 1} live.
                   </div>
                   <div>
-                    <label className="text-[11px] font-semibold text-foreground">What changed in document *</label>
+                    <label className="text-xs font-semibold text-foreground">What changed in document *</label>
                     <input
                       type="text"
                       required
@@ -1004,7 +1004,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] font-semibold text-foreground">Remark *</label>
+                    <label className="text-xs font-semibold text-foreground">Remark *</label>
                     <input
                       type="text"
                       required
@@ -1032,7 +1032,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
 
               <div>
                 <label htmlFor="dms-doc-reference-number" className="text-xs font-semibold text-muted-foreground">
-                  Document Reference Number <span className="font-normal">(Optional)</span>
+                  Document reference number <span className="font-normal">(Optional)</span>
                 </label>
                 <input
                   id="dms-doc-reference-number"
@@ -1049,10 +1049,10 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
               {currentDocType?.fieldDefinitions && currentDocType.fieldDefinitions.length > 0 && (
                 <div className="pt-3 border-t border-border space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold text-muted-foreground">
+                    <span className="text-xs font-semibold text-muted-foreground">
                       Extended metadata attributes
                     </span>
-                    <span className="text-[11px] font-mono text-primary">
+                    <span className="text-xs font-mono text-primary">
                       {currentDocType.fieldDefinitions.length} Dynamic fields
                     </span>
                   </div>
@@ -1062,7 +1062,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                       const requiredField = field.isRequired && !isDocumentNumberField(field);
                       return (
                       <div key={field.id}>
-                        <label className="text-[11px] font-medium text-foreground flex items-center gap-1">
+                        <label className="text-xs font-medium text-foreground flex items-center gap-1">
                           <span>{field.fieldLabel}</span>
                           {requiredField && <span className="text-danger-text">*</span>}
                         </label>
@@ -1135,11 +1135,11 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
               <div className="pt-3 border-t border-border space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-foreground">Document access (RBAC)</span>
-                  <span className="text-[11px] text-muted-foreground">
+                  <span className="text-xs text-muted-foreground">
                     {docRbacGrants.length === 0 ? "Default: all folder users" : `${docRbacGrants.length} restricted`}
                   </span>
                 </div>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Only users and roles with access to this folder are listed. Leave empty to allow everyone in the folder.
                 </p>
                 {eligiblePrincipals.length > 0 && (
@@ -1180,7 +1180,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                 {docRbacGrants.length > 0 && (
                   <div className="space-y-1.5 max-h-40 overflow-y-auto">
                     {docRbacGrants.map((g, idx) => (
-                      <div key={g.key} className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-md border border-border bg-surface text-[11px]">
+                      <div key={g.key} className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-md border border-border bg-surface text-xs">
                         <span className="font-medium truncate max-w-[140px]">{g.label}</span>
                         <div className="flex items-center gap-2">
                           {(
@@ -1221,7 +1221,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
               {/* Quality Control gate: set on the folder, not by the uploader */}
               <div className="pt-3 border-t border-border">
                 <div className="text-xs font-semibold text-foreground">QC approval</div>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {targetFolder?.approvalRequired
                     ? "This folder needs QC approval. Until a QC approver signs off, only you and QC approvers can see the document."
                     : "This folder does not need QC approval. The document is available as soon as it is added."}
@@ -1280,7 +1280,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                 <span>Real-time document preview</span>
               </span>
               {activeStagedFile && (
-                <span className="text-[11px] font-mono text-foreground truncate max-w-[320px] border-l border-border pl-2">
+                <span className="text-xs font-mono text-foreground truncate max-w-[320px] border-l border-border pl-2">
                   {activeStagedFile.file.name} &bull; {formatSizeWithPages(activeStagedFile.file.size, activeStagedFile.pageCount)}
                 </span>
               )}
@@ -1293,7 +1293,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                     href={activeStagedFile.previewUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="p-1 hover:bg-surface rounded-md text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[11px] px-2 font-medium"
+                    className="p-1 hover:bg-surface rounded-md text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs px-2 font-medium"
                     title="Open document in new tab"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
@@ -1301,7 +1301,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                   </a>
                   <button type="button"
                     onClick={handleDownloadActiveFile}
-                    className="p-1 hover:bg-surface rounded-md text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[11px] px-2 font-medium"
+                    className="p-1 hover:bg-surface rounded-md text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs px-2 font-medium"
                     title="Download staged file"
                   >
                     <Download className="h-3.5 w-3.5" />
@@ -1317,7 +1317,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
               >
                 <ZoomOut className="h-3.5 w-3.5" />
               </button>
-              <span className="text-[11px] font-mono font-medium px-1 text-foreground min-w-[40px] text-center">
+              <span className="text-xs font-mono font-medium px-1 text-foreground min-w-[40px] text-center">
                 {Math.round(previewZoom * 100)}%
               </span>
               <button aria-label="Zoom in" type="button"
@@ -1438,7 +1438,7 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
               <div className="text-center py-16 text-muted-foreground space-y-3">
                 <FileText className="h-12 w-12 mx-auto stroke-1 opacity-40" />
                 <p className="text-xs font-semibold">No document preview active.</p>
-                <p className="text-[11px] opacity-75 max-w-sm mx-auto">
+                <p className="text-xs opacity-75 max-w-sm mx-auto">
                   Stage a file on the left panel to immediately render page-by-page previews alongside your metadata fields.
                 </p>
               </div>
@@ -1528,16 +1528,16 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                       checked={newDocTypeCommon}
                       onChange={(e) => setNewDocTypeCommon(e.target.checked)}
                     />
-                    <span>Visible to all departments (Common)</span>
+                    <span>Visible to all departments (common)</span>
                   </label>
-                  <div className="text-[11px] font-semibold text-muted-foreground">Map to Design Departments</div>
+                  <div className="text-xs font-semibold text-muted-foreground">Map to design departments</div>
                   <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-2 rounded-lg border border-border bg-sunken/30">
                     {designDepartments.map((dd) => {
                       const checked = newDocTypeDeptIds.includes(dd.id);
                       return (
                         <label
                           key={dd.id}
-                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] border cursor-pointer ${
+                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs border cursor-pointer ${
                             checked ? "border-primary bg-primary/10 text-primary font-semibold" : "border-border bg-surface"
                           }`}
                         >

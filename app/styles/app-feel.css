@@ -193,3 +193,10 @@ html:root {
 @media (max-width: 1023px) {
   main#main-content > * { flex-shrink: 0; }
 }
+
+/* Design task open (shared standard §1.1, 7 Dec 2026): no module header above a record; on phones and
+   tablets the record's own action bar replaces the bottom menu. */
+.design-desk:has([data-design-record]) .design-module-header { display: none; }
+@media (max-width: 1023px) {
+  body:has([data-design-record]) nav[aria-label="Quick navigation"] { display: none; }
+}

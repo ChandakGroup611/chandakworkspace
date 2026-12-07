@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { MasterStoreState } from "./designMasterStore";
 import { WorkPackageMaster } from "../types/masterTypes";
+import { todayIST } from "@/lib/utils/date-utils";
 
 export async function exportTenderMatrixToExcel(
   storeState: MasterStoreState,
@@ -164,7 +165,7 @@ export async function exportTenderMatrixToExcel(
   const url = window.URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `Chandak_Tender_Design_Tracker_${new Date().toISOString().split("T")[0]}.xlsx`;
+  a.download = `Chandak_Tender_Design_Tracker_${todayIST()}.xlsx`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

@@ -30,6 +30,7 @@ import {
 import { DeleteDependencyModal } from "../DeleteDependencyModal";
 import { MasterBulkImportModal } from "./MasterBulkImportModal";
 import { TransactionFormLayout } from "../DesignTransactionLayout";
+import { CategoryIcon } from "../../utils/CategoryIcon";
 
 
 // ==============================================================================
@@ -253,8 +254,8 @@ export const ConsultantMasterView: React.FC<ConsultantMasterViewProps> = () => {
           onBack={() => setViewMode("DIRECTORY")}
           backLabel="Back to Directory"
           breadcrumbs={[
-            { label: "Design Masters", onClick: () => setViewMode("DIRECTORY") },
-            { label: "Consultant Master", onClick: () => setViewMode("DIRECTORY") },
+            { label: "Design masters", onClick: () => setViewMode("DIRECTORY") },
+            { label: "Consultant master", onClick: () => setViewMode("DIRECTORY") },
             { label: editingId ? (formName || "Edit Consultant") : "Register Consultant" }
           ]}
           onSave={handleInPageSubmit}
@@ -291,7 +292,7 @@ export const ConsultantMasterView: React.FC<ConsultantMasterViewProps> = () => {
 
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-foreground">
-                    Lead contact person <span className="text-muted-foreground text-[11px] font-normal">(Optional)</span>
+                    Lead contact person <span className="text-muted-foreground text-xs font-normal">(Optional)</span>
                   </label>
                   <input
                     type="text"
@@ -306,7 +307,7 @@ export const ConsultantMasterView: React.FC<ConsultantMasterViewProps> = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-foreground">
-                    Official email <span className="text-muted-foreground text-[11px] font-normal">(Optional)</span>
+                    Official email <span className="text-muted-foreground text-xs font-normal">(Optional)</span>
                   </label>
                   <input
                     type="email"
@@ -372,7 +373,7 @@ export const ConsultantMasterView: React.FC<ConsultantMasterViewProps> = () => {
                   <h4 className="text-xs font-semibold text-foreground">
                     2. Map tagged packages from package master <span className="text-danger-text">*</span>
                   </h4>
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-surface text-accent-soft-text dark:text-muted-foreground font-semibold">
+                  <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-surface text-accent-soft-text dark:text-muted-foreground font-semibold">
                     {formSelectedCategories.length} Selected
                   </span>
                 </div>
@@ -429,10 +430,10 @@ export const ConsultantMasterView: React.FC<ConsultantMasterViewProps> = () => {
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-base shrink-0">{cat.icon || ""}</span>
+                        <CategoryIcon icon={cat.icon} />
                         <div className="min-w-0">
                           <div className="truncate font-semibold">{cat.name}</div>
-                          <span className="text-[11px] text-muted-foreground font-mono font-normal">
+                          <span className="text-xs text-muted-foreground font-mono font-normal">
                             {cat.code}
                           </span>
                         </div>
@@ -517,14 +518,14 @@ export const ConsultantMasterView: React.FC<ConsultantMasterViewProps> = () => {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="p-3 rounded-lg bg-surface border border-border flex items-center justify-between">
               <div>
-                <span className="text-[11px] font-semibold text-muted-foreground block">Total consultants</span>
+                <span className="text-xs font-semibold text-muted-foreground block">Total consultants</span>
                 <span className="text-lg font-semibold text-foreground">{consultants.length}</span>
               </div>
               <Users className="h-4 w-4 text-accent-soft-text" />
             </div>
             <div className="p-3 rounded-lg bg-surface border border-border flex items-center justify-between">
               <div>
-                <span className="text-[11px] font-semibold text-muted-foreground block">Onboarded & tagged</span>
+                <span className="text-xs font-semibold text-muted-foreground block">Onboarded & tagged</span>
                 <span className="text-lg font-semibold text-success-text">
                   {onboardedCount}
                 </span>
@@ -533,7 +534,7 @@ export const ConsultantMasterView: React.FC<ConsultantMasterViewProps> = () => {
             </div>
             <div className="p-3 rounded-lg bg-surface border border-border flex items-center justify-between">
               <div>
-                <span className="text-[11px] font-semibold text-muted-foreground block">Pending tagging</span>
+                <span className="text-xs font-semibold text-muted-foreground block">Pending tagging</span>
                 <span className="text-lg font-semibold text-warning-text">
                   {consultants.length - onboardedCount}
                 </span>
@@ -542,7 +543,7 @@ export const ConsultantMasterView: React.FC<ConsultantMasterViewProps> = () => {
             </div>
             <div className="p-3 rounded-lg bg-surface border border-border flex items-center justify-between">
               <div>
-                <span className="text-[11px] font-semibold text-muted-foreground block">Package coverage</span>
+                <span className="text-xs font-semibold text-muted-foreground block">Package coverage</span>
                 <span className="text-lg font-semibold text-info-text">
                   {categories.length} Pkgs
                 </span>
@@ -578,7 +579,7 @@ export const ConsultantMasterView: React.FC<ConsultantMasterViewProps> = () => {
               <div className="flex items-center gap-2 self-start sm:self-auto">
                 {/* Onboarding Filter */}
                 <div className="flex items-center gap-1 text-xs">
-                  <span className="text-[11px] font-semibold text-muted-foreground">Status:</span>
+                  <span className="text-xs font-semibold text-muted-foreground">Status:</span>
                   <select
                     value={selectedOnboardingFilter}
                     onChange={e => setSelectedOnboardingFilter(e.target.value)}
@@ -597,7 +598,7 @@ export const ConsultantMasterView: React.FC<ConsultantMasterViewProps> = () => {
 
             {/* Category Filter Pills */}
             <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1 text-xs">
-              <span className="text-[11px] font-semibold text-muted-foreground mr-1 shrink-0 flex items-center gap-1">
+              <span className="text-xs font-semibold text-muted-foreground mr-1 shrink-0 flex items-center gap-1">
                 <Tag className="h-3 w-3" />
                 <span>Package:</span>
               </span>
@@ -626,9 +627,9 @@ export const ConsultantMasterView: React.FC<ConsultantMasterViewProps> = () => {
                         : "bg-sunken text-muted-foreground hover:text-foreground"
                     }`}
                   >
-                    <span>{cat.icon || ""}</span>
+                    <CategoryIcon icon={cat.icon} className="h-3.5 w-3.5" />
                     <span>{cat.name}</span>
-                    <span className="opacity-70 text-[11px]">({count})</span>
+                    <span className="opacity-70 text-xs">({count})</span>
                   </button>
                 );
               })}
@@ -677,12 +678,12 @@ export const ConsultantMasterView: React.FC<ConsultantMasterViewProps> = () => {
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             {isOnboard ? (
-                              <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-success-soft text-success-text border border-success-border flex items-center gap-1">
+                              <span className="px-2 py-0.5 rounded text-xs font-semibold bg-success-soft text-success-text border border-success-border flex items-center gap-1">
                                 <span className="h-1.5 w-1.5 rounded-full bg-success" />
                                 <span>Onboarded ({c.activeProjects?.length || 0} Projs)</span>
                               </span>
                             ) : (
-                              <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-sunken text-subtle border border-border">
+                              <span className="px-2 py-0.5 rounded text-xs font-semibold bg-sunken text-subtle border border-border">
                                 Available / standby
                               </span>
                             )}
@@ -733,7 +734,7 @@ export const ConsultantMasterView: React.FC<ConsultantMasterViewProps> = () => {
 
                       {/* Mapped Categories Badges */}
                       <div className="space-y-1 pt-1.5 border-t border-border">
-                        <span className="text-[11px] font-semibold text-muted-foreground block">
+                        <span className="text-xs font-semibold text-muted-foreground block">
                           Tagged packages ({mappedCats.length}):
                         </span>
                         <div className="flex flex-wrap gap-1 max-h-16 overflow-y-auto custom-scrollbar">
@@ -742,9 +743,9 @@ export const ConsultantMasterView: React.FC<ConsultantMasterViewProps> = () => {
                             return (
                               <span
                                 key={idx}
-                                className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-surface text-foreground dark:text-muted-foreground border border-border flex items-center gap-1"
+                                className="px-2 py-0.5 rounded-md text-xs font-semibold bg-surface text-foreground dark:text-muted-foreground border border-border flex items-center gap-1"
                               >
-                                <span>{catMaster?.icon || ""}</span>
+                                <CategoryIcon icon={catMaster?.icon} className="h-3.5 w-3.5" />
                                 <span>{catName}</span>
                               </span>
                             );
@@ -769,7 +770,7 @@ export const ConsultantMasterView: React.FC<ConsultantMasterViewProps> = () => {
                       <button
                         type="button"
                         onClick={() => handleOpenEdit(c)}
-                        className="h-6 px-2.5 rounded-lg bg-surface hover:bg-surface text-accent-soft-text dark:text-muted-foreground border border-border text-[11px] font-semibold inline-flex items-center transition-colors cursor-pointer"
+                        className="h-6 px-2.5 rounded-lg bg-surface hover:bg-surface text-accent-soft-text dark:text-muted-foreground border border-border text-xs font-semibold inline-flex items-center transition-colors cursor-pointer"
                       >
                         Edit packages
                       </button>

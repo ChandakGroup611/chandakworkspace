@@ -30,6 +30,7 @@ import {
 import { DeleteDependencyModal } from "../DeleteDependencyModal";
 import { MasterBulkImportModal } from "./MasterBulkImportModal";
 import { TransactionFormLayout } from "../DesignTransactionLayout";
+import { CategoryIcon } from "../../utils/CategoryIcon";
 
 interface SubProjectMasterViewProps {
   initialParentProjectId?: string;
@@ -391,7 +392,7 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
           <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
             {/* Parent Project Filter */}
             <div className="flex items-center gap-1 text-xs">
-              <span className="text-[11px] font-semibold text-muted-foreground">Parent Project:</span>
+              <span className="text-xs font-semibold text-muted-foreground">Parent project:</span>
               <select
                 value={selectedParentProjectFilter}
                 onChange={e => setSelectedParentProjectFilter(e.target.value)}
@@ -464,11 +465,11 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         {parent && (
-                          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-success-soft text-success-text border border-success-border truncate max-w-[160px]">
+                          <span className="px-2 py-0.5 rounded text-xs font-semibold bg-success-soft text-success-text border border-success-border truncate max-w-[160px]">
                             {parent.name}
                           </span>
                         )}
-                        <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-sunken text-foreground border border-border">
+                        <span className="px-2 py-0.5 rounded text-xs font-semibold bg-sunken text-foreground border border-border">
                           {twr.towerType}
                         </span>
                       </div>
@@ -476,7 +477,7 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
                         {twr.towerName}
                       </h4>
                       {twr.subProjectCode && (
-                        <span className="text-[11px] font-mono text-muted-foreground">
+                        <span className="text-xs font-mono text-muted-foreground">
                           Code: {twr.subProjectCode}
                         </span>
                       )}
@@ -508,13 +509,13 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
                     <div className="p-2 rounded-lg bg-sunken border border-border grid grid-cols-2 gap-2 text-xs">
                       {twr.totalFloors && (
                         <div>
-                          <span className="text-[11px] text-muted-foreground block">Floors:</span>
+                          <span className="text-xs text-muted-foreground block">Floors:</span>
                           <span className="font-semibold text-foreground">{twr.totalFloors} Storeys</span>
                         </div>
                       )}
                       {twr.targetCompletionDate && (
                         <div>
-                          <span className="text-[11px] text-muted-foreground block">Target:</span>
+                          <span className="text-xs text-muted-foreground block">Target:</span>
                           <span className="font-semibold text-foreground">{twr.targetCompletionDate}</span>
                         </div>
                       )}
@@ -524,7 +525,7 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
                   {/* Tagged Consultants & Packages */}
                   <div className="space-y-1.5 pt-1.5 border-t border-border text-xs">
                     <div>
-                      <span className="text-[11px] font-semibold text-muted-foreground block mb-0.5">
+                      <span className="text-xs font-semibold text-muted-foreground block mb-0.5">
                         Consultants ({taggedCons.length}):
                       </span>
                       <div className="flex flex-wrap gap-1 max-h-12 overflow-y-auto custom-scrollbar">
@@ -532,26 +533,26 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
                           taggedCons.map((cn, idx) => (
                             <span
                               key={idx}
-                              className="px-1.5 py-0.2 rounded text-[11px] font-semibold bg-surface text-foreground dark:text-muted-foreground border border-border"
+                              className="px-1.5 py-0.2 rounded text-xs font-semibold bg-surface text-foreground dark:text-muted-foreground border border-border"
                             >
                               {cn}
                             </span>
                           ))
                         ) : (
-                          <span className="text-[11px] text-muted-foreground italic">Default to project</span>
+                          <span className="text-xs text-muted-foreground italic">Default to project</span>
                         )}
                       </div>
                     </div>
 
                     <div>
-                      <span className="text-[11px] font-semibold text-muted-foreground block mb-0.5">
+                      <span className="text-xs font-semibold text-muted-foreground block mb-0.5">
                         Tagged packages ({taggedCats.length}):
                       </span>
                       <div className="flex flex-wrap gap-1 max-h-10 overflow-y-auto custom-scrollbar">
                         {taggedCats.map((cat, idx) => (
                           <span
                             key={idx}
-                            className="px-1.5 py-0.2 rounded text-[11px] font-semibold bg-info-soft text-info-text border border-info-border"
+                            className="px-1.5 py-0.2 rounded text-xs font-semibold bg-info-soft text-info-text border border-info-border"
                           >
                             {cat}
                           </span>
@@ -563,13 +564,13 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
 
                 {/* Footer Link */}
                 <div className="pt-2 border-t border-border flex items-center justify-between text-xs">
-                  <span className="text-muted-foreground text-[11px]">
+                  <span className="text-muted-foreground text-xs">
                     {parent?.name || "Parent Project"}
                   </span>
                   <button
                     type="button"
                     onClick={() => handleOpenEdit(twr)}
-                    className="h-6 px-2.5 rounded-lg bg-surface hover:bg-surface text-accent-soft-text dark:text-muted-foreground border border-border text-[11px] font-semibold inline-flex items-center transition-colors cursor-pointer"
+                    className="h-6 px-2.5 rounded-lg bg-surface hover:bg-surface text-accent-soft-text dark:text-muted-foreground border border-border text-xs font-semibold inline-flex items-center transition-colors cursor-pointer"
                   >
                     Configure mappings
                   </button>
@@ -592,7 +593,7 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
           onBack={() => setIsModalOpen(false)}
           backLabel="Back to Sub-Projects"
           breadcrumbs={[
-            { label: "Design Masters", onClick: () => setIsModalOpen(false) },
+            { label: "Design masters", onClick: () => setIsModalOpen(false) },
             { label: "Sub-project master", onClick: () => setIsModalOpen(false) },
             { label: editingSubProject ? (subProjectName || editingSubProject.towerName) : "Create Sub-Project" }
           ]}
@@ -727,7 +728,7 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
 
                     <div className="space-y-1">
                       <label className="text-xs font-semibold text-foreground">
-                        Height (Meters)
+                        Height (meters)
                       </label>
                       <input
                         type="number"
@@ -779,7 +780,7 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
                           <label className="text-xs font-semibold text-foreground">
                             Map consultants to sub-project
                           </label>
-                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-surface text-accent-soft-text dark:text-muted-foreground font-semibold">
+                          <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-surface text-accent-soft-text dark:text-muted-foreground font-semibold">
                             {selectedConsultants.length} of {consultants.length} Selected
                           </span>
                         </div>
@@ -788,7 +789,7 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
                           <button
                             type="button"
                             onClick={handleSelectAllConsultants}
-                            className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-surface text-accent-soft-text dark:text-muted-foreground hover:bg-surface transition-colors cursor-pointer inline-flex items-center gap-1"
+                            className="px-2 py-1 rounded-lg text-xs font-semibold bg-surface text-accent-soft-text dark:text-muted-foreground hover:bg-surface transition-colors cursor-pointer inline-flex items-center gap-1"
                           >
                             <CheckSquare className="h-3 w-3" />
                             <span>Select all</span>
@@ -796,7 +797,7 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
                           <button
                             type="button"
                             onClick={handleRemoveAllConsultants}
-                            className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-sunken text-subtle hover:bg-sunken transition-colors cursor-pointer inline-flex items-center gap-1"
+                            className="px-2 py-1 rounded-lg text-xs font-semibold bg-sunken text-subtle hover:bg-sunken transition-colors cursor-pointer inline-flex items-center gap-1"
                           >
                             <Square className="h-3 w-3" />
                             <span>Remove all</span>
@@ -836,7 +837,7 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
                               >
                                 <div className="min-w-0">
                                   <div className="truncate font-semibold text-foreground">{c.name}</div>
-                                  <div className="text-[11px] text-muted-foreground truncate font-normal mt-0.5">
+                                  <div className="text-xs text-muted-foreground truncate font-normal mt-0.5">
                                     {cCats.length > 0 ? cCats.join(" • ") : "No packages defined"}
                                   </div>
                                 </div>
@@ -864,7 +865,7 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
                           <label className="text-xs font-semibold text-foreground">
                             Sub-project tagged packages scope
                           </label>
-                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-info-soft text-info-text font-semibold">
+                          <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-info-soft text-info-text font-semibold">
                             {selectedCategories.length} of {availableCategoriesList.length} Selected
                           </span>
                         </div>
@@ -874,7 +875,7 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
                             <button
                               type="button"
                               onClick={() => handleSelectAllCategories(availableCategoriesList.map(c => c.name))}
-                              className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-info-soft text-info-text hover:bg-info-soft transition-colors cursor-pointer inline-flex items-center gap-1"
+                              className="px-2 py-1 rounded-lg text-xs font-semibold bg-info-soft text-info-text hover:bg-info-soft transition-colors cursor-pointer inline-flex items-center gap-1"
                             >
                               <CheckSquare className="h-3 w-3" />
                               <span>Select all</span>
@@ -882,7 +883,7 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
                             <button
                               type="button"
                               onClick={handleRemoveAllCategories}
-                              className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-sunken text-subtle hover:bg-sunken transition-colors cursor-pointer inline-flex items-center gap-1"
+                              className="px-2 py-1 rounded-lg text-xs font-semibold bg-sunken text-subtle hover:bg-sunken transition-colors cursor-pointer inline-flex items-center gap-1"
                             >
                               <Square className="h-3 w-3" />
                               <span>Remove all</span>
@@ -910,13 +911,13 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
                             <Tag className="h-5 w-5" />
                           </div>
                           <h4 className="text-xs font-semibold text-foreground">No consultants selected yet</h4>
-                          <p className="text-[11px] text-muted-foreground max-w-xs mx-auto leading-relaxed">
+                          <p className="text-xs text-muted-foreground max-w-xs mx-auto leading-relaxed">
                             Select one or more consultant partners on the left to auto-load their mapped packages here, or inherit from the parent project.
                           </p>
                           <button
                             type="button"
                             onClick={() => setShowAllMasterCategories(true)}
-                            className="h-6 px-2.5 rounded-lg border border-info-border bg-info-soft hover:bg-info-soft text-info-text text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer mt-1"
+                            className="h-6 px-2.5 rounded-lg border border-info-border bg-info-soft hover:bg-info-soft text-info-text text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer mt-1"
                           >
                             Browse all {categories.length} Package master packages →
                           </button>
@@ -943,7 +944,7 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
                                     }`}
                                   >
                                     <div className="flex items-center gap-1.5 min-w-0">
-                                      <span className="text-sm shrink-0">{cat.icon || "📁"}</span>
+                                      <CategoryIcon icon={cat.icon} className="h-3.5 w-3.5" />
                                       <span className="truncate font-semibold">{cat.name}</span>
                                     </div>
                                     <div className={`h-4 w-4 rounded flex items-center justify-center shrink-0 border ${
@@ -963,14 +964,14 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
                     </div>
 
                     {/* Mode Toggle Footer */}
-                    <div className="pt-2 border-t border-border flex items-center justify-between text-[11px]">
+                    <div className="pt-2 border-t border-border flex items-center justify-between text-xs">
                       <span className="text-muted-foreground">
                         {showAllMasterCategories ? "Viewing all Master packages" : "Filtered by selected consultants"}
                       </span>
                       <button
                         type="button"
                         onClick={() => setShowAllMasterCategories(!showAllMasterCategories)}
-                        className="h-5 px-2 rounded-md border border-border bg-surface hover:bg-surface-hover text-foreground text-[11px] font-semibold inline-flex items-center transition-colors cursor-pointer"
+                        className="h-5 px-2 rounded-md border border-border bg-surface hover:bg-surface-hover text-foreground text-xs font-semibold inline-flex items-center transition-colors cursor-pointer"
                       >
                         {showAllMasterCategories ? "Filter by selected consultants" : "View all master packages"}
                       </button>

@@ -62,7 +62,7 @@ export function DmsMastersView({ workspaceId }: { workspaceId: string }) {
               className={`w-full text-left px-3 py-2 rounded-lg border ${t.id === activeId ? "border-border-active bg-accent-soft" : "border-border bg-surface"}`}
             >
               <div className="font-semibold text-foreground">{t.name}</div>
-              <div className="text-[11px] text-muted-foreground">
+              <div className="text-xs text-muted-foreground">
                 {t.recordCount} row{t.recordCount === 1 ? "" : "s"} · key: {t.keyLabel}
               </div>
             </button>
@@ -93,12 +93,12 @@ export function DmsMastersView({ workspaceId }: { workspaceId: string }) {
               }}
               className="p-3 rounded-lg border border-border space-y-2"
             >
-              <input aria-label="Table name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="Table name, e.g. Vendors" className={`${input} w-full`} />
+              <input aria-label="Table name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="Table name, e.g. vendors" className={`${input} w-full`} />
               <input
                 aria-label="Identifying column"
                 value={draft.keyLabel}
                 onChange={(e) => setDraft({ ...draft, keyLabel: e.target.value })}
-                placeholder="Identifying column, e.g. Vendor code"
+                placeholder="Identifying column, e.g. vendor code"
                 className={`${input} w-full`}
               />
               <input
@@ -220,7 +220,7 @@ function MasterRecords({ table, onChanged, onDeleted }: { table: DmsMasterTable;
 
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full text-left">
-          <thead className="bg-surface/50 border-b border-border text-muted-foreground font-semibold text-[11px]">
+          <thead className="bg-surface/50 border-b border-border text-muted-foreground font-semibold text-xs">
             <tr>
               <th className="py-2 px-3">{table.keyLabel}</th>
               {table.fields.map((f) => (

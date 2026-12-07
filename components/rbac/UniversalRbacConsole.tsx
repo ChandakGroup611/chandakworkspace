@@ -355,7 +355,7 @@ export function UniversalRbacConsole({
             </h1>
             {hasUnsavedChanges && (
               <span className="inline-flex items-center rounded-md bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning-text">
-                Unsaved Changes
+                Unsaved changes
               </span>
             )}
           </div>
@@ -385,7 +385,7 @@ export function UniversalRbacConsole({
             ) : (
               <Save className="h-4 w-4" />
             )}
-            <span>{saving ? "Saving..." : "Save Changes"}</span>
+            <span>{saving ? "Saving..." : "Save changes"}</span>
           </button>
         </div>
       </div>
@@ -443,7 +443,7 @@ export function UniversalRbacConsole({
           }`}
         >
           <Shield className="h-3.5 w-3.5" />
-          Role Permission Matrix
+          Role permission matrix
         </button>
 
         <button
@@ -456,7 +456,7 @@ export function UniversalRbacConsole({
           }`}
         >
           <Users className="h-3.5 w-3.5" />
-          User Access & Scopes ({pendingUsers.filter((u) => u.enabled).length})
+          User access & scopes ({pendingUsers.filter((u) => u.enabled).length})
         </button>
 
         <button
@@ -469,7 +469,7 @@ export function UniversalRbacConsole({
           }`}
         >
           <History className="h-3.5 w-3.5" />
-          Audit Log ({auditLogs.length})
+          Audit log ({auditLogs.length})
         </button>
 
         {extraTab && (
@@ -499,7 +499,7 @@ export function UniversalRbacConsole({
           <div className="lg:col-span-3 space-y-2 rounded-lg border border-border bg-surface p-3 h-fit">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Module Roles
+                Module roles
               </h2>
               <button
                 type="button"
@@ -520,6 +520,7 @@ export function UniversalRbacConsole({
                 return (
                   <button
                     key={role.role_code}
+                    title={role.role_code}
                     type="button"
                     onClick={() => setSelectedRoleCode(role.role_code)}
                     className={`w-full rounded-md border px-3 py-2 text-left transition-colors ${
@@ -536,14 +537,12 @@ export function UniversalRbacConsole({
                         {isDirty && (
                           <span className="h-2 w-2 rounded-full bg-warning" title="Modified" />
                         )}
-                        <span className="rounded bg-background px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground">
+                        <span className="rounded bg-background px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground">
                           {role.user_count}
                         </span>
                       </div>
                     </div>
-                    <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-                      {role.role_code}
-                    </p>
+
                   </button>
                 );
               })}
@@ -584,7 +583,7 @@ export function UniversalRbacConsole({
               <tr className="border-b border-border bg-elevated font-semibold uppercase tracking-wide text-muted-foreground">
                 <th className="px-3 py-2.5">Timestamp</th>
                 <th className="px-3 py-2.5">Action</th>
-                <th className="px-3 py-2.5">Roles Affected</th>
+                <th className="px-3 py-2.5">Roles affected</th>
                 <th className="px-3 py-2.5">Status</th>
               </tr>
             </thead>
@@ -612,7 +611,7 @@ export function UniversalRbacConsole({
                         : "-"}
                     </td>
                     <td className="px-3 py-2">
-                      <span className="rounded bg-success-soft px-2 py-0.5 text-[11px] font-medium text-success-text">
+                      <span className="rounded bg-success-soft px-2 py-0.5 text-xs font-medium text-success-text">
                         {log.sync_status || "SUCCESS"}
                       </span>
                     </td>

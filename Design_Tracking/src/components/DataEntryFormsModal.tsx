@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { TransactionFormLayout } from "./DesignTransactionLayout";
 import { AppCard, AppCardContent, AppCardHeader, AppCardTitle } from "@/components/ui/AppCard";
+import { todayIST } from "@/lib/utils/date-utils";
 
 interface DataEntryFormsModalProps {
   isOpen: boolean;
@@ -50,8 +51,8 @@ export const DataEntryFormsModal: React.FC<DataEntryFormsModalProps> = ({
   const [pkgTowerId, setPkgTowerId] = useState("");
   const [pkgId, setPkgId] = useState("");
   const [pkgStatus, setPkgStatus] = useState<"Received" | "In progress" | "Pending" | "Target Date" | "NA">("Received");
-  const [pkgPlannedDate, setPkgPlannedDate] = useState(new Date().toISOString().split("T")[0]);
-  const [pkgActualDate, setPkgActualDate] = useState(new Date().toISOString().split("T")[0]);
+  const [pkgPlannedDate, setPkgPlannedDate] = useState(todayIST());
+  const [pkgActualDate, setPkgActualDate] = useState(todayIST());
   const [pkgConsultantId, setPkgConsultantId] = useState("");
   const [pkgTargetDate, setPkgTargetDate] = useState("");
   const [pkgRemarks, setPkgRemarks] = useState("");
@@ -294,7 +295,7 @@ export const DataEntryFormsModal: React.FC<DataEntryFormsModalProps> = ({
                           });
                           setPkgTowerId(newTwr.id);
                         }}
-                        className="h-5 px-2 rounded-md bg-success-soft hover:bg-success-soft text-success-text border border-success-border text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                        className="h-5 px-2 rounded-md bg-success-soft hover:bg-success-soft text-success-text border border-success-border text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
                       >
                         <Plus className="h-3 w-3" />
                         <span>Quick add wing a</span>
@@ -354,7 +355,7 @@ export const DataEntryFormsModal: React.FC<DataEntryFormsModalProps> = ({
                   onChange={e => setPkgStatus(e.target.value as any)}
                   className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-background text-foreground font-semibold focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
                 >
-                  <option value="Received">Received (Tender / GFC)</option>
+                  <option value="Received">Received (tender / GFC)</option>
                   <option value="In progress">⏳ In progress / onboard</option>
                   <option value="Pending">Pending / bottleneck</option>
                   <option value="Target Date">Target date forecast</option>
@@ -465,7 +466,7 @@ export const DataEntryFormsModal: React.FC<DataEntryFormsModalProps> = ({
                           });
                           setLiaisonTowerId(newTwr.id);
                         }}
-                        className="h-5 px-2 rounded-md bg-success-soft hover:bg-success-soft text-success-text border border-success-border text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                        className="h-5 px-2 rounded-md bg-success-soft hover:bg-success-soft text-success-text border border-success-border text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
                       >
                         <Plus className="h-3 w-3" />
                         <span>Quick add wing a</span>
@@ -508,7 +509,7 @@ export const DataEntryFormsModal: React.FC<DataEntryFormsModalProps> = ({
                   onChange={e => setLiaisonStatus(e.target.value as any)}
                   className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-background text-foreground font-semibold focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
                 >
-                  <option value="Onboard">Onboard (Clearance Active)</option>
+                  <option value="Onboard">Onboard (clearance active)</option>
                   <option value="Fixed consultant">Fixed corporate partner</option>
                   <option value="Not Onboard">Not onboard (action needed)</option>
                   <option value="Compliance Pending">⏳ Compliance pending</option>

@@ -132,7 +132,7 @@ export function DesignTrashView({
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              Trash Bin
+              Trash bin
             </button>
             <button
               type="button"
@@ -143,7 +143,7 @@ export function DesignTrashView({
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              Purged Records
+              Purged records
             </button>
           </div>
           <div className="relative w-full sm:w-64">
@@ -184,10 +184,10 @@ export function DesignTrashView({
                 <div className="space-y-1.5 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-xs font-semibold text-foreground">{it.drawingNumber}</span>
-                    <span className="text-[11px] px-1.5 py-0.5 rounded bg-sunken border border-border font-mono">
+                    <span className="text-xs px-1.5 py-0.5 rounded bg-sunken border border-border font-mono">
                       R{it.latestRevNo}
                     </span>
-                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-warning-soft text-warning-text border border-warning-border font-semibold">
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-warning-soft text-warning-text border border-warning-border font-semibold">
                       {it.statusAtDelete}
                     </span>
                     <span className="text-xs text-muted-foreground">
@@ -195,7 +195,7 @@ export function DesignTrashView({
                     </span>
                   </div>
                   <div className="text-xs font-semibold text-foreground">{it.drawingTitle}</div>
-                  <div className="text-[11px] text-muted-foreground">
+                  <div className="text-xs text-muted-foreground">
                     {activeTab === "PURGED" && it.purgedAt ? (
                       <>
                         Purged on {designDate(it.purgedAt)} · Originally trashed by{" "}
@@ -210,7 +210,7 @@ export function DesignTrashView({
                     )}
                     {it.reason ? ` · Reason: "${it.reason}"` : ""}
                   </div>
-                  <div className="flex flex-wrap gap-1.5 pt-1 text-[11px]">
+                  <div className="flex flex-wrap gap-1.5 pt-1 text-xs">
                     <span className="px-2 py-0.5 rounded bg-sunken border border-border">
                       Trackers: {it.counts.trackers}
                     </span>

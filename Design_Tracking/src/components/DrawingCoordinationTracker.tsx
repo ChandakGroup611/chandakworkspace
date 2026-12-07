@@ -48,15 +48,36 @@ import {
 } from "@/lib/actions/drawing-coordination-masters";
 import type { UnifiedDesignAuditItem } from "@/lib/design/field-audit";
 import { STATUS_ALIAS, canonicalStatus, statusLabel } from "../utils/coordinationStatus";
+import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
+import { formatTenantDate } from "@/lib/utils/date-utils";
 
-const fmtDate = (iso?: string | null) =>
-  iso
-    ? new Date(iso).toLocaleString("en-IN", {
-        dateStyle: "medium",
-        timeStyle: "short",
-        timeZone: "Asia/Kolkata",
-      })
-    : "—";
+// "07 Dec 2026, 5:53 pm" (shared standard §3)
+const fmtDate = (iso?: string | null) => (iso ? formatTenantDate(iso, { withTime: true }) : "—");
+
+// Activity entries: readable names instead of system codes (shared standard §2)
+const ACTION_LABEL: Record<string, string> = {
+  AUTO_RECEIVED_ON_VIEW: "Received when opened",
+  DESIGN_RECEIVED_CONFIRMED: "Drawing received",
+  DRAWING_RECEIVED_CONFIRMED: "Drawing received",
+  REVIEW_OUTCOME_RETURN_FOR_REVISION: "Returned for revision",
+  RETURNED_FOR_REVISION: "Returned for revision",
+  REVISED_DRAWING_RESUBMITTED: "Revised drawing resubmitted",
+  REVISION_UPLOADED: "Revision uploaded",
+  SCHEDULE_AND_HANDOVER_UPDATED: "Schedule and handover updated",
+  DESIGN_ACCEPTED: "Drawing coordination completed",
+  QUERY_RAISED: "Query raised",
+};
+const sentence = (v: string) => {
+  const t = v.replace(/_/g, " ").trim().toLowerCase();
+  return t ? t[0].toUpperCase() + t.slice(1) : v;
+};
+const actionLabel = (code: string) => ACTION_LABEL[code] || sentence(code);
+const OLD_DISPLAY: Record<string, string> = {
+  "Design Received": "Drawing received",
+  "Design Accepted": "Drawing coordination completed",
+  "Design Received (Auto-marked on Receiver View)": "Drawing received (when the receiver opened it)",
+};
+const displayValue = (v: string | null) => (v === null ? "—" : OLD_DISPLAY[v] || v);
 
 const SLA_BADGE: Record<string, string> = {
   WITHIN_SLA: "bg-success-soft text-success-text border-success-border",
@@ -146,6 +167,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
     { generationNo: number; taskId: string; scheduledFor: string | null; revNo: number; createdAt: string }[]
   >([]);
   const [busy, setBusy] = useState(false);
+  const [ask, confirmDialog] = useConfirmDialog();
 
   // Action & Transfer form state
   const [remarks, setRemarks] = useState("");
@@ -224,6 +246,30 @@ export const DrawingCoordinationTracker: React.FC = () => {
     void load();
   }, []);
 
+  const closeRecord = useCallback(() => {
+    if (typeof window !== "undefined" && window.history.state?.designTask) {
+      window.history.back();
+      return;
+    }
+    setSelected(null);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("task");
+      url.searchParams.delete("drawing");
+      window.history.replaceState(null, "", url.toString());
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (selected) {
+      document.title = `${selected.drawingNumber} · Design task · Chandak Workspace`;
+      return () => {
+        document.title = "Design tasks & drawing tracker · Chandak Workspace";
+      };
+    }
+  }, [selected?.id, selected?.drawingNumber]);
+
   const triggerReceiverViewReceipt = useCallback(
     async (t: DrawingTrackerRow) => {
       const viewKey = `${t.id}:R${t.currentRevNo}`;
@@ -250,8 +296,17 @@ export const DrawingCoordinationTracker: React.FC = () => {
     [load]
   );
 
-  const loadDetail = useCallback(async (t: DrawingTrackerRow, openTab?: CenterTab) => {
+  const loadDetail = useCallback(async (t: DrawingTrackerRow, openTab?: CenterTab, push = true) => {
     setSelected(t);
+    // A design task has its own address (shared standard §1.1): Back, Refresh and sharing a link work.
+    if (push && typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("task") !== t.id) {
+        url.searchParams.set("task", t.id);
+        url.searchParams.delete("drawing");
+        window.history.pushState({ designTask: t.id }, "", url.toString());
+      }
+    }
     if (openTab) setCenterTab(openTab);
     setReceivingDeptId(t.receivingDepartmentId || "");
     setTransferScopeNote(t.transferScopeNote || "");
@@ -286,7 +341,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
     const myDeptId = currentUser?.designDepartmentId;
     const isAccept = (c: string) => c === "DESIGN_ACCEPTED" || c === "DRAWING_COORDINATION_COMPLETED" || c === "CLOSED";
     return [
-      { id: "ALL", label: "All Design Tasks", value: trackers.length, tone: "neutral", active: scopeTab === "ALL", onClick: () => setScopeTab("ALL") },
+      { id: "ALL", label: "All design tasks", value: trackers.length, tone: "neutral", active: scopeTab === "ALL", onClick: () => setScopeTab("ALL") },
       {
         id: "MY_DEPT",
         label: "My Dept Scope",
@@ -305,7 +360,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
       },
       {
         id: "RECEIPT",
-        label: "Awaiting Receipt",
+        label: "Awaiting receipt",
         value: trackers.filter((t) => !t.isClosed && (t.coordinationStatusCode === "AWAITING_DRAWING_RECEIPT" || t.coordinationStatusCode === "AWAITING_RE_RECEIPT")).length,
         tone: "info",
         active: scopeTab === "RECEIPT",
@@ -313,7 +368,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
       },
       {
         id: "QUERY",
-        label: "Query / Returned",
+        label: "Query / returned",
         value: trackers.filter((t) => !t.isClosed && (t.coordinationStatusCode === "RETURNED_FOR_REVISION" || t.coordinationStatusCode === "QUERY_RAISED")).length,
         tone: "danger",
         active: scopeTab === "QUERY",
@@ -372,6 +427,27 @@ export const DrawingCoordinationTracker: React.FC = () => {
       return true;
     });
   }, [trackers, scopeTab, statusFilter, deptFilter, slaFilter, query, currentUser?.id, currentUser?.designDepartmentId]);
+
+  // Browser Back / Forward moves between the list and a task (shared standard §1.1)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onPop = () => {
+      const qTask = new URLSearchParams(window.location.search).get("task");
+      if (!qTask) {
+        setSelected(null);
+        return;
+      }
+      const row = trackers.find((x) => x.id === qTask || x.activeTaskId === qTask);
+      if (row) void loadDetail(row, undefined, false);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [trackers, loadDetail]);
+
+  const scrollToNextStep = () => {
+    if (typeof document === "undefined") return;
+    document.getElementById("design-task-next-step")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const runAction = async (fn: () => Promise<{ success: boolean; error?: string }>, okMsg: string) => {
     setBusy(true);
@@ -458,137 +534,133 @@ export const DrawingCoordinationTracker: React.FC = () => {
       (u) => !receivingDeptId || !u.designDepartmentId || u.designDepartmentId === receivingDeptId
     );
 
+    // The one next step for this task (shared standard §6): shown in the hero on laptops and in a
+    // sticky bar on phones. Completing asks first.
+    const primaryAction = isPendingApproval ? (
+      <Link
+        href="/design/approvals"
+        className="inline-flex items-center justify-center gap-1.5 px-3 h-10 lg:h-9 rounded-lg bg-warning text-white text-[13px] font-semibold hover:opacity-90"
+      >
+        <ShieldCheck className="h-3.5 w-3.5" />
+        <span>Go to approval queue</span>
+      </Link>
+    ) : canConfirmReceipt ? (
+      <AppButton
+        size="sm"
+        disabled={busy}
+        onClick={() =>
+          runAction(
+            () => confirmDrawingReceivedAction({ trackerId: selected.id, revNo: selected.currentRevNo, remarks }),
+            "Drawing marked received."
+          )
+        }
+      >
+        <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
+        Mark drawing received
+      </AppButton>
+    ) : sc === "RETURNED_FOR_REVISION" || sc === "QUERY_RAISED" ? (
+      <AppButton size="sm" disabled={busy} onClick={scrollToNextStep}>
+        <Upload className="h-3.5 w-3.5 mr-1" />
+        Upload revision R{selected.currentRevNo + 1}
+      </AppButton>
+    ) : canReceiverAct ? (
+      <AppButton
+        size="sm"
+        disabled={busy}
+        onClick={async () => {
+          const ok = await ask({
+            title: `Accept R${selected.currentRevNo} and complete this task?`,
+            description: `${selected.drawingNumber} will be marked "Drawing coordination completed" and the task closes. To ask for changes instead, raise a query.`,
+            confirmLabel: "Accept and complete",
+          });
+          if (!ok) return;
+          await runAction(
+            () =>
+              submitCoordinationReviewOutcomeAction({
+                trackerId: selected.id,
+                outcomeCode: "ACCEPT",
+                revNo: selected.currentRevNo,
+                remarks: remarks || "Drawing accepted by the receiving department",
+              }),
+            "Drawing accepted and coordination completed."
+          );
+        }}
+      >
+        <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
+        Accept and complete
+      </AppButton>
+    ) : null;
+
     return (
-      <div className="space-y-4 text-xs">
-        {/* Task-Style Top Accent Header + Status Pipeline Actions */}
+      <div className="space-y-4 text-[13.5px] pb-24 lg:pb-0">
+        {confirmDialog}
+        {/* Record page blueprint (shared standard §1.1): meta line, title, ≤2 chips, one primary action */}
+        <span data-design-record hidden />
         <div className="bg-surface border border-border rounded-xl overflow-hidden shadow-xs">
           <div className="h-1 w-full bg-gradient-to-r from-primary via-info to-success" />
-          <div className="p-4 flex flex-wrap items-start justify-between gap-3">
-            <div className="space-y-1.5 min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
+          <div className="p-4 sm:px-5 flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-2 min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-muted-foreground">
                 <button
                   type="button"
-                  onClick={() => setSelected(null)}
-                  className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-border bg-background hover:bg-sunken text-foreground font-semibold cursor-pointer"
+                  onClick={closeRecord}
+                  className="inline-flex items-center gap-1 font-semibold text-foreground hover:text-primary cursor-pointer"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
-                  <span>Design Tasks</span>
+                  <span>Design tasks</span>
                 </button>
-                {selected.taskCode && (
-                  <span className="px-2 py-0.5 rounded bg-sunken border border-border font-mono font-semibold text-foreground">
-                    {selected.taskCode}
-                  </span>
-                )}
-                <span className="font-mono font-semibold text-sm text-foreground">{selected.drawingNumber}</span>
-                <span className="px-2 py-0.5 rounded bg-accent-soft text-primary font-mono font-semibold">
-                  Latest: R{selected.currentRevNo}
-                </span>
-                {selected.currentRevNo > 0 && (
-                  <span className="px-2 py-0.5 rounded bg-sunken border border-border text-[11px] font-medium text-muted-foreground">
-                    Revised {selected.currentRevNo}×
-                  </span>
-                )}
-                <span className={`px-2.5 py-0.5 rounded-full border font-semibold ${STAGE_BADGE[sc] || "bg-sunken border-border"}`}>
-                  {statusLabel(sc, selected.coordinationStatusName)}
-                </span>
-                <span className={`px-2 py-0.5 rounded-full border font-semibold ${SLA_BADGE[selected.slaStatusCode] || SLA_BADGE.WITHIN_SLA}`}>
-                  {selected.slaStatusName}
+                <span aria-hidden>·</span>
+                <span className="font-mono">
+                  {selected.taskCode ? `${selected.taskCode} · ` : ""}
+                  {selected.drawingNumber}
                 </span>
               </div>
-              <h2 className="text-sm font-semibold text-foreground break-words">
+              <h2 className="text-[22px] sm:text-[24px] font-bold leading-tight tracking-[-0.01em] text-heading break-words">
                 {selected.drawingTitle}
               </h2>
-              <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-2">
-                <span>{selected.projectName}</span>
-                {selected.buildingName && <span>&bull; {selected.buildingName}</span>}
-                <span>&bull; {selected.disciplineName}</span>
-                {selected.referenceNumber && <span>&bull; Ref: {selected.referenceNumber}</span>}
-                {selected.autoReceivedOnViewAt && (
-                  <span className="text-success-text font-medium">
-                    &bull; Auto-Received on View ({fmtDate(selected.autoReceivedOnViewAt)})
-                  </span>
-                )}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`px-2.5 py-0.5 rounded-full border text-xs font-semibold ${STAGE_BADGE[canonicalStatus(sc)] || STAGE_BADGE[sc] || "bg-sunken border-border"}`}>
+                  {statusLabel(sc, selected.coordinationStatusName)}
+                </span>
+                <span className={`px-2.5 py-0.5 rounded-full border text-xs font-semibold ${SLA_BADGE[selected.slaStatusCode] || SLA_BADGE.WITHIN_SLA}`}>
+                  {selected.slaStatusName}
+                </span>
+                <span className="text-[12.5px] text-muted-foreground">
+                  {[selected.projectName, selected.buildingName, selected.disciplineName, selected.referenceNumber ? `Ref: ${selected.referenceNumber}` : null]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
               </div>
             </div>
 
-            {/* Stage Pipeline Primary Action Controls (max 1 primary + 1 secondary link) */}
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="hidden lg:flex flex-wrap items-center gap-2 shrink-0">
               <Link
                 href={`/design/drawings?id=${selected.drawingId}`}
-                className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg border border-border bg-surface hover:bg-sunken font-semibold text-foreground"
-                title="Open this drawing in Design Register"
+                className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg border border-border bg-surface hover:bg-sunken text-[13px] font-semibold text-foreground"
+                title="Open this drawing in the drawing register"
               >
                 <Layers className="h-3.5 w-3.5 text-primary" />
-                <span>Drawing Register</span>
+                <span>Drawing register</span>
               </Link>
-              {isPendingApproval ? (
-                <Link
-                  href="/design/approvals"
-                  className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg bg-warning text-white font-semibold hover:opacity-90"
-                >
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  <span>Go to Approval Queue</span>
-                </Link>
-              ) : canConfirmReceipt ? (
-                <AppButton
-                  size="sm"
-                  disabled={busy}
-                  onClick={() =>
-                    runAction(
-                      () => confirmDrawingReceivedAction({ trackerId: selected.id, revNo: selected.currentRevNo, remarks }),
-                      "Drawing marked received."
-                    )
-                  }
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
-                  Mark drawing received
-                </AppButton>
-              ) : sc === "RETURNED_FOR_REVISION" || sc === "QUERY_RAISED" ? (
-                <AppButton
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => setCenterTab("QUERY_REVISION")}
-                >
-                  <Upload className="h-3.5 w-3.5 mr-1" />
-                  Upload Revised (R{selected.currentRevNo + 1})
-                </AppButton>
-              ) : canReceiverAct ? (
-                <AppButton
-                  size="sm"
-                  disabled={busy}
-                  onClick={() =>
-                    runAction(
-                      () =>
-                        submitCoordinationReviewOutcomeAction({
-                          trackerId: selected.id,
-                          outcomeCode: "ACCEPT",
-                          revNo: selected.currentRevNo,
-                          remarks: remarks || "Drawing accepted by the receiving department",
-                        }),
-                      "Drawing accepted and coordination completed."
-                    )
-                  }
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
-                  Accept &amp; Complete
-                </AppButton>
-              ) : null}
+              {primaryAction}
             </div>
           </div>
 
-          {/* Workspace-Task-style Fact Strip */}
-          <div className="grid grid-cols-2 gap-px border-t border-border bg-border sm:grid-cols-4 [&>div]:min-w-0">
+          {/* Fact strip (shared standard §1.1): who has it, status, due, sheet, next step */}
+          <div className="grid grid-cols-2 gap-px border-t border-border bg-border lg:grid-cols-5 [&>div]:min-w-0">
             <div className="flex flex-col gap-1 bg-surface px-4 py-2.5">
-              <span className="text-[11px] text-muted-foreground">Responsible Dept</span>
-              <span className="text-xs font-semibold text-foreground truncate">
-                {selected.currentResponsibleDepartmentName || selected.receivingDepartmentName || selected.senderDepartmentName || "—"}
+              <span className="text-xs text-muted-foreground">With</span>
+              <span className="text-[13.5px] font-semibold text-foreground truncate">
+                {[selected.currentResponsibleUserName, selected.currentResponsibleDepartmentName || selected.receivingDepartmentName || selected.senderDepartmentName]
+                  .filter(Boolean)
+                  .join(" · ") || "—"}
               </span>
             </div>
             <div className="flex flex-col gap-1 bg-surface px-4 py-2.5">
-              <span className="text-[11px] text-muted-foreground">Tracking Status</span>
+              <span className="text-xs text-muted-foreground">Status</span>
               {isDesignTaskActive && !selected.isClosed && masterTaskStatuses.length > 0 ? (
                 <select
-                  aria-label="Tracking Status"
+                  aria-label="Status"
                   disabled={busy}
                   value={effectiveStatusCode}
                   onChange={(e) => {
@@ -600,7 +672,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                       `Tracking status updated to ${label}.`
                     );
                   }}
-                  className="-ml-1 h-7 w-full cursor-pointer rounded-md border border-transparent bg-transparent px-1 text-xs font-semibold text-foreground outline-none hover:border-border focus:border-primary"
+                  className="-ml-1 h-8 w-full cursor-pointer rounded-md border border-transparent bg-transparent px-1 text-[13.5px] font-semibold text-foreground outline-none hover:border-border focus:border-primary"
                 >
                   {!masterTaskStatuses.some((s) => s.code === effectiveStatusCode) && (
                     <option value={effectiveStatusCode}>{statusLabel(sc, selected.coordinationStatusName)}</option>
@@ -614,20 +686,25 @@ export const DrawingCoordinationTracker: React.FC = () => {
                     ))}
                 </select>
               ) : (
-                <span className="text-xs font-semibold text-foreground truncate">
+                <span className="text-[13.5px] font-semibold text-foreground truncate">
                   {statusLabel(sc, selected.coordinationStatusName)}
                 </span>
               )}
             </div>
             <div className="flex flex-col gap-1 bg-surface px-4 py-2.5">
-              <span className="text-[11px] text-muted-foreground">Latest Sheet</span>
-              <span className="text-xs font-semibold text-foreground truncate">
-                R{selected.currentRevNo} ({selected.currentRevNo === 0 ? "Initial" : `Revised ${selected.currentRevNo}×`})
-              </span>
+              <span className="text-xs text-muted-foreground">Due</span>
+              <span className="text-[13.5px] font-semibold text-foreground truncate">{selected.slaDueAt ? fmtDate(selected.slaDueAt) : "—"}</span>
             </div>
             <div className="flex flex-col gap-1 bg-surface px-4 py-2.5">
-              <span className="text-[11px] text-muted-foreground">Next Action</span>
-              <span className="text-xs font-semibold text-primary truncate" title={selected.pendingAction || "Completed"}>
+              <span className="text-xs text-muted-foreground">Sheet</span>
+              <span className="text-[13.5px] font-semibold text-foreground truncate" title={activePreviewFile?.fileName || selected.primaryFileName || ""}>
+                R{selected.currentRevNo}
+                {activePreviewFile?.fileName || selected.primaryFileName ? ` · ${activePreviewFile?.fileName || selected.primaryFileName}` : ""}
+              </span>
+            </div>
+            <div className="col-span-2 lg:col-span-1 flex flex-col gap-1 bg-surface px-4 py-2.5">
+              <span className="text-xs text-muted-foreground">Next step</span>
+              <span className="text-[13.5px] font-semibold text-primary break-words lg:truncate" title={selected.pendingAction || "Completed"}>
                 {selected.pendingAction || "Completed"}
               </span>
             </div>
@@ -636,13 +713,13 @@ export const DrawingCoordinationTracker: React.FC = () => {
 
         {selected.taskSyncStatus === "FAILED" && (
           <div className="p-3 rounded-lg border border-danger-border bg-danger-soft text-danger-text flex flex-wrap items-center justify-between gap-2">
-            <span>Linked Task sync failed: {selected.taskSyncError || "Unknown error"}</span>
+            <span>The linked task did not update: {selected.taskSyncError || "unknown error"}</span>
             <AppButton
               size="sm"
               disabled={busy}
               onClick={() => runAction(() => retryDrawingTaskSyncAction(selected.id), "Task synced successfully.")}
             >
-              Retry Task Sync
+              Try again
             </AppButton>
           </div>
         )}
@@ -658,15 +735,12 @@ export const DrawingCoordinationTracker: React.FC = () => {
                   <FileText className="h-4 w-4 text-primary shrink-0" />
                   <div className="min-w-0">
                     <div className="font-semibold text-foreground truncate flex items-center gap-1.5">
-                      <span className="px-1.5 py-0.5 rounded bg-accent-soft text-primary text-[10px] font-semibold shrink-0">
-                        Latest Sheet
-                      </span>
                       <span className="truncate">
                         R{activeRevision?.revNo ?? selected.currentRevNo}: {activePreviewFile.fileName}
                       </span>
                     </div>
                     {activeRevision?.changeSummary && (
-                      <div className="text-[11px] text-muted-foreground truncate">{activeRevision.changeSummary}</div>
+                      <div className="text-xs text-muted-foreground truncate">{activeRevision.changeSummary}</div>
                     )}
                   </div>
                 </div>
@@ -680,7 +754,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                     className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-border bg-background hover:bg-sunken font-semibold text-foreground cursor-pointer"
                   >
                     <Eye className="h-3.5 w-3.5 text-primary" />
-                    <span>View Inline</span>
+                    <span>View</span>
                   </button>
                   <a
                     href={`/api/proxy-attachment/${activePreviewFile.id}`}
@@ -690,7 +764,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                     className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-border bg-background hover:bg-sunken font-semibold text-foreground"
                   >
                     <ExternalLink className="h-3.5 w-3.5 text-primary" />
-                    <span>Open Tab</span>
+                    <span>Open in new tab</span>
                   </a>
                   <a
                     href={`/api/proxy-attachment/${activePreviewFile.id}?download=1`}
@@ -704,19 +778,178 @@ export const DrawingCoordinationTracker: React.FC = () => {
               </div>
             )}
 
-            {/* Center Tabs matching Core Task Workspace */}
+            {/* Your next step (shared standard §1.1): the main job on this task, visible without switching tabs */}
+            {(canReceiverAct || canSenderRevise) && (
+              <div id="design-task-next-step" className="bg-surface border border-border rounded-xl p-4 space-y-4 shadow-xs scroll-mt-20">
+
+                    {/* Receiver Query / Send-Back / Acceptance Card */}
+                    {canReceiverAct && (
+                      <div className="p-4 rounded-lg border border-border bg-sunken/40 space-y-3">
+                        <div className="font-semibold text-sm text-foreground">
+                          Review R{selected.currentRevNo}: accept or raise a query
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <label className="block space-y-1">
+                            <span className="font-semibold text-muted-foreground">Outcome</span>
+                            <select
+                              value={outcomeCode}
+                              onChange={(e) => setOutcomeCode(e.target.value)}
+                              className="w-full h-9 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium"
+                            >
+                              {(masters?.outcomes || []).map((o) => (
+                                <option key={o.id} value={o.code}>
+                                  {o.name}
+                                </option>
+                              ))}
+                              {!(masters?.outcomes || []).some((o) => o.code === "QUERY_RAISED") && (
+                                <option value="QUERY_RAISED">Raise a query to the sender</option>
+                              )}
+                            </select>
+                          </label>
+                        </div>
+                        <textarea
+                          rows={3}
+                          value={remarks}
+                          onChange={(e) => setRemarks(e.target.value)}
+                          placeholder="What needs to change, or notes for acceptance…"
+                          className="w-full rounded-lg border border-border bg-surface p-2.5 text-xs"
+                        />
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <AppButton
+                            size="sm"
+                            disabled={busy}
+                            onClick={() =>
+                              runAction(
+                                () =>
+                                  submitCoordinationReviewOutcomeAction({
+                                    trackerId: selected.id,
+                                    outcomeCode,
+                                    revNo: selected.currentRevNo,
+                                    remarks,
+                                  }),
+                                outcomeCode === "ACCEPT" ? "Drawing accepted." : "Sent to the sender."
+                              )
+                            }
+                          >
+                            <Send className="h-3.5 w-3.5 mr-1" />
+                            <span>Send</span>
+                          </AppButton>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Sender Revision Upload & Query Response Form */}
+                    {canSenderRevise && (
+                      <div className="p-4 rounded-lg border border-primary/30 bg-accent-soft/20 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-sm text-foreground flex items-center gap-1.5">
+                            <Upload className="h-4 w-4 text-primary" />
+                            <span>Upload revision R{selected.currentRevNo + 1} and answer queries</span>
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {selected.reapprovalRequiredOnRevision
+                              ? "Goes to the approver, then back to the receiving department"
+                              : "Goes straight back to the receiving department"}
+                          </span>
+                        </div>
+
+                        {openComments.length > 0 && (
+                          <div className="space-y-2">
+                            <div className="text-xs font-semibold text-warning-text">
+                              Open queries to answer ({openComments.length})
+                            </div>
+                            {openComments.map((c) => (
+                              <div key={c.id} className="p-2.5 rounded-lg border border-border bg-surface space-y-1.5">
+                                <div className="flex items-center justify-between text-xs">
+                                  <span className="font-semibold text-foreground">
+                                    #{c.commentNumber} · {c.category} ({c.severity})
+                                  </span>
+                                  <span className="text-muted-foreground">{c.authorEmail || "Reviewer"}</span>
+                                </div>
+                                <div className="text-xs text-foreground">{c.commentText}</div>
+                                <input
+                                  type="text"
+                                  value={commentReplies[c.id] || ""}
+                                  onChange={(e) => setCommentReplies((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                                  placeholder={`Your answer to query #${c.commentNumber} (required)`}
+                                  className="w-full h-8 rounded border border-border bg-background px-2.5 text-xs"
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <label className="block space-y-1">
+                            <span className="font-semibold text-muted-foreground">Revised sheet (PDF or image) *</span>
+                            <input
+                              type="file"
+                              accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg,.zip"
+                              onChange={(e) => setRevFile(e.target.files?.[0] || null)}
+                              className="w-full text-xs rounded-lg border border-border bg-surface p-1.5"
+                            />
+                          </label>
+                          <label className="block space-y-1">
+                            <span className="font-semibold text-muted-foreground">CAD / DWG file (optional)</span>
+                            <input
+                              type="file"
+                              accept=".dwg,.dxf,.zip"
+                              onChange={(e) => setRevCadFile(e.target.files?.[0] || null)}
+                              className="w-full text-xs rounded-lg border border-border bg-surface p-1.5"
+                            />
+                          </label>
+                        </div>
+
+                        <label className="block space-y-1">
+                          <span className="font-semibold text-muted-foreground">What changed in R{selected.currentRevNo + 1}?</span>
+                          <textarea
+                            rows={2}
+                            value={revSummary}
+                            onChange={(e) => setRevSummary(e.target.value)}
+                            placeholder="Summary of the changes"
+                            className="w-full rounded-lg border border-border bg-surface p-2 text-xs"
+                          />
+                        </label>
+
+                        <div className="flex justify-end">
+                          <AppButton
+                            size="sm"
+                            disabled={busy}
+                            onClick={async () => {
+                              if (!revFile) return toast.info("Attach the revised sheet.");
+                              const missing = openComments.filter((c) => !String(commentReplies[c.id] || "").trim());
+                              if (missing.length > 0) {
+                                return toast.info(`Answer open query #${missing.map((m) => m.commentNumber).join(", #")} first.`);
+                              }
+                              const fd = new FormData();
+                              fd.append("drawingId", selected.drawingId);
+                              fd.append("file", revFile);
+                              if (revCadFile) fd.append("cadFile", revCadFile);
+                              fd.append("changeSummary", revSummary.trim() || `Revised R${selected.currentRevNo + 1}`);
+                              fd.append(
+                                "responses",
+                                JSON.stringify(openComments.map((c) => ({ commentId: c.id, message: commentReplies[c.id] })))
+                              );
+                              await runAction(() => submitDrawingRevisionAction(fd), `Revision R${selected.currentRevNo + 1} uploaded.`);
+                            }}
+                          >
+                            <Upload className="h-3.5 w-3.5 mr-1" />
+                            <span>Submit R{selected.currentRevNo + 1}</span>
+                          </AppButton>
+                        </div>
+                      </div>
+                    )}
+              </div>
+            )}
+
+            {/* Tabs: Activity first (shared standard §1.1) */}
             <div className="bg-surface border border-border rounded-xl overflow-hidden shadow-xs">
-              <div className="flex flex-wrap items-center gap-1 border-b border-border bg-sunken/50 px-3 py-2">
+              <div className="flex items-center gap-5 overflow-x-auto border-b border-border px-4 [&>*]:shrink-0">
                 {(
                   [
-                    { id: "AUDIT" as const, label: `Field Audit Log (${fieldAuditLogs.length})`, icon: History },
-                    { id: "PREVIEW" as const, label: `Drawing & Revisions (${revisions.length})`, icon: Eye },
-                    {
-                      id: "QUERY_REVISION" as const,
-                      label: `Query & Revise${openComments.length > 0 ? ` (${openComments.length} open)` : ""}`,
-                      icon: MessageSquareWarning,
-                    },
-                    { id: "SCHEDULE" as const, label: "Schedule & SLA", icon: CalendarClock },
+                    { id: "AUDIT" as const, label: `Activity (${fieldAuditLogs.length})`, icon: History },
+                    { id: "PREVIEW" as const, label: `Drawing & revisions (${revisions.length})`, icon: Eye },
+                    { id: "SCHEDULE" as const, label: "Schedule", icon: CalendarClock },
                   ] as const
                 ).map((tb) => {
                   const Icon = tb.icon;
@@ -731,10 +964,10 @@ export const DrawingCoordinationTracker: React.FC = () => {
                           void triggerReceiverViewReceipt(selected);
                         }
                       }}
-                      className={`inline-flex items-center gap-1.5 px-3 h-8 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                      className={`inline-flex items-center gap-1.5 h-11 -mb-px border-b-2 text-[13.5px] cursor-pointer transition-colors ${
                         active
-                          ? "bg-surface text-primary border border-border shadow-xs"
-                          : "text-muted-foreground hover:text-foreground"
+                          ? "border-primary text-primary font-semibold"
+                          : "border-transparent text-muted-foreground font-medium hover:text-foreground"
                       }`}
                     >
                       <Icon className="h-3.5 w-3.5" />
@@ -747,26 +980,23 @@ export const DrawingCoordinationTracker: React.FC = () => {
               <div className="p-4">
                 {centerTab === "AUDIT" && (
                   <div className="space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="font-semibold text-sm text-foreground">
-                        Field-to-Field Audit Log &amp; Activity Stream
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1">
+                    <div className="flex items-center gap-1.5 overflow-x-auto -mx-1 px-1 pb-0.5 [&>*]:shrink-0">
+                      <div className="flex items-center gap-1.5">
                         {(
                           [
                             { id: "ALL" as const, label: "All" },
-                            { id: "FIELD" as const, label: "Field Diffs" },
-                            { id: "SENDER_SCOPE" as const, label: "Sender Scope" },
-                            { id: "RECEIVER_SCOPE" as const, label: "Receiver Scope" },
-                            { id: "TEAM_DEPT" as const, label: "Depts & Teams" },
-                            { id: "REVISIONS" as const, label: "Queries & Revisions" },
+                            { id: "FIELD" as const, label: "Changes" },
+                            { id: "SENDER_SCOPE" as const, label: "Sent by" },
+                            { id: "RECEIVER_SCOPE" as const, label: "Received by" },
+                            { id: "TEAM_DEPT" as const, label: "Departments & teams" },
+                            { id: "REVISIONS" as const, label: "Queries & revisions" },
                           ] as const
                         ).map((f) => (
                           <button
                             key={f.id}
                             type="button"
                             onClick={() => setAuditFilter(f.id)}
-                            className={`px-2.5 h-7 rounded-md text-[11px] font-semibold border cursor-pointer ${
+                            className={`px-2.5 h-7 rounded-md text-xs font-semibold border cursor-pointer ${
                               auditFilter === f.id
                                 ? "bg-accent-soft border-primary/40 text-primary"
                                 : "bg-background border-border text-muted-foreground hover:text-foreground"
@@ -779,39 +1009,36 @@ export const DrawingCoordinationTracker: React.FC = () => {
                     </div>
 
                     {displayedAuditLogs.length === 0 ? (
-                      <p className="py-8 text-center text-muted-foreground">No field audit entries recorded for this filter yet.</p>
+                      <p className="py-8 text-center text-muted-foreground">Nothing here yet.</p>
                     ) : (
-                      <div className="space-y-2 max-h-[60vh] overflow-y-auto pr-1">
+                      <div className="space-y-2">
                         {displayedAuditLogs.map((a) => (
                           <div key={a.id} className="p-3 rounded-lg border border-border bg-sunken/30 space-y-1.5">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="px-1.5 py-0.5 rounded bg-surface border border-border text-[10px] font-mono text-muted-foreground">
-                                  {a.entityType}
-                                </span>
-                                <span className="font-semibold text-foreground">{a.action.replace(/_/g, " ")}</span>
+                                <span className="font-semibold text-foreground">{actionLabel(a.action)}</span>
                                 {a.fieldLabel && (
-                                  <span className="text-[11px] font-medium text-primary">· {a.fieldLabel}</span>
+                                  <span className="text-xs font-medium text-primary">· {a.fieldLabel}</span>
                                 )}
                               </div>
-                              <span className="font-mono text-[11px] text-muted-foreground">R{a.revisionNo}</span>
+                              <span className="font-mono text-xs text-muted-foreground">R{a.revisionNo}</span>
                             </div>
 
                             {(a.oldDisplay !== null || a.newDisplay !== null) && (
-                              <div className="flex flex-wrap items-center gap-1.5 text-[11px] bg-surface border border-border rounded-md px-2.5 py-1.5">
-                                <span className="text-danger-text line-through break-all">{a.oldDisplay ?? "—"}</span>
+                              <div className="flex flex-wrap items-center gap-1.5 text-xs bg-surface border border-border rounded-md px-2.5 py-1.5">
+                                <span className="text-danger-text line-through break-all">{displayValue(a.oldDisplay)}</span>
                                 <span className="text-muted-foreground font-semibold">&rarr;</span>
-                                <span className="text-success-text font-semibold break-all">{a.newDisplay ?? "—"}</span>
+                                <span className="text-success-text font-semibold break-all">{displayValue(a.newDisplay)}</span>
                               </div>
                             )}
 
                             {a.reason && (
-                              <div className="text-[11px] text-foreground bg-surface px-2.5 py-1.5 rounded border border-border whitespace-pre-wrap">
+                              <div className="text-xs text-foreground bg-surface px-2.5 py-1.5 rounded border border-border whitespace-pre-wrap">
                                 {a.reason}
                               </div>
                             )}
 
-                            <div className="text-[11px] text-muted-foreground flex flex-wrap items-center justify-between gap-2">
+                            <div className="text-xs text-muted-foreground flex flex-wrap items-center justify-between gap-2">
                               <span>
                                 By <strong className="text-foreground">{a.actorName}</strong>
                                 {a.actorDepartmentName ? ` (${a.actorDepartmentName})` : ""}
@@ -850,7 +1077,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                     )}
 
                     <div className="space-y-2">
-                      <div className="font-semibold text-foreground">All Revisions ({revisions.length})</div>
+                      <div className="font-semibold text-foreground">All revisions ({revisions.length})</div>
                       {revisions.map((r) => (
                         <div key={r.id} className="p-3 rounded-lg border border-border bg-sunken/30 space-y-2">
                           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -859,23 +1086,23 @@ export const DrawingCoordinationTracker: React.FC = () => {
                                 R{r.revNo}
                               </span>
                               {!r.isSuperseded && (
-                                <span className="px-2 py-0.5 rounded-full bg-success-soft text-success-text text-[10px] font-semibold">
+                                <span className="px-2 py-0.5 rounded-full bg-success-soft text-success-text text-xs font-semibold">
                                   Current
                                 </span>
                               )}
                               {r.isGfc && (
-                                <span className="px-2 py-0.5 rounded-full bg-primary text-primary-foreground text-[10px] font-semibold">
-                                  GFC Released
+                                <span className="px-2 py-0.5 rounded-full bg-primary text-primary-foreground text-xs font-semibold">
+                                  GFC released
                                 </span>
                               )}
-                              <span className="font-medium text-foreground">{r.submittedByName || "User"}</span>
+                              <span className="font-medium text-foreground">{r.submittedByName || "—"}</span>
                             </div>
-                            <span className="text-[11px] text-muted-foreground">{fmtDate(r.submittedAt)}</span>
+                            <span className="text-xs text-muted-foreground">{fmtDate(r.submittedAt)}</span>
                           </div>
-                          {r.changeSummary && <div className="text-[11px] text-muted-foreground">{r.changeSummary}</div>}
+                          {r.changeSummary && <div className="text-xs text-muted-foreground">{r.changeSummary}</div>}
                           <div className="flex flex-wrap gap-2">
                             {r.files.map((f) => (
-                              <div key={f.id} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-border bg-surface text-[11px]">
+                              <div key={f.id} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-border bg-surface text-xs">
                                 <span className="truncate max-w-[200px] font-medium">{f.fileName}</span>
                                 <a
                                   href={`/api/proxy-attachment/${f.id}`}
@@ -902,195 +1129,14 @@ export const DrawingCoordinationTracker: React.FC = () => {
                   </div>
                 )}
 
-                {centerTab === "QUERY_REVISION" && (
-                  <div className="space-y-5">
-                    {/* Receiver Query / Send-Back / Acceptance Card */}
-                    {canSenderRevise && (
-                <AppButton
-                  size="sm"
-                  variant={sc === "RETURNED_FOR_REVISION" || sc === "QUERY_RAISED" ? "primary" : "outline"}
-                  disabled={busy}
-                  onClick={() => setCenterTab("QUERY_REVISION")}
-                >
-                  <Upload className="h-3.5 w-3.5 mr-1" />
-                  Upload Revised (R{selected.currentRevNo + 1})
-                </AppButton>
-              )}
-              {canReceiverAct && (
-                      <div className="p-4 rounded-lg border border-border bg-sunken/40 space-y-3">
-                        <div className="font-semibold text-sm text-foreground">
-                          Receiver Review, Query &amp; Send Back (R{selected.currentRevNo})
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <label className="block space-y-1">
-                            <span className="font-semibold text-muted-foreground">Action / Outcome</span>
-                            <select
-                              value={outcomeCode}
-                              onChange={(e) => setOutcomeCode(e.target.value)}
-                              className="w-full h-9 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium"
-                            >
-                              {(masters?.outcomes || []).map((o) => (
-                                <option key={o.id} value={o.code}>
-                                  {o.name}
-                                </option>
-                              ))}
-                              {!(masters?.outcomes || []).some((o) => o.code === "QUERY_RAISED") && (
-                                <option value="QUERY_RAISED">Raise Query / Clarification to Sender</option>
-                              )}
-                            </select>
-                          </label>
-                        </div>
-                        <textarea
-                          rows={3}
-                          value={remarks}
-                          onChange={(e) => setRemarks(e.target.value)}
-                          placeholder="Enter exact query, design issue, change instructions, or acceptance notes…"
-                          className="w-full rounded-lg border border-border bg-surface p-2.5 text-xs"
-                        />
-                        <div className="flex flex-wrap justify-end gap-2">
-                          <AppButton
-                            size="sm"
-                            disabled={busy}
-                            onClick={() =>
-                              runAction(
-                                () =>
-                                  submitCoordinationReviewOutcomeAction({
-                                    trackerId: selected.id,
-                                    outcomeCode,
-                                    revNo: selected.currentRevNo,
-                                    remarks,
-                                  }),
-                                outcomeCode === "ACCEPT" ? "Drawing accepted." : "Query / Status sent to Sender."
-                              )
-                            }
-                          >
-                            <Send className="h-3.5 w-3.5 mr-1" />
-                            <span>Submit Outcome</span>
-                          </AppButton>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Sender Revision Upload & Query Response Form */}
-                    {canSenderRevise && (
-                      <div className="p-4 rounded-lg border border-primary/30 bg-accent-soft/20 space-y-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold text-sm text-foreground flex items-center gap-1.5">
-                            <Upload className="h-4 w-4 text-primary" />
-                            <span>Upload Revised Document (R{selected.currentRevNo + 1}) &amp; Answer Queries</span>
-                          </span>
-                          <span className="text-[11px] text-muted-foreground">
-                            {selected.reapprovalRequiredOnRevision
-                              ? "Will route via Approver before Receiver re-receipt"
-                              : "Routes directly back to Receiver Department (Awaiting Re-Receipt)"}
-                          </span>
-                        </div>
-
-                        {openComments.length > 0 && (
-                          <div className="space-y-2">
-                            <div className="text-[11px] font-semibold text-warning-text">
-                              Open Queries / Comments to Answer ({openComments.length}):
-                            </div>
-                            {openComments.map((c) => (
-                              <div key={c.id} className="p-2.5 rounded-lg border border-border bg-surface space-y-1.5">
-                                <div className="flex items-center justify-between text-[11px]">
-                                  <span className="font-semibold text-foreground">
-                                    #{c.commentNumber} · {c.category} ({c.severity})
-                                  </span>
-                                  <span className="text-muted-foreground">{c.authorEmail || "Reviewer"}</span>
-                                </div>
-                                <div className="text-xs text-foreground">{c.commentText}</div>
-                                <input
-                                  type="text"
-                                  value={commentReplies[c.id] || ""}
-                                  onChange={(e) => setCommentReplies((prev) => ({ ...prev, [c.id]: e.target.value }))}
-                                  placeholder={`Response to query #${c.commentNumber} (required)…`}
-                                  className="w-full h-8 rounded border border-border bg-background px-2.5 text-xs"
-                                />
-                              </div>
-                            ))}
-                          </div>
-                        )}
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <label className="block space-y-1">
-                            <span className="font-semibold text-muted-foreground">Revised Drawing Sheet (PDF/Image) *</span>
-                            <input
-                              type="file"
-                              accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg,.zip"
-                              onChange={(e) => setRevFile(e.target.files?.[0] || null)}
-                              className="w-full text-xs rounded-lg border border-border bg-surface p-1.5"
-                            />
-                          </label>
-                          <label className="block space-y-1">
-                            <span className="font-semibold text-muted-foreground">Optional CAD / DWG Attachment</span>
-                            <input
-                              type="file"
-                              accept=".dwg,.dxf,.zip"
-                              onChange={(e) => setRevCadFile(e.target.files?.[0] || null)}
-                              className="w-full text-xs rounded-lg border border-border bg-surface p-1.5"
-                            />
-                          </label>
-                        </div>
-
-                        <label className="block space-y-1">
-                          <span className="font-semibold text-muted-foreground">What Changed in R{selected.currentRevNo + 1}?</span>
-                          <textarea
-                            rows={2}
-                            value={revSummary}
-                            onChange={(e) => setRevSummary(e.target.value)}
-                            placeholder="Summarize changes made in this revision…"
-                            className="w-full rounded-lg border border-border bg-surface p-2 text-xs"
-                          />
-                        </label>
-
-                        <div className="flex justify-end">
-                          <AppButton
-                            size="sm"
-                            disabled={busy}
-                            onClick={async () => {
-                              if (!revFile) return toast.info("Attach the revised sheet file.");
-                              const missing = openComments.filter((c) => !String(commentReplies[c.id] || "").trim());
-                              if (missing.length > 0) {
-                                return toast.info(`Answer open query #${missing.map((m) => m.commentNumber).join(", #")} first.`);
-                              }
-                              const fd = new FormData();
-                              fd.append("drawingId", selected.drawingId);
-                              fd.append("file", revFile);
-                              if (revCadFile) fd.append("cadFile", revCadFile);
-                              fd.append("changeSummary", revSummary.trim() || `Revised R${selected.currentRevNo + 1}`);
-                              fd.append(
-                                "responses",
-                                JSON.stringify(openComments.map((c) => ({ commentId: c.id, message: commentReplies[c.id] })))
-                              );
-                              await runAction(() => submitDrawingRevisionAction(fd), `Revised R${selected.currentRevNo + 1} uploaded cleanly.`);
-                            }}
-                          >
-                            <Upload className="h-3.5 w-3.5 mr-1" />
-                            <span>Submit R{selected.currentRevNo + 1}</span>
-                          </AppButton>
-                        </div>
-                      </div>
-                    )}
-
-                    {!canReceiverAct && !canSenderRevise && (
-                      <p className="py-6 text-center text-muted-foreground">
-                        {selected.isClosed
-                          ? "This Design Task has been Accepted and closed."
-                          : "No pending query or revision action at the current stage."}
-                      </p>
-                    )}
-                  </div>
-                )}
-
                 {centerTab === "SCHEDULE" && (
                   <div className="space-y-4">
                     {!selected.isClosed && (
                       <div className="space-y-3">
-                        <div className="font-semibold text-sm text-foreground">SLA Check &amp; Follow-up Schedule</div>
+                        <div className="font-semibold text-sm text-foreground">SLA check and follow-up</div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <label className="block space-y-1">
-                            <span className="font-semibold text-muted-foreground">Next Check Interval</span>
+                            <span className="font-semibold text-muted-foreground">Next check</span>
                             <select
                               value={nextCheckCode}
                               onChange={(e) => setNextCheckCode(e.target.value)}
@@ -1112,7 +1158,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                             )}
                           </label>
                           <label className="block space-y-1">
-                            <span className="font-semibold text-muted-foreground">Next Task Creation</span>
+                            <span className="font-semibold text-muted-foreground">Next task created</span>
                             <select
                               value={nextCreationCode}
                               onChange={(e) => setNextCreationCode(e.target.value)}
@@ -1134,9 +1180,9 @@ export const DrawingCoordinationTracker: React.FC = () => {
                             )}
                           </label>
                         </div>
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-muted-foreground">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
                           <span>
-                            Next Check: <strong>{fmtDate(selected.nextCheckAt)}</strong> &bull; SLA Due:{" "}
+                            Next check: <strong>{fmtDate(selected.nextCheckAt)}</strong> · SLA due:{" "}
                             <strong>{fmtDate(selected.slaDueAt)}</strong>
                           </span>
                           <AppButton
@@ -1158,7 +1204,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                               )
                             }
                           >
-                            Save Schedule
+                            Save schedule
                           </AppButton>
                         </div>
                       </div>
@@ -1166,11 +1212,11 @@ export const DrawingCoordinationTracker: React.FC = () => {
 
                     {generations.length > 0 && (
                       <div className="space-y-2 pt-3 border-t border-border">
-                        <div className="font-semibold text-foreground">Task Generations ({generations.length})</div>
+                        <div className="font-semibold text-foreground">Task generations ({generations.length})</div>
                         <div className="space-y-1.5">
                           {generations.map((g) => (
-                            <div key={g.generationNo} className="flex items-center justify-between text-[11px] p-2 rounded border border-border bg-sunken/30">
-                              <span className="font-semibold">Gen #{g.generationNo} (R{g.revNo})</span>
+                            <div key={g.generationNo} className="flex items-center justify-between text-xs p-2 rounded border border-border bg-sunken/30">
+                              <span className="font-semibold">Task {g.generationNo} · R{g.revNo}</span>
                               <span className="text-muted-foreground">{fmtDate(g.createdAt)}</span>
                             </div>
                           ))}
@@ -1185,40 +1231,243 @@ export const DrawingCoordinationTracker: React.FC = () => {
 
           {/* Right Rail: Departments, Teams & Record Facts (4 cols) */}
           <aside className="lg:col-span-4 space-y-4">
+            {/* Sender & Receiver Teams Card */}
+            <div className="bg-surface border border-border rounded-xl p-4 space-y-3 shadow-xs">
+              <div className="font-semibold text-[15px] text-foreground flex items-center gap-1.5">
+                <span>People</span>
+              </div>
+
+              {/* Sender Team */}
+              <div className="space-y-1.5 pb-2.5 border-b border-border">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-muted-foreground">
+                    Sent by ({selected.senderTeamUsers.length})
+                  </span>
+                  {canEditSenderTeam && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingTeams(editingTeams === "SENDER" ? "NONE" : "SENDER")}
+                      className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+                    >
+                      {editingTeams === "SENDER" ? "Close" : "Edit"}
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {selected.senderTeamUsers.length > 0 ? (
+                    selected.senderTeamUsers.map((u) => (
+                      <span key={u.id} className="px-2 py-0.5 rounded-full bg-sunken border border-border text-xs font-medium">
+                        {u.fullName}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-xs text-muted-foreground">{selected.designOwnerName || "Creator only"}</span>
+                  )}
+                </div>
+
+                {editingTeams === "SENDER" && (
+                  <div className="p-2.5 rounded-lg border border-border bg-sunken/40 space-y-2 mt-1">
+                    <div className="max-h-28 overflow-y-auto space-y-1">
+                      {teamCandidates.map((u) => (
+                        <label key={u.id} className="flex items-center gap-2 text-xs cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={draftSenderTeam.includes(u.id)}
+                            onChange={(e) =>
+                              setDraftSenderTeam((prev) =>
+                                e.target.checked ? [...prev, u.id] : prev.filter((x) => x !== u.id)
+                              )
+                            }
+                            className="h-3.5 w-3.5 rounded"
+                          />
+                          <span className="truncate">{u.fullName}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <AppButton
+                      size="sm"
+                      disabled={busy}
+                      onClick={() =>
+                        runAction(
+                          () => assignCoordinationTeamsAction({ trackerId: selected.id, senderTeamIds: draftSenderTeam }),
+                          "People updated."
+                        )
+                      }
+                    >
+                      Save
+                    </AppButton>
+                  </div>
+                )}
+              </div>
+
+              {/* Receiver Team */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-muted-foreground">
+                    Received by ({selected.receiverTeamUsers.length})
+                  </span>
+                  {canEditReceiverTeam && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingTeams(editingTeams === "RECEIVER" ? "NONE" : "RECEIVER")}
+                      className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+                    >
+                      {editingTeams === "RECEIVER" ? "Close" : selected.receiverTeamUsers.length ? "Edit" : "Choose people"}
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {selected.receiverTeamUsers.length > 0 ? (
+                    selected.receiverTeamUsers.map((u) => (
+                      <span
+                        key={u.id}
+                        className={`px-2 py-0.5 rounded-full border text-xs font-medium ${
+                          u.id === selected.currentResponsibleUserId
+                            ? "bg-accent-soft border-primary/40 text-primary font-semibold"
+                            : "bg-sunken border-border text-foreground"
+                        }`}
+                      >
+                        {u.fullName}
+                        {u.id === selected.currentResponsibleUserId ? " (lead)" : ""}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-xs text-warning-text font-medium">
+                      No one yet. {selected.receivingDepartmentName || "The receiving department"} can choose people
+                    </span>
+                  )}
+                </div>
+
+                {editingTeams === "RECEIVER" && (
+                  <div className="p-2.5 rounded-lg border border-border bg-sunken/40 space-y-2 mt-1">
+                    <label className="block space-y-1">
+                      <span className="text-xs font-semibold text-muted-foreground">Lead</span>
+                      <select
+                        value={draftReceiverLead}
+                        onChange={(e) => setDraftReceiverLead(e.target.value)}
+                        className="w-full h-8 rounded border border-border bg-surface px-2 text-xs"
+                      >
+                        <option value="">Select lead…</option>
+                        {deptUsersForReceiver.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.fullName}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <div className="max-h-28 overflow-y-auto space-y-1">
+                      {deptUsersForReceiver.map((u) => (
+                        <label key={u.id} className="flex items-center gap-2 text-xs cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={draftReceiverTeam.includes(u.id)}
+                            onChange={(e) =>
+                              setDraftReceiverTeam((prev) =>
+                                e.target.checked ? [...prev, u.id] : prev.filter((x) => x !== u.id)
+                              )
+                            }
+                            className="h-3.5 w-3.5 rounded"
+                          />
+                          <span className="truncate">{u.fullName}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <AppButton
+                      size="sm"
+                      disabled={busy}
+                      onClick={() =>
+                        runAction(
+                          () =>
+                            assignCoordinationTeamsAction({
+                              trackerId: selected.id,
+                              receiverTeamIds: draftReceiverTeam,
+                              receiverLeadUserId: draftReceiverLead || draftReceiverTeam[0] || null,
+                            }),
+                          "People updated."
+                        )
+                      }
+                    >
+                      Save
+                    </AppButton>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Schedule */}
+            <div className="bg-surface border border-border rounded-xl p-4 space-y-2 shadow-xs">
+              <div className="font-semibold text-[15px] text-foreground pb-1">Schedule</div>
+              <div className="flex justify-between gap-2">
+                <span className="text-muted-foreground">SLA</span>
+                <span className="font-semibold text-foreground text-right">{selected.slaStatusName}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-muted-foreground">Due</span>
+                <span className="text-right">{fmtDate(selected.slaDueAt)}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-muted-foreground">Next check</span>
+                <span className="text-right">{fmtDate(selected.nextCheckAt)}</span>
+              </div>
+            </div>
+
+            {/* Record */}
+            <div className="bg-surface border border-border rounded-xl p-4 space-y-2 shadow-xs">
+              <div className="font-semibold text-[15px] text-foreground pb-1">Record</div>
+              <div className="flex justify-between gap-2">
+                <span className="text-muted-foreground">Handed over</span>
+                <span className="text-right">{fmtDate(selected.lastHandoverAt)}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-muted-foreground">Received</span>
+                <span className="text-right">
+                  {fmtDate(selected.lastReceivedAt)}
+                  {selected.autoReceivedOnViewAt ? <span className="block text-xs text-muted-foreground">when opened</span> : null}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-muted-foreground">Accepted</span>
+                <span className="text-right">{fmtDate(selected.lastAcceptedAt || selected.closedAt)}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-muted-foreground">Revisions</span>
+                <span className="text-right">{selected.currentRevNo === 0 ? "Initial (R0)" : `R${selected.currentRevNo} · revised ${selected.currentRevNo === 1 ? "once" : `${selected.currentRevNo} times`}`}</span>
+              </div>
+            </div>
+
             {/* Department Scope & Transfer Card */}
             <div className="bg-surface border border-border rounded-xl p-4 space-y-3 shadow-xs">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-sm text-foreground flex items-center gap-1.5">
-                  <ArrowRightLeft className="h-4 w-4 text-primary" />
-                  <span>Department Scope</span>
+                <span className="font-semibold text-[15px] text-foreground flex items-center gap-1.5">
+                  <span>Departments</span>
                 </span>
                 {!selected.isClosed && currentUser?.canTransfer && (
                   <button
                     type="button"
                     onClick={() => setEditingTeams(editingTeams === "TRANSFER" ? "NONE" : "TRANSFER")}
-                    className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+                    className="text-xs font-semibold text-primary hover:underline cursor-pointer"
                   >
-                    {editingTeams === "TRANSFER" ? "Cancel" : "Transfer Dept"}
+                    {editingTeams === "TRANSFER" ? "Cancel" : "Transfer"}
                   </button>
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5 text-[11px]">
+              <div className="grid grid-cols-2 gap-2.5 text-xs">
                 <div className="p-2 rounded-lg bg-sunken/40 border border-border">
-                  <div className="text-muted-foreground">Sender Dept</div>
-                  <div className="font-semibold text-foreground mt-0.5">{selected.senderDepartmentName || "Originator"}</div>
+                  <div className="text-muted-foreground">From</div>
+                  <div className="font-semibold text-foreground mt-0.5">{selected.senderDepartmentName || "—"}</div>
                 </div>
                 <div className="p-2 rounded-lg bg-accent-soft/40 border border-primary/25">
-                  <div className="text-muted-foreground">Receiver / In-Scope Dept</div>
+                  <div className="text-muted-foreground">To</div>
                   <div className="font-semibold text-primary mt-0.5">
-                    {selected.receivingDepartmentName || "Pending Approval"}
+                    {selected.receivingDepartmentName || "Not set yet"}
                   </div>
                 </div>
               </div>
 
               {selected.transferScopeNote && (
-                <div className="p-2 rounded-lg bg-sunken/40 border border-border text-[11px]">
-                  <span className="font-semibold text-muted-foreground block">Scope Note:</span>
+                <div className="p-2 rounded-lg bg-sunken/40 border border-border text-xs">
+                  <span className="font-semibold text-muted-foreground block">Note</span>
                   <span className="text-foreground">{selected.transferScopeNote}</span>
                 </div>
               )}
@@ -1226,7 +1475,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
               {editingTeams === "TRANSFER" && (
                 <div className="p-3 rounded-lg border border-border bg-sunken/50 space-y-2.5">
                   <label className="block space-y-1">
-                    <span className="text-[11px] font-semibold text-muted-foreground">Transfer to Department</span>
+                    <span className="text-xs font-semibold text-muted-foreground">Transfer to</span>
                     <select
                       value={receivingDeptId}
                       onChange={(e) => {
@@ -1245,7 +1494,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                     </select>
                   </label>
                   <label className="block space-y-1">
-                    <span className="text-[11px] font-semibold text-muted-foreground">Scope / Reason Note</span>
+                    <span className="text-xs font-semibold text-muted-foreground">Reason</span>
                     <input
                       type="text"
                       value={transferScopeNote}
@@ -1255,10 +1504,10 @@ export const DrawingCoordinationTracker: React.FC = () => {
                     />
                   </label>
                   <label className="block space-y-1">
-                    <span className="text-[11px] font-semibold text-muted-foreground">Optional Receiver Team</span>
+                    <span className="text-xs font-semibold text-muted-foreground">People (optional)</span>
                     <div className="max-h-24 overflow-y-auto rounded border border-border bg-surface p-1.5 space-y-1">
                       {transferTargetUsers.map((u) => (
-                        <label key={u.id} className="flex items-center gap-2 text-[11px] cursor-pointer px-1">
+                        <label key={u.id} className="flex items-center gap-2 text-xs cursor-pointer px-1">
                           <input
                             type="checkbox"
                             checked={draftReceiverTeam.includes(u.id)}
@@ -1287,208 +1536,34 @@ export const DrawingCoordinationTracker: React.FC = () => {
                             receiverLeadUserId: draftReceiverTeam[0] || null,
                             transferScopeNote: transferScopeNote.trim() || null,
                           }),
-                        "Transferred Design Task to selected department."
+                        "Task transferred."
                       )
                     }
                   >
-                    Confirm Dept Transfer
+                    Transfer
                   </AppButton>
                 </div>
               )}
             </div>
-
-            {/* Sender & Receiver Teams Card */}
-            <div className="bg-surface border border-border rounded-xl p-4 space-y-3 shadow-xs">
-              <div className="font-semibold text-sm text-foreground flex items-center gap-1.5">
-                <Users className="h-4 w-4 text-primary" />
-                <span>Sender &amp; Receiver Teams</span>
-              </div>
-
-              {/* Sender Team */}
-              <div className="space-y-1.5 pb-2.5 border-b border-border">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-muted-foreground">
-                    Sender Team ({selected.senderTeamUsers.length})
-                  </span>
-                  {canEditSenderTeam && (
-                    <button
-                      type="button"
-                      onClick={() => setEditingTeams(editingTeams === "SENDER" ? "NONE" : "SENDER")}
-                      className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
-                    >
-                      {editingTeams === "SENDER" ? "Close" : "Edit"}
-                    </button>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {selected.senderTeamUsers.length > 0 ? (
-                    selected.senderTeamUsers.map((u) => (
-                      <span key={u.id} className="px-2 py-0.5 rounded-full bg-sunken border border-border text-[11px] font-medium">
-                        {u.fullName}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="text-[11px] text-muted-foreground">{selected.designOwnerName || "Creator only"}</span>
-                  )}
-                </div>
-
-                {editingTeams === "SENDER" && (
-                  <div className="p-2.5 rounded-lg border border-border bg-sunken/40 space-y-2 mt-1">
-                    <div className="max-h-28 overflow-y-auto space-y-1">
-                      {teamCandidates.map((u) => (
-                        <label key={u.id} className="flex items-center gap-2 text-[11px] cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={draftSenderTeam.includes(u.id)}
-                            onChange={(e) =>
-                              setDraftSenderTeam((prev) =>
-                                e.target.checked ? [...prev, u.id] : prev.filter((x) => x !== u.id)
-                              )
-                            }
-                            className="h-3.5 w-3.5 rounded"
-                          />
-                          <span className="truncate">{u.fullName}</span>
-                        </label>
-                      ))}
-                    </div>
-                    <AppButton
-                      size="sm"
-                      disabled={busy}
-                      onClick={() =>
-                        runAction(
-                          () => assignCoordinationTeamsAction({ trackerId: selected.id, senderTeamIds: draftSenderTeam }),
-                          "Sender Team updated."
-                        )
-                      }
-                    >
-                      Save Sender Team
-                    </AppButton>
-                  </div>
-                )}
-              </div>
-
-              {/* Receiver Team */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-muted-foreground">
-                    Receiver Dept Team ({selected.receiverTeamUsers.length})
-                  </span>
-                  {canEditReceiverTeam && (
-                    <button
-                      type="button"
-                      onClick={() => setEditingTeams(editingTeams === "RECEIVER" ? "NONE" : "RECEIVER")}
-                      className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
-                    >
-                      {editingTeams === "RECEIVER" ? "Close" : selected.receiverTeamUsers.length ? "Manage Team" : "Select Team"}
-                    </button>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {selected.receiverTeamUsers.length > 0 ? (
-                    selected.receiverTeamUsers.map((u) => (
-                      <span
-                        key={u.id}
-                        className={`px-2 py-0.5 rounded-full border text-[11px] font-medium ${
-                          u.id === selected.currentResponsibleUserId
-                            ? "bg-accent-soft border-primary/40 text-primary font-semibold"
-                            : "bg-sunken border-border text-foreground"
-                        }`}
-                      >
-                        {u.fullName}
-                        {u.id === selected.currentResponsibleUserId ? " (Lead)" : ""}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="text-[11px] text-warning-text font-medium">
-                      Unassigned — {selected.receivingDepartmentName || "Receiver Dept"} can select team members
-                    </span>
-                  )}
-                </div>
-
-                {editingTeams === "RECEIVER" && (
-                  <div className="p-2.5 rounded-lg border border-border bg-sunken/40 space-y-2 mt-1">
-                    <label className="block space-y-1">
-                      <span className="text-[11px] font-semibold text-muted-foreground">Primary Receiver Lead</span>
-                      <select
-                        value={draftReceiverLead}
-                        onChange={(e) => setDraftReceiverLead(e.target.value)}
-                        className="w-full h-8 rounded border border-border bg-surface px-2 text-xs"
-                      >
-                        <option value="">Select lead…</option>
-                        {deptUsersForReceiver.map((u) => (
-                          <option key={u.id} value={u.id}>
-                            {u.fullName}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <div className="max-h-28 overflow-y-auto space-y-1">
-                      {deptUsersForReceiver.map((u) => (
-                        <label key={u.id} className="flex items-center gap-2 text-[11px] cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={draftReceiverTeam.includes(u.id)}
-                            onChange={(e) =>
-                              setDraftReceiverTeam((prev) =>
-                                e.target.checked ? [...prev, u.id] : prev.filter((x) => x !== u.id)
-                              )
-                            }
-                            className="h-3.5 w-3.5 rounded"
-                          />
-                          <span className="truncate">{u.fullName}</span>
-                        </label>
-                      ))}
-                    </div>
-                    <AppButton
-                      size="sm"
-                      disabled={busy}
-                      onClick={() =>
-                        runAction(
-                          () =>
-                            assignCoordinationTeamsAction({
-                              trackerId: selected.id,
-                              receiverTeamIds: draftReceiverTeam,
-                              receiverLeadUserId: draftReceiverLead || draftReceiverTeam[0] || null,
-                            }),
-                          "Receiver Department Team saved."
-                        )
-                      }
-                    >
-                      Save Receiver Team
-                    </AppButton>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Record Lifecycle Metadata */}
-            <div className="bg-surface border border-border rounded-xl p-4 space-y-2 text-[11px] shadow-xs">
-              <div className="font-semibold text-sm text-foreground pb-1 border-b border-border">Task Record</div>
-              <div className="flex justify-between gap-2">
-                <span className="text-muted-foreground">Latest Sheet</span>
-                <span className="font-semibold text-foreground text-right">
-                  R{selected.currentRevNo} ({selected.currentRevNo === 0 ? "Initial" : `Revised ${selected.currentRevNo}×`})
-                </span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-muted-foreground">Pending Action</span>
-                <span className="font-semibold text-primary text-right">{selected.pendingAction || "Completed"}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-muted-foreground">Last Handover</span>
-                <span>{fmtDate(selected.lastHandoverAt)}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-muted-foreground">Marked Received</span>
-                <span>{fmtDate(selected.lastReceivedAt)}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-muted-foreground">Accepted At</span>
-                <span>{fmtDate(selected.lastAcceptedAt || selected.closedAt)}</span>
-              </div>
-            </div>
           </aside>
         </div>
+
+        {/* Phones: the next step stays at the thumb, like Tasks and Tickets */}
+        {(primaryAction || canReceiverAct) && (
+          <div className="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur px-4 pt-2.5 pb-[calc(10px+env(safe-area-inset-bottom))] flex gap-2 [&>*]:flex-1 [&>*]:justify-center [&>*]:h-11">
+            {canReceiverAct && (
+              <button
+                type="button"
+                onClick={scrollToNextStep}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface text-[14px] font-semibold text-foreground"
+              >
+                <MessageSquareWarning className="h-4 w-4 text-warning-text" />
+                Raise query
+              </button>
+            )}
+            {primaryAction}
+          </div>
+        )}
       </div>
     );
   }
@@ -1537,10 +1612,10 @@ export const DrawingCoordinationTracker: React.FC = () => {
         <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-surface p-1">
           {(
             [
-              { id: "ALL" as const, label: "All Tasks" },
+              { id: "ALL" as const, label: "All tasks" },
               { id: "MY_DEPT" as const, label: currentUser?.designDepartmentName ? `My Dept (${currentUser.designDepartmentName})` : "My Dept Scope" },
-              { id: "MY_TEAM" as const, label: "My Team" },
-              { id: "QUERY" as const, label: "Queries / Returned" },
+              { id: "MY_TEAM" as const, label: "My team" },
+              { id: "QUERY" as const, label: "Queries / returned" },
               { id: "ACCEPTED" as const, label: "Accepted" },
             ] as const
           ).map((tab) => (
@@ -1683,13 +1758,13 @@ export const DrawingCoordinationTracker: React.FC = () => {
             <div key={col.id} className="bg-surface border border-border rounded-xl p-3 space-y-2.5">
               <div className="flex items-center justify-between pb-2 border-b border-border">
                 <span className="font-semibold text-foreground">{col.title}</span>
-                <span className="px-1.5 py-0.5 rounded-full bg-sunken border border-border font-mono text-[11px]">
+                <span className="px-1.5 py-0.5 rounded-full bg-sunken border border-border font-mono text-xs">
                   {col.items.length}
                 </span>
               </div>
               <div className="space-y-2 max-h-[60vh] overflow-y-auto pr-0.5">
                 {col.items.length === 0 ? (
-                  <div className="py-6 text-center text-[11px] text-muted-foreground">Empty</div>
+                  <div className="py-6 text-center text-xs text-muted-foreground">Empty</div>
                 ) : (
                   col.items.map((t) => (
                     <div
@@ -1707,12 +1782,12 @@ export const DrawingCoordinationTracker: React.FC = () => {
                     >
                       <div className="flex items-center justify-between gap-1">
                         <span className="font-mono font-semibold text-foreground truncate">{t.drawingNumber}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-accent-soft text-primary font-mono text-[10px] font-semibold">
+                        <span className="px-1.5 py-0.5 rounded bg-accent-soft text-primary font-mono text-xs font-semibold">
                           R{t.currentRevNo}
                         </span>
                       </div>
-                      <div className="text-[11px] font-medium text-foreground line-clamp-2">{t.drawingTitle}</div>
-                      <div className="text-[10px] text-muted-foreground flex items-center justify-between gap-1">
+                      <div className="text-xs font-medium text-foreground line-clamp-2">{t.drawingTitle}</div>
+                      <div className="text-xs text-muted-foreground flex items-center justify-between gap-1">
                         <span className="truncate">{t.receivingDepartmentName || "Approval Queue"}</span>
                         <span className={`px-1.5 py-0.5 rounded-full border ${SLA_BADGE[t.slaStatusCode] || SLA_BADGE.WITHIN_SLA}`}>
                           {t.slaStatusName}
@@ -1729,14 +1804,14 @@ export const DrawingCoordinationTracker: React.FC = () => {
         <div className="bg-surface border border-border rounded-xl overflow-hidden shadow-xs">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
-              <thead className="bg-sunken border-b border-border text-[11px] text-muted-foreground theme-label">
+              <thead className="bg-sunken border-b border-border text-xs text-muted-foreground theme-label">
                 <tr>
                   <th className="py-2.5 px-3">Task &amp; Drawing</th>
                   <th className="py-2.5 px-3">Project &amp; Discipline</th>
                   <th className="py-2.5 px-3">Rev</th>
                   <th className="py-2.5 px-3">Status &amp; Next Step</th>
                   <th className="py-2.5 px-3">Dept Scope (Sender &rarr; Receiver)</th>
-                  <th className="py-2.5 px-3">Receiver Team</th>
+                  <th className="py-2.5 px-3">Receiver team</th>
                   <th className="py-2.5 px-3">SLA</th>
                   <th className="py-2.5 px-3 text-right">Action</th>
                 </tr>
@@ -1751,7 +1826,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                 ) : filtered.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="py-10 text-center text-muted-foreground">
-                      No Design Tasks match the active filters.
+                      No design tasks match the active filters.
                     </td>
                   </tr>
                 ) : (
@@ -1764,37 +1839,37 @@ export const DrawingCoordinationTracker: React.FC = () => {
                       <td className="py-2.5 px-3">
                         <div className="flex items-center gap-1.5">
                           {t.taskCode && (
-                            <span className="px-1.5 py-0.5 rounded bg-sunken border border-border font-mono text-[10px] text-muted-foreground">
+                            <span className="px-1.5 py-0.5 rounded bg-sunken border border-border font-mono text-xs text-muted-foreground">
                               {t.taskCode}
                             </span>
                           )}
                           <span className="font-mono font-semibold text-foreground">{t.drawingNumber}</span>
                         </div>
-                        <div className="text-[11px] text-muted-foreground truncate max-w-56">{t.drawingTitle}</div>
+                        <div className="text-xs text-muted-foreground truncate max-w-56">{t.drawingTitle}</div>
                       </td>
                       <td className="py-2.5 px-3">
                         <div className="font-medium text-foreground">{t.projectName}</div>
-                        <div className="text-[11px] text-muted-foreground">{t.disciplineName}</div>
+                        <div className="text-xs text-muted-foreground">{t.disciplineName}</div>
                       </td>
                       <td className="py-2.5 px-3 font-mono font-semibold">R{t.currentRevNo}</td>
                       <td className="py-2.5 px-3">
-                        <span className={`inline-block px-2 py-0.5 rounded-full border text-[11px] font-semibold ${STAGE_BADGE[t.coordinationStatusCode] || "bg-sunken border-border"}`}>
+                        <span className={`inline-block px-2 py-0.5 rounded-full border text-xs font-semibold ${STAGE_BADGE[t.coordinationStatusCode] || "bg-sunken border-border"}`}>
                           {statusLabel(t.coordinationStatusCode, t.coordinationStatusName)}
                         </span>
                         {t.pendingAction && (
-                          <div className="text-[10px] text-primary mt-0.5">{t.pendingAction}</div>
+                          <div className="text-xs text-primary mt-0.5">{t.pendingAction}</div>
                         )}
                       </td>
-                      <td className="py-2.5 px-3 text-[11px]">
+                      <td className="py-2.5 px-3 text-xs">
                         <div className="font-medium text-foreground">
                           {t.senderDepartmentName || "Design"} &rarr;{" "}
                           <span className="text-primary">{t.receivingDepartmentName || "Pending Approval"}</span>
                         </div>
                         {t.transferScopeNote && (
-                          <div className="text-[10px] text-muted-foreground truncate max-w-48">{t.transferScopeNote}</div>
+                          <div className="text-xs text-muted-foreground truncate max-w-48">{t.transferScopeNote}</div>
                         )}
                       </td>
-                      <td className="py-2.5 px-3 text-[11px]">
+                      <td className="py-2.5 px-3 text-xs">
                         {t.receiverTeamUsers.length > 0 ? (
                           <span className="font-medium text-foreground">
                             {t.receiverTeamUsers.slice(0, 2).map((u) => u.fullName).join(", ")}
@@ -1807,7 +1882,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                         )}
                       </td>
                       <td className="py-2.5 px-3">
-                        <span className={`inline-block px-2 py-0.5 rounded-full border text-[11px] font-semibold ${SLA_BADGE[t.slaStatusCode] || SLA_BADGE.WITHIN_SLA}`}>
+                        <span className={`inline-block px-2 py-0.5 rounded-full border text-xs font-semibold ${SLA_BADGE[t.slaStatusCode] || SLA_BADGE.WITHIN_SLA}`}>
                           {t.slaStatusName}
                         </span>
                       </td>
@@ -1818,7 +1893,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                               type="button"
                               onClick={() => void loadDetail(t, "PREVIEW")}
                               className="px-2 py-1 rounded-lg border border-border bg-surface hover:bg-sunken text-primary font-semibold cursor-pointer inline-flex items-center gap-1"
-                              title="Open & View Drawing (marks Received for Receiver Dept)"
+                              title="Open & view drawing (marks received for receiver dept)"
                             >
                               <Eye className="h-3.5 w-3.5" />
                               <span>View</span>

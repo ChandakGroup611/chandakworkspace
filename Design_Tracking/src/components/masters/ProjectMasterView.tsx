@@ -31,6 +31,7 @@ import {
 import { DeleteDependencyModal } from "../DeleteDependencyModal";
 import { MasterBulkImportModal } from "./MasterBulkImportModal";
 import { TransactionFormLayout } from "../DesignTransactionLayout";
+import { CategoryIcon } from "../../utils/CategoryIcon";
 
 interface ProjectMasterViewProps {
   onSelectProject?: (project: ProjectMaster) => void;
@@ -388,14 +389,14 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="p-3 rounded-lg bg-surface border border-border flex items-center justify-between">
           <div>
-            <span className="text-[11px] font-semibold text-muted-foreground block">Parent projects</span>
+            <span className="text-xs font-semibold text-muted-foreground block">Parent projects</span>
             <span className="text-lg font-semibold text-foreground">{projects.length}</span>
           </div>
           <Building2 className="h-4 w-4 text-success-text" />
         </div>
         <div className="p-3 rounded-lg bg-surface border border-border flex items-center justify-between">
           <div>
-            <span className="text-[11px] font-semibold text-muted-foreground block">Total sub-projects / wings</span>
+            <span className="text-xs font-semibold text-muted-foreground block">Total sub-projects / wings</span>
             <span className="text-lg font-semibold text-accent-soft-text dark:text-muted-foreground">
               {allTowers.length}
             </span>
@@ -404,7 +405,7 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
         </div>
         <div className="p-3 rounded-lg bg-surface border border-border flex items-center justify-between">
           <div>
-            <span className="text-[11px] font-semibold text-muted-foreground block">Registered consultants</span>
+            <span className="text-xs font-semibold text-muted-foreground block">Registered consultants</span>
             <span className="text-lg font-semibold text-info-text">
               {consultants.length}
             </span>
@@ -413,7 +414,7 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
         </div>
         <div className="p-3 rounded-lg bg-surface border border-border flex items-center justify-between">
           <div>
-            <span className="text-[11px] font-semibold text-muted-foreground block">Active packages</span>
+            <span className="text-xs font-semibold text-muted-foreground block">Active packages</span>
             <span className="text-lg font-semibold text-warning-text">
               {categories.length}
             </span>
@@ -514,16 +515,16 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[11px] font-mono font-semibold text-success-text bg-success-soft px-2 py-0.5 rounded border border-success-border whitespace-nowrap">
+                        <span className="text-xs font-mono font-semibold text-success-text bg-success-soft px-2 py-0.5 rounded border border-success-border whitespace-nowrap">
                           {proj.code}
                         </span>
                         {proj.projectType && (
-                          <span className="text-[11px] font-semibold text-info-text bg-info-soft px-2 py-0.5 rounded border border-info-border whitespace-nowrap">
+                          <span className="text-xs font-semibold text-info-text bg-info-soft px-2 py-0.5 rounded border border-info-border whitespace-nowrap">
                             {proj.projectType}
                           </span>
                         )}
                         {proj.projectStatus && (
-                          <span className="text-[11px] font-semibold text-accent-soft-text dark:text-muted-foreground bg-surface px-2 py-0.5 rounded border border-border whitespace-nowrap">
+                          <span className="text-xs font-semibold text-accent-soft-text dark:text-muted-foreground bg-surface px-2 py-0.5 rounded border border-border whitespace-nowrap">
                             {proj.projectStatus}
                           </span>
                         )}
@@ -537,7 +538,7 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
                         {proj.reraNumber && (
                           <>
                             <span>•</span>
-                            <span className="font-mono text-[11px]">RERA: {proj.reraNumber}</span>
+                            <span className="font-mono text-xs">RERA: {proj.reraNumber}</span>
                           </>
                         )}
                       </div>
@@ -568,31 +569,31 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
                   <div className="p-3 rounded-lg bg-sunken border border-border grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
                     {proj.builtUpArea && (
                       <div>
-                        <span className="text-[11px] text-muted-foreground block font-medium">Built-Up Area:</span>
+                        <span className="text-xs text-muted-foreground block font-medium">Built-up area:</span>
                         <span className="font-semibold text-foreground">{proj.builtUpArea}</span>
                       </div>
                     )}
                     {proj.plotArea && (
                       <div>
-                        <span className="text-[11px] text-muted-foreground block font-medium">Plot Area:</span>
+                        <span className="text-xs text-muted-foreground block font-medium">Plot area:</span>
                         <span className="font-semibold text-foreground">{proj.plotArea}</span>
                       </div>
                     )}
                     {proj.estimatedBudget && (
                       <div>
-                        <span className="text-[11px] text-muted-foreground block font-medium">Budget:</span>
+                        <span className="text-xs text-muted-foreground block font-medium">Budget:</span>
                         <span className="font-semibold text-foreground">{proj.estimatedBudget}</span>
                       </div>
                     )}
                     {proj.targetCompletionDate && (
                       <div>
-                        <span className="text-[11px] text-muted-foreground block font-medium">Target Handover:</span>
+                        <span className="text-xs text-muted-foreground block font-medium">Target handover:</span>
                         <span className="font-semibold text-foreground">{proj.targetCompletionDate}</span>
                       </div>
                     )}
                     {proj.leadManager && (
                       <div className="col-span-2">
-                        <span className="text-[11px] text-muted-foreground block font-medium">Lead Manager:</span>
+                        <span className="text-xs text-muted-foreground block font-medium">Lead manager:</span>
                         <span className="font-semibold text-foreground truncate block">{proj.leadManager}</span>
                       </div>
                     )}
@@ -603,7 +604,7 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
                     {/* Consultants */}
                     <div>
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1">
+                        <span className="text-xs font-semibold text-muted-foreground flex items-center gap-1">
                           <Users className="h-3 w-3 text-accent-soft-text" />
                           <span>Mapped consultants ({taggedCons.length}):</span>
                         </span>
@@ -613,7 +614,7 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
                             handleOpenEdit(proj);
                             setFormTab("CONSULTANTS_CATEGORIES");
                           }}
-                          className="h-5 px-2 rounded-md bg-surface hover:bg-surface text-accent-soft-text dark:text-muted-foreground border border-border text-[11px] font-semibold inline-flex items-center transition-colors cursor-pointer"
+                          className="h-5 px-2 rounded-md bg-surface hover:bg-surface text-accent-soft-text dark:text-muted-foreground border border-border text-xs font-semibold inline-flex items-center transition-colors cursor-pointer"
                         >
                           Manage
                         </button>
@@ -623,13 +624,13 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
                           taggedCons.map((consName, idx) => (
                             <span
                               key={idx}
-                              className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-surface text-foreground dark:text-muted-foreground border border-border"
+                              className="px-2 py-0.5 rounded-md text-xs font-semibold bg-surface text-foreground dark:text-muted-foreground border border-border"
                             >
                               {consName}
                             </span>
                           ))
                         ) : (
-                          <span className="text-[11px] text-muted-foreground italic">
+                          <span className="text-xs text-muted-foreground italic">
                             No consultants mapped yet.
                           </span>
                         )}
@@ -639,7 +640,7 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
                     {/* Categories */}
                     <div>
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1">
+                        <span className="text-xs font-semibold text-muted-foreground flex items-center gap-1">
                           <Tag className="h-3 w-3 text-info-text" />
                           <span>Tagged packages ({taggedCats.length}):</span>
                         </span>
@@ -648,7 +649,7 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
                         {taggedCats.map((catName, idx) => (
                           <span
                             key={idx}
-                            className="px-1.5 py-0.2 rounded text-[11px] font-semibold bg-info-soft text-info-text border border-info-border"
+                            className="px-1.5 py-0.2 rounded text-xs font-semibold bg-info-soft text-info-text border border-info-border"
                           >
                             {catName}
                           </span>
@@ -668,10 +669,10 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
                   <button
                     type="button"
                     onClick={() => onNavigateToSubProjects ? onNavigateToSubProjects(proj.id) : handleOpenEdit(proj)}
-                    className="h-6 px-2.5 rounded-lg bg-success hover:bg-success text-white text-[11px] font-semibold inline-flex items-center gap-1 shadow-xs transition-colors cursor-pointer"
+                    className="h-6 px-2.5 rounded-lg bg-success hover:bg-success text-white text-xs font-semibold inline-flex items-center gap-1 shadow-xs transition-colors cursor-pointer"
                   >
                     <span>View wings</span>
-                    <span className="text-[11px]">→</span>
+                    <span className="text-xs">→</span>
                   </button>
                 </div>
               </div>
@@ -692,8 +693,8 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
           onBack={() => setIsModalOpen(false)}
           backLabel="Back to Projects"
           breadcrumbs={[
-            { label: "Design Masters", onClick: () => setIsModalOpen(false) },
-            { label: "Project Master", onClick: () => setIsModalOpen(false) },
+            { label: "Design masters", onClick: () => setIsModalOpen(false) },
+            { label: "Project master", onClick: () => setIsModalOpen(false) },
             { label: editingProject ? (projectName || editingProject.name) : "Create Project" }
           ]}
           onSave={handleSubmit}
@@ -923,7 +924,7 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
                           <label className="text-xs font-semibold text-foreground">
                             Map consultant partners
                           </label>
-                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-surface text-accent-soft-text dark:text-muted-foreground font-semibold">
+                          <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-surface text-accent-soft-text dark:text-muted-foreground font-semibold">
                             {selectedConsultants.length} of {consultants.length} Selected
                           </span>
                         </div>
@@ -932,7 +933,7 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
                           <button
                             type="button"
                             onClick={handleSelectAllConsultants}
-                            className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-surface text-accent-soft-text dark:text-muted-foreground hover:bg-surface transition-colors cursor-pointer inline-flex items-center gap-1"
+                            className="px-2 py-1 rounded-lg text-xs font-semibold bg-surface text-accent-soft-text dark:text-muted-foreground hover:bg-surface transition-colors cursor-pointer inline-flex items-center gap-1"
                           >
                             <CheckSquare className="h-3 w-3" />
                             <span>Select all</span>
@@ -940,7 +941,7 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
                           <button
                             type="button"
                             onClick={handleRemoveAllConsultants}
-                            className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-sunken text-subtle hover:bg-sunken transition-colors cursor-pointer inline-flex items-center gap-1"
+                            className="px-2 py-1 rounded-lg text-xs font-semibold bg-sunken text-subtle hover:bg-sunken transition-colors cursor-pointer inline-flex items-center gap-1"
                           >
                             <Square className="h-3 w-3" />
                             <span>Remove all</span>
@@ -981,7 +982,7 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
                               >
                                 <div className="min-w-0">
                                   <div className="truncate font-semibold text-foreground">{c.name}</div>
-                                  <div className="text-[11px] text-muted-foreground truncate font-normal mt-0.5">
+                                  <div className="text-xs text-muted-foreground truncate font-normal mt-0.5">
                                     {cCats.length > 0 ? cCats.join(" • ") : "No packages defined"}
                                   </div>
                                 </div>
@@ -1009,7 +1010,7 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
                           <label className="text-xs font-semibold text-foreground">
                             Tagged packages scope
                           </label>
-                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-info-soft text-info-text font-semibold">
+                          <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-info-soft text-info-text font-semibold">
                             {selectedCategories.length} of {availableCategoriesList.length} Selected
                           </span>
                         </div>
@@ -1019,7 +1020,7 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
                             <button
                               type="button"
                               onClick={() => handleSelectAllCategories(availableCategoriesList.map(c => c.name))}
-                              className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-info-soft text-info-text hover:bg-info-soft transition-colors cursor-pointer inline-flex items-center gap-1"
+                              className="px-2 py-1 rounded-lg text-xs font-semibold bg-info-soft text-info-text hover:bg-info-soft transition-colors cursor-pointer inline-flex items-center gap-1"
                             >
                               <CheckSquare className="h-3 w-3" />
                               <span>Select all</span>
@@ -1027,7 +1028,7 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
                             <button
                               type="button"
                               onClick={handleRemoveAllCategories}
-                              className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-sunken text-subtle hover:bg-sunken transition-colors cursor-pointer inline-flex items-center gap-1"
+                              className="px-2 py-1 rounded-lg text-xs font-semibold bg-sunken text-subtle hover:bg-sunken transition-colors cursor-pointer inline-flex items-center gap-1"
                             >
                               <Square className="h-3 w-3" />
                               <span>Remove all</span>
@@ -1055,13 +1056,13 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
                             <Tag className="h-5 w-5" />
                           </div>
                           <h4 className="text-xs font-semibold text-foreground">No consultants selected yet</h4>
-                          <p className="text-[11px] text-muted-foreground max-w-xs mx-auto leading-relaxed">
+                          <p className="text-xs text-muted-foreground max-w-xs mx-auto leading-relaxed">
                             Select one or more consultant partners on the left to auto-load their mapped packages here.
                           </p>
                           <button
                             type="button"
                             onClick={() => setShowAllMasterCategories(true)}
-                            className="h-6 px-2.5 rounded-lg border border-info-border bg-info-soft hover:bg-info-soft text-info-text text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer mt-1"
+                            className="h-6 px-2.5 rounded-lg border border-info-border bg-info-soft hover:bg-info-soft text-info-text text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer mt-1"
                           >
                             Browse all {categories.length} Package master packages →
                           </button>
@@ -1088,7 +1089,7 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
                                     }`}
                                   >
                                     <div className="flex items-center gap-1.5 min-w-0">
-                                      <span className="text-sm shrink-0">{cat.icon || ""}</span>
+                                      <CategoryIcon icon={cat.icon} className="h-3.5 w-3.5" />
                                       <span className="truncate font-semibold">{cat.name}</span>
                                     </div>
                                     <div className={`h-4 w-4 rounded flex items-center justify-center shrink-0 border ${
@@ -1108,14 +1109,14 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
                     </div>
 
                     {/* Mode Toggle Footer */}
-                    <div className="pt-2 border-t border-border flex items-center justify-between text-[11px]">
+                    <div className="pt-2 border-t border-border flex items-center justify-between text-xs">
                       <span className="text-muted-foreground">
                         {showAllMasterCategories ? "Viewing all Master packages" : "Filtered by selected consultants"}
                       </span>
                       <button
                         type="button"
                         onClick={() => setShowAllMasterCategories(!showAllMasterCategories)}
-                        className="h-5 px-2 rounded-md border border-border bg-surface hover:bg-surface-hover text-foreground text-[11px] font-semibold inline-flex items-center transition-colors cursor-pointer"
+                        className="h-5 px-2 rounded-md border border-border bg-surface hover:bg-surface-hover text-foreground text-xs font-semibold inline-flex items-center transition-colors cursor-pointer"
                       >
                         {showAllMasterCategories ? "Filter by selected consultants" : "View all master packages"}
                       </button>

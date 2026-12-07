@@ -41,7 +41,7 @@ export const DmsApprovalsPage: React.FC = () => {
           href="/design/approvals"
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-sunken text-xs font-semibold text-foreground"
         >
-          <span>Design Drawing Approvals</span>
+          <span>Design drawing approvals</span>
           <ExternalLink className="h-3.5 w-3.5 text-primary" />
         </Link>
       </div>

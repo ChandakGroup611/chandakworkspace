@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { statusLabel } from "../utils/coordinationStatus";
+import { todayIST } from "@/lib/utils/date-utils";
 import {
   ArrowLeft,
   ChevronDown,
@@ -284,7 +285,7 @@ export const LiveTenderMatrixView: React.FC = () => {
     const csv = "data:text/csv;charset=utf-8," + [headers.join(","), ...lines].join("\n");
     const a = document.createElement("a");
     a.href = encodeURI(csv);
-    a.download = `Live_Tender_Design_Matrix_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `Live_Tender_Design_Matrix_${todayIST()}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -319,7 +320,7 @@ export const LiveTenderMatrixView: React.FC = () => {
               href="/design/tracker"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground font-semibold"
             >
-              <span>Open in Drawing Tracker</span>
+              <span>Open in drawing tracker</span>
               <ExternalLink className="h-3.5 w-3.5" />
             </Link>
             <button
@@ -328,7 +329,7 @@ export const LiveTenderMatrixView: React.FC = () => {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface hover:bg-sunken font-semibold cursor-pointer"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Back to Matrix</span>
+              <span>Back to matrix</span>
             </button>
           </div>
         </div>
@@ -336,52 +337,52 @@ export const LiveTenderMatrixView: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           <div className="lg:col-span-7 bg-surface border border-border rounded-xl p-4 grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
-              <div className="text-[11px] text-muted-foreground">Reference Number</div>
+              <div className="text-xs text-muted-foreground">Reference number</div>
               <div className="font-mono font-semibold">{selectedDrawing.referenceNumber || "—"}</div>
             </div>
             <div>
-              <div className="text-[11px] text-muted-foreground">Consultant</div>
+              <div className="text-xs text-muted-foreground">Consultant</div>
               <div className="font-semibold">{selectedDrawing.consultantName || "—"}</div>
             </div>
             <div>
-              <div className="text-[11px] text-muted-foreground">Drawing Register Status</div>
+              <div className="text-xs text-muted-foreground">Drawing register status</div>
               <div className="font-semibold">{selectedDrawing.drawingRegisterStatus}</div>
             </div>
             <div>
-              <div className="text-[11px] text-muted-foreground">Task Code / Status</div>
+              <div className="text-xs text-muted-foreground">Task code / status</div>
               <div className="font-semibold">
                 {selectedDrawing.taskCode || "—"} {selectedDrawing.taskStatusName ? `(${selectedDrawing.taskStatusName})` : ""}
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-muted-foreground">Responsible Dept</div>
+              <div className="text-xs text-muted-foreground">Responsible dept</div>
               <div className="font-semibold">{selectedDrawing.responsibleDepartmentName || "—"}</div>
             </div>
             <div>
-              <div className="text-[11px] text-muted-foreground">Responsible User</div>
+              <div className="text-xs text-muted-foreground">Responsible user</div>
               <div className="font-semibold">{selectedDrawing.responsibleUserName || "—"}</div>
             </div>
             <div>
-              <div className="text-[11px] text-muted-foreground">Next Check Date</div>
+              <div className="text-xs text-muted-foreground">Next check date</div>
               <div>{fmtDate(selectedDrawing.nextCheckAt)}</div>
             </div>
             <div>
-              <div className="text-[11px] text-muted-foreground">Next Creation Date</div>
+              <div className="text-xs text-muted-foreground">Next creation date</div>
               <div>{fmtDate(selectedDrawing.nextCreationAt)}</div>
             </div>
             <div>
-              <div className="text-[11px] text-muted-foreground">Coordination Status</div>
+              <div className="text-xs text-muted-foreground">Coordination status</div>
               <div>{selectedDrawing.coordinationStatusCode ? statusLabel(selectedDrawing.coordinationStatusCode, selectedDrawing.coordinationStatusName) : selectedDrawing.coordinationStatusName || "—"}</div>
             </div>
             {selectedDrawing.lastReturnReason && (
               <div className="col-span-full p-2.5 rounded-lg border border-danger-border bg-danger-soft/50 text-danger-text">
-                <strong>Latest Return Reason:</strong> {selectedDrawing.lastReturnReason}
+                <strong>Latest return reason:</strong> {selectedDrawing.lastReturnReason}
               </div>
             )}
             {expectedDeliverable && (
               <div className="col-span-full p-2.5 rounded-lg border border-border bg-sunken/40 space-y-1">
-                <div className="font-semibold text-foreground">Matched Expected Deliverable</div>
-                <div className="text-[11px] text-muted-foreground">
+                <div className="font-semibold text-foreground">Matched expected deliverable</div>
+                <div className="text-xs text-muted-foreground">
                   {expectedDeliverable.expectedDrawingRef ? `[${expectedDeliverable.expectedDrawingRef}] ` : ""}
                   {expectedDeliverable.title} &bull; Planned: {expectedDeliverable.plannedSubmissionDate || "—"} &bull; Priority: {expectedDeliverable.priority}
                 </div>
@@ -399,7 +400,7 @@ export const LiveTenderMatrixView: React.FC = () => {
                         <span className="font-mono font-semibold">R{rv.revNo} {rv.isGfc ? "• GFC" : ""}</span>
                         <span className="text-xs text-muted-foreground">{rv.submittedByName} • {fmtDate(rv.submittedAt)}</span>
                       </div>
-                      {rv.changeSummary && <div className="text-[11px] text-muted-foreground">{rv.changeSummary}</div>}
+                      {rv.changeSummary && <div className="text-xs text-muted-foreground">{rv.changeSummary}</div>}
                       <div className="flex flex-wrap gap-1.5">
                         {rv.files.map((f) => (
                           <span key={f.id} className="px-2 py-0.5 rounded bg-surface border border-border font-mono text-xs">
@@ -417,7 +418,7 @@ export const LiveTenderMatrixView: React.FC = () => {
           <div className="lg:col-span-5 bg-surface border border-border rounded-xl p-4 space-y-2.5">
             <div className="font-semibold text-sm text-foreground flex items-center gap-2">
               <Clock className="h-4 w-4 text-primary" />
-              <span>Audit Timeline</span>
+              <span>Audit timeline</span>
             </div>
             {auditLogs.length === 0 ? (
               <p className="text-muted-foreground py-4 text-center">No coordination audit events yet.</p>
@@ -458,7 +459,7 @@ export const LiveTenderMatrixView: React.FC = () => {
             ["SLA breached", data.summary.slaBreached, "text-danger-text"],
           ].map(([label, val, cls]) => (
             <div key={String(label)} className="bg-surface border border-border rounded-lg px-2 py-1.5 sm:p-2.5 min-w-0">
-              <div className="text-[11px] sm:text-xs text-muted-foreground truncate">{label}</div>
+              <div className="text-xs sm:text-xs text-muted-foreground truncate">{label}</div>
               <div className={`text-base sm:text-lg font-bold ${cls}`}>{val}</div>
             </div>
           ))}
@@ -497,13 +498,13 @@ export const LiveTenderMatrixView: React.FC = () => {
 
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
           <select value={projectFilter} onChange={(e) => setProjectFilter(e.target.value)} className="rounded-lg border border-border bg-background px-2 py-1.5 text-xs" aria-label="Project">
-            <option value="ALL">All Projects</option>
+            <option value="ALL">All projects</option>
             {(data?.projects || []).map((p) => (
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}
           </select>
           <select value={towerFilter} onChange={(e) => setTowerFilter(e.target.value)} className="rounded-lg border border-border bg-background px-2 py-1.5 text-xs" aria-label="Sub-project">
-            <option value="ALL">All Sub-projects</option>
+            <option value="ALL">All sub-projects</option>
             {(data?.towers || [])
               .filter((t) => projectFilter === "ALL" || t.projectId === projectFilter)
               .map((t) => (
@@ -511,41 +512,41 @@ export const LiveTenderMatrixView: React.FC = () => {
               ))}
           </select>
           <select value={packageFilter} onChange={(e) => setPackageFilter(e.target.value)} className="rounded-lg border border-border bg-background px-2 py-1.5 text-xs" aria-label="Package">
-            <option value="ALL">All Packages</option>
+            <option value="ALL">All packages</option>
             {(data?.packages || []).map((p) => (
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}
           </select>
           <select value={subPackageFilter} onChange={(e) => setSubPackageFilter(e.target.value)} className="rounded-lg border border-border bg-background px-2 py-1.5 text-xs" aria-label="Sub-package">
-            <option value="ALL">All Sub-packages</option>
+            <option value="ALL">All sub-packages</option>
             {(data?.subPackages || []).map((sp) => (
               <option key={sp.id} value={sp.subPackageName}>{sp.subPackageName}</option>
             ))}
           </select>
           <select value={consultantFilter} onChange={(e) => setConsultantFilter(e.target.value)} className="rounded-lg border border-border bg-background px-2 py-1.5 text-xs" aria-label="Consultant">
-            <option value="ALL">All Consultants</option>
+            <option value="ALL">All consultants</option>
             {(data?.consultants || []).map((c) => (
               <option key={c.id} value={c.firmName}>{c.firmName}</option>
             ))}
           </select>
           <select value={drawingStatusFilter} onChange={(e) => setDrawingStatusFilter(e.target.value)} className="rounded-lg border border-border bg-background px-2 py-1.5 text-xs" aria-label="Drawing Status">
-            <option value="ALL">All Drawing Statuses</option>
+            <option value="ALL">All drawing statuses</option>
             {drawingStatuses.map((s) => (
               <option key={s} value={s}>{s}</option>
             ))}
           </select>
           <select value={taskStatusFilter} onChange={(e) => setTaskStatusFilter(e.target.value)} className="rounded-lg border border-border bg-background px-2 py-1.5 text-xs" aria-label="Task Status">
-            <option value="ALL">All Task Statuses</option>
+            <option value="ALL">All task statuses</option>
             {taskStatuses.map((s) => (
               <option key={s} value={s}>{s}</option>
             ))}
           </select>
           <select value={slaFilter} onChange={(e) => setSlaFilter(e.target.value)} className="rounded-lg border border-border bg-background px-2 py-1.5 text-xs" aria-label="SLA Status">
-            <option value="ALL">All SLA Statuses</option>
+            <option value="ALL">All SLA statuses</option>
             <option value="WITHIN_SLA">Within SLA</option>
-            <option value="DUE_SOON">Due Soon</option>
+            <option value="DUE_SOON">Due soon</option>
             <option value="OVERDUE">Overdue</option>
-            <option value="SLA_BREACHED">SLA Breached</option>
+            <option value="SLA_BREACHED">SLA breached</option>
             <option value="RESOLVED">Resolved</option>
           </select>
         </div>
@@ -593,7 +594,7 @@ export const LiveTenderMatrixView: React.FC = () => {
       <div className="bg-surface border border-border rounded-xl overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
-            <thead className="bg-sunken border-b border-border text-[11px] text-muted-foreground uppercase">
+            <thead className="bg-sunken border-b border-border text-xs text-muted-foreground">
               <tr>
                 <th className="py-2.5 px-3 min-w-56 sticky left-0 bg-sunken z-10">Package / Sub-Package</th>
                 {scopedConsultants.map((c) => (
@@ -668,8 +669,8 @@ export const LiveTenderMatrixView: React.FC = () => {
                           }
                           if (cellDrawings.length === 0) {
                             return (
-                              <td key={c.id} className="py-2.5 px-3 text-[11px] text-muted-foreground">
-                                Not Submitted
+                              <td key={c.id} className="py-2.5 px-3 text-xs text-muted-foreground">
+                                Not submitted
                               </td>
                             );
                           }
@@ -736,9 +737,9 @@ export const LiveTenderMatrixView: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => openDrawingDetail(d)}
-                                  className="px-2.5 py-1 rounded border border-border bg-surface hover:bg-sunken text-[11px] font-semibold cursor-pointer"
+                                  className="px-2.5 py-1 rounded border border-border bg-surface hover:bg-sunken text-xs font-semibold cursor-pointer"
                                 >
-                                  View Details
+                                  View details
                                 </button>
                               </div>
                             </td>

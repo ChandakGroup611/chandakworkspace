@@ -92,7 +92,7 @@ export function ConsultantPerformanceView() {
             aria-label="Filter by project"
             className="px-3 min-h-10 sm:h-9 rounded-[var(--radius-input)] border border-border bg-surface text-xs font-medium text-foreground"
           >
-            <option value="">All Projects</option>
+            <option value="">All projects</option>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -120,10 +120,10 @@ export function ConsultantPerformanceView() {
         columns={5}
         items={[
           { id: "total", label: "Consultants", value: summary.totalConsultants, tone: "neutral" },
-          { id: "avg", label: "Average Score", value: `${summary.avgScore}/100`, tone: "neutral" },
+          { id: "avg", label: "Average score", value: `${summary.avgScore}/100`, tone: "neutral" },
           { id: "exemplary", label: "Exemplary", value: summary.exemplaryCount, tone: "success" },
-          { id: "risk", label: "At Risk", value: summary.atRiskCount, tone: summary.atRiskCount > 0 ? "danger" : "neutral" },
-          { id: "fta", label: "Avg First-Time Approval", value: `${summary.avgFirstTimeApprovalPct}%`, tone: "neutral" },
+          { id: "risk", label: "At risk", value: summary.atRiskCount, tone: summary.atRiskCount > 0 ? "danger" : "neutral" },
+          { id: "fta", label: "Avg first-time approval", value: `${summary.avgFirstTimeApprovalPct}%`, tone: "neutral" },
         ]}
       />
 
@@ -146,9 +146,9 @@ export function ConsultantPerformanceView() {
                     <th className="py-2.5 pr-3 text-right">Submitted</th>
                     <th className="py-2.5 pr-3 text-right">On-Time %</th>
                     <th className="py-2.5 pr-3 text-right">1st-Time Approval</th>
-                    <th className="py-2.5 pr-3 text-right">Avg Revs</th>
-                    <th className="py-2.5 pr-3 text-right">Avg Turnaround</th>
-                    <th className="py-2.5 pr-3 text-right">SLA Breaches</th>
+                    <th className="py-2.5 pr-3 text-right">Avg revs</th>
+                    <th className="py-2.5 pr-3 text-right">Avg turnaround</th>
+                    <th className="py-2.5 pr-3 text-right">SLA breaches</th>
                     <th className="py-2.5 pr-3 text-right">Open RFIs</th>
                     <th className="py-2.5 pr-3 text-right">Score</th>
                     <th className="py-2.5">Tier</th>

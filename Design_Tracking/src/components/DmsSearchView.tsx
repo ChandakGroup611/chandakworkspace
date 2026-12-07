@@ -289,7 +289,7 @@ export function DmsSearchView({
           {hits.length > 0 && (
             <div className="overflow-x-auto rounded-lg border border-border">
               <table className="w-full text-left">
-                <thead className="bg-surface/50 border-b border-border text-muted-foreground font-semibold text-[11px]">
+                <thead className="bg-surface/50 border-b border-border text-muted-foreground font-semibold text-xs">
                   <tr>
                     <th className="py-2.5 px-3">Document</th>
                     <th className="py-2.5 px-3">Folder</th>
@@ -304,13 +304,13 @@ export function DmsSearchView({
                       <td className="py-2.5 px-3">
                         <div className="flex items-center gap-1.5">
                           <span className="font-semibold text-foreground">{h.title}</span>
-                          <span className="font-mono text-[11px] text-muted-foreground">v{h.currentVersionNo}</span>
+                          <span className="font-mono text-xs text-muted-foreground">v{h.currentVersionNo}</span>
                           {h.isLocked && <Lock className="h-3 w-3 text-warning-text" aria-label="Checked out" />}
                           {h.matchedIn && (
-                            <span className="px-1.5 py-0.5 rounded-full text-[11px] bg-accent-soft text-primary">{MATCH_LABEL[h.matchedIn]}</span>
+                            <span className="px-1.5 py-0.5 rounded-full text-xs bg-accent-soft text-primary">{MATCH_LABEL[h.matchedIn]}</span>
                           )}
                         </div>
-                        <div className="text-[11px] text-muted-foreground font-mono truncate">
+                        <div className="text-xs text-muted-foreground font-mono truncate">
                           {h.referenceNumber ? `Ref: ${h.referenceNumber} · ` : ""}
                           {h.originalFileName}
                         </div>
@@ -320,7 +320,7 @@ export function DmsSearchView({
                       <td className="py-2.5 px-3">
                         {h.approvalStatus === "PENDING" ? "Waiting for QC" : h.approvalStatus === "APPROVED" ? "Approved" : "Rejected"}
                       </td>
-                      <td className="py-2.5 px-3 font-mono text-[11px] text-muted-foreground">{formatBytes(h.fileSizeBytes)}</td>
+                      <td className="py-2.5 px-3 font-mono text-xs text-muted-foreground">{formatBytes(h.fileSizeBytes)}</td>
                     </tr>
                   ))}
                 </tbody>
