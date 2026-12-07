@@ -47,6 +47,7 @@ import {
   type AllCoordinationMasters,
 } from "@/lib/actions/drawing-coordination-masters";
 import type { UnifiedDesignAuditItem } from "@/lib/design/field-audit";
+import { STATUS_ALIAS, canonicalStatus, statusLabel } from "../utils/coordinationStatus";
 
 const fmtDate = (iso?: string | null) =>
   iso
@@ -354,7 +355,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
         if (!t.isClosed && t.coordinationStatusCode !== "DESIGN_ACCEPTED" && t.coordinationStatusCode !== "DRAWING_COORDINATION_COMPLETED") return false;
       }
 
-      if (statusFilter !== "ALL" && t.coordinationStatusCode !== statusFilter) return false;
+      if (statusFilter !== "ALL" && canonicalStatus(t.coordinationStatusCode) !== canonicalStatus(statusFilter)) return false;
       if (deptFilter !== "ALL" && t.receivingDepartmentId !== deptFilter) return false;
       if (slaFilter !== "ALL" && t.slaStatusCode !== slaFilter) return false;
       if (
@@ -488,7 +489,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                   </span>
                 )}
                 <span className={`px-2.5 py-0.5 rounded-full border font-semibold ${STAGE_BADGE[sc] || "bg-sunken border-border"}`}>
-                  {sc === "DRAWING_RECEIVED" ? "Design Received" : selected.coordinationStatusName}
+                  {statusLabel(sc, selected.coordinationStatusName)}
                 </span>
                 <span className={`px-2 py-0.5 rounded-full border font-semibold ${SLA_BADGE[selected.slaStatusCode] || SLA_BADGE.WITHIN_SLA}`}>
                   {selected.slaStatusName}
@@ -535,12 +536,12 @@ export const DrawingCoordinationTracker: React.FC = () => {
                   onClick={() =>
                     runAction(
                       () => confirmDrawingReceivedAction({ trackerId: selected.id, revNo: selected.currentRevNo, remarks }),
-                      "Design marked Received."
+                      "Drawing marked received."
                     )
                   }
                 >
                   <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
-                  Mark Design Received
+                  Mark drawing received
                 </AppButton>
               ) : sc === "RETURNED_FOR_REVISION" || sc === "QUERY_RAISED" ? (
                 <AppButton
@@ -562,9 +563,9 @@ export const DrawingCoordinationTracker: React.FC = () => {
                           trackerId: selected.id,
                           outcomeCode: "ACCEPT",
                           revNo: selected.currentRevNo,
-                          remarks: remarks || "Design accepted by Receiving Department",
+                          remarks: remarks || "Drawing accepted by the receiving department",
                         }),
-                      "Design marked Accepted and coordination completed."
+                      "Drawing accepted and coordination completed."
                     )
                   }
                 >
@@ -593,7 +594,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                   onChange={(e) => {
                     const nextCode = e.target.value;
                     if (!nextCode || nextCode === sc) return;
-                    const label = masterTaskStatuses.find((s) => s.code === nextCode)?.name || nextCode;
+                    const label = statusLabel(nextCode, masterTaskStatuses.find((s) => s.code === nextCode)?.name);
                     void runAction(
                       () => updateDesignTaskTrackingStatusAction({ trackerId: selected.id, statusCode: nextCode }),
                       `Tracking status updated to ${label}.`
@@ -602,17 +603,19 @@ export const DrawingCoordinationTracker: React.FC = () => {
                   className="-ml-1 h-7 w-full cursor-pointer rounded-md border border-transparent bg-transparent px-1 text-xs font-semibold text-foreground outline-none hover:border-border focus:border-primary"
                 >
                   {!masterTaskStatuses.some((s) => s.code === effectiveStatusCode) && (
-                    <option value={effectiveStatusCode}>{sc === "DRAWING_RECEIVED" ? "Design Received" : selected.coordinationStatusName}</option>
+                    <option value={effectiveStatusCode}>{statusLabel(sc, selected.coordinationStatusName)}</option>
                   )}
-                  {masterTaskStatuses.map((s) => (
-                    <option key={s.id} value={s.code}>
-                      {s.name}
-                    </option>
-                  ))}
+                  {masterTaskStatuses
+                    .filter((s) => !(s.code === "DRAWING_COORDINATION_COMPLETED" && masterTaskStatuses.some((x) => x.code === "DESIGN_ACCEPTED")))
+                    .map((s) => (
+                      <option key={s.id} value={s.code}>
+                        {statusLabel(s.code, s.name)}
+                      </option>
+                    ))}
                 </select>
               ) : (
                 <span className="text-xs font-semibold text-foreground truncate">
-                  {sc === "DRAWING_RECEIVED" ? "Design Received" : selected.coordinationStatusName}
+                  {statusLabel(sc, selected.coordinationStatusName)}
                 </span>
               )}
             </div>
@@ -957,7 +960,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                                     revNo: selected.currentRevNo,
                                     remarks,
                                   }),
-                                outcomeCode === "ACCEPT" ? "Design Accepted." : "Query / Status sent to Sender."
+                                outcomeCode === "ACCEPT" ? "Drawing accepted." : "Query / Status sent to Sender."
                               )
                             }
                           >
@@ -1618,9 +1621,9 @@ export const DrawingCoordinationTracker: React.FC = () => {
               className="rounded-[var(--radius-input)] border border-border bg-surface px-2.5 min-h-10 sm:h-9 text-xs font-medium text-foreground"
             >
               <option value="ALL">All workflow statuses</option>
-              {(masters?.statuses || []).map((s) => (
+              {(masters?.statuses || []).filter((s) => !STATUS_ALIAS[s.code]).map((s) => (
                 <option key={s.id} value={s.code}>
-                  {s.name}
+                  {statusLabel(s.code, s.name)}
                 </option>
               ))}
             </select>
@@ -1776,7 +1779,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                       <td className="py-2.5 px-3 font-mono font-semibold">R{t.currentRevNo}</td>
                       <td className="py-2.5 px-3">
                         <span className={`inline-block px-2 py-0.5 rounded-full border text-[11px] font-semibold ${STAGE_BADGE[t.coordinationStatusCode] || "bg-sunken border-border"}`}>
-                          {t.coordinationStatusName}
+                          {statusLabel(t.coordinationStatusCode, t.coordinationStatusName)}
                         </span>
                         {t.pendingAction && (
                           <div className="text-[10px] text-primary mt-0.5">{t.pendingAction}</div>

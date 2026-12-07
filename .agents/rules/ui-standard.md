@@ -163,3 +163,9 @@ Show 25 more · 25 of 120
 - [ ] Dates `07 Dec 2026`; India "today"; money with ₹ and unit; nothing invented.
 - [ ] Checked at 390×844 and 1366×800 with real data; no sideways scroll; nothing under the bottom bar.
 - [ ] Preview shown and "go" received if layout or behaviour changed; no functionality changed without approval.
+
+---
+
+## 8. Owner decisions (keep these; don't reverse them without the owner)
+
+- **Design & Drawing status names — "keep Drawing" (7 Dec 2026).** On screen the coordination statuses read **"Drawing received"** and **"Drawing coordination completed"**. The workflow codes `DESIGN_RECEIVED` and `DESIGN_ACCEPTED` stay in the data, but they are shown with those same two names, and status filters treat each pair as one status. Use `statusLabel()` / `canonicalStatus()` from `Design_Tracking/src/utils/coordinationStatus.ts` wherever a coordination status is shown or filtered; never show "Design received" or "Design accepted" as separate statuses.

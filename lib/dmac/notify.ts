@@ -212,7 +212,7 @@ export async function notifyDrawingEvent(
       "Drawing Auto-Received on View": `${revision} was viewed by the Receiving Department and automatically marked Received.`,
       "Drawing Department Transferred": `${revision} was transferred to ${extra.responsible_department || "receiving department"} scope.`,
       "Drawing Query Raised": `A query/clarification was raised on ${revision}.`,
-      "Drawing Accepted": `${revision} was marked Design Accepted and coordination completed.`,
+      "Drawing Accepted": `${revision} was accepted and drawing coordination completed.`,
     };
 
     await queueBusinessEvent("Design", event, {

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { statusLabel } from "../utils/coordinationStatus";
 import {
   ArrowLeft,
   ChevronDown,
@@ -370,7 +371,7 @@ export const LiveTenderMatrixView: React.FC = () => {
             </div>
             <div>
               <div className="text-[11px] text-muted-foreground">Coordination Status</div>
-              <div>{selectedDrawing.coordinationStatusName || "—"}</div>
+              <div>{selectedDrawing.coordinationStatusCode ? statusLabel(selectedDrawing.coordinationStatusCode, selectedDrawing.coordinationStatusName) : selectedDrawing.coordinationStatusName || "—"}</div>
             </div>
             {selectedDrawing.lastReturnReason && (
               <div className="col-span-full p-2.5 rounded-lg border border-danger-border bg-danger-soft/50 text-danger-text">

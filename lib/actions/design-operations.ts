@@ -410,7 +410,7 @@ export async function acknowledgeLiveTransmittalAction(transmittalId: string, no
             .from("drawing_coordination_tracker")
             .update({
               coordination_status_code: "DRAWING_RECEIVED",
-              pending_action: "Confirm Design Received / Start Review",
+              pending_action: "Confirm drawing received / start review",
               last_received_at: nowIso,
               last_received_by: user.id,
               last_received_rev_no: tr.current_rev_no,
