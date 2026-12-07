@@ -181,6 +181,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
   const [panelInitialEditing, setPanelInitialEditing] = useState<boolean>(false);
   const [openActionMenuId, setOpenActionMenuId] = useState<string | null>(null);
   const [actionMenuPos, setActionMenuPos] = useState<{ top: number; right: number } | null>(null);
+  const [openFolderMenuId, setOpenFolderMenuId] = useState<string | null>(null);
   const [docViewerZoom, setDocViewerZoom] = useState<number>(1);
 
   // Which list the main area shows, and what the person may do in the open folder
@@ -881,7 +882,16 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                 )}
               </div>
 
-              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 min-w-0 max-w-full">
+              <div className="flex flex-wrap items-center gap-2 min-w-0 w-full sm:w-auto">
+                <button
+                  aria-label="Refresh folders"
+                  type="button"
+                  onClick={loadFolderTree}
+                  className="h-9 w-9 shrink-0 inline-flex items-center justify-center bg-surface hover:bg-sunken rounded-lg text-muted-foreground hover:text-foreground border border-border cursor-pointer"
+                  title="Refresh folders"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                </button>
                 <select
                   aria-label="Jump to folder"
                   value={selectedFolder?.id || ""}
@@ -898,13 +908,13 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                     const found = findNode(folders);
                     if (found && found.canOpen !== false) setSelectedFolder(found);
                   }}
-                  className="h-9 text-xs rounded-lg bg-surface border border-border px-2.5 text-foreground min-w-0 w-full sm:w-52"
+                  className="h-9 text-xs rounded-lg bg-surface border border-border px-2.5 text-foreground w-48 max-w-full shrink-0"
                 >
                   {openableFlatFolders.map((f) => (
                     <option key={f.id} value={f.id}>{f.name}</option>
                   ))}
                 </select>
-                <div className="relative flex-1 sm:w-48 min-w-0">
+                <div className="relative flex-1 sm:flex-none sm:w-48 min-w-[140px]">
                   <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                   <input
                     type="text"
@@ -914,120 +924,132 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                     className="h-9 w-full text-xs rounded-lg bg-surface border border-border pl-8 pr-2.5 text-foreground focus:ring-1 focus:ring-ring"
                   />
                 </div>
-                <button
-                  aria-label="Refresh folders"
-                  type="button"
-                  onClick={loadFolderTree}
-                  className="h-9 w-9 shrink-0 inline-flex items-center justify-center bg-surface hover:bg-sunken rounded-lg text-muted-foreground hover:text-foreground border border-border cursor-pointer"
-                  title="Refresh folders"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                </button>
               </div>
             </div>
 
             {currentSubfolders.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 gap-2.5">
-                {currentSubfolders.map((sub) => (
-                  <div
-                    key={sub.id}
-                    onClick={() => {
-                      if (sub.canOpen !== false) setSelectedFolder(sub);
-                    }}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
-                        e.preventDefault();
-                        (e.currentTarget as HTMLElement).click();
-                      }
-                    }}
-                    className="group flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg border border-border bg-surface hover:bg-sunken hover:border-primary/40 cursor-pointer transition-all text-xs min-h-[44px]"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <Dms3dFolderIcon folderName={sub.name} colorToken={sub.colorToken} className="h-5 w-5 shrink-0" />
-                      <span className="font-medium truncate text-foreground">{sub.name}</span>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      {sub.documentCount !== undefined && sub.documentCount > 0 && (
-                        <span className="text-[11px] font-mono text-muted-foreground px-1.5 py-0.5 rounded-full bg-sunken border border-border">
-                          {sub.documentCount}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
+                {currentSubfolders.map((sub) => {
+                  const menuOpen = openFolderMenuId === sub.id;
+                  return (
+                    <div
+                      key={sub.id}
+                      onClick={() => {
+                        if (sub.canOpen !== false) setSelectedFolder(sub);
+                      }}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                          e.preventDefault();
+                          (e.currentTarget as HTMLElement).click();
+                        }
+                      }}
+                      className={`group relative flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg border border-border bg-surface hover:bg-sunken hover:border-primary/40 cursor-pointer transition-all text-xs min-h-[44px] ${
+                        menuOpen ? "z-40 border-primary/50" : ""
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <Dms3dFolderIcon folderName={sub.name} colorToken={sub.colorToken} className="h-5 w-5 shrink-0" />
+                        <span className="font-medium truncate text-foreground" title={sub.name}>
+                          {sub.name}
                         </span>
-                      )}
-                      {sub.canOpen !== false && (
-                        <>
-                          <button
-                            aria-label="Folder info & audit log"
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setInfoAuditFolderId(sub.id);
-                            }}
-                            className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-accent-soft text-muted-foreground hover:text-primary transition-opacity"
-                            title="Folder info & audit log"
-                          >
-                            <Info className="h-3.5 w-3.5" />
-                          </button>
-                          {(sub.rights?.admin || sub.rights?.manage) && (
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                        {sub.documentCount !== undefined && sub.documentCount > 0 && (
+                          <span className="text-[11px] font-mono text-muted-foreground px-1.5 py-0.5 rounded-full bg-sunken border border-border">
+                            {sub.documentCount}
+                          </span>
+                        )}
+                        {sub.canOpen !== false && (
+                          <div className="relative">
                             <button
-                              aria-label="Edit folder"
+                              aria-label={`Actions for ${sub.name}`}
                               type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setEditingFolder(sub);
-                              }}
-                              className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-accent-soft text-muted-foreground hover:text-primary transition-opacity"
-                              title="Edit folder & color"
+                              onClick={() => setOpenFolderMenuId(menuOpen ? null : sub.id)}
+                              className="h-7 w-7 inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-accent-soft transition-colors cursor-pointer"
+                              title="Folder actions"
                             >
-                              <Pencil className="h-3.5 w-3.5" />
+                              <MoreVertical className="h-3.5 w-3.5" />
                             </button>
-                          )}
-                          {(sub.rights?.admin || sub.rights?.manage) && sub.parentId && (
-                            <button
-                              aria-label="Transfer folder"
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setTransferDialog({ mode: "FOLDER", sourceFolder: sub });
-                              }}
-                              className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-accent-soft text-muted-foreground hover:text-primary transition-opacity"
-                              title="Transfer folder"
-                            >
-                              <ArrowRightLeft className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                          {(sub.rights?.admin || sub.rights?.manage) && sub.parentId && (
-                            <button
-                              aria-label="Delete folder"
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleDeleteFolder(sub);
-                              }}
-                              className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-danger-soft text-muted-foreground hover:text-danger-text transition-opacity"
-                              title="Delete folder"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                          <button
-                            aria-label="Folder access & permissions"
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setFolderForPermissions(sub);
-                              setShowPermissionsModal(true);
-                            }}
-                            className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-accent-soft text-muted-foreground hover:text-primary transition-opacity"
-                            title="Folder access & permissions"
-                          >
-                            <ShieldCheck className="h-3.5 w-3.5" />
-                          </button>
-                        </>
-                      )}
+                            {menuOpen && (
+                              <>
+                                <div
+                                  className="fixed inset-0 z-30"
+                                  onClick={() => setOpenFolderMenuId(null)}
+                                />
+                                <div className="absolute right-0 top-full mt-1 z-40 w-48 rounded-lg border border-border bg-elevated shadow-xl py-1 text-left text-xs">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenFolderMenuId(null);
+                                      setInfoAuditFolderId(sub.id);
+                                    }}
+                                    className="w-full px-3 py-1.5 hover:bg-surface flex items-center gap-2 text-foreground cursor-pointer"
+                                  >
+                                    <Info className="h-3.5 w-3.5 text-primary shrink-0" />
+                                    <span>Info &amp; Audit Log</span>
+                                  </button>
+                                  {(sub.rights?.admin || sub.rights?.manage) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenFolderMenuId(null);
+                                        setEditingFolder(sub);
+                                      }}
+                                      className="w-full px-3 py-1.5 hover:bg-surface flex items-center gap-2 text-foreground cursor-pointer"
+                                    >
+                                      <Pencil className="h-3.5 w-3.5 text-primary shrink-0" />
+                                      <span>Edit &amp; Color</span>
+                                    </button>
+                                  )}
+                                  {(sub.rights?.admin || sub.rights?.manage) && sub.parentId && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenFolderMenuId(null);
+                                        setTransferDialog({ mode: "FOLDER", sourceFolder: sub });
+                                      }}
+                                      className="w-full px-3 py-1.5 hover:bg-surface flex items-center gap-2 text-foreground cursor-pointer"
+                                    >
+                                      <ArrowRightLeft className="h-3.5 w-3.5 text-primary shrink-0" />
+                                      <span>Transfer folder</span>
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenFolderMenuId(null);
+                                      setFolderForPermissions(sub);
+                                      setShowPermissionsModal(true);
+                                    }}
+                                    className="w-full px-3 py-1.5 hover:bg-surface flex items-center gap-2 text-foreground cursor-pointer"
+                                  >
+                                    <ShieldCheck className="h-3.5 w-3.5 text-primary shrink-0" />
+                                    <span>Permissions</span>
+                                  </button>
+                                  {(sub.rights?.admin || sub.rights?.manage) && sub.parentId && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenFolderMenuId(null);
+                                        handleDeleteFolder(sub);
+                                      }}
+                                      className="w-full px-3 py-1.5 hover:bg-danger-soft/50 flex items-center gap-2 text-danger-text cursor-pointer"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                                      <span>Delete folder</span>
+                                    </button>
+                                  )}
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
@@ -1161,7 +1183,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                               toast.error(res.error || "Could not update QA reviewer.");
                             }
                           }}
-                          className="bg-transparent text-foreground font-medium outline-none cursor-pointer h-full max-w-[160px]"
+                          className="border-0 bg-transparent text-foreground font-medium outline-none cursor-pointer h-7 py-0 pl-0.5 pr-1 max-w-[160px] shadow-none focus-visible:shadow-none"
                         >
                           <option value="">Unassigned</option>
                           {qaReviewerOptions.map((u) => (
