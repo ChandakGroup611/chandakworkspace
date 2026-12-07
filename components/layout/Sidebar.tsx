@@ -565,6 +565,8 @@ function isItemActive(item: NavItem, pathname: string, searchParams: URLSearchPa
     case "/": return pathname === "/";
     case "/audit": return pathname === "/audit";
     case "/meet": return pathname === "/meet";
+    // "All dashboards" is the list only; "All deliverables" (/dashboards/details) and each dashboard are other pages
+    case "/dashboards": return pathname === "/dashboards";
     case "/design/matrix": return ["/design", "/design/matrix", "/design/dashboard"].includes(pathname);
     case "/vehicle": return pathname === "/vehicle" || pathname === "/vehicle/dashboard";
     case "/design/masters":

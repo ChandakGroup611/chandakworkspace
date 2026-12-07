@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useEffect } from "react";
+import React, { useMemo, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Download, Search, ExternalLink, Layers, Activity, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
@@ -31,17 +31,18 @@ import {
 import { usePermissions } from "@/hooks/usePermissions";
 import { currentBrowserUrl } from "@/lib/navigation/list-state";
 import { toast } from "react-toastify";
+import { todayIST } from "@/lib/utils/date-utils";
 
 const SLICE_LABELS: Record<DashboardSliceKey, string> = {
-  all: "All Deliverables",
-  open: "Open & Active Deliverables",
-  overdue: "Overdue & SLA Breached",
-  due_soon: "Due Today & Next 3 Days",
-  pending_approval: "Pending Approval & Review",
-  unassigned: "Unassigned Deliverables",
-  stalled: "Stalled Items (7+ Days Unchanged)",
-  on_time: "On-Time Resolved Deliverables",
-  recent: "Recent Deliverables",
+  all: "All deliverables",
+  open: "Open and active deliverables",
+  overdue: "Overdue and SLA breached",
+  due_soon: "Due today and next 3 days",
+  pending_approval: "Pending approval and review",
+  unassigned: "Unassigned deliverables",
+  stalled: "Stalled items (7+ days unchanged)",
+  on_time: "Resolved on time",
+  recent: "Recent deliverables",
 };
 
 interface DashboardDetailsFilterState {
@@ -174,12 +175,29 @@ export default function DashboardDetailsClient({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `Dashboard_Details_${new Date().toISOString().split("T")[0]}.csv`;
+    a.download = `All_deliverables_${todayIST()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
-  const pageTitle = urlTitle || SLICE_LABELS[filters.slice] || "Dashboard Deliverables";
+  const pageTitle = urlTitle || SLICE_LABELS[filters.slice] || "All deliverables";
+
+  // Show a page at a time (shared standard §1.2): 25 on phones, 50 on laptops; filters start over.
+  const step = typeof window !== "undefined" && window.innerWidth < 640 ? 25 : 50;
+  const [limit, setLimit] = useState(50);
+  const filterKey = JSON.stringify([filters.slice, filters.query, filters.modules, filters.statuses, filters.departments, filters.assignees]);
+  useEffect(() => {
+    setLimit(step);
+  }, [step, filterKey]);
+  const shown = filtered.slice(0, limit);
+  const sentence = (v?: string | null) => {
+    const t = String(v || "").replace(/_/g, " ").trim();
+    if (!t) return "";
+    return t === t.toUpperCase() ? t[0] + t.slice(1).toLowerCase() : t;
+  };
+  useEffect(() => {
+    if (typeof document !== "undefined") document.title = `${pageTitle} · Chandak Workspace`;
+  }, [pageTitle]);
   const singleModuleHref = filters.modules.length === 1 ? getModuleListHref(filters.modules[0], filters.slice) : null;
 
   return (
@@ -200,8 +218,8 @@ export default function DashboardDetailsClient({
             <h1 className="text-[18px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading truncate">
               {pageTitle}
             </h1>
-            <p className="text-xs text-muted">
-              Detailed operational breakdown across modules, departments, and assignees
+            <p className="text-[13px] text-muted">
+              Every deliverable across modules, departments and assignees
             </p>
           </div>
         </div>
@@ -235,7 +253,7 @@ export default function DashboardDetailsClient({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 w-full">
         <div className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs flex items-center justify-between gap-3">
           <div>
-            <div className="text-xs font-medium text-muted">Total Shown</div>
+            <div className="text-xs font-medium text-muted">Shown</div>
             <div className="text-2xl font-semibold text-foreground tabular-nums mt-0.5">{filtered.length}</div>
           </div>
           <div className="p-2 rounded-lg bg-accent-soft text-accent-soft-text shrink-0">
@@ -244,7 +262,7 @@ export default function DashboardDetailsClient({
         </div>
         <div className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs flex items-center justify-between gap-3">
           <div>
-            <div className="text-xs font-medium text-muted">Open / Active</div>
+            <div className="text-xs font-medium text-muted">Open</div>
             <div className="text-2xl font-semibold text-foreground tabular-nums mt-0.5">{filtered.length - completedCount}</div>
           </div>
           <div className="p-2 rounded-lg bg-info-soft text-info-text shrink-0">
@@ -253,7 +271,7 @@ export default function DashboardDetailsClient({
         </div>
         <div className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs flex items-center justify-between gap-3">
           <div>
-            <div className="text-xs font-medium text-muted">Overdue / Breached</div>
+            <div className="text-xs font-medium text-muted">Overdue or breached</div>
             <div className={`text-2xl font-semibold tabular-nums mt-0.5 ${overdueCount > 0 ? "text-danger-text" : "text-foreground"}`}>{overdueCount}</div>
           </div>
           <div className={`p-2 rounded-lg shrink-0 ${overdueCount > 0 ? "bg-danger-soft text-danger-text" : "bg-sunken text-muted"}`}>
@@ -273,7 +291,7 @@ export default function DashboardDetailsClient({
 
       {/* Structured Slice Pills + Filter Toolbar */}
       <div className="w-full rounded-xl border border-border bg-surface p-3.5 shadow-xs space-y-3">
-        <div className="flex flex-wrap items-center gap-1 rounded-lg bg-sunken p-1 border border-border/60 w-full">
+        <div className="flex items-center gap-1 rounded-lg bg-sunken p-1 border border-border/60 w-full overflow-x-auto [&>*]:shrink-0">
           {(Object.keys(SLICE_LABELS) as DashboardSliceKey[]).map((key) => {
             const active = filters.slice === key;
             return (
@@ -294,15 +312,15 @@ export default function DashboardDetailsClient({
                   : key === "overdue"
                   ? "Overdue"
                   : key === "due_soon"
-                  ? "Due Soon (0–3d)"
+                  ? "Due soon (0–3 days)"
                   : key === "pending_approval"
-                  ? "Pending Approval"
+                  ? "Pending approval"
                   : key === "unassigned"
                   ? "Unassigned"
                   : key === "stalled"
-                  ? "Stalled (7d+)"
+                  ? "Stalled (7+ days)"
                   : key === "on_time"
-                  ? "On-Time"
+                  ? "On time"
                   : "Recent"}
               </button>
             );
@@ -317,7 +335,7 @@ export default function DashboardDetailsClient({
               value={filters.query}
               onChange={(e) => updateFilter("query", e.target.value)}
               placeholder="Search code, title, assignee…"
-              className="h-9 w-full rounded-md border border-border bg-surface pl-8 pr-3 text-xs text-foreground focus:border-primary focus:outline-none"
+              className="h-10 sm:h-9 w-full rounded-md border border-border bg-surface pl-8 pr-3 text-[13px] text-foreground focus:border-primary focus:outline-none"
             />
           </div>
 
@@ -352,8 +370,57 @@ export default function DashboardDetailsClient({
         </div>
       </div>
 
-      {/* Detailed Responsive Table */}
-      <AppTableContainer>
+      {/* Phones (board 21): one compact card per deliverable */}
+      {filtered.length > 0 && (
+        <div className="sm:hidden space-y-2">
+          {shown.map((m, idx) => {
+            const diff = getDaysUntilDue(m.dueDate);
+            const resolved = isItemResolved(m);
+            const href = getRecordHref(m, currentBrowserUrl());
+            const reqPerm = getRequiredPermissionForRecord(m);
+            const canOpen = !reqPerm ? true : Array.isArray(reqPerm) ? hasAnyPermission(reqPerm) : hasPermission(reqPerm);
+            return (
+              <button
+                key={`card-${m.module}-${m.id}-${idx}`}
+                type="button"
+                onClick={() => {
+                  if (!canOpen) {
+                    toast.info(`You do not have permission to view ${m.module || "this transaction"}.`);
+                    return;
+                  }
+                  router.push(href);
+                }}
+                className="w-full text-left rounded-xl border border-border bg-surface px-3.5 py-3 shadow-xs space-y-1"
+              >
+                <span className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-semibold text-primary truncate">{m.code || "—"}</span>
+                  <AppBadge
+                    variant={resolved ? "success" : m.isOverdue || m.slaBreached ? "danger" : String(m.status).toLowerCase().includes("review") ? "warning" : "info"}
+                    className="text-xs shrink-0"
+                  >
+                    {m.status}
+                  </AppBadge>
+                </span>
+                <span className="block text-[14px] font-semibold text-foreground leading-snug line-clamp-2">{m.title}</span>
+                <span className="block text-[12.5px] text-muted-foreground">
+                  {[
+                    m.user || "Unassigned",
+                    m.workspaceName || m.module,
+                  ].filter(Boolean).join(" · ")}
+                  {" · "}
+                  <span className={m.dueDate && !resolved && diff !== null && diff < 0 ? "text-danger-text font-semibold" : ""}>
+                    {m.dueDate ? `due ${formatDate(m.dueDate)}` : "no due date"}
+                  </span>
+                  {m.priority ? ` · ${sentence(m.priority)}` : ""}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Laptops: the table */}
+      <AppTableContainer className={filtered.length > 0 ? "hidden sm:block" : undefined}>
         {filtered.length === 0 ? (
           <div className="p-8">
             <EmptyState
@@ -368,7 +435,7 @@ export default function DashboardDetailsClient({
             />
           </div>
         ) : (
-          <AppTable cardsOnPhone>
+          <AppTable>
             <AppTableHeader>
               <AppTableRow>
                 <AppTableHead>Code</AppTableHead>
@@ -379,13 +446,13 @@ export default function DashboardDetailsClient({
                 <AppTableHead>Assignee</AppTableHead>
                 <AppTableHead>Priority</AppTableHead>
                 <AppTableHead>Status</AppTableHead>
-                <AppTableHead>Due Date</AppTableHead>
+                <AppTableHead>Due date</AppTableHead>
                 <AppTableHead className="text-right">Ageing</AppTableHead>
                 <AppTableHead className="text-right">Open</AppTableHead>
               </AppTableRow>
             </AppTableHeader>
             <AppTableBody>
-              {filtered.map((m, idx) => {
+              {shown.map((m, idx) => {
                 const diff = getDaysUntilDue(m.dueDate);
                 const resolved = isItemResolved(m);
                 const href = getRecordHref(m, currentBrowserUrl());
@@ -410,7 +477,7 @@ export default function DashboardDetailsClient({
                       {m.title}
                     </AppTableCell>
                     <AppTableCell>
-                      <AppBadge variant="neutral" className="text-[11px]">
+                      <AppBadge variant="neutral" className="text-xs">
                         {m.module}
                       </AppBadge>
                     </AppTableCell>
@@ -424,7 +491,7 @@ export default function DashboardDetailsClient({
                       {m.user || "Unassigned"}
                     </AppTableCell>
                     <AppTableCell className="text-xs text-muted-foreground whitespace-nowrap">
-                      {m.priority || "Standard"}
+                      {sentence(m.priority) || "Standard"}
                     </AppTableCell>
                     <AppTableCell>
                       <AppBadge
@@ -437,7 +504,7 @@ export default function DashboardDetailsClient({
                             ? "warning"
                             : "info"
                         }
-                        className="text-[11px]"
+                        className="text-xs"
                       >
                         {m.status}
                       </AppBadge>
@@ -464,6 +531,17 @@ export default function DashboardDetailsClient({
           </AppTable>
         )}
       </AppTableContainer>
+
+      {filtered.length > shown.length && (
+        <div className="flex flex-col items-center gap-1 pb-2">
+          <AppButton variant="outline" size="sm" onClick={() => setLimit((l) => l + step)} className="min-h-11 sm:min-h-9">
+            Show {Math.min(step, filtered.length - shown.length)} more
+          </AppButton>
+          <span className="text-xs text-muted">
+            {shown.length} of {filtered.length}
+          </span>
+        </div>
+      )}
     </div>
   );
 }
