@@ -213,6 +213,8 @@ export default function LoginPage() {
       setLoading(true);
       const newToken = crypto.randomUUID();
       if (typeof window !== "undefined") {
+        // play the gold Chandak opening once on the first page after signing in (owner, 7 Dec 2026)
+        try { sessionStorage.setItem("cw_boot_next", "1"); } catch {}
         localStorage.setItem("app_session_token", newToken);
         if (user?.id) localStorage.setItem("chandak_messenger_user_id", user.id);
         if (user?.email) localStorage.setItem("chandak_messenger_user_email", user.email);
@@ -293,6 +295,8 @@ export default function LoginPage() {
       }
 
       const callbackUrl = `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
+      // play the gold Chandak opening on the first page after Microsoft sign-in (owner, 7 Dec 2026)
+      try { sessionStorage.setItem("cw_boot_next", "1"); } catch {}
 
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'azure',
@@ -383,7 +387,7 @@ export default function LoginPage() {
 
             {/* Desktop Notification Alert Enable */}
             {notifPerm === "default" && (
-              <div className="mb-5 flex items-center justify-between gap-3 rounded-lg border border-info-border bg-info-soft p-3 text-xs text-foreground animate-in fade-in duration-200">
+              <div className="mb-5 hidden items-center justify-between gap-3 rounded-lg border border-info-border bg-info-soft p-3 text-xs lg:flex text-foreground animate-in fade-in duration-200">
                 <div className="flex items-center gap-2">
                   <Bell className="h-4 w-4 text-info-text shrink-0" />
                   <span className="font-medium">Get desktop message alerts even when logged out</span>

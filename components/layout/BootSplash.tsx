@@ -5,8 +5,8 @@
  * Opening screen of the installed app (owner, 7 Dec 2026): the Chandak pyramid (loader style C)
  * in shiny gold on a dark background, building and turning for about two seconds when the app is launched from
  * the home screen. It carries on seamlessly from the phone's own splash (dark background + the
- * gold app icon, see app/manifest.ts). Shown once per launch, only in the installed app; never
- * in a normal browser tab. Styles: app/styles/loader.css (.gp-*, .cw-boot).
+ * gold app icon, see app/manifest.ts). Shown once when the installed app is launched, and once
+ * right after every sign-in (password or Microsoft), on phones and laptops alike. Never on /login. Styles: app/styles/loader.css (.gp-*, .cw-boot).
  */
 import React, { useEffect } from "react";
 
@@ -15,8 +15,13 @@ const PX = 150;
 
 // Runs in <head> before the page paints, so the app never flashes before the opening screen.
 const script = `(function(){try{
+  var p = location.pathname;
+  if (p.indexOf('/login') === 0 || p.indexOf('/auth') === 0) return;
+  var afterLogin = sessionStorage.getItem('cw_boot_next') === '1';
   var standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
-  if (!standalone || sessionStorage.getItem('cw_booted')) return;
+  var appLaunch = standalone && !sessionStorage.getItem('cw_booted');
+  if (!afterLogin && !appLaunch) return;
+  sessionStorage.removeItem('cw_boot_next');
   sessionStorage.setItem('cw_booted', '1');
   document.documentElement.classList.add('cw-booting');
   setTimeout(function(){ document.documentElement.classList.remove('cw-booting','cw-boot-out'); }, 6000);
@@ -30,8 +35,8 @@ export function BootSplash() {
   useEffect(() => {
     const html = document.documentElement;
     if (!html.classList.contains("cw-booting")) return;
-    const out = window.setTimeout(() => html.classList.add("cw-boot-out"), 3500);
-    const done = window.setTimeout(() => html.classList.remove("cw-booting", "cw-boot-out"), 4150);
+    const out = window.setTimeout(() => html.classList.add("cw-boot-out"), 3900);
+    const done = window.setTimeout(() => html.classList.remove("cw-booting", "cw-boot-out"), 4550);
     return () => {
       window.clearTimeout(out);
       window.clearTimeout(done);
@@ -59,10 +64,7 @@ export function BootSplash() {
         </div>
       </div>
       <div className="cw-boot-word">CHANDAK</div>
-      <div className="cw-boot-motto">
-        <span>Promises made.</span>
-        <span>Promises kept.</span>
-      </div>
+      <div className="cw-boot-motto">PROMISES MADE. PROMISES KEPT.</div>
     </div>
   );
 }

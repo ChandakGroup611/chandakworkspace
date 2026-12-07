@@ -89,10 +89,8 @@ html.cw-boot-out .cw-boot { opacity: 0; pointer-events: none; }
 .cw-boot .gp-glow { animation: gp-pulse 2.8s ease-in-out 1s infinite; }
 @keyframes gp-pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.18); opacity: 0.7; } }
 .cw-boot-word { animation: cwl-show 0.6s cubic-bezier(0.22, 1, 0.36, 1) 1.55s both; }
-.cw-boot-motto { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 4px; }
-.cw-boot-motto span { font: 600 19px/1.3 var(--font-inter, system-ui), sans-serif; letter-spacing: 0.01em; color: #f6e7b8;
-  animation: cw-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
-.cw-boot-motto span:first-child { animation-delay: 1.85s; }
-.cw-boot-motto span:last-child { animation-delay: 2.2s; color: #fde58f; }
+.cw-boot-motto { white-space: nowrap; margin-top: 2px; padding-left: 0.22em; font: 500 13px/1.2 var(--font-inter, system-ui), sans-serif; letter-spacing: 0.22em;
+  color: #f6e7b8; animation: cw-rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) 1.9s both; }
+@media (min-width: 640px) { .cw-boot-motto { font-size: 15px; } }
 @keyframes cw-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .gp-spin, .gp-tp, .cw-boot .gp-b, .cw-boot .gp-glow, .cw-boot-word, .cw-boot-motto span { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .gp-spin, .gp-tp, .cw-boot .gp-b, .cw-boot .gp-glow, .cw-boot-word, .cw-boot-motto { animation: none !important; } }
