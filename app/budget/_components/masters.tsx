@@ -256,7 +256,7 @@ function ProjectsMaster({
     <section className="panel">
       <div className="panel-head">
         <div>
-          <h2>Project Master</h2>
+          <h2>Projects</h2>
           <span className="sub">
             All registered development projects with their codes, financial calendars, and locations.
           </span>
@@ -315,11 +315,11 @@ function ProjectsMaster({
           <thead>
             <tr>
               <th>Code</th>
-              <th className="label">Project Name</th>
+              <th className="label">Project name</th>
               <th>Location</th>
-              <th>FY Start Month</th>
+              <th>FY start month</th>
               <th className="n">Towers</th>
-              <th className="n">Cost Heads</th>
+              <th className="n">Cost heads</th>
               {editable && <th className="actions-col">Actions</th>}
             </tr>
           </thead>
@@ -371,7 +371,7 @@ function ProjectsMaster({
             {filtered.length === 0 && (
               <tr>
                 <td colSpan={editable ? 7 : 6} className="sub text-center py-6">
-                  No projects matching &quot;{search}&quot;.
+                  {search.trim() ? <>No projects matching &quot;{search}&quot;.</> : "No projects yet. Add the first one with Add project."}
                 </td>
               </tr>
             )}
@@ -454,7 +454,7 @@ function ProjectFormDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base font-semibold">
             <Building2 className="h-5 w-5 text-primary" />
-            {project ? `Edit Project · ${project.name}` : "Create New Project"}
+            {project ? `Edit project · ${project.name}` : "Add project"}
           </DialogTitle>
         </DialogHeader>
 
@@ -467,7 +467,7 @@ function ProjectFormDialog({
 
         <div className="budget-modal-grid">
           <div className="budget-modal-field sm:col-span-2">
-            <label htmlFor="pm-name">Project Name *</label>
+            <label htmlFor="pm-name">Project name *</label>
             <input
               id="pm-name"
               type="text"
@@ -479,7 +479,7 @@ function ProjectFormDialog({
           </div>
 
           <div className="budget-modal-field">
-            <label htmlFor="pm-code">Project Code *</label>
+            <label htmlFor="pm-code">Project code *</label>
             <input
               id="pm-code"
               type="text"
@@ -490,21 +490,21 @@ function ProjectFormDialog({
           </div>
 
           <div className="budget-modal-field">
-            <label htmlFor="pm-fy">FY Start Month</label>
+            <label htmlFor="pm-fy">FY start month</label>
             <select
               id="pm-fy"
               value={fyMonth}
               onChange={(e) => setFyMonth(Number(e.target.value))}
             >
-              <option value={4}>April (Standard India FY)</option>
-              <option value={1}>January (Calendar Year)</option>
+              <option value={4}>April (standard India FY)</option>
+              <option value={1}>January (calendar year)</option>
               <option value={7}>July</option>
               <option value={10}>October</option>
             </select>
           </div>
 
           <div className="budget-modal-field sm:col-span-2">
-            <label htmlFor="pm-loc">Location / Site Address</label>
+            <label htmlFor="pm-loc">Location / site address</label>
             <input
               id="pm-loc"
               type="text"
@@ -520,7 +520,7 @@ function ProjectFormDialog({
             Cancel
           </AppButton>
           <AppButton size="sm" disabled={pending} onClick={handleSave}>
-            {pending ? "Saving..." : project ? "Save Changes" : "Create Project"}
+            {pending ? "Saving..." : project ? "Save changes" : "Add project"}
           </AppButton>
         </DialogFooter>
       </DialogContent>
@@ -644,10 +644,10 @@ function TowersMaster({
             <tr>
               <th>Project</th>
               <th className="label">Tower / Wing</th>
-              <th>Building Type</th>
+              <th>Building type</th>
               <th className="n">Carpet Area (sft)</th>
               <th className="n">Engg. BUA (sft)</th>
-              <th>Planned OC Date</th>
+              <th>Planned OC date</th>
               {editable && <th className="actions-col">Actions</th>}
             </tr>
           </thead>
@@ -792,7 +792,7 @@ function TowerFormDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base font-semibold">
             <Building2 className="h-5 w-5 text-primary" />
-            {tower ? `Edit Tower · ${tower.name}` : "Add New Tower"}
+            {tower ? `Edit tower · ${tower.name}` : "Add tower"}
           </DialogTitle>
         </DialogHeader>
 
@@ -833,7 +833,7 @@ function TowerFormDialog({
           </div>
 
           <div className="budget-modal-field">
-            <label htmlFor="tm-type">Building Type</label>
+            <label htmlFor="tm-type">Building type</label>
             <select
               id="tm-type"
               value={type}
@@ -848,7 +848,7 @@ function TowerFormDialog({
           </div>
 
           <div className="budget-modal-field">
-            <label htmlFor="tm-oc">Planned OC Date</label>
+            <label htmlFor="tm-oc">Planned OC date</label>
             <input
               id="tm-oc"
               type="date"
@@ -889,7 +889,7 @@ function TowerFormDialog({
             Cancel
           </AppButton>
           <AppButton size="sm" disabled={pending} onClick={handleSave}>
-            {pending ? "Saving..." : tower ? "Save Changes" : "Add Tower"}
+            {pending ? "Saving..." : tower ? "Save changes" : "Add tower"}
           </AppButton>
         </DialogFooter>
       </DialogContent>
@@ -934,7 +934,7 @@ function BuildingTypesMaster({
     <section className="panel">
       <div className="panel-head">
         <div>
-          <h2>Building Types Master</h2>
+          <h2>Building types</h2>
           <span className="sub">
             The 8 standardized corporate building types that determine construction summary grouping and allocation logic.
           </span>
@@ -969,12 +969,12 @@ function BuildingTypesMaster({
         <table>
           <thead>
             <tr>
-              <th className="label">Building Type</th>
-              <th>Category Roll-Up</th>
-              <th className="n">Active Towers</th>
+              <th className="label">Building type</th>
+              <th>Category roll-up</th>
+              <th className="n">Active towers</th>
               <th className="n">Total Carpet (sft)</th>
               <th className="n">Total BUA (sft)</th>
-              <th>Functional Scope</th>
+              <th>Functional scope</th>
             </tr>
           </thead>
           <tbody>
@@ -1039,7 +1039,7 @@ function DepartmentsMaster({
     <section className="panel">
       <div className="panel-head">
         <div>
-          <h2>Departments Master</h2>
+          <h2>Departments</h2>
           <span className="sub">
             Shared by every project. Each department rolls into one category of the Project Budget Summary.
           </span>
@@ -1118,8 +1118,8 @@ function DepartmentsMaster({
             <tr>
               <th className="n">Order</th>
               <th className="label">Department</th>
-              <th>Summary Category</th>
-              <th className="n">Cost Heads</th>
+              <th>Summary category</th>
+              <th className="n">Cost heads</th>
               {editable && <th className="actions-col">Actions</th>}
             </tr>
           </thead>
@@ -1252,7 +1252,7 @@ function DepartmentFormDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base font-semibold">
             <FolderTree className="h-5 w-5 text-primary" />
-            {department ? `Edit Department · ${department.name}` : "Add New Department"}
+            {department ? `Edit department · ${department.name}` : "Add department"}
           </DialogTitle>
         </DialogHeader>
 
@@ -1265,7 +1265,7 @@ function DepartmentFormDialog({
 
         <div className="budget-modal-grid">
           <div className="budget-modal-field sm:col-span-2">
-            <label htmlFor="dept-name">Department Name *</label>
+            <label htmlFor="dept-name">Department name *</label>
             <input
               id="dept-name"
               type="text"
@@ -1277,7 +1277,7 @@ function DepartmentFormDialog({
           </div>
 
           <div className="budget-modal-field">
-            <label htmlFor="dept-cat">Summary Category *</label>
+            <label htmlFor="dept-cat">Summary category *</label>
             <select
               id="dept-cat"
               value={category}
@@ -1292,7 +1292,7 @@ function DepartmentFormDialog({
           </div>
 
           <div className="budget-modal-field">
-            <label htmlFor="dept-sort">Sort Order</label>
+            <label htmlFor="dept-sort">Sort order</label>
             <input
               id="dept-sort"
               type="number"
@@ -1307,7 +1307,7 @@ function DepartmentFormDialog({
             Cancel
           </AppButton>
           <AppButton size="sm" disabled={pending} onClick={handleSave}>
-            {pending ? "Saving..." : department ? "Save Changes" : "Add Department"}
+            {pending ? "Saving..." : department ? "Save changes" : "Add department"}
           </AppButton>
         </DialogFooter>
       </DialogContent>
@@ -1357,7 +1357,7 @@ function CostHeadsMaster({
     <section className="panel">
       <div className="panel-head">
         <div>
-          <h2>Cost Heads Master</h2>
+          <h2>Cost heads</h2>
           <span className="sub">
             Master cost line items (category & sub-category) mapped to departments and summary report rows.
           </span>
@@ -1454,7 +1454,7 @@ function CostHeadsMaster({
               <th>Department</th>
               <th className="label">Category</th>
               <th>Sub-Category</th>
-              <th>Summary Row Mapping</th>
+              <th>Summary row mapping</th>
               <th>Type / Tax</th>
               <th>Status</th>
               {editable && <th className="actions-col">Actions</th>}
@@ -1636,7 +1636,7 @@ function CostHeadFormDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base font-semibold">
             <Layers className="h-5 w-5 text-primary" />
-            {head ? `Edit Cost Head · ${head.category}` : "Add New Cost Head"}
+            {head ? `Edit cost head · ${head.category}` : "Add cost head"}
           </DialogTitle>
         </DialogHeader>
 
@@ -1704,7 +1704,7 @@ function CostHeadFormDialog({
           </div>
 
           <div className="budget-modal-field sm:col-span-2">
-            <label htmlFor="chm-summary">Summary Row Mapping</label>
+            <label htmlFor="chm-summary">Summary row mapping</label>
             <select
               id="chm-summary"
               value={summarySub}
@@ -1734,7 +1734,7 @@ function CostHeadFormDialog({
           {isTax && (
             <>
               <div className="budget-modal-field">
-                <label htmlFor="chm-tax-rule">Select GST Rule</label>
+                <label htmlFor="chm-tax-rule">GST rule</label>
                 <select
                   id="chm-tax-rule"
                   onChange={(e) => {
@@ -1799,7 +1799,7 @@ function CostHeadFormDialog({
             Cancel
           </AppButton>
           <AppButton size="sm" disabled={pending} onClick={handleSave}>
-            {pending ? "Saving..." : head ? "Save Changes" : "Add Cost Head"}
+            {pending ? "Saving..." : head ? "Save changes" : "Add cost head"}
           </AppButton>
         </DialogFooter>
       </DialogContent>
@@ -1827,7 +1827,7 @@ function SummaryRowsMaster({
     <section className="panel">
       <div className="panel-head">
         <div>
-          <h2>Project Budget Summary Categories & Rows</h2>
+          <h2>Budget summary categories and rows</h2>
           <span className="sub">
             Category and sub-category rows of the Project Budget Summary in corporate presentation order.
           </span>
@@ -1963,7 +1963,7 @@ function GstRulesMaster({
           <thead>
             <tr>
               <th className="n">Order</th>
-              <th className="label">Rule Name</th>
+              <th className="label">Rule name</th>
               <th className="n">Rate %</th>
               <th className="n">Eligible Share %</th>
               <th className="n">Effective Tax %</th>
@@ -2101,7 +2101,7 @@ function GstRuleFormDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base font-semibold">
             <Percent className="h-5 w-5 text-primary" />
-            {rule ? `Edit GST Rule · ${rule.name}` : "Add GST Rule"}
+            {rule ? `Edit GST rule · ${rule.name}` : "Add GST rule"}
           </DialogTitle>
         </DialogHeader>
 
@@ -2114,7 +2114,7 @@ function GstRuleFormDialog({
 
         <div className="budget-modal-grid">
           <div className="budget-modal-field sm:col-span-2">
-            <label htmlFor="gr-name">Rule Name *</label>
+            <label htmlFor="gr-name">Rule name *</label>
             <input
               id="gr-name"
               type="text"
@@ -2152,7 +2152,7 @@ function GstRuleFormDialog({
           </div>
 
           <div className="budget-modal-field">
-            <label htmlFor="gr-sort">Sort Order</label>
+            <label htmlFor="gr-sort">Sort order</label>
             <input
               id="gr-sort"
               type="number"
@@ -2179,7 +2179,7 @@ function GstRuleFormDialog({
             Cancel
           </AppButton>
           <AppButton size="sm" disabled={pending} onClick={handleSave}>
-            {pending ? "Saving..." : rule ? "Save Changes" : "Add GST Rule"}
+            {pending ? "Saving..." : rule ? "Save changes" : "Add GST rule"}
           </AppButton>
         </DialogFooter>
       </DialogContent>
@@ -2216,7 +2216,7 @@ function VendorsMaster({
     <section className="panel">
       <div className="panel-head">
         <div>
-          <h2>Vendors Master</h2>
+          <h2>Vendors</h2>
           <span className="sub">
             Approved vendor directory used for recording and tracking contractor and supplier bills.
           </span>
@@ -2274,8 +2274,8 @@ function VendorsMaster({
         <table>
           <thead>
             <tr>
-              <th className="label">Vendor Name</th>
-              <th>Contact Email</th>
+              <th className="label">Vendor name</th>
+              <th>Contact email</th>
               <th>Phone</th>
               <th>Website</th>
               <th>Notes</th>
@@ -2333,7 +2333,7 @@ function VendorsMaster({
             {filtered.length === 0 && (
               <tr>
                 <td colSpan={editable ? 6 : 5} className="sub text-center py-6">
-                  No vendors matching &quot;{search}&quot;.
+                  {search.trim() ? <>No vendors matching &quot;{search}&quot;.</> : "No vendors yet."}
                 </td>
               </tr>
             )}
@@ -2417,7 +2417,7 @@ function VendorFormDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base font-semibold">
             <Users className="h-5 w-5 text-primary" />
-            {vendor ? `Edit Vendor · ${vendor.name}` : "Add New Vendor"}
+            {vendor ? `Edit vendor · ${vendor.name}` : "Add vendor"}
           </DialogTitle>
         </DialogHeader>
 
@@ -2430,7 +2430,7 @@ function VendorFormDialog({
 
         <div className="budget-modal-grid">
           <div className="budget-modal-field sm:col-span-2">
-            <label htmlFor="vm-name">Vendor Name *</label>
+            <label htmlFor="vm-name">Vendor name *</label>
             <input
               id="vm-name"
               type="text"
@@ -2442,7 +2442,7 @@ function VendorFormDialog({
           </div>
 
           <div className="budget-modal-field">
-            <label htmlFor="vm-email">Contact Email</label>
+            <label htmlFor="vm-email">Contact email</label>
             <input
               id="vm-email"
               type="email"
@@ -2453,7 +2453,7 @@ function VendorFormDialog({
           </div>
 
           <div className="budget-modal-field">
-            <label htmlFor="vm-phone">Phone Number</label>
+            <label htmlFor="vm-phone">Phone number</label>
             <input
               id="vm-phone"
               type="tel"
@@ -2491,7 +2491,7 @@ function VendorFormDialog({
             Cancel
           </AppButton>
           <AppButton size="sm" disabled={pending} onClick={handleSave}>
-            {pending ? "Saving..." : vendor ? "Save Changes" : "Add Vendor"}
+            {pending ? "Saving..." : vendor ? "Save changes" : "Add vendor"}
           </AppButton>
         </DialogFooter>
       </DialogContent>

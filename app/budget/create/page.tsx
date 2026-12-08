@@ -1,15 +1,14 @@
 import Link from "next/link";
 import * as D from "@/lib/budget/data";
-import { dmy } from "@/lib/budget/format";
+import { dmy, versionTitle } from "@/lib/budget/format";
 import { CreateBudgetProjectPicker, type ProjectBudgetOption } from "../_components/CreateBudgetProjectPicker";
 import { loadSession } from "../_components/page-data";
 import { Shell } from "../_components/shell";
 
 export const dynamic = "force-dynamic";
 
-function budgetLabel(versionNumber: number): string {
-  return versionNumber <= 1 ? "Original budget" : `Revision R${versionNumber - 1}`;
-}
+/** Same names as the rest of the module: Original budget (R1), Revision 1 (R2), … */
+const budgetLabel = (versionNumber: number) => versionTitle(versionNumber);
 
 function optionFor(
   me: D.Me,
@@ -49,7 +48,7 @@ function optionFor(
       tone: "draft",
       label: `${lbl} draft in progress`,
       detail: `As on ${dmy(open.as_on)}. Pick up where you left off.`,
-      cta: open.number <= 1 ? "Continue draft" : `Continue R${open.number - 1}`,
+      cta: `Continue ${budgetLabel(open.number)}`,
       href: D.canChangeDraft(me, open)
         ? `/budget/${p.id}/create`
         : `/budget/${p.id}/entry?v=${open.number}&mode=form`,
@@ -58,8 +57,7 @@ function optionFor(
   if (!canOpen) return null;
   if (approved) {
     const approvedLbl = budgetLabel(approved.number);
-    const nextRevNo = next - 1;
-    return {
+        return {
       id: p.id,
       name: p.name,
       code: p.code,
@@ -67,8 +65,8 @@ function optionFor(
       towerCount,
       tone: "next",
       label: `${approvedLbl} approved`,
-      detail: `Start Revision R${nextRevNo} from ${approvedLbl}'s figures so you only change what moved.`,
-      cta: `Create revision R${nextRevNo}`,
+      detail: `Start ${budgetLabel(next)} from the figures of ${approvedLbl}, so you only change what moved.`,
+      cta: `Start ${budgetLabel(next)}`,
       href: `/budget/${p.id}/create`,
     };
   }

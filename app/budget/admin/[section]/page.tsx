@@ -54,12 +54,12 @@ export default async function Settings({ params, searchParams }: { params: Promi
       const cats = new Set(((summary.data ?? []) as { category: string }[]).map((r) => r.category)).size;
       const tabs = [
         { key: "projects", label: "Projects", href: "/budget/admin/masters?section=projects", count: projectsList.length, hint: "All development projects with codes, financial calendars, and locations." },
-        { key: "towers", label: "Towers & Buildings", href: "/budget/admin/masters?section=towers", count: towersList.length, hint: "Towers, wings, and subprojects across all projects with areas and building types." },
-        { key: "building-types", label: "Building Types", href: "/budget/admin/masters?section=building-types", count: buildingTypes.length, hint: "Corporate building types that determine construction summary grouping and allocation logic." },
+        { key: "towers", label: "Towers & buildings", href: "/budget/admin/masters?section=towers", count: towersList.length, hint: "Towers, wings, and subprojects across all projects with areas and building types." },
+        { key: "building-types", label: "Building types", href: "/budget/admin/masters?section=building-types", count: buildingTypes.length, hint: "Corporate building types that determine construction summary grouping and allocation logic." },
         { key: "departments", label: "Departments", href: "/budget/admin/masters?section=departments", count: depts.length, hint: "Shared by every project. Each department rolls into one category of the Project Budget Summary." },
-        { key: "cost-heads", label: "Cost Heads", href: "/budget/admin/masters?section=cost-heads", count: headsList.length, hint: "Master line items (category & sub-category) mapped to departments and summary rows." },
-        { key: "summary", label: "Summary Categories", href: "/budget/admin/masters?section=summary", count: cats, hint: "Category and sub-category rows of the Project Budget Summary, in report order." },
-        { key: "gst", label: "GST Rules", href: "/budget/admin/masters?section=gst", count: (gst.data ?? []).length, hint: "GST rules = rate % × eligible share %. Picked when adding a GST cost head." },
+        { key: "cost-heads", label: "Cost heads", href: "/budget/admin/masters?section=cost-heads", count: headsList.length, hint: "Master line items (category & sub-category) mapped to departments and summary rows." },
+        { key: "summary", label: "Summary categories", href: "/budget/admin/masters?section=summary", count: cats, hint: "Category and sub-category rows of the Project Budget Summary, in report order." },
+        { key: "gst", label: "GST rules", href: "/budget/admin/masters?section=gst", count: (gst.data ?? []).length, hint: "GST rules = rate % × eligible share %. Picked when adding a GST cost head." },
         { key: "vendors", label: "Vendors", href: "/budget/admin/masters?section=vendors", count: vendorsList.length, hint: "Approved vendor directory used for recording and tracking contractor and supplier bills." },
       ];
       const validKeys = tabs.map((t) => t.key);

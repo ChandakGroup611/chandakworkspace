@@ -117,7 +117,7 @@ function DetailPreview({ p, projects, busy, onTarget, onSave, onCancel }: {
   const pl = p.payload, s = p.preview;
   const target = projects.find((x) => String(x.id) === p.target);
   const into = !s ? "" : s.into === "new project" ? `a new project ${pl.project.name} with draft R${s.version_number}`
-    : s.into === "open draft" ? `the open draft R${s.version_number} of ${target?.name}` : `a new draft R${s.version_number} of ${target?.name}, copied from its latest approved version`;
+    : s.into === "open draft" ? `the open draft R${s.version_number} of ${target?.name}` : s.version_number === 1 ? `the original budget (draft R1) of ${target?.name}` : `a new draft R${s.version_number} of ${target?.name}, copied from its latest approved version`;
   const sheet = pl.sheet_totals_cr;
   const checks: [string, number | null, number | undefined][] = s ? [["Estimated CTC", sheet.ctc, s.totals.ctc_cr], ["Cost incurred", sheet.incurred, s.totals.incurred_cr], ["Initial budget", sheet.initial, s.totals.initial_cr]] : [];
   return (
@@ -142,7 +142,7 @@ function DetailPreview({ p, projects, busy, onTarget, onSave, onCancel }: {
           <div className="scroll"><table><thead><tr><th>Cost head</th><th className="n">Initial now</th><th className="n">Initial in file</th><th className="n">CTC now</th><th className="n">CTC in file</th><th>Remark</th></tr></thead><tbody>
             {s.changes.map((c, i) => <tr key={i}><td>{c.department} · {c.head}</td><td className="n">{fmt(toCr(c.initial_before))}</td><td className="n">{fmt(toCr(c.initial_after))}</td>
               <td className="n">{fmt(toCr(c.ctc_before))}</td><td className="n">{fmt(toCr(c.ctc_after))}</td><td>{c.remark}</td></tr>)}
-          </tbody></table></div></> : <p className="sub">No budget figure changes.</p>}
+          </tbody></table></div></> : s.lines_changed ? null : <p className="sub">No budget figure changes.</p>}
         {s.adjustments.length > 0 && <><h3>Cost incurred to {dmy(pl.as_on)}</h3>
           <p className="sub">The file holds cumulative cost; only the difference is booked, dated {monthName(pl.as_on)}.</p>
           <div className="scroll"><table><thead><tr><th>Cost head</th><th className="n">Recorded (Cr)</th><th className="n">In file (Cr)</th><th className="n">Entry added</th></tr></thead><tbody>

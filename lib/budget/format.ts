@@ -41,20 +41,20 @@ export function nextQuarterEnd(iso: string) {
 
 /**
  * Formats a version number into user-friendly accounting terminology:
- * Version 1 = "Original Baseline Budget"
+ * Version 1 = "Original budget"
  * Version 2 = "Revision 1 (R2)"
  * Version 3 = "Revision 2 (R3)"
  */
 export function versionTitle(versionNumber: number | null | undefined): string {
   if (versionNumber == null) return "Budget";
-  if (versionNumber === 1) return "Original Baseline Budget";
+  if (versionNumber === 1) return "Original budget";
   return `Revision ${versionNumber - 1} (R${versionNumber})`;
 }
 
 export function versionSubtitle(versionNumber: number | null | undefined): string {
   if (versionNumber == null) return "";
-  if (versionNumber === 1) return "Initial project baseline budget";
-  return `Revision ${versionNumber - 1} against original baseline`;
+  if (versionNumber === 1) return "First budget of the project";
+  return `Revision ${versionNumber - 1} of the original budget`;
 }
 
 /**

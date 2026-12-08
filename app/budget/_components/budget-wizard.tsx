@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { useEffect, useMemo, useState, useRef } from "react";
 import * as W from "@/lib/budget/wizard-actions";
-import { BUILDING_TYPES, RATE_BASES, dmy, fmt } from "@/lib/budget/format";
+import { BUILDING_TYPES, RATE_BASES, dmy, fmt, fmtArea, versionTitle } from "@/lib/budget/format";
+
+/** "Original budget" / "Revision 1 (R2)" for use inside a sentence ("the original budget", "revision 1 (R2)"). */
+const vIn = (k: number | null | undefined) => versionTitle(k).replace(/^[A-Z]/, (c) => c.toLowerCase());
 import { useAction } from "./forms";
 
 // Create budget: one guided form with every input the detail budget workbook carries, so a budget can be
@@ -46,7 +49,7 @@ interface State {
 const STEPS = ["Version", "Project areas", "Towers", "Budget lines", "GST", "Review & save"] as const;
 const AREA_INPUTS: [string, string, string][] = [
   ["total_carpet", "Total carpet area (A)", "sft"], ["sold_area", "Sold area", "sft"], ["eng_area", "Construction area, Engg team", "sft"],
-  ["design_area", "Construction area, Design team", "sft"], ["sale_value_cr", "Total sale value", "Cr"], ["residential_area", "Residential area", "sft"],
+  ["design_area", "Construction area, Design team", "sft"], ["sale_value_cr", "Total sale value", "₹ Cr"], ["residential_area", "Residential area", "sft"],
   ["commercial_area", "Commercial area", "sft"], ["retail_area", "Retail area", "sft"], ["society_sale_area", "Society sale area", "sft"],
 ];
 const CONSTRUCTION_STARTERS = ["Civil & Structure", "MEP Services", "Finishes", "External Development", "Lifts", "Contingency"];
@@ -143,7 +146,7 @@ export function BudgetWizard(props: WizardProps) {
   const allProblems = problems.flat();
   const warnings = [
     ...s.lines.filter((l) => ctcOf(l) === 0).map((l) => `${l.category} has no CTC yet`),
-    ...s.lines.filter((l) => moved(l) && !l.remark.trim()).map((l) => `${l.category}: CTC moved more than 10% from R${props.baseNumber}; a remark is needed before approval`),
+    ...s.lines.filter((l) => moved(l) && !l.remark.trim()).map((l) => `${l.category}: CTC moved more than 10% from the ${vIn(props.baseNumber)}; a remark is needed before approval`),
     ...s.towers.filter((t) => !t.type).map((t) => `${t.name} has no building type (its construction cost will not show on the Summary)`),
   ];
 
@@ -173,7 +176,7 @@ export function BudgetWizard(props: WizardProps) {
       setDirty(false);
       try { localStorage.removeItem(store); } catch { }
       setSaved(r.versionNumber);
-      toast.success(props.draftNumber ? `R${r.versionNumber} saved.` : `R${r.versionNumber} created as a draft.`);
+      toast.success(props.draftNumber ? `${versionTitle(r.versionNumber)} saved.` : `${versionTitle(r.versionNumber)} created as a draft.`);
       // land on the budget's own page, which says where it lives and what comes next
       router.push(`/budget/${props.projectId}/view?v=${r.versionNumber}&saved=${props.draftNumber ? "updated" : "created"}`);
       router.refresh();
@@ -186,7 +189,7 @@ export function BudgetWizard(props: WizardProps) {
 
   if (saved != null) return (
     <section className="panel wz-done">
-      <h2>{saved === 1 ? "Original budget saved as a draft" : `Revision R${saved - 1} saved as a draft`}</h2>
+      <h2>{saved === 1 ? "Original budget saved as a draft" : `${versionTitle(saved)} saved as a draft`}</h2>
       <p className="sub">Every figure is in the budget now. Balance, variance, GST and totals are worked out. When it is final, send it for sign-off from the Overview.</p>
       <div className="actions-group">
         <Link className="btn-action primary" href={`/budget/${props.projectId}/overview?v=${saved}`}>Overview and sign-off</Link>
@@ -208,7 +211,7 @@ export function BudgetWizard(props: WizardProps) {
           {STEPS.map((label, i) => <button key={label} type="button" onClick={() => go(i)} className={problems[i].length ? "has-problem" : ""}>
             {problems[i].length ? <span className="step-badge">!</span> : null}{i === 5 ? "Totals & checks" : label}</button>)}
         </nav>
-        <span className="wz-sheet-total">CTC <b>{fmt(grand.ctc)} Cr</b>{dirty ? <em> · unsaved changes</em> : <em> · no changes</em>}</span>
+        <span className="wz-sheet-total">CTC <b>₹{fmt(grand.ctc)} Cr</b>{dirty ? <em> · unsaved changes</em> : <em> · no changes</em>}</span>
         <div className="actions-group">
           <Link className="btn-action" href={`/budget/${props.projectId}/view?v=${number}`}>Cancel</Link>
           <button type="button" className="btn-action primary" disabled={pending || !dirty || allProblems.length > 0} title={allProblems.length ? `Fix first: ${allProblems[0]}` : !dirty ? "Nothing changed yet" : undefined} onClick={save}>{pending ? "Saving…" : "Save changes"}</button>
@@ -226,8 +229,8 @@ export function BudgetWizard(props: WizardProps) {
       <section className={`panel wz-body${sheet ? " wz-sheet" : ""}`}>
         {show(0) && <div className="wz-sec" id="wz-sec-0">
           <fieldset disabled={readOnly} className={readOnly ? "wz-ro record-readonly" : "wz-ro"}>
-          <h2>{number === 1 ? `Original budget · ${props.projectName}` : `Revision R${number - 1} · ${props.projectName}`}</h2>
-          <p className="sub">{readOnly ? `Viewing R${number} as it was entered${props.baseNumber ? `, starting from R${props.baseNumber}` : ""}. Use Next to walk through every step.` : props.draftNumber ? `You are changing draft R${props.draftNumber}.` : props.baseNumber ? `Saving opens R${number} as a draft, starting from the figures of approved R${props.baseNumber}; change what is different below.` : "This is the first budget of the project."}</p>
+          <h2>{number === 1 ? `Original budget · ${props.projectName}` : `${versionTitle(number)} · ${props.projectName}`}</h2>
+          <p className="sub">{readOnly ? `Viewing the ${vIn(number)} as it was entered${props.baseNumber ? `, starting from the ${vIn(props.baseNumber)}` : ""}. Use Next to walk through every step.` : props.draftNumber ? `You are changing the draft ${vIn(props.draftNumber)}.` : props.baseNumber ? `Saving opens ${vIn(number)} as a draft, starting from the figures of the approved ${vIn(props.baseNumber)}; change what is different below.` : "This is the first budget of the project."}</p>
           <div className="mg-row">
             <label>Figures as on *<input type="date" value={s.asOn} onChange={(e) => up((x) => ({ ...x, asOn: e.target.value }))} /></label>
             <label style={{ flex: 1, minWidth: 260 }}>Reason for this version<input type="text" value={s.reason} placeholder="For example: Q3 FY2026-27 revision" onChange={(e) => up((x) => ({ ...x, reason: e.target.value }))} /></label>
@@ -238,7 +241,7 @@ export function BudgetWizard(props: WizardProps) {
 
         {show(1) && <div className="wz-sec" id="wz-sec-1">
           <fieldset disabled={readOnly} className={readOnly ? "wz-ro record-readonly" : "wz-ro"}>
-          <h2>{number === 1 ? "Project areas · Original budget" : `Project areas · Revision R${number - 1}`}</h2>
+          <h2>{number === 1 ? "Project areas · Original budget" : `Project areas · ${versionTitle(number)}`}</h2>
           <p className="sub">The areas of the workbook header. Rates per sq ft and PSF figures use them.</p>
           <div className="wz-areas">
             {AREA_INPUTS.map(([k, label, unit]) => (
@@ -288,10 +291,10 @@ export function BudgetWizard(props: WizardProps) {
             <nav className="wz-dept-list" aria-label="Departments">
               {all.map(({ d, ctc, count }) => (
                 <button key={d.id} type="button" aria-current={d.id === cur.id ? "true" : undefined} onClick={() => setDept(d.id)}>
-                  <span>{d.name}</span><small>{count} line{count === 1 ? "" : "s"} · {fmt(ctc)} Cr</small>
+                  <span>{d.name}</span><small>{count} line{count === 1 ? "" : "s"} · ₹{fmt(ctc)} Cr</small>
                 </button>
               ))}
-              <div className="wz-grand"><span>All departments</span><b>{fmt(grand.ctc)} Cr</b></div>
+              <div className="wz-grand"><span>All departments</span><b>₹{fmt(grand.ctc)} Cr</b></div>
             </nav>
             <fieldset disabled={readOnly} className={readOnly ? "wz-dept wz-ro record-readonly" : "wz-dept wz-ro"}>
               <div className="mg-row mg-toolbar">
@@ -314,7 +317,7 @@ export function BudgetWizard(props: WizardProps) {
                         {l.method === "rate" && <div className="wz-rate"><input className="amt" inputMode="decimal" value={l.rate} placeholder="₹/sft" onChange={(e) => setLine(l.key, { rate: e.target.value })} />
                           <select value={l.basis} onChange={(e) => setLine(l.key, { basis: e.target.value })}>{RATE_BASES.map(([k, lab]) => <option key={k} value={k}>× {lab}</option>)}</select></div>}</td>
                       <td className="n">{l.method === "amount" ? <input className="amt" inputMode="decimal" value={l.ctc} aria-invalid={bad(l.ctc)} placeholder={l.initial || "= Initial"} onChange={(e) => setLine(l.key, { ctc: e.target.value })} /> : <b>{fmt(ctc)}</b>}
-                        {l.prevCtc != null && <small className={moved(l) ? "warn-text" : "sub"} title={`R${props.baseNumber} CTC`}>was {fmt(l.prevCtc)}</small>}</td>
+                        {l.prevCtc != null && <small className={moved(l) ? "warn-text" : "sub"} title={`CTC in the ${vIn(props.baseNumber)}`}>was {fmt(l.prevCtc)}</small>}</td>
                       <td className="n"><input className="amt" inputMode="decimal" value={l.incurred ?? (l.incurredNow ? String(+l.incurredNow.toFixed(7)) : "")} placeholder="0.00" aria-invalid={l.incurred != null && bad(l.incurred)} onChange={(e) => setLine(l.key, { incurred: e.target.value })} /></td>
                       <td className="n"><span className={ctc - inc < 0 ? "neg" : ""}>{fmt(ctc - inc)}</span></td>
                       <td className="n"><span className={n(l.initial) - ctc < 0 ? "neg" : ""}>{fmt(n(l.initial) - ctc)}</span></td>
@@ -349,11 +352,11 @@ export function BudgetWizard(props: WizardProps) {
                   <option value="">Choose…</option>{props.gstRules.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>}
                 <label>GST %<input className="amt" inputMode="decimal" value={g.rate} onChange={(e) => set({ rate: e.target.value })} style={{ width: 80 }} /></label>
                 <label>Eligible share %<input className="amt" inputMode="decimal" value={g.share} onChange={(e) => set({ share: e.target.value })} style={{ width: 90 }} /></label>
-                <label>Initial (Cr)<input className="amt" inputMode="decimal" value={g.initial} placeholder={`${fmt(gstOf({ ...g, initial: "" }, "initial"))} auto`} onChange={(e) => set({ initial: e.target.value })} /></label>
-                <label>CTC (Cr)<input className="amt" inputMode="decimal" value={g.ctc} placeholder={`${fmt(gstOf({ ...g, ctc: "" }, "ctc"))} auto`} onChange={(e) => set({ ctc: e.target.value })} /></label>
+                <label>Initial (₹ Cr)<input className="amt" inputMode="decimal" value={g.initial} placeholder={`${fmt(gstOf({ ...g, initial: "" }, "initial"))} auto`} onChange={(e) => set({ initial: e.target.value })} /></label>
+                <label>CTC (₹ Cr)<input className="amt" inputMode="decimal" value={g.ctc} placeholder={`${fmt(gstOf({ ...g, ctc: "" }, "ctc"))} auto`} onChange={(e) => set({ ctc: e.target.value })} /></label>
                 <button className="btn-action danger" onClick={() => up((x) => ({ ...x, gst: x.gst.filter((_, j) => j !== i) }))} disabled={g.headId != null} title={g.headId != null ? "Existing GST lines are removed under Project setup" : undefined}>Remove</button>
               </div>
-              <details open={!g.base.length}><summary>Charged on {g.base.length} line(s) · CTC {fmt(gstOf(g, "ctc"))} Cr</summary>
+              <details open={!g.base.length}><summary>Charged on {g.base.length} line{g.base.length === 1 ? "" : "s"} · CTC ₹{fmt(gstOf(g, "ctc"))} Cr</summary>
                 <div className="wz-base">
                   {props.departments.map((x) => {
                     const ls = s.lines.filter((l) => l.departmentId === x.id && l.category.trim()); if (!ls.length) return null; return (
@@ -371,13 +374,13 @@ export function BudgetWizard(props: WizardProps) {
         </div>}
 
         {show(5) && <div className="wz-sec" id="wz-sec-5">
-          <h2>{sheet ? `Totals & checks · R${number}` : readOnly ? `Review R${number}` : `Review R${number} before saving`}</h2>
+          <h2>{sheet ? `Totals & checks · ${versionTitle(number)}` : readOnly ? `Review · ${versionTitle(number)}` : `Review the ${vIn(number)} before saving`}</h2>
           <div className="scroll"><table><thead><tr><th className="label">Department</th><th className="n">Lines</th><th className="n">Initial (a)</th><th className="n">CTC (b)</th><th className="n">Incurred (c)</th><th className="n">Balance (b−c)</th><th className="n">Variance (a−b)</th></tr></thead><tbody>
             {all.filter((x) => x.count).map(({ d, initial, ctc, inc, count }) => <tr key={d.id}><td><button className="link" onClick={() => { setDept(d.id); go(3); }}>{d.name}</button></td><td className="n">{count}</td>
               <td className="n">{fmt(initial)}</td><td className="n">{fmt(ctc)}</td><td className="n">{fmt(inc)}</td><td className="n">{fmt(ctc - inc)}</td><td className="n"><span className={initial - ctc < 0 ? "neg" : ""}>{fmt(initial - ctc)}</span></td></tr>)}
             <tr className="total"><td>Total</td><td className="n">{s.lines.length + s.gst.length}</td><td className="n">{fmt(grand.initial)}</td><td className="n">{fmt(grand.ctc)}</td><td className="n">{fmt(grand.inc)}</td><td className="n">{fmt(grand.ctc - grand.inc)}</td><td className="n">{fmt(grand.initial - grand.ctc)}</td></tr>
           </tbody></table></div>
-          <p className="note">As on {dmy(s.asOn)} · {s.towers.length} tower(s) · net sale carpet {fmt(n(s.areas.total_carpet) - commitTotal)} sft. Figures here are a preview; the database works out the final ones the same way.</p>
+          <p className="note">As on {dmy(s.asOn)} · {s.towers.length} tower{s.towers.length === 1 ? "" : "s"} · net sale carpet {fmtArea(n(s.areas.total_carpet) - commitTotal)} sft. Figures here are a preview; the database works out the final ones the same way.</p>
           {!readOnly && allProblems.length > 0 && <div className="banner error"><div><b>Fix these before saving:</b><ul className="plain">{allProblems.slice(0, 12).map((p) => <li key={p}>{p}</li>)}</ul></div></div>}
           {!readOnly && warnings.length > 0 && <div className="banner draft"><div><b>Can be saved, but check:</b><ul className="plain">{warnings.slice(0, 12).map((p) => <li key={p}>{p}</li>)}</ul>{warnings.length > 12 && `…and ${warnings.length - 12} more`}</div></div>}
         </div>}
@@ -385,17 +388,17 @@ export function BudgetWizard(props: WizardProps) {
         {!sheet && !readOnly && problems[step]?.length > 0 && step < 5 && <p className="bad-text">{problems[step].slice(0, 4).join(" · ")}</p>}
         {sheet ? <div className="mg-foot">
           <Link className="btn-action" href={`/budget/${props.projectId}/view?v=${number}`}>Cancel</Link>
-          <span className="note">CTC <b>{fmt(grand.ctc)} Cr</b>{dirty ? " · unsaved changes kept on this browser" : ""}</span>
-          <button className="primary" disabled={pending || !dirty || allProblems.length > 0} onClick={save}>{pending ? "Saving…" : `Save changes to R${number}`}</button>
+          <span className="note">CTC <b>₹{fmt(grand.ctc)} Cr</b>{dirty ? " · unsaved changes kept on this browser" : ""}</span>
+          <button className="primary" disabled={pending || !dirty || allProblems.length > 0} onClick={save}>{pending ? "Saving…" : "Save changes"}</button>
         </div> : <div className="mg-foot">
           <button className="btn-action" disabled={step === 0} onClick={() => go(step - 1)}>← Back</button>
-          <span className="note">Step {step + 1} of {STEPS.length} · CTC so far <b>{fmt(grand.ctc)} Cr</b>{dirty ? " · unsaved changes kept on this browser" : ""}</span>
+          <span className="note">Step {step + 1} of {STEPS.length} · CTC so far <b>₹{fmt(grand.ctc)} Cr</b>{dirty ? " · unsaved changes kept on this browser" : ""}</span>
           {/* save without walking to the last step; the same checks as Review apply */}
           {!readOnly && step < 5 && dirty && <button className="btn-action" disabled={pending || allProblems.length > 0} title={allProblems.length ? `Fix first: ${allProblems[0]}` : undefined} onClick={save}>{pending ? "Saving…" : "Save draft now"}</button>}
           {readOnly && <Link className="btn-action" href={registryHref}>Back to registry</Link>}
           {readOnly && props.editHref && <Link className="btn-action primary" href={props.editHref}>{props.editLabel ?? "Edit"}</Link>}
           {step < 5 ? <button className="primary" onClick={() => go(step + 1)}>Next: {STEPS[step + 1]} →</button>
-            : !readOnly && <button className="primary" disabled={pending || allProblems.length > 0} onClick={save}>{pending ? "Saving…" : props.draftNumber ? `Save draft R${number}` : `Create R${number} as draft`}</button>}
+            : !readOnly && <button className="primary" disabled={pending || allProblems.length > 0} onClick={save}>{pending ? "Saving…" : props.draftNumber ? "Save draft" : "Save as draft"}</button>}
         </div>}
         {banner}
       </section>

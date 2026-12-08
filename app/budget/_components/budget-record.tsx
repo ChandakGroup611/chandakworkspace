@@ -10,6 +10,8 @@ import type { Ctx } from "./views";
 // with one row of actions (Edit, Sign-off, Reports, Delete). This is where saving, the lists and the approvals land.
 
 const Neg = ({ v }: { v: number | null | undefined }) => <span className={isNeg(v) ? "neg" : ""}>{fmt(v)}</span>;
+/** Crores with the rupee sign; a negative amount reads −₹2.95 Cr, not ₹-2.95 Cr. */
+const CrAmt = ({ v }: { v: number | null | undefined }) => v == null ? <span>—</span> : <span className={isNeg(v) ? "neg" : ""}>{isNeg(v) ? "−" : ""}₹{fmt(Math.abs(Number(v)))} Cr</span>;
 
 /** What the signed-in person may do with a version, shared by the budget page and the lists. */
 export function budgetRights(me: D.Me, versions: Version[], v: Version) {
@@ -78,7 +80,7 @@ export async function BudgetRecord(c: Ctx & { version: Version }) {
   return (
     <>
       {search.saved && (
-        <SavedBanner text={<><b>{search.saved === "created" ? `${versionTitle(v.number)} is created as a draft.` : `R${v.number} is saved.`}</b> This is the budget&apos;s own page. Find it any time under <b>All budgets</b> in the top bar. When the figures are final, send it for sign-off from the bar below.</>}>
+        <SavedBanner text={<><b>{search.saved === "created" ? `${versionTitle(v.number)} is created as a draft.` : `${versionTitle(v.number)} is saved.`}</b> This is the budget&apos;s own page. Find it any time under <b>All budgets</b> in the top bar. When the figures are final, send it for sign-off from the bar below.</>}>
           {r.canEdit && <Link className="btn-action" href={`/budget/${pid}/edit${q}`}>Keep editing</Link>}
           <Link className="btn-action" href="/budget/list">All budgets</Link>
         </SavedBanner>
@@ -94,7 +96,7 @@ export async function BudgetRecord(c: Ctx & { version: Version }) {
         <div className="br-actions">
           {r.canEdit && <Link className="btn-action primary big" href={`/budget/${pid}/edit${q}`}>✎ Edit budget</Link>}
           {!r.canEdit && r.canEditLines && <Link className="btn-action primary big" href={`/budget/${pid}/entry${q}&mode=form`}>✎ Edit my lines</Link>}
-          {r.canStartNext && <Link className="btn-action primary big" href={`/budget/${pid}/create`}>+ Start revision R{r.nextNumber}</Link>}
+          {r.canStartNext && <Link className="btn-action primary big" href={`/budget/${pid}/create`}>+ Start {versionTitle(r.nextNumber).replace(/^R/, "r")}</Link>}
           <Link className="btn-action" href={`/budget/${pid}/entry${q}`}>Budget sheet</Link>
           <Link className="btn-action" href={`/budget/${pid}/summary${q}`}>Summary report</Link>
           <Link className="btn-action" href={`/budget/${pid}/detail${q}`}>Detail report</Link>
@@ -103,7 +105,7 @@ export async function BudgetRecord(c: Ctx & { version: Version }) {
           {r.canDelete && <DeleteDraftButton versionId={v.id} number={v.number} back="/budget/list" />}
         </div>
         <dl className="br-meta">
-          <div><dt>Version</dt><dd>R{v.number}{parent ? ` (from R${parent.number})` : ""}</dd></div>
+          <div><dt>Version</dt><dd>{versionTitle(v.number)}{parent ? ` (from the ${versionTitle(parent.number).replace(/^[A-Z]/, (c) => c.toLowerCase())})` : ""}</dd></div>
           <div><dt>Status</dt><dd><span className={`pill ${v.status}`}>{v.status.replace("_", " ")}</span></dd></div>
           <div><dt>As on</dt><dd>{dmy(v.as_on)}</dd></div>
           <div><dt>Period</dt><dd>{period.range}</dd></div>
@@ -112,15 +114,15 @@ export async function BudgetRecord(c: Ctx & { version: Version }) {
         </dl>
       </section>
 
-      {v.status === "in_review" && <Notice kind="draft">Figures are locked while R{v.number} is under sign-off. Use <b>Take back</b> in the bar above to change them.</Notice>}
-      {v.status === "approved" && !r.canStartNext && <Notice kind="locked">R{v.number} is approved and locked.{versions.some((x) => x.status !== "approved") ? " Changes go in the newer version." : ""}</Notice>}
+      {v.status === "in_review" && <Notice kind="draft">Figures are locked while this budget is under sign-off. Use <b>Take back</b> in the bar above to change them.</Notice>}
+      {v.status === "approved" && !r.canStartNext && <Notice kind="locked">This budget is approved and locked.{versions.some((x) => x.status !== "approved") ? " Changes go in the newer version." : ""}</Notice>}
 
       <div className="br-kpis">
         {kpi("Initial budget", `₹${fmt(t?.initial_cr)} Cr`, "(a)")}
         {kpi("Estimated CTC", `₹${fmt(t?.ctc_cr)} Cr`, "(b) cost to complete", "accent")}
         {kpi("Cost incurred", `₹${fmt(t?.incurred_cr)} Cr`, `(c) up to ${dmy(v.as_on)}`)}
-        {kpi("Balance to spend", <>₹<Neg v={t?.balance_cr} /> Cr</>, "(b − c) Cr", (t?.balance_cr ?? 0) < 0 ? "bad" : "")}
-        {kpi("Variance vs initial", <>₹<Neg v={t?.variance_cr} /> Cr</>, "(a − b) Cr", (t?.variance_cr ?? 0) < 0 ? "bad" : "good")}
+        {kpi("Balance to spend", <CrAmt v={t?.balance_cr} />, "(b − c)", (t?.balance_cr ?? 0) < 0 ? "bad" : "")}
+        {kpi("Variance vs initial", <CrAmt v={t?.variance_cr} />, "(a − b)", (t?.variance_cr ?? 0) < 0 ? "bad" : "good")}
         {kpi("Utilised", t?.util_pct == null ? "—" : fmtPct(t.util_pct), "c ÷ b", (t?.util_pct ?? 0) > 100 ? "bad" : (t?.util_pct ?? 0) >= 90 ? "warn" : "")}
       </div>
 

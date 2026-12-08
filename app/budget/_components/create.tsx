@@ -1,6 +1,6 @@
 import Link from "next/link";
 import * as D from "@/lib/budget/data";
-import { nextQuarterEnd } from "@/lib/budget/format";
+import { nextQuarterEnd, versionTitle } from "@/lib/budget/format";
 import { BudgetWizard, type WizLine } from "./budget-wizard";
 import { Notice } from "./shell";
 import { type Ctx, getTemplate } from "./views";
@@ -92,17 +92,17 @@ export async function CreateBudget(c: Ctx, mode: "create" | "edit" = "create") {
             {open
               ? open.number === 1
                 ? "Edit original budget (draft)"
-                : `Edit revision R${open.number - 1} (draft)`
+                : `Edit ${versionTitle(open.number).replace(/^R/, "r")} (draft)`
               : next === 1
               ? "Create original budget"
-              : `Create revision R${next - 1}`}
+              : `Start ${versionTitle(next).replace(/^R/, "r")}`}
           </h2>
           <p className="sub">
             {open
               ? "Every part of the budget on one page: change what you need and press Save changes. Totals update as you type."
               : next === 1
-              ? "Establishes the original budget for this project. Future monthly revisions (R1, R2…) will track changes against it."
-              : `Starts from the figures of approved ${base?.number === 1 ? "original budget" : `Revision R${(base?.number ?? 2) - 1}`}; change only what moved.`}
+              ? "The first budget of this project. Later revisions start from it and show what changed."
+              : `Starts from the figures of approved ${base?.number === 1 ? "original budget" : versionTitle(base?.number ?? 2).replace(/^R/, "r")}; change only what moved.`}
           </p>
         </div>
         <div className="actions-group">

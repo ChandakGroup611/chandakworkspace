@@ -6,7 +6,7 @@ import { useEffect, useState, useTransition } from "react";
 import * as A from "@/lib/budget/actions";
 import { writeBudgetSummary } from "@/lib/budget/insights-actions";
 import type { CustomField } from "@/lib/budget/data";
-import { BUILDING_TYPES, RATE_BASES, dmy, fmt, fmtPct, inputCr, isNeg } from "@/lib/budget/format";
+import { BUILDING_TYPES, RATE_BASES, dmy, fmt, fmtPct, inputCr, isNeg, versionTitle } from "@/lib/budget/format";
 import { fieldTitle } from "@/lib/budget/fields";
 import { type Cell, CustomInput, NewRecordFields, type Picks, clearNewRecordFields, readNewRecordFields } from "./custom-fields";
 import { BudgetDependencyDeleteDialog } from "./BudgetDependencyDeleteDialog";
@@ -122,8 +122,8 @@ export function VersionActions({ versionId, number, projectId }: { versionId: nu
   return (
     <>
       <div className="row">
-        <button className="primary" disabled={pending} onClick={() => run(() => A.approveVersion(versionId), () => setNotice(`R${number} is approved and locked. Reports now show it as the current budget.`))}>
-          Approve R{number}
+        <button className="primary" disabled={pending} onClick={() => run(() => A.approveVersion(versionId), () => setNotice(`${versionTitle(number)} is approved and locked. Reports now show it as the current budget.`))}>
+          Approve
         </button>
         <button className="danger" disabled={pending} onClick={() => {
           if (!confirm) return setConfirm(true);
@@ -145,36 +145,38 @@ export function SignoffActions({ versionId, number, projectId, status, chain, ma
   const [confirm, setConfirm] = useState(false);
   const cid = `so-comment-${versionId}`;
   const comment = () => (document.getElementById(cid) as HTMLInputElement | null)?.value ?? "";
+  // after a sign-off step the box is emptied, so a send-back reason is not sent again as the next note
+  const done = (text: string) => { const el = document.getElementById(cid) as HTMLInputElement | null; if (el) el.value = ""; setNotice(text); };
   const box = <input type="text" id={cid} className="rem" style={{ minWidth: 220 }} aria-label="Sign-off comment" placeholder={status === "draft" ? "Note for the approvers (optional)" : "Comment (needed to send back)"} />;
   if (status === "draft" && mayApprove) {
     return (
-      <>
+      <div className="signoff-actions">
         <div className="row">
           {chain ? <>{box}<button className="primary" disabled={pending} onClick={() => run(() => A.submitVersion(versionId, comment()),
-            () => setNotice(`R${number} is submitted and locked while it is signed.`))}>Submit R{number} for sign-off</button></>
-            : <button className="primary" disabled={pending} onClick={() => run(() => A.approveVersion(versionId), () => setNotice(`R${number} is approved and locked. Reports now show it as the current budget.`))}>
-              Approve R{number}</button>}
+            () => done(`${versionTitle(number)} is sent for sign-off. Its figures are locked until it is signed.`))}>Send for sign-off</button></>
+            : <button className="primary" disabled={pending} onClick={() => run(() => A.approveVersion(versionId), () => done(`${versionTitle(number)} is approved and locked. Reports now show it as the current budget.`))}>
+              Approve</button>}
           <button className="danger" disabled={pending} onClick={() => {
             if (!confirm) return setConfirm(true);
             run(() => A.deleteDraft(versionId), () => router.push(`/budget/${projectId}/overview`));
           }}>{confirm ? "Click again to delete" : "Delete draft"}</button>
         </div>
         {banner}
-      </>
+      </div>
     );
   }
   if (status !== "in_review" || (!next?.mine && !mayRecall)) return null;
   return (
-    <>
+    <div className="signoff-actions">
       <div className="row">
         {next?.mine && <>{box}
           <button className="primary" disabled={pending} onClick={() => run(() => A.signVersion(versionId, "signed", comment()),
-            (r) => setNotice(r.outcome === "approved" ? `Signed. R${number} is approved and locked.` : "Signed. It goes to the next level."))}>Sign as {next.title}</button>
-          <button disabled={pending} onClick={() => run(() => A.signVersion(versionId, "returned", comment()), () => setNotice(`R${number} is back with the preparer.`))}>Send back</button></>}
-        {mayRecall && <button disabled={pending} onClick={() => run(() => A.recallVersion(versionId), () => setNotice(`R${number} is a draft again; it needs submitting again after the changes.`))}>Take back to draft</button>}
+            (r) => done(r.outcome === "approved" ? `Signed. ${versionTitle(number)} is approved and locked.` : "Signed. It goes to the next level."))}>Sign as {next.title}</button>
+          <button disabled={pending} onClick={() => run(() => A.signVersion(versionId, "returned", comment()), () => done(`${versionTitle(number)} is back with the preparer.`))}>Send back</button></>}
+        {mayRecall && <button disabled={pending} onClick={() => run(() => A.recallVersion(versionId), () => done(`${versionTitle(number)} is a draft again. Send it for sign-off again after the changes.`))}>Take back to draft</button>}
       </div>
       {banner}
-    </>
+    </div>
   );
 }
 
@@ -1235,7 +1237,7 @@ export function AddHeadForm({ projectId, departments, baseOptions, summaryOption
                 tax_base: baseOptions.find((b) => b.value === value("nh-base"))?.ids ?? [],
               }),
               (r) => {
-                setNotice(r.draftNumber ? `Added, with a line in draft R${r.draftNumber}` : "Added. It appears in the next version you open.");
+                setNotice(r.draftNumber ? `Added, with a line in the draft ${versionTitle(r.draftNumber).replace(/^[A-Z]/, (c) => c.toLowerCase())}` : "Added. It appears in the next version you open.");
                 const catEl = document.getElementById("nh-cat") as HTMLInputElement | null;
                 const subEl = document.getElementById("nh-sub") as HTMLInputElement | null;
                 if (catEl) catEl.value = "";

@@ -237,7 +237,6 @@
   gap: 2px;
   font-size: 11px;
   color: var(--muted);
-  text-transform: uppercase;
   letter-spacing: .06em;
 }
 
@@ -596,7 +595,6 @@
   font-size: 11px;
   font-weight: 600;
   letter-spacing: .05em;
-  text-transform: uppercase;
   color: var(--accent);
   background: var(--b-accent-soft);
   border-radius: 4px;
@@ -710,7 +708,6 @@
   font-size: 11.5px;
   font-weight: 600;
   color: var(--muted);
-  text-transform: uppercase;
   letter-spacing: .04em;
   background: var(--row-sub);
 }
@@ -836,7 +833,6 @@
   font-size: 11px;
   font-weight: 600;
   color: var(--muted);
-  text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 
@@ -1177,7 +1173,6 @@
   margin: 12px 0 6px;
   font-size: 13px;
   color: var(--muted);
-  text-transform: uppercase;
   letter-spacing: .05em;
 }
 
@@ -2108,7 +2103,7 @@ html:not([data-mode="dark"]):not(.dark) .budget-app { --bg: #f3f5f9; }
 .budget-app .rl-search { display: flex; align-items: center; gap: 8px; flex: 1 1 260px; max-width: 420px; background: var(--input); border: 1px solid var(--line-strong); border-radius: 8px; padding: 0 10px; }
 .budget-app .rl-search span { color: var(--muted); font-size: 16px; }
 .budget-app .rl-search input { border: 0; outline: 0; background: transparent; padding: 8px 0; width: 100%; font-size: 14px; }
-.budget-app .rl-filter { display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.budget-app .rl-filter { display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; font-weight: 700; color: var(--muted); letter-spacing: .03em; }
 .budget-app .rl-filter select { min-width: 150px; padding: 7px 8px; border-radius: 8px; font-size: 13.5px; text-transform: none; letter-spacing: 0; font-weight: 500; }
 .budget-app .rl-count { margin-left: auto; color: var(--muted); font-size: 13px; align-self: center; }
 .budget-app .rl-tools { display: flex; gap: 8px; align-self: center; }
@@ -2137,12 +2132,12 @@ html:not([data-mode="dark"]):not(.dark) .budget-app { --bg: #f3f5f9; }
 
 /* ---------- budget page ---------- */
 .budget-app .br-head { display: grid; grid-template-columns: 1fr auto; gap: 14px 24px; align-items: start; }
-.budget-app .br-eyebrow { font-size: 12px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: .06em; }
+.budget-app .br-eyebrow { font-size: 12px; font-weight: 700; color: var(--accent); letter-spacing: .06em; }
 .budget-app .br-title h1 { font-size: 26px; font-weight: 750; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 2px 0 4px; }
 .budget-app .br-title h1 .pill { font-size: 13px; }
 .budget-app .br-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; max-width: 560px; }
 .budget-app .br-meta { grid-column: 1 / -1; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
-.budget-app .br-meta dt { font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.budget-app .br-meta dt { font-size: 11.5px; font-weight: 700; color: var(--muted); letter-spacing: .04em; }
 .budget-app .br-meta dd { margin: 2px 0 0; font-weight: 600; }
 .budget-app .br-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
 .budget-app .br-kpis.compact { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
@@ -2246,3 +2241,16 @@ html:not([data-mode="dark"]):not(.dark) .budget-app { --bg: #f3f5f9; }
 
 /* One writing style (board 18, 1 Dec 2026): labels and table headings in sentence case, like the rest of the app */
 .budget-app :is(.ctl, .chip, th, .field-label, .cf-section h4, .rl-filter, .br-meta dt) { text-transform: none; letter-spacing: normal; }
+
+/* Sign-off buttons with their message underneath (the message used to squeeze into a narrow column beside them) */
+.budget-app .signoff-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; min-width: 0; }
+.budget-app .signoff-actions > .banner { margin: 0; width: 100%; max-width: 460px; }
+@media (max-width: 760px) { .budget-app .signoff-actions { align-items: stretch; } }
+
+/* Create budget, budget lines: keep the tower and "CTC set as" pickers readable and headers on one line. */
+.budget-app .wz-lines th { white-space: nowrap; }
+.budget-app .wz-lines td select { min-width: 132px; }
+.budget-app .wz-lines .wz-rate select { min-width: 0; }
+/* Create budget, GST lines: every field the same height and on one baseline. */
+.budget-app .wz-gst .mg-row { align-items: flex-end; }
+.budget-app .wz-gst .mg-row :is(input, select) { height: 36px; box-sizing: border-box; }

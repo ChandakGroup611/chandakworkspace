@@ -23,6 +23,8 @@ export interface Ctx {
 }
 
 const Neg = ({ v }: { v: number | null | undefined }) => <span className={isNeg(v) ? "neg" : ""}>{fmt(v)}</span>;
+/** Crores with the rupee sign; a negative amount reads −₹2.95 Cr, not ₹-2.95 Cr. */
+const CrAmt = ({ v }: { v: number | null | undefined }) => v == null ? <span>—</span> : <span className={isNeg(v) ? "neg" : ""}>{isNeg(v) ? "−" : ""}₹{fmt(Math.abs(Number(v)))} Cr</span>;
 function Bar({ v }: { v: number | null }) {
   if (v == null) return null;
   return <><span className="bar"><i className={v > 100 ? "over" : ""} style={{ width: `${Math.min(100, Math.max(0, v))}%` }} /></span>{fmtPct(v)}</>;
@@ -190,8 +192,8 @@ export async function Overview(c: Ctx & { version: Version }) {
         {kpi("Initial budget (a)", `₹${fmt(t.initial_cr)} Cr`, "Crores")}
         {kpi("Estimated CTC (b)", `₹${fmt(t.ctc_cr)} Cr`, psf == null ? undefined : `PSF ₹${fmt(psf)}`)}
         {kpi("Cost incurred (c)", `₹${fmt(t.incurred_cr)} Cr`, `till ${dmy(v.as_on)}`)}
-        {kpi("Balance CTC (b − c)", <>₹<Neg v={t.balance_cr} /> Cr</>, "Crores")}
-        {kpi("Variance (a − b)", <>₹<Neg v={t.variance_cr} /> Cr</>, t.variance_cr < 0 ? "CTC is above the initial budget" : "Within the initial budget")}
+        {kpi("Balance CTC (b − c)", <CrAmt v={t.balance_cr} />, "Crores")}
+        {kpi("Variance (a − b)", <CrAmt v={t.variance_cr} />, t.variance_cr < 0 ? "CTC is above the initial budget" : "Within the initial budget")}
         {kpi("Budget utilised", fmtPct(t.util_pct), "Cost incurred ÷ CTC")}
       </div>
 
@@ -540,7 +542,7 @@ export function Portfolio({
             {kpi("Estimated CTC", `₹${fmt(totalCtcCr)} Cr`, "Total approved cost to complete")}
             {kpi("Cost incurred", `₹${fmt(totalIncurredCr)} Cr`, "Recorded bills and vouchers")}
             {kpi("Balance to spend", `₹${fmt(totalBalanceCr)} Cr`, "CTC not yet spent")}
-            {kpi("Variance vs initial", <>₹<Neg v={totalVarianceCr} /> Cr</>, totalVarianceCr < 0 ? "Portfolio CTC is above initial" : "Within initial baseline")}
+            {kpi("Variance vs initial", <CrAmt v={totalVarianceCr} />, totalVarianceCr < 0 ? "Portfolio CTC is above initial" : "Within initial baseline")}
             {kpi("Utilised", fmtPct(overallUtilPct), overallUtilPct != null ? `${fmt(totalIncurredCr)} / ${fmt(totalCtcCr)} Cr` : undefined)}
           </div>
         </>
