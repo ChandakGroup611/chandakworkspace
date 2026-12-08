@@ -174,7 +174,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
     { id: string; revisionId: string; commentNumber: number; category: string; severity: string; commentText: string; authorEmail: string | null; createdAt: string }[]
   >([]);
   const [generations, setGenerations] = useState<
-    { generationNo: number; taskId: string; scheduledFor: string | null; revNo: number; createdAt: string }[]
+    { generationNo: number; taskId: string; taskCode?: string | null; scheduledFor: string | null; revNo: number; createdAt: string }[]
   >([]);
   const [busy, setBusy] = useState(false);
   const [ask, confirmDialog] = useConfirmDialog();
@@ -185,7 +185,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
     const ok = await ask({
       title: `Delete design task ${label}?`,
       description:
-        "Removes this design task and its linked workspace task from active lists. The underlying drawing remains in the drawing register.",
+        "Removes this design task from active lists. The underlying drawing remains in the drawing register.",
       confirmLabel: "Delete task",
       tone: "danger",
     });
@@ -780,7 +780,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
             {/* Attached Drawing Bar (View & Download right up top) */}
             {activePreviewFile && (
               <div className="bg-surface border border-border rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex items-center gap-2 min-w-0 max-w-full">
                   <FileText className="h-4 w-4 text-primary shrink-0" />
                   <div className="min-w-0">
                     <div className="font-semibold text-foreground truncate flex items-center gap-1.5">
@@ -793,7 +793,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                     )}
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5 max-w-full">
                   <button
                     type="button"
                     onClick={() => {
@@ -1265,7 +1265,9 @@ export const DrawingCoordinationTracker: React.FC = () => {
                         <div className="space-y-1.5">
                           {generations.map((g) => (
                             <div key={g.generationNo} className="flex items-center justify-between text-xs p-2 rounded border border-border bg-sunken/30">
-                              <span className="font-semibold">Task {g.generationNo} · R{g.revNo}</span>
+                              <span className="font-semibold">
+                                {g.taskCode ? `${g.taskCode} · ` : ""}Task {g.generationNo} · R{g.revNo}
+                              </span>
                               <span className="text-muted-foreground">{fmtDate(g.createdAt)}</span>
                             </div>
                           ))}

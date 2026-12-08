@@ -711,18 +711,6 @@ export async function changeTaskStatus(
   // Side effect 4: Parent progress up the whole chain & requirement/dependency propagation
   await propagateTaskDependencies(taskId);
 
-  // Side effect 4b: Sync linked Design Drawing Coordination tracker if this task belongs to one
-  await import("@/lib/dmac/coordination-internal")
-    .then((m) =>
-      m.syncCoordinationOnLinkedTaskStatusChange({
-        taskId,
-        isTerminal: Boolean(targetStatus.is_terminal || targetStatus.is_closed),
-        newStatusName: newName,
-        actorId: userId,
-      })
-    )
-    .catch(() => {});
-
   // Side effect 5: Revalidate paths
   try {
     const { revalidatePath } = await import('next/cache');
@@ -1482,6 +1470,38 @@ export async function createChecklistItem(taskId: string, label: string) {
   }
 }
 
+export async function initializePendingTaskAttachmentUpload(fileName: string, fileSize: number) {
+  try {
+    const cookieStore = await cookies();
+    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    const userId = user?.id;
+    if (!userId) return { error: "Unauthenticated" };
+
+    const { assertFileSecurity, sanitizeFileName } = await import("@/lib/security/file-guard");
+    assertFileSecurity(fileName, fileSize);
+
+    const cleanFileName = sanitizeFileName(fileName) || "attachment";
+    const storagePath = `tasks/pending/${userId}/${Date.now()}_${cleanFileName}`;
+    const { data, error } = await supabaseAdmin.storage
+      .from("ticket-attachments")
+      .createSignedUploadUrl(storagePath);
+
+    if (error || !data) {
+      return { error: error?.message || "Failed to initialize upload URL." };
+    }
+
+    return {
+      signedUrl: data.signedUrl,
+      token: data.token,
+      path: storagePath,
+      storageUrl: `storage:ticket-attachments:${storagePath}`
+    };
+  } catch (err: any) {
+    console.error("[initializePendingTaskAttachmentUpload] Error:", err);
+    return { error: err?.message || "Failed to initialize pending task upload." };
+  }
+}
+
 export async function initializeTaskAttachmentUpload(taskId: string, fileName: string, fileSize: number) {
   try {
     const cookieStore = await cookies();
@@ -1571,6 +1591,17 @@ export async function createTaskAttachment(taskId: string, fileName: string, bas
       .select()
       .single();
     if (error) return { error: error.message };
+
+    await supabaseAdmin.from('task_activity_logs').insert([{
+      task_id: taskId,
+      actor_id: userId,
+      action: 'ATTACHMENT_ADDED',
+      new_state: { file_name: fileName.trim() }
+    }]);
+
+    await supabaseAdmin.from('tasks').update({ updated_at: new Date().toISOString() }).eq('id', taskId);
+    await supabaseAdmin.from('task_activity_logs').update({ actor_id: userId }).eq('task_id', taskId).is('actor_id', null);
+
     return data;
   } catch (err: any) {
     console.error("[createTaskAttachment] Error:", err);
@@ -2017,17 +2048,24 @@ export async function logTaskTime(taskId: string, hours: number, description: st
 
   const { error: updateError } = await supabaseAdmin
     .from('tasks')
-    .update({ custom_fields: updatedFields })
+    .update({ custom_fields: updatedFields, updated_at: new Date().toISOString() })
     .eq('id', taskId);
 
   if (updateError) throw updateError;
+
+  // Attribute any DB trigger activity rows to the current user
+  await supabaseAdmin
+    .from('task_activity_logs')
+    .update({ actor_id: user.id })
+    .eq('task_id', taskId)
+    .is('actor_id', null);
 
   // Also log to activity
   await supabaseAdmin.from('task_activity_logs').insert([{
     task_id: taskId,
     actor_id: user.id,
     action: 'TIME_LOGGED',
-    new_state: { hours, message: description }
+    new_state: { hours, message: description, description }
   }]);
 
   return newLog;
@@ -2293,13 +2331,26 @@ export async function executeTaskBatchOperation(payload: {
   const tCore1 = performance.now(); console.log(`[TaskBatch] Core Updates took ${(tCore1 - tCore0).toFixed(2)}ms`);
 
   const tChild0 = performance.now();
-  // Handle Checklists (parallel)
+  // Handle Checklists (parallel) — task_checklists columns: id, task_id, label, is_completed, completed_at, completed_by
   const checklistInsertPromise = (checklistCreates && checklistCreates.length > 0)
-    ? supabaseAdmin.from('task_checklists').insert(checklistCreates.map(c => ({ task_id: taskId, label: c.label, assignee_id: c.assignee_id || null, is_completed: false }))).select()
-    : Promise.resolve({ data: [] });
+    ? supabaseAdmin.from('task_checklists').insert(checklistCreates.map(c => ({ task_id: taskId, label: c.label, is_completed: false }))).select()
+    : Promise.resolve({ data: [], error: null });
 
   const checklistUpdatePromises = (checklistUpdates && Object.keys(checklistUpdates).length > 0)
-    ? Object.entries(checklistUpdates).map(([id, updates]) => supabaseAdmin.from('task_checklists').update(updates).eq('id', id).select())
+    ? Object.entries(checklistUpdates).map(([id, upd]) => {
+        const cleanUpd: Record<string, any> = {};
+        if (upd.is_completed !== undefined) {
+          cleanUpd.is_completed = Boolean(upd.is_completed);
+          cleanUpd.completed_at = upd.is_completed ? new Date().toISOString() : null;
+          cleanUpd.completed_by = upd.is_completed ? userId : null;
+        }
+        if ((upd as any).label !== undefined) {
+          cleanUpd.label = String((upd as any).label);
+        }
+        return Object.keys(cleanUpd).length > 0
+          ? supabaseAdmin.from('task_checklists').update(cleanUpd).eq('id', id).select()
+          : Promise.resolve({ data: [], error: null });
+      })
     : [];
 
   const commentPromise = (remarks && remarks.trim().length > 0 && !statusChanges)
@@ -2311,6 +2362,14 @@ export async function executeTaskBatchOperation(payload: {
     commentPromise,
     ...checklistUpdatePromises
   ]);
+
+  if ((insertRes as any)?.error) {
+    return { error: `Failed to save checklist items: ${(insertRes as any).error.message}` };
+  }
+  const chkUpdateErr = updateResArr.find((r: any) => r?.error)?.error;
+  if (chkUpdateErr) {
+    return { error: `Failed to update checklist items: ${chkUpdateErr.message}` };
+  }
 
   const checklistsCreates = insertRes.data || [];
   const checklistsUpdates = updateResArr.flatMap(r => r.data || []);
@@ -2379,6 +2438,11 @@ export async function executeTaskBatchOperation(payload: {
     if (watchRes?.notifiedUserIds) {
       watchRes.notifiedUserIds.forEach((id: string) => notifiedUserIds.add(id));
     }
+  }
+
+  if (Object.keys(updatePayload).length === 0) {
+    await supabaseAdmin.from('tasks').update({ updated_at: new Date().toISOString() }).eq('id', taskId);
+    await supabaseAdmin.from('task_activity_logs').update({ actor_id: userId }).eq('task_id', taskId).is('actor_id', null);
   }
 
   // Purge the cache for this task to ensure Next.js auto-refresh works on production
@@ -2521,6 +2585,9 @@ export async function updateTaskAssignees(taskId: string, workspaceId: string, a
       await supabaseAdmin.from('workspace_members').upsert(memberRows, { onConflict: 'workspace_id,user_id' });
     }
   }
+
+  await supabaseAdmin.from('tasks').update({ updated_at: new Date().toISOString() }).eq('id', taskId);
+  await supabaseAdmin.from('task_activity_logs').update({ actor_id: userId }).eq('task_id', taskId).is('actor_id', null);
 
   // Purge the cache for this task to ensure Next.js auto-refresh works on production
   revalidatePath(`/tasks/${taskId}`);
@@ -2707,6 +2774,9 @@ export async function updateTaskWatchers(taskId: string, workspaceId: string, wa
       await supabaseAdmin.from('workspace_members').upsert(memberRows, { onConflict: 'workspace_id,user_id' });
     }
   }
+
+  await supabaseAdmin.from('tasks').update({ updated_at: new Date().toISOString() }).eq('id', taskId);
+  await supabaseAdmin.from('task_activity_logs').update({ actor_id: userId }).eq('task_id', taskId).is('actor_id', null);
 
   // Purge the cache for this task to ensure Next.js auto-refresh works on production
   revalidatePath(`/tasks/${taskId}`);

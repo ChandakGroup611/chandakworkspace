@@ -41,8 +41,10 @@ export default function TaskTimeLogs({ taskId, onLogAdded }: { taskId: string; o
   }, [taskId]);
 
   const canLogTime = isSuperAdmin || (taskData && userId && (
+    taskData.currentUserCanAct ||
     taskData.assigned_to === userId || 
     taskData.owner_id === userId || 
+    taskData.task_assignees?.some((a: any) => a.id === userId) ||
     taskData.participants?.some((p: any) => p.user_id === userId && p.participation_role === 'EXECUTOR')
   ));
 
@@ -60,6 +62,7 @@ export default function TaskTimeLogs({ taskId, onLogAdded }: { taskId: string; o
       setLogs([...logs, newLog]);
       setHours("");
       setDescription("");
+      toast.success("Time logged successfully");
       if (onLogAdded) onLogAdded();
     } catch (e: any) {
       toast.error("Failed to log time: " + e.message);

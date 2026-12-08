@@ -837,26 +837,6 @@ export async function submitNewDrawingAction(formData: FormData): Promise<
         referenceNumber: referenceNumberRaw || null,
       }).catch(() => {});
 
-      // Sync R0 uploaded sheet(s) to any pre-existing linked Workflow Task
-      try {
-        const { data: tracker } = await supabaseAdmin
-          .from("drawing_coordination_tracker")
-          .select("active_task_id")
-          .eq("drawing_id", drawingId as string)
-          .maybeSingle();
-        if (tracker?.active_task_id && files.length > 0) {
-          const taskAtts = files.map((f) => ({
-            task_id: tracker.active_task_id,
-            file_name: f.fileName,
-            file_url: f.storageKey,
-            file_type: f.mimeType,
-            size: f.fileSizeBytes,
-            uploaded_by: user.id,
-          }));
-          await supabaseAdmin.from("task_attachments").insert(taskAtts);
-        }
-      } catch { /* non-blocking attachment sync */ }
-
       let senderTeamIds: string[] = [];
       try {
         senderTeamIds = JSON.parse(String(formData.get("senderTeamIds") || "[]")).filter((x: unknown) => typeof x === "string" && UUID_RE.test(x));
@@ -979,26 +959,6 @@ export async function submitDrawingRevisionAction(formData: FormData): Promise<A
       actorEmail: user.email || null,
       changeSummary: changeSummaryText,
     }).catch((e) => console.error("[dmac] coordination tracker not updated on resubmit:", e?.message || e));
-
-    // Automatically attach uploaded drawing file(s) to any linked Workflow Task (e.g. auto-scheduled floor task)
-    try {
-      const { data: tracker } = await supabaseAdmin
-        .from("drawing_coordination_tracker")
-        .select("active_task_id")
-        .eq("drawing_id", d.id)
-        .maybeSingle();
-      if (tracker?.active_task_id && files.length > 0) {
-        const taskAtts = files.map((f) => ({
-          task_id: tracker.active_task_id,
-          file_name: f.fileName,
-          file_url: f.storageKey,
-          file_type: f.mimeType,
-          size: f.fileSizeBytes,
-          uploaded_by: user.id,
-        }));
-        await supabaseAdmin.from("task_attachments").insert(taskAtts);
-      }
-    } catch { /* non-blocking attachment sync */ }
 
     await notifyDrawingEvent("Drawing Submitted", d.id, user.id, { revision }).catch(() => {});
     return { success: true, data: { revisionId: (data as any).revisionId, revision } };

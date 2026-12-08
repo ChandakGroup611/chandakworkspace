@@ -12,8 +12,6 @@ import {
   computeNextDate,
   initiateDrawingCoordinationOnApproval,
   resolveScheduleInterval,
-  syncTaskParticipantsForTracker,
-  syncTaskStatusFromCoordination,
 } from "@/lib/dmac/coordination-internal";
 import {
   computeAndRecordFieldDiffs,
@@ -110,7 +108,15 @@ export async function retryDrawingTaskSyncAction(trackerId: string): Promise<{ s
     const { data: t } = await supabaseAdmin.from("drawing_coordination_tracker").select("*").eq("id", trackerId).single();
     if (!t) throw new Error("Tracker not found.");
     const user = await requireDesign("any", await designScopeIdForDmacProject(t.project_id));
-    if (t.active_task_id) return { success: true };
+    if (t.task_sync_status === "SYNCED" && t.active_task_id && t.task_code) return { success: true };
+
+    if (!t.active_task_id && t.task_code) {
+      await supabaseAdmin
+        .from("drawing_coordination_tracker")
+        .update({ active_task_id: t.id, task_sync_status: "SYNCED", task_sync_error: null, updated_at: new Date().toISOString() })
+        .eq("id", t.id);
+      return { success: true };
+    }
 
     const res = await initiateDrawingCoordinationOnApproval({
       drawingId: t.drawing_id,
@@ -218,7 +224,6 @@ export async function confirmDrawingReceivedAction(params: {
         updated_at: nowIso,
       });
 
-    await syncTaskStatusFromCoordination(t.active_task_id, "DESIGN_RECEIVED");
     await appendAudit({
       trackerId: t.id,
       drawingId: t.drawing_id,
@@ -326,7 +331,6 @@ export async function recordReceiverDrawingViewedAction(params: {
       return { success: true, autoMarkedReceived: false, statusCode: "DESIGN_RECEIVED" };
     }
 
-    await syncTaskStatusFromCoordination(t.active_task_id, "DESIGN_RECEIVED");
     await appendAudit({
       trackerId: t.id,
       drawingId: t.drawing_id,
@@ -448,20 +452,6 @@ export async function assignCoordinationTeamsAction(params: {
 
     const finalSenderTeam: string[] = updates.sender_team_ids ?? existingSenderTeam;
     const finalReceiverTeam: string[] = updates.receiver_team_ids ?? existingReceiverTeam;
-    const finalLead = updates.current_responsible_user_id ?? t.current_responsible_user_id ?? t.design_owner_id;
-
-    if (t.active_task_id) {
-      await supabaseAdmin
-        .from("tasks")
-        .update({ assigned_to: finalLead, updated_at: new Date().toISOString() })
-        .eq("id", t.active_task_id);
-      await syncTaskParticipantsForTracker({
-        taskId: t.active_task_id,
-        ownerId: finalLead,
-        senderTeamIds: finalSenderTeam,
-        receiverTeamIds: finalReceiverTeam,
-      });
-    }
 
     const usersAll = await getDesignModuleUsers({ includeInactive: true });
     const uMap = new Map(usersAll.map((u) => [u.id, u.fullName || u.email]));
@@ -587,20 +577,6 @@ export async function transferDesignTaskDepartmentAction(params: {
       })
       .eq("id", t.id);
 
-    if (t.active_task_id) {
-      await syncTaskStatusFromCoordination(t.active_task_id, nextStatus);
-      await supabaseAdmin
-        .from("tasks")
-        .update({ assigned_to: nextLead || t.design_owner_id, updated_at: nowIso })
-        .eq("id", t.active_task_id);
-      await syncTaskParticipantsForTracker({
-        taskId: t.active_task_id,
-        ownerId: nextLead || t.design_owner_id,
-        senderTeamIds: Array.isArray(t.sender_team_ids) ? t.sender_team_ids : [],
-        receiverTeamIds: nextReceiverTeam,
-      });
-    }
-
     await computeAndRecordFieldDiffs({
       drawingId: t.drawing_id,
       drawingNumber: t.drawing_number,
@@ -681,7 +657,6 @@ export async function confirmDesignReceivedAction(params: {
         updated_at: nowIso,
       });
 
-    await syncTaskStatusFromCoordination(t.active_task_id, "DESIGN_RECEIVED");
     await appendAudit({
       trackerId: t.id,
       drawingId: t.drawing_id,
@@ -813,8 +788,6 @@ export async function updateDesignTaskTrackingStatusAction(params: {
         : t.receiving_department_id || t.sender_department_id,
       updated_at: nowIso,
     });
-
-    await syncTaskStatusFromCoordination(t.active_task_id, statusCode);
 
     await appendAudit({
       trackerId: t.id,
@@ -967,10 +940,6 @@ export async function submitCoordinationReviewOutcomeAction(params: {
       }
     }
 
-    await syncTaskStatusFromCoordination(t.active_task_id, nextStatus);
-    if (isAccept && t.active_task_id) {
-      await supabaseAdmin.from("tasks").update({ updated_at: nowIso }).eq("id", t.active_task_id);
-    }
     await appendAudit({
       trackerId: t.id,
       drawingId: t.drawing_id,
@@ -1049,7 +1018,6 @@ export async function closeDrawingCoordinationAction(params: {
       })
       .eq("id", t.id);
 
-    await syncTaskStatusFromCoordination(t.active_task_id, "CLOSED");
     await appendAudit({
       trackerId: t.id,
       drawingId: t.drawing_id,
@@ -1190,24 +1158,6 @@ export async function deleteDesignTaskTrackerAction(params: {
       .eq("id", tracker.id);
     if (delTrackerErr) throw delTrackerErr;
 
-    if (tracker.active_task_id) {
-      await Promise.all([
-        supabaseAdmin
-          .from("tasks")
-          .update({
-            is_deleted: true,
-            deleted_at: now,
-            deleted_by: viewer.id,
-            delete_reason: deleteReason,
-          })
-          .eq("id", tracker.active_task_id),
-        supabaseAdmin
-          .from("sub_tasks")
-          .update({ is_deleted: true, deleted_at: now })
-          .eq("task_id", tracker.active_task_id),
-      ]);
-    }
-
     await recordDesignFieldAudit([
       {
         drawingId: tracker.drawing_id,
@@ -1299,14 +1249,6 @@ export async function fetchDrawingCoordinationTrackersAction(): Promise<{
     const slaMap = new Map((slaRes.data || []).map((s: any) => [s.code, s.name]));
     const uMap = new Map(usersList.map((u) => [u.id, u.fullName || u.email]));
 
-    const taskIds = Array.from(new Set((trRes.data || []).map((r: any) => r.active_task_id).filter(Boolean)));
-    const { data: taskRows } = taskIds.length
-      ? await supabaseAdmin.from("tasks").select("id, task_code, status_id").in("id", taskIds)
-      : { data: [] as any[] };
-    const { data: taskStatuses } = await supabaseAdmin.from("status_master").select("id, status_name").eq("scope_type", "TASK");
-    const tsMap = new Map((taskStatuses || []).map((s: any) => [s.id, s.status_name]));
-    const taskMap = new Map((taskRows || []).map((t: any) => [t.id, t]));
-
     const isAdmin = Boolean(isSuper || daRow.data?.design_role === "DESIGN_ADMIN");
     const isLeadOrApprover = Boolean(isAdmin || daRow.data?.design_role === "DESIGN_LEAD" || daRow.data?.can_drawings_approve_gfc);
 
@@ -1332,7 +1274,6 @@ export async function fetchDrawingCoordinationTrackersAction(): Promise<{
         canAccept: isLeadOrApprover || Boolean(viewerDeptId),
       },
       trackers: (trRes.data || []).map((r: any) => {
-        const tk = r.active_task_id ? taskMap.get(r.active_task_id) : null;
         const drw = drawMap.get(r.drawing_id);
         const curRev = revByDrawing.get(r.drawing_id);
         const files = Array.isArray(curRev?.dmac_revision_files) ? curRev.dmac_revision_files : [];
@@ -1353,9 +1294,9 @@ export async function fetchDrawingCoordinationTrackersAction(): Promise<{
           disciplineName: discMap.get(r.department_id) || "—",
           currentRevNo: r.current_rev_no ?? 0,
           approvalStatus: r.approval_status,
-          activeTaskId: r.active_task_id || null,
-          taskCode: tk?.task_code || null,
-          taskStatusName: tk?.status_id ? tsMap.get(tk.status_id) || null : null,
+          activeTaskId: r.active_task_id || r.id,
+          taskCode: r.task_code || null,
+          taskStatusName: r.coordination_status_code ? stMap.get(r.coordination_status_code) || null : null,
           taskCreatedAt: r.task_created_at || null,
           taskSyncStatus: r.task_sync_status || "SYNCED",
           taskSyncError: r.task_sync_error || null,
@@ -1426,7 +1367,7 @@ export async function fetchDrawingCoordinationDetailAction(trackerId: string): P
     files: { id: string; fileRole: string; fileName: string; fileSizeBytes: number; mimeType: string }[];
   }[];
   openComments?: { id: string; revisionId: string; commentNumber: number; category: string; severity: string; commentText: string; authorEmail: string | null; createdAt: string }[];
-  generations?: { generationNo: number; taskId: string; scheduledFor: string | null; revNo: number; createdAt: string }[];
+  generations?: { generationNo: number; taskId: string; taskCode?: string | null; scheduledFor: string | null; revNo: number; createdAt: string }[];
   error?: string;
 }> {
   try {
@@ -1442,7 +1383,7 @@ export async function fetchDrawingCoordinationDetailAction(trackerId: string): P
         .order("created_at", { ascending: false }),
       supabaseAdmin
         .from("drawing_task_generations")
-        .select("generation_no, task_id, scheduled_for, rev_no, created_at")
+        .select("generation_no, task_id, task_code, scheduled_for, rev_no, created_at")
         .eq("tracker_id", trackerId)
         .order("generation_no", { ascending: false }),
       supabaseAdmin
@@ -1508,6 +1449,7 @@ export async function fetchDrawingCoordinationDetailAction(trackerId: string): P
       generations: (genRes.data || []).map((g: any) => ({
         generationNo: g.generation_no,
         taskId: g.task_id,
+        taskCode: g.task_code || null,
         scheduledFor: g.scheduled_for || null,
         revNo: g.rev_no,
         createdAt: g.created_at,
@@ -1732,14 +1674,6 @@ export async function fetchLiveTenderMatrixAction(): Promise<{
     const deptMap = new Map((deptRes.data || []).map((d: any) => [d.id, d.name]));
     const userMap = new Map(userRes.map((u) => [u.id, u.fullName || u.email]));
 
-    const taskIds = Array.from(new Set((trackerRes.data || []).map((t: any) => t.active_task_id).filter(Boolean)));
-    const { data: taskRows } = taskIds.length
-      ? await supabaseAdmin.from("tasks").select("id, task_code, status_id").in("id", taskIds)
-      : { data: [] as any[] };
-    const { data: taskStRows } = await supabaseAdmin.from("status_master").select("id, status_name").eq("scope_type", "TASK");
-    const tsMap = new Map((taskStRows || []).map((s: any) => [s.id, s.status_name]));
-    const taskMap = new Map((taskRows || []).map((t: any) => [t.id, t]));
-
     const drawings: LiveMatrixDrawingRow[] = (dmacDrwRes.data || []).map((dr: any) => {
       const dp = dmacProjMap.get(dr.project_id);
       const dd = dmacDeptMap.get(dr.department_id);
@@ -1747,7 +1681,6 @@ export async function fetchLiveTenderMatrixAction(): Promise<{
       const refId = dr.legacy_drawing_id || dr.id;
       const legacyRow = designDrwById.get(refId);
       const tr = trackerByDrawingId.get(dr.id);
-      const tk = tr?.active_task_id ? taskMap.get(tr.active_task_id) : null;
 
       // Single source of truth: exact Drawing Register status
       const drawingRegisterStatus =
@@ -1772,9 +1705,11 @@ export async function fetchLiveTenderMatrixAction(): Promise<{
         coordinationStatusName: tr?.coordination_status_code
           ? coordStMap.get(tr.coordination_status_code) || tr.coordination_status_code
           : null,
-        taskId: tr?.active_task_id || null,
-        taskCode: tk?.task_code || null,
-        taskStatusName: tk?.status_id ? tsMap.get(tk.status_id) || null : null,
+        taskId: tr?.active_task_id || tr?.id || null,
+        taskCode: tr?.task_code || null,
+        taskStatusName: tr?.coordination_status_code
+          ? coordStMap.get(tr.coordination_status_code) || tr.coordination_status_code
+          : null,
         responsibleDepartmentName: tr?.current_responsible_department_id
           ? deptMap.get(tr.current_responsible_department_id) || null
           : null,

@@ -151,9 +151,9 @@ export function SystemMessengerNotifier() {
     };
   }, []);
 
-  // Preload and cache user's participant conversations for zero-latency checks
+  // Preload and cache user's participant conversations only when signed in
   const getEffectiveUserId = useCallback((): string | null => {
-    return profile?.id || (typeof window !== "undefined" ? localStorage.getItem("chandak_messenger_user_id") : null) || null;
+    return profile?.id || null;
   }, [profile?.id]);
 
   const refreshUserConversations = useCallback(async (userId: string) => {

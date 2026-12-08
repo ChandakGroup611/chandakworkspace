@@ -33,7 +33,7 @@ export function formatHierarchicalWorkspaceName(inputName: string, parentWorkspa
   }
 
   if (!pureName) {
-    pureName = trimmedInput;
+    return trimmedInput;
   }
 
   return `${baseParent} - ${pureName}`;

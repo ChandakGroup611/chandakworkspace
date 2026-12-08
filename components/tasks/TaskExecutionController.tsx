@@ -66,7 +66,10 @@ const TaskTimeLogs = dynamic(() => import("@/components/tasks/TaskTimeLogs"), {
 const ReactQuill = dynamic(() => import('react-quill-new'), { ssr: false });
 import 'react-quill-new/dist/quill.snow.css';
 import { confirmAction } from "@/components/ui/feedback/confirm";
-import { formatDateTime, formatDate, PriorityIndicator } from "@/components/ui/data";
+import { formatDateTime, formatDate, PriorityIndicator, StatusBadge } from "@/components/ui/data";
+import { EditableTaskTitle } from "@/components/tasks/EditableTaskTitle";
+import { EditableTaskDescription } from "@/components/tasks/EditableTaskDescription";
+import { TaskBackButton } from "@/components/tasks/TaskBackButton";
 
 const RichTextEditor = ({ value, onChange, readOnly = false, placeholder = "" }: { value: string, onChange: (val: string) => void, readOnly?: boolean, placeholder?: string }) => {
   const [mounted, setMounted] = useState(false);
@@ -206,16 +209,27 @@ export default function TaskExecutionController({
       } else {
         toast.success("Subtask status updated");
         const targetStatusObj = (initialStatuses || statuses || []).find((s: any) => s.id === newStatusId);
-        setSubtasks(prev => prev.map(st => st.id === subtaskId ? {
+        const nextSubtasks = subtasks.map(st => st.id === subtaskId ? {
           ...st,
           status_id: newStatusId,
           status: targetStatusObj ? {
             id: targetStatusObj.id,
             name: targetStatusObj.status_name || targetStatusObj.name,
             code: targetStatusObj.status_code || targetStatusObj.code,
-            color: targetStatusObj.status_color || targetStatusObj.color
+            color: targetStatusObj.status_color || targetStatusObj.color,
+            is_closed: Boolean(targetStatusObj.is_closed || targetStatusObj.is_terminal)
           } : st.status
-        } : st));
+        } : st);
+        setSubtasks(nextSubtasks);
+        const totalSubs = nextSubtasks.length;
+        const closedSubs = nextSubtasks.filter((st: any) => st.status?.is_closed || String(st.status?.code || st.status?.name || "").toUpperCase().includes("CLOSED")).length;
+        const nextPct = totalSubs > 0 ? Math.round((closedSubs / totalSubs) * 100) : 0;
+        setTask((prev: any) => prev ? ({
+          ...prev,
+          custom_fields: { ...(prev.custom_fields || {}), progress_percentage: nextPct }
+        }) : prev);
+        setTimelineRefreshKey(k => k + 1);
+        router.refresh();
         if (onUpdate) onUpdate();
       }
     } catch (err: any) {
@@ -244,13 +258,19 @@ export default function TaskExecutionController({
       setIsAddingSubtask(false);
 
       const fresh = await getTaskDetails(taskId);
-      if (fresh && !fresh.error && fresh.subtasks) {
-        setSubtasks(fresh.subtasks);
+      if (fresh && !fresh.error) {
+        if (fresh.subtasks) setSubtasks(fresh.subtasks);
+        setTask((prev: any) => ({
+          ...fresh,
+          checklists: prev?.checklists || [],
+          attachments: prev?.attachments || []
+        }));
       } else if (res && res.data) {
         setSubtasks(prev => [...prev, res.data]);
       } else if (payload) {
         setSubtasks(prev => [...prev, payload]);
       }
+      setTimelineRefreshKey(k => k + 1);
       router.refresh();
       if (onUpdate) onUpdate();
     } catch (e: any) {
@@ -278,10 +298,9 @@ export default function TaskExecutionController({
   const [remarksHistoryLoading, setRemarksHistoryLoading] = useState(false);
   const [isHistoryCollapsed, setIsHistoryCollapsed] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
-  const [successToast, setSuccessToast] = useState<string | null>(null);
+  const [timelineRefreshKey, setTimelineRefreshKey] = useState(0);
   const triggerToast = (msg: string) => {
-    setSuccessToast(msg);
-    setTimeout(() => setSuccessToast(null), 3000);
+    toast.success(msg);
   };
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -396,11 +415,24 @@ export default function TaskExecutionController({
       setError("Please select at least a Primary Assignee or an Executor.");
       return;
     }
-    setPendingPrimaryAssignee(selectedPrimaryAssignee);
-    setPendingAssignees(selectedExecutors);
-    setPendingWatchers(selectedWatchers);
+    const existingPrimary = task?.assigned_to || "";
+    const existingExecs = [...(task?.task_assignees || []).map((e: any) => e.id)].sort();
+    const existingWatchers = [...(task?.task_watchers || []).map((w: any) => w.id)].sort();
+
+    const nextExecsSorted = [...selectedExecutors].sort();
+    const nextWatchersSorted = [...selectedWatchers].sort();
+
+    const primaryChanged = selectedPrimaryAssignee !== existingPrimary;
+    const execsChanged = JSON.stringify(nextExecsSorted) !== JSON.stringify(existingExecs);
+    const watchersChanged = JSON.stringify(nextWatchersSorted) !== JSON.stringify(existingWatchers);
+
+    setPendingPrimaryAssignee(primaryChanged ? selectedPrimaryAssignee : null);
+    setPendingAssignees(execsChanged ? selectedExecutors : null);
+    setPendingWatchers(watchersChanged ? selectedWatchers : null);
     setIsAssigneeModalOpen(false);
-    triggerToast("Participant changes staged! Provide remarks and save updates.");
+    if (primaryChanged || execsChanged || watchersChanged) {
+      triggerToast("Participant changes staged! Click Save changes to apply.");
+    }
   };
 
   // Click-outside reference for Executors Edit Panel
@@ -567,11 +599,11 @@ export default function TaskExecutionController({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [isEditingAssignees]);
 
-  const loadTaskDetails = async (forceUpdate = false) => {
+  const loadTaskDetails = async (forceUpdate = false, silent = false) => {
     if (taskId === "new") return;
     if (!forceUpdate && initialTask && task) return;
     const t0 = performance.now();
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError(null);
     setPendingStatus(null);
     try {
@@ -583,6 +615,7 @@ export default function TaskExecutionController({
         checklists: prev?.checklists || [],
         attachments: prev?.attachments || []
       }));
+      if (details.subtasks) setSubtasks(details.subtasks);
       savedDatesRef.current = {
         start_date: details?.start_date ?? null,
         end_date: details?.end_date ?? null,
@@ -602,7 +635,7 @@ export default function TaskExecutionController({
       console.error(e);
       setError(e.message || "Failed to load task details.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
       const t1 = performance.now();
       console.log(`[Performance] Task Open Duration (loadTaskDetails): ${(t1 - t0).toFixed(2)}ms`);
     }
@@ -713,7 +746,9 @@ export default function TaskExecutionController({
           return;
         }
         toast.success("Task progress started");
-        await loadTaskDetails(true);
+        await loadTaskDetails(true, true);
+        setTimelineRefreshKey(k => k + 1);
+        router.refresh();
       } else if (action === "resolve") {
         const { resolveTask } = await import("@/lib/actions/tasks");
         const res = await resolveTask(taskId);
@@ -723,7 +758,9 @@ export default function TaskExecutionController({
           return;
         }
         toast.success("Task marked for review");
-        await loadTaskDetails(true);
+        await loadTaskDetails(true, true);
+        setTimelineRefreshKey(k => k + 1);
+        router.refresh();
       } else if (action === "approve") {
         const { approveTask } = await import("@/lib/actions/tasks");
         const res = await approveTask(taskId);
@@ -733,7 +770,9 @@ export default function TaskExecutionController({
           return;
         }
         toast.success("Task approved & closed");
-        await loadTaskDetails(true);
+        await loadTaskDetails(true, true);
+        setTimelineRefreshKey(k => k + 1);
+        router.refresh();
       } else if (action === "reopen") {
         const { reopenTask } = await import("@/lib/actions/tasks");
         const res = await reopenTask(taskId);
@@ -743,7 +782,9 @@ export default function TaskExecutionController({
           return;
         }
         toast.success("Task reopened");
-        await loadTaskDetails(true);
+        await loadTaskDetails(true, true);
+        setTimelineRefreshKey(k => k + 1);
+        router.refresh();
       }
     } catch (e: any) {
       toast.error(e.message || "Failed to transition task status.");
@@ -891,6 +932,7 @@ export default function TaskExecutionController({
       }));
       setEditingAttachmentId(null);
       setEditingAttachmentName("");
+      setTimelineRefreshKey(k => k + 1);
       toast.success("Attachment renamed successfully");
     } catch (err: any) {
       toast.error(`Failed to rename attachment: ${err?.message || "Unknown error"}`);
@@ -909,8 +951,10 @@ export default function TaskExecutionController({
       // Update UI
       setTask((prev: any) => ({
         ...prev,
-        attachments: prev.attachments?.filter((a: any) => a.id !== attachmentId)
+        attachments: prev.attachments?.filter((a: any) => a.id !== attachmentId),
+        _meta: prev._meta ? { ...prev._meta, attachmentCount: Math.max(0, (prev._meta.attachmentCount || 1) - 1) } : prev._meta
       }));
+      setTimelineRefreshKey(k => k + 1);
       toast.success("Attachment removed successfully");
     } catch (err: any) {
       toast.error(`Failed to remove attachment: ${err.message}`);
@@ -1131,10 +1175,19 @@ export default function TaskExecutionController({
       setIsAttachmentsLoaded(true);
       setIsCommentsLoaded(true);
 
+      toast.success(newAttachments.length > 0 ? "Changes and attachment(s) saved successfully" : "Task updated successfully");
+
+      await Promise.all([
+        loadTaskDetails(true, true),
+        loadChecklists(true),
+        loadAttachments(true),
+        loadComments(true)
+      ]);
+      setTimelineRefreshKey(k => k + 1);
+
       const t3 = performance.now();
       console.log(`[Task Save Metrics] Uploads+Prep: ${(t1 - t0).toFixed(2)}ms | Backend+Network: ${(t2 - t1).toFixed(2)}ms | Render Hydration: ${(t3 - t2).toFixed(2)}ms | Total: ${(t3 - t0).toFixed(2)}ms`);
 
-      triggerToast("Task updated successfully");
       if (onUpdate) {
         onUpdate();
       }
@@ -1326,6 +1379,7 @@ export default function TaskExecutionController({
                                 priority: matchingPrio ? { ...prev.priority, id: matchingPrio.id, name: matchingPrio.name } : prev.priority
                               }));
                               toast.success("Task priority updated successfully.");
+                              setTimelineRefreshKey(k => k + 1);
                               if (onUpdate) onUpdate();
                             }
                           } catch (err: any) {
@@ -1426,8 +1480,27 @@ export default function TaskExecutionController({
           <div aria-hidden className="h-1 bg-gradient-to-r from-primary via-accent to-success" />
           <div className="flex flex-col gap-4 px-4 pb-4 pt-4 sm:px-6 sm:pb-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-          {heroNav}
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2 empty:hidden max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-[var(--z-mobile-nav)] max-sm:m-0 max-sm:flex-nowrap max-sm:border-t max-sm:border-border max-sm:bg-surface max-sm:px-3 max-sm:pt-2.5 max-sm:pb-[calc(10px+env(safe-area-inset-bottom))] max-sm:shadow-[0_-6px_24px_rgba(16,24,40,0.10)] max-sm:[&>*:last-child]:flex-1 max-sm:[&>*:last-child]:h-12 max-sm:[&>*:last-child]:text-[15px]">
+          {heroNav || (
+            <nav aria-label="Task navigation" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+              <TaskBackButton
+                fallbackHref={task.parent_task_id ? `/tasks/${task.parent_task_id}` : (task.sub_workspace_id ? `/workspaces/tasks?workspaceId=${task.sub_workspace_id}` : (task.workspace_id ? `/workspaces/tasks?workspaceId=${task.workspace_id}` : "/workspaces"))}
+                label={`Back to ${task.parent_task_id ? "parent task" : "task list"}`}
+                className="inline-flex items-center gap-1.5 font-medium text-accent-soft-text hover:underline"
+              />
+              <span aria-hidden className="text-muted">/</span>
+              <Link
+                href={`/workspaces?${new URLSearchParams({
+                  ...((task.sub_workspace_id || task.workspace_id) ? { workspace: String(task.sub_workspace_id || task.workspace_id) } : {}),
+                  restoreHierarchy: "true",
+                  focus: String(task.id)
+                }).toString()}`}
+                className="font-medium text-muted transition-colors hover:text-foreground"
+              >
+                Execution hierarchy
+              </Link>
+            </nav>
+          )}
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2 empty:hidden max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-[var(--z-mobile-nav)] max-sm:m-0 max-sm:flex-wrap max-sm:justify-between max-sm:border-t max-sm:border-border max-sm:bg-surface max-sm:px-3 max-sm:pt-2.5 max-sm:pb-[calc(10px+env(safe-area-inset-bottom))] max-sm:shadow-[0_-6px_24px_rgba(16,24,40,0.10)] max-sm:[&>*:last-child]:flex-1 max-sm:[&>*:last-child]:min-h-11">
                     {canTransferTask && (
                       <AppButton
                         variant="secondary"
@@ -1518,7 +1591,32 @@ export default function TaskExecutionController({
                     )}
           </div>
           </div>
-          {heroBody}
+          {heroBody || (
+            <div className="flex flex-col gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-md bg-accent-soft px-2 py-0.5 font-mono text-[12px] font-semibold text-accent-soft-text">{task.task_code || "TASK"}</span>
+                <StatusBadge status={task.status?.name || task.status?.status_name || null} />
+                <span className="text-[12.5px] text-muted">
+                  {task.workspace?.code ? `${task.workspace.code} · ` : ""}{task.workspace?.name || "No workspace"}
+                </span>
+              </div>
+              {readOnly || !canEditCore ? (
+                <h1 className="w-full whitespace-normal break-words text-[21px] font-bold leading-snug tracking-[-0.015em] text-heading sm:text-[26px]">{task.title || task.subject}</h1>
+              ) : (
+                <EditableTaskTitle task={task} asHeading={true} readOnly={readOnly || !canEditCore} />
+              )}
+              <EditableTaskDescription task={task} readOnly={readOnly || !canEditCore} variant="inline" />
+              {typeof task.custom_fields?.progress_percentage === 'number' && (
+                <div className="flex items-center gap-3 pt-1">
+                  <span className="text-[12.5px] text-muted">Subtask progress</span>
+                  <div className="h-1.5 w-64 max-w-full overflow-hidden rounded-full bg-sunken" role="progressbar" aria-valuenow={task.custom_fields.progress_percentage} aria-valuemin={0} aria-valuemax={100} aria-label="Subtask progress">
+                    <div className="h-full rounded-full bg-success transition-all duration-500" style={{ width: `${task.custom_fields.progress_percentage}%` }}></div>
+                  </div>
+                  <span className="text-[12.5px] font-medium tabular-nums text-foreground">{task.custom_fields.progress_percentage}%</span>
+                </div>
+              )}
+            </div>
+          )}
                   {/* Transfer Modal / Inline Panel */}
                   {isTransferModalOpen && (
                     <div className="mt-4 w-full rounded-md border border-border bg-sunken p-5 text-left">
@@ -1824,7 +1922,7 @@ export default function TaskExecutionController({
                       disabled={saveRemarksLoading}
                       isLoading={saveRemarksLoading}
                     >
-                      {saveRemarksLoading ? "Saving…" : (pendingStatus || pendingDepartment || pendingAssignees || pendingPrimaryAssignee || pendingTaskUpdates.start_date !== undefined || pendingTaskUpdates.end_date !== undefined) ? "Save changes" : "Save remark"}
+                      {saveRemarksLoading ? "Saving…" : (pendingStatus || pendingDepartment || pendingAssignees || pendingPrimaryAssignee || pendingWatchers || pendingFiles.length > 0 || pendingChecklists.length > 0 || Object.keys(editedChecklists).length > 0 || pendingTaskUpdates.start_date !== undefined || pendingTaskUpdates.end_date !== undefined) ? "Save changes" : "Save remark"}
                     </AppButton>
                   )}
                 </div>
@@ -2166,7 +2264,29 @@ export default function TaskExecutionController({
                         <AppButton type="submit" variant="secondary" size="sm">Add</AppButton>
                       </form>
                     )}
-                    {task.checklists && task.checklists.length > 0 ? (
+                    {!readOnly && canEditAux && (pendingChecklists.length > 0 || Object.keys(editedChecklists).length > 0 || (task.checklists || []).some((c: any) => String(c.id).startsWith("temp-"))) && (
+                      <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning-border bg-warning-soft p-3 text-[13px] text-warning-text">
+                        <span className="flex items-center gap-2">
+                          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
+                          <span>Unsaved checklist changes. Click Save checklist to confirm.</span>
+                        </span>
+                        <AppButton
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          onClick={handleBatchSave}
+                          disabled={saveRemarksLoading}
+                          isLoading={saveRemarksLoading}
+                        >
+                          {saveRemarksLoading ? "Saving…" : "Save checklist"}
+                        </AppButton>
+                      </div>
+                    )}
+                    {isLoadingTab && !isChecklistsLoaded ? (
+                      <div className="py-6 text-center text-[13px] text-muted flex items-center justify-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Loading checklist…
+                      </div>
+                    ) : task.checklists && task.checklists.length > 0 ? (
                       <div className="space-y-2">
                         {task.checklists.map((item: any) => (
                           <div
@@ -2184,28 +2304,9 @@ export default function TaskExecutionController({
                               <span className={`text-[13.5px] ${item.is_completed ? "line-through text-muted" : "text-foreground"}`}>
                                 {item.label}
                               </span>
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                              <Users className="w-3.5 h-3.5 text-muted" aria-hidden />
-                              <select
-                                value={item.assignee_id || ""}
-                                onChange={(e) => handleSetChecklistAssignee(item.id, e.target.value)}
-                                disabled={readOnly || !canEditAux}
-                                aria-label="Checklist item assignee"
-                                className="w-32 cursor-pointer rounded border-none bg-transparent text-[12.5px] text-subtle outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                              >
-                                <option value="">Unassigned</option>
-                                {task.task_assignees?.map((a: any) => (
-                                  <option key={a.id} value={a.id}>{a.full_name}</option>
-                                ))}
-                                {task.task_watchers?.map((w: any) => (
-                                  <option key={w.id} value={w.id}>{w.full_name}</option>
-                                ))}
-                                {task.inherited_users?.map((u: any) => (
-                                  <option key={u.id} value={u.id}>{u.full_name}</option>
-                                ))}
-                              </select>
+                              {String(item.id).startsWith("temp-") && (
+                                <span className="rounded bg-warning-soft px-1.5 py-0.5 text-[11px] font-medium text-warning-text">Unsaved</span>
+                              )}
                             </div>
                           </div>
                         ))}
@@ -2230,7 +2331,31 @@ export default function TaskExecutionController({
                         </span>
                       </div>
                     )}
-                    {task.attachments && task.attachments.length > 0 ? (
+                    {!readOnly && canEditAux && pendingFiles.length > 0 && (
+                      <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning-border bg-warning-soft p-3 text-[13px] text-warning-text">
+                        <span className="flex items-center gap-2">
+                          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
+                          <span>
+                            {pendingFiles.length} staged {pendingFiles.length === 1 ? "attachment" : "attachments"} not uploaded yet. Save to capture changes.
+                          </span>
+                        </span>
+                        <AppButton
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          onClick={handleBatchSave}
+                          disabled={saveRemarksLoading}
+                          isLoading={saveRemarksLoading}
+                        >
+                          {saveRemarksLoading ? "Saving attachments…" : "Save attachments"}
+                        </AppButton>
+                      </div>
+                    )}
+                    {isLoadingTab && !isAttachmentsLoaded ? (
+                      <div className="py-6 text-center text-[13px] text-muted flex items-center justify-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Loading attachments…
+                      </div>
+                    ) : task.attachments && task.attachments.length > 0 ? (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         {task.attachments.map((item: any) => {
                           const isTemp = Boolean(item.is_temp);
@@ -2364,7 +2489,7 @@ export default function TaskExecutionController({
                 {activeTab === 'chat' && <TaskRealtimeChat taskId={taskId} />}
 
                 {/* Audit Timeline Tab */}
-                {activeTab === 'timeline' && <TaskActivityTimeline taskId={taskId} />}
+                {activeTab === 'timeline' && <TaskActivityTimeline taskId={taskId} refreshKey={timelineRefreshKey} />}
 
                 {/* Time Logs Tab */}
                 {activeTab === 'time' && <TaskTimeLogs taskId={taskId} onLogAdded={onUpdate} />}
@@ -2675,7 +2800,7 @@ export default function TaskExecutionController({
                 {/* 3 */}
                 <div className="flex min-h-[46px] items-center gap-2 py-2">
                   <span className="mr-auto flex shrink-0 items-center gap-1.5 text-[12.5px] text-muted [&>svg]:hidden">
-                    <Tag className="h-3.5 w-3.5" aria-hidden /> <span>Previous status</span>
+                    <Tag className="h-3.5 w-3.5" aria-hidden /> <span>Current status</span>
                   </span>
                   <div className="flex h-8 items-center justify-end whitespace-nowrap text-[13px] text-foreground">
                     {task.status?.name || task.status?.status_name || "Open"}
@@ -3194,14 +3319,26 @@ export default function TaskExecutionController({
         )}
 
         {/* Mobile Floating Action Bar for Pending Changes */}
-        {(pendingStatus || pendingDepartment || pendingAssignees || pendingPrimaryAssignee || pendingTaskUpdates.start_date !== undefined || pendingTaskUpdates.end_date !== undefined || (remarksDraft && remarksDraft.trim().length > 0)) && canAddRemark && (
+        {(pendingStatus || pendingDepartment || pendingAssignees || pendingPrimaryAssignee || pendingWatchers || pendingFiles.length > 0 || pendingChecklists.length > 0 || Object.keys(editedChecklists).length > 0 || pendingTaskUpdates.start_date !== undefined || pendingTaskUpdates.end_date !== undefined || remarksDraft.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").trim().length > 0) && canAddRemark && (
           <div className="fixed bottom-20 left-4 right-4 z-[var(--z-sticky)] flex items-center justify-between gap-3 rounded-lg border border-border bg-elevated p-3 text-foreground shadow-lg sm:hidden">
             <div className="flex flex-col min-w-0 flex-1">
               <span className="truncate text-[12px] font-medium text-warning-text">
                 Unsaved changes
               </span>
               <span className="truncate text-[13px] text-foreground">
-                {pendingStatus ? `Status: ${statuses.find(s => (s.code || s.status_code || s.id) === pendingStatus)?.name || pendingStatus}` : (pendingDepartment ? 'Department change' : (pendingAssignees ? 'Executor change' : ((pendingTaskUpdates.start_date !== undefined || pendingTaskUpdates.end_date !== undefined) ? 'Schedule date change' : 'Unsaved remark')))}
+                {pendingFiles.length > 0
+                  ? `${pendingFiles.length} staged ${pendingFiles.length === 1 ? "attachment" : "attachments"}`
+                  : pendingStatus
+                  ? `Status: ${statuses.find(s => (s.code || s.status_code || s.id) === pendingStatus)?.name || pendingStatus}`
+                  : pendingDepartment
+                  ? "Department change"
+                  : pendingAssignees
+                  ? "Executor change"
+                  : (pendingTaskUpdates.start_date !== undefined || pendingTaskUpdates.end_date !== undefined)
+                  ? "Schedule date change"
+                  : (pendingChecklists.length > 0 || Object.keys(editedChecklists).length > 0)
+                  ? "Checklist change"
+                  : "Unsaved remark"}
               </span>
             </div>
             <AppButton

@@ -395,7 +395,6 @@ export async function acknowledgeLiveTransmittalAction(transmittalId: string, no
     const ackAuditLogs: any[] = [];
     const ackDrawingIds: string[] = [];
     const receivedTrackerIds: string[] = [];
-    const { syncTaskStatusFromCoordination } = await import("@/lib/dmac/coordination-internal");
     const { recordDesignFieldAudit } = await import("@/lib/design/field-audit");
 
     for (const it of itemRows) {
@@ -417,7 +416,6 @@ export async function acknowledgeLiveTransmittalAction(transmittalId: string, no
               updated_at: nowIso,
             })
             .eq("id", tr.id);
-          await syncTaskStatusFromCoordination(tr.active_task_id, "DRAWING_RECEIVED");
           await recordDesignFieldAudit([
             {
               drawingId: it.drawing_id,
@@ -878,15 +876,15 @@ export async function fetchDesignNotificationsAction(filter: "ALL" | "UNREAD" = 
 
     const qRows = (qRes.data || []) as any[];
     const candidateEntityIds = Array.from(new Set(qRows.map((q) => q.entity_id).filter(Boolean)));
-    const [activeDrwRes, activeTaskRes] = candidateEntityIds.length
+    const [activeDrwRes, deletedTrackerRes] = candidateEntityIds.length
       ? await Promise.all([
           supabaseAdmin.from("dmac_drawings").select("id").in("id", candidateEntityIds).not("deleted_at", "is", null),
-          supabaseAdmin.from("tasks").select("id").in("id", candidateEntityIds).eq("is_deleted", true),
+          supabaseAdmin.from("drawing_coordination_tracker").select("id").in("id", candidateEntityIds).eq("is_deleted", true),
         ])
       : [{ data: [] as any[] }, { data: [] as any[] }];
     const deletedEntityIds = new Set([
       ...(activeDrwRes.data || []).map((d: any) => d.id),
-      ...(activeTaskRes.data || []).map((t: any) => t.id),
+      ...(deletedTrackerRes.data || []).map((t: any) => t.id),
     ]);
 
     const items: DesignNotificationItem[] = [];

@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/lib/permissions";
 import { requireDesign } from "@/lib/permissions/design-guard";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
-import { propagateTaskDependencies, recalculateParentProgress } from "@/lib/actions/tasks";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -119,10 +118,10 @@ export async function trashDesignDrawingAction(
       .eq("id", d.id);
     if (dErr) throw dErr;
 
-    // 2. Coordination trackers & linked tasks
+    // 2. Design task trackers tied to this drawing
     const { data: trackers } = await supabaseAdmin
       .from("drawing_coordination_tracker")
-      .select("id, active_task_id")
+      .select("id")
       .eq("drawing_id", d.id)
       .eq("is_deleted", false);
     const trackerIds = (trackers || []).map((t: any) => t.id);
@@ -133,97 +132,20 @@ export async function trashDesignDrawingAction(
         .in("id", trackerIds);
     }
 
-    const activeTaskIds = (trackers || []).map((t: any) => t.active_task_id).filter(Boolean);
-    const { data: genTaskRows } = await supabaseAdmin
-      .from("drawing_task_generations")
-      .select("task_id")
-      .eq("drawing_id", d.id);
-    const { data: customTaskRows } = await supabaseAdmin
-      .from("tasks")
-      .select("id, parent_task_id, custom_fields")
-      .eq("is_deleted", false)
-      .contains("custom_fields", { drawing_id: d.id });
-    const legacyCustomTaskRows =
-      d.legacy_drawing_id && d.legacy_drawing_id !== d.id
-        ? (
-            await supabaseAdmin
-              .from("tasks")
-              .select("id, parent_task_id, custom_fields")
-              .eq("is_deleted", false)
-              .contains("custom_fields", { drawing_id: d.legacy_drawing_id })
-          ).data || []
-        : [];
-    const seedTaskIds = Array.from(
-      new Set([
-        ...activeTaskIds,
-        ...(genTaskRows || []).map((g: any) => g.task_id).filter(Boolean),
-        ...(customTaskRows || []).map((t: any) => t.id),
-        ...legacyCustomTaskRows.map((t: any) => t.id),
-      ])
-    );
-    const { data: childTaskRows } = seedTaskIds.length
-      ? await supabaseAdmin
-          .from("tasks")
-          .select("id, parent_task_id")
-          .in("parent_task_id", seedTaskIds)
-          .eq("is_deleted", false)
-      : { data: [] as any[] };
-    const allTaskIds = Array.from(
-      new Set([...seedTaskIds, ...(childTaskRows || []).map((t: any) => t.id)])
-    );
-    const parentTaskIdsToRecalc = Array.from(
-      new Set(
-        [...(customTaskRows || []), ...legacyCustomTaskRows, ...(childTaskRows || [])]
-          .map((t: any) => t.parent_task_id)
-          .filter((pid: any) => pid && !allTaskIds.includes(pid))
-      )
-    );
-    if (allTaskIds.length > 0) {
-      await supabaseAdmin
-        .from("tasks")
-        .update(trashPatch)
-        .in("id", allTaskIds)
-        .eq("is_deleted", false);
-      await supabaseAdmin
-        .from("sub_tasks")
-        .update({ is_deleted: true, deleted_at: now })
-        .in("task_id", allTaskIds)
-        .eq("is_deleted", false);
-
-      // Clear pending notification & email queue entries tied to trashed tasks/drawing
-      const entityKeys = Array.from(new Set([d.id, d.legacy_drawing_id, ...trackerIds, ...allTaskIds].filter(Boolean) as string[]));
-      await Promise.allSettled([
-        supabaseAdmin.from("notification_queue").update({ is_read: true }).in("entity_id", entityKeys).eq("is_read", false),
-        supabaseAdmin
-          .from("dmac_notifications")
-          .update({ is_read: true })
-          .eq("is_read", false)
-          .or(`message.ilike.%${d.drawing_number}%,link_url.ilike.%${d.id}%`),
-        supabaseAdmin
-          .from("dmac_email_queue")
-          .update({ status: "CANCELLED" })
-          .eq("status", "PENDING")
-          .ilike("subject", `%${d.drawing_number}%`),
-        ...allTaskIds.map((tid) =>
-          supabaseAdmin.from("task_notifications").update({ is_read: true }).eq("is_read", false).ilike("link", `%${tid}%`)
-        ),
-        ...allTaskIds.map((tid) => propagateTaskDependencies(tid)),
-        ...parentTaskIdsToRecalc.map((pid) => recalculateParentProgress(pid)),
-      ]);
-    } else {
-      await Promise.allSettled([
-        supabaseAdmin
-          .from("dmac_notifications")
-          .update({ is_read: true })
-          .eq("is_read", false)
-          .or(`message.ilike.%${d.drawing_number}%,link_url.ilike.%${d.id}%`),
-        supabaseAdmin
-          .from("dmac_email_queue")
-          .update({ status: "CANCELLED" })
-          .eq("status", "PENDING")
-          .ilike("subject", `%${d.drawing_number}%`),
-      ]);
-    }
+    const entityKeys = Array.from(new Set([d.id, d.legacy_drawing_id, ...trackerIds].filter(Boolean) as string[]));
+    await Promise.allSettled([
+      supabaseAdmin.from("notification_queue").update({ is_read: true }).in("entity_id", entityKeys).eq("is_read", false),
+      supabaseAdmin
+        .from("dmac_notifications")
+        .update({ is_read: true })
+        .eq("is_read", false)
+        .or(`message.ilike.%${d.drawing_number}%,link_url.ilike.%${d.id}%`),
+      supabaseAdmin
+        .from("dmac_email_queue")
+        .update({ status: "CANCELLED" })
+        .eq("status", "PENDING")
+        .ilike("subject", `%${d.drawing_number}%`),
+    ]);
 
     // 3. DMAC transmittals: soft-delete ONLY if no other active drawing shares the transmittal
     const { data: revs } = await supabaseAdmin
@@ -325,7 +247,7 @@ export async function trashDesignDrawingAction(
       batchId,
       counts: {
         trackers: trackerIds.length,
-        tasks: allTaskIds.length,
+        tasks: trackerIds.length,
         dmacTransmittals: trashedDmacTrmCount,
         designTransmittals: designTrmIds.length,
         rfis: rfiIds.length,
@@ -362,7 +284,7 @@ export async function fetchDesignTrashAction(
     const drawingIds = batches.map((b: any) => b.root_entity_id).filter(Boolean);
     const userIds = Array.from(new Set(batches.map((b: any) => b.deleted_by).filter(Boolean)));
 
-    const [drwRes, projRes, deptRes, usrRes, trRes, tkRes, dtRes, legTrRes, rfiRes, delivRes] = await Promise.all([
+    const [drwRes, projRes, deptRes, usrRes, trRes, dtRes, legTrRes, rfiRes, delivRes] = await Promise.all([
       supabaseAdmin
         .from("dmac_drawings")
         .select("id, drawing_number, title, current_status, latest_rev_no, project_id, department_id")
@@ -373,7 +295,6 @@ export async function fetchDesignTrashAction(
         ? supabaseAdmin.from("user_master").select("id, full_name, email").in("id", userIds)
         : Promise.resolve({ data: [] as any[] }),
       supabaseAdmin.from("drawing_coordination_tracker").select("delete_batch_id").in("delete_batch_id", batchIds),
-      supabaseAdmin.from("tasks").select("delete_batch_id").in("delete_batch_id", batchIds),
       supabaseAdmin.from("dmac_transmittals").select("delete_batch_id").in("delete_batch_id", batchIds),
       supabaseAdmin.from("design_transmittals").select("delete_batch_id").in("delete_batch_id", batchIds),
       supabaseAdmin.from("design_rfis").select("delete_batch_id").in("delete_batch_id", batchIds),
@@ -394,7 +315,7 @@ export async function fetchDesignTrashAction(
     };
 
     const trCounts = countByBatch(trRes.data);
-    const tkCounts = countByBatch(tkRes.data);
+    const tkCounts = trCounts;
     const dtCounts = countByBatch(dtRes.data);
     const legTrCounts = countByBatch(legTrRes.data);
     const rfiCounts = countByBatch(rfiRes.data);
@@ -479,12 +400,6 @@ async function restoreSingleBatchInternal(
     delete_batch_id: null,
   };
 
-  const { data: batchTasks } = await supabaseAdmin
-    .from("tasks")
-    .select("id")
-    .eq("delete_batch_id", batchId);
-  const batchTaskIds = (batchTasks || []).map((t: any) => t.id);
-
   // Restore drawing first (trigger automatically re-projects active design_drawings row)
   await supabaseAdmin
     .from("dmac_drawings")
@@ -498,10 +413,6 @@ async function restoreSingleBatchInternal(
 
   await Promise.all([
     supabaseAdmin.from("drawing_coordination_tracker").update(restorePatch).eq("delete_batch_id", batchId),
-    supabaseAdmin.from("tasks").update(restorePatch).eq("delete_batch_id", batchId),
-    batchTaskIds.length
-      ? supabaseAdmin.from("sub_tasks").update({ is_deleted: false, deleted_at: null }).in("task_id", batchTaskIds)
-      : Promise.resolve(),
     supabaseAdmin.from("dmac_transmittals").update(restorePatch).eq("delete_batch_id", batchId),
     supabaseAdmin.from("design_transmittals").update(restorePatch).eq("delete_batch_id", batchId),
     supabaseAdmin.from("design_rfis").update(restorePatch).eq("delete_batch_id", batchId),
@@ -602,11 +513,6 @@ async function purgeSingleBatchInternal(
   }
 
   const now = new Date().toISOString();
-  const { data: batchTasks } = await supabaseAdmin
-    .from("tasks")
-    .select("id")
-    .eq("delete_batch_id", batchId);
-  const batchTaskIds = (batchTasks || []).map((t: any) => t.id);
 
   // Ensure every cascaded entity remains soft-deleted before marking batch PURGED
   await Promise.all([
@@ -620,18 +526,6 @@ async function purgeSingleBatchInternal(
       .update({ is_deleted: true, deleted_at: now })
       .eq("delete_batch_id", batchId)
       .eq("is_deleted", false),
-    supabaseAdmin
-      .from("tasks")
-      .update({ is_deleted: true, deleted_at: now })
-      .eq("delete_batch_id", batchId)
-      .eq("is_deleted", false),
-    batchTaskIds.length
-      ? supabaseAdmin
-          .from("sub_tasks")
-          .update({ is_deleted: true, deleted_at: now })
-          .in("task_id", batchTaskIds)
-          .eq("is_deleted", false)
-      : Promise.resolve(),
   ]);
 
   const { error: updateErr } = await supabaseAdmin

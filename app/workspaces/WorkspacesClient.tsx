@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import {
   fetchWorkspaces, fetchTasksByWorkspace, toggleChecklistItem,
-  fetchWorkspaceStakeholders, createWorkspace, fetchCompanies, fetchPriorities,
+  fetchWorkspaceStakeholders, fetchWorkspaceDirectMembers, createWorkspace, fetchCompanies, fetchPriorities,
   updateWorkspace, deleteWorkspace, fetchWorkspaceDashboardData, fetchHierarchyChildren,
   fetchTaskHierarchyAncestors,
   searchHierarchyDeep, fetchAllHierarchyBranches, type HierarchyFilterOptions
@@ -90,13 +90,15 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
   const [deleteConfirm, setDeleteConfirm] = useState<{ open: boolean; type: 'WORKSPACE' | 'TASK'; id: string; title: string; description: string } | null>(null);
 
   const triggerToast = (msg: string) => {
+    toast.success(msg);
     setSuccessToast(msg);
     setTimeout(() => setSuccessToast(null), 3000);
   };
 
   const triggerErrorToast = (msg: string) => {
+    toast.error(msg);
     setErrorToast(msg);
-    setTimeout(() => setErrorToast(null), 4000);
+    setTimeout(() => setErrorToast(null), 5000);
   };
   const [currentUser, setCurrentUser] = useState<any>(initialData?.userProfile || null);
   const [mounted, setMounted] = useState(false);
@@ -883,6 +885,7 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
   const [isCreatingTask, setIsCreatingTask] = useState(false);
   const [drawerTask, setDrawerTask] = useState<any>(null);
   const [editWSId, setEditWSId] = useState<string | null>(null);
+  const [loadingEditMembers, setLoadingEditMembers] = useState(false);
   const [assigneeSearch, setAssigneeSearch] = useState("");
   const [assigneeDropdownOpen, setAssigneeDropdownOpen] = useState(false);
   const [activeView, setActiveView] = useState<'HIERARCHY' | 'SPRINTS'>('HIERARCHY');
@@ -1020,15 +1023,16 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
         const selectedCompany = companies.find(c => c.id === newWS.company_id);
         if (selectedCompany) data.company = selectedCompany;
 
-        const updatedList = workspaces.map(w => w.id === editWSId ? data : w);
+        const updatedList = workspaces.map(w => w.id === editWSId ? { ...w, ...data } : w);
         setWorkspaces(updatedList);
-        setActiveWorkspace(data);
+        setActiveWorkspace((prev: any) => (prev?.id === editWSId ? { ...prev, ...data } : prev));
+        mutateWorkspaceData();
 
-        // Optimistically update the tree
+        // Optimistically update the tree including direct members
         setMasterHierarchy(curr => {
           const updateNode = (tree: any[]): any[] => tree.map(node => {
             if (node.id === editWSId) {
-              return { ...node, ...data, children: node.children };
+              return { ...node, ...data, members: data.members ?? node.members, children: node.children };
             }
             if (node.children) return { ...node, children: updateNode(node.children) };
             return node;
@@ -1149,12 +1153,12 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
     setAssigneeSearch("");
     setAssigneeDropdownOpen(false);
     setWsModalMode(mode);
+    setLoadingEditMembers(true);
 
-    // Freshly fetch authoritative members from database to ensure no member is missing
+    // Freshly fetch direct members of this workspace/sub-workspace from DB (without merging parent members)
     try {
-      const { fetchWorkspaceStakeholders } = await import("@/lib/actions/workspaces");
-      const freshMembers = await fetchWorkspaceStakeholders(ws.id);
-      if (freshMembers && freshMembers.length > 0) {
+      const freshMembers = await fetchWorkspaceDirectMembers(ws.id);
+      if (freshMembers) {
         const freshIds = freshMembers.map((m: any) => m.id).filter(Boolean);
         setNewWS(prev => ({
           ...prev,
@@ -1163,6 +1167,8 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
       }
     } catch (err) {
       console.warn("Could not fetch fresh workspace members:", err);
+    } finally {
+      setLoadingEditMembers(false);
     }
   };
 
@@ -2330,7 +2336,10 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <label className={FIELD_LABEL}>Members</label>
+                  <div className="flex items-center gap-2">
+                    <label className={FIELD_LABEL}>Members</label>
+                    {loadingEditMembers && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted" />}
+                  </div>
                   <AppButton
                     variant="ghost"
                     size="sm"
@@ -2449,8 +2458,8 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
 
           <div className="flex justify-end gap-2 border-t border-border px-6 py-3">
             <AppButton variant="ghost" onClick={() => { setWsModalMode(null); setEditWSId(null); }} disabled={isSubmitting}>Cancel</AppButton>
-            <AppButton variant="primary" onClick={handleCreateWorkspace} disabled={isSubmitting} isLoading={isSubmitting}>
-              {isSubmitting ? "Saving…" : (wsModalMode === 'SHARE' ? "Save changes" : (editWSId ? "Save changes" : (wsModalMode === 'SUB' ? "Create sub-workspace" : "Create workspace")))}
+            <AppButton variant="primary" onClick={handleCreateWorkspace} disabled={isSubmitting || loadingEditMembers} isLoading={isSubmitting}>
+              {isSubmitting ? "Saving…" : (loadingEditMembers ? "Loading members…" : (wsModalMode === 'SHARE' ? "Save changes" : (editWSId ? "Save changes" : (wsModalMode === 'SUB' ? "Create sub-workspace" : "Create workspace"))))}
             </AppButton>
           </div>
         </div>

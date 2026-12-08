@@ -134,7 +134,19 @@ export async function fetchPriorities(scopeId?: string) {
     results = fallback || [];
   }
 
-  return results;
+  // Deduplicate by normalized name (preferring exact code matches like CRITICAL over legacy PRIO_CRIT_P1)
+  const dedupedByName = new Map<string, any>();
+  for (const item of results) {
+    const key = String(item.name || item.code || item.id).trim().toUpperCase();
+    const existing = dedupedByName.get(key);
+    if (!existing) {
+      dedupedByName.set(key, item);
+    } else if (String(item.code || "").trim().toUpperCase() === key && String(existing.code || "").trim().toUpperCase() !== key) {
+      dedupedByName.set(key, item);
+    }
+  }
+
+  return Array.from(dedupedByName.values());
 }
 
 export async function fetchStatusesByScope(scopeType: string, scopeId?: string) {
@@ -1490,6 +1502,53 @@ export async function updateWorkspace(id: string, formData: any) {
       }
     }
 
+    // Validate removed members BEFORE mutating workspace fields or memberships
+    let existingMembersForUpdate: any[] | null = null;
+    let roleMap = new Map<string, string>();
+    let idMap = new Map<string, string>();
+    let ownerIdForUpdate: string | null = null;
+    let assigneesArray: string[] = [];
+    let removedUserIds: string[] = [];
+
+    if (formData.assigneeIds !== undefined) {
+      const [{ data: existingMembers }, { data: wsOwnerRow }] = await Promise.all([
+        supabaseAdmin
+          .from("workspace_members")
+          .select("id, user_id, role, is_deleted")
+          .eq("workspace_id", id),
+        supabaseAdmin.from("workspaces").select("workspace_owner_id").eq("id", id).single()
+      ]);
+
+      existingMembersForUpdate = existingMembers || [];
+      existingMembersForUpdate.forEach(m => {
+        roleMap.set(m.user_id, m.role);
+        idMap.set(m.user_id, m.id);
+      });
+
+      ownerIdForUpdate = wsOwnerRow?.workspace_owner_id || null;
+      assigneesArray = Array.from(new Set(formData.assigneeIds)).filter(Boolean) as string[];
+      if (ownerIdForUpdate && !assigneesArray.includes(ownerIdForUpdate)) {
+        assigneesArray.push(ownerIdForUpdate);
+      }
+
+      removedUserIds = existingMembersForUpdate
+        .filter(m => !m.is_deleted && !assigneesArray.includes(m.user_id))
+        .map(m => m.user_id);
+
+      if (removedUserIds.length > 0) {
+        const { checkWorkspaceUserDependencies } = await import("@/lib/actions/dependencies");
+        const depResults = await checkWorkspaceUserDependencies(id, removedUserIds);
+        for (const rUid of removedUserIds) {
+          const res = depResults[rUid];
+          if (res && res.type === 'executive') {
+            return {
+              error: `Cannot remove member: User is an active Primary Assignee or Executor on ${res.blockingItems.length} task(s). Please reassign their tasks first.`
+            };
+          }
+        }
+      }
+    }
+
     const { data, error } = await supabaseAdmin
       .from("workspaces")
       .update(updatePayload)
@@ -1519,46 +1578,10 @@ export async function updateWorkspace(id: string, formData: any) {
 
     // Update assignees and teams if provided
     if (formData.assigneeIds !== undefined) {
-      // 1. Get existing members to preserve roles and manage soft-deletes
-      const { data: existingMembers } = await supabaseAdmin
-        .from("workspace_members")
-        .select("id, user_id, role, is_deleted")
-        .eq("workspace_id", id);
+      const existingMembers = existingMembersForUpdate || [];
+      const ownerId = ownerIdForUpdate;
 
-      const roleMap = new Map();
-      const idMap = new Map();
-      existingMembers?.forEach(m => {
-        roleMap.set(m.user_id, m.role);
-        idMap.set(m.user_id, m.id);
-      });
-
-      // 2. Ensure owner is not locked out
-      const { data: ws } = await supabaseAdmin.from("workspaces").select("workspace_owner_id").eq("id", id).single();
-      const ownerId = ws?.workspace_owner_id;
-
-      let assigneesArray = Array.from(new Set(formData.assigneeIds)).filter(Boolean) as string[];
-      if (ownerId && !assigneesArray.includes(ownerId)) {
-        assigneesArray.push(ownerId);
-      }
-
-      // 3. Perform deletes and upserts (Hard delete to fix zombie users in embedded queries)
-      const removedUserIds = (existingMembers || []).filter(m => !assigneesArray.includes(m.user_id)).map(m => m.user_id);
-
-      // BACKEND GUARD: Prevent removal of active Executives/Assignees without prior reassignment
-      if (removedUserIds.length > 0) {
-        const { checkWorkspaceUserDependencies } = await import("@/lib/actions/dependencies");
-        const depResults = await checkWorkspaceUserDependencies(id, removedUserIds);
-        for (const rUid of removedUserIds) {
-          const res = depResults[rUid];
-          if (res && res.type === 'executive') {
-            return {
-              error: `Cannot remove member: User is an active Primary Assignee or Executor on ${res.blockingItems.length} task(s). Please reassign their tasks first.`
-            };
-          }
-        }
-      }
-
-      const usersToDelete = (existingMembers || []).filter(m => !assigneesArray.includes(m.user_id)).map(m => m.id);
+      const usersToDelete = existingMembers.filter(m => !assigneesArray.includes(m.user_id)).map(m => m.id);
       if (usersToDelete.length > 0) {
         await supabaseAdmin.from("workspace_members").delete().in("id", usersToDelete);
       }
@@ -1621,8 +1644,8 @@ export async function updateWorkspace(id: string, formData: any) {
         }
       }
 
-      // Dispatch Notifications for updates if new assignees were provided
-      const newAssignees = assigneesArray.filter(uid => !existingMembers?.some((m: any) => m.user_id === uid && !m.is_deleted));
+      const existingMembersForNotif = existingMembersForUpdate || [];
+      const newAssignees = assigneesArray.filter(uid => !existingMembersForNotif.some((m: any) => m.user_id === uid && !m.is_deleted));
 
       for (const assigneeId of newAssignees) {
         if (assigneeId === userId) continue; // Skip the updater
@@ -1686,12 +1709,23 @@ export async function updateWorkspace(id: string, formData: any) {
 
     revalidatePath("/workspaces");
 
-    // Map to frontend expected shape
+    const { data: latestMembers } = await supabaseAdmin
+      .from("workspace_members")
+      .select("user_id, role, user:user_master(id, full_name, user_code, email, profile_photo, is_active)")
+      .eq("workspace_id", id)
+      .eq("is_deleted", false);
+
+    // Map to frontend expected shape with authoritative members
     return {
       ...data,
       name: data.workspace_name,
       code: data.workspace_code,
-      members: formData.assigneeIds?.map((uid: any) => ({ user_id: uid, role: 'member' })) || []
+      members: (latestMembers || []).map((m: any) => ({
+        user_id: m.user_id,
+        id: m.user_id,
+        role: m.role || 'member',
+        ...(Array.isArray(m.user) ? m.user[0] : m.user)
+      }))
     };
   } catch (err: any) {
     console.error("[updateWorkspace] Error:", err?.message || String(err));
@@ -1735,6 +1769,58 @@ export async function deleteWorkspace(id: string) {
     console.error("[Workspaces] Delete error:", err);
     return { error: err.message };
   }
+}
+
+export async function fetchWorkspaceDirectMembers(workspaceId: string): Promise<any[]> {
+  if (!workspaceId) return [];
+  const callerId = await requireUserId();
+  const { canAccessWorkspace } = await import("@/lib/permissions");
+  if (!(await canAccessWorkspace(callerId, workspaceId))) {
+    throw new Error("Forbidden: You do not have access to this workspace.");
+  }
+
+  const [{ data: ws }, { data: members, error }] = await Promise.all([
+    supabaseAdmin
+      .from("workspaces")
+      .select("workspace_owner_id")
+      .eq("id", workspaceId)
+      .maybeSingle(),
+    supabaseAdmin
+      .from("workspace_members")
+      .select("user_id, role")
+      .eq("workspace_id", workspaceId)
+      .eq("is_deleted", false)
+  ]);
+
+  if (error) console.error("[Workspaces] Error fetching direct members:", error);
+
+  const userIdsSet = new Set<string>();
+  const roleMap = new Map<string, string>();
+  (members || []).forEach(m => {
+    userIdsSet.add(m.user_id);
+    roleMap.set(m.user_id, m.role || 'MEMBER');
+  });
+  if (ws?.workspace_owner_id) {
+    userIdsSet.add(ws.workspace_owner_id);
+    if (!roleMap.has(ws.workspace_owner_id)) {
+      roleMap.set(ws.workspace_owner_id, 'owner');
+    }
+  }
+
+  const userIds = Array.from(userIdsSet);
+  if (userIds.length === 0) return [];
+
+  const { data: users } = await supabaseAdmin
+    .from("user_master")
+    .select("id, full_name, user_code, email, is_active")
+    .in("id", userIds)
+    .eq("is_deleted", false)
+    .eq("is_active", true);
+
+  return (users || []).map(u => ({
+    ...u,
+    workspace_role: roleMap.get(u.id) || 'MEMBER'
+  }));
 }
 
 export async function fetchWorkspaceStakeholders(workspaceId: string): Promise<any[]> {

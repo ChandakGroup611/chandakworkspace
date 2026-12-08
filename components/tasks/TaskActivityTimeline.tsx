@@ -3,13 +3,13 @@
 import React, { useState, useEffect } from "react";
 import { AppCard } from "@/components/ui/AppCard";
 import { useTheme } from "@/components/theme/ThemeProvider";
-import { Activity, Clock, CheckSquare, Edit, MessageSquare, AlertCircle } from "lucide-react";
+import { Activity, Clock, CheckSquare, Edit, MessageSquare, AlertCircle, Paperclip } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 
 import SafeHtml from "@/components/ui/SafeHtml";
 import { formatDateTime } from "@/components/ui/data";
 
-export default function TaskActivityTimeline({ taskId }: { taskId: string }) {
+export default function TaskActivityTimeline({ taskId, refreshKey = 0 }: { taskId: string; refreshKey?: number }) {
   const { isLight: isLightMode } = useTheme();
   const supabase = createClient();
   
@@ -61,13 +61,18 @@ export default function TaskActivityTimeline({ taskId }: { taskId: string }) {
       setLoading(false);
     }
     fetchLogs();
-  }, [taskId]);
+  }, [taskId, refreshKey]);
 
   const getActionIcon = (action: string) => {
     switch (action) {
       case 'STATUS_CHANGE': return <Activity className="h-4 w-4 text-theme-icon" />;
       case 'DEPARTMENT_CHANGE': return <Activity className="h-4 w-4 text-theme-icon" />;
       case 'CHECKLIST_UPDATE': return <CheckSquare className="h-4 w-4 text-success" />;
+      case 'ATTACHMENT_ADDED': return <Paperclip className="h-4 w-4 text-theme-icon" />;
+      case 'ATTACHMENT_RENAMED': return <Edit className="h-4 w-4 text-warning" />;
+      case 'ATTACHMENT_DELETED': return <Paperclip className="h-4 w-4 text-danger" />;
+      case 'WATCHERS_CHANGE': return <Edit className="h-4 w-4 text-theme-icon" />;
+      case 'TIME_LOGGED': return <Clock className="h-4 w-4 text-theme-icon" />;
       case 'COMMENT': return <MessageSquare className="h-4 w-4 text-theme-icon" />;
       case 'EDIT': return <Edit className="h-4 w-4 text-warning" />;
       case 'DESCRIPTION_UPDATE': return <Edit className="h-4 w-4 text-warning" />;
@@ -93,10 +98,22 @@ export default function TaskActivityTimeline({ taskId }: { taskId: string }) {
       case 'DEPARTMENT_CHANGE': {
         const oldDeptName = log.new_state?.old_department_name || 'None';
         const newDeptName = log.new_state?.department_name || 'None';
-        return `Change department from ${oldDeptName} to ${newDeptName}`;
+        return `changed department from ${oldDeptName} to ${newDeptName}`;
       }
       case 'CHECKLIST_UPDATE':
         return 'updated the task checklist';
+      case 'ATTACHMENT_ADDED':
+        return `attached "${log.new_state?.file_name || 'file'}"`;
+      case 'ATTACHMENT_RENAMED':
+        return `renamed attachment from "${log.new_state?.old_name || 'file'}" to "${log.new_state?.file_name || 'file'}"`;
+      case 'ATTACHMENT_DELETED':
+        return `removed attachment "${log.new_state?.file_name || 'file'}"`;
+      case 'WATCHERS_CHANGE':
+        return `updated watchers to: ${log.new_state?.watchers_text || 'None'}`;
+      case 'TIME_LOGGED': {
+        const msg = log.new_state?.description || log.new_state?.message;
+        return `logged ${log.new_state?.hours ?? 0}h${msg ? ` (${msg})` : ''}`;
+      }
       case 'COMMENT':
         return 'added an update comment / remarks';
       case 'CREATE':

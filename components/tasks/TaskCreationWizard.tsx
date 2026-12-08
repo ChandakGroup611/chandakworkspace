@@ -6,8 +6,10 @@ import { AppCard } from "@/components/ui/AppCard";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppInput } from "@/components/ui/AppInput";
 import { useTheme } from "@/components/theme/ThemeProvider";
-import { Plus, X, Activity, Paperclip, LayoutTemplate, CalendarDays, Users, LayoutList, AlignLeft, Search, Eye, Download, ShieldCheck } from "lucide-react";
-import { fetchCustomFields, createCustomField, getDepartments } from "@/lib/actions/tasks";
+import { Plus, X, Activity, Paperclip, LayoutTemplate, CalendarDays, Users, LayoutList, AlignLeft, Search, Eye, Download, ShieldCheck, Pencil, Check, Loader2 } from "lucide-react";
+import { fetchCustomFields, createCustomField, getDepartments, initializePendingTaskAttachmentUpload } from "@/lib/actions/tasks";
+import { validateFileSecurity } from "@/lib/security/file-guard";
+import { createClient as createBrowserClient } from "@/utils/supabase/client";
 import { fetchPriorities, fetchTasksByWorkspace, fetchStatusesByScope } from "@/lib/actions/workspaces";
 import { SidePeekDrawer } from "@/components/ui/SidePeekDrawer";
 import WorkloadAnalyzer from "@/components/dashboard/WorkloadAnalyzer";
@@ -129,6 +131,7 @@ export default function TaskCreationWizard({ workspaceId, initialParentTaskId, i
   const [watchers, setWatchers] = useState<string[]>([]);
   const [watcherSearchTerm, setWatcherSearchTerm] = useState("");
   const [stakeholders, setStakeholders] = useState<any[]>([]);
+  const [initLoading, setInitLoading] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
 
   const [sprintId, setSprintId] = useState("");
@@ -138,12 +141,16 @@ export default function TaskCreationWizard({ workspaceId, initialParentTaskId, i
   const [checklistItems, setChecklistItems] = useState<string[]>([]);
   const [newChecklistItem, setNewChecklistItem] = useState("");
   const [attachments, setAttachments] = useState<any[]>(initialAttachments || []);
+  const [editingAttachmentIdx, setEditingAttachmentIdx] = useState<number | null>(null);
+  const [editingAttachmentName, setEditingAttachmentName] = useState("");
   const [attachmentName, setAttachmentName] = useState("");
   const [attachmentUrl, setAttachmentUrl] = useState("");
   const [attachmentSizeKb, setAttachmentSizeKb] = useState("");
 
   useEffect(() => {
     async function initData() {
+      setInitLoading(true);
+      try {
       const m = await import("@/lib/actions/workspaces");
       const { getDepartments } = await import("@/lib/actions/tasks");
       const [fields, priorityList, existingTasks, statusList, workspaceStakeholders, sprintList, templateList, deptList] = await Promise.all([
@@ -230,6 +237,9 @@ export default function TaskCreationWizard({ workspaceId, initialParentTaskId, i
           if (filled.length > 0) toast.success(`Voice filled: ${filled.join(", ")}`);
         }
       } catch {}
+      } finally {
+        setInitLoading(false);
+      }
     }
     initData();
   }, [workspaceId]);
@@ -315,6 +325,42 @@ export default function TaskCreationWizard({ workspaceId, initialParentTaskId, i
 
     try {
       setIsLoading(true);
+      const finalTags = newTag.trim() && !tags.includes(newTag.trim()) ? [...tags, newTag.trim()] : tags;
+      const finalChecklistItems = newChecklistItem.trim() ? [...checklistItems, newChecklistItem.trim()] : checklistItems;
+
+      // Upload staged files to storage via signed URLs instead of storing temporary blob: URLs
+      const uploadedAttachments: { file_name: string; file_url: string; file_type: string; size: number }[] = [];
+      const hasRawFiles = attachments.some((att: any) => att.file instanceof File);
+      const browserSupabase = hasRawFiles ? createBrowserClient() : null;
+
+      for (const att of attachments) {
+        if (att.file instanceof File) {
+          const initRes = await initializePendingTaskAttachmentUpload(att.file_name, att.file.size);
+          if ((initRes as any)?.error || !(initRes as any)?.token || !(initRes as any)?.path) {
+            throw new Error((initRes as any)?.error || `Failed to prepare attachment "${att.file_name}".`);
+          }
+          const { error: uploadErr } = await browserSupabase!.storage
+            .from("ticket-attachments")
+            .uploadToSignedUrl((initRes as any).path, (initRes as any).token, att.file);
+          if (uploadErr) {
+            throw new Error(`Failed to upload "${att.file_name}": ${uploadErr.message}`);
+          }
+          uploadedAttachments.push({
+            file_name: att.file_name,
+            file_url: (initRes as any).storageUrl,
+            file_type: att.file_type || "file",
+            size: att.size ?? att.file.size,
+          });
+        } else {
+          uploadedAttachments.push({
+            file_name: att.file_name,
+            file_url: att.file_url,
+            file_type: att.file_type,
+            size: att.size,
+          });
+        }
+      }
+
       await onSuccess({
         title,
         description,
@@ -328,17 +374,13 @@ export default function TaskCreationWizard({ workspaceId, initialParentTaskId, i
         sprint_id: sprintId || null,
         assigned_to: finalPrimary,
         participants,
-        custom_fields: { ...fieldValues, tags, link_url: linkUrl || null },
-        checklist_items: checklistItems,
-        attachments: attachments.map(att => ({
-          file_name: att.file_name,
-          file_url: att.file_url,
-          file_type: att.file_type,
-          size: att.size
-        }))
+        custom_fields: { ...fieldValues, tags: finalTags, link_url: linkUrl || null },
+        checklist_items: finalChecklistItems,
+        attachments: uploadedAttachments
       });
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
+      toast.error(e?.message || "Failed to save task attachments.");
     } finally {
       setIsLoading(false);
     }
@@ -419,6 +461,12 @@ export default function TaskCreationWizard({ workspaceId, initialParentTaskId, i
     >
       <div className="flex flex-col h-full">
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          {initLoading && (
+            <div role="status" className="flex items-center gap-2 rounded-lg border border-border bg-sunken px-3 py-2 text-xs text-muted">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+              <span>Loading workspace options and members…</span>
+            </div>
+          )}
           <VoiceFieldBar entityLabel={initialParentTaskId ? "Subtask" : "Task"} onApply={handleVoiceApply} />
           
           {/* Section 1: Basic Information */}
@@ -864,19 +912,32 @@ export default function TaskCreationWizard({ workspaceId, initialParentTaskId, i
                     <input 
                       type="file" 
                       id="task-attachment" 
+                      multiple
                       className="hidden" 
                       onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        const mockUrl = URL.createObjectURL(file);
-                        const fileType = file.name.split('.').pop()?.trim().toLowerCase() || "unknown";
-                        setAttachments([...attachments, {
-                          file_name: file.name,
-                          file_url: mockUrl,
-                          file_type: fileType,
-                          size: file.size
-                        }]);
+                        const picked = Array.from(e.target.files || []);
                         e.target.value = "";
+                        if (picked.length === 0) return;
+                        const staged: any[] = [];
+                        for (const file of picked) {
+                          const sec = validateFileSecurity(file.name, file.size);
+                          if (!sec.safe) {
+                            toast.error(sec.error || `File "${file.name}" is not permitted.`);
+                            continue;
+                          }
+                          const mockUrl = URL.createObjectURL(file);
+                          const fileType = file.name.split('.').pop()?.trim().toLowerCase() || "file";
+                          staged.push({
+                            file,
+                            file_name: file.name,
+                            file_url: mockUrl,
+                            file_type: fileType,
+                            size: file.size
+                          });
+                        }
+                        if (staged.length > 0) {
+                          setAttachments(prev => [...prev, ...staged]);
+                        }
                       }}
                     />
                     <label 
@@ -891,56 +952,131 @@ export default function TaskCreationWizard({ workspaceId, initialParentTaskId, i
                   <span className="text-[11px] font-medium text-muted bg-surface px-2 py-0.5 rounded-full border border-border/40">{attachments.length} files</span>
                 </div>
 
-                <div className="grid grid-cols-1 gap-2 max-h-36 overflow-y-auto">
-                  {attachments.map((item, index) => (
-                    <div key={`${item.file_url}-${index}`} className="group flex items-center justify-between gap-2 p-2 rounded-lg bg-surface/50 border border-border/40 transition-colors">
-                      <div className="flex items-center gap-2 overflow-hidden flex-1">
-                        <div className="shrink-0 h-6 w-6 rounded flex items-center justify-center text-[11px] font-bold bg-accent-soft text-theme-icon">
-                          {item.file_type.substring(0,3).toUpperCase()}
+                <div className="grid grid-cols-1 gap-2 max-h-40 overflow-y-auto">
+                  {attachments.map((item, index) => {
+                    const isEditingAtt = editingAttachmentIdx === index;
+                    const safeViewUrl = item.file_url?.startsWith('storage:') ? `/api/proxy-attachment/${encodeURIComponent(item.file_url)}` : item.file_url;
+                    return (
+                    <div key={`${item.file_url}-${index}`} className="group flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg bg-surface/50 border border-border/40 transition-colors">
+                      {isEditingAtt ? (
+                        <div className="flex flex-1 flex-wrap items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={editingAttachmentName}
+                            onChange={(e) => setEditingAttachmentName(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                const trimmed = editingAttachmentName.trim();
+                                if (!trimmed) return toast.error("File name cannot be empty.");
+                                const sec = validateFileSecurity(trimmed, item.size);
+                                if (!sec.safe) return toast.error(sec.error || "Invalid file name.");
+                                setAttachments(prev => prev.map((a, i) => i === index ? { ...a, file_name: trimmed } : a));
+                                setEditingAttachmentIdx(null);
+                                toast.success("File name updated");
+                              } else if (e.key === 'Escape') {
+                                e.preventDefault();
+                                setEditingAttachmentIdx(null);
+                              }
+                            }}
+                            className="min-w-0 flex-1 rounded border border-border bg-surface px-2 py-1 text-xs text-foreground"
+                            aria-label="Edit attachment name"
+                            autoFocus
+                          />
+                          <AppButton
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            onClick={() => {
+                              const trimmed = editingAttachmentName.trim();
+                              if (!trimmed) return toast.error("File name cannot be empty.");
+                              const sec = validateFileSecurity(trimmed, item.size);
+                              if (!sec.safe) return toast.error(sec.error || "Invalid file name.");
+                              setAttachments(prev => prev.map((a, i) => i === index ? { ...a, file_name: trimmed } : a));
+                              setEditingAttachmentIdx(null);
+                              toast.success("File name updated");
+                            }}
+                            className="h-7 px-2 text-xs"
+                          >
+                            <Check className="h-3 w-3" /> Save
+                          </AppButton>
+                          <AppButton
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setEditingAttachmentIdx(null)}
+                            className="h-7 px-2 text-xs"
+                          >
+                            Cancel
+                          </AppButton>
                         </div>
-                        <div className="flex flex-col min-w-0">
-                          <span className="text-xs font-medium truncate text-foreground">{item.file_name}</span>
-                          <span className="text-[11px] text-muted">{item.size ? `${(item.size / 1024).toFixed(1)} KB` : "Attached"}</span>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <AppButton aria-label="View" variant="ghost"
-                          size="sm"
-                          type="button"
-                          onClick={() => window.open(item.file_url, '_blank')}
-                          className="p-1 h-auto text-muted hover:text-foreground"
-                          title="View"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                        </AppButton>
-                        <AppButton aria-label="Download" variant="ghost"
-                          size="sm"
-                          type="button"
-                          onClick={() => {
-                            const link = document.createElement('a');
-                            link.href = item.file_url;
-                            link.download = item.file_name;
-                            document.body.appendChild(link);
-                            link.click();
-                            document.body.removeChild(link);
-                          }}
-                          className="p-1 h-auto text-muted hover:text-foreground"
-                          title="Download"
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                        </AppButton>
-                        <AppButton aria-label="Remove" variant="ghost"
-                          size="sm"
-                          type="button"
-                          onClick={() => setAttachments(attachments.filter((_, i) => i !== index))}
-                          className="p-1 h-auto text-danger hover:bg-danger/10"
-                          title="Remove"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </AppButton>
-                      </div>
+                      ) : (
+                        <>
+                          <div className="flex items-center gap-2 overflow-hidden flex-1 min-w-0">
+                            <div className="shrink-0 h-6 w-6 rounded flex items-center justify-center text-[11px] font-bold bg-accent-soft text-theme-icon">
+                              {(item.file_type || "file").substring(0,3).toUpperCase()}
+                            </div>
+                            <div className="flex flex-col min-w-0">
+                              <span className="text-xs font-medium truncate text-foreground" title={item.file_name}>{item.file_name}</span>
+                              <span className="text-[11px] text-muted">{item.size ? `${(item.size / 1024).toFixed(1)} KB` : "Attached"}</span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <AppButton aria-label="View" variant="ghost"
+                              size="sm"
+                              type="button"
+                              onClick={() => window.open(safeViewUrl, '_blank')}
+                              className="p-1 h-auto text-muted hover:text-foreground"
+                              title="View"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                            </AppButton>
+                            <AppButton aria-label="Download" variant="ghost"
+                              size="sm"
+                              type="button"
+                              onClick={() => {
+                                const link = document.createElement('a');
+                                link.href = safeViewUrl;
+                                link.download = item.file_name;
+                                document.body.appendChild(link);
+                                link.click();
+                                document.body.removeChild(link);
+                              }}
+                              className="p-1 h-auto text-muted hover:text-foreground"
+                              title="Download"
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                            </AppButton>
+                            <AppButton aria-label="Edit" variant="ghost"
+                              size="sm"
+                              type="button"
+                              onClick={() => {
+                                setEditingAttachmentIdx(index);
+                                setEditingAttachmentName(item.file_name);
+                              }}
+                              className="p-1 h-auto text-muted hover:text-foreground"
+                              title="Edit file name"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </AppButton>
+                            <AppButton aria-label="Remove" variant="ghost"
+                              size="sm"
+                              type="button"
+                              onClick={() => {
+                                if (item.file_url?.startsWith('blob:')) URL.revokeObjectURL(item.file_url);
+                                if (editingAttachmentIdx === index) setEditingAttachmentIdx(null);
+                                setAttachments(attachments.filter((_, i) => i !== index));
+                              }}
+                              className="p-1 h-auto text-danger hover:bg-danger/10"
+                              title="Remove"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </AppButton>
+                          </div>
+                        </>
+                      )}
                     </div>
-                  ))}
+                  );})}
                 </div>
               </div>
 
