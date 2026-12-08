@@ -19,7 +19,96 @@ import {
 } from "lucide-react";
 import type { UserModulesResult } from "@/lib/actions/module-switcher";
 import { getUserAllowedModules } from "@/lib/actions/module-switcher";
-import { Lock, CalendarClock } from "lucide-react";
+import {
+  Lock,
+  CalendarClock,
+  ListChecks,
+  Ticket,
+  LayoutGrid,
+  Briefcase,
+  Gauge,
+  Route,
+  CarFront,
+  IdCard,
+  Wrench,
+  Grid3x3,
+  FileStack,
+  BadgeCheck,
+  FolderOpen,
+  BarChart3,
+  Table2,
+  Monitor,
+  Megaphone,
+  CalendarDays,
+  CheckSquare,
+  Gavel,
+  ScrollText,
+  List,
+  PlusCircle,
+  Upload,
+  ClipboardList,
+  SearchCheck,
+  Archive,
+  Sparkles,
+  FileText,
+  Repeat,
+  BookOpen,
+} from "lucide-react";
+
+/* "Jump straight in" (owner, 8 Dec 2026): real pages of each module, one click opens the module there. */
+const SHORTCUTS: Record<string, { label: string; href: string; icon: React.ElementType }[]> = {
+  TASK_WORKFLOW: [
+    { label: "My work", href: "/my-work", icon: Briefcase },
+    { label: "Tasks", href: "/tasks", icon: ListChecks },
+    { label: "Tickets", href: "/tickets", icon: Ticket },
+    { label: "Workspaces", href: "/workspaces", icon: LayoutGrid },
+  ],
+  VEHICLE_DESK: [
+    { label: "Dashboard", href: "/vehicle/dashboard", icon: Gauge },
+    { label: "Trips", href: "/vehicle/trips", icon: Route },
+    { label: "Vehicles", href: "/vehicle/inventory", icon: CarFront },
+    { label: "Drivers", href: "/vehicle/drivers", icon: IdCard },
+    { label: "Maintenance", href: "/vehicle/maintenance", icon: Wrench },
+  ],
+  DESIGN_TRACKING: [
+    { label: "Drawing matrix", href: "/design/matrix", icon: Grid3x3 },
+    { label: "Drawings", href: "/design/drawings", icon: FileStack },
+    { label: "Approvals", href: "/design/approvals", icon: BadgeCheck },
+    { label: "Documents", href: "/design/dms", icon: FolderOpen },
+    { label: "Reports", href: "/design/reports", icon: BarChart3 },
+  ],
+  DASHBOARDS: [
+    { label: "All dashboards", href: "/dashboards", icon: LayoutGrid },
+    { label: "All deliverables", href: "/dashboards/details", icon: Table2 },
+    { label: "IT", href: "/dashboards/it", icon: Monitor },
+    { label: "Marketing", href: "/dashboards/mkt", icon: Megaphone },
+  ],
+  CHANDAK_MEET: [
+    { label: "Meetings", href: "/meet/meetings", icon: Video },
+    { label: "Calendar", href: "/meet/calendar", icon: CalendarDays },
+    { label: "Action items", href: "/meet/tasks", icon: CheckSquare },
+    { label: "Decisions", href: "/meet/decisions", icon: Gavel },
+    { label: "Minutes", href: "/meet/minutes", icon: ScrollText },
+  ],
+  ORG_BUDGET: [
+    { label: "Budgets", href: "/budget/list", icon: List },
+    { label: "Create budget", href: "/budget/create", icon: PlusCircle },
+    { label: "Approvals", href: "/budget/approvals", icon: BadgeCheck },
+    { label: "Import", href: "/budget/import", icon: Upload },
+  ],
+  AUDIT_LENS: [
+    { label: "Engagements", href: "/audit/engagements", icon: ClipboardList },
+    { label: "Findings", href: "/audit/findings", icon: SearchCheck },
+    { label: "Evidence", href: "/audit/evidence", icon: Archive },
+    { label: "AI planner", href: "/audit/ai-planner", icon: Sparkles },
+  ],
+  AMC: [
+    { label: "Contracts", href: "/amc/contracts", icon: FileText },
+    { label: "Subscriptions", href: "/amc/subscriptions", icon: Repeat },
+    { label: "Register", href: "/amc/register", icon: BookOpen },
+    { label: "Reports", href: "/amc/reports", icon: BarChart3 },
+  ],
+};
 import { moduleLook } from "@/lib/module-look";
 import { MODULE_CHOSEN_COOKIE, MODULE_HOME, moduleOfPath, isDeepLink, markModuleChosen } from "@/lib/module-gate";
 
@@ -136,7 +225,7 @@ export default function SelectModulePage() {
     };
   }, [dropdownOpen]);
 
-  const handleEnterWorkspace = async (overrideModuleCode?: string, auto = false) => {
+  const handleEnterWorkspace = async (overrideModuleCode?: string, auto = false, goTo?: string) => {
     const targetCode = overrideModuleCode || selectedModuleCode;
     if (!targetCode) return;
 
@@ -185,6 +274,7 @@ export default function SelectModulePage() {
         }
       }
 
+      if (goTo) destination = goTo;
       document.cookie = `active_module=${targetCode}; path=/; max-age=2592000; SameSite=Lax`;
       markModuleChosen();
       window.location.href = destination;
@@ -201,7 +291,7 @@ export default function SelectModulePage() {
         AMC: "/amc",
       };
       document.cookie = `active_module=${targetCode}; path=/; max-age=2592000; SameSite=Lax`;
-      window.location.href = fallbackRoutes[targetCode] || "/";
+      window.location.href = goTo || fallbackRoutes[targetCode] || "/";
     }
   };
 
@@ -482,30 +572,42 @@ export default function SelectModulePage() {
                       <p className="m3d-soft mt-0.5 line-clamp-2 text-[13.5px] leading-snug">{selectedModuleObj.description}</p>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleEnterWorkspace()}
-                    disabled={submitting || !selectedModuleCode}
-                    className="m3d-cta hidden h-12 shrink-0 items-center justify-center gap-2 rounded-xl px-6 text-[15px] font-bold lg:inline-flex"
-                  >
-                    {submitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-                    {submitting ? "Opening…" : launchLabel}
-                    {!submitting && <ArrowRight className="h-4 w-4" aria-hidden />}
-                  </button>
+                  <div className="hidden shrink-0 flex-col items-end gap-1.5 lg:flex">
+                    <button
+                      type="button"
+                      onClick={() => handleEnterWorkspace()}
+                      disabled={submitting || !selectedModuleCode}
+                      className="m3d-cta inline-flex h-12 items-center justify-center gap-2 rounded-xl px-6 text-[15px] font-bold"
+                    >
+                      {submitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+                      {submitting ? "Opening…" : launchLabel}
+                      {!submitting && <ArrowRight className="h-4 w-4" aria-hidden />}
+                    </button>
+                    <label className="m3d-soft flex cursor-pointer items-center gap-2 text-[13px]">
+                      <input
+                        type="checkbox"
+                        checked={rememberDefault}
+                        onChange={(e) => setRememberDefault(e.target.checked)}
+                        className="h-4 w-4 cursor-pointer"
+                        style={{ accentColor: selectedLook.glow }}
+                      />
+                      Open automatically next time
+                    </label>
+                  </div>
                 </div>
                 {errorMsg && (
                   <div role="alert" className="mt-3 rounded-lg m3d-error px-3 py-2 text-[13px]">
                     {errorMsg}
                   </div>
                 )}
-                <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                <div className="m3d-row2 mt-3 flex flex-wrap items-center gap-2.5">
                   {getModuleMeta(selectedModuleObj.code).features.map((f) => (
                     <span key={f} className="m3d-chip m3d-feat hidden sm:inline-block">
                       <Check className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />
                       {f}
                     </span>
                   ))}
-                  <label className="m3d-soft flex min-h-10 cursor-pointer items-center gap-2.5 text-[13.5px] lg:ml-auto">
+                  <label className="m3d-soft flex min-h-10 cursor-pointer items-center gap-2.5 text-[13.5px] lg:hidden">
                     <input
                       type="checkbox"
                       checked={rememberDefault}
@@ -515,6 +617,39 @@ export default function SelectModulePage() {
                     />
                     Open this module automatically next time
                   </label>
+                </div>
+              </div>
+            )}
+
+            {/* Jump straight in: shortcuts into the chosen module (uses the space under the panel) */}
+            {selectedModuleObj && selectedLook && (SHORTCUTS[selectedModuleObj.code] || []).length > 0 && (
+              <div
+                className="m3d-jump m3d-panel mx-auto mt-3 w-full max-w-xl p-4 lg:mx-4 lg:w-auto lg:max-w-none lg:px-6"
+                style={{ "--c": selectedLook.glow } as React.CSSProperties}
+              >
+                <div className="mb-2.5 flex items-baseline justify-between gap-3">
+                  <span className="text-[14px] font-bold text-white">Jump straight in</span>
+                  <span className="m3d-muted hidden text-[12.5px] sm:inline">Opens {selectedLook.name} at that page</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                  {SHORTCUTS[selectedModuleObj.code].map((sc) => {
+                    const Ico = sc.icon;
+                    return (
+                      <button
+                        key={sc.href}
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => handleEnterWorkspace(selectedModuleObj.code, false, sc.href)}
+                        className="m3d-jump-item group"
+                      >
+                        <span className="m3d-jump-ico">
+                          <Ico className="h-4 w-4" aria-hidden />
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-left text-[13.5px] font-semibold text-white">{sc.label}</span>
+                        <ArrowRight className="h-3.5 w-3.5 shrink-0 opacity-50 transition group-hover:translate-x-0.5 group-hover:opacity-100" aria-hidden />
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
