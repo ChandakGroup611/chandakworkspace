@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient, getEffectiveClient } from "./supabase";
 import BudgetImporter from "./importer";
+import { plural } from "./format";
 
 // Writes behind the guided, typed set-up of a budget (no Excel needed): a project with its towers in one
 // form, a tower with all its details, and many budget lines with their amounts at once. Each write runs as
@@ -161,7 +162,7 @@ export async function addLinesBulk(projectId: number, input: LineInput[]): Promi
       const { error } = id
         ? await sb.from("budget_lines").update(patch).eq("id", id)
         : await sb.from("budget_lines").insert({ version_id: draft.id, cost_head_id: head, subproject_id: r.tower_id, ...patch });
-      if (error) return fail(`${lines} line(s) saved, then: ${error.message}`);
+      if (error) return fail(`${plural(lines, "line")} saved, then: ${error.message}`);
       lines++;
     }
   }

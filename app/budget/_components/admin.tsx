@@ -75,7 +75,7 @@ export interface ResourceDefinition {
 export const BUDGET_CRUD_RESOURCES: ResourceDefinition[] = [
   {
     key: "projects",
-    name: "Projects & Structure Setup",
+    name: "Projects & structure setup",
     area: "Projects",
     description: "Project master details, towers, carpet areas, cost heads, and GST configuration",
     viewCode: "project.view",
@@ -85,7 +85,7 @@ export const BUDGET_CRUD_RESOURCES: ResourceDefinition[] = [
   },
   {
     key: "versions",
-    name: "Budget Versions & Baselines",
+    name: "Budget versions & baselines",
     area: "Versions",
     description: "Opening new quarterly/annual budget versions, revisions, approvals, and overrides",
     viewCode: "version.view",
@@ -95,7 +95,7 @@ export const BUDGET_CRUD_RESOURCES: ResourceDefinition[] = [
   },
   {
     key: "budget",
-    name: "Budget Figures & Worksheets",
+    name: "Budget figures & worksheets",
     area: "Budget",
     description: "Typing budget estimates, rates, CTC formulas, remarks, and Excel detail workbooks",
     viewCode: "budget.view",
@@ -105,7 +105,7 @@ export const BUDGET_CRUD_RESOURCES: ResourceDefinition[] = [
   },
   {
     key: "cost",
-    name: "Cost Incurred & Actuals",
+    name: "Cost incurred & actuals",
     area: "Cost",
     description: "Recording cost vouchers, importing cost actuals, and expenditure audit lines",
     viewCode: "cost.view",
@@ -125,7 +125,7 @@ export const BUDGET_CRUD_RESOURCES: ResourceDefinition[] = [
   },
   {
     key: "fields",
-    name: "Custom Fields & Forms",
+    name: "Custom fields & forms",
     area: "Settings",
     description: "Custom formulas, form schema extensions, and project-specific inputs",
     viewCode: "fields.view",
@@ -428,7 +428,7 @@ export function AccessSettings({
         title="Organization Budget — Access & Permissions"
         extraTab={{
           id: "budget-dept-scopes",
-          label: "Department & Project Scopes",
+          label: "Department & project scopes",
           content: memberScopePanel,
         }}
       />

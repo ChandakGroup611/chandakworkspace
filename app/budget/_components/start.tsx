@@ -1,7 +1,7 @@
 import Link from "next/link";
 import * as D from "@/lib/budget/data";
 import type { Version } from "@/lib/budget/data";
-import { BUILDING_TYPES, dmy, fmt, fmtArea, nextQuarterEnd } from "@/lib/budget/format";
+import { BUILDING_TYPES, dmy, fmt, fmtArea, nextQuarterEnd, plural } from "@/lib/budget/format";
 import * as F from "./forms";
 import { AddTowerForm, LinesGrid } from "./manual";
 import { VersionBanner } from "./shell";
@@ -42,7 +42,7 @@ export async function GetStarted(c: Ctx) {
   const steps: Step[] = [
     {
       key: "towers", title: "Towers and areas", optional: true, done: towers.length > 0,
-      summary: towers.length ? `${towers.length} tower(s), ${typesSet} with a building type` : "No towers yet. Skip this if the project is not split by building.",
+      summary: towers.length ? `${plural(towers.length, "tower")}, ${typesSet} with a building type` : "No towers yet. Skip this if the project is not split by building.",
       action: { href: `/budget/${pid}/setup${q}${q ? "&" : "?"}section=towers`, label: "Edit towers" },
       body: <>
         {towers.length > 0 && <div className="scroll"><table><thead><tr><th>Tower</th><th>Building type</th><th className="n">Carpet (sft)</th><th className="n">Construction (sft)</th><th>OC date</th></tr></thead><tbody>
@@ -54,7 +54,7 @@ export async function GetStarted(c: Ctx) {
     },
     {
       key: "lines", title: "Budget lines (cost heads)", done: plain.length > 0,
-      summary: plain.length ? `${plain.length} line(s) in ${new Set(plain.map((h) => h.department_id)).size} department(s)` : "No budget lines yet: add the cost heads this project will spend on.",
+      summary: plain.length ? `${plural(plain.length, "line")} in ${plural(new Set(plain.map((h) => h.department_id)).size, "department")}` : "No budget lines yet: add the cost heads this project will spend on.",
       action: { href: `/budget/${pid}/setup${q}${q ? "&" : "?"}section=heads`, label: "All cost heads" },
       body: canSetup && form ? <>
         <p className="sub">Type one row per line. Pick a department, then use <b>Fill suggestions</b> for its usual lines. {draft ? `Amounts you type go straight into draft R${draft.number}.` : "Amounts can be typed now or after R1 is opened."}</p>
@@ -63,7 +63,7 @@ export async function GetStarted(c: Ctx) {
     },
     {
       key: "gst", title: "GST lines", optional: true, done: tax.length > 0,
-      summary: tax.length ? `${tax.length} GST line(s), worked out from their base lines` : "Optional: a GST line is calculated as base × GST % × eligible share.",
+      summary: tax.length ? `${plural(tax.length, "GST line")}, worked out from their base lines` : "Optional: a GST line is calculated as base × GST % × eligible share.",
       body: canSetup && form ? <>
         <p className="sub">Tick <b>This is a GST / Tax line</b>, choose the rate (or a preset from Administration → Common masters) and the lines it is charged on.</p>
         <F.AddHeadForm projectId={pid} departments={form.depts} baseOptions={form.baseOptions} summaryOptions={form.options} gstRules={form.gstRules} />
@@ -84,7 +84,7 @@ export async function GetStarted(c: Ctx) {
     {
       key: "figures", title: "Type Initial budget and Estimated CTC", done: !!workTotals && workTotals.ctc_cr > 0 && zeroLines === 0,
       summary: !work ? "After R1 is opened." : workTotals && workTotals.ctc_cr > 0
-        ? `CTC ${fmt(workTotals.ctc_cr)} Cr · Initial ${fmt(workTotals.initial_cr)} Cr${zeroLines ? ` · ${zeroLines} line(s) still at 0` : ""}`
+        ? `CTC ${fmt(workTotals.ctc_cr)} Cr · Initial ${fmt(workTotals.initial_cr)} Cr${zeroLines ? ` · ${plural(zeroLines, "line")} still at 0` : ""}`
         : "No figures yet.",
       action: work && draft ? { href: href("entry", "mode=form"), label: "Enter line by line" } : undefined,
       body: !work ? <p className="sub">Open R1 first.</p> : draft && canEdit ? <>
@@ -100,7 +100,7 @@ export async function GetStarted(c: Ctx) {
     {
       key: "cost", title: "Record cost incurred", optional: true, done: entries.length > 0,
       summary: entries.length ? `${entries.length} cost entr${entries.length === 1 ? "y" : "ies"} recorded` : "Bills, POs or vouchers against each line, by month.",
-      action: { href: href("incurred"), label: "Open Actuals" },
+      action: { href: href("incurred"), label: "Open actuals" },
       body: canCost ? <>
         <p className="sub">Record a single amount against a line, or a vendor bill split over several lines and towers. The version counts every entry up to its as-on month.</p>
         <div className="actions-group">
@@ -111,7 +111,7 @@ export async function GetStarted(c: Ctx) {
     },
     {
       key: "signoff", title: "Send for sign-off and approve", done: approved,
-      summary: approved ? "Approved: the figures are locked and the reports are final." : open?.status === "in_review" ? `R${open.number} is waiting for signatures` : chain.length ? `${chain.length} sign-off level(s): ${chain.map((l) => l.title).join(" → ")}` : "No sign-off chain: the preparer approves directly.",
+      summary: approved ? "Approved: the figures are locked and the reports are final." : open?.status === "in_review" ? `R${open.number} is waiting for signatures` : chain.length ? `${plural(chain.length, "sign-off level")}: ${chain.map((l) => l.title).join(" → ")}` : "No sign-off chain: the preparer approves directly.",
       action: { href: `/budget/${pid}/setup${q}${q ? "&" : "?"}section=signoff`, label: "Sign-off chain" },
       body: open ? <>
         <p className="sub">When the figures are complete, send R{open.number} from the bar below. Lines whose CTC moved more than 10% need a remark first.</p>

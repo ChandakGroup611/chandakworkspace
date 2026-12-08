@@ -1,6 +1,7 @@
 import * as D from "./data";
 import { loadVersionCustom, lookupNames } from "./custom";
 import { billsWorkbook, detailWorkbook, summaryWorkbook, workingsWorkbook, type BillsExport, type DetailExport, type SummaryExport, type WorkingsExport } from "./excel-export";
+import { todayIST } from "@/lib/utils/date-utils";
 
 // Reads one version for the Excel downloads, as the signed-in user (so a member limited to some
 // departments gets only those). Amounts are taken in paise and turned into crores once, so the file
@@ -66,7 +67,7 @@ export async function summaryExport(sb: D.Db, project: D.Project, v: D.Version, 
     return ts.length ? ts.reduce((s, t) => s + Number(t[k]), 0) : null;
   };
   return {
-    project: project.name, asOn: v.as_on, printedOn: new Date().toISOString().slice(0, 10), areas: v.areas,
+    project: project.name, asOn: v.as_on, printedOn: todayIST(), areas: v.areas,
     rows: sRows.map((r) => ({
       category: r.category, subcategory: r.subcategory, amount_cr: crOf(r.amount_paise),
       carpet: r.category === "Construction" ? typeArea(r.subcategory, "carpet_area") : null,

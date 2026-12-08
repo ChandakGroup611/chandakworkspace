@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import * as XLSX from "xlsx";
 import * as A from "@/lib/budget/actions";
 import BudgetImporter, { type CostRow, type ImportPayload } from "@/lib/budget/importer";
-import { dmy, fmt, fmtRupees, isNeg, monthName, toCr } from "@/lib/budget/format";
+import { dmy, fmt, fmtRupees, isNeg, monthName, toCr, plural } from "@/lib/budget/format";
 
 // Import from Excel: the browser reads the workbook, the database previews the import without saving
 // (budget_preview_import / budget_check_incurred), and Save runs the same import for real.
@@ -69,7 +69,7 @@ export function ImportPanel({ projects, projectId, canDetail, canCost }: {
       if (pending.kind === "detail") {
         const r = await A.importWorkbook(pending.target === "new" ? null : Number(pending.target), pending.payload);
         if (!r.ok) return setError(r.error);
-        setDone(<>{pending.fileName} is in draft R{r.versionNumber}: {r.linesChanged} line(s) changed, {r.adjustments} cost entr{r.adjustments === 1 ? "y" : "ies"} added.{" "}
+        setDone(<>{pending.fileName} is in draft R{r.versionNumber}: {plural(r.linesChanged, "line")} changed, {r.adjustments} cost entr{r.adjustments === 1 ? "y" : "ies"} added.{" "}
           <Link href={`/budget/${r.projectId}/entry?v=${r.versionNumber}`}>Review it in Budget entry</Link>, type any further changes, then approve.</>);
       } else {
         const ok = (pending.checked ?? []).filter((x) => !x.problem);
@@ -151,10 +151,10 @@ function DetailPreview({ p, projects, busy, onTarget, onSave, onCancel }: {
         {s.new_head_names.length > 0 && <><h3>New cost heads</h3><ul className="plain">{s.new_head_names.map((x) => <li key={x}>{x}</li>)}</ul></>}
         {s.new_tower_names.length > 0 && <><h3>New towers</h3><p className="sub">{s.new_tower_names.join(", ")}. Set their building types under Towers &amp; set-up.</p></>}
         {(s.custom_values ?? 0) + (s.custom_problems?.length ?? 0) > 0 && <><h3>Custom field columns</h3>
-          <p className="sub">{s.custom_values} value(s) read from columns matched to custom fields by their header.{s.custom_problems?.length ? " These cells do not fit their field's rules and are not saved; the rest of the file is:" : ""}</p>
+          <p className="sub">{plural(s.custom_values, "value")} read from columns matched to custom fields by their header.{s.custom_problems?.length ? " These cells do not fit their field's rules and are not saved; the rest of the file is:" : ""}</p>
           {s.custom_problems?.length ? <ul className="plain">{s.custom_problems.map((x) => <li key={x} className="bad-text">{x}</li>)}</ul> : null}</>}
         {pl.warnings.length > 0 && <><h3>Notes from the file</h3><ul className="plain">{pl.warnings.map((w) => <li key={w}>{w}</li>)}</ul></>}
-        {s.lines_not_in_file > 0 && <p className="note">{s.lines_not_in_file} line(s) in the draft are not in this file and stay as they are.</p>}
+        {s.lines_not_in_file > 0 && <p className="note">{plural(s.lines_not_in_file, "line")} in the draft are not in this file and stay as they are.</p>}
       </>}
       <div className="row"><button className="primary" disabled={busy || !s} onClick={onSave}>Save into the draft</button><button onClick={onCancel}>Cancel</button></div>
     </section>
@@ -174,7 +174,7 @@ function CostPreview({ p, projects, busy, onTarget, onSave, onCancel }: {
       <div className="panel-head"><h2>Preview: {p.fileName}</h2><span className="sub">Cost incurred sheet</span></div>
       <div className="row"><label>Import into<select value={p.target} disabled={busy} onChange={(e) => onTarget(e.currentTarget.value)}>
         {projects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label></div>
-      {p.checked && <p>{ok.length} row(s) ready, {fmt(toCr(total))} crores. {rows.length - ok.length > 0 && `${rows.length - ok.length} row(s) will be skipped; fix them in the sheet and import them again later.`}</p>}
+      {p.checked && <p>{plural(ok.length, "row")} ready, {fmt(toCr(total))} crores. {rows.length - ok.length > 0 && `${plural(rows.length - ok.length, "row")} will be skipped; fix them in the sheet and import them again later.`}</p>}
       <div className="scroll"><table><thead><tr><th>Row</th><th>Month</th><th>Department</th><th>Cost head</th><th>Tower</th><th className="n">Amount (₹)</th><th>Reference</th>{hasExtra && <th>Other columns</th>}<th>Status</th></tr></thead><tbody>
         {rows.map((r) => <tr key={r.row} className={r.problem ? "flag" : ""}><td>{r.row}</td><td>{r.month ? monthName(r.month) : ""}</td><td>{r.department}</td>
           <td>{r.sub_category || r.category}</td><td>{r.tower}</td><td className="n">{r.amount != null ? fmtRupees(r.amount) : ""}</td><td>{r.reference}</td>{hasExtra && <td>{Object.entries(r.extra ?? {}).map(([k, v]) => `${k}: ${v}`).join(" · ")}</td>}

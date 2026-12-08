@@ -282,7 +282,7 @@ export function DepartmentAccordionEntry({
                   <table>
                     <thead>
                       <tr>
-                        <th className="label">Cost Head</th>
+                        <th className="label">Cost head</th>
                         <th className="n">Initial (a)</th>
                         <th className="n">CTC (b)</th>
                         <th className="n">Incurred (c)</th>
@@ -636,7 +636,7 @@ export function DepartmentAccordionEntry({
                 <table>
                   <thead>
                     <tr>
-                      <th className="label">Cost Head</th>
+                      <th className="label">Cost head</th>
                       <th className="n">Initial (Cr)</th>
                       <th className="n">CTC (Cr)</th>
                       <th className="n">Incurred (Cr)</th>

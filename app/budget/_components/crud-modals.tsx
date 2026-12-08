@@ -16,7 +16,7 @@ import { useRecordHighlight } from "@/components/ui/record";
 import { DeleteDraftButton } from "./record-list";
 import * as A from "@/lib/budget/actions";
 import { addTowerFull } from "@/lib/budget/manual-actions";
-import { BUILDING_TYPES, RATE_BASES, fmt, fmtRupees, formatBudgetPeriod, versionTitle, versionSubtitle, dmy } from "@/lib/budget/format";
+import { BUILDING_TYPES, RATE_BASES, fmt, fmtRupees, formatBudgetPeriod, versionTitle, versionSubtitle, dmy, plural } from "@/lib/budget/format";
 import {
   Building2,
   Layers,
@@ -124,7 +124,7 @@ export function AddTowerModal({
 
           <div className="budget-modal-grid">
             <div className="budget-modal-field sm:col-span-2">
-              <label htmlFor="tower-name">Tower Name *</label>
+              <label htmlFor="tower-name">Tower name *</label>
               <input
                 id="tower-name"
                 type="text"
@@ -136,7 +136,7 @@ export function AddTowerModal({
             </div>
 
             <div className="budget-modal-field">
-              <label htmlFor="tower-type">Building Type</label>
+              <label htmlFor="tower-type">Building type</label>
               <select
                 id="tower-type"
                 value={type}
@@ -151,7 +151,7 @@ export function AddTowerModal({
             </div>
 
             <div className="budget-modal-field">
-              <label htmlFor="tower-oc-date">Planned OC Date</label>
+              <label htmlFor="tower-oc-date">Planned OC date</label>
               <input
                 id="tower-oc-date"
                 type="date"
@@ -201,7 +201,7 @@ export function AddTowerModal({
               disabled={pending}
               onClick={handleSave}
             >
-              {pending ? "Adding..." : "Add Tower"}
+              {pending ? "Adding..." : "Add tower"}
             </AppButton>
           </DialogFooter>
         </DialogContent>
@@ -319,7 +319,7 @@ export function EditTowerModal({
 
           <div className="budget-modal-grid">
             <div className="budget-modal-field sm:col-span-2">
-              <label htmlFor={`edit-tower-name-${t.id}`}>Tower Name *</label>
+              <label htmlFor={`edit-tower-name-${t.id}`}>Tower name *</label>
               <input
                 id={`edit-tower-name-${t.id}`}
                 type="text"
@@ -329,7 +329,7 @@ export function EditTowerModal({
             </div>
 
             <div className="budget-modal-field">
-              <label htmlFor={`edit-tower-type-${t.id}`}>Building Type</label>
+              <label htmlFor={`edit-tower-type-${t.id}`}>Building type</label>
               <select
                 id={`edit-tower-type-${t.id}`}
                 value={type}
@@ -345,7 +345,7 @@ export function EditTowerModal({
             </div>
 
             <div className="budget-modal-field">
-              <label htmlFor={`edit-tower-oc-${t.id}`}>Planned OC Date</label>
+              <label htmlFor={`edit-tower-oc-${t.id}`}>Planned OC date</label>
               <input
                 id={`edit-tower-oc-${t.id}`}
                 type="date"
@@ -393,7 +393,7 @@ export function EditTowerModal({
               disabled={pending}
               onClick={handleSave}
             >
-              {pending ? "Saving..." : "Save Changes"}
+              {pending ? "Saving..." : "Save changes"}
             </AppButton>
           </DialogFooter>
         </DialogContent>
@@ -481,7 +481,7 @@ export function DeleteTowerConfirmDialog({
               disabled={pending}
               onClick={handleDelete}
             >
-              {pending ? "Deleting..." : "Confirm Delete"}
+              {pending ? "Deleting..." : "Confirm delete"}
             </AppButton>
           </DialogFooter>
         </DialogContent>
@@ -645,7 +645,7 @@ export function AddCostHeadModal({
 
             {subOptions.length > 0 && (
               <div className="budget-modal-field sm:col-span-2">
-                <label htmlFor="head-summary-sub">Summary Row Mapping</label>
+                <label htmlFor="head-summary-sub">Summary row mapping</label>
                 <select
                   id="head-summary-sub"
                   value={summarySub}
@@ -709,7 +709,7 @@ export function AddCostHeadModal({
                         if (opt) setSelectedBase(opt.ids);
                       }}
                     >
-                      <option value="">Select Base Heads</option>
+                      <option value="">Select base heads</option>
                       {baseOptions.map((b) => (
                         <option key={b.value} value={b.value}>
                           {b.label}
@@ -717,7 +717,7 @@ export function AddCostHeadModal({
                       ))}
                     </select>
                     <span className="text-xs text-muted mt-1">
-                      {selectedBase.length} base head(s) selected for tax calculation.
+                      {plural(selectedBase.length, "base head")} selected for tax calculation.
                     </span>
                   </div>
                 )}
@@ -739,7 +739,7 @@ export function AddCostHeadModal({
               disabled={pending}
               onClick={handleSave}
             >
-              {pending ? "Adding..." : "Add Cost Head"}
+              {pending ? "Adding..." : "Add cost head"}
             </AppButton>
           </DialogFooter>
         </DialogContent>
@@ -879,7 +879,7 @@ export function EditCostHeadModal({
 
             {options.length > 0 && (
               <div className="budget-modal-field sm:col-span-2">
-                <label htmlFor={`edit-head-summary-${h.id}`}>Summary Row Mapping</label>
+                <label htmlFor={`edit-head-summary-${h.id}`}>Summary row mapping</label>
                 <select
                   id={`edit-head-summary-${h.id}`}
                   value={summarySub}
@@ -937,7 +937,7 @@ export function EditCostHeadModal({
               disabled={pending}
               onClick={handleSave}
             >
-              {pending ? "Saving..." : "Save Changes"}
+              {pending ? "Saving..." : "Save changes"}
             </AppButton>
           </DialogFooter>
         </DialogContent>
@@ -1025,7 +1025,7 @@ export function DeleteCostHeadConfirmDialog({
               disabled={pending}
               onClick={handleDelete}
             >
-              {pending ? "Deleting..." : "Confirm Delete"}
+              {pending ? "Deleting..." : "Confirm delete"}
             </AppButton>
           </DialogFooter>
         </DialogContent>
@@ -1114,7 +1114,7 @@ export function EditProjectModal({
 
           <div className="budget-modal-grid">
             <div className="budget-modal-field sm:col-span-2">
-              <label htmlFor="edit-proj-name">Project Name *</label>
+              <label htmlFor="edit-proj-name">Project name *</label>
               <input
                 id="edit-proj-name"
                 type="text"
@@ -1124,7 +1124,7 @@ export function EditProjectModal({
             </div>
 
             <div className="budget-modal-field">
-              <label htmlFor="edit-proj-code">Project Code *</label>
+              <label htmlFor="edit-proj-code">Project code *</label>
               <input
                 id="edit-proj-code"
                 type="text"
@@ -1159,7 +1159,7 @@ export function EditProjectModal({
               disabled={pending}
               onClick={handleSave}
             >
-              {pending ? "Saving..." : "Save Details"}
+              {pending ? "Saving..." : "Save details"}
             </AppButton>
           </DialogFooter>
         </DialogContent>
@@ -1307,7 +1307,7 @@ export function RecordBillModal({
           onClick={() => { reset(); setOpen(true); }}
         >
           <Receipt className="h-3.5 w-3.5 inline mr-1" />
-          {bill ? "Edit Bill" : "Record Bill"}
+          {bill ? "Edit bill" : "Record bill"}
         </button>
       )}
 
@@ -1316,7 +1316,7 @@ export function RecordBillModal({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base font-semibold">
               <Receipt className="h-5 w-5 text-primary" />
-              {bill ? `Edit Bill · ${bill.bill_no}` : "Record Vendor Bill"}
+              {bill ? `Edit Bill · ${bill.bill_no}` : "Record vendor bill"}
             </DialogTitle>
           </DialogHeader>
 
@@ -1329,7 +1329,7 @@ export function RecordBillModal({
 
           <div className="budget-modal-grid">
             <div className="budget-modal-field">
-              <label htmlFor="bill-vendor">Vendor Name *</label>
+              <label htmlFor="bill-vendor">Vendor name *</label>
               <input
                 id="bill-vendor"
                 type="text"
@@ -1359,7 +1359,7 @@ export function RecordBillModal({
             </div>
 
             <div className="budget-modal-field">
-              <label htmlFor="bill-date">Bill Date *</label>
+              <label htmlFor="bill-date">Bill date *</label>
               <input
                 id="bill-date"
                 type="date"
@@ -1423,7 +1423,7 @@ export function RecordBillModal({
             <table className="split-builder-table">
               <thead>
                 <tr>
-                  <th>Cost Head</th>
+                  <th>Cost head</th>
                   <th>Tower (Optional)</th>
                   <th style={{ width: 140 }}>Basic (₹)</th>
                   <th style={{ width: 40 }}></th>
@@ -1510,7 +1510,7 @@ export function RecordBillModal({
               disabled={pending}
               onClick={handleSave}
             >
-              {pending ? "Saving..." : bill ? "Update Bill" : "Save Bill"}
+              {pending ? "Saving..." : bill ? "Update bill" : "Save bill"}
             </AppButton>
           </DialogFooter>
         </DialogContent>
@@ -1607,7 +1607,7 @@ export function RecordEntryModal({
 
           <div className="budget-modal-grid">
             <div className="budget-modal-field sm:col-span-2">
-              <label htmlFor="entry-head">Cost Head *</label>
+              <label htmlFor="entry-head">Cost head *</label>
               <select
                 id="entry-head"
                 value={headId}
@@ -1686,7 +1686,7 @@ export function RecordEntryModal({
               disabled={pending}
               onClick={handleSave}
             >
-              {pending ? "Recording..." : "Save Entry"}
+              {pending ? "Recording..." : "Save entry"}
             </AppButton>
           </DialogFooter>
         </DialogContent>
@@ -1877,7 +1877,7 @@ export function EditLineModal({
                   />
                 </div>
                 <div className="budget-modal-field">
-                  <label htmlFor="line-basis-val">Area Basis</label>
+                  <label htmlFor="line-basis-val">Area basis</label>
                   <select
                     id="line-basis-val"
                     value={basisVal}
@@ -1948,7 +1948,7 @@ export function EditLineModal({
                 disabled={pending}
                 onClick={handleSave}
               >
-                {pending ? "Saving..." : "Save Line"}
+                {pending ? "Saving..." : "Save line"}
               </AppButton>
             )}
           </DialogFooter>
@@ -2273,11 +2273,11 @@ export function StageProcessBar({
 }) {
   const q = versionNumber ? `?v=${versionNumber}` : "";
   const stages = [
-    { num: 1, title: "Setup & Masters", tab: "setup", activeFor: ["setup", "masters"] },
-    { num: 2, title: "Budget Planning", tab: "entry", activeFor: ["entry", "create", "edit", "workings", "schedules", "import", "line"] },
+    { num: 1, title: "Setup & masters", tab: "setup", activeFor: ["setup", "masters"] },
+    { num: 2, title: "Budget planning", tab: "entry", activeFor: ["entry", "create", "edit", "workings", "schedules", "import", "line"] },
     { num: 3, title: "Review & Sign-Off", tab: "view", activeFor: ["view", "overview", "signoff"] },
-    { num: 4, title: "Execution & Actuals", tab: "incurred", activeFor: ["incurred", "periods"] },
-    { num: 5, title: "Reports & Analytics", tab: "summary", activeFor: ["summary", "detail", "compare"] },
+    { num: 4, title: "Execution & actuals", tab: "incurred", activeFor: ["incurred", "periods"] },
+    { num: 5, title: "Reports & analytics", tab: "summary", activeFor: ["summary", "detail", "compare"] },
   ];
 
   return (
@@ -2403,7 +2403,7 @@ export function EditBudgetDetailsModal({
             </div>
 
             <div className="budget-modal-field">
-              <label>Financial Period & Quarter</label>
+              <label>Financial period & quarter</label>
               <div className="p-2 rounded bg-elevated border border-border text-xs text-ink font-medium">
                 <div>{period.fy} · {period.quarter}</div>
                 <div className="text-muted text-[11px]">{period.range}</div>
@@ -2428,7 +2428,7 @@ export function EditBudgetDetailsModal({
               Cancel
             </AppButton>
             <AppButton size="sm" disabled={pending} onClick={handleSave}>
-              {pending ? "Saving..." : "Save Budget Details"}
+              {pending ? "Saving..." : "Save budget details"}
             </AppButton>
           </DialogFooter>
         </DialogContent>
@@ -2563,8 +2563,8 @@ export function BudgetsRegistryTable({
         <table>
           <thead>
             <tr>
-              <th className="label">Budget Classification</th>
-              <th>Financial Period & Cutoff</th>
+              <th className="label">Budget classification</th>
+              <th>Financial period & cutoff</th>
               <th>Status</th>
               <th className="n">Initial (Cr)</th>
               <th className="n">Estimated CTC (Cr)</th>
@@ -2572,7 +2572,7 @@ export function BudgetsRegistryTable({
               <th className="n">Balance (Cr)</th>
               <th className="n">Variance vs Initial</th>
               <th className="n">Utilised</th>
-              <th>Prepared & Approved</th>
+              <th>Prepared & approved</th>
               <th className="actions-col">Actions</th>
             </tr>
           </thead>
@@ -2678,14 +2678,14 @@ export function BudgetsRegistryTable({
                       <Link
                         href={`/budget/${project.id}/entry?v=${v.number}`}
                         className="btn-action"
-                        title="Open Budget Entry Form"
+                        title="Open budget entry form"
                       >
                         Entry
                       </Link>
                       <Link
                         href={`/budget/${project.id}/summary?v=${v.number}`}
                         className="btn-action"
-                        title="View Executive Summary Report"
+                        title="View executive summary report"
                       >
                         Summary
                       </Link>
@@ -2693,7 +2693,7 @@ export function BudgetsRegistryTable({
                         <EditBudgetDetailsModal
                           version={v}
                           project={project}
-                          trigger={<button type="button" className="btn-action">Edit Details</button>}
+                          trigger={<button type="button" className="btn-action">Edit details</button>}
                         />
                       )}
                       {canManage && v.status === "draft" && (

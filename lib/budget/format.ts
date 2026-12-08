@@ -10,6 +10,8 @@ export const fmt = (v: number | string | null | undefined) => (num(v) == null ? 
 export const fmtArea = (v: number | string | null | undefined) => (num(v) == null ? "" : nf0.format(num(v)!));
 export const fmtPct = (v: number | string | null | undefined) => (num(v) == null ? "" : nf2.format(num(v)!) + "%");
 export const fmtRupees = (paise: number) => nf2.format(paise / 100);
+/** "1 line", "3 lines": a count with its word, never "line(s)". */
+export const plural = (n: number, word: string, many = word + "s") => `${n} ${n === 1 ? word : many}`;
 export const isNeg = (v: number | string | null | undefined) => (num(v) ?? 0) < -0.000001;
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

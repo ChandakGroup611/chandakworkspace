@@ -21,7 +21,7 @@ export default async function BudgetImportPage() {
         sb,
         me,
         projects,
-        project: project ?? ({ id: 0, code: "", name: "All Projects" } as unknown as D.Project),
+        project: project ?? ({ id: 0, code: "", name: "All projects" } as unknown as D.Project),
         versions,
         version,
         names,

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import * as M from "@/lib/budget/manual-actions";
-import { BUILDING_TYPES, fmt } from "@/lib/budget/format";
+import { BUILDING_TYPES, fmt, plural } from "@/lib/budget/format";
 import { useAction } from "./forms";
 
 // Guided, typed entry: everything a person needs to build a budget by hand, without an Excel file.
@@ -148,8 +148,8 @@ export function LinesGrid({ projectId, departments, towers, summaryOptions, draf
     })),
     (res) => {
       setNotice(res.draftNumber
-        ? `Saved ${res.lines} line(s) in draft R${res.draftNumber}${res.heads ? ` (${res.heads} new cost head${res.heads === 1 ? "" : "s"})` : ""}. They are in the budget sheet now.`
-        : `Added ${res.heads} cost head(s). Open version R1 to type their amounts.`);
+        ? `Saved ${plural(res.lines, "line")} in draft R${res.draftNumber}${res.heads ? ` (${res.heads} new cost head${res.heads === 1 ? "" : "s"})` : ""}. They are in the budget sheet now.`
+        : `Added ${plural(res.heads, "cost head")}. Open version R1 to type their amounts.`);
       setRows(Array.from({ length: 3 }, () => emptyRow(first)));
     },
   );
@@ -183,7 +183,7 @@ export function LinesGrid({ projectId, departments, towers, summaryOptions, draf
               </tr>
             );
           })}
-          <tr className="total"><td></td><td colSpan={towers.length > 0 ? 5 : 4}>{filled.length} line(s) typed</td><td className="n">{fmt(total("initial"))}</td><td className="n">{fmt(total("ctc"))}</td><td colSpan={2}></td></tr>
+          <tr className="total"><td></td><td colSpan={towers.length > 0 ? 5 : 4}>{plural(filled.length, "line")} typed</td><td className="n">{fmt(total("initial"))}</td><td className="n">{fmt(total("ctc"))}</td><td colSpan={2}></td></tr>
         </tbody>
       </table></div>
       <div className="mg-foot">

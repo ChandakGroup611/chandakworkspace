@@ -565,7 +565,7 @@ function TowersMaster({
     <section className="panel">
       <div className="panel-head">
         <div>
-          <h2>Tower & Building Master</h2>
+          <h2>Tower & building master</h2>
           <span className="sub">
             All physical towers, wings, and subprojects across projects with their building types and areas.
           </span>
@@ -961,7 +961,7 @@ function BuildingTypesMaster({
 
       <div className="banner info">
         <div>
-          <strong>Architecture Note:</strong> Building types are codified in the database check constraint and summary template so that tower allocation views, corporate summaries, and PSF math always remain mathematically aligned.
+          <strong>Architecture note:</strong> Building types are codified in the database check constraint and summary template so that tower allocation views, corporate summaries, and PSF math always remain mathematically aligned.
         </div>
       </div>
 

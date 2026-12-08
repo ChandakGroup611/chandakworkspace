@@ -1,7 +1,7 @@
 import Link from "next/link";
 import * as D from "@/lib/budget/data";
 import type { Db, Me, Project, Version } from "@/lib/budget/data";
-import { RATE_BASES, dmy, fmt, fmtArea, fmtPct, fmtRupees, formatBudgetPeriod, versionTitle, versionSubtitle, isNeg, monthName, nextQuarterEnd, toCr } from "@/lib/budget/format";
+import { RATE_BASES, dmy, fmt, fmtArea, fmtPct, fmtRupees, formatBudgetPeriod, versionTitle, versionSubtitle, isNeg, monthName, nextQuarterEnd, toCr, plural } from "@/lib/budget/format";
 import { type Cells, cr, day, loadCustom, loadVersionCustom, lookupNames, rupeesFromPaise } from "@/lib/budget/custom";
 import { groupDetail } from "@/lib/budget/group";
 import { fieldTitle } from "@/lib/budget/fields";
@@ -151,7 +151,7 @@ export async function Overview(c: Ctx & { version: Version }) {
               <F.EditBudgetDetailsModal
                 version={v}
                 project={project}
-                trigger={<button type="button" className="btn-action text-xs py-0.5">Edit Details</button>}
+                trigger={<button type="button" className="btn-action text-xs py-0.5">Edit details</button>}
               />
             )}
             <Link
@@ -167,19 +167,19 @@ export async function Overview(c: Ctx & { version: Version }) {
       {/* Project Financial & Physical Metrics Strip */}
       <div className="sub-kpis-strip">
         <div className="sub-kpi-item">
-          <span>Engg Construction Area</span>
+          <span>Engg construction area</span>
           <b>{v.areas.eng_area ? `${fmtArea(v.areas.eng_area)} sft` : "—"}</b>
         </div>
         <div className="sub-kpi-item">
-          <span>Net Sale Carpet</span>
+          <span>Net sale carpet</span>
           <b>{v.areas.total_carpet ? `${fmtArea(v.areas.total_carpet)} sft` : "—"}</b>
         </div>
         <div className="sub-kpi-item">
-          <span>Construction Rate</span>
+          <span>Construction rate</span>
           <b>{psf != null ? `₹${fmt(psf)} / sft` : "—"}</b>
         </div>
         <div className="sub-kpi-item">
-          <span>Projected Sale Value</span>
+          <span>Projected sale value</span>
           <b>{v.areas.sale_value_cr != null ? `₹${fmt(v.areas.sale_value_cr)} Cr` : "—"}</b>
         </div>
         <div className="sub-kpi-item">
@@ -210,7 +210,7 @@ export async function Overview(c: Ctx & { version: Version }) {
                 key={ver.id}
                 href={`/budget/${project.id}/overview?v=${ver.number}`}
                 className={`version-node ${isCurrent ? "active" : ""}`}
-                title={`Revision R${ver.number} as on ${dmy(ver.as_on)}`}
+                title={`${versionTitle(ver.number)} as on ${dmy(ver.as_on)}`}
               >
                 <div className="version-node-head">
                   <strong>R{ver.number}</strong>
@@ -345,7 +345,7 @@ function NextStep({ c, draft }: { c: Ctx & { version: Version }; draft: Version 
   let title: string, text: string;
   const actions: { href: string; label: string; primary?: boolean }[] = [];
   if (v.status === "draft") {
-    title = `R${v.number} is a draft: prepare the figures`;
+    title = `${versionTitle(v.number)} is a draft: prepare the figures`;
     text = "Type the figures line by line or in the sheet (or import them), add any new lines, then send it for sign-off from the banner above.";
     if (D.canChangeDraft(me, v)) actions.push({ href: `/budget/${pid}/edit?v=${v.number}`, label: "Edit budget", primary: true });
     if (canPrepare) actions.push({ href: `/budget/${pid}/entry?v=${v.number}&mode=form`, label: "Enter line by line" });
@@ -353,17 +353,17 @@ function NextStep({ c, draft }: { c: Ctx & { version: Version }; draft: Version 
     if (D.can(me, "project.setup", pid)) actions.push({ href: `/budget/${pid}/start?v=${v.number}`, label: "Get started checklist" });
     if (canImport) actions.push({ href: `/budget/${pid}/import?v=${v.number}`, label: "Import Excel" });
   } else if (v.status === "in_review") {
-    title = `R${v.number} is under sign-off`;
+    title = `${versionTitle(v.number)} is under sign-off`;
     text = "The figures are locked while it is being signed. Sign it or send it back from the banner above; progress is shown under Sign-off below.";
     actions.push({ href: `/budget/${pid}/detail?v=${v.number}`, label: "Read the detail report", primary: true });
   } else if (draft && draft.number !== v.number) {
-    title = `R${v.number} is approved; R${draft.number} is ${draft.status === "draft" ? "being prepared" : "under sign-off"}`;
+    title = `${versionTitle(v.number)} is approved; ${versionTitle(draft.number)} is ${draft.status === "draft" ? "being prepared" : "under sign-off"}`;
     text = draft.status === "draft" ? "Changes are made in the newer draft." : "The newer version is waiting for signatures.";
-    actions.push({ href: `/budget/${pid}/${draft.status === "draft" && canPrepare ? "entry" : "overview"}?v=${draft.number}`, label: `Go to R${draft.number}`, primary: true });
+    actions.push({ href: `/budget/${pid}/${draft.status === "draft" && canPrepare ? "entry" : "overview"}?v=${draft.number}`, label: `Go to ${versionTitle(draft.number)}`, primary: true });
   } else {
-    title = `R${v.number} is approved and locked`;
-    text = D.can(me, "version.open", pid) ? `To revise the budget, start R${next}: it opens as an editable draft.` : "Read the reports, or record cost incurred under Actuals.";
-    if (D.can(me, "version.open", pid)) actions.push({ href: `/budget/${pid}/create`, label: `Create budget R${next}`, primary: true });
+    title = `${versionTitle(v.number)} is approved and locked`;
+    text = D.can(me, "version.open", pid) ? `To revise the budget, start ${versionTitle(next).replace(/^R/, "r")}: it opens as an editable draft.` : "Read the reports, or record cost incurred under Actuals.";
+    if (D.can(me, "version.open", pid)) actions.push({ href: `/budget/${pid}/create`, label: `Start ${versionTitle(next).replace(/^R/, "r")}`, primary: true });
     actions.push({ href: `/budget/${pid}/summary?v=${v.number}`, label: "Summary report", primary: !D.can(me, "version.open", pid) });
   }
   return (
@@ -711,7 +711,7 @@ export async function Entry(c: Ctx & { version: Version }) {
         <div className="panel-head">
           <div>
             <h2>Budget entry · R{v.number}</h2>
-            <span className="sub">{formMode ? "Line by line" : "Department Working Sheets"} · All amounts in crores</span>
+            <span className="sub">{formMode ? "Line by line" : "Department working sheets"} · All amounts in crores</span>
           </div>
           {v.status === "draft" && <nav className="seg" aria-label="Entry view">
             <Link href={sheetHref} aria-current={!formMode ? "page" : undefined}>Sheet</Link>
@@ -727,7 +727,7 @@ export async function Entry(c: Ctx & { version: Version }) {
                 <a href="#split-head" className="btn-action">+ Split Tower</a>
               )}
               <Link href={`/budget/${project.id}/import?v=${v.number}`} className="btn-action">Import Excel</Link>
-              <Link href={`/budget/${project.id}/detail?v=${v.number}`} className="btn-action">Detail View</Link>
+              <Link href={`/budget/${project.id}/detail?v=${v.number}`} className="btn-action">Detail view</Link>
             </div>
           </div>
         </div>
@@ -745,9 +745,9 @@ export async function Entry(c: Ctx & { version: Version }) {
           />
         )}
         <p className="note">Crores. Typed or imported: Initial, CTC, Remark. Everything else is calculated. PSF = amount ÷ engineering construction area ({fmtArea(v.areas.eng_area)} sft). Cost incurred comes from the Cost incurred tab, up to {dmy(v.as_on)}.
-          {flag.size > 0 && ` ${flag.size} line(s) changed by more than 10% need a remark before approval.`}
+          {flag.size > 0 && ` ${plural(flag.size, "line")} changed by more than 10% need a remark before approval.`}
           {lineFields.length > 0 && " Extra columns are custom fields; calculated ones are worked out on the server from the figures in the row."}</p>
-        {missing.length > 0 && <p className="note bad-text">{missing.length} required field(s) still empty, needed before approval: {missing.slice(0, 6).map((m) => `${m.field} (${m.record})`).join(", ")}{missing.length > 6 ? " …" : ""}</p>}
+        {missing.length > 0 && <p className="note bad-text">{plural(missing.length, "required field")} still empty, needed before approval: {missing.slice(0, 6).map((m) => `${m.field} (${m.record})`).join(", ")}{missing.length > 6 ? " …" : ""}</p>}
       </section>
       {vf.length > 0 && <section className="panel">
         <div className="panel-head"><h3>Version fields · R{v.number}</h3><span className="sub">Custom fields of this version{v.status === "approved" ? "; locked with it" : ""}</span></div>
@@ -888,7 +888,7 @@ export async function Schedules(c: Ctx & { version: Version }) {
         <section className="panel" style={{ marginBottom: 18 }}>
           <div className="panel-head">
             <div>
-              <h2>Supporting Schedules Directory</h2>
+              <h2>Supporting schedules directory</h2>
               <span className="sub">{schedules.length} schedules in R{v.number} · Total worked out: ₹{fmt(totalScheduleCr)} Cr</span>
             </div>
           </div>
@@ -897,8 +897,8 @@ export async function Schedules(c: Ctx & { version: Version }) {
               <thead>
                 <tr>
                   <th>#</th>
-                  <th className="label">Schedule Title</th>
-                  <th>Linked Budget Line</th>
+                  <th className="label">Schedule title</th>
+                  <th>Linked budget line</th>
                   <th>Department</th>
                   <th className="n">Items</th>
                   <th className="n">Total (Cr)</th>
@@ -1080,7 +1080,7 @@ export async function Summary(c: Ctx & { version: Version }) {
   return (
     <>
       <section className="panel">
-        <div className="panel-head"><h2>Project Budget Summary</h2><span className="sub">Chandak Group internal working · amounts in crores</span><Download c={c} kind="summary" /></div>
+        <div className="panel-head"><h2>Project budget summary</h2><span className="sub">Chandak Group internal working · amounts in crores</span><Download c={c} kind="summary" /></div>
         <dl className="sumhead"><dt>Project name</dt><dd>{project.name}</dd><dt>Version</dt><dd>R{v.number} ({v.status})</dd><dt>Date</dt><dd>{dmy(v.as_on)}</dd><dt>Print date</dt><dd>{dmy(todayIST())}</dd></dl>
         <div className="scroll"><table><thead><tr><th className="sr">Sr</th><th className="label">Category</th><th className="label">Sub-category</th><th className="n">Carpet area</th><th className="n">Engg. construction area</th><th className="n">Amount</th><th className="n">Total amount</th></tr></thead><tbody>
           {[...byCat].map(([cat, subs], i) => (
@@ -1234,7 +1234,7 @@ export async function Compare(c: Ctx) {
         <div className="panel-head"><h2>Compare versions · {project.name}</h2>
           <div className="row"><F.QuerySelect name="from" label="From" value={String(A.number)} options={opts} /><F.QuerySelect name="to" label="To" value={String(B.number)} options={opts} />
             <F.QuerySelect name="all" label="Show" value={only ? "" : "1"} options={[["", "Changed lines only"], ["1", "All lines"]]} /></div></div>
-        <p className="sub">{rows.filter((r) => r.change !== "same").length} line(s) differ between R{A.number} and R{B.number}. Amounts in crores.</p>
+        <p className="sub">{plural(rows.filter((r) => r.change !== "same").length, "line")} differ between R{A.number} and R{B.number}. Amounts in crores.</p>
         <div className="scroll"><table><thead><tr><th className="label">Department</th><th className="label">Cost head</th><th className="n">Initial R{A.number}</th><th className="n">Initial R{B.number}</th><th className="n">CTC R{A.number}</th><th className="n">CTC R{B.number}</th><th className="n">Change</th><th className="n">%</th><th className="label-sm">Remark</th></tr></thead><tbody>
           {shown.map((r, i) => <tr key={i}><td>{r.department}</td><td>{r.sub_category || r.category}{r.subproject && <span className="chip">{r.subproject}</span>}{(r.change === "added" || r.change === "removed") && <span className="chip warn">{r.change}</span>}</td>
             <td className="n">{fmt(r.from_initial_cr)}</td><td className="n">{fmt(r.to_initial_cr)}</td><td className="n">{fmt(r.from_ctc_cr)}</td><td className="n">{fmt(r.to_ctc_cr)}</td>
@@ -1350,7 +1350,7 @@ export async function Incurred(c: Ctx) {
             { key: "vendor", label: "Vendor", options: [...new Set(bills.map((b) => b.vendor))].sort().map((x): [string, string] => [x, x]) },
             { key: "month", label: "Month", options: [...new Set(bills.map((b) => b.bill_date.slice(0, 7)))].sort().reverse().map((m): [string, string] => [m, monthName(m + "-01")]) },
           ]}
-          empty={<>No bills recorded yet. Use <b>Record Bill</b> above to add vendor invoices.</>}
+          empty={<>No bills recorded yet. Use <b>Record bill</b> above to add vendor invoices.</>}
           rows={bills.map((b) => {
             const billSplits = entries.filter((e) => e.bill_id === b.bill_id);
             const over = (billHeads.get(b.bill_id) ?? []).join(", ");
@@ -1520,7 +1520,7 @@ export async function BudgetsRegistry(c: Ctx) {
               {curTotals ? `₹${fmt(curTotals.ctc_cr)} Cr` : "—"}
             </span>
             <span className="kpi-sub">
-              {approved ? `Revision R${approved.number}` : "Latest working figure"}
+              {approved ? versionTitle(approved.number) : "Latest working figure"}
             </span>
           </div>
           <div className="master-kpi-tile">

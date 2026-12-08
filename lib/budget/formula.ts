@@ -9,6 +9,8 @@
 // The same file runs on the server (reports, entry screens) and in the browser (formula designer).
 
 // BigInt() calls rather than 0n literals, so the file also compiles for ES2017 targets.
+import { todayIST } from "@/lib/utils/date-utils";
+
 const ZERO = BigInt(0), ONE = BigInt(1), TWO = BigInt(2);
 const SCALE = BigInt(10) ** BigInt(18);
 
@@ -405,7 +407,7 @@ function suggest(name: string, options: string[]) {
 export interface Record_ { values: Record<string, Value>; lines?: Record<string, Value>[] }
 
 /** Calculates every formula field of one record. Inputs: values of the typed/imported fields and built-ins. */
-export function calculate(fields: FieldDef[], rec: Record_, today = new Date().toISOString().slice(0, 10)): Record<string, Value | ErrorVal> {
+export function calculate(fields: FieldDef[], rec: Record_, today = todayIST()): Record<string, Value | ErrorVal> {
   const byKey = new Map(fields.filter((f) => f.active !== false).map((f) => [f.key, f]));
   const out: Record<string, Value | ErrorVal> = {};
   const parsed = new Map<string, Node | ErrorVal>();

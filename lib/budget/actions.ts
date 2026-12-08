@@ -7,6 +7,7 @@ import { invalidateModuleAccessCache } from "@/lib/permissions/module-access";
 import type { CustomField, Entity } from "./data";
 import { checkFormula, type FieldDef } from "./formula";
 import BudgetImporter, { type CostRow, type ImportPayload } from "./importer";
+import { plural } from "./format";
 
 // Writes from the budget screens. Each runs as the signed-in user, so Row Level Security and the
 // workflow functions decide what is allowed; a refusal comes back as { error } for the screen to show.
@@ -672,7 +673,7 @@ export async function saveRole(
 export async function deleteRole(id: number): Promise<Result> {
   const { sb } = await getEffectiveClient();
   const { count } = await sb.from("budget_members").select("user_id", { count: "exact", head: true }).eq("role_id", id);
-  if (count) return fail(`${count} member(s) have this role. Give them another role first.`);
+  if (count) return fail(`${plural(count, "member")} have this role. Give them another role first.`);
   const { data, error } = await sb.from("budget_roles").delete().eq("id", id).select("id");
   if (error) return noRight(error);
   if (!data?.length) return fail("You do not have the right to manage access");

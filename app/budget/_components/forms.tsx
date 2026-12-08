@@ -6,7 +6,7 @@ import { useEffect, useState, useTransition } from "react";
 import * as A from "@/lib/budget/actions";
 import { writeBudgetSummary } from "@/lib/budget/insights-actions";
 import type { CustomField } from "@/lib/budget/data";
-import { BUILDING_TYPES, RATE_BASES, dmy, fmt, fmtPct, inputCr, isNeg, versionTitle } from "@/lib/budget/format";
+import { BUILDING_TYPES, RATE_BASES, dmy, fmt, fmtPct, inputCr, isNeg, versionTitle, plural } from "@/lib/budget/format";
 import { fieldTitle } from "@/lib/budget/fields";
 import { type Cell, CustomInput, NewRecordFields, type Picks, clearNewRecordFields, readNewRecordFields } from "./custom-fields";
 import { BudgetDependencyDeleteDialog } from "./BudgetDependencyDeleteDialog";
@@ -619,7 +619,7 @@ export function BillForm({ projectId, heads, towers, date, bill, onDone }: {
     const splits = rows.map((k) => ({ head: Number(value(id(`head-${k}`))), tower: value(id(`tower-${k}`)) ? Number(value(id(`tower-${k}`))) : null, amount: amounts[k] ?? "" }));
     if (bill) return run(() => A.updateBill(bill.id, b, splits), () => onDone?.());
     run(() => A.addBill(projectId, b, splits), () => {
-      setNotice(`Bill ${b.billNo} of ${b.vendor} recorded: ₹${inr(basic)} over ${splits.filter((s) => s.amount.trim()).length} cost head(s)`);
+      setNotice(`Bill ${b.billNo} of ${b.vendor} recorded: ₹${inr(basic)} over ${plural(splits.filter((s) => s.amount.trim()).length, "cost head")}`);
       setRows([0]); setAmounts({}); setForm(form + 1);
     });
   };
@@ -665,8 +665,8 @@ export function BillRow({ b, splits, heads, towers, editable, children }: {
         {children}
         <td className="actions">
           <div className="actions-group">
-            <button className="btn-action" onClick={() => setMode(mode === "view" ? "" : "view")}>{mode === "view" ? "Hide Splits" : "View Splits"}</button>
-            {editable && <><button className="btn-action" onClick={() => setMode(mode === "edit" ? "" : "edit")}>Edit Bill</button><DeleteBill id={b.bill_id} /></>}
+            <button className="btn-action" onClick={() => setMode(mode === "view" ? "" : "view")}>{mode === "view" ? "Hide splits" : "View splits"}</button>
+            {editable && <><button className="btn-action" onClick={() => setMode(mode === "edit" ? "" : "edit")}>Edit bill</button><DeleteBill id={b.bill_id} /></>}
           </div>
         </td>
       </tr>
@@ -688,7 +688,7 @@ export function BillRow({ b, splits, heads, towers, editable, children }: {
 export function DeleteBill({ id }: { id: number }) {
   const { pending, run, banner } = useAction();
   const [confirm, setConfirm] = useState(false);
-  return <>{banner}<button className="btn-action danger" disabled={pending} onClick={() => { if (!confirm) return setConfirm(true); run(() => A.deleteBill(id)); }}>{confirm ? "Confirm Delete" : "Delete"}</button></>;
+  return <>{banner}<button className="btn-action danger" disabled={pending} onClick={() => { if (!confirm) return setConfirm(true); run(() => A.deleteBill(id)); }}>{confirm ? "Confirm delete" : "Delete"}</button></>;
 }
 
 /** Edit and Delete for a typed or imported cost entry. */
@@ -919,7 +919,7 @@ export function HeadRow({
               gstRules={gstRules}
             />
           ) : (
-            `GST ${Number(h.tax_rate_pct)}% × ${Number(h.tax_share_pct ?? 100)}% of ${h.tax_base.length} head(s)`
+            `GST ${Number(h.tax_rate_pct)}% × ${Number(h.tax_share_pct ?? 100)}% of ${plural(h.tax_base.length, "head")}`
           ))}
       </td>
       {can && (
@@ -993,7 +993,7 @@ export function ScheduleTitle({ s }: { s: { id: number; title: string; note: str
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button className="btn-action" onClick={() => setOpen(!open)}>{open ? "Close" : "Edit Title"}</button>
+      <button className="btn-action" onClick={() => setOpen(!open)}>{open ? "Close" : "Edit title"}</button>
       {open && <div className="rule-form">
         <label>Title<input type="text" id={`st-${s.id}-t`} defaultValue={s.title} /></label>
         <label style={{ flex: 1, minWidth: 240 }}>Note<input type="text" id={`st-${s.id}-n`} defaultValue={s.note ?? ""} /></label>
@@ -1035,7 +1035,7 @@ export function DeleteEntry({ id }: { id: number }) {
           run(() => A.deleteEntry(id));
         }}
       >
-        {confirm ? "Confirm Delete" : "Delete"}
+        {confirm ? "Confirm delete" : "Delete"}
       </button>
     </>
   );
@@ -1132,7 +1132,7 @@ export function TaxRuleInputs({ headId, rate, share, baseCount, gstRules = [] }:
     <>
       <span className="row" style={{ gap: 4, alignItems: "center", flexWrap: "nowrap" }}>
         GST <input type="text" className="amt" style={{ width: 60 }} aria-label="GST rate" defaultValue={rate} onBlur={save("tax_rate_pct", rate)} />% ×
-        <input type="text" className="amt" style={{ width: 70 }} aria-label="Eligible share" defaultValue={share} onBlur={save("tax_share_pct", share)} />% of {baseCount} head(s)
+        <input type="text" className="amt" style={{ width: 70 }} aria-label="Eligible share" defaultValue={share} onBlur={save("tax_share_pct", share)} />% of {plural(baseCount, "head")}
         {gstRules.length > 0 && <select aria-label="Apply a GST rule" value={gstRules.find((g) => g.rate === Number(rate) && g.share === Number(share))?.id ?? ""}
           onChange={(e) => { const g = gstRules.find((x) => x.id === Number(e.currentTarget.value)); if (g) run(() => A.updateHead(headId, { tax_rate_pct: g.rate, tax_share_pct: g.share })); }}>
           <option value="">Custom</option>{gstRules.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select>}
