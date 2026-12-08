@@ -154,6 +154,20 @@ Show 25 more · 25 of 120
 
 ---
 
+## 6a. Sign-in standard (owner, 8 Dec 2026 — enterprise level: one smooth move, nothing jumps)
+
+The journey is: open the app → login page → ONE hand-off screen → gold opening → first page. Keep it that way.
+
+1. **One hand-off.** The moment sign-in succeeds (password, Microsoft code, invite), the login form is replaced by the dark "Signing you in…" screen (`.cw-handoff`, `app/login/page.tsx` `beginHandoff()`); the gold opening on the next page carries on from it. Never show the form again while moving on, never a white flash, never two navigations.
+2. **No refresh on sign-in pages.** Nothing may call `router.refresh()`, reload, or re-theme `/login`, `/register` or `/auth/*` on an auth event. The page that signs someone in is the only thing that moves them on.
+3. **Refresh only for real access changes, once.** Live listeners (`components/providers/PermissionsProvider.tsx`) react only to the signed-in person's own rows, ignore activity-time columns (`last_login_at`, `last_active_at`, …), ignore `SIGNED_IN` for the same person (page load, tab focus), and merge bursts into one refresh. Never subscribe a refresh to a whole table of all users.
+4. **Clean addresses.** `?next=` never carries a sign-in code, an error or another sign-in page; a leftover `?code=` is removed once the session is set.
+5. **Microsoft first** on every screen size; then "or"; then email and password.
+6. **Plain messages, never codes.** Every sign-in error, notice and session message is one plain sentence with what to do next ("You signed in on another device, so this one was signed out."). No "Authentication failed: <code>", no "Please".
+7. **Fits one screen** on a 360 × 640 phone and a laptop without scrolling; login uses `h-dvh`.
+8. **No surprise prompts.** Browser permission requests (notifications) only after the person asks, never blocking the form; nothing on the login page smaller than 12 px.
+9. **Test it the way people use it**: password and Microsoft, phone and laptop, after sign-out and after "signed in on another device" — count the page loads (one hand-off, one landing) before calling it done.
+
 ## 7. Checklist before reporting a UI change as done
 
 - [ ] Matches the blueprint for its page type (section 1); reference implementation reused.
