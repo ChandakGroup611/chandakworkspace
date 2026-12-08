@@ -3,6 +3,7 @@ import { createClient } from '@/utils/supabase/server';
 import { cookies } from 'next/headers';
 import { syncMicrosoftUserToMaster } from '@/lib/auth/microsoft-graph';
 import { supabaseAdmin } from '@/lib/supabase/service_role';
+import { moduleOfPath } from '@/lib/module-gate';
 
 export const dynamic = 'force-dynamic';
 
@@ -164,15 +165,14 @@ export async function GET(request: Request) {
       if (destination === '/select-module' && rawNext && rawNext !== '/' && !rawNext.startsWith('/select-module') && !rawNext.includes('/login')) {
         destination = `/select-module?next=${encodeURIComponent(rawNext)}`;
       } else if (rawNext && rawNext !== '/' && rawNext !== '/select-module' && !rawNext.includes('/login')) {
-        let requestedModule = 'TASK_WORKFLOW';
-        if (rawNext.startsWith('/vehicle')) requestedModule = 'VEHICLE_DESK';
-        else if (rawNext.startsWith('/design')) requestedModule = 'DESIGN_TRACKING';
-        else if (rawNext.startsWith('/dashboards')) requestedModule = 'DASHBOARDS';
-
-        const isAuthorizedForNext = isSuperAdmin || assignedModules.some((m) => m.code === requestedModule);
+        const requestedModule = moduleOfPath(rawNext);
+        const isAuthorizedForNext =
+          isSuperAdmin ||
+          requestedModule === null ||
+          assignedModules.some((m) => m.code === requestedModule);
         if (isAuthorizedForNext) {
           destination = rawNext;
-          activeModuleCode = requestedModule;
+          if (requestedModule) activeModuleCode = requestedModule;
         }
       }
 

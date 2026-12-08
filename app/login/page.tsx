@@ -87,8 +87,9 @@ export default function LoginPage() {
       if (res.ok) {
         const data = await res.json();
         
-        // Zero authorized modules -> access denied
+        // Zero authorized modules -> sign out and deny entry (matches app/auth/callback/route.ts)
         if (!data.modules || data.modules.length === 0) {
+          await supabase.auth.signOut().catch(() => {});
           return "/login?error=no-module-access";
         }
 
@@ -161,6 +162,14 @@ export default function LoginPage() {
         return;
       }
 
+      const clearUrlKeepNext = () => {
+        const keptNext = cleanNext(searchParams.get("next"));
+        const cleanUrl = keptNext
+          ? `${window.location.pathname}?next=${encodeURIComponent(keptNext)}`
+          : window.location.pathname;
+        window.history.replaceState({}, document.title, cleanUrl);
+      };
+
       if (finalError) {
         if (finalError === "not-registered") {
           setErrorMsg("Your account is not registered in our system. Please contact your administrator.");
@@ -175,15 +184,16 @@ export default function LoginPage() {
         } else {
           setErrorMsg(`Authentication failed: ${finalError.replace(/\+/g, ' ')}`);
         }
-        window.history.replaceState({}, document.title, window.location.pathname);
+        clearUrlKeepNext();
       } else if (isLogout) {
+        try { sessionStorage.removeItem("app_session_registered_token"); } catch {}
         document.cookie = "active_module=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
         const { data: { session } } = await supabase.auth.getSession();
         if (session) {
           await Promise.race([supabase.auth.signOut(), new Promise(resolve => setTimeout(resolve, 800))]);
         }
         setSuccessMsg("You've signed out.");
-        window.history.replaceState({}, document.title, window.location.pathname);
+        clearUrlKeepNext();
       } else if (isTerminated) {
         document.cookie = "active_module=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
         const { data: { session } } = await supabase.auth.getSession();
@@ -195,7 +205,7 @@ export default function LoginPage() {
           title: "Session terminated",
           description: "Your session was terminated by an administrator or remotely."
         });
-        window.history.replaceState({}, document.title, window.location.pathname);
+        clearUrlKeepNext();
       } else if (isConcurrent) {
         const { data: { session } } = await supabase.auth.getSession();
         if (session) {
@@ -206,7 +216,7 @@ export default function LoginPage() {
           title: "Session transferred",
           description: "You were logged out because your account was logged in on another device or browser. To continue on this device, please sign in."
         });
-        window.history.replaceState({}, document.title, window.location.pathname);
+        clearUrlKeepNext();
       } else if (isTimeout) {
         const { data: { session } } = await supabase.auth.getSession();
         if (session) {
@@ -217,7 +227,7 @@ export default function LoginPage() {
           title: "Session expired",
           description: "Your session expired due to inactivity. Please sign in again."
         });
-        window.history.replaceState({}, document.title, window.location.pathname);
+        clearUrlKeepNext();
       } else {
         const { data: { session } } = await supabase.auth.getSession();
         if (session) {
@@ -239,32 +249,30 @@ export default function LoginPage() {
   const completeLogin = async (user: any, destination: string) => {
     try {
       setLoading(true);
+      if (destination.startsWith("/login")) {
+        window.location.href = destination;
+        return;
+      }
       const newToken = crypto.randomUUID();
       if (typeof window !== "undefined") {
         // play the gold Chandak opening once on the first page after signing in (owner, 7 Dec 2026)
-        try { sessionStorage.setItem("cw_boot_next", "1"); } catch {}
+        try {
+          sessionStorage.setItem("cw_boot_next", "1");
+          sessionStorage.removeItem("app_session_registered_token");
+        } catch {}
         localStorage.setItem("app_session_token", newToken);
         if (user?.id) localStorage.setItem("chandak_messenger_user_id", user.id);
         if (user?.email) localStorage.setItem("chandak_messenger_user_email", user.email);
         if (user?.user_metadata?.full_name) localStorage.setItem("chandak_messenger_user_name", user.user_metadata.full_name);
-        if (!destination.startsWith("/select-module") && !destination.startsWith("/login")) {
+        if (!destination.startsWith("/select-module")) {
           const destMod = moduleOfPath(destination);
           if (destMod) {
             document.cookie = `active_module=${destMod}; path=/; max-age=2592000; SameSite=Lax`;
           }
         }
       }
-      
-      // Register session via REST endpoint
-      await fetch("/api/session/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sessionToken: newToken,
-          userAgent: typeof navigator !== "undefined" ? navigator.userAgent : undefined
-        })
-      }).catch(() => {});
 
+      // Session registration runs once per browser session in ClientSessionManager after landing
       window.location.href = destination;
     } catch (e: any) {
       window.location.href = destination;
@@ -472,7 +480,7 @@ export default function LoginPage() {
                 placeholder="name@chandakgroup.com"
                 autoComplete="username"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => { setEmail(e.target.value); if (successMsg) setSuccessMsg(null); }}
                 leftIcon={<Mail className="h-4 w-4 text-muted" />}
                 required
               />
@@ -496,7 +504,7 @@ export default function LoginPage() {
                   autoComplete="current-password"
                   placeholder="Enter your password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => { setPassword(e.target.value); if (successMsg) setSuccessMsg(null); }}
                   leftIcon={<Lock className="h-4 w-4 text-muted" />}
                   required
                 />
@@ -506,7 +514,7 @@ export default function LoginPage() {
               <AppButton 
                 type="submit" 
                 variant="primary"
-                disabled={loading || !!successMsg}
+                disabled={loading}
                 isLoading={loading}
                 size="lg"
                 className={`mt-2 w-full ${formMotion.sheen}`}

@@ -23,6 +23,9 @@ const HEARTBEAT_INTERVAL_MS = 300_000; // 5 minutes (reduced from 60s per WP-R R
 const SESSION_IDLE_LIMIT_MS = 5 * 60 * 1000; // 5 minutes — matches Navbar timeout
 const BROADCAST_CHANNEL_NAME = "adios_session_heartbeat";
 const ACTIVITY_BROADCAST_THROTTLE_MS = 10_000; // 10s throttle to protect main thread
+// Public & auth pages that must never be redirected to /login on missing session (matches GATE_EXEMPT).
+const SESSION_EXEMPT_RE = /^\/(login|register|auth\/|share\/|verify-drawing\/)/;
+const SESSION_REGISTERED_KEY = "app_session_registered_token";
 
 export default function ClientSessionManager() {
   const router = useRouter();
@@ -80,8 +83,9 @@ export default function ClientSessionManager() {
 
         console.warn("[SessionManager] Server returned 401. Session expired or superseded.");
         if (isMountedRef.current) {
-          const isAuthPage = window.location.pathname.startsWith('/login') || window.location.pathname.startsWith('/register');
-          if (!isAuthPage) {
+          const isExemptPage = SESSION_EXEMPT_RE.test(window.location.pathname);
+          if (!isExemptPage) {
+            try { sessionStorage.removeItem(SESSION_REGISTERED_KEY); } catch {}
             const supabase = createClient();
             clearDesignBrowserCache(); await supabase.auth.signOut().catch(() => {});
             if (isConcurrent) {
@@ -110,7 +114,7 @@ export default function ClientSessionManager() {
           } else if (currentBuild !== data.buildId) {
             console.log("[ClientSessionManager] New deployment build detected on server. Synchronizing client frontend:", data.buildId);
             sessionStorage.setItem("app_active_build_id", data.buildId);
-            if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+            if (typeof window !== "undefined" && !SESSION_EXEMPT_RE.test(window.location.pathname)) {
               window.location.reload();
               return;
             }
@@ -310,14 +314,13 @@ export default function ClientSessionManager() {
     // ── 5. Initial session check & heartbeat start ──────────────
     const initTimer = setTimeout(async () => {
       try {
-        const isAuthPage = window.location.pathname.startsWith('/login') || window.location.pathname.startsWith('/register');
-        
+        const isExemptPage = SESSION_EXEMPT_RE.test(window.location.pathname);
+        if (isExemptPage) return;
+
         const isValid = await checkSessionValidity();
         if (!isValid) {
-          if (!isAuthPage) {
-            console.warn("[SessionManager] No valid session on mount. Redirecting to login.");
-            window.location.href = "/login?reason=timeout";
-          }
+          console.warn("[SessionManager] No valid session on mount. Redirecting to login.");
+          window.location.href = "/login?reason=timeout";
           return;
         }
 
@@ -333,15 +336,23 @@ export default function ClientSessionManager() {
           const { data: { user } } = await supabase.auth.getUser();
           
           if (user) {
-            // Register current session with user_master, active_sessions, and auth_session_logs via REST
-            await fetch("/api/session/register", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                sessionToken,
-                userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "Unknown Browser"
-              })
-            }).catch(() => {});
+            // Register current session once per browser session, not on every page load
+            const regKey = `${user.id}:${sessionToken}`;
+            let alreadyRegistered = false;
+            try { alreadyRegistered = sessionStorage.getItem(SESSION_REGISTERED_KEY) === regKey; } catch {}
+            if (!alreadyRegistered) {
+              const regRes = await fetch("/api/session/register", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  sessionToken,
+                  userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "Unknown Browser"
+                })
+              }).catch(() => null);
+              if (regRes?.ok) {
+                try { sessionStorage.setItem(SESSION_REGISTERED_KEY, regKey); } catch {}
+              }
+            }
 
             // Subscribe to active_sessions changes (Admin kill OR Concurrent Login on another device/browser)
             const channelName = `active_sessions_${user.id}_${Math.random().toString(36).substring(7)}`;
@@ -355,6 +366,7 @@ export default function ClientSessionManager() {
                   
                   if (payload.eventType === "DELETE") {
                     // Admin killed session from IAM
+                    try { sessionStorage.removeItem(SESSION_REGISTERED_KEY); } catch {}
                     clearDesignBrowserCache(); await supabase.auth.signOut().catch(() => {});
                     window.location.href = "/login?reason=terminated";
                   } else if (payload.eventType === "UPDATE" || payload.eventType === "INSERT") {
@@ -365,6 +377,7 @@ export default function ClientSessionManager() {
                         position: "top-center",
                         autoClose: 4000
                       });
+                      try { sessionStorage.removeItem(SESSION_REGISTERED_KEY); } catch {}
                       clearDesignBrowserCache(); await supabase.auth.signOut().catch(() => {});
                       setTimeout(() => {
                         window.location.href = "/login?reason=concurrent_login";

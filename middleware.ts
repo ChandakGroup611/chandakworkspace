@@ -235,7 +235,7 @@ export async function middleware(request: NextRequest) {
             }
             const disabledUrl = request.nextUrl.clone();
             disabledUrl.pathname = "/login";
-            disabledUrl.search = "?error=account_disabled";
+            disabledUrl.search = "?error=account-disabled";
             const resp = NextResponse.redirect(disabledUrl);
             request.cookies.getAll().forEach((c) => {
               if (c.name.startsWith("sb-")) resp.cookies.delete(c.name);

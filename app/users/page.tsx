@@ -707,32 +707,6 @@ export default function UserMasterPage() {
     }
   };
 
-  // Immediate event triggers: password reset email notification trigger
-  const handleTriggerPasswordReset = async (usr: AppUserItem) => {
-    try {
-      // Simulate automated Mail provider outbound event trigger
-      appendLocalAudit(usr.id, "PASSWORD_RESET", { triggeredBy: "Manual request button trigger", dispatchedTo: usr.email });
-
-      // Dispatch dedicated Mail Notification broadcast feed item
-      supabase.from("notification_queue").insert([{
-        entity_type: "user_master",
-        entity_id: usr.id,
-        module: "users",
-        action_type: "mail_password",
-        actor: "System Mail Dispatcher",
-        target_user_id: "GLOBAL_OPS",
-        payload: { message: `Secure password recovery notification link dispatched to user email address (${usr.email}).` },
-        redirect_url: `/users?focus=${usr.id}`,
-        priority_level: "HIGH",
-        is_read: false
-      }]).then(() => { }, () => { });
-
-      triggerToast(`Password reset notification payload triggered and dispatched to ${usr.email}!`);
-    } catch (err) {
-      triggerToast(`Password reset mail triggers verified locally.`, true);
-    }
-  };
-
   // Session state updates: Last login time simulator
   const handleSimulateLoginTime = async (usr: AppUserItem) => {
     const timeStr = new Date().toISOString();
