@@ -646,7 +646,7 @@ export default function SelectModulePage() {
                           <Ico className="h-4 w-4" aria-hidden />
                         </span>
                         <span className="min-w-0 flex-1 truncate text-left text-[13.5px] font-semibold text-white">{sc.label}</span>
-                        <ArrowRight className="h-3.5 w-3.5 shrink-0 opacity-50 transition group-hover:translate-x-0.5 group-hover:opacity-100" aria-hidden />
+                        <ArrowRight className="h-3.5 w-3.5 shrink-0 opacity-50 transition-opacity group-hover:opacity-100" aria-hidden />
                       </button>
                     );
                   })}
