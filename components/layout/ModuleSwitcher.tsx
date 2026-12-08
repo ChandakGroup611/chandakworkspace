@@ -18,7 +18,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 import * as Popover from "@radix-ui/react-popover";
-import { FolderKanban, Car, Compass, Layers, LineChart, Video, Wallet, ShieldCheck, MessageSquare, ChevronsUpDown, Check, Star, Loader2, ExternalLink } from "lucide-react";
+import {
+  CalendarClock, FolderKanban, Car, Compass, Layers, LineChart, Video, Wallet, ShieldCheck, MessageSquare, ChevronsUpDown, Check, Star, Loader2, ExternalLink } from "lucide-react";
 import type { UserModulesResult } from "@/lib/actions/module-switcher";
 import { cn } from "@/lib/utils";
 import { moduleLook } from "@/lib/module-look";
@@ -31,7 +32,7 @@ const ICONS: Record<string, React.ElementType> = {
   CHANDAK_MEET: Video,
   ORG_BUDGET: Wallet,
   AUDIT_LENS: ShieldCheck,
-  AMC: ShieldCheck,
+  AMC: CalendarClock,
   CHANDAK_MESSENGER: MessageSquare,
 };
 const FALLBACK_NAMES: Record<string, string> = {

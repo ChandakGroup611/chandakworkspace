@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import type { UserModulesResult } from "@/lib/actions/module-switcher";
 import { getUserAllowedModules } from "@/lib/actions/module-switcher";
-import { Lock } from "lucide-react";
+import { Lock, CalendarClock } from "lucide-react";
 import { moduleLook } from "@/lib/module-look";
 import { MODULE_CHOSEN_COOKIE, MODULE_HOME, moduleOfPath, isDeepLink, markModuleChosen } from "@/lib/module-gate";
 
@@ -162,6 +162,7 @@ export default function SelectModulePage() {
           CHANDAK_MEET: "/meet",
           ORG_BUDGET: "/budget",
           AUDIT_LENS: "/audit",
+          AMC: "/amc",
         };
         destination = fallbackRoutes[targetCode] || "/";
       }
@@ -197,6 +198,7 @@ export default function SelectModulePage() {
         CHANDAK_MEET: "/meet",
         ORG_BUDGET: "/budget",
         AUDIT_LENS: "/audit",
+        AMC: "/amc",
       };
       document.cookie = `active_module=${targetCode}; path=/; max-age=2592000; SameSite=Lax`;
       window.location.href = fallbackRoutes[targetCode] || "/";
@@ -217,6 +219,8 @@ export default function SelectModulePage() {
         return { icon: FolderKanban, features: ["Workspaces, tasks and sprints", "Tickets and requirement approvals", "AMC, SLA and software governance"] };
       case "DASHBOARDS":
         return { icon: LineChart, features: ["IT and marketing budgets on live IN4 data", "KPI drill-downs and Excel exports", "Scheduled report emails"] };
+      case "AMC":
+        return { icon: CalendarClock, features: ["Maintenance contracts and warranties", "Renewal reminders", "Vendor service levels"] };
       case "DESIGN_TRACKING":
         return { icon: Compass, features: ["Drawing registers and revisions", "Consultant reviews and approvals", "GFC handover to site"] };
       default:
@@ -225,7 +229,7 @@ export default function SelectModulePage() {
   };
 
   const sortedModules = (data?.modules || []).slice().sort((a, b) => {
-    const order: Record<string, number> = { TASK_WORKFLOW: 1, VEHICLE_DESK: 2, DESIGN_TRACKING: 3, DASHBOARDS: 4, CHANDAK_MEET: 5, ORG_BUDGET: 6, AUDIT_LENS: 7 };
+    const order: Record<string, number> = { TASK_WORKFLOW: 1, VEHICLE_DESK: 2, DESIGN_TRACKING: 3, DASHBOARDS: 4, CHANDAK_MEET: 5, ORG_BUDGET: 6, AUDIT_LENS: 7, AMC: 8 };
     return (order[a.code] || 99) - (order[b.code] || 99);
   });
 
@@ -326,12 +330,12 @@ export default function SelectModulePage() {
             {greeting}
             <span className="hidden sm:inline"> · {todayLine}</span>
           </div>
-          <h1 className="mt-1 text-[24px] font-extrabold tracking-[-0.02em] text-white sm:text-[34px]">
+          <h1 className="m3d-h1 mt-1 text-[24px] font-extrabold tracking-[-0.02em] text-white sm:text-[34px]">
             <span className="sm:hidden">Where to today?</span>
             <span className="hidden sm:inline">Where do you want to work today?</span>
           </h1>
           {!loading && sortedModules.length > 0 && (
-            <p className="m3d-muted mt-1 hidden text-[14.5px] sm:block">
+            <p className="m3d-sub m3d-muted mt-1 hidden text-[14.5px] sm:block">
               {sortedModules.length} {sortedModules.length === 1 ? "module" : "modules"} on your access · switch any time from the sidebar
             </p>
           )}
@@ -384,7 +388,7 @@ export default function SelectModulePage() {
                     aria-checked={on}
                     tabIndex={on ? 0 : -1}
                     data-code={module.code}
-                    title={module.name}
+                    title={`${module.name} · double-click to open`}
                     onClick={() => setSelectedModuleCode(module.code)}
                     onDoubleClick={() => handleEnterWorkspace(module.code)}
                     className={`m3d-cell${on ? " is-on" : ""}`}
@@ -393,13 +397,13 @@ export default function SelectModulePage() {
                     <span className="m3d-scene" aria-hidden>
                       <span className="m3d-iso">{tower(module.code, idx, on, 74, 1, 34)}</span>
                     </span>
-                    <span className="-mt-1.5 text-center text-[14.5px] font-bold leading-snug text-white">{look.name}</span>
                     {module.is_default && (
-                      <span className="mt-1 inline-flex items-center gap-1 m3d-default rounded-full px-2 text-[12px] font-semibold leading-5">
+                      <span className="m3d-default absolute left-1/2 top-2 z-10 inline-flex -translate-x-1/2 items-center gap-1 rounded-full px-2 text-[12px] font-semibold leading-5">
                         <Star className="h-3 w-3 fill-current" aria-hidden /> Default
                       </span>
                     )}
-                    <span className="m3d-muted mt-1 text-center text-[12.5px]">{look.tagline}</span>
+                    <span className="m3d-name -mt-1.5 text-center text-[14.5px] font-bold leading-snug text-white">{look.name}</span>
+                    <span className="m3d-muted mt-0.5 w-full truncate text-center text-[12.5px]">{look.tagline}</span>
                   </button>
                 );
               })}
@@ -461,7 +465,7 @@ export default function SelectModulePage() {
                 className="m3d-panel mx-auto mt-3 w-full max-w-xl p-4 sm:p-5 lg:mx-4 lg:mt-2 lg:w-auto lg:max-w-none lg:px-6 lg:py-4"
                 style={{ "--c": selectedLook.glow } as React.CSSProperties}
               >
-                <div className="flex items-start gap-4">
+                <div className="flex items-center gap-4">
                   <span
                     className="hidden h-[52px] w-[52px] shrink-0 items-center justify-center m3d-ink rounded-[14px] sm:inline-flex"
                     style={{ background: selectedLook.glow, boxShadow: `0 8px 24px color-mix(in srgb, ${selectedLook.glow} 60%, transparent)` }}
@@ -473,39 +477,35 @@ export default function SelectModulePage() {
                       {selectedLook.tagline}
                       {selectedModuleObj.is_default ? " · your default" : ""}
                     </div>
-                    <div className="text-[20px] font-extrabold tracking-[-0.02em] text-white sm:text-[24px]">{selectedLook.name}</div>
+                    <div className="text-[20px] font-extrabold leading-tight tracking-[-0.02em] text-white sm:text-[22px]">{selectedLook.name}</div>
                     {selectedModuleObj.description && (
-                      <p className="m3d-soft mt-1 text-[13.5px] leading-relaxed sm:text-[14px]">{selectedModuleObj.description}</p>
+                      <p className="m3d-soft mt-0.5 line-clamp-2 text-[13.5px] leading-snug">{selectedModuleObj.description}</p>
                     )}
                   </div>
-                </div>
-                {getModuleMeta(selectedModuleObj.code).features.length > 0 && (
-                  <div className="mt-3 hidden flex-wrap gap-2.5 sm:flex">
-                    {getModuleMeta(selectedModuleObj.code).features.map((f) => (
-                      <span key={f} className="m3d-chip">
-                        <Check className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />
-                        {f}
-                      </span>
-                    ))}
-                  </div>
-                )}
-                {errorMsg && (
-                  <div role="alert" className="mt-3 rounded-lg m3d-error px-3 py-2 text-[13px]">
-                    {errorMsg}
-                  </div>
-                )}
-                <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-5">
                   <button
                     type="button"
                     onClick={() => handleEnterWorkspace()}
                     disabled={submitting || !selectedModuleCode}
-                    className="m3d-cta hidden h-12 items-center justify-center gap-2 rounded-xl px-6 text-[15px] font-bold lg:inline-flex"
+                    className="m3d-cta hidden h-12 shrink-0 items-center justify-center gap-2 rounded-xl px-6 text-[15px] font-bold lg:inline-flex"
                   >
                     {submitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
                     {submitting ? "Opening…" : launchLabel}
                     {!submitting && <ArrowRight className="h-4 w-4" aria-hidden />}
                   </button>
-                  <label className="m3d-soft flex min-h-10 cursor-pointer items-center gap-2.5 text-[13.5px]">
+                </div>
+                {errorMsg && (
+                  <div role="alert" className="mt-3 rounded-lg m3d-error px-3 py-2 text-[13px]">
+                    {errorMsg}
+                  </div>
+                )}
+                <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                  {getModuleMeta(selectedModuleObj.code).features.map((f) => (
+                    <span key={f} className="m3d-chip m3d-feat hidden sm:inline-block">
+                      <Check className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />
+                      {f}
+                    </span>
+                  ))}
+                  <label className="m3d-soft flex min-h-10 cursor-pointer items-center gap-2.5 text-[13.5px] lg:ml-auto">
                     <input
                       type="checkbox"
                       checked={rememberDefault}
@@ -515,7 +515,6 @@ export default function SelectModulePage() {
                     />
                     Open this module automatically next time
                   </label>
-                  <span className="m3d-muted hidden text-[12.5px] lg:ml-auto lg:inline">Tip: double-click a tower to open it straight away.</span>
                 </div>
               </div>
             )}
@@ -540,7 +539,7 @@ export default function SelectModulePage() {
         )}
       </main>
 
-      <footer className="m3d-muted relative hidden w-full py-2.5 text-center text-[12px] lg:block">© {new Date().getFullYear()} Chandak Group</footer>
+      <footer className="m3d-foot m3d-muted relative hidden w-full py-2.5 text-center text-[12px] lg:block">© {new Date().getFullYear()} Chandak Group</footer>
     </div>
   );
 }
