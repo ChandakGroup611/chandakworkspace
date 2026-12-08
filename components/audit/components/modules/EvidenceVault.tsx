@@ -277,7 +277,7 @@ export const EvidenceVault: React.FC = () => {
               {/* Upload section with Drag-and-Drop aesthetics */}
               <form onSubmit={handleSimulateUpload} style={{ marginBottom: 20 }}>
                 <div className="form-group">
-                  <label className="form-label">Select Evidence File (PDF, XLSX, DOCX, PNG, JPG, CSV, ZIP)</label>
+                  <label className="form-label">Select Evidence File (All safe document &amp; file formats)</label>
                   <label style={{
                     display: 'block',
                     border: '2px dashed var(--border-medium)',
@@ -290,7 +290,6 @@ export const EvidenceVault: React.FC = () => {
                   }}>
                     <input
                       type="file"
-                      accept=".pdf,.xlsx,.xls,.docx,.doc,.png,.jpg,.jpeg,.csv,.zip"
                       style={{ display: 'none' }}
                       onChange={e => {
                         const f = e.target.files?.[0] || null;
@@ -333,6 +332,18 @@ export const EvidenceVault: React.FC = () => {
                         >
                           <Download size={14} /> Download Staged
                         </a>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (stagedPreviewUrl) URL.revokeObjectURL(stagedPreviewUrl);
+                            setSelectedFile(null);
+                            setUploadFileName('');
+                            setStagedPreviewUrl(null);
+                          }}
+                          className="btn btn-secondary btn-sm"
+                        >
+                          Remove Staged
+                        </button>
                       </>
                     )}
                     <button type="submit" className="btn btn-primary" disabled={!selectedFile || isHashing}>

@@ -1482,6 +1482,45 @@ export async function createChecklistItem(taskId: string, label: string) {
   }
 }
 
+export async function initializeTaskAttachmentUpload(taskId: string, fileName: string, fileSize: number) {
+  try {
+    const cookieStore = await cookies();
+    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    const userId = user?.id;
+    if (!userId) return { error: "Unauthenticated" };
+
+    const { canAccessTask } = await import("@/lib/permissions");
+    const { canModifyAttachmentTarget } = await import("@/lib/security/attachment-access");
+    const canModify = (await canAccessTask(userId, taskId)) && (await canModifyAttachmentTarget(userId, "task", taskId));
+    if (!canModify) {
+      return { error: "Unauthorized: You do not have permission to attach files to this task." };
+    }
+
+    const { assertFileSecurity, sanitizeFileName } = await import("@/lib/security/file-guard");
+    assertFileSecurity(fileName, fileSize);
+
+    const cleanFileName = sanitizeFileName(fileName) || "attachment";
+    const storagePath = `tasks/${taskId}/${Date.now()}_${cleanFileName}`;
+    const { data, error } = await supabaseAdmin.storage
+      .from("ticket-attachments")
+      .createSignedUploadUrl(storagePath);
+
+    if (error || !data) {
+      return { error: error?.message || "Failed to initialize upload URL." };
+    }
+
+    return {
+      signedUrl: data.signedUrl,
+      token: data.token,
+      path: storagePath,
+      storageUrl: `storage:ticket-attachments:${storagePath}`
+    };
+  } catch (err: any) {
+    console.error("[initializeTaskAttachmentUpload] Error:", err);
+    return { error: err?.message || "Failed to initialize task upload." };
+  }
+}
+
 export async function createTaskAttachment(taskId: string, fileName: string, base64Url: string, size: number) {
   try {
     const cookieStore = await cookies();
@@ -1490,9 +1529,14 @@ export async function createTaskAttachment(taskId: string, fileName: string, bas
     if (!userId) return { error: "Unauthenticated" };
 
     const { canAccessTask } = await import("@/lib/permissions");
-    if (!(await canAccessTask(userId, taskId))) {
+    const { canModifyAttachmentTarget } = await import("@/lib/security/attachment-access");
+    const canModify = (await canAccessTask(userId, taskId)) && (await canModifyAttachmentTarget(userId, "task", taskId));
+    if (!canModify) {
       return { error: "Unauthorized: You do not have permission to attach files to this task." };
     }
+
+    const { assertFileSecurity, sanitizeFileName, resolveMimeFromExtension } = await import("@/lib/security/file-guard");
+    assertFileSecurity(fileName, size);
 
     let finalFileUrl = base64Url;
     if (finalFileUrl && finalFileUrl.startsWith("data:")) {
@@ -1502,10 +1546,10 @@ export async function createTaskAttachment(taskId: string, fileName: string, bas
       }
       const meta = finalFileUrl.slice(0, commaIdx);
       const b64 = finalFileUrl.slice(commaIdx + 1);
-      const mimeMatch = meta.match(/data:([^;]+)/);
-      const detectedMime = mimeMatch ? mimeMatch[1] : "application/octet-stream";
+      const mimeMatch = meta.match(/data:([^;]*)/);
+      const detectedMime = resolveMimeFromExtension(fileName, mimeMatch ? mimeMatch[1] : undefined);
       const buffer = Buffer.from(b64, "base64");
-      const cleanFileName = fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
+      const cleanFileName = sanitizeFileName(fileName) || "attachment";
       const storagePath = `tasks/${taskId}/${Date.now()}_${cleanFileName}`;
 
       const { error: upErr } = await supabaseAdmin.storage
@@ -1517,11 +1561,13 @@ export async function createTaskAttachment(taskId: string, fileName: string, bas
         return { error: `Attachment storage upload failed (${upErr.message}). Base64 database fallback is disabled.` };
       }
       finalFileUrl = `storage:ticket-attachments:${storagePath}`;
+    } else if (!finalFileUrl || (!finalFileUrl.startsWith("storage:") && !finalFileUrl.startsWith("http"))) {
+      return { error: "Invalid attachment reference." };
     }
 
     const { data, error } = await supabaseAdmin
       .from('task_attachments')
-      .insert([{ task_id: taskId, file_name: fileName, file_url: finalFileUrl, size, uploaded_by: userId, file_type: 'file' }])
+      .insert([{ task_id: taskId, file_name: fileName.trim(), file_url: finalFileUrl, size, uploaded_by: userId, file_type: 'file' }])
       .select()
       .single();
     if (error) return { error: error.message };
@@ -1532,35 +1578,159 @@ export async function createTaskAttachment(taskId: string, fileName: string, bas
   }
 }
 
+export async function renameTaskAttachment(taskId: string, attachmentId: string, newFileName: string) {
+  try {
+    const cookieStore = await cookies();
+    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    if (!user) return { error: "Unauthenticated" };
+
+    const trimmedName = (newFileName || "").trim();
+    if (!trimmedName) return { error: "File name is required." };
+
+    const { assertFileSecurity, resolveMimeFromExtension } = await import("@/lib/security/file-guard");
+    assertFileSecurity(trimmedName);
+
+    const { hasPermission, canAccessTask } = await import("@/lib/permissions");
+    const { canModifyAttachmentTarget } = await import("@/lib/security/attachment-access");
+    const isSuperAdmin = await hasPermission(user.id, "SUPER_ADMIN");
+
+    const { data: att } = await supabaseAdmin
+      .from('task_attachments')
+      .select('id, task_id, file_name, uploaded_by')
+      .eq('id', attachmentId)
+      .maybeSingle();
+
+    if (att) {
+      const targetTaskId = att.task_id || taskId;
+      const canAccess = await canAccessTask(user.id, targetTaskId);
+      const canModify = isSuperAdmin || (canAccess && (att.uploaded_by === user.id || await canModifyAttachmentTarget(user.id, 'task', targetTaskId)));
+      if (!canModify) {
+        return { error: "Unauthorized: You do not have permission to edit this attachment." };
+      }
+
+      const { error: updError } = await supabaseAdmin
+        .from('task_attachments')
+        .update({ file_name: trimmedName })
+        .eq('id', attachmentId);
+      if (updError) throw updError;
+
+      await supabaseAdmin.from('task_activity_logs').insert([{
+        task_id: targetTaskId,
+        actor_id: user.id,
+        action: 'ATTACHMENT_RENAMED',
+        new_state: { old_name: att.file_name, file_name: trimmedName }
+      }]);
+
+      return { success: true, file_name: trimmedName };
+    }
+
+    // Fallback to unified attachments table
+    const { data: unifiedAtt } = await supabaseAdmin
+      .from('attachments')
+      .select('id, record_id, original_file_name, file_name, uploaded_by')
+      .eq('id', attachmentId)
+      .eq('is_deleted', false)
+      .maybeSingle();
+
+    if (!unifiedAtt) return { error: "Attachment not found" };
+
+    const targetTaskId = unifiedAtt.record_id || taskId;
+    const canAccess = await canAccessTask(user.id, targetTaskId);
+    const canModify = isSuperAdmin || (canAccess && (unifiedAtt.uploaded_by === user.id || await canModifyAttachmentTarget(user.id, 'task', targetTaskId)));
+    if (!canModify) {
+      return { error: "Unauthorized: You do not have permission to edit this attachment." };
+    }
+
+    const { error: updErr } = await supabaseAdmin
+      .from('attachments')
+      .update({ original_file_name: trimmedName, mime_type: resolveMimeFromExtension(trimmedName) })
+      .eq('id', attachmentId);
+    if (updErr) throw updErr;
+
+    await supabaseAdmin.from('task_activity_logs').insert([{
+      task_id: targetTaskId,
+      actor_id: user.id,
+      action: 'ATTACHMENT_RENAMED',
+      new_state: { old_name: unifiedAtt.original_file_name || unifiedAtt.file_name, file_name: trimmedName }
+    }]);
+
+    return { success: true, file_name: trimmedName };
+  } catch (err: any) {
+    console.error("[renameTaskAttachment] Error:", err);
+    return { error: err.message || "Failed to rename attachment" };
+  }
+}
+
 export async function deleteTaskAttachment(taskId: string, attachmentId: string) {
   try {
     const cookieStore = await cookies();
     const { data: { user } } = await createClient(cookieStore).auth.getUser();
     if (!user) return { error: "Unauthenticated" };
 
-    // Verify role is SUPER_ADMIN
-    const { data: profile } = await supabaseAdmin.from('user_master').select('role:roles(code)').eq('id', user.id).single();
-    const roleCode = (profile?.role as any)?.[0]?.code || (profile?.role as any)?.code;
-    if (roleCode !== 'SUPER_ADMIN') {
-      return { error: "Unauthorized: Only super admins can delete attachments." };
+    const { hasPermission, canAccessTask } = await import("@/lib/permissions");
+    const { canModifyAttachmentTarget } = await import("@/lib/security/attachment-access");
+    const isSuperAdmin = await hasPermission(user.id, "SUPER_ADMIN");
+
+    const { data: att } = await supabaseAdmin
+      .from('task_attachments')
+      .select('id, task_id, file_name, uploaded_by')
+      .eq('id', attachmentId)
+      .maybeSingle();
+
+    if (att) {
+      const targetTaskId = att.task_id || taskId;
+      const canAccess = await canAccessTask(user.id, targetTaskId);
+      const canModify = isSuperAdmin || (canAccess && (att.uploaded_by === user.id || await canModifyAttachmentTarget(user.id, 'task', targetTaskId)));
+      if (!canModify) {
+        return { error: "Unauthorized: You do not have permission to delete this attachment." };
+      }
+
+      const { error: delError } = await supabaseAdmin.from('task_attachments').delete().eq('id', attachmentId);
+      if (delError) throw delError;
+
+      await supabaseAdmin.from('task_activity_logs').insert([{
+        task_id: targetTaskId,
+        actor_id: user.id,
+        action: 'ATTACHMENT_DELETED',
+        new_state: { file_name: att.file_name }
+      }]);
+
+      return { success: true };
     }
 
-    // Get attachment to record its name
-    const { data: att } = await supabaseAdmin.from('task_attachments').select('file_name').eq('id', attachmentId).single();
-    if (!att) return { error: "Attachment not found" };
+    // Fallback to unified attachments table
+    const { data: unifiedAtt } = await supabaseAdmin
+      .from('attachments')
+      .select('id, record_id, original_file_name, file_name, uploaded_by')
+      .eq('id', attachmentId)
+      .eq('is_deleted', false)
+      .maybeSingle();
 
-    // Delete attachment
-    const { error: delError } = await supabaseAdmin.from('task_attachments').delete().eq('id', attachmentId);
-    if (delError) throw delError;
+    if (!unifiedAtt) return { error: "Attachment not found" };
 
-    // Create Audit Log (matching task_activity_logs columns: task_id, actor_id, action, new_state)
-    const log = {
-      task_id: taskId,
+    const targetTaskId = unifiedAtt.record_id || taskId;
+    const canAccess = await canAccessTask(user.id, targetTaskId);
+    const canModify = isSuperAdmin || (canAccess && (unifiedAtt.uploaded_by === user.id || await canModifyAttachmentTarget(user.id, 'task', targetTaskId)));
+    if (!canModify) {
+      return { error: "Unauthorized: You do not have permission to delete this attachment." };
+    }
+
+    const { error: delErr } = await supabaseAdmin
+      .from('attachments')
+      .update({
+        is_deleted: true,
+        deleted_at: new Date().toISOString(),
+        deleted_by: user.id
+      })
+      .eq('id', attachmentId);
+    if (delErr) throw delErr;
+
+    await supabaseAdmin.from('task_activity_logs').insert([{
+      task_id: targetTaskId,
       actor_id: user.id,
       action: 'ATTACHMENT_DELETED',
-      new_state: { file_name: att.file_name }
-    };
-    await supabaseAdmin.from('task_activity_logs').insert([log]);
+      new_state: { file_name: unifiedAtt.original_file_name || unifiedAtt.file_name }
+    }]);
 
     return { success: true };
   } catch (err: any) {

@@ -3,58 +3,7 @@
 import { createClient as createServerClient } from "@/utils/supabase/server";
 import { cookies } from "next/headers";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
-import { assertFileSecurity } from "@/lib/security/file-guard";
-
-const BLOCKED_EXTENSIONS = [
-  ".exe", ".bat", ".cmd", ".sh", ".vbs", ".js", ".scr", 
-  ".msi", ".dll", ".com", ".pif", ".jar", ".apk", ".bin", ".wsf"
-];
-
-const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100MB
-
-function resolveMimeFromExtension(fileName: string, clientMime?: string): string {
-  if (clientMime && clientMime !== 'application/octet-stream' && clientMime !== '') {
-    return clientMime;
-  }
-  const ext = fileName.split('.').pop()?.toLowerCase() || '';
-  const map: Record<string, string> = {
-    pdf: 'application/pdf',
-    doc: 'application/msword',
-    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    xls: 'application/vnd.ms-excel',
-    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    ppt: 'application/vnd.ms-powerpoint',
-    pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-    csv: 'text/csv',
-    txt: 'text/plain',
-    log: 'text/plain',
-    json: 'application/json',
-    xml: 'application/xml',
-    html: 'text/html',
-    htm: 'text/html',
-    md: 'text/markdown',
-    png: 'image/png',
-    jpg: 'image/jpeg',
-    jpeg: 'image/jpeg',
-    webp: 'image/webp',
-    gif: 'image/gif',
-    svg: 'image/svg+xml',
-    bmp: 'image/bmp',
-    ico: 'image/x-icon',
-    tiff: 'image/tiff',
-    tif: 'image/tiff',
-    zip: 'application/zip',
-    rar: 'application/x-rar-compressed',
-    '7z': 'application/x-7z-compressed',
-    tar: 'application/x-tar',
-    gz: 'application/gzip',
-    mp4: 'video/mp4',
-    webm: 'video/webm',
-    mp3: 'audio/mpeg',
-    wav: 'audio/wav'
-  };
-  return map[ext] || 'application/octet-stream';
-}
+import { assertFileSecurity, resolveMimeFromExtension } from "@/lib/security/file-guard";
 
 /**
  * Validates file security parameters
@@ -273,10 +222,17 @@ export async function fetchAttachments(moduleType: string, recordId: string, _ti
   const candidateArray = Array.from(candidateIds).filter(isValidUUID);
   if (candidateArray.length === 0) return [];
 
-  const { canAccessAttachmentTarget } = await import("@/lib/security/attachment-access");
+  const { canAccessAttachmentTarget, canModifyAttachmentTarget } = await import("@/lib/security/attachment-access");
+  const { hasPermission } = await import("@/lib/permissions");
+  const isSuperAdmin = await hasPermission(user.id, "SUPER_ADMIN");
   const accessChecks = await Promise.all(
-    candidateArray.map(async (id) => ({ id, allowed: await canAccessAttachmentTarget(user.id, moduleType, id) }))
+    candidateArray.map(async (id) => ({
+      id,
+      allowed: await canAccessAttachmentTarget(user.id, moduleType, id),
+      canModifyTarget: isSuperAdmin || (await canModifyAttachmentTarget(user.id, moduleType, id)),
+    }))
   );
+  const modifyMap = new Map(accessChecks.map((entry) => [entry.id, entry.canModifyTarget]));
   const idsArray = accessChecks.filter((entry) => entry.allowed).map((entry) => entry.id);
   if (idsArray.length === 0) return [];
 
@@ -288,7 +244,10 @@ export async function fetchAttachments(moduleType: string, recordId: string, _ti
     .eq('is_deleted', false)
     .order('uploaded_at', { ascending: false });
 
-  let results: any[] = unifiedData ? [...unifiedData] : [];
+  let results: any[] = (unifiedData || []).map((att) => ({
+    ...att,
+    can_modify: Boolean(isSuperAdmin || att.uploaded_by === user.id || modifyMap.get(att.record_id)),
+  }));
 
   // Module-specific fallback for tickets and tasks
   if (moduleType === 'ticket') {
@@ -298,17 +257,19 @@ export async function fetchAttachments(moduleType: string, recordId: string, _ti
       .in('ticket_id', idsArray);
     if (ticketAtts && ticketAtts.length > 0) {
       ticketAtts.forEach(ta => {
-        if (!results.some(r => r.id === ta.id || r.file_name === ta.file_name)) {
+        if (!results.some(r => r.id === ta.id || r.original_file_name === ta.file_name || r.file_name === ta.file_name)) {
           results.push({
             id: ta.id,
             module_type: 'ticket',
             record_id: ta.ticket_id,
             file_name: ta.file_name,
             original_file_name: ta.file_name,
-            mime_type: ta.file_type || resolveMimeFromExtension(ta.file_name),
-            file_size: ta.file_size || 0,
+            mime_type: resolveMimeFromExtension(ta.file_name),
+            file_size: 0,
             storage_path: ta.file_url,
-            uploaded_at: ta.created_at
+            uploaded_by: ta.uploader_id,
+            uploaded_at: ta.created_at,
+            can_modify: Boolean(isSuperAdmin || ta.uploader_id === user.id || modifyMap.get(ta.ticket_id)),
           });
         }
       });
@@ -320,17 +281,19 @@ export async function fetchAttachments(moduleType: string, recordId: string, _ti
       .in('task_id', idsArray);
     if (taskAtts && taskAtts.length > 0) {
       taskAtts.forEach(ta => {
-        if (!results.some(r => r.id === ta.id || r.file_name === ta.file_name)) {
+        if (!results.some(r => r.id === ta.id || r.original_file_name === ta.file_name || r.file_name === ta.file_name)) {
           results.push({
             id: ta.id,
             module_type: 'task',
             record_id: ta.task_id,
             file_name: ta.file_name,
             original_file_name: ta.file_name,
-            mime_type: ta.file_type || resolveMimeFromExtension(ta.file_name),
-            file_size: ta.file_size || 0,
+            mime_type: resolveMimeFromExtension(ta.file_name, ta.file_type),
+            file_size: ta.size || 0,
             storage_path: ta.file_url,
-            uploaded_at: ta.created_at
+            uploaded_by: ta.uploaded_by,
+            uploaded_at: ta.created_at,
+            can_modify: Boolean(isSuperAdmin || ta.uploaded_by === user.id || modifyMap.get(ta.task_id)),
           });
         }
       });
@@ -338,4 +301,197 @@ export async function fetchAttachments(moduleType: string, recordId: string, _ti
   }
 
   return results;
+}
+
+/**
+ * Renames an uploaded attachment (supports unified `attachments`, legacy `task_attachments`, and `ticket_attachments`).
+ */
+export async function renameAttachmentAction(attachmentId: string, newFileName: string) {
+  try {
+    const cookieStore = await cookies();
+    const supabase = createServerClient(cookieStore);
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) return { error: "Unauthenticated." };
+
+    const trimmedName = (newFileName || "").trim();
+    if (!trimmedName) return { error: "File name is required." };
+    assertFileSecurity(trimmedName);
+
+    const { canAccessAttachmentTarget, canModifyAttachmentTarget } = await import("@/lib/security/attachment-access");
+    const { hasPermission } = await import("@/lib/permissions");
+    const isSuperAdmin = await hasPermission(user.id, "SUPER_ADMIN");
+    const nextMime = resolveMimeFromExtension(trimmedName);
+
+    const { data: attachment } = await supabaseAdmin
+      .from('attachments')
+      .select('id, module_type, record_id, original_file_name, file_name, uploaded_by')
+      .eq('id', attachmentId)
+      .eq('is_deleted', false)
+      .maybeSingle();
+
+    if (attachment) {
+      const canAccess = await canAccessAttachmentTarget(user.id, attachment.module_type, attachment.record_id);
+      const canModify = isSuperAdmin || (canAccess && (attachment.uploaded_by === user.id || await canModifyAttachmentTarget(user.id, attachment.module_type, attachment.record_id)));
+      if (!canModify) return { error: "Forbidden: You do not have permission to rename this attachment." };
+
+      const { error: updErr } = await supabaseAdmin
+        .from('attachments')
+        .update({ original_file_name: trimmedName, mime_type: nextMime })
+        .eq('id', attachmentId);
+      if (updErr) return { error: updErr.message };
+
+      if (attachment.module_type === 'task') {
+        await supabaseAdmin.from('task_activity_logs').insert([{
+          task_id: attachment.record_id,
+          actor_id: user.id,
+          action: 'ATTACHMENT_RENAMED',
+          new_state: { old_name: attachment.original_file_name || attachment.file_name, file_name: trimmedName }
+        }]);
+      }
+      return { success: true, fileName: trimmedName, mimeType: nextMime };
+    }
+
+    const { data: taskAtt } = await supabaseAdmin
+      .from('task_attachments')
+      .select('id, task_id, file_name, uploaded_by')
+      .eq('id', attachmentId)
+      .maybeSingle();
+
+    if (taskAtt) {
+      const canAccess = await canAccessAttachmentTarget(user.id, 'task', taskAtt.task_id);
+      const canModify = isSuperAdmin || (canAccess && (taskAtt.uploaded_by === user.id || await canModifyAttachmentTarget(user.id, 'task', taskAtt.task_id)));
+      if (!canModify) return { error: "Forbidden: You do not have permission to rename this attachment." };
+
+      const { error: updErr } = await supabaseAdmin
+        .from('task_attachments')
+        .update({ file_name: trimmedName })
+        .eq('id', attachmentId);
+      if (updErr) return { error: updErr.message };
+
+      await supabaseAdmin.from('task_activity_logs').insert([{
+        task_id: taskAtt.task_id,
+        actor_id: user.id,
+        action: 'ATTACHMENT_RENAMED',
+        new_state: { old_name: taskAtt.file_name, file_name: trimmedName }
+      }]);
+      return { success: true, fileName: trimmedName, mimeType: nextMime };
+    }
+
+    const { data: ticketAtt } = await supabaseAdmin
+      .from('ticket_attachments')
+      .select('id, ticket_id, file_name, uploader_id')
+      .eq('id', attachmentId)
+      .maybeSingle();
+
+    if (ticketAtt) {
+      const canAccess = await canAccessAttachmentTarget(user.id, 'ticket', ticketAtt.ticket_id);
+      const canModify = isSuperAdmin || (canAccess && (ticketAtt.uploader_id === user.id || await canModifyAttachmentTarget(user.id, 'ticket', ticketAtt.ticket_id)));
+      if (!canModify) return { error: "Forbidden: You do not have permission to rename this attachment." };
+
+      const { error: updErr } = await supabaseAdmin
+        .from('ticket_attachments')
+        .update({ file_name: trimmedName })
+        .eq('id', attachmentId);
+      if (updErr) return { error: updErr.message };
+      return { success: true, fileName: trimmedName, mimeType: nextMime };
+    }
+
+    return { error: "Attachment not found or already deleted." };
+  } catch (err: any) {
+    console.error("[renameAttachmentAction] Error:", err);
+    return { error: err?.message || "Failed to rename attachment." };
+  }
+}
+
+/**
+ * Deletes an uploaded attachment (supports unified `attachments`, legacy `task_attachments`, and `ticket_attachments`).
+ */
+export async function deleteAttachmentAction(attachmentId: string) {
+  try {
+    const cookieStore = await cookies();
+    const supabase = createServerClient(cookieStore);
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) return { error: "Unauthenticated." };
+
+    const { canAccessAttachmentTarget, canModifyAttachmentTarget } = await import("@/lib/security/attachment-access");
+    const { hasPermission } = await import("@/lib/permissions");
+    const isSuperAdmin = await hasPermission(user.id, "SUPER_ADMIN");
+
+    const { data: attachment } = await supabaseAdmin
+      .from('attachments')
+      .select('id, module_type, record_id, original_file_name, file_name, uploaded_by')
+      .eq('id', attachmentId)
+      .eq('is_deleted', false)
+      .maybeSingle();
+
+    if (attachment) {
+      const canAccess = await canAccessAttachmentTarget(user.id, attachment.module_type, attachment.record_id);
+      const canModify = isSuperAdmin || (canAccess && (attachment.uploaded_by === user.id || await canModifyAttachmentTarget(user.id, attachment.module_type, attachment.record_id)));
+      if (!canModify) return { error: "Forbidden: You do not have permission to remove this attachment." };
+
+      const { error: delErr } = await supabaseAdmin
+        .from('attachments')
+        .update({
+          is_deleted: true,
+          deleted_at: new Date().toISOString(),
+          deleted_by: user.id
+        })
+        .eq('id', attachmentId);
+      if (delErr) return { error: delErr.message };
+
+      if (attachment.module_type === 'task') {
+        await supabaseAdmin.from('task_activity_logs').insert([{
+          task_id: attachment.record_id,
+          actor_id: user.id,
+          action: 'ATTACHMENT_DELETED',
+          new_state: { file_name: attachment.original_file_name || attachment.file_name }
+        }]);
+      }
+      return { success: true };
+    }
+
+    const { data: taskAtt } = await supabaseAdmin
+      .from('task_attachments')
+      .select('id, task_id, file_name, uploaded_by')
+      .eq('id', attachmentId)
+      .maybeSingle();
+
+    if (taskAtt) {
+      const canAccess = await canAccessAttachmentTarget(user.id, 'task', taskAtt.task_id);
+      const canModify = isSuperAdmin || (canAccess && (taskAtt.uploaded_by === user.id || await canModifyAttachmentTarget(user.id, 'task', taskAtt.task_id)));
+      if (!canModify) return { error: "Forbidden: You do not have permission to remove this attachment." };
+
+      const { error: delErr } = await supabaseAdmin.from('task_attachments').delete().eq('id', attachmentId);
+      if (delErr) return { error: delErr.message };
+
+      await supabaseAdmin.from('task_activity_logs').insert([{
+        task_id: taskAtt.task_id,
+        actor_id: user.id,
+        action: 'ATTACHMENT_DELETED',
+        new_state: { file_name: taskAtt.file_name }
+      }]);
+      return { success: true };
+    }
+
+    const { data: ticketAtt } = await supabaseAdmin
+      .from('ticket_attachments')
+      .select('id, ticket_id, uploader_id')
+      .eq('id', attachmentId)
+      .maybeSingle();
+
+    if (ticketAtt) {
+      const canAccess = await canAccessAttachmentTarget(user.id, 'ticket', ticketAtt.ticket_id);
+      const canModify = isSuperAdmin || (canAccess && (ticketAtt.uploader_id === user.id || await canModifyAttachmentTarget(user.id, 'ticket', ticketAtt.ticket_id)));
+      if (!canModify) return { error: "Forbidden: You do not have permission to remove this attachment." };
+
+      const { error: delErr } = await supabaseAdmin.from('ticket_attachments').delete().eq('id', attachmentId);
+      if (delErr) return { error: delErr.message };
+      return { success: true };
+    }
+
+    return { error: "Attachment not found or already deleted." };
+  } catch (err: any) {
+    console.error("[deleteAttachmentAction] Error:", err);
+    return { error: err?.message || "Failed to remove attachment." };
+  }
 }

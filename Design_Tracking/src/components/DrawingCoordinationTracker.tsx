@@ -20,6 +20,7 @@ import {
   RefreshCw,
   Send,
   ShieldCheck,
+  Trash2,
   Upload,
   Users,
 } from "lucide-react";
@@ -30,6 +31,7 @@ import { toast } from "react-toastify";
 import {
   assignCoordinationTeamsAction,
   confirmDrawingReceivedAction,
+  deleteDesignTaskTrackerAction,
   fetchDrawingCoordinationDetailAction,
   fetchDrawingCoordinationTrackersAction,
   recordReceiverDrawingViewedAction,
@@ -176,6 +178,34 @@ export const DrawingCoordinationTracker: React.FC = () => {
   >([]);
   const [busy, setBusy] = useState(false);
   const [ask, confirmDialog] = useConfirmDialog();
+
+  const handleDeleteTracker = async (t: DrawingTrackerRow, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    const label = t.taskCode ? `${t.taskCode} (${t.drawingNumber})` : t.drawingNumber;
+    const ok = await ask({
+      title: `Delete design task ${label}?`,
+      description:
+        "Removes this design task and its linked workspace task from active lists. The underlying drawing remains in the drawing register.",
+      confirmLabel: "Delete task",
+      tone: "danger",
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const res = await deleteDesignTaskTrackerAction({ trackerId: t.id });
+      if (!res.success) {
+        toast.error(res.error || "Could not delete design task.");
+        return;
+      }
+      toast.success(`Design task ${label} deleted.`);
+      if (selected?.id === t.id) {
+        closeRecord();
+      }
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  };
 
   // Action & Transfer form state
   const [remarks, setRemarks] = useState("");
@@ -650,6 +680,17 @@ export const DrawingCoordinationTracker: React.FC = () => {
                 <Layers className="h-3.5 w-3.5 text-primary" />
                 <span>Drawing register</span>
               </Link>
+              {currentUser?.isAdmin && (
+                <AppButton
+                  variant="destructive"
+                  size="sm"
+                  disabled={busy}
+                  onClick={(e) => void handleDeleteTracker(selected, e)}
+                  leftIcon={<Trash2 className="h-3.5 w-3.5" />}
+                >
+                  Delete
+                </AppButton>
+              )}
               {primaryAction}
             </div>
           </div>
@@ -1613,6 +1654,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
 
   return (
     <div className="space-y-4 text-xs">
+      {confirmDialog}
       <MetricStrip items={metrics} columns={6} />
 
       {/* Scope Tabs + List/Board Switcher */}
@@ -1797,9 +1839,23 @@ export const DrawingCoordinationTracker: React.FC = () => {
                       <div className="text-xs font-medium text-foreground line-clamp-2">{t.drawingTitle}</div>
                       <div className="text-xs text-muted-foreground flex items-center justify-between gap-1">
                         <span className="truncate">{t.receivingDepartmentName || "Approval Queue"}</span>
-                        <span className={`px-1.5 py-0.5 rounded-full border ${SLA_BADGE[t.slaStatusCode] || SLA_BADGE.WITHIN_SLA}`}>
-                          {t.slaStatusName}
-                        </span>
+                        <div className="inline-flex items-center gap-1 shrink-0">
+                          <span className={`px-1.5 py-0.5 rounded-full border ${SLA_BADGE[t.slaStatusCode] || SLA_BADGE.WITHIN_SLA}`}>
+                            {t.slaStatusName}
+                          </span>
+                          {currentUser?.isAdmin && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={(e) => void handleDeleteTracker(t, e)}
+                              aria-label={`Delete design task ${t.drawingNumber}`}
+                              title="Delete design task"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-danger-border bg-danger-soft text-danger-text hover:brightness-95 cursor-pointer disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   ))
@@ -1914,6 +1970,19 @@ export const DrawingCoordinationTracker: React.FC = () => {
                           >
                             Open
                           </button>
+                          {currentUser?.isAdmin && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={(e) => void handleDeleteTracker(t, e)}
+                              aria-label={`Delete design task ${t.drawingNumber}`}
+                              title="Delete design task"
+                              className="px-2 py-1 rounded-lg border border-danger-border bg-danger-soft hover:brightness-95 text-danger-text font-semibold cursor-pointer inline-flex items-center gap-1 disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Delete</span>
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

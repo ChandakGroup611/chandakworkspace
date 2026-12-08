@@ -36,10 +36,10 @@ const ICONS: Record<string, React.ElementType> = {
   CHANDAK_MESSENGER: MessageSquare,
 };
 const FALLBACK_NAMES: Record<string, string> = {
-  TASK_WORKFLOW: "Task Workflow",
-  VEHICLE_DESK: "Vehicle Desk",
-  DESIGN_TRACKING: "Design Tracking",
-  DASHBOARDS: "Dashboards",
+  TASK_WORKFLOW: "Task & Workspace Management",
+  VEHICLE_DESK: "Vehicle Management Desk",
+  DESIGN_TRACKING: "Design & Drawing Tracking",
+  DASHBOARDS: "Executive Dashboards",
   CHANDAK_MEET: "Chandak Meet",
   ORG_BUDGET: "Organization Budget",
   AUDIT_LENS: "Chandak Audit Lens",
@@ -60,19 +60,36 @@ const FALLBACK_ROUTES: Record<string, string> = {
 const CORE = new Set(Object.keys(ICONS));
 
 let modulesCache: Promise<UserModulesResult | null> | null = null;
+let resolvedModulesCache: UserModulesResult | null = null;
 function invalidateModulesCache() {
   modulesCache = null;
+  resolvedModulesCache = null;
 }
 function loadModules(force = false) {
   if (force || !modulesCache) {
     modulesCache = fetch("/api/modules", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
+      .then((res) => {
+        if (res) {
+          resolvedModulesCache = { ...res, modules: (res.modules || []).filter((m: any) => CORE.has(m.code)) };
+        }
+        return resolvedModulesCache;
+      })
       .catch(() => null);
   }
   return modulesCache;
 }
 
-function moduleFromPath(pathname: string) {
+function isSharedRoute(pathname: string) {
+  return (
+    pathname.startsWith("/settings") ||
+    pathname === "/profile" ||
+    pathname.startsWith("/notifications") ||
+    pathname.startsWith("/change-password")
+  );
+}
+
+function moduleFromPath(pathname: string, allowCookie = true) {
   if (pathname.startsWith("/vehicle")) return "VEHICLE_DESK";
   if (pathname.startsWith("/design")) return "DESIGN_TRACKING";
   if (pathname.startsWith("/dashboards")) return "DASHBOARDS";
@@ -81,8 +98,8 @@ function moduleFromPath(pathname: string) {
   if (pathname.startsWith("/audit")) return "AUDIT_LENS";
   if (pathname.startsWith("/amc")) return "AMC";
   if (pathname.startsWith("/messenger")) return "CHANDAK_MESSENGER";
-  if (pathname.startsWith("/settings") || pathname === "/profile") {
-    if (typeof document !== "undefined") {
+  if (isSharedRoute(pathname)) {
+    if (allowCookie && typeof document !== "undefined") {
       const m = document.cookie.match(/(?:^|; )active_module=([^;]*)/);
       if (m && m[1]) return decodeURIComponent(m[1]);
     }
@@ -104,8 +121,10 @@ const SHORT_NAMES: Record<string, string> = {
 
 export default function ModuleSwitcher({ isCompact = false, onCloseMobile, className = "", variant = "menu" }: { isCompact?: boolean; onCloseMobile?: () => void; className?: string; /** "tiles": app-style grid on the phone More page (1 Dec 2026) */ variant?: "menu" | "tiles" }) {
   const pathname = usePathname() || "/";
-  const activeCode = moduleFromPath(pathname);
-  const [data, setData] = useState<UserModulesResult | null>(null);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
+  const activeCode = moduleFromPath(pathname, mounted);
+  const [data, setData] = useState<UserModulesResult | null>(() => (mounted ? resolvedModulesCache : null));
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -114,7 +133,7 @@ export default function ModuleSwitcher({ isCompact = false, onCloseMobile, class
     const refresh = (force = false) => {
       if (force) invalidateModulesCache();
       loadModules(force).then((res) => {
-        if (alive && res) setData({ ...res, modules: (res.modules || []).filter((m) => CORE.has(m.code)) });
+        if (alive && res) setData(res);
       });
     };
     refresh(false);
@@ -141,11 +160,11 @@ export default function ModuleSwitcher({ isCompact = false, onCloseMobile, class
 
   // keep the cookie in sync when the user crosses module boundaries (do not overwrite on shared preference routes)
   useEffect(() => {
-    if (pathname.startsWith("/settings") || pathname === "/profile") {
+    if (isSharedRoute(pathname)) {
       return;
     }
     const m = document.cookie.match(/(?:^|; )active_module=([^;]*)/);
-    if ((m ? m[1] : null) !== activeCode) {
+    if ((m ? decodeURIComponent(m[1]) : null) !== activeCode) {
       document.cookie = `active_module=${activeCode}; path=/; max-age=2592000; SameSite=Lax`;
     }
   }, [activeCode, pathname]);
@@ -184,7 +203,9 @@ export default function ModuleSwitcher({ isCompact = false, onCloseMobile, class
       const res = await fetch("/api/modules", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ moduleCode: code, setAsDefault: true }) });
       const json = await res.json();
       if (json.success && data) {
-        setData({ ...data, modules: data.modules.map((m) => ({ ...m, is_default: m.code === code })), defaultModule: data.modules.find((m) => m.code === code) || null, hasExplicitDefault: true });
+        const nextData = { ...data, modules: data.modules.map((m) => ({ ...m, is_default: m.code === code })), defaultModule: data.modules.find((m) => m.code === code) || null, hasExplicitDefault: true };
+        setData(nextData);
+        resolvedModulesCache = nextData;
         modulesCache = null;
       }
     } catch (e) {

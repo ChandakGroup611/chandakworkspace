@@ -116,3 +116,90 @@ export async function canAccessAttachmentTarget(
       return false;
   }
 }
+
+/** Verifies whether `userId` can rename/remove attachments belonging to `(moduleType, recordId)`. */
+export async function canModifyAttachmentTarget(
+  userId: string,
+  moduleType: string,
+  recordId: string
+): Promise<boolean> {
+  if (!userId || !recordId) return false;
+  if (await hasPermission(userId, "SUPER_ADMIN")) return true;
+
+  switch (moduleType) {
+    case "task": {
+      if (!UUID_RE.test(recordId)) return false;
+      const { data: task } = await supabaseAdmin
+        .from("tasks")
+        .select("assigned_to, owner_id, created_by, workspace_id, is_frozen, workspace:workspaces(workspace_owner_id)")
+        .eq("id", recordId)
+        .maybeSingle();
+      if (!task || task.is_frozen) return false;
+      if (task.assigned_to === userId || task.owner_id === userId || task.created_by === userId) {
+        return true;
+      }
+      const wsOwner = Array.isArray(task.workspace)
+        ? (task.workspace[0] as any)?.workspace_owner_id
+        : (task.workspace as any)?.workspace_owner_id;
+      if (wsOwner === userId) return true;
+      if (task.workspace_id) {
+        const { data: member } = await supabaseAdmin
+          .from("workspace_members")
+          .select("role")
+          .eq("workspace_id", task.workspace_id)
+          .eq("user_id", userId)
+          .eq("is_deleted", false)
+          .maybeSingle();
+        if (member && ["manager", "owner", "WORKSPACE_MANAGER", "WORKSPACE_OWNER"].includes(member.role)) {
+          return true;
+        }
+      }
+      const { data: participant } = await supabaseAdmin
+        .from("task_participants")
+        .select("participation_role")
+        .eq("task_id", recordId)
+        .eq("user_id", userId)
+        .maybeSingle();
+      return Boolean(participant && (participant.participation_role === "EXECUTOR" || participant.participation_role === "PRIMARY"));
+    }
+    case "ticket": {
+      if (!UUID_RE.test(recordId)) return false;
+      if (await hasPermission(userId, "REQUIREMENTS_MANAGE")) return true;
+      const { data: ticket } = await supabaseAdmin
+        .from("tickets")
+        .select("creator_id, assignee_id, queue_owner_id")
+        .eq("id", recordId)
+        .maybeSingle();
+      return Boolean(
+        ticket &&
+          (ticket.creator_id === userId ||
+            ticket.assignee_id === userId ||
+            ticket.queue_owner_id === userId)
+      );
+    }
+    case "requirement": {
+      if (!UUID_RE.test(recordId)) return false;
+      if (await hasPermission(userId, "REQUIREMENTS_MANAGE")) return true;
+      const { data: req } = await supabaseAdmin
+        .from("requirements")
+        .select("creator_id, requester_id, owner_id, current_assignee_id")
+        .eq("id", recordId)
+        .eq("is_deleted", false)
+        .maybeSingle();
+      return Boolean(
+        req &&
+          (req.creator_id === userId ||
+            req.requester_id === userId ||
+            req.owner_id === userId ||
+            req.current_assignee_id === userId)
+      );
+    }
+    case "resolution":
+      return (
+        (await canModifyAttachmentTarget(userId, "ticket", recordId).catch(() => false)) ||
+        (await canModifyAttachmentTarget(userId, "task", recordId).catch(() => false))
+      );
+    default:
+      return false;
+  }
+}

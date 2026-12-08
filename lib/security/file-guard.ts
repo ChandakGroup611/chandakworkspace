@@ -92,3 +92,89 @@ export function sanitizeFileName(fileName: string): string {
     .replace(/_{2,}/g, "_")
     .slice(-150);
 }
+
+const MIME_BY_EXT: Record<string, string> = {
+  // Documents & Text
+  pdf: "application/pdf",
+  doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xls: "application/vnd.ms-excel",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  xlsm: "application/vnd.ms-excel.sheet.macroEnabled.12",
+  xlsb: "application/vnd.ms-excel.sheet.binary.macroEnabled.12",
+  ppt: "application/vnd.ms-powerpoint",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ppsx: "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+  odt: "application/vnd.oasis.opendocument.text",
+  ods: "application/vnd.oasis.opendocument.spreadsheet",
+  odp: "application/vnd.oasis.opendocument.presentation",
+  rtf: "application/rtf",
+  csv: "text/csv",
+  tsv: "text/tab-separated-values",
+  txt: "text/plain",
+  log: "text/plain",
+  md: "text/markdown",
+  json: "application/json",
+  xml: "application/xml",
+  yaml: "application/yaml",
+  yml: "application/yaml",
+  html: "text/html",
+  htm: "text/html",
+  eml: "message/rfc822",
+  msg: "application/vnd.ms-outlook",
+  // Images
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+  svg: "image/svg+xml",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
+  tiff: "image/tiff",
+  tif: "image/tiff",
+  heic: "image/heic",
+  heif: "image/heif",
+  avif: "image/avif",
+  // Design & CAD / Engineering
+  psd: "image/vnd.adobe.photoshop",
+  ai: "application/postscript",
+  eps: "application/postscript",
+  dwg: "application/acad",
+  dxf: "application/dxf",
+  step: "application/step",
+  stp: "application/step",
+  stl: "model/stl",
+  ifc: "application/x-step",
+  // Archives
+  zip: "application/zip",
+  rar: "application/x-rar-compressed",
+  "7z": "application/x-7z-compressed",
+  tar: "application/x-tar",
+  gz: "application/gzip",
+  bz2: "application/x-bzip2",
+  // Audio / Video
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mov: "video/quicktime",
+  avi: "video/x-msvideo",
+  mkv: "video/x-matroska",
+  ogv: "video/ogg",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  m4a: "audio/mp4",
+  aac: "audio/aac",
+  ogg: "audio/ogg",
+};
+
+/**
+ * Resolves a content MIME type from file extension when browser omits it or reports octet-stream.
+ */
+export function resolveMimeFromExtension(fileName: string, clientMime?: string | null): string {
+  const cleanClient = (clientMime || "").trim();
+  if (cleanClient && cleanClient !== "application/octet-stream") {
+    return cleanClient;
+  }
+  const ext = (fileName || "").split(".").pop()?.toLowerCase() || "";
+  return MIME_BY_EXT[ext] || "application/octet-stream";
+}

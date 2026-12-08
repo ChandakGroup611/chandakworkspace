@@ -676,7 +676,6 @@ export function MessageComposer({
             onChange={handleFileSelect}
             multiple
             className="hidden"
-            accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip"
           />
 
           <button

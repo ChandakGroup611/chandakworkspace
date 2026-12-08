@@ -3,8 +3,10 @@ import { toast } from 'react-toastify';
 
 import React, { useState, useRef, useEffect } from "react";
 import { AppButton } from '@/components/ui/AppButton';
-import { UploadCloud, X, File, FileText, FileArchive, Image as ImageIcon, Loader2, CheckCircle2, AlertCircle, Eye, Download, FileSpreadsheet } from "lucide-react";
-import { initializeAttachmentUpload, fetchAttachments } from "@/lib/actions/attachments";
+import { confirmAction } from "@/components/ui/feedback/confirm";
+import { UploadCloud, X, File as FileIcon, FileText, FileArchive, Image as ImageIcon, Loader2, CheckCircle2, AlertCircle, Eye, Download, FileSpreadsheet, Pencil, Check, Trash2 } from "lucide-react";
+import { initializeAttachmentUpload, fetchAttachments, renameAttachmentAction, deleteAttachmentAction } from "@/lib/actions/attachments";
+import { validateFileSecurity } from "@/lib/security/file-guard";
 import { createClient } from "@/utils/supabase/client";
 
 interface EnterpriseUploaderProps {
@@ -17,6 +19,8 @@ interface EnterpriseUploaderProps {
 interface UploadQueueItem {
   id: string;
   file: File;
+  displayName: string;
+  attachmentId?: string;
   status: 'pending' | 'uploading' | 'success' | 'error';
   progress: number;
   errorMsg?: string;
@@ -27,6 +31,12 @@ export function EnterpriseUploader({ moduleType, recordId, onUploadComplete, isL
   const [files, setFiles] = useState<UploadQueueItem[]>([]);
   const [existingAttachments, setExistingAttachments] = useState<any[]>([]);
   const [loadingExisting, setLoadingExisting] = useState(false);
+  const [editingQueueId, setEditingQueueId] = useState<string | null>(null);
+  const [editingQueueName, setEditingQueueName] = useState("");
+  const [editingExistingId, setEditingExistingId] = useState<string | null>(null);
+  const [editingExistingName, setEditingExistingName] = useState("");
+  const [savingRenameId, setSavingRenameId] = useState<string | null>(null);
+  const [deletingAttachmentId, setDeletingAttachmentId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadExisting = async () => {
@@ -71,13 +81,14 @@ export function EnterpriseUploader({ moduleType, recordId, onUploadComplete, isL
   };
 
   const addAndUploadFiles = async (newFiles: File[]) => {
-    const safeFiles = newFiles.filter(f => {
-      const ext = f.name.split('.').pop()?.toLowerCase();
-      return !['exe', 'bat', 'cmd', 'sh', 'js', 'vbs', 'scr', 'msi', 'dll', 'com'].includes(ext || '');
-    });
-    
-    if (safeFiles.length < newFiles.length) {
-      toast.warning("Some files were rejected because executable scripts are not permitted.");
+    const safeFiles: File[] = [];
+    for (const f of newFiles) {
+      const check = validateFileSecurity(f.name, f.size);
+      if (!check.safe) {
+        toast.warning(check.error || `File "${f.name}" is not permitted.`);
+      } else {
+        safeFiles.push(f);
+      }
     }
 
     if (safeFiles.length === 0) return;
@@ -85,6 +96,7 @@ export function EnterpriseUploader({ moduleType, recordId, onUploadComplete, isL
     const newQueueItems: UploadQueueItem[] = safeFiles.map(f => ({
       id: `${Date.now()}_${Math.random().toString(36).substring(2, 7)}_${f.name}`,
       file: f,
+      displayName: f.name,
       status: 'pending',
       progress: 0
     }));
@@ -107,10 +119,11 @@ export function EnterpriseUploader({ moduleType, recordId, onUploadComplete, isL
 
     try {
       const file = item.file;
+      const fileNameToUpload = item.displayName || file.name;
       const uploadRes = await initializeAttachmentUpload({
         module_type: moduleType,
         record_id: recordId,
-        file_name: file.name,
+        file_name: fileNameToUpload,
         mime_type: file.type || 'application/octet-stream',
         file_size: file.size
       });
@@ -128,7 +141,7 @@ export function EnterpriseUploader({ moduleType, recordId, onUploadComplete, isL
 
       if (error) throw new Error(error.message);
 
-      setFiles(prev => prev.map(f => f.id === item.id ? { ...f, status: 'success', progress: 100 } : f));
+      setFiles(prev => prev.map(f => f.id === item.id ? { ...f, status: 'success', progress: 100, attachmentId: uploadRes.attachment_id } : f));
     } catch (err: any) {
       console.error("Upload error:", err);
       setFiles(prev => prev.map(f => f.id === item.id ? { ...f, status: 'error', errorMsg: err.message || "Upload failed." } : f));
@@ -141,8 +154,103 @@ export function EnterpriseUploader({ moduleType, recordId, onUploadComplete, isL
     if (onUploadComplete) onUploadComplete();
   };
 
-  const removeFile = (id: string) => {
-    setFiles(prev => prev.filter(f => f.id !== id));
+  const saveQueueRename = async (item: UploadQueueItem) => {
+    const trimmed = editingQueueName.trim();
+    if (!trimmed) {
+      toast.error("File name cannot be empty.");
+      return;
+    }
+    const sec = validateFileSecurity(trimmed);
+    if (!sec.safe) {
+      toast.error(sec.error || "Invalid file name.");
+      return;
+    }
+
+    if (item.status === 'success' && item.attachmentId) {
+      setSavingRenameId(item.id);
+      try {
+        const res = await renameAttachmentAction(item.attachmentId, trimmed);
+        if (res?.error) throw new Error(res.error);
+        await loadExisting();
+        if (onUploadComplete) onUploadComplete();
+      } catch (err: any) {
+        toast.error(err?.message || "Failed to rename attachment.");
+        setSavingRenameId(null);
+        return;
+      }
+      setSavingRenameId(null);
+    }
+
+    const renamedFile = new File([item.file], trimmed, { type: item.file.type, lastModified: item.file.lastModified });
+    setFiles(prev => prev.map(f => f.id === item.id ? { ...f, file: renamedFile, displayName: trimmed } : f));
+    setEditingQueueId(null);
+    setEditingQueueName("");
+    toast.success("File name updated");
+  };
+
+  const removeFile = async (item: UploadQueueItem) => {
+    if (item.status === 'success' && item.attachmentId) {
+      if (!(await confirmAction("Remove this uploaded attachment?"))) return;
+      setDeletingAttachmentId(item.id);
+      try {
+        const res = await deleteAttachmentAction(item.attachmentId);
+        if (res?.error) throw new Error(res.error);
+        setFiles(prev => prev.filter(f => f.id !== item.id));
+        await loadExisting();
+        if (onUploadComplete) onUploadComplete();
+        toast.success("Attachment removed");
+      } catch (err: any) {
+        toast.error(err?.message || "Failed to remove attachment.");
+      } finally {
+        setDeletingAttachmentId(null);
+      }
+      return;
+    }
+    setFiles(prev => prev.filter(f => f.id !== item.id));
+  };
+
+  const saveExistingRename = async (attId: string) => {
+    const trimmed = editingExistingName.trim();
+    if (!trimmed) {
+      toast.error("File name cannot be empty.");
+      return;
+    }
+    const sec = validateFileSecurity(trimmed);
+    if (!sec.safe) {
+      toast.error(sec.error || "Invalid file name.");
+      return;
+    }
+    setSavingRenameId(attId);
+    try {
+      const res = await renameAttachmentAction(attId, trimmed);
+      if (res?.error) throw new Error(res.error);
+      setExistingAttachments(prev => prev.map(a => a.id === attId ? { ...a, original_file_name: trimmed, file_name: trimmed } : a));
+      setEditingExistingId(null);
+      setEditingExistingName("");
+      if (onUploadComplete) onUploadComplete();
+      toast.success("Attachment renamed successfully");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to rename attachment.");
+    } finally {
+      setSavingRenameId(null);
+    }
+  };
+
+  const handleDeleteExisting = async (attId: string) => {
+    if (!(await confirmAction("Are you sure you want to remove this attachment? This action cannot be undone."))) return;
+    setDeletingAttachmentId(attId);
+    try {
+      const res = await deleteAttachmentAction(attId);
+      if (res?.error) throw new Error(res.error);
+      setExistingAttachments(prev => prev.filter(a => a.id !== attId));
+      setFiles(prev => prev.filter(f => f.attachmentId !== attId));
+      if (onUploadComplete) onUploadComplete();
+      toast.success("Attachment removed successfully");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to remove attachment.");
+    } finally {
+      setDeletingAttachmentId(null);
+    }
   };
 
   const getFileIcon = (mime: string, fileName: string = '') => {
@@ -162,7 +270,7 @@ export function EnterpriseUploader({ moduleType, recordId, onUploadComplete, isL
     if (mime.includes('zip') || mime.includes('compressed') || ['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) {
       return <FileArchive className="h-4 w-4 text-warning shrink-0" />;
     }
-    return <File className="h-4 w-4 text-muted shrink-0" />;
+    return <FileIcon className="h-4 w-4 text-muted shrink-0" />;
   };
 
   return (
@@ -186,7 +294,7 @@ export function EnterpriseUploader({ moduleType, recordId, onUploadComplete, isL
           Click or drag files here to upload
         </h4>
         <p className="text-[11px] text-muted">
-          Supports word, Excel, PDF, images, text & archives (up to 100MB)
+          Supports all safe document and file formats (up to 100 MB)
         </p>
       </button>
       </div>
@@ -194,16 +302,60 @@ export function EnterpriseUploader({ moduleType, recordId, onUploadComplete, isL
       {/* Live Uploading / Queued Files */}
       {files.length > 0 && (
         <div className="space-y-2">
-          {files.map((fileObj) => (
-            <div key={fileObj.id} className="flex items-center gap-3 p-3 rounded-xl bg-surface border border-border">
+          {files.map((fileObj) => {
+            const isEditingQueue = editingQueueId === fileObj.id;
+            const currentDisplayName = fileObj.displayName || fileObj.file.name;
+            return (
+            <div key={fileObj.id} className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-surface border border-border">
               <div className="flex-shrink-0">
-                {getFileIcon(fileObj.file.type, fileObj.file.name)}
+                {getFileIcon(fileObj.file.type, currentDisplayName)}
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-xs font-semibold truncate text-foreground">
-                  {fileObj.file.name}
-                </p>
-                <div className="flex items-center gap-2 mt-1">
+                {isEditingQueue ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={editingQueueName}
+                      onChange={(e) => setEditingQueueName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          saveQueueRename(fileObj);
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault();
+                          setEditingQueueId(null);
+                        }
+                      }}
+                      className="min-w-0 flex-1 rounded-md border border-border bg-sunken px-2 py-1 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                      aria-label="Edit queued file name"
+                      autoFocus
+                    />
+                    <AppButton
+                      variant="primary"
+                      size="sm"
+                      type="button"
+                      onClick={() => saveQueueRename(fileObj)}
+                      disabled={savingRenameId === fileObj.id}
+                      className="h-7 px-2 text-xs"
+                    >
+                      {savingRenameId === fileObj.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />} Save
+                    </AppButton>
+                    <AppButton
+                      variant="ghost"
+                      size="sm"
+                      type="button"
+                      onClick={() => setEditingQueueId(null)}
+                      className="h-7 px-2 text-xs"
+                    >
+                      Cancel
+                    </AppButton>
+                  </div>
+                ) : (
+                  <p className="text-xs font-semibold truncate text-foreground" title={currentDisplayName}>
+                    {currentDisplayName}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center gap-2 mt-1">
                   <span className="text-[11px] text-muted">
                     {(fileObj.file.size / (1024 * 1024)).toFixed(2)} MB
                   </span>
@@ -231,7 +383,7 @@ export function EnterpriseUploader({ moduleType, recordId, onUploadComplete, isL
                 )}
               </div>
               
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex flex-wrap items-center gap-1 shrink-0">
                 {fileObj.file && (
                   <>
                     <AppButton
@@ -242,10 +394,11 @@ export function EnterpriseUploader({ moduleType, recordId, onUploadComplete, isL
                         const url = URL.createObjectURL(fileObj.file);
                         window.open(url, '_blank');
                       }}
-                      className="p-1.5 h-7 w-7 text-accent hover:bg-accent-soft rounded flex items-center justify-center"
-                      aria-label="View staged file" title="View staged file"
+                      className="h-8 px-2 text-xs text-accent hover:bg-accent-soft rounded flex items-center gap-1"
+                      aria-label="View staged file" title="View file"
                     >
                       <Eye className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">View</span>
                     </AppButton>
                     <AppButton
                       variant="ghost"
@@ -255,42 +408,65 @@ export function EnterpriseUploader({ moduleType, recordId, onUploadComplete, isL
                         const url = URL.createObjectURL(fileObj.file);
                         const a = document.createElement('a');
                         a.href = url;
-                        a.download = fileObj.file.name;
+                        a.download = currentDisplayName;
                         document.body.appendChild(a);
                         a.click();
                         document.body.removeChild(a);
                         URL.revokeObjectURL(url);
                       }}
-                      className="p-1.5 h-7 w-7 text-primary hover:bg-accent-soft rounded flex items-center justify-center"
-                      aria-label="Download staged file" title="Download staged file"
+                      className="h-8 px-2 text-xs text-primary hover:bg-accent-soft rounded flex items-center gap-1"
+                      aria-label="Download staged file" title="Download file"
                     >
                       <Download className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Download</span>
                     </AppButton>
                   </>
+                )}
+                {fileObj.status !== 'uploading' && !isEditingQueue && (
+                  <AppButton
+                    variant="ghost"
+                    size="sm"
+                    type="button"
+                    onClick={() => {
+                      setEditingQueueId(fileObj.id);
+                      setEditingQueueName(currentDisplayName);
+                    }}
+                    className="h-8 px-2 text-xs text-muted hover:text-foreground rounded flex items-center gap-1"
+                    aria-label="Edit file name" title="Edit file name"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Edit</span>
+                  </AppButton>
                 )}
                 {fileObj.status === 'error' && (
                   <AppButton 
                     variant="ghost"
                     size="sm"
                     onClick={() => retryUpload(fileObj)}
-                    className="text-xs text-primary hover:underline px-2"
+                    className="h-8 text-xs text-primary hover:underline px-2"
                   >
                     Retry
                   </AppButton>
                 )}
                 {fileObj.status !== 'uploading' && (
-                  <AppButton aria-label="Close" 
+                  <AppButton
+                    aria-label="Remove file" 
                     variant="ghost"
                     size="sm"
-                    onClick={() => removeFile(fileObj.id)}
-                    className="p-1.5 rounded-lg text-muted hover:text-danger hover:bg-danger/10 transition-colors"
+                    type="button"
+                    disabled={deletingAttachmentId === fileObj.id}
+                    onClick={() => removeFile(fileObj)}
+                    className="h-8 px-2 text-xs rounded-lg text-muted hover:text-danger hover:bg-danger/10 transition-colors flex items-center gap-1"
+                    title="Remove file"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    {deletingAttachmentId === fileObj.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                    <span className="hidden sm:inline">Remove</span>
                   </AppButton>
                 )}
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -311,33 +487,108 @@ export function EnterpriseUploader({ moduleType, recordId, onUploadComplete, isL
               const fileName = att.original_file_name || att.file_name;
               const viewUrl = `/api/proxy-attachment/${att.id}`;
               const downloadUrl = `/api/proxy-attachment/${att.id}?download=1`;
+              const isEditingThis = editingExistingId === att.id;
+              const canModify = att.can_modify !== false;
               return (
-                <div key={att.id} className="flex items-center justify-between p-2.5 rounded-xl bg-surface border border-border text-xs hover:border-primary/40 transition-all">
-                  <div className="flex items-center gap-2 min-w-0 pr-2">
-                    {getFileIcon(att.mime_type || '', fileName)}
-                    <span className="truncate font-medium text-foreground text-xs" title={fileName}>{fileName}</span>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <a 
-                      href={viewUrl} 
-                      target="_blank" 
-                      rel="noopener noreferrer" 
-                      className="px-2 py-1 rounded-lg text-primary hover:bg-accent-soft transition-colors flex items-center gap-1 font-semibold" 
-                      title="View attachment"
-                    >
-                      <Eye className="h-3.5 w-3.5" />
-                      <span className="text-[11px] font-bold">View</span>
-                    </a>
-                    <a 
-                      href={downloadUrl} 
-                      download={fileName} 
-                      className="px-2 py-1 rounded-lg text-primary hover:bg-accent-soft transition-colors flex items-center gap-1 font-semibold" 
-                      title="Download attachment"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      <span className="text-[11px] font-bold">Download</span>
-                    </a>
-                  </div>
+                <div key={att.id} className="flex flex-col gap-2 p-2.5 rounded-xl bg-surface border border-border text-xs hover:border-primary/40 transition-all">
+                  {isEditingThis ? (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={editingExistingName}
+                        onChange={(e) => setEditingExistingName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            saveExistingRename(att.id);
+                          } else if (e.key === 'Escape') {
+                            e.preventDefault();
+                            setEditingExistingId(null);
+                          }
+                        }}
+                        className="min-w-0 flex-1 rounded-md border border-border bg-sunken px-2 py-1 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                        aria-label="Edit attachment name"
+                        disabled={savingRenameId === att.id}
+                        autoFocus
+                      />
+                      <AppButton
+                        variant="primary"
+                        size="sm"
+                        type="button"
+                        onClick={() => saveExistingRename(att.id)}
+                        disabled={savingRenameId === att.id}
+                        className="h-7 px-2 text-xs"
+                      >
+                        {savingRenameId === att.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />} Save
+                      </AppButton>
+                      <AppButton
+                        variant="ghost"
+                        size="sm"
+                        type="button"
+                        onClick={() => setEditingExistingId(null)}
+                        disabled={savingRenameId === att.id}
+                        className="h-7 px-2 text-xs"
+                      >
+                        Cancel
+                      </AppButton>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        {getFileIcon(att.mime_type || '', fileName)}
+                        <span className="truncate font-medium text-foreground text-xs" title={fileName}>{fileName}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1 shrink-0">
+                        <a 
+                          href={viewUrl} 
+                          target="_blank" 
+                          rel="noopener noreferrer" 
+                          className="px-2 py-1 rounded-lg text-primary hover:bg-accent-soft transition-colors flex items-center gap-1 font-semibold" 
+                          title="View attachment"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          <span className="text-[11px] font-bold">View</span>
+                        </a>
+                        <a 
+                          href={downloadUrl} 
+                          download={fileName} 
+                          className="px-2 py-1 rounded-lg text-primary hover:bg-accent-soft transition-colors flex items-center gap-1 font-semibold" 
+                          title="Download attachment"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span className="text-[11px] font-bold">Download</span>
+                        </a>
+                        {canModify && (
+                          <AppButton
+                            variant="ghost"
+                            size="sm"
+                            type="button"
+                            onClick={() => {
+                              setEditingExistingId(att.id);
+                              setEditingExistingName(fileName);
+                            }}
+                            className="h-7 px-1.5 text-[11px] font-semibold text-muted hover:text-foreground"
+                            title="Edit attachment name"
+                          >
+                            <Pencil className="h-3 w-3" /> Edit
+                          </AppButton>
+                        )}
+                        {canModify && (
+                          <AppButton
+                            variant="ghost"
+                            size="sm"
+                            type="button"
+                            disabled={deletingAttachmentId === att.id}
+                            onClick={() => handleDeleteExisting(att.id)}
+                            className="h-7 px-1.5 text-[11px] font-semibold text-danger-text hover:bg-danger/10"
+                            title="Remove attachment"
+                          >
+                            {deletingAttachmentId === att.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />} Remove
+                          </AppButton>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}

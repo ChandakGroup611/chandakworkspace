@@ -1231,11 +1231,10 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
               </div>
 
               <div className="form-group">
-                <label className="form-label">Attach Source SOP Document (PDF, DOCX, XLSX — optional)</label>
+                <label className="form-label">Attach Source SOP Document (Optional — all safe document &amp; file formats)</label>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 8 }}>
                   <input
                     type="file"
-                    accept=".pdf,.docx,.doc,.xlsx,.xls,.csv,.png,.jpg,.jpeg"
                     onChange={e => {
                       const f = e.target.files?.[0] || null;
                       if (stagedSopUrl) URL.revokeObjectURL(stagedSopUrl);
@@ -1257,6 +1256,17 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
                       <a href={stagedSopUrl} download={sopFile.name} className="btn btn-secondary btn-sm">
                         <Download size={13} /> Download Staged
                       </a>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (stagedSopUrl) URL.revokeObjectURL(stagedSopUrl);
+                          setSopFile(null);
+                          setStagedSopUrl(null);
+                        }}
+                        className="btn btn-secondary btn-sm"
+                      >
+                        Remove Staged
+                      </button>
                     </>
                   )}
                 </div>

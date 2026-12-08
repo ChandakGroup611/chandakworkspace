@@ -4,7 +4,8 @@ import React, { useState, useEffect } from "react";
 import { toast } from "react-toastify";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppInput } from "@/components/ui/AppInput";
-import { Monitor, Clock, Send, Paperclip, X, Loader2, Eye, Download } from "lucide-react";
+import { Monitor, Clock, Send, Paperclip, X, Loader2, Eye, Download, Pencil, Check, Trash2 } from "lucide-react";
+import { validateFileSecurity } from "@/lib/security/file-guard";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { fetchMastersByScope, fetchDependentMasters } from "@/lib/actions/masters";
 import { RecordModeProvider, RecordFieldset, CreateOnly, EditOnly, type RecordMode } from "@/components/ui/record";
@@ -57,6 +58,8 @@ export function TicketFormERP({ scope, onCancel, onDiscard, onSubmit, initialDat
   }));
 
   const [isReqCategory, setIsReqCategory] = useState(false);
+  const [isEditingAttachment, setIsEditingAttachment] = useState(false);
+  const [editingAttachmentName, setEditingAttachmentName] = useState("");
 
   const [slaPreview, setSlaPreview] = useState<string | null>(null);
 
@@ -377,7 +380,19 @@ export function TicketFormERP({ scope, onCancel, onDiscard, onSubmit, initialDat
                     <input 
                       type="file" 
                       className="absolute inset-0 opacity-0 cursor-pointer z-10"
-                      onChange={(e) => setFormData({ ...formData, attachment: e.target.files?.[0] || null })}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        if (file) {
+                          const sec = validateFileSecurity(file.name, file.size);
+                          if (!sec.safe) {
+                            toast.error(sec.error || "File is not permitted.");
+                            e.target.value = "";
+                            return;
+                          }
+                        }
+                        setIsEditingAttachment(false);
+                        setFormData({ ...formData, attachment: file });
+                      }}
                     />
                     <div className="flex items-center gap-3">
                       <div className={`p-2 rounded-lg bg-surface shadow-sm`}>
@@ -385,14 +400,72 @@ export function TicketFormERP({ scope, onCancel, onDiscard, onSubmit, initialDat
                       </div>
                       <div>
                         <p className={`text-xs font-medium ${"text-foreground"}`}>
-                          Attach bug evidence or logs
+                          Attach bug evidence or supporting files
                         </p>
-                        <p className="text-xs text-muted tracking-tight">Max 10MB • PDF, JPG, PNG, LOG</p>
+                        <p className="text-xs text-muted tracking-tight">Supports all safe document &amp; file formats (up to 100 MB)</p>
                       </div>
                     </div>
                   </>
+                ) : isEditingAttachment ? (
+                  <div className="flex flex-wrap items-center gap-2 z-20">
+                    <input
+                      type="text"
+                      value={editingAttachmentName}
+                      onChange={(e) => setEditingAttachmentName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          const trimmed = editingAttachmentName.trim();
+                          if (!trimmed) return toast.error("File name cannot be empty.");
+                          const sec = validateFileSecurity(trimmed, formData.attachment?.size);
+                          if (!sec.safe) return toast.error(sec.error || "Invalid file name.");
+                          if (formData.attachment) {
+                            const renamed = new File([formData.attachment], trimmed, { type: formData.attachment.type, lastModified: formData.attachment.lastModified });
+                            setFormData({ ...formData, attachment: renamed });
+                          }
+                          setIsEditingAttachment(false);
+                          toast.success("File name updated");
+                        } else if (e.key === "Escape") {
+                          e.preventDefault();
+                          setIsEditingAttachment(false);
+                        }
+                      }}
+                      className="min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                      aria-label="Edit attachment name"
+                      autoFocus
+                    />
+                    <AppButton
+                      variant="primary"
+                      size="sm"
+                      type="button"
+                      onClick={() => {
+                        const trimmed = editingAttachmentName.trim();
+                        if (!trimmed) return toast.error("File name cannot be empty.");
+                        const sec = validateFileSecurity(trimmed, formData.attachment?.size);
+                        if (!sec.safe) return toast.error(sec.error || "Invalid file name.");
+                        if (formData.attachment) {
+                          const renamed = new File([formData.attachment], trimmed, { type: formData.attachment.type, lastModified: formData.attachment.lastModified });
+                          setFormData({ ...formData, attachment: renamed });
+                        }
+                        setIsEditingAttachment(false);
+                        toast.success("File name updated");
+                      }}
+                      className="h-8 px-2.5 text-xs"
+                    >
+                      <Check className="h-3.5 w-3.5" /> Save
+                    </AppButton>
+                    <AppButton
+                      variant="ghost"
+                      size="sm"
+                      type="button"
+                      onClick={() => setIsEditingAttachment(false)}
+                      className="h-8 px-2 text-xs"
+                    >
+                      Cancel
+                    </AppButton>
+                  </div>
                 ) : (
-                  <div className="flex items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0 flex-1">
                       <div className={`p-2 rounded-lg bg-surface shadow-sm shrink-0`}>
                         <Paperclip className={`h-4 w-4 text-theme-icon`} />
@@ -406,7 +479,7 @@ export function TicketFormERP({ scope, onCancel, onDiscard, onSubmit, initialDat
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0 z-20">
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0 z-20">
                       <AppButton 
                         variant="secondary" 
                         size="sm"
@@ -445,15 +518,33 @@ export function TicketFormERP({ scope, onCancel, onDiscard, onSubmit, initialDat
                         <Download className="h-3.5 w-3.5" />
                         <span>Download</span>
                       </AppButton>
+                      <AppButton
+                        variant="secondary"
+                        size="sm"
+                        type="button"
+                        onClick={() => {
+                          setEditingAttachmentName(formData.attachment?.name || "");
+                          setIsEditingAttachment(true);
+                        }}
+                        className="px-2.5 py-1 text-xs text-muted hover:text-foreground flex items-center gap-1 font-semibold"
+                        title="Edit file name"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        <span>Edit</span>
+                      </AppButton>
                       <AppButton aria-label="Remove file" 
                         variant="secondary" 
                         size="sm"
                         type="button"
-                        onClick={() => setFormData({ ...formData, attachment: null })}
-                        className="p-1 rounded-md hover:bg-danger/10 text-danger transition-colors"
+                        onClick={() => {
+                          setIsEditingAttachment(false);
+                          setFormData({ ...formData, attachment: null });
+                        }}
+                        className="px-2.5 py-1 text-xs hover:bg-danger/10 text-danger flex items-center gap-1 font-semibold transition-colors"
                         title="Remove file"
                       >
-                        <X className="h-4 w-4" />
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Remove</span>
                       </AppButton>
                     </div>
                   </div>

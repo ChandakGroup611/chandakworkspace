@@ -646,8 +646,13 @@ function useModuleContext(pathname: string) {
     if (pathname.startsWith("/design")) return { code: "DESIGN_TRACKING", groups: designNavGroups, home: "/design" };
     if (pathname.startsWith("/dashboards")) return { code: "DASHBOARDS", groups: dashboardsNavGroups, home: "/dashboards" };
     
-    // Shared global preference and account routes (/settings, /profile): preserve user's active module
-    if (pathname.startsWith("/settings") || pathname === "/profile") {
+    // Shared global preference and account routes: preserve user's active module
+    if (
+      pathname.startsWith("/settings") ||
+      pathname === "/profile" ||
+      pathname.startsWith("/notifications") ||
+      pathname.startsWith("/change-password")
+    ) {
       const activeCookie = getActiveModuleCookie();
       if (activeCookie === "CHANDAK_MEET") return { code: "CHANDAK_MEET", groups: meetNavGroups, home: "/meet" };
       if (activeCookie === "AUDIT_LENS") return { code: "AUDIT_LENS", groups: auditNavGroups, home: "/audit" };

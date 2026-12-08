@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { requireDesign, requireDesignAny, getAllowedDmacProjectIds, designScopeIdForDmacProject } from "@/lib/permissions/design-guard";
 import { hasPermission } from "@/lib/permissions";
@@ -1138,6 +1139,98 @@ export async function updateCoordinationScheduleAction(params: {
     return { success: true };
   } catch (err: any) {
     return { success: false, error: err?.message || "Could not update schedule." };
+  }
+}
+
+/**
+ * Soft-deletes a Design Task (drawing_coordination_tracker) and its linked workspace task/sub-tasks
+ * without deleting the parent drawing itself. Restricted to Super Admin or DESIGN_ADMIN.
+ */
+export async function deleteDesignTaskTrackerAction(params: {
+  trackerId: string;
+  reason?: string;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    if (!UUID_RE.test(params.trackerId)) return { success: false, error: "Invalid design task ID." };
+    const viewer = await requireDesignAny(["design_tasks", "any"]);
+    const [isSuper, daRow, allowedProjects] = await Promise.all([
+      hasPermission(viewer.id, "SUPER_ADMIN"),
+      supabaseAdmin.from("design_user_access").select("design_role").eq("user_id", viewer.id).maybeSingle(),
+      getAllowedDmacProjectIds(viewer.id),
+    ]);
+    const isAdmin = Boolean(isSuper || daRow.data?.design_role === "DESIGN_ADMIN");
+    if (!isAdmin) {
+      return { success: false, error: "Only Super Admin or Design Admin can delete a design task." };
+    }
+
+    const { data: tracker, error: trErr } = await supabaseAdmin
+      .from("drawing_coordination_tracker")
+      .select("id, drawing_id, drawing_number, drawing_title, project_id, active_task_id, current_rev_no")
+      .eq("id", params.trackerId)
+      .eq("is_deleted", false)
+      .maybeSingle();
+    if (trErr) throw trErr;
+    if (!tracker) return { success: false, error: "Design task not found or already deleted." };
+
+    if (allowedProjects && !allowedProjects.has(tracker.project_id)) {
+      return { success: false, error: "You do not have access to this project." };
+    }
+
+    const now = new Date().toISOString();
+    const deleteReason = (params.reason || "").trim() || "Deleted from Design tasks";
+
+    const { error: delTrackerErr } = await supabaseAdmin
+      .from("drawing_coordination_tracker")
+      .update({
+        is_deleted: true,
+        deleted_at: now,
+        deleted_by: viewer.id,
+        delete_reason: deleteReason,
+      })
+      .eq("id", tracker.id);
+    if (delTrackerErr) throw delTrackerErr;
+
+    if (tracker.active_task_id) {
+      await Promise.all([
+        supabaseAdmin
+          .from("tasks")
+          .update({
+            is_deleted: true,
+            deleted_at: now,
+            deleted_by: viewer.id,
+            delete_reason: deleteReason,
+          })
+          .eq("id", tracker.active_task_id),
+        supabaseAdmin
+          .from("sub_tasks")
+          .update({ is_deleted: true, deleted_at: now })
+          .eq("task_id", tracker.active_task_id),
+      ]);
+    }
+
+    await recordDesignFieldAudit([
+      {
+        drawingId: tracker.drawing_id,
+        drawingNumber: tracker.drawing_number,
+        trackerId: tracker.id,
+        taskId: tracker.active_task_id,
+        revisionNo: tracker.current_rev_no ?? 0,
+        entityType: "COORDINATION",
+        action: "DESIGN_TASK_DELETED",
+        fieldName: "is_deleted",
+        fieldLabel: "Design task status",
+        oldValue: "Active",
+        newValue: "Deleted",
+        actorId: viewer.id,
+        actorName: viewer.email,
+      },
+    ]).catch(() => {});
+
+    revalidatePath("/design");
+    revalidatePath("/dashboards");
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Failed to delete design task." };
   }
 }
 

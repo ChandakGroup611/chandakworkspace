@@ -13,15 +13,18 @@ import {
   XCircle, RotateCcw, Plus, Download, Loader2, Trash2, FolderPlus, Pin,
   ChevronDown, ChevronUp, MessageSquare, Clock, ExternalLink, Eye, ActivitySquare, Link as LinkIcon, MessageCircle,
   User, Calendar, Tag, Flag, Hourglass, CalendarDays, CalendarCheck, ShieldCheck, ShieldAlert, Users, X, Search, Check, UserCheck,
-  AlertTriangle, RefreshCw, GitFork
+  AlertTriangle, RefreshCw, GitFork, Pencil
 } from "lucide-react";
 import Link from "next/link";
 import {
   getTaskDetails, createTask, updateTask, deleteTask, transitionTaskStatus, resolveTask,
   approveTask, reopenTask, createChecklistItem,
-  createTaskAttachment, deleteTaskAttachment, getTaskComments, addTaskRemark, getTaskStatuses,
+  initializeTaskAttachmentUpload, createTaskAttachment, renameTaskAttachment, deleteTaskAttachment,
+  getTaskComments, addTaskRemark, getTaskStatuses,
   getTaskChecklists, getTaskAttachments, executeTaskBatchOperation
 } from "@/lib/actions/tasks";
+import { validateFileSecurity } from "@/lib/security/file-guard";
+import { createClient as createBrowserClient } from "@/utils/supabase/client";
 import { toggleChecklistItem } from "@/lib/actions/workspaces";
 import { useRouter } from "next/navigation";
 import { ExperienceProvider } from "@/components/theme/ExperienceProvider";
@@ -287,7 +290,10 @@ export default function TaskExecutionController({
   const [localCustomFields, setLocalCustomFields] = useState<Record<string, any>>({});
   const [pendingChecklists, setPendingChecklists] = useState<{ label: string; assignee_id?: string }[]>([]);
   const [editedChecklists, setEditedChecklists] = useState<Record<string, { is_completed?: boolean; assignee_id?: string }>>({});
-  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [pendingFiles, setPendingFiles] = useState<{ tempId: string; file: File; name: string; previewUrl: string }[]>([]);
+  const [editingAttachmentId, setEditingAttachmentId] = useState<string | null>(null);
+  const [editingAttachmentName, setEditingAttachmentName] = useState("");
+  const [renamingAttachmentLoading, setRenamingAttachmentLoading] = useState(false);
   const [pendingTaskUpdates, setPendingTaskUpdates] = useState<Record<string, any>>({});
   const savedDatesRef = useRef<{ start_date: string | null; end_date: string | null }>({
     start_date: initialTask?.start_date ?? null,
@@ -792,19 +798,109 @@ export default function TaskExecutionController({
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const picked = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (picked.length === 0) return;
     setError(null);
-    // Queue file for batch upload
-    setPendingFiles(prev => [...prev, file]);
-    // Optimistically add placeholder attachment to UI
+
+    const accepted: { tempId: string; file: File; name: string; previewUrl: string }[] = [];
+    for (const file of picked) {
+      const check = validateFileSecurity(file.name, file.size);
+      if (!check.safe) {
+        toast.error(check.error || `File "${file.name}" is not allowed.`);
+        continue;
+      }
+      const tempId = `temp-file-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const previewUrl = URL.createObjectURL(file);
+      accepted.push({ tempId, file, name: file.name, previewUrl });
+    }
+    if (accepted.length === 0) return;
+
+    setPendingFiles(prev => [...prev, ...accepted]);
     setTask((prev: any) => ({
       ...prev,
-      attachments: [...(prev.attachments || []), { id: `temp-file-${Date.now()}`, file_name: file.name, is_temp: true }]
+      attachments: [
+        ...(prev.attachments || []),
+        ...accepted.map(item => ({
+          id: item.tempId,
+          file_name: item.name,
+          size: item.file.size,
+          preview_url: item.previewUrl,
+          is_temp: true,
+        }))
+      ]
     }));
   };
+
+  const handleRemoveStagedAttachment = (tempId: string) => {
+    const staged = pendingFiles.find(p => p.tempId === tempId);
+    if (staged?.previewUrl) URL.revokeObjectURL(staged.previewUrl);
+    setPendingFiles(prev => prev.filter(p => p.tempId !== tempId));
+    setTask((prev: any) => ({
+      ...prev,
+      attachments: prev.attachments?.filter((a: any) => a.id !== tempId)
+    }));
+    if (editingAttachmentId === tempId) {
+      setEditingAttachmentId(null);
+      setEditingAttachmentName("");
+    }
+    toast.success("Staged file removed");
+  };
+
+  const handleStartRenameAttachment = (attachmentId: string, currentName: string) => {
+    setEditingAttachmentId(attachmentId);
+    setEditingAttachmentName(currentName || "");
+  };
+
+  const handleCancelRenameAttachment = () => {
+    setEditingAttachmentId(null);
+    setEditingAttachmentName("");
+  };
+
+  const handleSaveRenameAttachment = async (item: any) => {
+    const trimmed = editingAttachmentName.trim();
+    if (!trimmed) {
+      toast.error("File name is required.");
+      return;
+    }
+    const sec = validateFileSecurity(trimmed);
+    if (!sec.safe) {
+      toast.error(sec.error || "Invalid file name.");
+      return;
+    }
+
+    if (item.is_temp) {
+      setPendingFiles(prev => prev.map(p => p.tempId === item.id ? { ...p, name: trimmed } : p));
+      setTask((prev: any) => ({
+        ...prev,
+        attachments: prev.attachments?.map((a: any) => a.id === item.id ? { ...a, file_name: trimmed } : a)
+      }));
+      setEditingAttachmentId(null);
+      setEditingAttachmentName("");
+      toast.success("Staged file name updated");
+      return;
+    }
+
+    try {
+      setRenamingAttachmentLoading(true);
+      const res = await renameTaskAttachment(taskId, item.id, trimmed);
+      if (res?.error) throw new Error(res.error);
+      setTask((prev: any) => ({
+        ...prev,
+        attachments: prev.attachments?.map((a: any) => a.id === item.id ? { ...a, file_name: trimmed } : a)
+      }));
+      setEditingAttachmentId(null);
+      setEditingAttachmentName("");
+      toast.success("Attachment renamed successfully");
+    } catch (err: any) {
+      toast.error(`Failed to rename attachment: ${err?.message || "Unknown error"}`);
+    } finally {
+      setRenamingAttachmentLoading(false);
+    }
+  };
+
   const handleDeleteAttachment = async (attachmentId: string) => {
-    if (!(await confirmAction("Are you sure you want to delete this attachment? This action cannot be undone."))) return;
+    if (!(await confirmAction("Are you sure you want to remove this attachment? This action cannot be undone."))) return;
     try {
       setSaveRemarksLoading(true);
       const res = await deleteTaskAttachment(taskId, attachmentId);
@@ -815,9 +911,9 @@ export default function TaskExecutionController({
         ...prev,
         attachments: prev.attachments?.filter((a: any) => a.id !== attachmentId)
       }));
-      toast.success("Attachment deleted successfully");
+      toast.success("Attachment removed successfully");
     } catch (err: any) {
-      toast.error(`Failed to delete attachment: ${err.message}`);
+      toast.error(`Failed to remove attachment: ${err.message}`);
     } finally {
       batchSavingRef.current = false;
       setSaveRemarksLoading(false);
@@ -850,19 +946,26 @@ export default function TaskExecutionController({
     setSaveRemarksLoading(true);
     setError(null);
     try {
-      // Step 1: Upload pending files separately (Phase T6)
+      // Step 1: Upload pending files directly via signed storage URL (supports up to 100MB & all safe formats)
       const attachmentIds: string[] = [];
       const newAttachments: any[] = [];
-      for (const file of pendingFiles) {
-        const reader = new FileReader();
-        const dataUrl = await new Promise<string>((resolve, reject) => {
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
-        });
-        const att = await createTaskAttachment(taskId, file.name, dataUrl, file.size);
+      const supabaseClient = pendingFiles.length > 0 ? createBrowserClient() : null;
+      for (const pending of pendingFiles) {
+        const initRes = await initializeTaskAttachmentUpload(taskId, pending.name, pending.file.size);
+        if ((initRes as any)?.error || !(initRes as any)?.token || !(initRes as any)?.path) {
+          throw new Error((initRes as any)?.error || `Failed to prepare upload for "${pending.name}".`);
+        }
+
+        const { error: uploadErr } = await supabaseClient!.storage
+          .from("ticket-attachments")
+          .uploadToSignedUrl((initRes as any).path, (initRes as any).token, pending.file);
+        if (uploadErr) {
+          throw new Error(`Storage upload failed for "${pending.name}": ${uploadErr.message}`);
+        }
+
+        const att = await createTaskAttachment(taskId, pending.name, (initRes as any).storageUrl, pending.file.size);
         if (!att || (att as any).error || !att.id) {
-          throw new Error((att as any)?.error || `Failed to upload attachment "${file.name}".`);
+          throw new Error((att as any)?.error || `Failed to save attachment "${pending.name}".`);
         }
         attachmentIds.push(att.id);
         newAttachments.push(att);
@@ -1020,6 +1123,7 @@ export default function TaskExecutionController({
       setPendingDepartment(null);
       setPendingChecklists([]);
       setEditedChecklists({});
+      pendingFiles.forEach(p => { if (p.previewUrl) URL.revokeObjectURL(p.previewUrl); });
       setPendingFiles([]);
       setRemarksDraft("");
 
@@ -2116,49 +2220,134 @@ export default function TaskExecutionController({
                 {activeTab === 'attachments' && (
                   <div className="space-y-4">
                     {!readOnly && canEditAux && (
-                      <div className="flex items-center gap-2">
-                        <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input type="file" multiple ref={fileInputRef} onChange={handleFileChange} className="hidden" />
                         <AppButton variant="secondary" size="sm" onClick={triggerFileSelect} leftIcon={<Paperclip className="w-3.5 h-3.5" />}>
                           Upload attachment
                         </AppButton>
+                        <span className="text-xs text-muted">
+                          Supports all safe document and file formats (up to 100 MB)
+                        </span>
                       </div>
                     )}
                     {task.attachments && task.attachments.length > 0 ? (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         {task.attachments.map((item: any) => {
-                          const isProxied = item.id && (item.file_url?.startsWith('storage:') || !item.file_url?.startsWith('http'));
-                          const viewUrl = isProxied
-                            ? `/api/proxy-attachment/${item.id}`
-                            : item.file_url;
-                          const downloadUrl = isProxied
-                            ? `/api/proxy-attachment/${item.id}?download=1`
-                            : (item.file_url ? `${item.file_url}${item.file_url.includes('?') ? '&' : '?'}download=1` : item.file_url);
+                          const isTemp = Boolean(item.is_temp);
+                          const isProxied = !isTemp && item.id && (item.file_url?.startsWith('storage:') || !item.file_url?.startsWith('http'));
+                          const viewUrl = isTemp
+                            ? item.preview_url
+                            : (isProxied ? `/api/proxy-attachment/${item.id}` : item.file_url);
+                          const downloadUrl = isTemp
+                            ? item.preview_url
+                            : (isProxied
+                              ? `/api/proxy-attachment/${item.id}?download=1`
+                              : (item.file_url ? `${item.file_url}${item.file_url.includes('?') ? '&' : '?'}download=1` : item.file_url));
+                          const canModifyAttachment = !readOnly && !effectivelyFrozenForUser && (
+                            isTemp
+                              ? canEditAux
+                              : (isOwnerOrExecutor || Boolean(item.uploaded_by && item.uploaded_by === currentUid))
+                          );
+                          const isEditingThis = editingAttachmentId === item.id;
 
                           return (
-                            <div key={item.id} className="flex items-center justify-between rounded-md border border-border bg-surface p-3">
-                              <span className="truncate pr-2 text-[13px] font-medium text-foreground" title={item.file_name}>{item.file_name}</span>
-                              {viewUrl && (
-                                <div className="flex items-center gap-3 shrink-0">
-                                  <a href={viewUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-[12.5px] font-medium text-accent-soft-text hover:underline" title="View attachment">
-                                    <Eye className="w-3.5 h-3.5" /> View
-                                  </a>
-                                  <a href={downloadUrl} download={item.file_name || "Attachment"} className="flex items-center gap-1 text-[12.5px] font-medium text-accent-soft-text hover:underline" title="Download attachment">
-                                    <Download className="w-3.5 h-3.5" /> Download
-                                  </a>
-                                  {roleCode === 'SUPER_ADMIN' && !item.is_temp && (
+                            <div key={item.id} className="flex flex-col gap-2 rounded-md border border-border bg-surface p-3">
+                              {isEditingThis ? (
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <input
+                                    type="text"
+                                    value={editingAttachmentName}
+                                    onChange={(e) => setEditingAttachmentName(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        handleSaveRenameAttachment(item);
+                                      } else if (e.key === 'Escape') {
+                                        e.preventDefault();
+                                        handleCancelRenameAttachment();
+                                      }
+                                    }}
+                                    className="min-w-0 flex-1 rounded-md border border-border bg-sunken px-2.5 py-1.5 text-[13px] text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                    aria-label="Edit file name"
+                                    disabled={renamingAttachmentLoading}
+                                    autoFocus
+                                  />
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <AppButton
+                                      variant="primary"
+                                      size="sm"
+                                      type="button"
+                                      onClick={() => handleSaveRenameAttachment(item)}
+                                      disabled={renamingAttachmentLoading}
+                                      className="h-8 px-2.5 text-xs"
+                                    >
+                                      {renamingAttachmentLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />} Save
+                                    </AppButton>
                                     <AppButton
                                       variant="ghost"
                                       size="sm"
-                                      onClick={(e) => {
-                                        e.preventDefault();
-                                        handleDeleteAttachment(item.id);
-                                      }}
-                                      className="h-auto px-1 text-[12.5px] text-danger-text"
-                                      title="Delete attachment"
+                                      type="button"
+                                      onClick={handleCancelRenameAttachment}
+                                      disabled={renamingAttachmentLoading}
+                                      className="h-8 px-2 text-xs"
                                     >
-                                      <Trash2 className="w-3.5 h-3.5" /> Delete
+                                      <X className="w-3.5 h-3.5" /> Cancel
                                     </AppButton>
-                                  )}
+                                  </div>
+                                </div>
+                              ) : (
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                                    <span className="truncate text-[13px] font-medium text-foreground" title={item.file_name}>{item.file_name}</span>
+                                    {isTemp && (
+                                      <span className="shrink-0 rounded bg-warning-soft px-1.5 py-0.5 text-[11px] font-medium text-warning">
+                                        Staged
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                    {viewUrl && (
+                                      <a href={viewUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center gap-1 text-[12.5px] font-medium text-accent-soft-text hover:underline" title="View attachment">
+                                        <Eye className="w-3.5 h-3.5" /> View
+                                      </a>
+                                    )}
+                                    {downloadUrl && (
+                                      <a href={downloadUrl} download={item.file_name || "Attachment"} className="inline-flex min-h-8 items-center gap-1 text-[12.5px] font-medium text-accent-soft-text hover:underline" title="Download attachment">
+                                        <Download className="w-3.5 h-3.5" /> Download
+                                      </a>
+                                    )}
+                                    {canModifyAttachment && (
+                                      <AppButton
+                                        variant="ghost"
+                                        size="sm"
+                                        type="button"
+                                        onClick={() => handleStartRenameAttachment(item.id, item.file_name)}
+                                        className="h-8 px-1.5 text-[12.5px] text-muted hover:text-foreground"
+                                        title="Edit attachment name"
+                                      >
+                                        <Pencil className="w-3.5 h-3.5" /> Edit
+                                      </AppButton>
+                                    )}
+                                    {canModifyAttachment && (
+                                      <AppButton
+                                        variant="ghost"
+                                        size="sm"
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.preventDefault();
+                                          if (isTemp) {
+                                            handleRemoveStagedAttachment(item.id);
+                                          } else {
+                                            handleDeleteAttachment(item.id);
+                                          }
+                                        }}
+                                        className="h-8 px-1.5 text-[12.5px] text-danger-text"
+                                        title="Remove attachment"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" /> Remove
+                                      </AppButton>
+                                    )}
+                                  </div>
                                 </div>
                               )}
                             </div>
