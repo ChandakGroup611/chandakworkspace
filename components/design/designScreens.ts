@@ -29,6 +29,7 @@ export type ActiveTabType =
   | "SUB_PROJECTS"
   | "PROJECTS"
   | "AUTHORITIES"
+  | "INDEX_GROUPS"
   | "TEMPLATES"
   | "REPORTS" 
   | "RBAC"
@@ -53,6 +54,7 @@ export const DESIGN_ROUTE_TABS: Record<string, ActiveTabType> = {
   "sub-projects": "SUB_PROJECTS", subprojects: "SUB_PROJECTS", wings: "SUB_PROJECTS",
   projects: "PROJECTS", "project-master": "PROJECTS", "projects-master": "PROJECTS",
   authorities: "AUTHORITIES",
+  "index-groups": "INDEX_GROUPS", "dms-index-groups": "INDEX_GROUPS", "index-grouping": "INDEX_GROUPS",
   templates: "TEMPLATES", backup: "TEMPLATES",
   rbac: "RBAC", access: "RBAC", governance: "RBAC",
   masters: "MASTERS", settings: "MASTERS",
@@ -108,6 +110,7 @@ export const SCREEN_TITLE: Record<ActiveTabType, string> = {
   SUB_PACKAGES: "Sub-packages",
   CATEGORIES: "Categories",
   AUTHORITIES: "Authorities",
+  INDEX_GROUPS: "DMS index groups",
   TEMPLATES: "Templates",
 };
 

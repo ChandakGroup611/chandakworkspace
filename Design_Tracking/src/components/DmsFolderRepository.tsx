@@ -113,6 +113,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
   const [folderSearchQuery, setFolderSearchQuery] = useState<string>("");
 
   const [documents, setDocuments] = useState<DmsDocumentSummary[]>([]);
+  const [listIndexFields, setListIndexFields] = useState<{ id: string; label: string; groupName: string }[]>([]);
   const [isLoadingDocuments, setIsLoadingDocuments] = useState<boolean>(false);
   const [docSearchQuery, setDocSearchQuery] = useState<string>("");
   const [docTypeFilter, setDocTypeFilter] = useState<string>("ALL");
@@ -385,10 +386,12 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
       });
       if (res.success && res.documents) {
         setDocuments(res.documents);
+        setListIndexFields(res.listFields || []);
         setFolderRights(res.folderRights || null);
         setDocsError(null);
       } else {
         setDocuments([]);
+        setListIndexFields([]);
         setFolderRights(null);
         setDocsError(res.error || "Could not load documents.");
       }
@@ -1925,23 +1928,28 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                   {visibleCols.version && <th className="py-2.5 px-3">Version</th>}
                   {visibleCols.qc && <th className="py-2.5 px-3">Status</th>}
                   {visibleCols.lock && <th className="py-2.5 px-3">Lock</th>}
+                  {listIndexFields.map((lf) => (
+                    <th key={lf.id} className="py-2.5 px-3 whitespace-nowrap" title={lf.groupName ? `${lf.groupName}: ${lf.label}` : lf.label}>
+                      {lf.label}
+                    </th>
+                  ))}
                   <th className="py-2.5 px-3 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {docsError ? (
                   <tr>
-                    <td colSpan={13} className="py-12 text-center text-muted-foreground">{docsError}</td>
+                    <td colSpan={13 + listIndexFields.length} className="py-12 text-center text-muted-foreground">{docsError}</td>
                   </tr>
                 ) : isLoadingDocuments ? (
                   <tr>
-                    <td colSpan={13} className="py-12 text-center text-muted-foreground">
+                    <td colSpan={13 + listIndexFields.length} className="py-12 text-center text-muted-foreground">
                       Loading folder documents…
                     </td>
                   </tr>
                   ) : displayedDocuments.length === 0 ? (
                   <tr>
-                    <td colSpan={13} className="py-12 text-center text-muted-foreground space-y-2">
+                    <td colSpan={13 + listIndexFields.length} className="py-12 text-center text-muted-foreground space-y-2">
                       <FileText className="h-8 w-8 mx-auto opacity-40" />
                       <p className="font-medium text-xs">{favouritesOnly ? "No favourite documents in this folder." : "No documents in this folder."}</p>
                       {!favouritesOnly && folderRights?.upload && (
@@ -2076,6 +2084,12 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                           </span>
                         </td>
                       )}
+
+                      {listIndexFields.map((lf) => (
+                        <td key={lf.id} className="py-2.5 px-3 text-xs text-foreground max-w-[160px] truncate" title={doc.fieldValues?.[lf.id] || ""}>
+                          {doc.fieldValues?.[lf.id] || "—"}
+                        </td>
+                      ))}
 
                       <td className="py-2.5 px-3 text-right">
                         <div className="relative flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>

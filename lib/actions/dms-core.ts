@@ -109,10 +109,14 @@ export interface DmsFieldDefinitionItem {
   id: string;
   fieldKey: string;
   fieldLabel: string;
-  dataType: "TEXT" | "NUMBER" | "DATE" | "DROPDOWN" | "BOOLEAN";
+  dataType: "TEXT" | "TEXTAREA" | "NUMBER" | "DATE" | "DROPDOWN" | "BOOLEAN";
   isRequired: boolean;
   defaultValue?: string;
+  placeholder?: string;
   dropdownOptions?: string[];
+  fieldGroupId?: string;
+  fieldGroupName?: string;
+  sortOrder?: number;
 }
 
 export interface DmsDocTypeItem {
@@ -615,6 +619,7 @@ export async function fetchFolderDocumentsAction(params: {
 }): Promise<{
   success: boolean;
   documents?: DmsDocumentSummary[];
+  listFields?: { id: string; label: string; groupName: string }[];
   totalCount?: number;
   folderRights?: DmsRights;
   error?: string;
@@ -682,16 +687,81 @@ export async function fetchFolderDocumentsAction(params: {
     }
 
     const page = visible.slice(offset, offset + limit);
+    const pageDocIds = page.map((r: any) => String(r.id));
 
-    const names = await namesFor(
-      page.flatMap((r: any) => {
-        const l = Array.isArray(r.dms_document_locks) ? r.dms_document_locks[0] : r.dms_document_locks;
-        return [r.created_by, l?.locked_by];
-      })
-    );
+    const [names, userDeptId, listGroupRes, listDeptMapsRes, listFieldDefsRes] = await Promise.all([
+      namesFor(
+        page.flatMap((r: any) => {
+          const l = Array.isArray(r.dms_document_locks) ? r.dms_document_locks[0] : r.dms_document_locks;
+          return [r.created_by, l?.locked_by];
+        })
+      ),
+      resolveUserDesignDepartmentId(actor.id),
+      supabaseAdmin
+        .from("dms_field_groups")
+        .select("id, name, is_common, is_active")
+        .is("deleted_at", null)
+        .eq("is_active", true),
+      supabaseAdmin.from("dms_field_group_departments").select("field_group_id, department_id"),
+      supabaseAdmin
+        .from("dms_field_definitions")
+        .select("id, field_group_id, field_label, sort_order, is_active, show_in_list")
+        .is("deleted_at", null)
+        .eq("is_active", true)
+        .eq("show_in_list", true)
+        .order("sort_order", { ascending: true })
+        .order("field_label", { ascending: true }),
+    ]);
+
+    const deptIdsByGroup = new Map<string, string[]>();
+    for (const m of listDeptMapsRes.data || []) {
+      const gid = String(m.field_group_id);
+      const arr = deptIdsByGroup.get(gid) || [];
+      arr.push(String(m.department_id));
+      deptIdsByGroup.set(gid, arr);
+    }
+    const allowedGroupName = new Map<string, string>();
+    for (const g of listGroupRes.data || []) {
+      const gid = String(g.id);
+      const depts = deptIdsByGroup.get(gid) || [];
+      const ok = actor.base.admin || Boolean(g.is_common) || (userDeptId ? depts.includes(userDeptId) : false);
+      if (ok) allowedGroupName.set(gid, String(g.name || ""));
+    }
+    const listFields = (listFieldDefsRes.data || [])
+      .filter((f: any) => allowedGroupName.has(String(f.field_group_id)))
+      .map((f: any) => ({
+        id: String(f.id),
+        label: String(f.field_label || "Field"),
+        groupName: allowedGroupName.get(String(f.field_group_id)) || "",
+      }));
+
+    const fieldValuesByDoc = new Map<string, Record<string, string>>();
+    if (listFields.length > 0 && pageDocIds.length > 0) {
+      const { data: fvals } = await supabaseAdmin
+        .from("dms_field_values")
+        .select("document_id, field_definition_id, text_value, number_value, date_value, json_value")
+        .in("document_id", pageDocIds)
+        .in("field_definition_id", listFields.map((f) => f.id));
+      for (const v of fvals || []) {
+        const docId = String(v.document_id);
+        const val =
+          v.text_value ??
+          (v.number_value !== null ? String(v.number_value) : null) ??
+          v.date_value ??
+          (v.json_value !== null ? (v.json_value ? "Yes" : "No") : "");
+        const rec = fieldValuesByDoc.get(docId) || {};
+        rec[String(v.field_definition_id)] = String(val ?? "");
+        fieldValuesByDoc.set(docId, rec);
+      }
+    }
+
     return {
       success: true,
-      documents: page.map((r: any) => summarize(r, r._rights, actor.id, names)),
+      documents: page.map((r: any) => ({
+        ...summarize(r, r._rights, actor.id, names),
+        fieldValues: fieldValuesByDoc.get(String(r.id)) || {},
+      })),
+      listFields,
       // Never expose raw SQL count that includes restricted/private files.
       totalCount: exhausted ? visible.length : visible.length + 1,
       folderRights: fr,
@@ -705,7 +775,7 @@ export async function fetchDocumentDetailAction(documentId: string): Promise<
   Result<{
     document: DmsDocumentSummary;
     versions: DmsVersionItem[];
-    fields: { id: string; label: string; value: string }[];
+    fields: { id: string; label: string; value: string; groupName?: string }[];
     activity: DmsActivityItem[];
     folderName: string;
   }>
@@ -728,7 +798,7 @@ export async function fetchDocumentDetailAction(documentId: string): Promise<
       supabaseAdmin.from("dms_qc_approvals").select("version_no, status, decision_comment, decided_by").eq("document_id", documentId),
       supabaseAdmin
         .from("dms_field_values")
-        .select("field_definition_id, text_value, number_value, date_value, json_value, dms_field_definitions ( field_label )")
+        .select("field_definition_id, text_value, number_value, date_value, json_value, dms_field_definitions ( field_label, show_in_detail, sort_order, dms_field_groups ( name ) )")
         .eq("document_id", documentId),
       supabaseAdmin
         .from("dms_audit_logs")
@@ -773,12 +843,27 @@ export async function fetchDocumentDetailAction(documentId: string): Promise<
         };
       }),
       fields: (values || [])
-        .filter((v: any) => !hidden.has(v.field_definition_id))
+        .filter((v: any) => {
+          if (hidden.has(v.field_definition_id)) return false;
+          const def = Array.isArray(v.dms_field_definitions) ? v.dms_field_definitions[0] : v.dms_field_definitions;
+          return def?.show_in_detail !== false;
+        })
+        .sort((a: any, b: any) => {
+          const da = Array.isArray(a.dms_field_definitions) ? a.dms_field_definitions[0] : a.dms_field_definitions;
+          const db = Array.isArray(b.dms_field_definitions) ? b.dms_field_definitions[0] : b.dms_field_definitions;
+          return Number(da?.sort_order ?? 0) - Number(db?.sort_order ?? 0);
+        })
         .map((v: any) => {
           const def = Array.isArray(v.dms_field_definitions) ? v.dms_field_definitions[0] : v.dms_field_definitions;
+          const grp = Array.isArray(def?.dms_field_groups) ? def.dms_field_groups[0] : def?.dms_field_groups;
           const value =
             v.text_value ?? (v.number_value !== null ? String(v.number_value) : null) ?? v.date_value ?? (v.json_value !== null ? (v.json_value ? "Yes" : "No") : "");
-          return { id: v.field_definition_id, label: def?.field_label || "Field", value: String(value ?? "") };
+          return {
+            id: v.field_definition_id,
+            label: def?.field_label || "Field",
+            value: String(value ?? ""),
+            groupName: grp?.name ? String(grp.name) : undefined,
+          };
         }),
       activity: (activity || []).map((a: any) => ({ action: a.action, actorEmail: a.actor_email, details: a.details || {}, createdAt: a.created_at })),
     };
@@ -803,7 +888,7 @@ export async function fetchDocTypesAndFieldsAction(
   try {
     const actor = await dmsActor();
     const wsId = await resolveWorkspaceId(workspaceId);
-    const [{ data: types, error }, { data: fields }, hidden, { data: deptMaps }, { data: depts }, userDeptId] = await Promise.all([
+    const [{ data: types, error }, { data: fields }, hidden, { data: deptMaps }, { data: depts }, userDeptId, { data: fgRows }, { data: fgDeptMaps }] = await Promise.all([
       supabaseAdmin
         .from("dms_doc_types")
         .select("id, code, name, description, is_common")
@@ -812,9 +897,12 @@ export async function fetchDocTypesAndFieldsAction(
         .order("name"),
       supabaseAdmin
         .from("dms_field_definitions")
-        .select("id, field_key, field_label, data_type, is_required, default_value, dropdown_options")
+        .select("id, field_group_id, field_key, field_label, data_type, is_required, default_value, placeholder, dropdown_options, sort_order, show_on_upload, is_active")
         .is("deleted_at", null)
-        .order("field_label"),
+        .eq("is_active", true)
+        .eq("show_on_upload", true)
+        .order("sort_order", { ascending: true })
+        .order("field_label", { ascending: true }),
       wsId ? hiddenFieldIds(actor, wsId) : Promise.resolve(new Set<string>()),
       supabaseAdmin.from("dms_doc_type_departments").select("doc_type_id, department_id"),
       supabaseAdmin
@@ -825,6 +913,13 @@ export async function fetchDocTypesAndFieldsAction(
         .order("sort_order")
         .order("name"),
       resolveUserDesignDepartmentId(actor.id),
+      supabaseAdmin
+        .from("dms_field_groups")
+        .select("id, name, is_common, is_active")
+        .is("deleted_at", null)
+        .eq("is_active", true)
+        .order("name"),
+      supabaseAdmin.from("dms_field_group_departments").select("field_group_id, department_id"),
     ]);
     if (error) throw error;
 
@@ -838,8 +933,26 @@ export async function fetchDocTypesAndFieldsAction(
       deptIdsByDocType.set(m.doc_type_id, list);
     }
 
+    const fgDeptIds = new Map<string, string[]>();
+    for (const m of fgDeptMaps || []) {
+      const gid = String(m.field_group_id);
+      const list = fgDeptIds.get(gid) || [];
+      list.push(String(m.department_id));
+      fgDeptIds.set(gid, list);
+    }
+    const allowedGroupNameById = new Map<string, string>();
+    for (const g of fgRows || []) {
+      const gid = String(g.id);
+      const mapped = fgDeptIds.get(gid) || [];
+      const visibleToActor =
+        actor.base.admin ||
+        Boolean(g.is_common) ||
+        (userDeptId ? mapped.includes(userDeptId) : false);
+      if (visibleToActor) allowedGroupNameById.set(gid, String(g.name || ""));
+    }
+
     const defs: DmsFieldDefinitionItem[] = (fields || [])
-      .filter((f: any) => !hidden.has(f.id))
+      .filter((f: any) => !hidden.has(f.id) && allowedGroupNameById.has(String(f.field_group_id)))
       .map((f: any) => ({
         id: f.id,
         fieldKey: f.field_key,
@@ -847,7 +960,11 @@ export async function fetchDocTypesAndFieldsAction(
         dataType: String(f.data_type || "TEXT").toUpperCase() as DmsFieldDefinitionItem["dataType"],
         isRequired: !!f.is_required,
         defaultValue: f.default_value || undefined,
+        placeholder: f.placeholder || undefined,
         dropdownOptions: Array.isArray(f.dropdown_options) ? f.dropdown_options : [],
+        fieldGroupId: String(f.field_group_id),
+        fieldGroupName: allowedGroupNameById.get(String(f.field_group_id)) || undefined,
+        sortOrder: Number(f.sort_order ?? 0),
       }));
 
     const allDocTypes: DmsDocTypeItem[] = (types || []).map((t: any) => {

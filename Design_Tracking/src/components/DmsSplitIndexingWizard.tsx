@@ -1045,91 +1045,132 @@ export const DmsSplitIndexingWizard: React.FC<DmsSplitIndexingWizardProps> = ({
                 />
               </div>
 
-              {/* Dynamic Field Group Generated Schema */}
-              {currentDocType?.fieldDefinitions && currentDocType.fieldDefinitions.length > 0 && (
-                <div className="pt-3 border-t border-border space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-muted-foreground">
-                      Extended metadata attributes
-                    </span>
-                    <span className="text-xs font-mono text-primary">
-                      {currentDocType.fieldDefinitions.length} Dynamic fields
-                    </span>
-                  </div>
+              {/* Dynamic Index Group Schema */}
+              {currentDocType?.fieldDefinitions && currentDocType.fieldDefinitions.length > 0 && (() => {
+                const grouped = new Map<string, typeof currentDocType.fieldDefinitions>();
+                for (const fld of currentDocType.fieldDefinitions) {
+                  const gName = fld.fieldGroupName || "Indexing fields";
+                  const arr = grouped.get(gName) || [];
+                  arr.push(fld);
+                  grouped.set(gName, arr);
+                }
+                return (
+                  <div className="pt-3 border-t border-border space-y-4">
+                    {Array.from(grouped.entries()).map(([groupName, groupFields]) => (
+                      <div key={groupName} className="space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold text-foreground">
+                            Index group · {groupName}
+                          </span>
+                          <span className="text-xs font-mono text-primary">
+                            {groupFields.length} {groupFields.length === 1 ? "field" : "fields"}
+                          </span>
+                        </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {currentDocType.fieldDefinitions.map((field) => {
-                      const requiredField = field.isRequired && !isDocumentNumberField(field);
-                      return (
-                      <div key={field.id}>
-                        <label className="text-xs font-medium text-foreground flex items-center gap-1">
-                          <span>{field.fieldLabel}</span>
-                          {requiredField && <span className="text-danger-text">*</span>}
-                        </label>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          {groupFields.map((field) => {
+                            const requiredField = field.isRequired && !isDocumentNumberField(field);
+                            return (
+                              <div key={field.id} className={field.dataType === "TEXTAREA" ? "sm:col-span-2" : ""}>
+                                <label className="text-xs font-medium text-foreground flex items-center gap-1">
+                                  <span>{field.fieldLabel}</span>
+                                  {requiredField && <span className="text-danger-text">*</span>}
+                                </label>
 
-                        {field.dataType === "DROPDOWN" && field.dropdownOptions ? (
-                          <select
-                            value={customFieldValues[field.id] || ""}
-                            onChange={(e) =>
-                              setCustomFieldValues((prev) => ({
-                                ...prev,
-                                [field.id]: e.target.value,
-                              }))
-                            }
-                            className="w-full mt-1 text-xs rounded-md bg-surface border border-border p-2 text-foreground"
-                          >
-                            <option value="">Select option…</option>
-                            {field.dropdownOptions.map((opt) => (
-                              <option key={opt} value={opt}>
-                                {opt}
-                              </option>
-                            ))}
-                          </select>
-                        ) : field.dataType === "DATE" ? (
-                          <input
-                            type="date"
-                            value={customFieldValues[field.id] || ""}
-                            onChange={(e) =>
-                              setCustomFieldValues((prev) => ({
-                                ...prev,
-                                [field.id]: e.target.value,
-                              }))
-                            }
-                            className="w-full mt-1 text-xs rounded-md bg-surface border border-border p-2 text-foreground"
-                          />
-                        ) : field.dataType === "NUMBER" ? (
-                          <input
-                            type="number"
-                            value={customFieldValues[field.id] || ""}
-                            onChange={(e) =>
-                              setCustomFieldValues((prev) => ({
-                                ...prev,
-                                [field.id]: Number(e.target.value),
-                              }))
-                            }
-                            placeholder="0"
-                            className="w-full mt-1 text-xs rounded-md bg-surface border border-border p-2 text-foreground"
-                          />
-                        ) : (
-                          <input
-                            type="text"
-                            value={customFieldValues[field.id] || ""}
-                            onChange={(e) =>
-                              setCustomFieldValues((prev) => ({
-                                ...prev,
-                                [field.id]: e.target.value,
-                              }))
-                            }
-                            placeholder={field.defaultValue || "Enter value..."}
-                            className="w-full mt-1 text-xs rounded-md bg-surface border border-border p-2 text-foreground"
-                          />
-                        )}
+                                {field.dataType === "DROPDOWN" && field.dropdownOptions ? (
+                                  <select
+                                    value={customFieldValues[field.id] ?? field.defaultValue ?? ""}
+                                    onChange={(e) =>
+                                      setCustomFieldValues((prev) => ({
+                                        ...prev,
+                                        [field.id]: e.target.value,
+                                      }))
+                                    }
+                                    className="w-full mt-1 text-xs rounded-md bg-surface border border-border p-2 text-foreground"
+                                  >
+                                    <option value="">Select option…</option>
+                                    {field.dropdownOptions.map((opt) => (
+                                      <option key={opt} value={opt}>
+                                        {opt}
+                                      </option>
+                                    ))}
+                                  </select>
+                                ) : field.dataType === "DATE" ? (
+                                  <input
+                                    type="date"
+                                    value={customFieldValues[field.id] || ""}
+                                    onChange={(e) =>
+                                      setCustomFieldValues((prev) => ({
+                                        ...prev,
+                                        [field.id]: e.target.value,
+                                      }))
+                                    }
+                                    className="w-full mt-1 text-xs rounded-md bg-surface border border-border p-2 text-foreground"
+                                  />
+                                ) : field.dataType === "NUMBER" ? (
+                                  <input
+                                    type="number"
+                                    value={customFieldValues[field.id] ?? ""}
+                                    onChange={(e) =>
+                                      setCustomFieldValues((prev) => ({
+                                        ...prev,
+                                        [field.id]: e.target.value === "" ? "" : Number(e.target.value),
+                                      }))
+                                    }
+                                    placeholder={field.placeholder || "0"}
+                                    className="w-full mt-1 text-xs rounded-md bg-surface border border-border p-2 text-foreground"
+                                  />
+                                ) : field.dataType === "TEXTAREA" ? (
+                                  <textarea
+                                    rows={2}
+                                    value={customFieldValues[field.id] || ""}
+                                    onChange={(e) =>
+                                      setCustomFieldValues((prev) => ({
+                                        ...prev,
+                                        [field.id]: e.target.value,
+                                      }))
+                                    }
+                                    placeholder={field.placeholder || field.defaultValue || "Enter description…"}
+                                    className="w-full mt-1 text-xs rounded-md bg-surface border border-border p-2 text-foreground"
+                                  />
+                                ) : field.dataType === "BOOLEAN" ? (
+                                  <label className="mt-2 inline-flex items-center gap-2 text-xs text-foreground cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={Boolean(customFieldValues[field.id])}
+                                      onChange={(e) =>
+                                        setCustomFieldValues((prev) => ({
+                                          ...prev,
+                                          [field.id]: e.target.checked,
+                                        }))
+                                      }
+                                      className="h-4 w-4 rounded border-border accent-primary"
+                                    />
+                                    <span>{field.placeholder || "Yes"}</span>
+                                  </label>
+                                ) : (
+                                  <input
+                                    type="text"
+                                    value={customFieldValues[field.id] || ""}
+                                    onChange={(e) =>
+                                      setCustomFieldValues((prev) => ({
+                                        ...prev,
+                                        [field.id]: e.target.value,
+                                      }))
+                                    }
+                                    placeholder={field.placeholder || field.defaultValue || "Enter value…"}
+                                    className="w-full mt-1 text-xs rounded-md bg-surface border border-border p-2 text-foreground"
+                                  />
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
-                    );
-                    })}
+                    ))}
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               {/* Document-level RBAC (filtered by folder access) */}
               <div className="pt-3 border-t border-border space-y-2">

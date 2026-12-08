@@ -73,7 +73,7 @@ interface Props {
 export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], initialTab = "details", initialEditing = false, onChanged }: Props) {
   const [doc, setDoc] = useState<DmsDocumentSummary | null>(null);
   const [versions, setVersions] = useState<DmsVersionItem[]>([]);
-  const [fields, setFields] = useState<{ id: string; label: string; value: string }[]>([]);
+  const [fields, setFields] = useState<{ id: string; label: string; value: string; groupName?: string }[]>([]);
   const [activity, setActivity] = useState<DmsActivityItem[]>([]);
   const [tab, setTab] = useState<"details" | "versions" | "activity">(initialTab);
   const [busy, setBusy] = useState(false);
@@ -808,7 +808,6 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
                 ["Added by", doc.createdByName || ""],
                 ["Added", when(doc.createdAt)],
                 ["Last changed", when(doc.updatedAt)],
-                ...fields.map((f) => [f.label, f.value] as [string, string]),
               ].map(([k, v]) => (
                 <div key={k} className="flex justify-between gap-3">
                   <dt className="text-muted-foreground shrink-0">{k}</dt>
@@ -816,6 +815,34 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
                 </div>
               ))}
             </dl>
+            {fields.length > 0 && (() => {
+              const grouped = new Map<string, typeof fields>();
+              for (const f of fields) {
+                const gn = f.groupName || "Indexing";
+                const arr = grouped.get(gn) || [];
+                arr.push(f);
+                grouped.set(gn, arr);
+              }
+              return (
+                <div className="space-y-2">
+                  {Array.from(grouped.entries()).map(([groupName, groupFields]) => (
+                    <div key={groupName} className="rounded-lg border border-border p-2.5 space-y-1.5 bg-surface/60">
+                      <div className="text-xs font-semibold text-foreground">
+                        Index group · {groupName}
+                      </div>
+                      <dl className="space-y-1">
+                        {groupFields.map((f) => (
+                          <div key={f.id} className="flex justify-between gap-3">
+                            <dt className="text-muted-foreground shrink-0">{f.label}</dt>
+                            <dd className="text-foreground text-right break-all">{f.value || "–"}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
             <div className="rounded-lg border border-border p-2.5 space-y-1.5 bg-surface/60">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-muted-foreground">Recent audit history</span>

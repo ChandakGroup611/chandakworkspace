@@ -271,7 +271,7 @@ const designNavGroups: NavGroup[] = [
         label: "Masters setup", 
         href: "/design/masters", 
         icon: Settings2, 
-        permission: ["DESIGN_MASTERS_MANAGE", "DMS_MASTERS_MANAGE", "DESIGN_PROJECTS_MANAGE"],
+        permission: ["DESIGN_MASTERS_MANAGE", "DMS_MASTERS_MANAGE", "DMS_INDEX_GROUPS_MANAGE", "DESIGN_PROJECTS_MANAGE"],
         subItems: [
           { label: "Projects", href: "/design/projects", permission: ["DESIGN_PROJECTS_MANAGE", "DESIGN_MASTERS_MANAGE"] },
           { label: "Sub-projects", href: "/design/sub-projects", permission: ["DESIGN_PROJECTS_MANAGE", "DESIGN_MASTERS_MANAGE"] },
@@ -279,6 +279,7 @@ const designNavGroups: NavGroup[] = [
           { label: "Packages", href: "/design/packages", permission: "DESIGN_MASTERS_MANAGE" },
           { label: "Sub-packages", href: "/design/sub-packages", permission: "DESIGN_MASTERS_MANAGE" },
           { label: "Statutory authorities", href: "/design/authorities", permission: "DESIGN_MASTERS_MANAGE" },
+          { label: "DMS index groups", href: "/design/index-groups", permission: ["DMS_INDEX_GROUPS_MANAGE", "DMS_MASTERS_MANAGE", "DESIGN_MASTERS_MANAGE"] },
           { label: "Backup and templates", href: "/design/templates", permission: ["DESIGN_MASTERS_MANAGE", "DMS_MASTERS_MANAGE"] }
         ]
       },

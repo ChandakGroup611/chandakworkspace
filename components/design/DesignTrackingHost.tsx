@@ -156,6 +156,10 @@ const DesignTrashView = dynamic(() => import("../../Design_Tracking/src/componen
   ssr: false,
   loading: () => <AppTableSkeleton rows={8} />
 });
+const DmsIndexGroupsMasterView = dynamic(() => import("../../Design_Tracking/src/components/DmsIndexGroupsMasterView").then(m => m.DmsIndexGroupsMasterView), {
+  ssr: false,
+  loading: () => <AppTableSkeleton rows={6} />
+});
 const DataEntryFormsModal = dynamic(() => import("../../Design_Tracking/src/components/DataEntryFormsModal").then(m => m.DataEntryFormsModal), {
   ssr: false
 });
@@ -291,6 +295,7 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
       SUB_PROJECTS: "/design/sub-projects",
       PROJECTS: "/design/projects",
       AUTHORITIES: "/design/authorities",
+      INDEX_GROUPS: "/design/index-groups",
       TEMPLATES: "/design/templates",
       REPORTS: "/design/reports",
       RBAC: "/design/rbac",
@@ -769,6 +774,10 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
           {/* Direct Statutory Authorities View */}
           {activeTab === "AUTHORITIES" && (
             <MastersSetupView initialSubTab="AUTHORITIES" />
+          )}
+
+          {activeTab === "INDEX_GROUPS" && (
+            <DmsIndexGroupsMasterView />
           )}
 
           {/* Direct Backup & Templates View */}

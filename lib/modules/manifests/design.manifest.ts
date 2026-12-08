@@ -160,6 +160,12 @@ const designManifest: ModuleManifest = {
       description: "Configure DMS document types, metadata fields, and groups",
     },
     {
+      code: "DMS_INDEX_GROUPS_MANAGE",
+      name: "Manage DMS Index Groups",
+      category: "CONFIGURE",
+      description: "Create, edit, clone, and configure department DMS index groups and field visibility",
+    },
+    {
       code: "DMS_SETTINGS",
       name: "Manage DMS Settings & Bin",
       category: "CONFIGURE",
@@ -251,11 +257,11 @@ const designManifest: ModuleManifest = {
         },
         {
           code: "DMS_ADMIN",
-          name: "DMS Masters, Groups, Bin & Settings",
+          name: "DMS Masters, Index Groups, Bin & Settings",
           isSensitive: true,
           actions: {
             view: ["DMS_VIEW"],
-            edit: ["DMS_MASTERS_MANAGE", "DMS_SETTINGS"],
+            edit: ["DMS_MASTERS_MANAGE", "DMS_INDEX_GROUPS_MANAGE", "DMS_SETTINGS"],
           },
         },
       ],
@@ -322,6 +328,7 @@ const designManifest: ModuleManifest = {
       "DMS_QC_APPROVE",
       "DMS_SHARES_MANAGE",
       "DMS_MASTERS_MANAGE",
+      "DMS_INDEX_GROUPS_MANAGE",
       "DMS_SETTINGS",
       "DESIGN_SETTINGS",
     ],
