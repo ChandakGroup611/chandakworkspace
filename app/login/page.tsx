@@ -355,7 +355,7 @@ export default function LoginPage() {
       <div className="w-full lg:w-1/2 h-full flex flex-col overflow-y-auto bg-background lg:bg-transparent relative text-foreground">
         <LoginFormBackdrop />
         <div className="flex-1 flex items-center justify-center px-5 py-4 sm:p-6 lg:p-12 xl:p-24 relative z-10 min-h-full">
-          <div className={`w-full max-w-[440px] relative mt-6 lg:mt-0 ${formMotion.card}`}>
+          <div className={`w-full max-w-[440px] relative mt-2 lg:mt-0 ${formMotion.card}`}>
             
             {/* Crest logo badge straddling the top border */}
             <div className={formMotion.logoBadgeContainer}>
@@ -372,7 +372,7 @@ export default function LoginPage() {
             </div>
 
             {/* phones and tablets: compact animated header */}
-            <div className="login-compact-scene relative mb-3 mt-5 overflow-hidden rounded-xl lg:hidden">
+            <div className="login-compact-scene relative mb-3 mt-4 overflow-hidden rounded-xl lg:hidden">
               <LoginScene3D variant="compact" />
             </div>
 
