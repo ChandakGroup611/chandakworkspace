@@ -219,6 +219,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       const supabase = createClient();
       const { data } = supabase.auth.onAuthStateChange((event: string, session: any) => {
         if (event === "SIGNED_IN" || (event === "INITIAL_SESSION" && session?.user)) {
+          // on sign-in pages the saved theme loads on the next page instead (no colour flash mid sign-in)
+          if (typeof window !== "undefined" && /^\/(login|register|auth\/)/.test(window.location.pathname)) return;
           hydrateFromDatabase();
         } else if (event === "SIGNED_OUT") {
           hydratedFromDb.current = false;

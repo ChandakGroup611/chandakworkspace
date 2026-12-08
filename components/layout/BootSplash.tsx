@@ -32,6 +32,17 @@ export function BootSplashScript() {
 }
 
 export function BootSplash() {
+  // A sign-in code left in the address after Microsoft sign-in is tidied away once the session is set.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.pathname.startsWith("/auth") || url.pathname.startsWith("/login") || !url.searchParams.has("code")) return;
+    const t = window.setTimeout(() => {
+      url.searchParams.delete("code");
+      window.history.replaceState(window.history.state, "", url.pathname + (url.search ? url.search : "") + url.hash);
+    }, 2500);
+    return () => window.clearTimeout(t);
+  }, []);
+
   useEffect(() => {
     const html = document.documentElement;
     if (!html.classList.contains("cw-booting")) return;

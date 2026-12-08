@@ -101,6 +101,9 @@ interface UnifiedAuthData {
 
     // 1. Listen for Auth State Changes (Login, Logout, User Profile Updates)
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      // Sign-in pages move the person on themselves; refreshing them here made the login page
+      // render twice and jump before the app opened (owner, 8 Dec 2026).
+      if (typeof window !== "undefined" && /^\/(login|register|auth\/)/.test(window.location.pathname)) return;
       if (
         event === "SIGNED_IN" ||
         event === "SIGNED_OUT" ||

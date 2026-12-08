@@ -17,7 +17,6 @@ import {
   Zap,
   Bell
 } from "lucide-react";
-import ChandakLoader from "@/components/ui/ChandakLoader";
 import { LoginScene3D, sceneInk } from "@/components/auth/LoginScene3D";
 import { LoginScreensaver } from "@/components/auth/LoginScreensaver";
 import { LoginFormBackdrop, formMotion, loginBlend } from "@/components/auth/LoginFormBackdrop";
@@ -36,6 +35,32 @@ export default function LoginPage() {
   const [noticeMsg, setNoticeMsg] = useState<{ type: 'warning' | 'info' | 'error'; title: string; description: string } | null>(null);
   const [isOAuthCallback, setIsOAuthCallback] = useState(false);
   const [notifPerm, setNotifPerm] = useState<string>("granted");
+  // Hand-off (owner, 8 Dec 2026): once sign-in succeeds the form is replaced by one calm dark screen,
+  // which the gold opening on the next page continues, instead of the form flickering while we move on.
+  const [handoff, setHandoff] = useState(false);
+  const beginHandoff = () => {
+    try { sessionStorage.setItem("cw_boot_next", "1"); } catch {}
+    setHandoff(true);
+  };
+  // Safety: if the hand-off hasn't moved on within 12 s, bring the form back with a clear message.
+  useEffect(() => {
+    if (!handoff) return;
+    const t = window.setTimeout(() => {
+      if (window.location.pathname.startsWith("/login")) {
+        setHandoff(false);
+        setIsOAuthCallback(false);
+        setLoading(false);
+        setErrorMsg("Sign-in didn't finish. Try again.");
+      }
+    }, 12000);
+    return () => window.clearTimeout(t);
+  }, [handoff]);
+  // A "next" page never carries a sign-in code or another sign-in page along with it.
+  const cleanNext = (raw: string | null): string | null => {
+    if (!raw) return null;
+    if (/[?&](code|error|error_description)=/.test(raw) || /^\/(login|auth\/)/.test(raw)) return null;
+    return raw;
+  };
 
   useEffect(() => {
     if (typeof window !== "undefined" && "Notification" in window) {
@@ -115,9 +140,11 @@ export default function LoginPage() {
 
       if (accessToken) {
         setIsOAuthCallback(true);
+        beginHandoff();
       }
 
       const finalError = urlErrorDesc || urlError || hashErrorDesc || hashError;
+      if (!finalError && searchParams.get("code")) beginHandoff();
       
       if (accessToken && !finalError) {
         setIsOAuthCallback(true);
@@ -125,7 +152,7 @@ export default function LoginPage() {
         // Listen for the auth state change which sets the cookies in @supabase/ssr
         const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
           if (event === "SIGNED_IN" && session) {
-            const rawNext = searchParams.get("next");
+            const rawNext = cleanNext(searchParams.get("next"));
             const destination = await resolvePostLoginDestination(rawNext, session.user.id);
             await completeLogin(session.user, destination);
           }
@@ -194,11 +221,12 @@ export default function LoginPage() {
       } else {
         const { data: { session } } = await supabase.auth.getSession();
         if (session) {
+          beginHandoff();
           if (typeof window !== "undefined") {
             if (session.user?.id) localStorage.setItem("chandak_messenger_user_id", session.user.id);
             if (session.user?.email) localStorage.setItem("chandak_messenger_user_email", session.user.email);
           }
-          const rawNext = searchParams.get("next");
+          const rawNext = cleanNext(searchParams.get("next"));
           const destination = await resolvePostLoginDestination(rawNext, session.user.id);
           window.location.href = destination;
         }
@@ -265,12 +293,14 @@ export default function LoginPage() {
       if (error) throw error;
 
       if (data.user) {
+        beginHandoff();
         const searchParams = new URLSearchParams(window.location.search);
-        const rawNext = searchParams.get("next");
+        const rawNext = cleanNext(searchParams.get("next"));
         const destination = await resolvePostLoginDestination(rawNext, data.user.id);
         await completeLogin(data.user, destination);
       }
     } catch (err: any) {
+      setHandoff(false);
       setErrorMsg(err.message === "Invalid login credentials" ? "That email and password don't match. Check them and try again." : (err.message || "Sign-in didn't complete. Try again."));
       setLoading(false);
     }
@@ -283,7 +313,7 @@ export default function LoginPage() {
       setSsoLoading(true);
 
       const searchParams = new URLSearchParams(window.location.search);
-      const rawNext = searchParams.get("next");
+      const rawNext = cleanNext(searchParams.get("next"));
       const next = rawNext && rawNext !== "/" && !rawNext.includes("/select-module") ? rawNext : "/";
 
       // Check if user is already authenticated before initiating SSO
@@ -312,14 +342,10 @@ export default function LoginPage() {
     }
   };
 
-  if (isOAuthCallback) {
+  if (handoff || isOAuthCallback) {
     return (
-      <div className="flex h-screen w-full bg-background text-foreground font-sans overflow-hidden items-center justify-center">
-        <ChandakLoader
-          size="lg"
-          title="Signing you in…"
-          subtitle="Setting up your session"
-        />
+      <div className="cw-handoff" role="status" aria-live="polite">
+        <span className="cw-handoff-line">Signing you in…</span>
       </div>
     );
   }
