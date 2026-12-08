@@ -90,25 +90,58 @@ interface UnifiedAuthData {
   const router = useRouter();
 
   useEffect(() => {
+    // Calm sync (owner, 8 Dec 2026): pages were refreshing several times right after sign-in and at random
+    // while people worked, because every write to user_master (sign-in time, "last active" from each
+    // heartbeat, ANY user's sign-in) triggered a full refresh. Now only changes to this person's own access
+    // count, and a burst of events becomes one refresh. Role and permission changes still apply at once.
+    let myId: string | null = null;
+    let myFingerprint: string | null = null;
+    let lastUserId: string | null = null;
+    supabase.auth.getUser().then(({ data }) => {
+      myId = data?.user?.id || null;
+      lastUserId = myId;
+    }).catch(() => {});
+
+    let pending: string[] = [];
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const triggerInstantSync = (reason: string) => {
-      console.log(`[IAM] ${reason}. Instantly invalidating permission cache.`);
-      queryClient.invalidateQueries({ queryKey: ["global_auth_context"] });
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("chandak:modules-sync"));
-      }
-      router.refresh();
+      pending.push(reason);
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        const reasons = pending;
+        pending = [];
+        console.log(`[IAM] ${reasons.join(" + ")}. Refreshing permissions once.`);
+        queryClient.invalidateQueries({ queryKey: ["global_auth_context"] });
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("chandak:modules-sync"));
+        }
+        router.refresh();
+      }, 700);
     };
+    const rowUser = (payload: any, key: string) => payload?.new?.[key] ?? payload?.old?.[key] ?? null;
+    const isMine = (payload: any, key: string) => {
+      const id = rowUser(payload, key);
+      return !myId || !id || id === myId;
+    };
+    // Activity columns change on every sign-in and heartbeat; they never change what someone may do.
+    const ACTIVITY = new Set(["last_login_at", "last_active_at", "last_seen_at", "updated_at", "last_activity"]);
+    const accessFingerprint = (row: any) =>
+      row ? JSON.stringify(Object.keys(row).filter((k) => !ACTIVITY.has(k)).sort().map((k) => [k, row[k]])) : null;
 
     // 1. Listen for Auth State Changes (Login, Logout, User Profile Updates)
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       // Sign-in pages move the person on themselves; refreshing them here made the login page
       // render twice and jump before the app opened (owner, 8 Dec 2026).
       if (typeof window !== "undefined" && /^\/(login|register|auth\/)/.test(window.location.pathname)) return;
-      if (
-        event === "SIGNED_IN" ||
-        event === "SIGNED_OUT" ||
-        event === "USER_UPDATED"
-      ) {
+      // SIGNED_IN also fires when a page loads or the tab regains focus for the same person: no refresh then.
+      if (event === "SIGNED_IN") {
+        const uid = session?.user?.id || null;
+        if (uid && uid === lastUserId) return;
+        lastUserId = uid;
+        myId = uid;
+        triggerInstantSync(`Auth event: ${event}`);
+      } else if (event === "SIGNED_OUT" || event === "USER_UPDATED") {
         triggerInstantSync(`Auth event: ${event}`);
       }
     });
@@ -118,8 +151,8 @@ interface UnifiedAuthData {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'user_permission_versions' }, () => {
         triggerInstantSync("Permission version bumped");
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'user_module_access' }, () => {
-        triggerInstantSync("Module access updated");
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'user_module_access' }, (payload: any) => {
+        if (isMine(payload, "user_id")) triggerInstantSync("Module access updated");
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'module_roles' }, () => {
         triggerInstantSync("Module role definitions updated");
@@ -130,11 +163,18 @@ interface UnifiedAuthData {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'roles' }, () => {
         triggerInstantSync("Role metadata modified globally");
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'user_master' }, () => {
-        triggerInstantSync("User profile/role modified globally");
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'user_master' }, (payload: any) => {
+        if (!isMine(payload, "id")) return; // someone else's account
+        const fp = accessFingerprint(payload?.new);
+        if (payload?.eventType === "UPDATE" && fp && (myFingerprint === null || fp === myFingerprint)) {
+          myFingerprint = fp; // first sighting, or only activity times changed
+          return;
+        }
+        myFingerprint = fp;
+        triggerInstantSync("User profile/role modified");
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'user_roles' }, () => {
-        triggerInstantSync("User secondary roles modified globally");
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'user_roles' }, (payload: any) => {
+        if (isMine(payload, "user_id")) triggerInstantSync("User secondary roles modified");
       })
       .subscribe();
 
@@ -150,6 +190,7 @@ interface UnifiedAuthData {
     } catch { /* ignore */ }
 
     return () => {
+      if (timer) clearTimeout(timer);
       subscription.unsubscribe();
       supabase.removeChannel(channel);
       window.removeEventListener("chandak:rbac-updated", onLocalSync);
