@@ -151,7 +151,7 @@ function DetailPreview({ p, projects, busy, onTarget, onSave, onCancel }: {
         {s.new_head_names.length > 0 && <><h3>New cost heads</h3><ul className="plain">{s.new_head_names.map((x) => <li key={x}>{x}</li>)}</ul></>}
         {s.new_tower_names.length > 0 && <><h3>New towers</h3><p className="sub">{s.new_tower_names.join(", ")}. Set their building types under Towers &amp; set-up.</p></>}
         {(s.custom_values ?? 0) + (s.custom_problems?.length ?? 0) > 0 && <><h3>Custom field columns</h3>
-          <p className="sub">{plural(s.custom_values, "value")} read from columns matched to custom fields by their header.{s.custom_problems?.length ? " These cells do not fit their field's rules and are not saved; the rest of the file is:" : ""}</p>
+          <p className="sub">{plural(s.custom_values ?? 0, "value")} read from columns matched to custom fields by their header.{s.custom_problems?.length ? " These cells do not fit their field's rules and are not saved; the rest of the file is:" : ""}</p>
           {s.custom_problems?.length ? <ul className="plain">{s.custom_problems.map((x) => <li key={x} className="bad-text">{x}</li>)}</ul> : null}</>}
         {pl.warnings.length > 0 && <><h3>Notes from the file</h3><ul className="plain">{pl.warnings.map((w) => <li key={w}>{w}</li>)}</ul></>}
         {s.lines_not_in_file > 0 && <p className="note">{plural(s.lines_not_in_file, "line")} in the draft are not in this file and stay as they are.</p>}
