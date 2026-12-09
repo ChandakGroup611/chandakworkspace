@@ -3,6 +3,7 @@
 import { createClient } from "@/utils/supabase/server";
 import { cookies } from "next/headers";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
+import { buildWorkspaceTreeIndex } from "@/lib/utils/workspace-tree";
 
 export type ReportEntityType = "WORKSPACE" | "SUB_WORKSPACE" | "TASK" | "SUB_TASK";
 export type ReportScope = "ALL" | "ASSIGNED_TO_ME" | "ENROLLED_TASKS";
@@ -80,11 +81,18 @@ export async function generateWorkspaceReportData(entityType: ReportEntityType, 
     }
   }
 
-  const { data, error } = await query;
+  const [{ data, error }, { data: allWorkspacesList }] = await Promise.all([
+    query,
+    supabaseAdmin
+      .from("workspaces")
+      .select("id, workspace_name, workspace_code, parent_workspace_id")
+      .eq("is_deleted", false),
+  ]);
   if (error) {
     console.error("Report Generation Error:", error);
     throw new Error(error.message);
   }
+  const wsTree = buildWorkspaceTreeIndex(allWorkspacesList || []);
 
   // Extract all unique user IDs needed (creators + assignees/members)
   const userIdsToFetch = new Set<string>();
@@ -185,16 +193,27 @@ export async function generateWorkspaceReportData(entityType: ReportEntityType, 
       ? (primaryAssignee || (assignees.length > 0 ? assignees.map((a: any) => a.user?.full_name || 'Unknown').join(', ') : '—'))
       : (assignedArray?.map((a: any) => a.user?.full_name || 'Unknown').join(', ') || '—');
 
+    const wsNodeId = item.workspace_id || item.workspace?.id || item.id;
+    const rootWs = wsTree.getRoot(wsNodeId);
+    const subPath = wsTree.getSubWorkspacePath(wsNodeId);
+    const ancestorIds = wsTree.getAncestorIds(wsNodeId);
+    const rootWsName = rootWs ? wsTree.getName(rootWs) : null;
+
     return {
       ...item, // R2: Spread to preserve dynamic native columns safely
       id: item.id,
       code: item.code,
       title: item.title,
       description: item.description,
-      workspace_id: item.workspace_id || item.workspace?.id || item.id,
+      workspace_id: wsNodeId,
+      root_workspace_id: rootWs?.id || null,
+      workspace_ancestor_ids: ancestorIds,
       parent_workspace_id: item.parent_workspace_id || item.workspace?.parent_workspace_id || null,
-      workspace: item.workspace ? item.workspace.name : (item.company ? item.company.name : "—"),
-      sub_workspace: item.workspace?.parent_workspace_id ? item.workspace.name : (item.parent_workspace_id ? item.title : "—"),
+      workspace:
+        entityType === "WORKSPACE"
+          ? (item.company ? item.company.name : "—")
+          : (rootWsName || (item.workspace ? item.workspace.name : (item.company ? item.company.name : "—"))),
+      sub_workspace: subPath || (item.workspace?.parent_workspace_id ? item.workspace.name : (item.parent_workspace_id ? item.title : "—")),
       status: item.status?.name || "—",
       status_color: item.status?.color || null,
       priority: item.priority?.name || "—",

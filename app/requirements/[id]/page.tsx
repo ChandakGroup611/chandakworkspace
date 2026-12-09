@@ -32,6 +32,7 @@ import ChandakLoader from "@/components/ui/ChandakLoader";
 import { BACK_BUTTON_CLASS, getSafeReturnTo, markReturningBack } from "@/lib/navigation/list-state";
 import { RequirementPrintModal } from "@/components/requirements/RequirementPrintModal";
 import { IntakeRecordForm, requirementToFormData, scopeCodeOf } from "@/components/tickets/TicketRecordForm";
+import { buildWorkspaceTreeIndex } from "@/lib/utils/workspace-tree";
 
 const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: string }> }) => {
   const [reqId, setReqId] = useState<string>("");
@@ -1173,11 +1174,14 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
               <label className="mb-1.5 block text-[13px] font-medium text-subtle">Workspace <span className="text-danger-text" aria-hidden>*</span></label>
               <select
                 value={selectedWorkspaceId}
-                onChange={(e) => setSelectedWorkspaceId(e.target.value)}
+                onChange={(e) => {
+                  setSelectedWorkspaceId(e.target.value);
+                  setSelectedSubWorkspaceId("");
+                }}
                 className="h-9 w-full px-3 text-[13.5px]"
               >
                 <option value="">Select a workspace</option>
-                {workspaces.map(w => <option key={w.id} value={w.id}>{w.workspace_name || w.name}</option>)}
+                {workspaces.map(w => <option key={w.id} value={w.id}>{w.workspace_name || w.name || w.workspace_code || w.code}</option>)}
               </select>
             </div>
             
@@ -1190,9 +1194,11 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                   className="h-9 w-full px-3 text-[13.5px]"
                 >
                   <option value="">None</option>
-                  {subWorkspaces.filter(sw => sw.parent_workspace_id === selectedWorkspaceId).map(sw => (
-                    <option key={sw.id} value={sw.id}>{sw.workspace_name}</option>
-                  ))}
+                  {buildWorkspaceTreeIndex([...workspaces, ...subWorkspaces])
+                    .buildSubWorkspaceTreeOptions([selectedWorkspaceId])
+                    .map(sw => (
+                      <option key={sw.id} value={sw.id}>{sw.label}</option>
+                    ))}
                 </select>
               </div>
             )}

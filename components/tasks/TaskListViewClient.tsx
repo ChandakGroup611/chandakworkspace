@@ -43,6 +43,7 @@ import { HierarchyStateManager } from "@/lib/services/HierarchyStateManager";
 import { ReportKPIBar } from "@/components/ui/ReportKPIBar";
 import { MultiSelectFilter } from "@/components/ui/MultiSelectFilter";
 import { WorkspaceFilterMultiSelect } from "@/components/workspaces/WorkspaceFilterMultiSelect";
+import { buildWorkspaceTreeIndex } from "@/lib/utils/workspace-tree";
 import * as Popover from "@radix-ui/react-popover";
 
 const getSafeExternalUrl = (url: string | undefined | null) => {
@@ -101,7 +102,12 @@ interface TaskFilterPayload {
 
 const getSubWorkspaceName = (t: Task) => {
   let subName = '—';
-  if (t.sub_workspace) {
+  if ((t as any).sub_workspace_path) {
+    subName = String((t as any).sub_workspace_path);
+    if (t.workspace?.name && subName.startsWith(t.workspace.name)) {
+      subName = subName.replace(t.workspace.name, '').replace(/^[\s-]+/, '');
+    }
+  } else if (t.sub_workspace) {
     subName = t.sub_workspace.name || t.sub_workspace.code || '—';
     if (t.workspace?.name && subName.startsWith(t.workspace.name)) {
       subName = subName.replace(t.workspace.name, '').replace(/^[\s-]+/, '');
@@ -650,7 +656,9 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
       }
 
       if (key === "workspace" && allWorkspaces.length > 0) {
-        optionsMap[fieldId] = [...allWorkspaces]
+        const roots = allWorkspaces.filter(w => !w.parent_workspace_id);
+        const list = roots.length > 0 ? roots : allWorkspaces;
+        optionsMap[fieldId] = [...list]
           .sort((a, b) => (a.name || a.code || "").localeCompare(b.name || b.code || ""))
           .map(w => ({ label: w.name || w.code, value: w.name || w.code }));
         return;
@@ -757,26 +765,32 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
     return Array.from(map.values()) as any[];
   }, [initialTasks]);
 
+  const wsTree = useMemo(() => buildWorkspaceTreeIndex(allWorkspaces || []), [allWorkspaces]);
+
   const rootWorkspaces = useMemo(() => {
     return (allWorkspaces || []).filter((w: any) => !w.parent_workspace_id);
   }, [allWorkspaces]);
 
   const allSubWorkspaces = useMemo(() => {
-    const list: Array<{ id: string; name: string; parent_workspace_id?: string; parentName?: string }> = [];
-    const seen = new Set<string>();
-
-    (allWorkspaces || []).forEach((w: any) => {
-      if (w.parent_workspace_id) {
-        seen.add(w.id);
-        const parent = allWorkspaces.find((p: any) => p.id === w.parent_workspace_id);
-        list.push({
-          id: w.id,
-          name: w.workspace_name || w.name,
-          parent_workspace_id: w.parent_workspace_id,
-          parentName: parent?.workspace_name || parent?.name
-        });
-      }
-    });
+    const treeOpts = wsTree.buildSubWorkspaceTreeOptions();
+    const list: Array<{
+      id: string;
+      name: string;
+      label?: string;
+      parent_workspace_id?: string;
+      root_workspace_id?: string | null;
+      parentName?: string;
+      sublabel?: string;
+    }> = treeOpts.map(opt => ({
+      id: opt.id,
+      name: opt.label,
+      label: opt.label,
+      parent_workspace_id: opt.parentId,
+      root_workspace_id: opt.rootId,
+      parentName: opt.parentName,
+      sublabel: opt.sublabel
+    }));
+    const seen = new Set<string>(list.map(item => item.id));
 
     tasks.forEach((t: any) => {
       if (t.sub_workspace && t.sub_workspace.id && !seen.has(t.sub_workspace.id)) {
@@ -785,13 +799,14 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
           id: t.sub_workspace.id,
           name: t.sub_workspace.name || t.sub_workspace.code,
           parent_workspace_id: t.sub_workspace.parent_workspace_id || t.workspace?.id,
+          root_workspace_id: t.workspace?.id || null,
           parentName: t.workspace?.name || t.workspace?.code
         });
       }
     });
 
     return list;
-  }, [allWorkspaces, tasks]);
+  }, [wsTree, tasks]);
 
   const workspaceFilterOptions = useMemo(() => {
     const list = rootWorkspaces.length > 0 ? rootWorkspaces : allWorkspaces;
@@ -804,16 +819,31 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
 
   const subWorkspaceFilterOptions = useMemo(() => {
     const activeWs = selectedWorkspaceIds.length > 0 ? selectedWorkspaceIds : (selectedWorkspaceId ? [selectedWorkspaceId] : []);
-    const filteredSubs = activeWs.length > 0
-      ? allSubWorkspaces.filter(sw => sw.parent_workspace_id && activeWs.includes(sw.parent_workspace_id))
-      : allSubWorkspaces;
+    if (activeWs.length === 0) {
+      return allSubWorkspaces.map(sw => ({
+        id: sw.id,
+        label: sw.label || sw.name,
+        sublabel: sw.sublabel || (sw.parentName ? `(${sw.parentName})` : undefined)
+      }));
+    }
+    const treeOpts = wsTree.buildSubWorkspaceTreeOptions(activeWs);
+    const seen = new Set<string>(treeOpts.map(o => o.id));
+    const extras = allSubWorkspaces.filter(sw => {
+      if (seen.has(sw.id)) return false;
+      const rootMatch = sw.root_workspace_id && activeWs.includes(sw.root_workspace_id);
+      const parentMatch = sw.parent_workspace_id && activeWs.includes(sw.parent_workspace_id);
+      return Boolean(rootMatch || parentMatch);
+    });
 
-    return filteredSubs.map(sw => ({
-      id: sw.id,
-      label: sw.name,
-      sublabel: sw.parentName ? `(${sw.parentName})` : undefined
-    }));
-  }, [allSubWorkspaces, selectedWorkspaceIds, selectedWorkspaceId]);
+    return [
+      ...treeOpts.map(o => ({ id: o.id, label: o.label, sublabel: o.sublabel })),
+      ...extras.map(sw => ({
+        id: sw.id,
+        label: sw.label || sw.name,
+        sublabel: sw.sublabel || (sw.parentName ? `(${sw.parentName})` : undefined)
+      }))
+    ];
+  }, [allSubWorkspaces, wsTree, selectedWorkspaceIds, selectedWorkspaceId]);
 
   const statusFilterOptions = useMemo(() => {
     return uniqueStatuses.map(s => {
@@ -916,6 +946,10 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
   };
 
   const baseFiltered = useMemo(() => {
+    const activeWsIds = selectedWorkspaceIds.length > 0 ? selectedWorkspaceIds : (selectedWorkspaceId ? [selectedWorkspaceId] : []);
+    const expandedWsIds = activeWsIds.length > 0 ? wsTree.expandSelectedIds(activeWsIds) : null;
+    const expandedSubWsIds = selectedSubWorkspaceIds.length > 0 ? wsTree.expandSelectedIds(selectedSubWorkspaceIds) : null;
+
     return tasks.filter(t => {
       // 1. Hierarchy & Multi-Department Scope
       if (hierarchyScope === "my_dept") {
@@ -955,26 +989,27 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
         if (!isExecutor && !isReviewer) return false;
       }
 
-      // Workspace multi-select matching
-      const activeWsIds = selectedWorkspaceIds.length > 0 ? selectedWorkspaceIds : (selectedWorkspaceId ? [selectedWorkspaceId] : []);
-      if (activeWsIds.length > 0) {
-        const matchesWs = activeWsIds.some(wsId => 
-          t.workspace_id === wsId || 
-          t.workspace?.id === wsId || 
-          t.sub_workspace?.id === wsId ||
-          t.workspace?.parent_workspace_id === wsId
-        );
+      // Workspace multi-select matching (supports any depth of nested sub-workspaces)
+      if (expandedWsIds) {
+        const ancestors: string[] = Array.isArray((t as any).workspace_ancestor_ids) ? (t as any).workspace_ancestor_ids : [];
+        const matchesWs =
+          expandedWsIds.has(t.workspace_id) ||
+          (t.workspace?.id && expandedWsIds.has(t.workspace.id)) ||
+          (t.sub_workspace?.id && expandedWsIds.has(t.sub_workspace.id)) ||
+          ancestors.some(aid => activeWsIds.includes(aid)) ||
+          (t.workspace?.parent_workspace_id && expandedWsIds.has(t.workspace.parent_workspace_id));
         if (!matchesWs) return false;
       }
 
-      // Sub-workspace multi-select matching
-      if (selectedSubWorkspaceIds.length > 0) {
-        const matchesSubWs = selectedSubWorkspaceIds.some(subWsId => 
-          t.sub_workspace?.id === subWsId ||
-          t.workspace_id === subWsId ||
-          t.sub_workspace?.name === subWsId ||
-          getSubWorkspaceName(t) === subWsId
-        );
+      // Sub-workspace multi-select matching (selecting a parent sub-workspace includes nested descendants)
+      if (expandedSubWsIds) {
+        const ancestors: string[] = Array.isArray((t as any).workspace_ancestor_ids) ? (t as any).workspace_ancestor_ids : [];
+        const matchesSubWs =
+          (t.sub_workspace?.id && expandedSubWsIds.has(t.sub_workspace.id)) ||
+          expandedSubWsIds.has(t.workspace_id) ||
+          ancestors.some(aid => selectedSubWorkspaceIds.includes(aid)) ||
+          (t.sub_workspace?.name && selectedSubWorkspaceIds.includes(t.sub_workspace.name)) ||
+          selectedSubWorkspaceIds.includes(getSubWorkspaceName(t));
         if (!matchesSubWs) return false;
       }
       
@@ -1078,7 +1113,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
 
       return true;
     });
-  }, [tasks, scope, hierarchyScope, selectedDepartmentName, userScope, managedDepts, query, currentUserId, selectedWorkspaceId, selectedWorkspaceIds, selectedSubWorkspaceIds, selectedStatus, selectedStatuses, selectedPriority, selectedPriorities, selectedDepartmentNames, selectedAssigneeIds, showEscalatedOnly, showSubTasksOnly, dateFrom, dateTo, columnFilters, combinedFields]);
+  }, [tasks, scope, hierarchyScope, selectedDepartmentName, userScope, managedDepts, query, currentUserId, selectedWorkspaceId, selectedWorkspaceIds, selectedSubWorkspaceIds, wsTree, selectedStatus, selectedStatuses, selectedPriority, selectedPriorities, selectedDepartmentNames, selectedAssigneeIds, showEscalatedOnly, showSubTasksOnly, dateFrom, dateTo, columnFilters, combinedFields]);
 
   const kpis = useMemo(() => {
     const total = baseFiltered.length;
@@ -1837,7 +1872,9 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                         if (ids.length > 0) {
                           setSelectedSubWorkspaceIds(prev => prev.filter(swId => {
                             const sw = allSubWorkspaces.find(s => s.id === swId);
-                            return sw?.parent_workspace_id && ids.includes(sw.parent_workspace_id);
+                            const rootMatch = sw?.root_workspace_id && ids.includes(sw.root_workspace_id);
+                            const parentMatch = sw?.parent_workspace_id && ids.includes(sw.parent_workspace_id);
+                            return Boolean(rootMatch || parentMatch);
                           }));
                         }
                       }}
@@ -3038,8 +3075,8 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                   className="h-9 w-full px-3 text-[13.5px]"
                 >
                   <option value="">None</option>
-                  {allWorkspaces.filter(sw => sw.parent_workspace_id === creationWorkspaceId).map(sw => (
-                    <option key={sw.id} value={sw.id}>{sw.workspace_name || sw.name}</option>
+                  {wsTree.buildSubWorkspaceTreeOptions([creationWorkspaceId]).map(sw => (
+                    <option key={sw.id} value={sw.id}>{sw.label}</option>
                   ))}
                 </select>
               </div>

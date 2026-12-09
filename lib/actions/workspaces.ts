@@ -16,6 +16,29 @@ import { toISTDateString } from "@/lib/utils/date-utils";
 import { LifecycleManager } from "@/lib/services/LifecycleManager";
 import { HierarchyManager } from "@/lib/services/HierarchyManager";
 import { formatHierarchicalWorkspaceName } from "@/lib/utils/workspace-naming";
+import { buildWorkspaceTreeIndex } from "@/lib/utils/workspace-tree";
+
+function applyFullTaskWorkspaceHierarchy(task: any, wsTree: ReturnType<typeof buildWorkspaceTreeIndex<any>>) {
+  if (task.workspace && task.workspace.parent_workspace_id) {
+    const directSub = task.workspace;
+    const rootWs = wsTree.getRoot(directSub.id);
+    task.sub_workspace = directSub;
+    task.sub_workspace_path = wsTree.getSubWorkspacePath(directSub.id) || directSub.name || null;
+    task.workspace_ancestor_ids = wsTree.getAncestorIds(directSub.id);
+    if (rootWs) {
+      task.workspace = {
+        id: rootWs.id,
+        name: rootWs.name || rootWs.workspace_name,
+        code: rootWs.code || rootWs.workspace_code,
+        parent_workspace_id: rootWs.parent_workspace_id ?? null,
+      };
+    }
+  } else {
+    task.sub_workspace = null;
+    task.sub_workspace_path = null;
+    task.workspace_ancestor_ids = task.workspace?.id ? [task.workspace.id] : [];
+  }
+}
 
 /**
  * Enterprise permission verification helper for server actions
@@ -1971,14 +1994,11 @@ export async function fetchTasksByWorkspace(workspaceId: string, includeDescenda
     }
 
     if (workspaceTasks && workspaceTasks.length > 0) {
-      // Missing relationships like sub_workspaces or parent tasks that couldn't be efficiently queried deeply
-      const wsIds = Array.from(new Set(workspaceTasks.map((t: any) => t.workspace?.parent_workspace_id).filter(Boolean)));
-
-      let parentWorkspaces: any[] = [];
-      if (wsIds.length > 0) {
-        const { data: pWs } = await supabaseAdmin.from("workspaces").select("id, name:workspace_name, code:workspace_code").in("id", wsIds);
-        if (pWs) parentWorkspaces = pWs;
-      }
+      const { data: allWsRows } = await supabaseAdmin
+        .from("workspaces")
+        .select("id, name:workspace_name, code:workspace_code, parent_workspace_id")
+        .eq("is_deleted", false);
+      const wsTree = buildWorkspaceTreeIndex(allWsRows || []);
 
       const userIds = new Set<string>();
       workspaceTasks.forEach((t: any) => {
@@ -2028,14 +2048,7 @@ export async function fetchTasksByWorkspace(workspaceId: string, includeDescenda
       }));
 
       workspaceTasks.forEach((t: any) => {
-        // Fix up workspace mapping
-        if (t.workspace && t.workspace.parent_workspace_id) {
-          const parentWs = parentWorkspaces.find((w: any) => w.id === t.workspace.parent_workspace_id);
-          t.sub_workspace = t.workspace;
-          if (parentWs) t.workspace = parentWs;
-        } else {
-          t.sub_workspace = null;
-        }
+        applyFullTaskWorkspaceHierarchy(t, wsTree);
 
         t.assignees = []; // Implicitly workspace members
 
@@ -2154,8 +2167,6 @@ export async function fetchAllTasks(timings?: Record<string, number>) {
   }
 
   if (allTasks && allTasks.length > 0) {
-    const wsIds = Array.from(new Set(allTasks.map((t: any) => t.workspace?.parent_workspace_id).filter(Boolean)));
-
     const userIds = new Set<string>();
     allTasks.forEach((t: any) => {
       if (t.created_by) userIds.add(t.created_by);
@@ -2174,9 +2185,7 @@ export async function fetchAllTasks(timings?: Record<string, number>) {
     };
 
     const [pWsRes, usersRes, checklistsData, attachmentsData, commentsData] = await Promise.all([
-      wsIds.length > 0
-        ? supabaseAdmin.from("workspaces").select("id, name:workspace_name, code:workspace_code").in("id", wsIds)
-        : Promise.resolve({ data: [] as any[] }),
+      supabaseAdmin.from("workspaces").select("id, name:workspace_name, code:workspace_code, parent_workspace_id").eq("is_deleted", false),
       userIds.size > 0
         ? supabaseAdmin.from("user_master").select("id, full_name, profile_photo, manager_id").in("id", Array.from(userIds))
         : Promise.resolve({ data: [] as any[] }),
@@ -2187,6 +2196,7 @@ export async function fetchAllTasks(timings?: Record<string, number>) {
     mark("details");
 
     const parentWorkspaces: any[] = (pWsRes as any).data || [];
+    const wsTree = buildWorkspaceTreeIndex(parentWorkspaces);
     const userMap: Record<string, any> = {};
     ((usersRes as any).data || []).forEach((u: any) => userMap[u.id] = u);
 
@@ -2200,13 +2210,7 @@ export async function fetchAllTasks(timings?: Record<string, number>) {
     if (commentsData.data) commentsData.data.forEach((c: any) => { commentCountMap[c.task_id] = (commentCountMap[c.task_id] || 0) + 1; });
 
     allTasks.forEach((t: any) => {
-      if (t.workspace && t.workspace.parent_workspace_id) {
-        const parentWs = parentWorkspaces.find((w: any) => w.id === t.workspace.parent_workspace_id);
-        t.sub_workspace = t.workspace;
-        if (parentWs) t.workspace = parentWs;
-      } else {
-        t.sub_workspace = null;
-      }
+      applyFullTaskWorkspaceHierarchy(t, wsTree);
 
       t.assignees = []; // Implicitly workspace members
 

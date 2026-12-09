@@ -22,6 +22,7 @@ import autoTable from "jspdf-autotable";
 import { generateWorkspaceReportData, getAllReportCustomFields, ReportEntityType, ReportScope } from "@/lib/actions/workspace_reports";
 import { fetchWorkspaces } from "@/lib/actions/workspaces";
 import { WorkspaceFilterMultiSelect } from "@/components/workspaces/WorkspaceFilterMultiSelect";
+import { buildWorkspaceTreeIndex } from "@/lib/utils/workspace-tree";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useLocalReportConfig, UIFieldDefinition } from "@/hooks/useLocalReportConfig";
@@ -249,6 +250,8 @@ export default function ReportsClient() {
 
   const uniqueStatuses = useMemo(() => Array.from(new Set(data.map(d => d.status).filter(s => s !== "—"))) as string[], [data]);
 
+  const wsTree = useMemo(() => buildWorkspaceTreeIndex(allWorkspaces), [allWorkspaces]);
+
   // Root workspaces options
   const rootWorkspaces = useMemo(() => {
     const map = new Map<string, { id: string; label: string; sublabel?: string }>();
@@ -262,33 +265,22 @@ export default function ReportsClient() {
       }
     });
     data.forEach(d => {
-      if (d.workspace_id && !d.parent_workspace_id && !map.has(d.workspace_id)) {
-        map.set(d.workspace_id, {
-          id: d.workspace_id,
-          label: d.workspace || "Workspace"
+      const rootId = d.root_workspace_id || (!d.parent_workspace_id ? d.workspace_id : null);
+      if (rootId && !map.has(rootId)) {
+        map.set(rootId, {
+          id: rootId,
+          label: d.workspace && d.workspace !== "—" ? d.workspace : "Workspace"
         });
       }
     });
     return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
   }, [allWorkspaces, data]);
 
-  // Sub-workspaces catalog
+  // Sub-workspaces catalog (full multi-level hierarchy in tree order)
   const allSubWorkspaces = useMemo(() => {
-    const list: Array<{ id: string; label: string; parentId?: string; sublabel?: string }> = [];
-    const seen = new Set<string>();
-
-    allWorkspaces.forEach(w => {
-      if (w.parent_workspace_id) {
-        seen.add(w.id);
-        const parent = allWorkspaces.find(p => p.id === w.parent_workspace_id);
-        list.push({
-          id: w.id,
-          label: w.workspace_name || w.name || "Sub-workspace",
-          parentId: w.parent_workspace_id,
-          sublabel: parent?.workspace_name || parent?.name ? `(${parent.workspace_name || parent.name})` : undefined
-        });
-      }
-    });
+    const list: Array<{ id: string; label: string; parentId?: string; rootId?: string | null; depth?: number; sublabel?: string }> =
+      wsTree.buildSubWorkspaceTreeOptions();
+    const seen = new Set<string>(list.map(item => item.id));
 
     data.forEach(d => {
       if (d.sub_workspace && d.sub_workspace !== "—") {
@@ -299,22 +291,31 @@ export default function ReportsClient() {
             id,
             label: d.sub_workspace,
             parentId: d.parent_workspace_id,
-            sublabel: d.workspace ? `(${d.workspace})` : undefined
+            rootId: d.root_workspace_id || d.parent_workspace_id || null,
+            depth: 0,
+            sublabel: d.workspace && d.workspace !== "—" ? `(${d.workspace})` : undefined
           });
         }
       }
     });
 
     return list;
-  }, [allWorkspaces, data]);
+  }, [wsTree, data]);
 
   const subWorkspaceOptions = useMemo(() => {
-    const filteredSubs = selectedWorkspaceIds.length > 0
-      ? allSubWorkspaces.filter(sw => sw.parentId && selectedWorkspaceIds.includes(sw.parentId))
-      : allSubWorkspaces;
-
-    return filteredSubs.sort((a, b) => a.label.localeCompare(b.label));
-  }, [allSubWorkspaces, selectedWorkspaceIds]);
+    if (selectedWorkspaceIds.length === 0) {
+      return allSubWorkspaces;
+    }
+    const treeFiltered = wsTree.buildSubWorkspaceTreeOptions(selectedWorkspaceIds);
+    const seen = new Set<string>(treeFiltered.map(item => item.id));
+    const extras = allSubWorkspaces.filter(sw => {
+      if (seen.has(sw.id)) return false;
+      const rootMatch = sw.rootId && selectedWorkspaceIds.includes(sw.rootId);
+      const parentMatch = sw.parentId && selectedWorkspaceIds.includes(sw.parentId);
+      return Boolean(rootMatch || parentMatch);
+    });
+    return [...treeFiltered, ...extras];
+  }, [allSubWorkspaces, wsTree, selectedWorkspaceIds]);
 
   const statusOptions = useMemo(() => {
     return uniqueStatuses.map(s => ({ id: s, label: s }));
@@ -347,27 +348,37 @@ export default function ReportsClient() {
   };
 
   const filtered = useMemo(() => {
+    const expandedWorkspaceIds = selectedWorkspaceIds.length > 0
+      ? wsTree.expandSelectedIds(selectedWorkspaceIds)
+      : null;
+    const expandedSubWorkspaceIds = selectedSubWorkspaceIds.length > 0
+      ? wsTree.expandSelectedIds(selectedSubWorkspaceIds)
+      : null;
+
     return data.filter(item => {
       // Status single or multi
       if (selectedStatuses.length > 0 && !selectedStatuses.includes(item.status)) return false;
       if (selectedStatus && item.status !== selectedStatus) return false;
 
-      // Workspace filter
-      if (selectedWorkspaceIds.length > 0) {
-        const matchWs = selectedWorkspaceIds.some(wsId => 
-          item.workspace_id === wsId || 
-          item.parent_workspace_id === wsId || 
-          item.workspace === wsId
-        );
+      // Workspace filter (supports any depth of nested sub-workspaces)
+      if (expandedWorkspaceIds) {
+        const ancestors: string[] = Array.isArray(item.workspace_ancestor_ids) ? item.workspace_ancestor_ids : [];
+        const matchWs =
+          expandedWorkspaceIds.has(item.workspace_id) ||
+          (item.root_workspace_id && selectedWorkspaceIds.includes(item.root_workspace_id)) ||
+          ancestors.some(aid => selectedWorkspaceIds.includes(aid)) ||
+          (item.parent_workspace_id && expandedWorkspaceIds.has(item.parent_workspace_id)) ||
+          selectedWorkspaceIds.includes(item.workspace);
         if (!matchWs) return false;
       }
 
-      // Sub-workspace filter
-      if (selectedSubWorkspaceIds.length > 0) {
-        const matchSub = selectedSubWorkspaceIds.some(subId => 
-          item.workspace_id === subId || 
-          item.sub_workspace === subId
-        );
+      // Sub-workspace filter (selecting a parent sub-workspace includes all nested descendants)
+      if (expandedSubWorkspaceIds) {
+        const ancestors: string[] = Array.isArray(item.workspace_ancestor_ids) ? item.workspace_ancestor_ids : [];
+        const matchSub =
+          expandedSubWorkspaceIds.has(item.workspace_id) ||
+          ancestors.some(aid => selectedSubWorkspaceIds.includes(aid)) ||
+          selectedSubWorkspaceIds.includes(item.sub_workspace);
         if (!matchSub) return false;
       }
 
@@ -412,7 +423,7 @@ export default function ReportsClient() {
 
       return true;
     });
-  }, [data, query, selectedStatus, selectedStatuses, selectedWorkspaceIds, selectedSubWorkspaceIds, dateFrom, dateTo, columnFilters]);
+  }, [data, query, selectedStatus, selectedStatuses, selectedWorkspaceIds, selectedSubWorkspaceIds, wsTree, dateFrom, dateTo, columnFilters]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -596,7 +607,9 @@ export default function ReportsClient() {
                 if (ids.length > 0) {
                   setSelectedSubWorkspaceIds(prev => prev.filter(swId => {
                     const sw = allSubWorkspaces.find(s => s.id === swId);
-                    return sw?.parentId && ids.includes(sw.parentId);
+                    const rootMatch = sw?.rootId && ids.includes(sw.rootId);
+                    const parentMatch = sw?.parentId && ids.includes(sw.parentId);
+                    return Boolean(rootMatch || parentMatch);
                   }));
                 }
               }}
