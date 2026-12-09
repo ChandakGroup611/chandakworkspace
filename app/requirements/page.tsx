@@ -121,8 +121,8 @@ const INITIAL_REQUIREMENT_FIELDS: UIFieldDefinition[] = [
   { field_key: "priority", display_name: "Priority", data_type: "badge", is_default: true, default_width: 110 },
   { field_key: "storyPoints", display_name: "Points", data_type: "number", is_default: true, default_width: 80 },
   { field_key: "dueDate", display_name: "Due Date", data_type: "date", is_default: true, default_width: 120 },
-  { field_key: "department", display_name: "Department", data_type: "text", is_default: true, default_width: 120 },
-  { field_key: "createdBy", display_name: "Raised by", data_type: "text", is_default: true, default_width: 150 },
+  { field_key: "department", display_name: "Requested department", data_type: "text", is_default: true, default_width: 140 },
+  { field_key: "createdBy", display_name: "Requested by", data_type: "text", is_default: true, default_width: 150 },
   { field_key: "assignee", display_name: "Assignee", data_type: "text", is_default: true, default_width: 160 },
   { field_key: "taskStatus", display_name: "Task status", data_type: "badge", is_default: true, default_width: 140 },
   { field_key: "approvalStatus", display_name: "Approval", data_type: "badge", is_default: true, default_width: 150 },
@@ -1391,7 +1391,7 @@ function RequirementsPageContent() {
                         </div>
                       </button>
                       <div className="mt-2 flex items-center justify-between gap-2 border-t border-border pt-2 text-[12.5px] text-muted">
-                        <span className="truncate">{r.createdBy !== '-' ? r.createdBy : '—'} · {r.createdAt}</span>
+                        <span className="truncate">{(r.requester !== '-' ? r.requester : r.createdBy) !== '-' ? (r.requester !== '-' ? r.requester : r.createdBy) : '—'} · {r.createdAt}</span>
                         <div className="flex flex-wrap sm:shrink-0 items-center gap-0.5">
                           <button
                             type="button"
@@ -1499,8 +1499,10 @@ function RequirementsPageContent() {
                                 );
                               case "department":
                                 return <AppTableCell key={fieldKey} className="text-subtle">{r.department !== '-' ? r.department : '—'}</AppTableCell>;
-                              case "createdBy":
-                                return <AppTableCell key={fieldKey}><UserCell name={r.createdBy !== '-' ? r.createdBy : null} emptyLabel="—" /></AppTableCell>;
+                              case "createdBy": {
+                                const reqPerson = r.requester && r.requester !== '-' ? r.requester : r.createdBy;
+                                return <AppTableCell key={fieldKey}><UserCell name={reqPerson !== '-' ? reqPerson : null} emptyLabel="—" /></AppTableCell>;
+                              }
                               case "assignee":
                                 return <AppTableCell key={fieldKey}><UserCell name={r.assignee !== 'Unassigned' ? r.assignee : null} emptyLabel="Unassigned" /></AppTableCell>;
                               case "taskStatus":

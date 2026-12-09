@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { createClient } from "@/utils/supabase/client";
 
 interface RequirementOriginFieldsProps {
@@ -23,13 +23,18 @@ export function RequirementOriginFields({
   onChange,
   required = true,
 }: RequirementOriginFieldsProps) {
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const didAutoFillRef = useRef(false);
+
   useEffect(() => {
-    if (requesterId) return;
+    if (requesterId || didAutoFillRef.current) return;
     let cancelled = false;
     createClient()
       .auth.getUser()
       .then(({ data }) => {
-        if (cancelled || !data?.user?.id) return;
+        if (cancelled || didAutoFillRef.current || !data?.user?.id) return;
+        didAutoFillRef.current = true;
         const matched = users.find((u) => u.id === data.user!.id);
         const patch: { departmentId?: string; requesterId?: string } = {
           requesterId: data.user!.id,
@@ -37,13 +42,13 @@ export function RequirementOriginFields({
         if (!departmentId && matched?.department_id) {
           patch.departmentId = matched.department_id;
         }
-        onChange(patch);
+        onChangeRef.current(patch);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [requesterId, departmentId, users, onChange]);
+  }, [requesterId, departmentId, users]);
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

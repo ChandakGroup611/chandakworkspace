@@ -963,6 +963,14 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                 <dt className="text-muted">Raised</dt>
                 <dd className="text-foreground tabular">{formatDate(requirement.created_at)}</dd>
               </div>
+              <div className="flex items-center gap-1.5">
+                <dt className="text-muted">Requested department</dt>
+                <dd className="font-medium text-foreground">{requirement.department?.name || '-'}</dd>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <dt className="text-muted">Requested by</dt>
+                <dd className="font-medium text-foreground">{requirement.requester?.full_name || requirement.creator?.full_name || '-'}</dd>
+              </div>
               {requirement.put_to_use_date && (
                 <div className="flex items-center gap-1.5">
                   <dt className="text-muted">Put to use</dt>
@@ -1736,13 +1744,20 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                 </div>
 
                 <div className="flex flex-col p-3 rounded-xl bg-surface border border-border">
-                  <span className="text-[12.5px] font-medium tracking-normal mb-1 text-muted flex items-center gap-1">Created by</span>
-                  <span className="theme-data-value text-foreground truncate" title={requirement.creator?.full_name || '-'}>{requirement.creator?.full_name || '-'}</span>
+                  <span className="text-[12.5px] font-medium tracking-normal mb-1 text-muted flex items-center gap-1">Requested by</span>
+                  <span className="theme-data-value text-foreground truncate" title={requirement.requester?.full_name || requirement.creator?.full_name || '-'}>
+                    {requirement.requester?.full_name || requirement.creator?.full_name || '-'}
+                  </span>
                 </div>
 
                 <div className="flex flex-col p-3 rounded-xl bg-surface border border-border">
-                  <span className="text-[12.5px] font-medium tracking-normal mb-1 text-muted flex items-center gap-1">Department</span>
+                  <span className="text-[12.5px] font-medium tracking-normal mb-1 text-muted flex items-center gap-1">Requested department</span>
                   <span className="theme-data-value text-foreground truncate" title={requirement.department?.name || '-'}>{requirement.department?.name || '-'}</span>
+                </div>
+
+                <div className="flex flex-col p-3 rounded-xl bg-surface border border-border">
+                  <span className="text-[12.5px] font-medium tracking-normal mb-1 text-muted flex items-center gap-1">Created by</span>
+                  <span className="theme-data-value text-foreground truncate" title={requirement.creator?.full_name || '-'}>{requirement.creator?.full_name || '-'}</span>
                 </div>
               </div>
             </AppCard>
