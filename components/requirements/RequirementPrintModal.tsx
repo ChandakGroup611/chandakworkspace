@@ -20,16 +20,14 @@ export function RequirementPrintModal({ isOpen, onClose, requirement }: Requirem
     if (!requirement) return;
     setData(requirement);
     const targetId = requirement.dbId || requirement.id;
-    // If requirement doesn't have full fields (like functional_scope, requirement_approval_flow, or custom_fields)
-    // and we have an id, fetch the full details asynchronously so all sections are complete
-    if (targetId && (!requirement.functional_scope && !requirement.objective && !requirement.requirement_approval_flow)) {
-      import("@/lib/actions/requirements").then(({ fetchRequirement }) => {
-        fetchRequirement(targetId).then((fullData) => {
+    if (isOpen && targetId) {
+      import("@/lib/actions/requirements").then(({ fetchRequirementPrintDetails }) => {
+        fetchRequirementPrintDetails(targetId).then((fullData) => {
           if (fullData) setData(fullData);
         }).catch((err) => console.error("Error loading requirement for print:", err));
       });
     }
-  }, [requirement]);
+  }, [requirement, isOpen]);
 
   if (!requirement && !data) return null;
   const currentReq = data || requirement;
@@ -40,7 +38,7 @@ export function RequirementPrintModal({ isOpen, onClose, requirement }: Requirem
   const requestDate = formatDate(currentReq.created_at || currentReq.createdAt || currentReq.createdDateRaw);
   const programType = currentReq.software_system?.name || currentReq.softwareSystem || currentReq.system_name || currentReq.scope || "General Systems";
   const requestedBy = currentReq.requester?.full_name || currentReq.requester_name || currentReq.requester || currentReq.creator?.full_name || currentReq.createdBy || "System User";
-  const departmentName = currentReq.department?.name || currentReq.department_name || currentReq.department || "Operations";
+  const departmentName = currentReq.module?.name || currentReq.moduleName || currentReq.department?.name || currentReq.department_name || currentReq.department || "Operations";
   const approvalStatus = currentReq.approval_status || currentReq.approvalStatus || currentReq.status_name || currentReq.status?.name || "Draft";
   const typeOfChange = currentReq.category?.name || currentReq.category_name || currentReq.category || currentReq.scope || "New Requirement / Enhancement";
   
@@ -79,14 +77,30 @@ export function RequirementPrintModal({ isOpen, onClose, requirement }: Requirem
 
   // Approver / Reviewer resolution from requirement_approval_flow
   const approvalFlow = currentReq.requirement_approval_flow || [];
-  const reviewer = approvalFlow.length > 0 ? (approvalFlow[0].approver?.full_name || "Assigned Reviewer") : (currentReq.currentApprover || "Technical Analyst");
-  const approvedFlow = approvalFlow.find((f: any) => f.status === "Approved") || approvalFlow[approvalFlow.length - 1];
-  const approvedBy = approvedFlow ? (approvedFlow.approver?.full_name || "Management Sign-Off") : (approvalStatus.toLowerCase().includes("approved") ? "Authorized Approver" : "Pending Approval");
+  const approvedFlows = approvalFlow.filter((f: any) => f.status === "Approved");
+  const approvedFlow = approvedFlows[approvedFlows.length - 1] || approvalFlow[approvalFlow.length - 1];
+  const approverName = approvedFlow?.approver?.full_name || approvalFlow[0]?.approver?.full_name || currentReq.currentApprover || "Pending Approval";
+  const reviewer = approverName;
+  const approvedBy = approvedFlow?.approver?.full_name || (approvalStatus.toLowerCase().includes("approved") ? approverName : "Pending Approval");
   const approvedDate = approvedFlow && approvedFlow.actioned_at ? formatDate(approvedFlow.actioned_at) : (approvalStatus.toLowerCase().includes("approved") ? requestDate : "Pending");
 
   const startDate = formatDate(currentReq.start_date || currentReq.startDate);
   const completionDate = formatDate(currentReq.expected_completion_date || currentReq.expectedCompletionDate || currentReq.due_date || currentReq.dueDate);
-  const assignedTo = currentReq.assignee?.full_name || currentReq.assignee_name || currentReq.assignee || currentReq.owner?.full_name || "Technical Team";
+  const taskAssignees: string[] = Array.isArray(currentReq.linked_task_assignees) ? currentReq.linked_task_assignees : [];
+  const ticketAssignees: string[] = Array.isArray(currentReq.ticket_assignees) ? currentReq.ticket_assignees : [];
+  const assignedTo =
+    taskAssignees.length > 0
+      ? taskAssignees.join(", ")
+      : (currentReq.assignee?.full_name || currentReq.assignee_name || currentReq.assignee || currentReq.owner?.full_name || "Unassigned");
+  const ticketAssignedSignature =
+    ticketAssignees.length > 0 ? ticketAssignees.join(", ") : assignedTo;
+  const approvalRemarksNote =
+    currentReq.approval_remarks ||
+    approvalFlow.find((f: any) => f?.remarks && String(f.remarks).trim())?.remarks ||
+    currentReq.acceptance_criteria ||
+    currentReq.acceptanceCriteria ||
+    currentReq.comments ||
+    "No approval remarks recorded.";
 
   const amendmentVersion = currentReq.amendment_version || currentReq.amendmentVersion || 0;
   const revisedDetails = currentReq.revised_details || currentReq.revisedDetails || null;
@@ -368,9 +382,9 @@ export function RequirementPrintModal({ isOpen, onClose, requirement }: Requirem
             </div>
           </div>
 
-          <div class="section-title">Comments & Additional Notes</div>
+          <div className="section-title">Comments & Additional Notes</div>
           <div class="content-box" style="min-height: 54px;">
-            ${currentReq.acceptance_criteria || currentReq.acceptanceCriteria || currentReq.comments || "Approved in accordance with Chandak Workspace standard operating procedures and governance protocols."}
+            ${approvalRemarksNote}
           </div>
 
           <div class="signatures-container">
@@ -379,7 +393,7 @@ export function RequirementPrintModal({ isOpen, onClose, requirement }: Requirem
               Requested By / Requester
             </div>
             <div class="signature-block">
-              <strong>${reviewer}</strong>
+              <strong>${ticketAssignedSignature}</strong>
               Technical Lead / Reviewer
             </div>
             <div class="signature-block">
@@ -389,7 +403,7 @@ export function RequirementPrintModal({ isOpen, onClose, requirement }: Requirem
           </div>
 
           <div class="doc-footer">
-            Chandak Workspace Operations Document — Confidential & Proprietary — Generated on ${formatDateTime(new Date().toISOString())}
+            Generated on ${formatDateTime(new Date().toISOString())}
           </div>
         </body>
       </html>
@@ -575,7 +589,7 @@ export function RequirementPrintModal({ isOpen, onClose, requirement }: Requirem
               Comments & Additional Notes
             </div>
             <div className="border border-border rounded bg-elevated/50 p-3 text-xs min-h-[44px] whitespace-pre-wrap mb-8">
-              {currentReq.acceptance_criteria || currentReq.acceptanceCriteria || "Approved in accordance with Chandak Workspace standard operating procedures."}
+              {approvalRemarksNote}
             </div>
 
             {/* Signatures */}
@@ -585,8 +599,8 @@ export function RequirementPrintModal({ isOpen, onClose, requirement }: Requirem
                 <div>Requested By / Requester</div>
               </div>
               <div className="pt-2 border-t border-muted/50">
-                <div className="font-bold text-foreground">{reviewer}</div>
-                <div>Technical Reviewer</div>
+                <div className="font-bold text-foreground">{ticketAssignedSignature}</div>
+                <div>Technical Lead / Reviewer</div>
               </div>
               <div className="pt-2 border-t border-muted/50">
                 <div className="font-bold text-foreground">{approvedBy}</div>

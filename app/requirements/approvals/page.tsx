@@ -117,8 +117,8 @@ export default function RequirementsPage() {
     fetchUserRole();
   }, []);
 
-  const loadRequirements = async () => {
-    setLoadingReqs(true);
+  const loadRequirements = async (options?: { silent?: boolean }) => {
+    if (!options?.silent) setLoadingReqs(true);
     try {
       const m = await import("@/lib/actions/requirements");
       const data = await m.fetchRequirements();
@@ -217,9 +217,24 @@ export default function RequirementsPage() {
 
 
   useEffect(() => {
-    if (mounted) {
-      loadRequirements();
-    }
+    if (!mounted) return;
+    loadRequirements();
+
+    const syncApprovals = () => {
+      if (document.visibilityState === 'visible') {
+        loadRequirements({ silent: true });
+      }
+    };
+
+    const intervalId = window.setInterval(syncApprovals, 10000);
+    window.addEventListener('focus', syncApprovals);
+    document.addEventListener('visibilitychange', syncApprovals);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', syncApprovals);
+      document.removeEventListener('visibilitychange', syncApprovals);
+    };
   }, [mounted]);
 
   // "Pending Approval · level 1 of 2" → "Pending Approval". Multi-level items previously never matched
@@ -274,7 +289,7 @@ export default function RequirementsPage() {
             size="icon"
             aria-label="Refresh approvals"
             title="Refresh"
-            onClick={loadRequirements}
+            onClick={() => loadRequirements()}
           >
             <RefreshCw className={`h-4 w-4 ${loadingReqs ? 'animate-spin' : ''}`} />
           </AppButton>

@@ -2755,7 +2755,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
             <div className="flex-1 overflow-y-auto p-5 space-y-6">
               <div className="space-y-2">
                 <h4 className="theme-label">Description</h4>
-                <div className="text-[13px] text-foreground  leading-relaxed">
+                <div className="rounded-lg border border-primary/25 border-l-4 border-l-primary bg-accent-soft/40 p-3.5 text-[15px] font-medium text-foreground leading-relaxed">
                   <SafeHtml html={selectedTask.description || 'No description added.'} />
                 </div>
               </div>

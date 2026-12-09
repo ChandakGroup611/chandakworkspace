@@ -1,7 +1,7 @@
 "use client";
 import { toast } from 'react-toastify';
 
-import React, { useState, useEffect, Suspense } from "react";
+import React, { useState, useEffect, useRef, Suspense } from "react";
 import { AppCard, AppCardHeader, AppCardTitle, AppCardContent } from "@/components/ui/AppCard";
 import { AppTable, AppTableContainer, AppTableHeader, AppTableRow, AppTableHead, AppTableBody, AppTableCell } from "@/components/ui/AppTable";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -70,10 +70,20 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
   const { hasPermission } = usePermissions();
   const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState(searchParams.get('tab') || "details");
+  const initialTabSelectedRef = useRef(false);
+  const lastSyncRef = useRef<{ status: string | null; updatedAt: string | null; flowSig: string }>({
+    status: null,
+    updatedAt: null,
+    flowSig: "",
+  });
 
   useEffect(() => {
+    if (initialTabSelectedRef.current) return;
     if (requirement && isSuperAdmin && (requirement.approval_status === 'Pending' || requirement.approval_status === 'Draft' || !requirement.approval_status) && !searchParams.get('tab')) {
+      initialTabSelectedRef.current = true;
       setActiveTab("analysis");
+    } else if (requirement) {
+      initialTabSelectedRef.current = true;
     }
   }, [requirement, isSuperAdmin, searchParams]);
   const [attachments, setAttachments] = useState<any[]>([]);
@@ -204,9 +214,9 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
   const showApprovalControls = isCurrentApprover || (isPendingForOther && showManualOverride);
 
 
-  const loadData = async () => {
+  const loadData = async (options?: { silent?: boolean }) => {
     if (!reqId) return;
-    setLoading(true);
+    if (!options?.silent) setLoading(true);
     try {
       const { fetchRequirement } = await import("@/lib/actions/requirements");
       const data = await fetchRequirement(reqId);
@@ -279,6 +289,13 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
         const flowData = await fetchRequirementApprovalFlow(data.id);
         setApprovalFlow(flowData || []);
         setAttachments(allAttachments);
+        lastSyncRef.current = {
+          status: data.approval_status ?? null,
+          updatedAt: data.updated_at ?? null,
+          flowSig: (flowData || [])
+            .map((f: any) => `${f.id}:${f.status}:${f.level}:${f.updated_at || ''}`)
+            .join('|'),
+        };
         setEditingSection(null);
       }
 
@@ -358,14 +375,14 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
         'postgres_changes',
         { event: '*', schema: 'public', table: 'requirements', filter: `id=eq.${reqId}` },
         () => {
-          loadData();
+          loadData({ silent: true });
         }
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'requirement_approval_flow', filter: `requirement_id=eq.${reqId}` },
         () => {
-          loadData();
+          loadData({ silent: true });
         }
       )
       .subscribe();
@@ -374,6 +391,49 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
       supabase.removeChannel(channel);
     };
   }, [reqId]);
+
+  // Reliable auto-refresh fallback while waiting for approval (handles Realtime/RLS gaps or background tabs)
+  useEffect(() => {
+    if (!reqId || !requirement?.approval_status) return;
+    const isWaitingApproval = ['Pending', 'Pending Approval', 'Pending SignOff'].includes(requirement.approval_status);
+    if (!isWaitingApproval) return;
+
+    let cancelled = false;
+    const checkSync = async () => {
+      if (cancelled || document.visibilityState !== 'visible') return;
+      try {
+        const { fetchRequirementSyncState } = await import("@/lib/actions/requirements");
+        const sync = await fetchRequirementSyncState(reqId);
+        if (!sync || cancelled) return;
+
+        const prev = lastSyncRef.current;
+        const statusChanged = sync.approval_status !== prev.status;
+        const flowChanged = sync.flowSignature !== prev.flowSig;
+        const updatedChanged = sync.updated_at !== prev.updatedAt;
+
+        if (statusChanged || flowChanged || updatedChanged) {
+          if (statusChanged && sync.approval_status) {
+            toast.info(`Requirement status updated to ${sync.approval_status}`);
+          }
+          await loadData({ silent: true });
+          router.refresh();
+        }
+      } catch {
+        // Non-blocking background sync
+      }
+    };
+
+    const intervalId = window.setInterval(checkSync, 5000);
+    window.addEventListener('focus', checkSync);
+    document.addEventListener('visibilitychange', checkSync);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', checkSync);
+      document.removeEventListener('visibilitychange', checkSync);
+    };
+  }, [reqId, requirement?.approval_status]);
 
   const allTasksResolvedOrClosed = linkedTasks && linkedTasks.length > 0 && linkedTasks.every(lt => {
     const statusName = lt.task?.status?.name || lt.task?.status?.status_name;
@@ -469,6 +529,28 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
       setNeedsReapproval(false);
       setAmendmentFile(null);
       loadData();
+    } catch (e: any) {
+      toast.error(sanitizeErrorMessage(e));
+    } finally {
+      setSubmittingAmendment(false);
+    }
+  };
+
+  const handleChangeRequirementStatus = async (action: 'HOLD' | 'CANCEL') => {
+    if (!amendmentDetails.trim()) {
+      return toast.warning("Please enter the reason in 'What has changed'.");
+    }
+    setSubmittingAmendment(true);
+    try {
+      const { holdOrCancelRequirement } = await import("@/lib/actions/requirements");
+      const res: any = await holdOrCancelRequirement(reqId, action, amendmentDetails);
+      if (res?.error) throw new Error(res.error);
+      toast.success(action === 'HOLD' ? "Requirement placed on hold" : "Requirement cancelled");
+      setShowAmendmentDialog(false);
+      setAmendmentDetails("");
+      setNeedsReapproval(false);
+      setAmendmentFile(null);
+      await loadData({ silent: true });
     } catch (e: any) {
       toast.error(sanitizeErrorMessage(e));
     } finally {
@@ -762,6 +844,10 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
   const isViewMode = searchParams.get('mode') === 'view';
   const canManageRequirements = isSuperAdmin || isAdmin || hasPermission("REQUIREMENTS_UPDATE") || hasPermission("REQUIREMENTS_MANAGE") || hasPermission("REQUIREMENTS_EDIT");
   const isClosedOrTerminal = requirement.approval_status === 'Closed' || requirement.approval_status === 'Rejected' || requirement.approval_status === 'Cancelled';
+  const hasApprovedStage = Boolean(
+    requirement?.approval_status &&
+    ['Approved', 'In Progress', 'Pending UAT', 'Pending SignOff', 'Ready to Put to Use', 'Closed'].includes(requirement.approval_status)
+  ) || (approvalFlow && approvalFlow.some((f: any) => f.status === 'Approved'));
   const isDraftOrReviewStatus = (
     !requirement.approval_status || 
     requirement.approval_status === 'Draft' || 
@@ -1031,9 +1117,35 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
               If ticked, the requirement goes back to pending approval and a new approval flow starts. If not, the change is approved straight away and everyone on the linked tasks is notified.
             </p>
           </div>
-          <DialogFooter className="px-6 py-4 bg-surface border-t border-border">
-            <AppButton variant="ghost" onClick={() => setShowAmendmentDialog(false)}>Cancel</AppButton>
-            <AppButton variant="primary" onClick={handleAmendment} isLoading={submittingAmendment} disabled={!amendmentDetails.trim()}>Save change</AppButton>
+          <DialogFooter className="px-6 py-4 bg-surface border-t border-border flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AppButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => handleChangeRequirementStatus('HOLD')}
+                isLoading={submittingAmendment}
+                disabled={!amendmentDetails.trim()}
+                leftIcon={<PauseCircle className="h-4 w-4" />}
+              >
+                Hold
+              </AppButton>
+              <AppButton
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={() => handleChangeRequirementStatus('CANCEL')}
+                isLoading={submittingAmendment}
+                disabled={!amendmentDetails.trim()}
+                leftIcon={<XCircle className="h-4 w-4" />}
+              >
+                Cancel requirement
+              </AppButton>
+            </div>
+            <div className="flex items-center gap-2">
+              <AppButton variant="ghost" onClick={() => setShowAmendmentDialog(false)} disabled={submittingAmendment}>Close</AppButton>
+              <AppButton variant="primary" onClick={handleAmendment} isLoading={submittingAmendment} disabled={!amendmentDetails.trim()}>Save change</AppButton>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1683,9 +1795,9 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
         {/* TAB 2: Business Analysis */}
         {activeTab === 'analysis' && (() => {
           const isSectionEditable = (sec: string) =>
-            canEditSections && (editingSection === sec || editingSection === 'ALL');
+            canEditSections && (!hasApprovedStage || editingSection === sec || editingSection === 'ALL');
           const renderSectionControls = (sec: 'classification' | 'scope' | 'domain' | 'timelines' | 'approval', extraDisabled = false) => {
-            if (!canEditSections || extraDisabled) return null;
+            if (!canEditSections || !hasApprovedStage || extraDisabled) return null;
             const open = editingSection === sec || editingSection === 'ALL';
             return (
               <div className="flex flex-wrap items-center gap-2">
@@ -1737,7 +1849,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
 
           return (
           <div className="flex flex-col space-y-5 animate-in fade-in duration-300">
-            {canEditSections && (
+            {canEditSections && hasApprovedStage && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-2.5">
                 <div className="text-xs text-muted">
                   Click <span className="font-semibold text-foreground">Edit</span> on any section to update it independently, or edit all sections at once.
@@ -2694,7 +2806,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                       <AppButton variant="primary" onClick={() => submitApproval('Approve')} isLoading={savingApproval} leftIcon={<CheckCircle className="h-4 w-4"/>}>Approve</AppButton>
                     )}
                   </>
-                ) : isEditable && requirement.approval_status !== 'Closed' ? (
+                ) : isEditable && !hasApprovedStage && requirement.approval_status !== 'Closed' ? (
                     <>
                       <AppButton
                         type="button"

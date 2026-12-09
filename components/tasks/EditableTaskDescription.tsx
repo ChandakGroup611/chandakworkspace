@@ -136,23 +136,28 @@ export function EditableTaskDescription({
 
   if (variant === "inline") {
     return (
-      <div className={`w-full ${className}`}>
+      <div className={`mt-1 w-full rounded-lg border border-primary/25 border-l-4 border-l-primary bg-accent-soft/45 px-4 py-3 ${className}`}>
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-wider text-accent-soft-text">
+            <AlignLeft className="h-3.5 w-3.5" aria-hidden /> Description
+          </span>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => setIsEditing(true)}
+              className="inline-flex items-center gap-1 text-[12.5px] font-medium text-accent-soft-text hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+            >
+              <Edit2 className="h-3 w-3" aria-hidden /> {hasDescription ? "Edit description" : "Add description"}
+            </button>
+          )}
+        </div>
         {hasDescription ? (
           <SafeHtml
-            className="prose prose-sm w-full max-w-3xl whitespace-pre-wrap text-[14.5px] leading-relaxed text-subtle dark:prose-invert"
+            className="prose prose-base w-full max-w-none whitespace-pre-wrap text-[16px] sm:text-[17px] font-medium leading-relaxed text-foreground dark:prose-invert"
             html={task.description!}
           />
         ) : (
-          <p className="text-[13.5px] italic text-muted">No description yet.</p>
-        )}
-        {canEdit && (
-          <button
-            type="button"
-            onClick={() => setIsEditing(true)}
-            className="mt-1 inline-flex items-center gap-1 text-[12.5px] font-medium text-accent-soft-text hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
-          >
-            <Edit2 className="h-3 w-3" aria-hidden /> {hasDescription ? "Edit description" : "Add description"}
-          </button>
+          <p className="text-[14.5px] italic text-muted">No description yet.</p>
         )}
       </div>
     );
@@ -179,7 +184,7 @@ export function EditableTaskDescription({
 
       {hasDescription ? (
         <SafeHtml
-          className="prose prose-sm w-full max-w-full whitespace-pre-wrap rounded-md border border-border bg-sunken p-4 text-[13.5px] leading-relaxed text-foreground dark:prose-invert"
+          className="prose prose-base w-full max-w-full whitespace-pre-wrap rounded-lg border border-primary/25 border-l-4 border-l-primary bg-accent-soft/40 p-4 text-[15.5px] font-medium leading-relaxed text-foreground dark:prose-invert"
           html={task.description!}
         />
       ) : (

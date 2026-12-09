@@ -1360,6 +1360,39 @@ export async function fetchRequirement(reqId: string) {
   return data ? JSON.parse(JSON.stringify(data)) : null;
 }
 
+export async function fetchRequirementSyncState(reqId: string) {
+  const { unstable_noStore: noStore } = await import('next/cache');
+  noStore();
+  const userId = await signedInUserId();
+  if (!userId) return null;
+  const { canAccessRequirementRecord } = await import('@/lib/security/attachment-access');
+  if (!(await canAccessRequirementRecord(userId, reqId))) return null;
+
+  const [reqRes, flowRes] = await Promise.all([
+    supabaseAdmin
+      .from('requirements')
+      .select('id, approval_status, updated_at')
+      .eq('id', reqId)
+      .single(),
+    supabaseAdmin
+      .from('requirement_approval_flow')
+      .select('id, status, level, updated_at')
+      .eq('requirement_id', reqId)
+      .order('level', { ascending: true }),
+  ]);
+
+  if (reqRes.error || !reqRes.data) return null;
+  const flowSignature = (flowRes.data || [])
+    .map((f: any) => `${f.id}:${f.status}:${f.level}:${f.updated_at || ''}`)
+    .join('|');
+
+  return {
+    approval_status: reqRes.data.approval_status as string | null,
+    updated_at: reqRes.data.updated_at as string | null,
+    flowSignature,
+  };
+}
+
 export async function processApprovalAction(reqId: string, action: string, remarks: string, performedBy: string) {
   const signedIn = await signedInUserId();
   if (!signedIn) return { error: 'Please sign in again.' };
@@ -1829,4 +1862,137 @@ export async function amendRequirement(reqId: string, revisedDetails: string, ne
 
   revalidatePath(`/requirements/${reqId}`);
   return { success: true };
+}
+
+export async function holdOrCancelRequirement(
+  reqId: string,
+  action: 'HOLD' | 'CANCEL',
+  reason: string
+) {
+  const signedIn = await signedInUserId();
+  if (!signedIn) return { error: 'Please sign in again.' };
+
+  const { hasPermission } = await import('@/lib/permissions');
+  const isSuperAdmin = await hasPermission(signedIn, 'SUPER_ADMIN');
+  const canManage =
+    isSuperAdmin ||
+    (await hasPermission(signedIn, 'REQUIREMENTS_MANAGE')) ||
+    (await hasPermission(signedIn, 'REQUIREMENTS_UPDATE')) ||
+    (await canModifyRequirement(reqId, signedIn));
+  if (!canManage) return { error: 'Unauthorized: You do not have permission to update this requirement.' };
+
+  const cleanReason = (reason || '').trim();
+  if (!cleanReason) return { error: 'Please provide a reason.' };
+
+  const now = new Date().toISOString();
+  if (action === 'HOLD') {
+    const holdStatus = await resolveRequirementStatusByCode('REQ_HOLD');
+    const { error } = await supabaseAdmin
+      .from('requirements')
+      .update({
+        approval_status: 'On Hold',
+        ...(holdStatus ? { status_id: holdStatus.id } : {}),
+        revised_details: cleanReason,
+        updated_at: now,
+      })
+      .eq('id', reqId);
+    if (error) return { error: error.message };
+    await supabaseAdmin
+      .from('requirement_approval_flow')
+      .update({ status: 'On Hold' })
+      .eq('requirement_id', reqId)
+      .in('status', ['Pending', 'Awaiting Previous Level']);
+    await logActivityEvent('REQUIREMENT', reqId, 'REQUIREMENT_HELD', null, { message: 'Requirement placed On Hold.', remarks: cleanReason }, signedIn);
+  } else {
+    const rejStatus = await resolveRequirementStatusByCode('REQ_REJECTED');
+    const { error } = await supabaseAdmin
+      .from('requirements')
+      .update({
+        approval_status: 'Cancelled',
+        ...(rejStatus ? { status_id: rejStatus.id } : {}),
+        revised_details: cleanReason,
+        updated_at: now,
+      })
+      .eq('id', reqId);
+    if (error) return { error: error.message };
+    await supabaseAdmin
+      .from('requirement_approval_flow')
+      .update({ status: 'Cancelled' })
+      .eq('requirement_id', reqId)
+      .in('status', ['Pending', 'Awaiting Previous Level']);
+    await logActivityEvent('REQUIREMENT', reqId, 'REQUIREMENT_CANCELLED', null, { message: 'Requirement cancelled.', remarks: cleanReason }, signedIn);
+  }
+
+  revalidatePath(`/requirements/${reqId}`);
+  revalidatePath('/requirements');
+  return { success: true };
+}
+
+export async function fetchRequirementPrintDetails(reqId: string) {
+  const { unstable_noStore: noStore } = await import('next/cache');
+  noStore();
+  const baseReq = await fetchRequirement(reqId);
+  if (!baseReq) return null;
+
+  const [flowData, linkedTasks, ticketLinksRes, logs] = await Promise.all([
+    fetchRequirementApprovalFlow(reqId),
+    fetchLinkedTasks(reqId),
+    supabaseAdmin.from('ticket_requirements').select('ticket_id').eq('requirement_id', reqId),
+    fetchRequirementAuditLogs(reqId),
+  ]);
+
+  const ticketIds = new Set<string>();
+  if (baseReq.source_ticket_id) ticketIds.add(baseReq.source_ticket_id);
+  (ticketLinksRes.data || []).forEach((l: any) => {
+    if (l?.ticket_id) ticketIds.add(l.ticket_id);
+  });
+
+  const ticketAssignees: string[] = [];
+  if (ticketIds.size > 0) {
+    const { data: ticketRows } = await supabaseAdmin
+      .from('tickets')
+      .select('assigned_to')
+      .in('id', Array.from(ticketIds));
+    const assigneeIds = Array.from(new Set((ticketRows || []).map((t: any) => t.assigned_to).filter(Boolean)));
+    if (assigneeIds.length > 0) {
+      const { data: userRows } = await supabaseAdmin
+        .from('user_master')
+        .select('id, full_name')
+        .in('id', assigneeIds);
+      (userRows || []).forEach((u: any) => {
+        if (u?.full_name) ticketAssignees.push(u.full_name);
+      });
+    }
+  }
+
+  const taskAssignees = Array.from(
+    new Set(
+      (linkedTasks || [])
+        .map((lt: any) => lt?.task?.assigned_to_user?.full_name)
+        .filter((name: any): name is string => Boolean(name && String(name).trim()))
+    )
+  );
+
+  const flowRemarks = (flowData || [])
+    .filter((f: any) => f?.remarks && String(f.remarks).trim())
+    .map((f: any) => String(f.remarks).trim());
+  const logApprovalRemark = (logs || []).find((l: any) =>
+    ['APPROVAL_APPROVED', 'SIGN_OFF_COMPLETED', 'APPROVAL_REJECTED', 'APPROVAL_HOLD'].includes(l?.action) &&
+    l?.new_state?.remarks
+  )?.new_state?.remarks;
+
+  const approvalRemarksText =
+    flowRemarks.length > 0
+      ? Array.from(new Set(flowRemarks)).join(' | ')
+      : (logApprovalRemark ? String(logApprovalRemark).trim() : null);
+
+  return JSON.parse(
+    JSON.stringify({
+      ...baseReq,
+      requirement_approval_flow: flowData || [],
+      linked_task_assignees: taskAssignees,
+      ticket_assignees: Array.from(new Set(ticketAssignees)),
+      approval_remarks: approvalRemarksText,
+    })
+  );
 }
