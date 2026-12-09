@@ -643,7 +643,7 @@ export async function createRequirement(payload: {
       technical_scope: payload.technical_scope || null,
       requirement_reason: payload.requirement_reason ?? payload.custom_fields?.business_reason ?? null,
       requirement_details: payload.requirement_details ?? payload.functional_scope ?? null,
-      requester_id: payload.requester_id || payload.created_by,
+      requester_id: payload.requester_id || null,
       intake_snapshot: payload.intake_snapshot || null,
       budget_impact: budgetImpactNum,
       approval_status: payload.approval_status || 'Draft',
@@ -729,8 +729,21 @@ export async function submitRequirementAnalysis(reqId: string, payload: any, per
     estimated_effort: payload.estimated_effort || null,
     dependency_notes: payload.dependency_notes || null,
     requirement_type_id: payload.requirement_type_id || null,
+    ...(payload.department_id && UUID_REGEX.test(String(payload.department_id))
+      ? { department_id: payload.department_id }
+      : {}),
+    ...(payload.requester_id !== undefined
+      ? {
+          requester_id:
+            payload.requester_id && UUID_REGEX.test(String(payload.requester_id))
+              ? payload.requester_id
+              : null,
+        }
+      : {}),
     custom_fields: {
       ...existingCustomFields,
+      ...(payload.department_id ? { department_id: payload.department_id } : {}),
+      ...(payload.requester_id !== undefined ? { requester_id: payload.requester_id || null } : {}),
       business_reason: payload.requirement_reason ?? existingCustomFields.business_reason ?? null,
       requirement_details: payload.requirement_details ?? payload.functional_scope ?? existingCustomFields.requirement_details ?? null,
       business_value: payload.business_value_id || null,
@@ -1153,6 +1166,16 @@ export async function saveRequirementSection(
   const update: Record<string, any> = { updated_at: new Date().toISOString() };
 
   if (section === 'classification') {
+    if (data.department_id && UUID_REGEX.test(String(data.department_id))) {
+      update.department_id = data.department_id;
+      cf.department_id = data.department_id;
+    }
+    if (data.requester_id !== undefined) {
+      const reqUser =
+        data.requester_id && UUID_REGEX.test(String(data.requester_id)) ? data.requester_id : null;
+      update.requester_id = reqUser;
+      cf.requester_id = reqUser;
+    }
     update.requirement_type_id = data.requirement_type_id || null;
     update.business_criticality_id = data.business_criticality_id || null;
     update.business_value_id =

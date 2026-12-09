@@ -127,6 +127,8 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
     estimated_cost: "",
     estimated_resources: "",
     dependency_notes: "",
+    department_id: "",
+    requester_id: "",
     start_date: "",
     due_date: "",
     expected_completion_date: "",
@@ -246,6 +248,8 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
           estimated_cost: data.custom_fields?.estimated_cost || "",
           estimated_resources: data.estimated_resources || data.custom_fields?.estimated_resources || "",
           dependency_notes: data.dependency_notes || "",
+          department_id: data.department_id || "",
+          requester_id: data.requester_id || "",
           start_date: toISTDateString(data.start_date) || "",
           due_date: toISTDateString(data.due_date) || "",
           expected_completion_date: toISTDateString(data.expected_completion_date) || "",
@@ -1902,6 +1906,54 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
               </div>
 
               <div className="p-5 space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="flex flex-col space-y-1.5">
+                    <label className="text-[12.5px] font-medium tracking-normal text-muted flex items-center gap-1.5">
+                      <Briefcase className="w-3.5 h-3.5 text-accent-soft-text" /> Requested department
+                    </label>
+                    {editClassification ? (
+                      <select
+                        aria-label="Requested department"
+                        className="flex h-10 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                        value={formData.department_id || ""}
+                        onChange={(e) => handleUpdateField('department_id', e.target.value)}
+                      >
+                        <option value="">Select requested department…</option>
+                        {(masters.departments || []).map((d: any) => (
+                          <option key={d.id} value={d.id}>{d.name}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <div className="p-2.5 rounded-lg border border-border bg-surface text-foreground text-sm font-medium">
+                        {masters.departments?.find((d: any) => d.id === formData.department_id)?.name || requirement.department?.name || '—'}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col space-y-1.5">
+                    <label className="text-[12.5px] font-medium tracking-normal text-muted flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5 text-accent-soft-text" /> Requested by
+                    </label>
+                    {editClassification ? (
+                      <select
+                        aria-label="Requested by"
+                        className="flex h-10 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                        value={formData.requester_id || ""}
+                        onChange={(e) => handleUpdateField('requester_id', e.target.value)}
+                      >
+                        <option value="">Select requested by person…</option>
+                        {(masters.users || []).map((u: any) => (
+                          <option key={u.id} value={u.id}>{u.full_name || u.name || 'User'}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <div className="p-2.5 rounded-lg border border-border bg-surface text-foreground text-sm font-medium">
+                        {masters.users?.find((u: any) => u.id === formData.requester_id)?.full_name || requirement.requester?.full_name || '—'}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="flex flex-col space-y-1.5">
                     <label className="text-[12.5px] font-medium tracking-normal text-muted flex items-center justify-between">
@@ -2351,7 +2403,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                     </span>
                     <div className="flex items-center gap-2">
                       <span className="px-3 py-1 rounded-full text-xs font-semibold bg-accent-soft text-accent-soft-text">
-                        {requirement.department?.name || snap.department || '—'}
+                        {masters.departments?.find((d: any) => d.id === formData.department_id)?.name || requirement.department?.name || snap.department || '—'}
                       </span>
                     </div>
                   </div>
