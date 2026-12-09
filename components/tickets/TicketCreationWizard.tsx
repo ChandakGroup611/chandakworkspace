@@ -22,9 +22,10 @@ interface TicketCreationWizardProps {
   onSuccess: (ticketId: string) => void;
   /** a category already picked (My IT support tiles): the wizard opens on step 2; Back still returns to step 1 */
   initialScope?: any;
+  mode?: "ticket" | "requirement";
 }
 
-export function TicketCreationWizard({ onClose, onSuccess, initialScope }: TicketCreationWizardProps) {
+export function TicketCreationWizard({ onClose, onSuccess, initialScope, mode = "ticket" }: TicketCreationWizardProps) {
   const [step, setStep] = useState<"SCOPE" | "FORM">(initialScope ? "FORM" : "SCOPE");
   const [scope, setScope] = useState<any | null>(initialScope ?? null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -110,7 +111,7 @@ export function TicketCreationWizard({ onClose, onSuccess, initialScope }: Ticke
         }
       };
 
-      if (data.isReqCategory) {
+      if (data.isReqCategory || mode === "requirement") {
         const { createRequirement } = await import("@/lib/actions/requirements");
         const { data: { user } } = await supabase.auth.getUser();
         
@@ -158,6 +159,7 @@ export function TicketCreationWizard({ onClose, onSuccess, initialScope }: Ticke
           requirement_details: data.requirement_description || null,
           requester_id: user?.id || null,
           intake_snapshot: intakeSnapshot,
+          approval_status: "Draft",
           custom_fields: {
             ...payload,
             business_reason: data.business_reason,
@@ -205,9 +207,9 @@ export function TicketCreationWizard({ onClose, onSuccess, initialScope }: Ticke
           module: "Requirement",
           recordCode: result.code,
           subject: payload.title,
-          status: "New",
+          status: "Draft",
           createdAt: new Date().toLocaleString("en-IN"),
-          href: `/requirements`,
+          href: `/requirements/${result.id}?tab=analysis`,
         });
         return;
       }
@@ -271,17 +273,17 @@ export function TicketCreationWizard({ onClose, onSuccess, initialScope }: Ticke
               <ChevronLeft className="h-5 w-5" />
             </AppButton>
           )}
-          <span>New Support Ticket</span>
+          <span>{mode === "requirement" ? "New requirement" : "New support ticket"}</span>
         </div>
       }
       subtitle={
-        <div className="flex items-center gap-2 mt-1">
-          <div className={`h-1.5 w-1.5 rounded-full ${step === "SCOPE" ? "bg-theme-btn-primary" : "bg-muted"}`} />
-          <div className={`h-1.5 w-1.5 rounded-full ${step === "FORM" ? "bg-theme-btn-primary" : "bg-muted"}`} />
+        <span className="flex items-center gap-2 mt-1">
+          <span className={`h-1.5 w-1.5 rounded-full ${step === "SCOPE" ? "bg-theme-btn-primary" : "bg-muted"}`} />
+          <span className={`h-1.5 w-1.5 rounded-full ${step === "FORM" ? "bg-theme-btn-primary" : "bg-muted"}`} />
           <span className="text-xs text-muted font-semibold ml-1">
-            {step === "SCOPE" ? "Step 1: Category" : `Step 2: ${scope?.name || scope?.code || 'Ticket'} Details`}
+            {step === "SCOPE" ? "Step 1: Category" : `Step 2: ${scope?.name || scope?.code || (mode === "requirement" ? "Requirement" : "Ticket")} details`}
           </span>
-        </div>
+        </span>
       }
       onClose={onClose}
       size="xl"
@@ -295,13 +297,13 @@ export function TicketCreationWizard({ onClose, onSuccess, initialScope }: Ticke
           <div className="relative space-y-4">
             {isSubmitting && (
               <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-background/80 rounded-xl">
-                <ChandakLoader size="sm" title="Submitting…" subtitle="Creating support ticket" />
+                <ChandakLoader size="sm" title="Submitting…" subtitle={mode === "requirement" ? "Saving requirement" : "Creating support ticket"} />
               </div>
             )}
             <VoiceFieldBar entityLabel="Ticket / Requirement" onApply={handleVoiceApply} />
-            {scope?.code === "INFRA" && <TicketFormInfra key={`infra-${voiceFormKey}`} initialData={voiceDraft} scope={scope} onCancel={handleBack} onDiscard={onClose} onSubmit={handleFormSubmit} />}
-            {scope?.code === "ERP" && <TicketFormERP key={`erp-${voiceFormKey}`} initialData={voiceDraft} scope={scope} onCancel={handleBack} onDiscard={onClose} onSubmit={handleFormSubmit} />}
-            {scope?.code === "OTHERS" && <TicketFormOthers key={`others-${voiceFormKey}`} initialData={voiceDraft} scope={scope} onCancel={handleBack} onDiscard={onClose} onSubmit={handleFormSubmit} />}
+            {scope?.code === "INFRA" && <TicketFormInfra key={`infra-${voiceFormKey}`} initialData={voiceDraft} scope={scope} forceRequirement={mode === "requirement"} onCancel={handleBack} onDiscard={onClose} onSubmit={handleFormSubmit} />}
+            {scope?.code === "ERP" && <TicketFormERP key={`erp-${voiceFormKey}`} initialData={voiceDraft} scope={scope} forceRequirement={mode === "requirement"} onCancel={handleBack} onDiscard={onClose} onSubmit={handleFormSubmit} />}
+            {scope?.code === "OTHERS" && <TicketFormOthers key={`others-${voiceFormKey}`} initialData={voiceDraft} scope={scope} forceRequirement={mode === "requirement"} onCancel={handleBack} onDiscard={onClose} onSubmit={handleFormSubmit} />}
           </div>
         )}
     </EnterpriseWizardShell>

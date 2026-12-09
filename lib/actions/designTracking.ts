@@ -174,17 +174,17 @@ export async function saveProjectAction(project: ProjectMaster): Promise<{
       id: project.id,
       code: project.code,
       name: project.name,
-      location: project.location,
+      location: project.location || null,
       is_sub_project: !!project.isSubProject,
       parent_project_id: project.parentProjectId || null,
       parent_project_name: project.parentProjectName || null,
       sub_project_name: project.subProjectName || null,
-      project_type: project.projectType || "Residential High-Rise",
+      project_type: project.projectType || null,
       plot_area: project.plotArea || null,
       built_up_area: project.builtUpArea || null,
       estimated_budget: project.estimatedBudget || null,
       rera_number: project.reraNumber || null,
-      project_status: project.projectStatus || "Planning & Design",
+      project_status: project.projectStatus || null,
       target_completion_date: project.targetCompletionDate || null,
       lead_manager: project.leadManager || null,
       lead_manager_email: project.leadManagerEmail || null,
@@ -210,6 +210,10 @@ export async function saveProjectAction(project: ProjectMaster): Promise<{
       if (adminRes.error) throw adminRes.error;
     }
 
+    try {
+      await supabaseAdmin.rpc("fn_dmac_sync_project", { p_legacy_id: project.id });
+    } catch { /* non-blocking DMAC sync */ }
+
     return { success: true, data: project };
   } catch (err: any) {
     console.error("saveProjectAction error:", err);
@@ -229,6 +233,13 @@ export async function deleteProjectAction(projectId: string, reason?: string): P
       const adminRes = await supabaseAdmin.from("design_projects").delete().eq("id", projectId);
       if (adminRes.error) throw adminRes.error;
     }
+    try {
+      await supabaseAdmin
+        .from("dmac_projects")
+        .update({ deleted_at: new Date().toISOString() })
+        .eq("legacy_design_project_id", projectId)
+        .is("deleted_at", null);
+    } catch { /* non-blocking DMAC archive */ }
     return { success: true };
   } catch (err: any) {
     console.error("deleteProjectAction error:", err);
@@ -254,7 +265,7 @@ export async function saveTowerAction(tower: TowerMaster): Promise<{
       project_name: tower.projectName || null,
       tower_name: tower.towerName,
       sub_project_code: tower.subProjectCode || null,
-      tower_type: tower.towerType || "Sale",
+      tower_type: tower.towerType || null,
       total_floors: tower.totalFloors || 0,
       height_meters: tower.heightMeters || 0,
       target_completion_date: tower.targetCompletionDate || null,
@@ -270,6 +281,28 @@ export async function saveTowerAction(tower: TowerMaster): Promise<{
       const adminRes = await supabaseAdmin.from("design_towers").upsert(row, { onConflict: "id" });
       if (adminRes.error) throw adminRes.error;
     }
+
+    try {
+      const { data: syncedBuildingId } = await supabaseAdmin.rpc("fn_dmac_sync_tower", { p_tower_id: tower.id });
+      const desiredCode = (tower.subProjectCode || tower.towerName.replace(/[^A-Za-z0-9]+/g, "") || tower.id)
+        .toUpperCase()
+        .slice(0, 40);
+      if (syncedBuildingId && desiredCode) {
+        const { data: conflict } = await supabaseAdmin
+          .from("dmac_buildings")
+          .select("id")
+          .eq("code", desiredCode)
+          .neq("id", syncedBuildingId)
+          .eq("project_id", (await supabaseAdmin.from("dmac_projects").select("id").eq("legacy_design_project_id", tower.projectId).maybeSingle()).data?.id || "")
+          .maybeSingle();
+        if (!conflict) {
+          await supabaseAdmin
+            .from("dmac_buildings")
+            .update({ code: desiredCode, name: tower.towerName, deleted_at: null })
+            .eq("id", syncedBuildingId);
+        }
+      }
+    } catch { /* non-blocking DMAC sync */ }
 
     return { success: true, data: tower };
   } catch (err: any) {
@@ -290,6 +323,13 @@ export async function deleteTowerAction(towerId: string, reason?: string): Promi
       const adminRes = await supabaseAdmin.from("design_towers").delete().eq("id", towerId);
       if (adminRes.error) throw adminRes.error;
     }
+    try {
+      await supabaseAdmin
+        .from("dmac_buildings")
+        .update({ deleted_at: new Date().toISOString() })
+        .eq("legacy_tower_id", towerId)
+        .is("deleted_at", null);
+    } catch { /* non-blocking DMAC building archive */ }
     return { success: true };
   } catch (err: any) {
     console.error("deleteTowerAction error:", err);

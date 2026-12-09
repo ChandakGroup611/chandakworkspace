@@ -112,7 +112,7 @@ export function RequirementDetailDrawer({ requirement, onClose }: { requirement:
               {/* UAT Block (Conditionally visible based on status and permissions) */}
               {requirement.status?.status_name === 'UAT' && (
                 <section className="bg-warning-soft rounded-2xl p-6 border border-warning/30">
-                  <h3 className="theme-label text-warning mb-2">User acceptance testing (UAT)</h3>
+                  <h3 className="theme-label text-warning-text mb-2">User acceptance testing (UAT)</h3>
                   
                   
                   {canPerformUAT ? (

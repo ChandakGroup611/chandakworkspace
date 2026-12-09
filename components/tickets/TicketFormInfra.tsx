@@ -16,12 +16,13 @@ interface TicketFormInfraProps {
   initialData?: Record<string, any>;
   /** create (default) · view (same form, read-only) · edit (same form, pre-filled) */
   recordMode?: RecordMode;
+  forceRequirement?: boolean;
   onCancel: () => void;
   onDiscard?: () => void;
   onSubmit: (data: any) => void;
 }
 
-export function TicketFormInfra({ scope, onCancel, onDiscard, onSubmit, initialData, recordMode = "create" }: TicketFormInfraProps) {
+export function TicketFormInfra({ scope, onCancel, onDiscard, onSubmit, initialData, recordMode = "create", forceRequirement = false }: TicketFormInfraProps) {
   const { theme } = useTheme();
   const [loading, setLoading] = useState(true);
   const [masters, setMasters] = useState<any>({});
@@ -55,7 +56,7 @@ export function TicketFormInfra({ scope, onCancel, onDiscard, onSubmit, initialD
     ...(initialData || {}),
   }));
 
-  const [isReqCategory, setIsReqCategory] = useState(false);
+  const [isReqCategory, setIsReqCategory] = useState(forceRequirement);
 
   const handleAddSpec = () => {
     setFormData(prev => ({
@@ -113,14 +114,22 @@ export function TicketFormInfra({ scope, onCancel, onDiscard, onSubmit, initialD
   useEffect(() => {
     if (!formData.categoryId) {
       setSubCategories([]);
-      setIsReqCategory(false);
+      setIsReqCategory(forceRequirement);
       return;
     }
     const cat = (masters.ticket_category || []).find((c: any) => c.id === formData.categoryId);
-    setIsReqCategory(cat?.is_requirement_category || cat?.name?.toUpperCase().includes('REQUIREMENT') || false);
+    setIsReqCategory(forceRequirement || cat?.is_requirement_category || cat?.name?.toUpperCase().includes('REQUIREMENT') || false);
 
     fetchDependentMasters("ticket_subcategory", formData.categoryId).then(setSubCategories);
-  }, [formData.categoryId, masters.ticket_category]);
+  }, [formData.categoryId, masters.ticket_category, forceRequirement]);
+
+  useEffect(() => {
+    if (!forceRequirement || formData.categoryId || !Array.isArray(masters.ticket_category)) return;
+    const reqCat = masters.ticket_category.find((c: any) => c.is_requirement_category || c.name?.toUpperCase().includes('REQUIREMENT'));
+    if (reqCat?.id) {
+      setFormData(prev => ({ ...prev, categoryId: reqCat.id }));
+    }
+  }, [forceRequirement, formData.categoryId, masters.ticket_category]);
 
   const handlePriorityChange = (id: string) => {
     setFormData(prev => ({ ...prev, priorityId: id }));
@@ -132,7 +141,19 @@ export function TicketFormInfra({ scope, onCancel, onDiscard, onSubmit, initialD
       toast.warning("Operational priority is mandatory. Please select a priority.");
       return;
     }
-    onSubmit({ ...formData, isReqCategory });
+    onSubmit({ ...formData, isReqCategory: isReqCategory || forceRequirement });
+  };
+
+  const handleSaveAsDraft = () => {
+    if (!formData.subject?.trim()) {
+      toast.warning("Subject is required to save as draft.");
+      return;
+    }
+    if (!formData.priorityId) {
+      toast.warning("Operational priority is mandatory. Please select a priority.");
+      return;
+    }
+    onSubmit({ ...formData, isReqCategory: true, _asDraft: true });
   };
 
   if (loading) {
@@ -395,7 +416,7 @@ export function TicketFormInfra({ scope, onCancel, onDiscard, onSubmit, initialD
                             <input type="text" className="w-full h-10 px-3 rounded-lg text-sm theme-input-structural text-foreground" value={spec.item} onChange={(e) => handleUpdateSpec(spec.id, 'item', e.target.value)} placeholder="e.g. Dell PowerEdge r740" />
                           </div>
                           <div className="w-full md:w-32 space-y-1">
-                            <label className="text-xs font-semibold text-muted">Unit cost ($)</label>
+                            <label className="text-xs font-semibold text-muted">Unit cost (₹)</label>
                             <input type="number" className="w-full h-10 px-3 rounded-lg text-sm theme-input-structural text-foreground" value={spec.cost || ''} onChange={(e) => handleUpdateSpec(spec.id, 'cost', parseFloat(e.target.value) || 0)} placeholder="0.00" />
                           </div>
                           <div className="w-full md:w-24 space-y-1">
@@ -412,8 +433,8 @@ export function TicketFormInfra({ scope, onCancel, onDiscard, onSubmit, initialD
                       
                       <div className="flex justify-end pt-2 border-t border-border mt-2">
                         <div className="text-sm font-semibold">
-                          Total Estimate: <span className="text-theme-btn-primary ml-2">
-                            ${formData.infraSpecifications.reduce((acc, curr) => acc + ((curr.cost || 0) * (curr.qty || 0)), 0).toLocaleString()}
+                          Total Estimate: <span className="text-accent-soft-text ml-2">
+                            ₹{formData.infraSpecifications.reduce((acc, curr) => acc + ((curr.cost || 0) * (curr.qty || 0)), 0).toLocaleString("en-IN")}
                           </span>
                         </div>
                       </div>
@@ -528,18 +549,23 @@ export function TicketFormInfra({ scope, onCancel, onDiscard, onSubmit, initialD
             </CreateOnly>
 
             <EditOnly>
-            <div className="flex items-center gap-3 shrink-0 pb-1 md:ml-auto">
+            <div className="flex flex-wrap items-center gap-2 shrink-0 pb-1 md:ml-auto">
               {onDiscard && recordMode === "create" && (
                 <AppButton variant="outline" type="button" onClick={onDiscard} className="text-danger border-danger/30 hover:bg-danger/10 hover:border-danger hover:text-danger">
                   Discard
                 </AppButton>
               )}
-              <AppButton variant="ghost" type="button" onClick={onCancel} className={"text-muted"}>
+              <AppButton variant="ghost" type="button" onClick={onCancel} className="text-muted">
                 {recordMode === "create" ? "Back" : "Cancel"}
               </AppButton>
-              <AppButton variant="primary" type="submit" className="bg-theme-btn-primary hover:opacity-90 text-theme-btn-primary-text min-w-[140px]">
+              {recordMode === "create" && (isReqCategory || forceRequirement) && (
+                <AppButton variant="secondary" type="button" onClick={handleSaveAsDraft}>
+                  Save as draft
+                </AppButton>
+              )}
+              <AppButton variant="primary" type="submit" className="min-w-[140px]">
                 <Send className="h-4 w-4 mr-2" />
-                {recordMode === "create" ? "Submit ticket" : "Save changes"}
+                {recordMode === "create" ? ((isReqCategory || forceRequirement) ? "Create requirement" : "Submit ticket") : "Save changes"}
               </AppButton>
             </div>
             </EditOnly>

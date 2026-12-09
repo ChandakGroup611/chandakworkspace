@@ -36,7 +36,7 @@ export interface TowerMaster {
   projectName?: string;
   towerName: string;
   subProjectCode?: string;
-  towerType: "Sale" | "Society" | "Commercial" | "Rehab / SRA" | "PTC / Hostel" | "Plot / Infrastructure";
+  towerType: "Sale" | "Society" | "Commercial" | "Rehab / SRA" | "PTC / Hostel" | "Plot / Infrastructure" | string;
   totalFloors?: number;
   heightMeters?: number;
   targetCompletionDate?: string;
@@ -82,7 +82,7 @@ export interface StatutoryAuthorityMaster {
   id: string;
   authorityName: string;
   scope: string;
-  category: "Municipal" | "Fire & Safety" | "Environment" | "Aviation & Defence" | "Legal & RERA" | "Utilities";
+  category: "Municipal" | "Fire & Safety" | "Environment" | "Aviation & Defence" | "Legal & RERA" | "Utilities" | string;
 }
 
 export interface ConsultantMaster {

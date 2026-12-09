@@ -2094,7 +2094,7 @@ export async function propagateTaskDependencies(taskId: string) {
 
         const { data: req } = await supabaseAdmin
           .from('requirements')
-          .select('id, custom_fields, status_id, status:status_master(status_code, is_closed, is_terminal)')
+          .select('id, approval_status, custom_fields, status_id, status:status_master(status_code, is_closed, is_terminal)')
           .eq('id', reqTask.requirement_id)
           .single();
 
@@ -2103,10 +2103,11 @@ export async function propagateTaskDependencies(taskId: string) {
         const completion_percentage = (req.custom_fields as any)?.completion_percentage || 0;
         const currentStatusCode = (req.status as any)?.status_code || '';
         const isClosedOrTerminal = (req.status as any)?.is_closed || (req.status as any)?.is_terminal;
+        const isInExecution = req.approval_status === 'In Progress';
 
-        // D6 Rule: Auto-move requirement to UAT only from development-type statuses, never from approved/released/closed
-        const isDevelopmentStatus = ['REQ_DEVELOPMENT', 'REQ_PLANNING', 'REQ_ANALYSIS', 'REQ_REGISTRATION', 'REQ_PENDING'].includes(currentStatusCode);
-        const isApprovedOrReleasedOrClosed = isClosedOrTerminal || ['REQ_APPROVED', 'REQ_DEPLOYED', 'REQ_CLOSED'].includes(currentStatusCode);
+        // D6 Rule: Auto-move requirement to UAT from development-type statuses or active In Progress execution, never from closed/terminal
+        const isDevelopmentStatus = isInExecution || ['REQ_DEVELOPMENT', 'REQ_PLANNING', 'REQ_ANALYSIS', 'REQ_REGISTRATION', 'REQ_PENDING'].includes(currentStatusCode);
+        const isApprovedOrReleasedOrClosed = isClosedOrTerminal || (!isInExecution && ['REQ_APPROVED', 'REQ_DEPLOYED', 'REQ_CLOSED'].includes(currentStatusCode));
 
         if (completion_percentage === 100) {
           if (isDevelopmentStatus && !isApprovedOrReleasedOrClosed && currentStatusCode !== 'REQ_UAT') {

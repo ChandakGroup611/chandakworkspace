@@ -64,7 +64,7 @@ export const ConsultantMasterView: React.FC<ConsultantMasterViewProps> = () => {
   }, []);
 
   const consultants = storeState.consultants || [];
-  const categories = useMemo(() => DesignMasterStore.getCategories(), [storeState.disciplines]);
+  const categories = useMemo(() => DesignMasterStore.getCategories(), [storeState]);
 
   // Fast map lookup for categories to avoid repeated O(N) searching
   const categoryMap = useMemo(() => {
@@ -130,8 +130,8 @@ export const ConsultantMasterView: React.FC<ConsultantMasterViewProps> = () => {
     setViewMode("FORM");
   }, []);
 
-    const handleInPageSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+    const handleInPageSubmit = (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!formName.trim()) {
       toast.error("Consultant firm name is required.");
       return;

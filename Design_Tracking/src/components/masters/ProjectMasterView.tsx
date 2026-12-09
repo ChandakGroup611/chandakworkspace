@@ -64,7 +64,7 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
   // Filter ONLY main / parent projects (no subprojects mixed in)
   const projects = (store.projects || []).filter(p => !p.isSubProject);
   const consultants = store.consultants || [];
-  const categories = useMemo(() => DesignMasterStore.getCategories(), [store.disciplines]);
+  const categories = useMemo(() => DesignMasterStore.getCategories(), [store]);
   const allTowers = store.towers || [];
 
   useEffect(() => {
@@ -87,9 +87,9 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
   // Form states
   const [projectName, setProjectName] = useState("");
   const [projectCode, setProjectCode] = useState("");
-  const [location, setLocation] = useState("Mumbai MMR");
-  const [projectType, setProjectType] = useState("Residential High-Rise");
-  const [projectStatus, setProjectStatus] = useState("Planning & Design");
+  const [location, setLocation] = useState("");
+  const [projectType, setProjectType] = useState("");
+  const [projectStatus, setProjectStatus] = useState("");
   const [plotArea, setPlotArea] = useState("");
   const [builtUpArea, setBuiltUpArea] = useState("");
   const [estimatedBudget, setEstimatedBudget] = useState("");
@@ -117,9 +117,9 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
     setEditingProject(null);
     setProjectName("");
     setProjectCode("");
-    setLocation("Mumbai MMR");
-    setProjectType("Residential High-Rise");
-    setProjectStatus("Planning & Design");
+    setLocation("");
+    setProjectType("");
+    setProjectStatus("");
     setPlotArea("");
     setBuiltUpArea("");
     setEstimatedBudget("");
@@ -143,9 +143,9 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
     setEditingProject(p);
     setProjectName(p.name);
     setProjectCode(p.code);
-    setLocation(p.location || "Mumbai MMR");
-    setProjectType(p.projectType || "Residential High-Rise");
-    setProjectStatus(p.projectStatus || "Planning & Design");
+    setLocation(p.location || "");
+    setProjectType(p.projectType || "");
+    setProjectStatus(p.projectStatus || "");
     setPlotArea(p.plotArea || "");
     setBuiltUpArea(p.builtUpArea || "");
     setEstimatedBudget(p.estimatedBudget || "");
@@ -221,15 +221,18 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
     setSelectedCategories([]);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!projectName.trim()) {
       setFormError("Project Name is required.");
       toast.error("Project name is required.");
       return;
     }
 
-    const cleanCode = projectCode.trim().toUpperCase() || `CDK-${projectName.trim().slice(0, 3).toUpperCase()}`;
+    const cleanCode =
+      projectCode.trim().toUpperCase() ||
+      projectName.trim().replace(/[^A-Za-z0-9]/g, "").slice(0, 4).toUpperCase() ||
+      "PRJ";
 
     if (editingProject) {
       DesignMasterStore.updateProject(editingProject.id, {
@@ -532,16 +535,20 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
                       <h4 className="text-base font-semibold text-foreground mt-1 truncate">
                         {proj.name}
                       </h4>
-                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
-                        <MapPin className="h-3 w-3 shrink-0" />
-                        <span>{proj.location}</span>
-                        {proj.reraNumber && (
-                          <>
-                            <span>•</span>
+                      {(proj.location || proj.reraNumber) && (
+                        <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
+                          {proj.location && (
+                            <>
+                              <MapPin className="h-3 w-3 shrink-0" />
+                              <span>{proj.location}</span>
+                            </>
+                          )}
+                          {proj.location && proj.reraNumber && <span>•</span>}
+                          {proj.reraNumber && (
                             <span className="font-mono text-xs">RERA: {proj.reraNumber}</span>
-                          </>
-                        )}
-                      </div>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     {/* Actions */}
@@ -790,6 +797,10 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
                         onChange={e => setProjectType(e.target.value)}
                         className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-background text-foreground focus:outline-hidden"
                       >
+                        <option value="">Select type (optional)</option>
+                        {projectType && !PROJECT_TYPE_OPTIONS.includes(projectType) && (
+                          <option value={projectType}>{projectType}</option>
+                        )}
                         {PROJECT_TYPE_OPTIONS.map(tp => (
                           <option key={tp} value={tp}>{tp}</option>
                         ))}
@@ -805,6 +816,10 @@ export const ProjectMasterView: React.FC<ProjectMasterViewProps> = ({ onNavigate
                         onChange={e => setProjectStatus(e.target.value)}
                         className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-background text-foreground focus:outline-hidden"
                       >
+                        <option value="">Select status (optional)</option>
+                        {projectStatus && !PROJECT_STATUS_OPTIONS.includes(projectStatus) && (
+                          <option value={projectStatus}>{projectStatus}</option>
+                        )}
                         {PROJECT_STATUS_OPTIONS.map(st => (
                           <option key={st} value={st}>{st}</option>
                         ))}

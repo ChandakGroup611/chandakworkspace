@@ -49,9 +49,9 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
   const [mounted, setMounted] = useState(false);
   const [store, setStore] = useState(() => DesignMasterStore.getState());
   const projects = (store.projects || []).filter(p => !p.isSubProject);
-  const subProjects = useMemo(() => DesignMasterStore.getSubProjects(), [store.projects, store.towers]);
+  const subProjects = useMemo(() => DesignMasterStore.getSubProjects(), [store]);
   const consultants = store.consultants || [];
-  const categories = useMemo(() => DesignMasterStore.getCategories(), [store.disciplines]);
+  const categories = useMemo(() => DesignMasterStore.getCategories(), [store]);
 
   useEffect(() => {
     setMounted(true);
@@ -64,6 +64,11 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
   const [selectedParentProjectFilter, setSelectedParentProjectFilter] = useState<string>(
     initialParentProjectId || "ALL"
   );
+  useEffect(() => {
+    if (initialParentProjectId) {
+      setSelectedParentProjectFilter(initialParentProjectId);
+    }
+  }, [initialParentProjectId]);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTypeFilter, setSelectedTypeFilter] = useState("ALL");
 
@@ -76,7 +81,7 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
   const [selectedProjectId, setSelectedProjectId] = useState(projects[0]?.id || "");
   const [subProjectName, setSubProjectName] = useState("");
   const [subProjectCode, setSubProjectCode] = useState("");
-  const [towerType, setTowerType] = useState<TowerMaster["towerType"]>("Sale");
+  const [towerType, setTowerType] = useState<string>("");
   const [totalFloors, setTotalFloors] = useState("");
   const [heightMeters, setHeightMeters] = useState("");
   const [targetDate, setTargetDate] = useState("");
@@ -96,13 +101,26 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
   const [deleteReport, setDeleteReport] = useState<EntityDependencyReport | null>(null);
   const [subProjectToDeleteId, setSubProjectToDeleteId] = useState<string | null>(null);
 
+  const dynamicTowerTypes = useMemo(() => {
+    const custom = subProjects
+      .map(s => String(s.towerType || "").trim())
+      .filter(Boolean);
+    return Array.from(new Set([...TOWER_TYPE_OPTIONS, ...custom]));
+  }, [subProjects]);
+
+  useEffect(() => {
+    if (isModalOpen && !editingSubProject && !selectedProjectId && projects[0]?.id) {
+      setSelectedProjectId(projects[0].id);
+    }
+  }, [isModalOpen, editingSubProject, selectedProjectId, projects]);
+
   const handleOpenAdd = (defaultProjectId?: string) => {
     setEditingSubProject(null);
     const pId = defaultProjectId || (selectedParentProjectFilter !== "ALL" ? selectedParentProjectFilter : projects[0]?.id || "");
     setSelectedProjectId(pId);
     setSubProjectName("");
     setSubProjectCode("");
-    setTowerType("Sale");
+    setTowerType("");
     setTotalFloors("");
     setHeightMeters("");
     setTargetDate("");
@@ -125,7 +143,7 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
     setSelectedProjectId(twr.projectId);
     setSubProjectName(twr.towerName);
     setSubProjectCode(twr.subProjectCode || "");
-    setTowerType(twr.towerType);
+    setTowerType(twr.towerType || "");
     setTotalFloors(twr.totalFloors?.toString() || "");
     setHeightMeters(twr.heightMeters?.toString() || "");
     setTargetDate(twr.targetCompletionDate || "");
@@ -152,8 +170,11 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
       if (parent.taggedConsultants && parent.taggedConsultants.length > 0) {
         setSelectedConsultants([...parent.taggedConsultants]);
       }
-      if (parent.taggedCategories && parent.taggedCategories.length > 0) {
-        setSelectedCategories([...parent.taggedCategories]);
+      const parentCats = Array.from(
+        new Set([...(parent.taggedCategories || []), ...(parent.taggedPackages || [])])
+      );
+      if (parentCats.length > 0) {
+        setSelectedCategories(parentCats);
       }
     }
   };
@@ -208,8 +229,8 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
     setSelectedCategories([]);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!subProjectName.trim()) {
       setFormError("Sub-Project / Wing Name is required.");
       toast.error("Sub-project / wing name is required.");
@@ -228,7 +249,7 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
         projectId: selectedProjectId,
         towerName: subProjectName.trim(),
         subProjectCode: cleanCode,
-        towerType,
+        towerType: (towerType || "") as TowerMaster["towerType"],
         totalFloors: totalFloors ? parseInt(totalFloors, 10) : undefined,
         heightMeters: heightMeters ? parseFloat(heightMeters) : undefined,
         targetCompletionDate: targetDate.trim() || undefined,
@@ -242,7 +263,7 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
         projectId: selectedProjectId,
         towerName: subProjectName.trim(),
         subProjectCode: cleanCode,
-        towerType,
+        towerType: (towerType || "") as TowerMaster["towerType"],
         totalFloors: totalFloors ? parseInt(totalFloors, 10) : undefined,
         heightMeters: heightMeters ? parseFloat(heightMeters) : undefined,
         targetCompletionDate: targetDate.trim() || undefined,
@@ -412,7 +433,7 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
               className="px-2.5 py-1 text-xs rounded-lg border border-border bg-background text-foreground focus:outline-hidden"
             >
               <option value="ALL">All types</option>
-              {TOWER_TYPE_OPTIONS.map(tp => (
+              {dynamicTowerTypes.map(tp => (
                 <option key={tp} value={tp}>{tp}</option>
               ))}
             </select>
@@ -469,9 +490,11 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
                             {parent.name}
                           </span>
                         )}
-                        <span className="px-2 py-0.5 rounded text-xs font-semibold bg-sunken text-foreground border border-border">
-                          {twr.towerType}
-                        </span>
+                        {twr.towerType && (
+                          <span className="px-2 py-0.5 rounded text-xs font-semibold bg-sunken text-foreground border border-border">
+                            {twr.towerType}
+                          </span>
+                        )}
                       </div>
                       <h4 className="text-sm font-semibold text-foreground mt-1 truncate">
                         {twr.towerName}
@@ -705,10 +728,11 @@ export const SubProjectMasterView: React.FC<SubProjectMasterViewProps> = ({ init
                       </label>
                       <select
                         value={towerType}
-                        onChange={e => setTowerType(e.target.value as TowerMaster["towerType"])}
+                        onChange={e => setTowerType(e.target.value)}
                         className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-background text-foreground focus:outline-hidden"
                       >
-                        {TOWER_TYPE_OPTIONS.map(tp => (
+                        <option value="">Select type (optional)</option>
+                        {dynamicTowerTypes.map(tp => (
                           <option key={tp} value={tp}>{tp}</option>
                         ))}
                       </select>

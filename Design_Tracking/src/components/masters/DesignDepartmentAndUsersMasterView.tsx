@@ -64,8 +64,8 @@ export function DesignDepartmentAndUsersMasterView() {
     setIsActive(true);
   };
 
-  const handleSaveDept = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveDept = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!name.trim()) {
       toast.error("Department name is required.");
       return;

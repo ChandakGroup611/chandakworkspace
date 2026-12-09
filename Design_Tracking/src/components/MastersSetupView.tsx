@@ -134,7 +134,8 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
   const [editingPackage, setEditingPackage] = useState<WorkPackageMaster | null>(null);
   const [newPackageName, setNewPackageName] = useState("");
   const [newPackageCode, setNewPackageCode] = useState("");
-  const [newPackageDiscipline, setNewPackageDiscipline] = useState("Civil & RCC");
+  const [selectedParentProjectForWings, setSelectedParentProjectForWings] = useState<string | undefined>(undefined);
+  const [newPackageDiscipline, setNewPackageDiscipline] = useState("");
   const [newPackageDescription, setNewPackageDescription] = useState("");
   const [packageSearchQuery, setPackageSearchQuery] = useState("");
   const [selectedDisciplineFilter, setSelectedDisciplineFilter] = useState("ALL");
@@ -143,6 +144,7 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
   const [isNewAuthorityModalOpen, setIsNewAuthorityModalOpen] = useState(false);
   const [newAuthorityName, setNewAuthorityName] = useState("");
   const [newAuthorityScope, setNewAuthorityScope] = useState("");
+  const [newAuthorityCategory, setNewAuthorityCategory] = useState("Municipal");
 
   // Document Type Master State (Doc Sets)
   const [docTypes, setDocTypes] = useState<DmsDocTypeItem[]>([]);
@@ -235,7 +237,7 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
     setEditingPackage(null);
     setNewPackageName("");
     setNewPackageCode("");
-    setNewPackageDiscipline(categories[0]?.name || "Architectural");
+    setNewPackageDiscipline(categories[0]?.name || "");
     setNewPackageDescription("");
     setIsNewPackageModalOpen(true);
   };
@@ -244,7 +246,7 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
     setEditingPackage(pkg);
     setNewPackageName(pkg.subPackageName || pkg.packageName);
     setNewPackageCode(pkg.subPackageCode || pkg.packageCode || "");
-    setNewPackageDiscipline(pkg.disciplineName || categories[0]?.name || "Architectural");
+    setNewPackageDiscipline(pkg.disciplineName || categories[0]?.name || "");
     setNewPackageDescription(pkg.description || "");
     setIsEditPackageModalOpen(true);
   };
@@ -256,11 +258,14 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
       return;
     }
 
+    const parentCat = categories.find(c => c.name === newPackageDiscipline);
+    const parentDiscName = parentCat?.name || newPackageDiscipline || "";
+    const parentDiscId = parentCat?.id || `disc-${parentDiscName.toLowerCase().replace(/[^a-z0-9]/g, "-")}`;
     const generatedCode = newPackageCode.trim() || `PKG-${(storeState.packages.length + 1).toString().padStart(2, "0")}`;
 
     DesignMasterStore.addSubPackage({
-      disciplineId: `disc-${newPackageDiscipline.toLowerCase().replace(/[^a-z0-9]/g, "-")}`,
-      disciplineName: newPackageDiscipline,
+      disciplineId: parentDiscId,
+      disciplineName: parentDiscName,
       packageName: newPackageName.trim(),
       subPackageName: newPackageName.trim(),
       packageCode: generatedCode,
@@ -282,9 +287,13 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
       return;
     }
 
+    const parentCat = categories.find(c => c.name === newPackageDiscipline);
+    const parentDiscName = parentCat?.name || newPackageDiscipline || "";
+    const parentDiscId = parentCat?.id || editingPackage.disciplineId || `disc-${parentDiscName.toLowerCase().replace(/[^a-z0-9]/g, "-")}`;
+
     DesignMasterStore.updateSubPackage(editingPackage.id, {
-      disciplineId: `disc-${newPackageDiscipline.toLowerCase().replace(/[^a-z0-9]/g, "-")}`,
-      disciplineName: newPackageDiscipline,
+      disciplineId: parentDiscId,
+      disciplineName: parentDiscName,
       packageName: newPackageName.trim(),
       subPackageName: newPackageName.trim(),
       packageCode: newPackageCode.trim() || editingPackage.packageCode,
@@ -307,12 +316,13 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
     DesignMasterStore.addAuthority({
       authorityName: newAuthorityName.trim(),
       scope: newAuthorityScope.trim() || "Statutory clearance",
-      category: "Municipal"
+      category: newAuthorityCategory.trim() || "Municipal"
     });
 
     toast.success(`Statutory Authority "${newAuthorityName.trim()}" registered successfully!`);
     setNewAuthorityName("");
     setNewAuthorityScope("");
+    setNewAuthorityCategory("Municipal");
     setIsNewAuthorityModalOpen(false);
   };
 
@@ -386,13 +396,16 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
           {/* Sub-tab 1: Project Master (Parent Projects) */}
       {activeSubTab === "PROJECTS" && (
         <ProjectMasterView 
-          onNavigateToSubProjects={() => setActiveSubTab("SUB_PROJECTS")}
+          onNavigateToSubProjects={(pid) => {
+            setSelectedParentProjectForWings(pid);
+            setActiveSubTab("SUB_PROJECTS");
+          }}
         />
       )}
 
       {/* Sub-tab 2: Sub-Project Master (Wings / Towers) */}
       {activeSubTab === "SUB_PROJECTS" && (
-        <SubProjectMasterView />
+        <SubProjectMasterView initialParentProjectId={selectedParentProjectForWings} />
       )}
 
       {/* Sub-tab 3: Consultant Master */}
@@ -954,6 +967,7 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
           onReset={() => {
             setNewAuthorityName("");
             setNewAuthorityScope("");
+            setNewAuthorityCategory("Municipal");
           }}
           onSave={handleCreateAuthority}
           saveLabel="Save Statutory Authority"
@@ -976,15 +990,27 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="font-semibold text-foreground block">Scope / category description</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Fire fighting & life safety NOC / environmental clearance"
-                    value={newAuthorityScope}
-                    onChange={e => setNewAuthorityScope(e.target.value)}
-                    className="w-full h-10 px-3 rounded-lg border border-border bg-background text-foreground focus:outline-hidden focus:ring-1 focus:ring-ring"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="font-semibold text-foreground block">Category</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Municipal, Environmental, Aviation, Utility"
+                      value={newAuthorityCategory}
+                      onChange={e => setNewAuthorityCategory(e.target.value)}
+                      className="w-full h-10 px-3 rounded-lg border border-border bg-background text-foreground focus:outline-hidden focus:ring-1 focus:ring-ring"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="font-semibold text-foreground block">Scope / category description</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Fire fighting & life safety NOC / environmental clearance"
+                      value={newAuthorityScope}
+                      onChange={e => setNewAuthorityScope(e.target.value)}
+                      className="w-full h-10 px-3 rounded-lg border border-border bg-background text-foreground focus:outline-hidden focus:ring-1 focus:ring-ring"
+                    />
+                  </div>
                 </div>
               </AppCardContent>
             </AppCard>

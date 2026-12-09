@@ -47,7 +47,10 @@ export function QuickApprovalModal({
     setSaving(true);
     try {
       const { processApprovalAction } = await import("@/lib/actions/requirements");
-      await processApprovalAction(reqId, action, remarks, currentUserId);
+      const res: any = await processApprovalAction(reqId, action, remarks, currentUserId);
+      if (res?.error) throw new Error(res.error);
+      const actionLabel = action === 'Approve' ? 'approved' : action === 'Reject' ? 'rejected' : 'placed on hold';
+      toast.success(`Requirement ${actionLabel} successfully.`);
       onSuccess();
     } catch (err: any) {
       toast.error(err.message || "Failed to process approval");
@@ -78,7 +81,7 @@ export function QuickApprovalModal({
                </div>
                <div>
                   <span className="theme-label block mb-1">Priority & stage</span>
-                  <div className="font-medium text-warning">{reqDetails.priority?.priority_name || '-'} • {reqDetails.current_stage || '-'}</div>
+                  <div className="font-medium text-warning-text">{reqDetails.priority?.priority_name || '-'} • {reqDetails.current_stage || '-'}</div>
                </div>
                <div className="md:col-span-2">
                   <span className="theme-label block mb-1">Scope</span>

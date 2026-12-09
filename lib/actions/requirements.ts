@@ -437,6 +437,27 @@ export async function fetchRequirements(workspaceId?: string | null) {
   return filtered ? JSON.parse(JSON.stringify(filtered)) : [];
 }
 
+function parseNumericOrNull(val: any): number | null {
+  if (val === undefined || val === null) return null;
+  const str = String(val).trim();
+  if (!str) return null;
+  const num = Number(str);
+  return Number.isFinite(num) ? num : null;
+}
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function resolveRequirementStatusByCode(statusCode: string) {
+  const { data } = await supabaseAdmin
+    .from('status_master')
+    .select('id, status_code, status_name')
+    .eq('scope_type', 'REQUIREMENT')
+    .eq('status_code', statusCode.toUpperCase())
+    .eq('is_deleted', false)
+    .maybeSingle();
+  return data;
+}
+
 export async function createRequirement(payload: {
   workspace_id: string;
   sub_workspace_id?: string;
@@ -457,6 +478,11 @@ export async function createRequirement(payload: {
   priority_id?: string | null;
   scope?: string;
   department_id?: string | null;
+  requirement_reason?: string | null;
+  requirement_details?: string | null;
+  requester_id?: string | null;
+  intake_snapshot?: any;
+  approval_status?: string;
 }) {
   const signedIn = await signedInUserId();
   const creatorId = signedIn || ((process.env.NODE_ENV === "test" || process.env.SANDBOX_CONFIRM === "yes") ? payload.created_by : null);
@@ -546,6 +572,8 @@ export async function createRequirement(payload: {
     business_value: payload.business_value
   };
 
+  const budgetImpactNum = parseNumericOrNull(payload.custom_fields?.budget_impact);
+
   const { data, error } = await supabaseAdmin
     .from('requirements')
     .insert([{
@@ -553,7 +581,13 @@ export async function createRequirement(payload: {
       title: payload.title,
       objective: payload.objective,
       functional_scope: payload.functional_scope,
-      technical_scope: payload.technical_scope,
+      technical_scope: payload.technical_scope || null,
+      requirement_reason: payload.requirement_reason ?? payload.custom_fields?.business_reason ?? null,
+      requirement_details: payload.requirement_details ?? payload.functional_scope ?? null,
+      requester_id: payload.requester_id || payload.created_by,
+      intake_snapshot: payload.intake_snapshot || null,
+      budget_impact: budgetImpactNum,
+      approval_status: payload.approval_status || 'Draft',
       custom_fields: customFields,
       creator_id: payload.created_by,
       status_id: (statusId && statusId.trim()) ? statusId : null,
@@ -587,55 +621,74 @@ export async function submitRequirementAnalysis(reqId: string, payload: any, per
   const user = authUser?.user || { id: performedBy, email: 'system' };
   const { hasPermission } = await import('@/lib/permissions');
   const isSuperAdmin = await hasPermission(performedBy, 'SUPER_ADMIN');
-  if (!isSuperAdmin) return { error: "Only SUPER_ADMIN can submit Requirement Analysis." };
+  const canManage = isSuperAdmin || (await hasPermission(performedBy, 'REQUIREMENTS_MANAGE')) || (await hasPermission(performedBy, 'REQUIREMENTS_UPDATE')) || (await canModifyRequirement(reqId, performedBy));
+  if (!canManage) return { error: "Unauthorized: You do not have permission to edit this requirement." };
 
   if (action === 'CANCEL') {
-     await supabaseAdmin.from('requirements').update({ approval_status: 'Cancelled' }).eq('id', reqId);
-     await supabaseAdmin.from('requirement_approval_flow').update({ status: 'Cancelled' }).eq('requirement_id', reqId).eq('status', 'Pending');
-     await logActivityEvent('REQUIREMENT', reqId, 'ANALYSIS_CANCELLED', null, { message: 'Requirement Analysis Cancelled.', remarks: payload.analysis_remarks }, performedBy);
+     const rejStatus = await resolveRequirementStatusByCode('REQ_REJECTED');
+     await supabaseAdmin.from('requirements').update({
+       approval_status: 'Rejected',
+       ...(rejStatus ? { status_id: rejStatus.id } : {}),
+       updated_at: new Date().toISOString()
+     }).eq('id', reqId);
+     await supabaseAdmin.from('requirement_approval_flow').update({ status: 'Cancelled' }).eq('requirement_id', reqId).in('status', ['Pending', 'Awaiting Previous Level']);
+     await logActivityEvent('REQUIREMENT', reqId, 'ANALYSIS_CANCELLED', null, { message: 'Requirement rejected during analysis.', remarks: payload.analysis_remarks }, performedBy);
      revalidatePath(`/requirements/${reqId}`);
      revalidatePath(`/requirements`);
      return { success: true };
   }
   if (action === 'HOLD') {
-     await supabaseAdmin.from('requirements').update({ approval_status: 'On Hold' }).eq('id', reqId);
+     const holdStatus = await resolveRequirementStatusByCode('REQ_HOLD');
+     await supabaseAdmin.from('requirements').update({
+       approval_status: 'On Hold',
+       ...(holdStatus ? { status_id: holdStatus.id } : {}),
+       updated_at: new Date().toISOString()
+     }).eq('id', reqId);
      await supabaseAdmin.from('requirement_approval_flow').update({ status: 'On Hold' }).eq('requirement_id', reqId).eq('status', 'Pending');
-     await logActivityEvent('REQUIREMENT', reqId, 'ANALYSIS_HELD', null, { message: 'Requirement Analysis placed On Hold.', remarks: payload.analysis_remarks }, performedBy);
+     await logActivityEvent('REQUIREMENT', reqId, 'ANALYSIS_HELD', null, { message: 'Requirement placed On Hold.', remarks: payload.analysis_remarks }, performedBy);
      revalidatePath(`/requirements/${reqId}`);
      revalidatePath(`/requirements`);
      return { success: true };
   }
 
-  const { data: currentReq } = await supabaseAdmin.from('requirements').select('custom_fields, code, title').eq('id', reqId).single();
+  const { data: currentReq } = await supabaseAdmin.from('requirements').select('custom_fields, code, title, approval_status').eq('id', reqId).single();
   const existingCustomFields = currentReq?.custom_fields || {};
+  const dueDateTs = toISTNoonTimestamp(payload.due_date || payload.expected_completion_date);
 
   const updatePayload: any = {
-    objective: payload.objective,
-    functional_scope: payload.functional_scope,
-    technical_scope: payload.technical_scope,
+    objective: payload.objective ?? existingCustomFields.description ?? '',
+    requirement_reason: payload.requirement_reason ?? existingCustomFields.business_reason ?? null,
+    requirement_details: payload.requirement_details ?? payload.functional_scope ?? existingCustomFields.requirement_details ?? null,
+    functional_scope: payload.functional_scope || payload.requirement_details || null,
+    technical_scope: payload.technical_scope || null,
+    budget_impact: parseNumericOrNull(payload.budget_impact),
     start_date: toISTNoonTimestamp(payload.start_date),
-    due_date: toISTNoonTimestamp(payload.due_date),
+    due_date: dueDateTs,
+    expected_completion_date: dueDateTs,
     business_criticality_id: payload.business_criticality_id || null,
+    business_value_id: payload.business_value_id && UUID_REGEX.test(String(payload.business_value_id)) ? payload.business_value_id : null,
     estimated_effort: payload.estimated_effort || null,
     dependency_notes: payload.dependency_notes || null,
     requirement_type_id: payload.requirement_type_id || null,
     custom_fields: {
       ...existingCustomFields,
-                business_value: payload.business_value_id || null,
-          business_impact: payload.business_impact || null,
-          budget_impact: payload.budget_impact || null,
-          estimated_resources: payload.estimated_resources || null,
-          requirement_domain: payload.requirement_domain || null,
-          target_system: payload.target_system || null,
-          integrations: payload.integrations || null,
-          data_privacy: payload.data_privacy || null,
-          software_cost: payload.software_cost || null,
-          dev_cost: payload.dev_cost || null,
-          target_environment: payload.target_environment || null,
-          hardware_needs: payload.hardware_needs || null,
-          capex_amount: payload.capex_amount || null,
-          opex_amount: payload.opex_amount || null,
-          estimated_cost: payload.estimated_cost,
+      business_reason: payload.requirement_reason ?? existingCustomFields.business_reason ?? null,
+      requirement_details: payload.requirement_details ?? payload.functional_scope ?? existingCustomFields.requirement_details ?? null,
+      business_value: payload.business_value_id || null,
+      business_impact: payload.business_impact || null,
+      budget_impact: payload.budget_impact || null,
+      estimated_resources: payload.estimated_resources || null,
+      requirement_domain: payload.requirement_domain || existingCustomFields.requirement_domain || null,
+      target_system: payload.target_system || null,
+      integrations: payload.integrations || null,
+      data_privacy: payload.data_privacy || null,
+      software_cost: payload.software_cost || null,
+      dev_cost: payload.dev_cost || null,
+      target_environment: payload.target_environment || null,
+      hardware_needs: payload.hardware_needs || null,
+      capex_amount: payload.capex_amount || null,
+      opex_amount: payload.opex_amount || null,
+      estimated_cost: payload.estimated_cost,
       impacted_departments: payload.impacted_departments,
       department_approvers: payload.department_approvers,
       signoff_approver_id: payload.signoff_approver_id
@@ -644,14 +697,35 @@ export async function submitRequirementAnalysis(reqId: string, payload: any, per
   };
 
   if (action === 'SAVE') {
-    console.log("Saving Requirement:", reqId, "Payload:", JSON.stringify(updatePayload));
+    const { count: existingFlowCount } = await supabaseAdmin
+      .from('requirement_approval_flow')
+      .select('id', { count: 'exact', head: true })
+      .eq('requirement_id', reqId);
+
+    const curApproval = currentReq?.approval_status || '';
+    const shouldMarkDraft =
+      !curApproval ||
+      curApproval === 'Draft' ||
+      curApproval === 'On Hold' ||
+      curApproval === 'Rejected' ||
+      curApproval === 'Cancelled' ||
+      curApproval === 'Clarification' ||
+      (curApproval === 'Pending' && !existingFlowCount);
+
+    if (shouldMarkDraft) {
+      updatePayload.approval_status = 'Draft';
+      const analysisStatus = await resolveRequirementStatusByCode('REQ_ANALYSIS');
+      if (analysisStatus) updatePayload.status_id = analysisStatus.id;
+    }
+
     const { error: saveErr } = await supabaseAdmin.from('requirements').update(updatePayload).eq('id', reqId);
     if (saveErr) {
         console.error("Save Error:", saveErr);
-        return { error: "Failed to save requirement details: " + saveErr.message };
+        return { error: "Failed to save requirement draft: " + saveErr.message };
     }
-    await logActivityEvent('REQUIREMENT', reqId, 'ANALYSIS_SAVED', null, { message: 'Business Analysis drafted.', remarks: payload.analysis_remarks }, performedBy);
+    await logActivityEvent('REQUIREMENT', reqId, 'ANALYSIS_SAVED', null, { message: 'Requirement saved as Draft.', remarks: payload.analysis_remarks || null }, performedBy);
     revalidatePath(`/requirements/${reqId}`);
+    revalidatePath(`/requirements`);
     return { success: true };
   }
 
@@ -676,6 +750,8 @@ export async function submitRequirementAnalysis(reqId: string, payload: any, per
     }
     if (flowInserts.length > 0) {
       updatePayload.approval_status = 'Pending Approval';
+      const pendingStatus = await resolveRequirementStatusByCode('REQ_PENDING');
+      if (pendingStatus) updatePayload.status_id = pendingStatus.id;
       const firstApprover = flowInserts.find((f: any) => f.level === 1);
       if (firstApprover) updatePayload.current_assignee_id = firstApprover.approver_id;
       
@@ -704,11 +780,14 @@ export async function submitRequirementAnalysis(reqId: string, payload: any, per
     } else {
       return { error: "Please select at least one approver for the impacted departments." };
     }
+  } else {
+    return { error: "Please select at least one impacted department and approver before initiating approval." };
   }
 
-  await logActivityEvent('REQUIREMENT', reqId, 'ANALYSIS_COMPLETED', null, { message: 'Business and Technical Analysis accepted.', remarks: payload.analysis_remarks }, performedBy);
+  await logActivityEvent('REQUIREMENT', reqId, 'ANALYSIS_COMPLETED', null, { message: 'Saved and initiated approval workflow.', remarks: payload.analysis_remarks || null }, performedBy);
   revalidatePath(`/requirements/${reqId}`);
   revalidatePath(`/requirements`);
+  revalidatePath(`/requirements/approvals`);
   return { success: true };
 }
 
@@ -749,7 +828,7 @@ export async function generateApprovalFlow(reqId: string, performedBy: string) {
         (u) => u.department_id === m.department_id && u.designation_id === m.designation_id
       );
       if (eligibleUsers.length > 0) {
-        for (const user of eligibleUsers) flowEntries.push({ requirement_id: reqId, level: currentGlobalLevel, department_id: m.department_id, approver_designation_id: m.designation_id, approver_id: user.id, status: 'PENDING' });
+        for (const user of eligibleUsers) flowEntries.push({ requirement_id: reqId, level: currentGlobalLevel, department_id: m.department_id, approver_designation_id: m.designation_id, approver_id: user.id, status: currentGlobalLevel === 1 ? 'Pending' : 'Awaiting Previous Level' });
         currentGlobalLevel++;
       }
     }
@@ -824,6 +903,8 @@ export async function updateRequirementIntake(reqId: string, payload: any, perfo
     if (payload[field] !== undefined) {
       if (field === 'start_date' || field === 'expected_completion_date') {
         updatePayload[field] = toISTNoonTimestamp(payload[field]);
+      } else if (field === 'budget_impact') {
+        updatePayload[field] = parseNumericOrNull(payload[field]);
       } else {
         updatePayload[field] = payload[field];
       }
@@ -976,6 +1057,149 @@ export async function updateRequirementIntakeForm(reqId: string, form: Record<st
   await logActivityEvent('REQUIREMENT', reqId, 'INTAKE_UPDATED', null, { message: 'Requirement intake form updated.' }, performedBy);
   revalidatePath('/requirements');
   revalidatePath(`/requirements/${reqId}`);
+  return { success: true };
+}
+
+export async function saveRequirementSection(
+  reqId: string,
+  section: 'classification' | 'scope' | 'domain' | 'timelines' | 'approval',
+  data: Record<string, any>
+) {
+  const performedBy = await signedInUserId();
+  if (!performedBy) return { error: 'Please sign in again.' };
+
+  const { hasPermission } = await import('@/lib/permissions');
+  const isAuthorized =
+    (await hasPermission(performedBy, 'SUPER_ADMIN')) ||
+    (await hasPermission(performedBy, 'REQUIREMENTS_MANAGE')) ||
+    (await hasPermission(performedBy, 'REQUIREMENTS_UPDATE')) ||
+    (await canModifyRequirement(reqId, performedBy));
+  if (!isAuthorized) return { error: 'Unauthorized to update this requirement section.' };
+
+  const { data: existing, error: readErr } = await supabaseAdmin
+    .from('requirements')
+    .select('id, code, title, custom_fields, approval_status')
+    .eq('id', reqId)
+    .maybeSingle();
+  if (readErr || !existing) return { error: 'Requirement not found.' };
+
+  const cf = { ...((existing as any).custom_fields || {}) };
+  const update: Record<string, any> = { updated_at: new Date().toISOString() };
+
+  if (section === 'classification') {
+    update.requirement_type_id = data.requirement_type_id || null;
+    update.business_criticality_id = data.business_criticality_id || null;
+    update.business_value_id =
+      data.business_value_id && UUID_REGEX.test(String(data.business_value_id)) ? data.business_value_id : null;
+    update.dependency_notes = data.dependency_notes?.trim() || null;
+    cf.business_value = data.business_value_id || null;
+    cf.business_impact = data.business_impact?.trim() || null;
+    update.custom_fields = cf;
+  } else if (section === 'scope') {
+    if (data.objective !== undefined) {
+      update.objective = String(data.objective || '').trim();
+      cf.description = update.objective || null;
+    }
+    update.requirement_reason = data.requirement_reason?.trim() || null;
+    const detailsText = data.requirement_details?.trim() || data.functional_scope?.trim() || null;
+    update.requirement_details = detailsText;
+    update.functional_scope = data.functional_scope?.trim() || detailsText;
+    update.technical_scope = data.technical_scope || null;
+    cf.business_reason = update.requirement_reason;
+    cf.requirement_details = detailsText;
+    update.custom_fields = cf;
+  } else if (section === 'domain') {
+    const clean = (v: any) => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim()) : v ?? null);
+    for (const k of [
+      'requirement_domain',
+      'target_system',
+      'data_privacy',
+      'integrations',
+      'software_cost',
+      'dev_cost',
+      'target_environment',
+      'hardware_needs',
+      'capex_amount',
+      'opex_amount',
+      'budget_impact'
+    ]) {
+      if (data[k] !== undefined) cf[k] = clean(data[k]);
+    }
+    update.budget_impact = parseNumericOrNull(data.budget_impact);
+    update.custom_fields = cf;
+  } else if (section === 'timelines') {
+    const dueTs = toISTNoonTimestamp(data.due_date || data.expected_completion_date);
+    update.start_date = toISTNoonTimestamp(data.start_date);
+    update.due_date = dueTs;
+    update.expected_completion_date = dueTs;
+    update.estimated_effort = data.estimated_effort ? String(data.estimated_effort).trim() : null;
+    cf.estimated_cost = data.estimated_cost !== undefined && String(data.estimated_cost).trim() !== '' ? data.estimated_cost : null;
+    cf.estimated_resources = data.estimated_resources?.trim() || null;
+    update.custom_fields = cf;
+  } else if (section === 'approval') {
+    cf.impacted_departments = Array.isArray(data.impacted_departments) ? data.impacted_departments : [];
+    cf.department_approvers = data.department_approvers || {};
+    cf.signoff_approver_id = data.signoff_approver_id || null;
+    update.custom_fields = cf;
+  }
+
+  const { error: updErr } = await supabaseAdmin.from('requirements').update(update).eq('id', reqId);
+  if (updErr) return { error: `Failed to save ${section} section: ${updErr.message}` };
+
+  await logActivityEvent('REQUIREMENT', reqId, 'SECTION_UPDATED', null, { section, message: `Updated ${section} section.` }, performedBy);
+  revalidatePath('/requirements');
+  revalidatePath(`/requirements/${reqId}`);
+  return { success: true };
+}
+
+export async function reopenRequirement(reqId: string, reason?: string) {
+  const performedBy = await signedInUserId();
+  if (!performedBy) return { error: 'Please sign in again.' };
+
+  const { hasPermission } = await import('@/lib/permissions');
+  const isAuthorized =
+    (await hasPermission(performedBy, 'SUPER_ADMIN')) ||
+    (await hasPermission(performedBy, 'REQUIREMENTS_MANAGE')) ||
+    (await hasPermission(performedBy, 'REQUIREMENTS_UPDATE')) ||
+    (await canModifyRequirement(reqId, performedBy));
+  if (!isAuthorized) return { error: 'Unauthorized to reopen this requirement.' };
+
+  const { data: req, error: reqErr } = await supabaseAdmin
+    .from('requirements')
+    .select('id, code, approval_status, status_id')
+    .eq('id', reqId)
+    .maybeSingle();
+  if (reqErr || !req) return { error: 'Requirement not found.' };
+
+  const analysisStatus = (await resolveRequirementStatusByCode('REQ_ANALYSIS')) || (await resolveRequirementStatusByCode('REQ_REGISTRATION'));
+  const { error: updErr } = await supabaseAdmin
+    .from('requirements')
+    .update({
+      approval_status: 'Draft',
+      ...(analysisStatus ? { status_id: analysisStatus.id } : {}),
+      actual_completion_date: null,
+      put_to_use_date: null,
+      current_assignee_id: null,
+      updated_at: new Date().toISOString()
+    })
+    .eq('id', reqId);
+
+  if (updErr) return { error: 'Failed to reopen requirement: ' + updErr.message };
+
+  await supabaseAdmin.from('requirement_approval_flow').delete().eq('requirement_id', reqId);
+
+  await logActivityEvent(
+    'REQUIREMENT',
+    reqId,
+    'REQUIREMENT_REOPENED',
+    { approval_status: req.approval_status, status_id: req.status_id },
+    { approval_status: 'Draft', reason: reason?.trim() || 'Reopened as Draft for revision' },
+    performedBy
+  );
+
+  revalidatePath('/requirements');
+  revalidatePath(`/requirements/${reqId}`);
+  revalidatePath('/requirements/approvals');
   return { success: true };
 }
 
@@ -1153,14 +1377,23 @@ export async function processApprovalAction(reqId: string, action: string, remar
   if (reqErr) return { error: `Requirement lookup failed for reqId '${finalReqId}': ${reqErr.message}` };
   if (!req) return { error: `Requirement not found for reqId: '${finalReqId}'` };
   const { hasPermission } = await import('@/lib/permissions');
-  const isAdmin = await hasPermission(performedBy, 'SUPER_ADMIN');
+  const isAdmin =
+    (await hasPermission(performedBy, 'SUPER_ADMIN')) ||
+    (await hasPermission(performedBy, 'REQUIREMENTS_MANAGE')) ||
+    (await hasPermission(performedBy, 'REQUIREMENTS_APPROVE'));
 
   if (action === 'SignOff') {
      const { data: reqCustomFields } = await supabaseAdmin.from('requirements').select('custom_fields').eq('id', finalReqId).single();
      const signoffApproverId = reqCustomFields?.custom_fields?.signoff_approver_id;
-     if (!isAdmin && signoffApproverId !== performedBy) return { error: "You are not authorized to Sign Off. Only the designated sign-off approver or an administrator can do this." };
+     if (!isAdmin && signoffApproverId && signoffApproverId !== performedBy) return { error: "You are not authorized to Sign Off. Only the designated sign-off approver or an administrator can do this." };
      if (req.approval_status !== 'Pending SignOff') return { error: "Requirement is not in Pending SignOff status." };
-     await supabaseAdmin.from('requirements').update({ approval_status: 'Approved', current_assignee_id: null }).eq('id', finalReqId);
+     const approvedStatus = await resolveRequirementStatusByCode('REQ_APPROVED');
+     await supabaseAdmin.from('requirements').update({
+       approval_status: 'Approved',
+       ...(approvedStatus ? { status_id: approvedStatus.id } : {}),
+       current_assignee_id: null,
+       updated_at: new Date().toISOString()
+     }).eq('id', finalReqId);
      await logActivityEvent('REQUIREMENT', finalReqId, 'APPROVAL_SIGNOFF', null, { remarks, override: true }, performedBy);
      if (req.requester_id && req.requester_id !== performedBy) {
        await dispatchNotification(req.requester_id, 'Requirement Signed Off', `Requirement ${req.code} has been completely Signed Off.`, `/requirements/${finalReqId}`, 'REQUIREMENT', 'STATUS_SIGNOFF', { _disableEmail: true }).catch((e: any) => console.error(e));
@@ -1210,26 +1443,38 @@ export async function processApprovalAction(reqId: string, action: string, remar
       return { error: "You are not authorized to approve at the current level." };
     }
   }
-  const mappedStatus = action === 'Approve' ? 'Approved' : action === 'Reject' ? 'Rejected' : action === 'Hold' ? 'Hold' : 'Clarification';
-  await supabaseAdmin.from('requirement_approval_flow').update({ status: mappedStatus, remarks: remarks, actioned_at: new Date().toISOString() }).eq('id', targetFlow.id);
+  const mappedStatus = action === 'Approve' ? 'Approved' : action === 'Reject' ? 'Rejected' : action === 'Hold' ? 'On Hold' : 'Clarification';
+  await supabaseAdmin.from('requirement_approval_flow').update({ status: mappedStatus, remarks: remarks || null, actioned_at: new Date().toISOString() }).eq('id', targetFlow.id);
   const { data: updatedLevelFlows } = await supabaseAdmin.from('requirement_approval_flow').select('*').eq('requirement_id', finalReqId).eq('level', currentLevel);
   let levelComplete = false;
   let overallStatus = 'Pending';
   if (action === 'Reject') {
     levelComplete = true; overallStatus = 'Rejected';
-    await supabaseAdmin.from('requirements').update({ approval_status: 'Rejected' }).eq('id', finalReqId);
+    const rejStatus = await resolveRequirementStatusByCode('REQ_REJECTED');
+    await supabaseAdmin.from('requirements').update({
+      approval_status: 'Rejected',
+      ...(rejStatus ? { status_id: rejStatus.id } : {}),
+      current_assignee_id: null,
+      updated_at: new Date().toISOString()
+    }).eq('id', finalReqId);
   } else if (action === 'Approve') {
     levelComplete = true;
     await supabaseAdmin.from('requirement_approval_flow').update({ status: 'Bypassed', remarks: 'Level completed by another approver' }).eq('requirement_id', finalReqId).eq('level', currentLevel).eq('status', 'Pending');
   } else if (action === 'Hold' || action === 'Clarification') {
-    await supabaseAdmin.from('requirements').update({ approval_status: mappedStatus }).eq('id', finalReqId);
+    const holdCode = action === 'Hold' ? 'REQ_HOLD' : 'REQ_CLARIFICATION';
+    const holdStatus = await resolveRequirementStatusByCode(holdCode);
+    await supabaseAdmin.from('requirements').update({
+      approval_status: mappedStatus,
+      ...(holdStatus ? { status_id: holdStatus.id } : {}),
+      updated_at: new Date().toISOString()
+    }).eq('id', finalReqId);
   }
   if (levelComplete && overallStatus !== 'Rejected') {
     const nextLevel = currentLevel + 1;
     const { data: nextFlows } = await supabaseAdmin.from('requirement_approval_flow').select('*').eq('requirement_id', finalReqId).eq('level', nextLevel);
     if (nextFlows && nextFlows.length > 0) {
       await supabaseAdmin.from('requirement_approval_flow').update({ status: 'Pending' }).eq('requirement_id', finalReqId).eq('level', nextLevel);
-      await supabaseAdmin.from('requirements').update({ current_assignee_id: nextFlows[0].approver_id }).eq('id', finalReqId);
+      await supabaseAdmin.from('requirements').update({ approval_status: 'Pending Approval', current_assignee_id: nextFlows[0].approver_id, updated_at: new Date().toISOString() }).eq('id', finalReqId);
 
       const { dispatchNotification } = await import('@/lib/actions/notifications');
       for (const flow of nextFlows) {
@@ -1248,11 +1493,10 @@ export async function processApprovalAction(reqId: string, action: string, remar
     } else {
       const { data: reqCustomFields } = await supabaseAdmin.from('requirements').select('custom_fields').eq('id', finalReqId).single();
       const signoffApproverId = reqCustomFields?.custom_fields?.signoff_approver_id || null;
-      
-      await supabaseAdmin.from('requirements').update({ approval_status: 'Pending SignOff', current_assignee_id: signoffApproverId }).eq('id', finalReqId);
-      await logActivityEvent('REQUIREMENT', finalReqId, 'APPROVAL_COMPLETED', null, { message: 'All approval levels completed. Awaiting final SignOff.' }, performedBy);
-      
+
       if (signoffApproverId) {
+        await supabaseAdmin.from('requirements').update({ approval_status: 'Pending SignOff', current_assignee_id: signoffApproverId, updated_at: new Date().toISOString() }).eq('id', finalReqId);
+        await logActivityEvent('REQUIREMENT', finalReqId, 'APPROVAL_COMPLETED', null, { message: 'All approval levels completed. Awaiting final SignOff.' }, performedBy);
         const { dispatchNotification } = await import('@/lib/actions/notifications');
         await dispatchNotification(signoffApproverId, 'Requirement Sign-Off Pending', `Requirement ${req.code} ("${req.title}") has completed approvals and is awaiting your final Sign-Off.`, `/requirements/${finalReqId}?tab=approval`, 'REQUIREMENT', 'APPROVAL_PENDING', { _disableEmail: true }).catch((e: any) => console.error("Failed to notify sign-off approver in-app", e));
         
@@ -1265,6 +1509,15 @@ export async function processApprovalAction(reqId: string, action: string, remar
           creator_name: user.email,
           link: `${process.env.NEXT_PUBLIC_SITE_URL || 'https://chandakgroup.tech'}/requirements/${finalReqId}?tab=approval`
         }).catch(e => console.error(e));
+      } else {
+        const approvedStatus = await resolveRequirementStatusByCode('REQ_APPROVED');
+        await supabaseAdmin.from('requirements').update({
+          approval_status: 'Approved',
+          ...(approvedStatus ? { status_id: approvedStatus.id } : {}),
+          current_assignee_id: null,
+          updated_at: new Date().toISOString()
+        }).eq('id', finalReqId);
+        await logActivityEvent('REQUIREMENT', finalReqId, 'APPROVAL_COMPLETED', null, { message: 'All approval levels completed and Requirement Approved.' }, performedBy);
       }
     }
   }
@@ -1371,14 +1624,21 @@ export async function createTaskFromRequirement(reqId: string, workspaceId: stri
     workspace_id: workspaceId
   }, user.id);
 
-  // Update requirement status to 'In Progress' if it is currently 'Approved'
+  // Update requirement status to 'In Progress' (and REQ_DEVELOPMENT) when a linked task is created
   const { data: reqData } = await supabaseAdmin.from('requirements').select('approval_status').eq('id', reqId).single();
-  if (reqData && reqData.approval_status === 'Approved') {
-    await supabaseAdmin.from('requirements').update({ approval_status: 'In Progress' }).eq('id', reqId);
-    await logActivityEvent('REQUIREMENT', reqId, 'STATUS_UPDATE', { status: 'Approved' }, { status: 'In Progress' }, user.id);
+  if (reqData && (reqData.approval_status === 'Approved' || reqData.approval_status === 'Pending UAT')) {
+    const devStatus = await resolveRequirementStatusByCode('REQ_DEVELOPMENT');
+    await supabaseAdmin.from('requirements').update({
+      approval_status: 'In Progress',
+      ...(devStatus ? { status_id: devStatus.id } : {}),
+      updated_at: new Date().toISOString()
+    }).eq('id', reqId);
+    await logActivityEvent('REQUIREMENT', reqId, 'STATUS_UPDATE', { status: reqData.approval_status }, { status: 'In Progress' }, user.id);
   }
+  await recalculateRequirementCompletion(reqId);
 
   revalidatePath(`/requirements/${reqId}`);
+  revalidatePath('/requirements');
   return { success: true, taskId };
 }
 
@@ -1394,8 +1654,9 @@ export async function fetchLinkedTasks(reqId: string) {
       linked_at,
       task:tasks(
         id,
+        task_code,
         subject,
-        status:status_master(name:status_name, status_color),
+        status:status_master(name:status_name, status_color, status_code, is_closed),
         assigned_to,
         end_date,
         is_deleted
@@ -1447,14 +1708,19 @@ export async function markRequirementPutToUse(reqId: string, putToUseDate: strin
   const { data: req } = await supabaseAdmin.from('requirements').select('approval_status').eq('id', reqId).single();
   if (!req) return { error: 'Requirement not found' };
 
+  const closedStatus = await resolveRequirementStatusByCode('REQ_CLOSED');
   const { error } = await supabaseAdmin.from('requirements').update({
     approval_status: 'Closed',
-    put_to_use_date: putToUseDate
+    ...(closedStatus ? { status_id: closedStatus.id } : {}),
+    put_to_use_date: putToUseDate,
+    actual_completion_date: toISTNoonTimestamp(putToUseDate) || new Date().toISOString(),
+    updated_at: new Date().toISOString()
   }).eq('id', reqId);
 
   if (error) return { error: error.message };
 
   await logActivityEvent('REQUIREMENT', reqId, 'PUT_TO_USE', { status: req.approval_status }, { status: 'Closed', put_to_use_date: putToUseDate }, user.id);
+  revalidatePath('/requirements');
   revalidatePath(`/requirements/${reqId}`);
   return { success: true };
 }

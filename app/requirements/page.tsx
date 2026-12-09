@@ -781,6 +781,7 @@ function RequirementsPageContent() {
 
       {showWizard && (
         <TicketCreationWizard
+          mode="requirement"
           onClose={() => setShowWizard(false)}
           onSuccess={(code) => {
             setShowWizard(false);

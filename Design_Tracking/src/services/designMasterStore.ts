@@ -541,12 +541,12 @@ export class DesignMasterStore {
         parentProjectId: p.parent_project_id || undefined,
         parentProjectName: p.parent_project_name || undefined,
         subProjectName: p.sub_project_name || undefined,
-        projectType: p.project_type || "Residential High-Rise",
+        projectType: p.project_type || "",
         plotArea: p.plot_area || undefined,
         builtUpArea: p.built_up_area || undefined,
         estimatedBudget: p.estimated_budget || undefined,
         reraNumber: p.rera_number || undefined,
-        projectStatus: p.project_status || "Planning & Design",
+        projectStatus: p.project_status || "",
         targetCompletionDate: p.target_completion_date || undefined,
         leadManager: p.lead_manager || undefined,
         leadManagerEmail: p.lead_manager_email || undefined,
@@ -569,7 +569,7 @@ export class DesignMasterStore {
         projectName: t.project_name || undefined,
         towerName: t.tower_name,
         subProjectCode: t.sub_project_code || undefined,
-        towerType: t.tower_type || "Sale",
+        towerType: t.tower_type || "",
         totalFloors: t.total_floors || 0,
         heightMeters: t.height_meters || 0,
         targetCompletionDate: t.target_completion_date || undefined,
@@ -854,7 +854,7 @@ export class DesignMasterStore {
       impactSummary: logData.impactSummary,
       foreignKeyDependencies: logData.foreignKeyDependencies,
       changedBy: logData.changedBy || "Design Manager",
-      changedByEmail: logData.changedByEmail || "design.manager@chandakgroup.com",
+      changedByEmail: logData.changedByEmail || "",
       timestamp: logData.timestamp || new Date().toISOString(),
       remarks: logData.remarks,
       reason: logData.reason,
@@ -1344,15 +1344,6 @@ export class DesignMasterStore {
     };
     state.projects.push(newProj);
 
-    // Ensure project has at least one default Tower Wing
-    const defaultTower: TowerMaster = {
-      id: `twr-${id}-wing-a`,
-      projectId: id,
-      towerName: "Wing A",
-      towerType: "Sale"
-    };
-    state.towers.push(defaultTower);
-
     // Sync tagged consultants' active projects
     if (newProj.taggedConsultants && newProj.taggedConsultants.length > 0) {
       newProj.taggedConsultants.forEach(cName => {
@@ -1376,7 +1367,7 @@ export class DesignMasterStore {
       projectId: id,
       projectName: newProj.name,
       newValue: newProj,
-      impactSummary: `Initialized new ${newProj.isSubProject ? "Sub-Project" : "Project"} with default Wing A and ${newProj.taggedConsultants?.length || 0} tagged consultants`,
+      impactSummary: `Initialized new ${newProj.isSubProject ? "Sub-Project" : "Project"} with ${newProj.taggedConsultants?.length || 0} tagged consultants`,
       changedBy: createdBy,
       remarks: `Created ${newProj.name} (${newProj.code})`
     });
@@ -1384,7 +1375,6 @@ export class DesignMasterStore {
     // Background Database Persistence
     try {
       this.persist("Project", () => saveProjectAction(newProj));
-      this.persist("Tower", () => saveTowerAction(defaultTower));
     } catch (e) {
       // suppress
     }
@@ -1718,8 +1708,8 @@ export class DesignMasterStore {
 
   public static getPackagesMaster(): PackageMaster[] {
     const state = this.getState();
-    if (!state.disciplines || state.disciplines.length === 0) {
-      state.disciplines = [...DEFAULT_DESIGN_PACKAGES];
+    if (!state.disciplines) {
+      state.disciplines = [];
     }
     return state.disciplines;
   }
@@ -2007,7 +1997,7 @@ export class DesignMasterStore {
     const state = this.getState();
     const id = `subpkg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const deliverableTitle = pkg.subPackageName || pkg.packageName;
-    const parentPkg = pkg.disciplineName || pkg.packageName || "Architectural";
+    const parentPkg = pkg.disciplineName || pkg.packageName || "";
     const code = pkg.subPackageCode || pkg.packageCode || `PKG-${(state.packages.length + 1).toString().padStart(2, "0")}`;
 
     const newSubPkg: SubPackageMaster = {
@@ -2734,9 +2724,9 @@ export class DesignMasterStore {
           id: newProjId,
           name: cleanName,
           code: cleanCode,
-          location: p.location || "Mumbai MMR",
-          projectType: p.projectType || "Residential High-Rise",
-          projectStatus: p.projectStatus || "Planning & Design",
+          location: p.location || "",
+          projectType: p.projectType || "",
+          projectStatus: p.projectStatus || "",
           plotArea: p.plotArea ? String(p.plotArea) : undefined,
           builtUpArea: p.builtUpArea ? String(p.builtUpArea) : undefined,
           estimatedBudget: p.estimatedBudget ? String(p.estimatedBudget) : undefined,
@@ -2753,21 +2743,6 @@ export class DesignMasterStore {
           isSubProject: false
         };
         state.projects.push(newProj);
-
-        const twrId = `twr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-        state.towers.push({
-          id: twrId,
-          projectId: newProjId,
-          projectName: cleanName,
-          towerName: "Wing A",
-          subProjectCode: `${cleanCode}-WA`,
-          towerType: "Sale",
-          taggedCategories: pkgs,
-          taggedPackages: pkgs,
-          taggedConsultants: conns,
-          createdAt: new Date().toISOString()
-        });
-
         added++;
       }
     });
@@ -2846,7 +2821,7 @@ export class DesignMasterStore {
           projectName: parent.name,
           towerName,
           subProjectCode: sp.subProjectCode || `${parent.code}-${towerName.slice(0, 3).toUpperCase()}`,
-          towerType: sp.towerType || "Sale",
+          towerType: sp.towerType || "",
           totalFloors: sp.totalFloors,
           heightMeters: sp.heightMeters,
           targetCompletionDate: sp.targetCompletionDate,

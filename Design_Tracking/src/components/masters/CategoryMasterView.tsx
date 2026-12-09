@@ -102,8 +102,8 @@ export const CategoryMasterView: React.FC<CategoryMasterViewProps> = () => {
     setIsModalOpen(true);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!name.trim()) {
       setFormError("Package name is required.");
       toast.error("Package name is required.");

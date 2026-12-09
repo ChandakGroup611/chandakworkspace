@@ -703,9 +703,9 @@ export class MasterImportExportService {
         id: `proj-${name.toLowerCase().replace(/[^a-z0-9]/g, "-")}`,
         name,
         code,
-        location: "Mumbai MMR",
-        projectType: "Residential High-Rise",
-        projectStatus: "Planning & Design",
+        location: "",
+        projectType: "",
+        projectStatus: "",
         createdAt: new Date().toISOString(),
         isSubProject: false
       };
@@ -1369,9 +1369,9 @@ export class MasterImportExportService {
         return {
           name: String(r.data.name).trim(),
           code: String(r.data.code || r.data.name.slice(0, 4)).trim().toUpperCase(),
-          location: r.data.location ? String(r.data.location).trim() : "Mumbai MMR",
-          projectType: r.data.projectType ? String(r.data.projectType).trim() : "Residential High-Rise",
-          projectStatus: r.data.projectStatus ? String(r.data.projectStatus).trim() : "Planning & Design",
+          location: r.data.location ? String(r.data.location).trim() : "",
+          projectType: r.data.projectType ? String(r.data.projectType).trim() : "",
+          projectStatus: r.data.projectStatus ? String(r.data.projectStatus).trim() : "",
           plotArea: r.data.plotArea ? String(r.data.plotArea).trim() : undefined,
           builtUpArea: r.data.builtUpArea ? String(r.data.builtUpArea).trim() : undefined,
           estimatedBudget: r.data.estimatedBudget ? String(r.data.estimatedBudget).trim() : undefined,

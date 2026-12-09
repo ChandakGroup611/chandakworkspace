@@ -805,7 +805,7 @@ export const DrawingMarkupViewer: React.FC<DrawingMarkupViewerProps> = ({
                         CHANDAK GROUP • ENGINEERING & ARCHITECTURE
                       </span>
                       <p className="text-sm font-semibold text-subtle mt-1">
-                        Project: {drawing.project || "TOWER A"} • DISCIPLINE: {drawing.discipline}
+                        Project: {drawing.project || "—"} • DISCIPLINE: {drawing.discipline}
                       </p>
                     </div>
                     <div className="text-right">

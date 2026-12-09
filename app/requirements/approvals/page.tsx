@@ -225,7 +225,7 @@ export default function RequirementsPage() {
   // "Pending Approval · level 1 of 2" → "Pending Approval". Multi-level items previously never matched
   // the exact "Pending Approval" check, so their "Process approval" button and badge colour were missing.
   const baseStatus = (st: string) => (st || "").split(" · ")[0];
-  const isPending = (st: string) => ["pending approval", "pending"].includes(baseStatus(st).toLowerCase());
+  const isPending = (st: string) => ["pending approval", "pending", "pending signoff"].includes(baseStatus(st).toLowerCase());
   const visibleReqs = reqs.filter(r => {
     // If they are not Super Admin and not Creator, only show if they are the current approver OR their department is the current approver
     if (!isSuperAdmin && (r as any).currentApproverId !== currentUserId && (r as any).currentApproverId !== currentUserDepartmentId && (r as any).createdById !== currentUserId) return false;

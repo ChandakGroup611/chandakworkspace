@@ -3,12 +3,12 @@ import { toast } from 'react-toastify';
 
 import React, { useState, useEffect, Suspense } from "react";
 import { AppCard, AppCardHeader, AppCardTitle, AppCardContent } from "@/components/ui/AppCard";
-import { AppTable, AppTableHeader, AppTableRow, AppTableHead, AppTableBody, AppTableCell } from "@/components/ui/AppTable";
+import { AppTable, AppTableContainer, AppTableHeader, AppTableRow, AppTableHead, AppTableBody, AppTableCell } from "@/components/ui/AppTable";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppInput } from "@/components/ui/AppInput";
 import { AppBadge } from "@/components/ui/AppBadge";
-import { Users, Plus, RefreshCw, ArrowLeft, ShieldAlert, Trash2, Paperclip, Eye, Download, CheckCircle, PauseCircle, XCircle, FilePlus, Save, Edit2, AlertTriangle, Briefcase, Server, Calendar, Shield, Clock, FileText, Target, Hourglass, ChevronDown, ChevronRight, X, Printer } from "lucide-react";
+import { Users, Plus, RefreshCw, ArrowLeft, ShieldAlert, Trash2, Paperclip, Eye, Download, CheckCircle, PauseCircle, XCircle, FilePlus, Save, Edit2, AlertTriangle, Briefcase, Server, Calendar, Shield, Clock, FileText, Target, Hourglass, ChevronDown, ChevronRight, X, Printer, RotateCcw } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -63,6 +63,9 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
   const [savingApproval, setSavingApproval] = useState(false);
   const [showTaskWizard, setShowTaskWizard] = useState(false);
   const [showPrintModal, setShowPrintModal] = useState(false);
+  const [editingSection, setEditingSection] = useState<string | null>(null);
+  const [savingSection, setSavingSection] = useState<string | null>(null);
+  const [reopening, setReopening] = useState(false);
   const { hasPermission } = usePermissions();
   const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState(searchParams.get('tab') || "details");
@@ -117,6 +120,16 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
     due_date: "",
     expected_completion_date: "",
     requirement_type_id: "",
+    requirement_domain: "General Business",
+    target_system: "",
+    data_privacy: "",
+    integrations: "",
+    software_cost: "",
+    dev_cost: "",
+    target_environment: "",
+    hardware_needs: "",
+    capex_amount: "",
+    opex_amount: "",
     impacted_departments: [] as string[],
     department_approvers: {} as Record<string, string[]>,
     signoff_approver_id: "",
@@ -225,6 +238,16 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
           due_date: toISTDateString(data.due_date) || "",
           expected_completion_date: toISTDateString(data.expected_completion_date) || "",
           requirement_type_id: data.requirement_type_id || "",
+          requirement_domain: data.custom_fields?.requirement_domain || "General Business",
+          target_system: data.custom_fields?.target_system || "",
+          data_privacy: data.custom_fields?.data_privacy || "",
+          integrations: data.custom_fields?.integrations || "",
+          software_cost: data.custom_fields?.software_cost || "",
+          dev_cost: data.custom_fields?.dev_cost || "",
+          target_environment: data.custom_fields?.target_environment || "",
+          hardware_needs: data.custom_fields?.hardware_needs || "",
+          capex_amount: data.custom_fields?.capex_amount || "",
+          opex_amount: data.custom_fields?.opex_amount || "",
           impacted_departments: data.custom_fields?.impacted_departments || [],
           department_approvers: data.custom_fields?.department_approvers || {},
           signoff_approver_id: data.custom_fields?.signoff_approver_id || "",
@@ -251,21 +274,11 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
           }
         }
         
-        const fetchFlow = async () => {
-          try {
-            const { data: approvalFlow } = await supabase
-            .from('requirement_approval_flow')
-            .select('*, approver:user_master!requirement_approval_flow_approver_id_fkey(id, full_name, profile_photo, designation:designations!fk_user_master_designation(name)), department:departments!requirement_approval_flow_department_id_fkey(name)')
-            .eq('requirement_id', reqId)
-            .order('level', { ascending: true });
-
-            if (approvalFlow) setApprovalFlow(approvalFlow);
-          } catch (err) {
-            console.error(err);
-          }
-        }
-        fetchFlow();
+        const { fetchRequirementApprovalFlow } = await import("@/lib/actions/requirements");
+        const flowData = await fetchRequirementApprovalFlow(data.id);
+        setApprovalFlow(flowData || []);
         setAttachments(allAttachments);
+        setEditingSection(null);
       }
 
       try {
@@ -290,23 +303,22 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
       }
 
       const scopeMap: Record<string, string> = {
+        'INFRA': 'e1f8e8e8-e1e1-4e1e-a1e1-e1e1e1e1e1e1',
         'IT INFRA': 'e1f8e8e8-e1e1-4e1e-a1e1-e1e1e1e1e1e1',
+        'ERP': 'e2f8e8e8-e2e2-4e2e-a2e2-e2e2e2e2e2e2',
         'ERP/SOFTWARE': 'e2f8e8e8-e2e2-4e2e-a2e2-e2e2e2e2e2e2',
         'OTHERS': 'e3f8e8e8-e3e3-4e3e-a3e3-e3e3e3e3e3e3'
       };
-      const scopeIdToUse = data?.scope ? scopeMap[data.scope] : null;
-      let priQuery = supabase.from('priority_master').select('id, name:priority_name').eq('is_deleted', false);
+      const normalizedScopeKey = String(data?.scope || '').toUpperCase();
+      const scopeIdToUse = scopeMap[normalizedScopeKey] || null;
+      let priQuery = supabase.from('priority_master').select('id, name:priority_name, scope_id').eq('is_deleted', false);
       if (scopeIdToUse) {
-        priQuery = priQuery.eq('scope_id', scopeIdToUse);
-      } else {
-        priQuery = priQuery.is('scope_id', null);
+        priQuery = priQuery.or(`scope_id.eq.${scopeIdToUse},scope_id.is.null`);
       }
 
-      let issueQuery = supabase.from('issue_types').select('id, name').eq('is_deleted', false);
+      let issueQuery = supabase.from('issue_types').select('id, name, scope_id').eq('is_deleted', false);
       if (scopeIdToUse) {
-        issueQuery = issueQuery.eq('scope_id', scopeIdToUse);
-      } else {
-        issueQuery = issueQuery.is('scope_id', null);
+        issueQuery = issueQuery.or(`scope_id.eq.${scopeIdToUse},scope_id.is.null`);
       }
 
       const [deptRes, issueRes, priRes, userRes, bvRes] = await Promise.all([
@@ -364,7 +376,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
 
   const allTasksResolvedOrClosed = linkedTasks && linkedTasks.length > 0 && linkedTasks.every(lt => {
     const statusName = lt.task?.status?.name || lt.task?.status?.status_name;
-    return statusName === 'Resolved' || statusName === 'Closed';
+    return Boolean(lt.task?.status?.is_closed) || statusName === 'Resolved' || statusName === 'Closed';
   });
 
   const isReadyToPutToUse = requirement?.approval_status === 'Ready to Put to Use' || 
@@ -487,26 +499,58 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
     setFormData(newFormData);
   };
 
+  const handleSaveSection = async (section: 'classification' | 'scope' | 'domain' | 'timelines' | 'approval') => {
+    setSavingSection(section);
+    setError(null);
+    try {
+      const { saveRequirementSection } = await import("@/lib/actions/requirements");
+      const sectionData =
+        section === 'domain'
+          ? { ...(requirement?.custom_fields || {}), ...formData }
+          : formData;
+      const res: any = await saveRequirementSection(requirement.id, section, sectionData);
+      if (res?.error) throw new Error(res.error);
+      toast.success("Section updated");
+      setEditingSection(null);
+      await loadData();
+    } catch (err: any) {
+      toast.error(sanitizeErrorMessage(err));
+    } finally {
+      setSavingSection(null);
+    }
+  };
+
+  const handleReopen = async () => {
+    setReopening(true);
+    setError(null);
+    try {
+      const { reopenRequirement } = await import("@/lib/actions/requirements");
+      const res: any = await reopenRequirement(requirement.id);
+      if (res?.error) throw new Error(res.error);
+      toast.success("Requirement reopened as draft");
+      await loadData();
+      setActiveTab('analysis');
+    } catch (err: any) {
+      toast.error(sanitizeErrorMessage(err));
+    } finally {
+      setReopening(false);
+    }
+  };
+
   const handleAction = async (action: 'ACCEPT' | 'HOLD' | 'CANCEL' | 'SAVE') => {
       const currentRemarks = approvalRemarks?.trim() || formData.analysis_remarks?.trim() || (action === 'SAVE' ? 'Draft saved.' : '');
-      if (!currentRemarks && action !== 'SAVE') {
-        toast.warning("Remarks are mandatory before submitting.");
-        return;
-      }
-      
       const payload = { ...formData, analysis_remarks: currentRemarks };
 
       if (action === 'ACCEPT') {
         const missingFields = [];
-        if (!payload.requirement_type_id) missingFields.push("Business Classification");
-        if (!payload.business_criticality_id) missingFields.push("Business Criticality");
-        if (!payload.dependency_notes?.trim()) missingFields.push("Dependency Notes");
-        if (!payload.technical_scope?.trim()) missingFields.push("Technical Scope / Architecture");
-        if (!payload.start_date) missingFields.push("Start Date");
-        if (!payload.due_date) missingFields.push("Due Date");
-        if (!payload.estimated_effort?.trim()) missingFields.push("Estimated Effort");
-        if (!payload.impacted_departments || !payload.impacted_departments.length) missingFields.push("Impacted Departments");
-        if (!payload.signoff_approver_id) missingFields.push("Sign-Off Approver");
+        if (!payload.requirement_type_id) missingFields.push("Business classification");
+        if (!payload.business_criticality_id) missingFields.push("Business criticality");
+        if (!payload.dependency_notes?.trim()) missingFields.push("Dependency notes");
+        if (!payload.technical_scope?.trim()) missingFields.push("Technical scope / architecture");
+        if (!payload.start_date) missingFields.push("Start date");
+        if (!payload.due_date) missingFields.push("Due date");
+        if (!String(payload.estimated_effort || '').trim()) missingFields.push("Estimated effort");
+        if (!payload.impacted_departments || !payload.impacted_departments.length) missingFields.push("Impacted departments");
 
         if (missingFields.length > 0) {
             toast.warning(`Please fill all mandatory fields: ${missingFields.join(", ")}`);
@@ -515,18 +559,11 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
 
         for (const deptId of payload.impacted_departments) {
             if (!payload.department_approvers[deptId] || payload.department_approvers[deptId].length === 0) {
-                toast.warning("Please select at least one approver for each Impacted Department.");
+                toast.warning("Please select at least one approver for each impacted department.");
                 return;
             }
         }
-      }
 
-      if (action === 'ACCEPT') {
-        const todayStr = todayIST();
-        if ((requirement.approval_status === 'Draft' || !requirement.approval_status) && formData.start_date < todayStr) {
-            toast.error("Start date cannot be less than today's date.");
-            return;
-        }
         if (formData.due_date < formData.start_date) {
             toast.error("Due date cannot be less than start date.");
             return;
@@ -538,33 +575,46 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
       try {
         const { submitRequirementAnalysis } = await import("@/lib/actions/requirements");
         const { data: { user } } = await supabase.auth.getUser();
-        await submitRequirementAnalysis(requirement.id, payload, user!.id, action);
-        toast.warning(`Requirement ${action.toLowerCase()} successfully!`);
+        const res: any = await submitRequirementAnalysis(requirement.id, payload, user?.id || currentUserId, action);
+        if (res?.error) throw new Error(res.error);
+        const msg =
+          action === 'SAVE'
+            ? 'Requirement saved as draft'
+            : action === 'ACCEPT'
+            ? 'Requirement saved and approval workflow initiated'
+            : action === 'HOLD'
+            ? 'Requirement placed on hold'
+            : 'Requirement rejected';
+        toast.success(msg);
         setApprovalRemarks("");
+        setEditingSection(null);
         await loadData();
       } catch (err: any) {
-        setError(sanitizeErrorMessage(err));
+        const msg = sanitizeErrorMessage(err);
+        setError(msg);
+        toast.error(msg);
       } finally {
         setSaving(false);
       }
   };
 
   const submitApproval = async (action: 'Approve' | 'Reject' | 'Hold' | 'SignOff') => {
-    if (!approvalRemarks.trim()) {
-      toast.warning("Please provide remarks for your decision.");
+    const cleanRemark = approvalRemarks.trim();
+    if ((action === 'Reject' || action === 'Hold') && !cleanRemark) {
+      toast.warning(`Please enter remarks in the decision box before choosing ${action.toLowerCase()}.`);
       return;
     }
     setSavingApproval(true);
     try {
       const { processApprovalAction } = await import("@/lib/actions/requirements");
-      await processApprovalAction(requirement.id, action, approvalRemarks, currentUserId);
+      const res: any = await processApprovalAction(requirement.id, action, cleanRemark || `${action}ed`, currentUserId);
+      if (res?.error) throw new Error(res.error);
       setApprovalRemarks("");
       await loadData();
-      toast.success(`Successfully processed as ${action}`);
+      const actionLabel = action === 'SignOff' ? 'signed off' : action === 'Approve' ? 'approved' : action === 'Reject' ? 'rejected' : 'placed on hold';
+      toast.success(`Requirement ${actionLabel}`);
       if (searchParams.get('from') === 'approvals') {
         router.push('/requirements/approvals');
-      } else {
-        router.push('/requirements');
       }
     } catch (err: any) {
       console.error(err);
@@ -710,14 +760,23 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
 
   const isViewMode = searchParams.get('mode') === 'view';
   const canManageRequirements = isSuperAdmin || isAdmin || hasPermission("REQUIREMENTS_UPDATE") || hasPermission("REQUIREMENTS_MANAGE") || hasPermission("REQUIREMENTS_EDIT");
+  const isClosedOrTerminal = requirement.approval_status === 'Closed' || requirement.approval_status === 'Rejected' || requirement.approval_status === 'Cancelled';
   const isDraftOrReviewStatus = (
     !requirement.approval_status || 
     requirement.approval_status === 'Draft' || 
     requirement.approval_status === 'On Hold' || 
     requirement.approval_status === 'Clarification' ||
-    requirement.approval_status === 'Rejected'
+    (requirement.approval_status === 'Pending' && approvalFlow.length === 0)
   );
-  const isEditable = !isViewMode && (canManageRequirements || isDraftOrReviewStatus);
+  const isEditable = !isViewMode && !isClosedOrTerminal && (canManageRequirements || isDraftOrReviewStatus || requirement.creator_id === currentUserId || requirement.requester_id === currentUserId);
+  const canEditSections = !isViewMode && !isClosedOrTerminal && (canManageRequirements || isDraftOrReviewStatus || requirement.creator_id === currentUserId || requirement.requester_id === currentUserId);
+  const canReopen = !isViewMode && (canManageRequirements || requirement.creator_id === currentUserId || requirement.requester_id === currentUserId) && (
+    requirement.approval_status === 'Closed' ||
+    requirement.approval_status === 'Rejected' ||
+    requirement.approval_status === 'Cancelled' ||
+    requirement.approval_status === 'On Hold' ||
+    requirement.approval_status === 'Pending Approval'
+  );
   const snap = requirement.intake_snapshot || {};
 
   return (
@@ -847,9 +906,14 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                 Change requirement
               </AppButton>
             )}
-            {!isViewMode && (requirement.approval_status === 'Approved' || requirement.approval_status === 'In Progress') && (isSuperAdmin || hasPermission('TASKS_CREATE') || requirement.creator_id === currentUserId || requirement.current_assignee_id === currentUserId) && (
+            {!isViewMode && (requirement.approval_status === 'Approved' || requirement.approval_status === 'In Progress' || requirement.approval_status === 'Pending UAT') && (isSuperAdmin || hasPermission('TASKS_CREATE') || requirement.creator_id === currentUserId || requirement.current_assignee_id === currentUserId) && (
               <AppButton variant={isReadyToPutToUse ? "secondary" : "primary"} leftIcon={<FilePlus className="h-4 w-4"/>} onClick={() => setShowWorkspaceSelector(true)}>
                 Assign task
+              </AppButton>
+            )}
+            {canReopen && (
+              <AppButton variant="secondary" leftIcon={<RotateCcw className="h-4 w-4"/>} onClick={handleReopen} isLoading={reopening}>
+                Reopen as draft
               </AppButton>
             )}
             {!isViewMode && isReadyToPutToUse && (
@@ -1166,8 +1230,10 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
              setSaving(true);
              try {
                const { createTaskFromRequirement } = await import("@/lib/actions/requirements");
-               await createTaskFromRequirement(reqId, selectedWorkspaceId, selectedSubWorkspaceId || null, data);
-               loadData(); 
+               const taskRes: any = await createTaskFromRequirement(reqId, selectedWorkspaceId, selectedSubWorkspaceId || null, data);
+               if (taskRes?.error) throw new Error(taskRes.error);
+               toast.success("Implementation task created and linked.");
+               await loadData();
              } catch (err: any) {
                toast.error(sanitizeErrorMessage(err));
              } finally {
@@ -1192,11 +1258,13 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                   )}
                 </div>
 
-                <div className="space-y-3 rounded-md bg-surface p-3">
-                  <LazyQuill
+                <div className="space-y-3 rounded-md bg-surface p-3 border border-border">
+                  <textarea
                     value={approvalRemarks}
-                    onChange={setApprovalRemarks}
-                    placeholder={requirement.approval_status === 'Pending SignOff' ? "Sign-off remarks (required)" : "Remarks for your decision (required)"}
+                    onChange={(e) => setApprovalRemarks(e.target.value)}
+                    rows={3}
+                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-primary resize-y"
+                    placeholder={requirement.approval_status === 'Pending SignOff' ? "Sign-off remarks (optional)" : "Decision remarks (required for Hold or Reject, optional for Approve)"}
                   />
                   <div className="flex flex-wrap gap-2">
                     <AppButton variant="secondary" onClick={() => submitApproval('Hold')} isLoading={savingApproval} leftIcon={<PauseCircle className="h-4 w-4"/>}>Hold</AppButton>
@@ -1295,11 +1363,24 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
             />
             {(requirement.requirement_reason || requirement.requirement_details || requirement.objective || requirement.functional_scope || requirement.custom_fields?.business_reason || requirement.custom_fields?.requirement_details) && (
             <AppCard className="overflow-hidden border border-border bg-surface p-0 mb-4">
-              <div className="bg-surface px-5 py-3.5 border-b border-border flex items-center justify-between">
+              <div className="bg-surface px-5 py-3.5 border-b border-border flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
-                  <FileText className="w-4 h-4 text-accent" />
-                  <h3 className="text-[14px] font-semibold text-heading">Requirement reason & details</h3>
+                  <FileText className="w-4 h-4 text-accent-soft-text" />
+                  <h3 className="text-[14px] font-semibold text-heading">Functional &amp; technical scope details</h3>
                 </div>
+                {canEditSections && (
+                  <AppButton
+                    variant="outline"
+                    size="sm"
+                    leftIcon={<Edit2 className="h-3.5 w-3.5" />}
+                    onClick={() => {
+                      setActiveTab('analysis');
+                      setEditingSection('scope');
+                    }}
+                  >
+                    Edit section
+                  </AppButton>
+                )}
               </div>
               <div className="p-5 space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
@@ -1356,17 +1437,17 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                     {snap.infraSpecifications.map((spec: any, idx: number) => (
                       <AppTableRow key={idx}>
                         <AppTableCell className="font-medium text-foreground">{spec.item}</AppTableCell>
-                        <AppTableCell className="text-right">${formatCount(spec.cost || 0)}</AppTableCell>
+                        <AppTableCell className="text-right">₹{formatCount(spec.cost || 0)}</AppTableCell>
                         <AppTableCell className="text-right">{spec.qty || 1}</AppTableCell>
-                        <AppTableCell className="text-right font-semibold text-theme-btn-primary">
-                          ${formatCount((spec.cost || 0) * (spec.qty || 1))}
+                        <AppTableCell className="text-right font-semibold text-accent-soft-text">
+                          ₹{formatCount((spec.cost || 0) * (spec.qty || 1))}
                         </AppTableCell>
                       </AppTableRow>
                     ))}
-                    <AppTableRow className="bg-elevated/30 border-t-2 border-theme-btn-primary/20">
+                    <AppTableRow className="bg-elevated/30 border-t-2 border-border">
                       <AppTableCell colSpan={3} className="text-right font-bold text-muted">Total estimated cost</AppTableCell>
-                      <AppTableCell className="text-right font-bold text-lg text-theme-btn-primary">
-                        ${formatCount(snap.infraSpecifications.reduce((sum: number, spec: any) => sum + ((spec.cost || 0) * (spec.qty || 1)), 0))}
+                      <AppTableCell className="text-right font-bold text-lg text-accent-soft-text">
+                        ₹{formatCount(snap.infraSpecifications.reduce((sum: number, spec: any) => sum + ((spec.cost || 0) * (spec.qty || 1)), 0))}
                       </AppTableCell>
                     </AppTableRow>
                   </AppTableBody>
@@ -1377,11 +1458,24 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
 
             {(requirement.business_classification?.name || snap.business_classification || requirement.requirement_type?.name || requirement.business_criticality?.name || requirement.priority?.name || requirement.business_value?.name || requirement.custom_fields?.business_value || requirement.business_impact || requirement.custom_fields?.business_impact || requirement.dependency_notes || requirement.custom_fields?.dependency_notes || requirement.technical_scope || requirement.custom_fields?.technical_scope || snap.technical_scope) && (
             <AppCard className="overflow-hidden border border-border bg-surface p-0 mb-4">
-              <div className="bg-surface px-5 py-3.5 border-b border-border flex items-center justify-between">
+              <div className="bg-surface px-5 py-3.5 border-b border-border flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
-                  <Target className="w-4 h-4 text-accent" />
+                  <Target className="w-4 h-4 text-accent-soft-text" />
                   <h3 className="text-[14px] font-semibold text-heading">Business classification</h3>
                 </div>
+                {canEditSections && (
+                  <AppButton
+                    variant="outline"
+                    size="sm"
+                    leftIcon={<Edit2 className="h-3.5 w-3.5" />}
+                    onClick={() => {
+                      setActiveTab('analysis');
+                      setEditingSection('classification');
+                    }}
+                  >
+                    Edit section
+                  </AppButton>
+                )}
               </div>
 
               <div className="p-5 space-y-4">
@@ -1543,9 +1637,9 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
               </div>
             </AppCard>
 
-            {requirement.status?.status_name === 'UAT' && (
+            {(requirement.status?.status_name === 'UAT' || requirement.status?.code === 'REQ_UAT' || requirement.approval_status === 'Pending UAT') && (
               <section className="bg-warning-soft rounded-2xl p-6 border border-warning-border shadow-sm">
-                <h3 className="text-[12.5px] font-medium tracking-normal text-warning mb-2 font-semibold text-base flex items-center gap-2">
+                <h3 className="text-[15px] font-semibold text-warning-text mb-2 flex items-center gap-2">
                   <AlertTriangle className="w-5 h-5" />
                   User acceptance testing (UAT)
                 </h3>
@@ -1581,91 +1675,165 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
         )}
 
         {/* TAB 2: Business Analysis */}
-        {activeTab === 'analysis' && (
-          <div className="flex flex-col space-y-6 animate-in fade-in duration-300">
+        {activeTab === 'analysis' && (() => {
+          const isSectionEditable = (sec: string) =>
+            canEditSections && (editingSection === sec || editingSection === 'ALL');
+          const renderSectionControls = (sec: 'classification' | 'scope' | 'domain' | 'timelines' | 'approval', extraDisabled = false) => {
+            if (!canEditSections || extraDisabled) return null;
+            const open = editingSection === sec || editingSection === 'ALL';
+            return (
+              <div className="flex flex-wrap items-center gap-2">
+                {open ? (
+                  <>
+                    <AppButton
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setEditingSection(null);
+                        loadData();
+                      }}
+                      disabled={savingSection === sec}
+                    >
+                      Cancel
+                    </AppButton>
+                    <AppButton
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      isLoading={savingSection === sec}
+                      onClick={() => handleSaveSection(sec)}
+                      leftIcon={<Save className="h-3.5 w-3.5" />}
+                    >
+                      Save section
+                    </AppButton>
+                  </>
+                ) : (
+                  <AppButton
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setEditingSection(sec)}
+                    leftIcon={<Edit2 className="h-3.5 w-3.5" />}
+                  >
+                    Edit
+                  </AppButton>
+                )}
+              </div>
+            );
+          };
+
+          const editClassification = isSectionEditable('classification');
+          const editScope = isSectionEditable('scope');
+          const editDomain = isSectionEditable('domain');
+          const editTimelines = isSectionEditable('timelines');
+          const editApproval = isSectionEditable('approval') && (!approvalFlow || !approvalFlow.some((f: any) => f.status === 'Approved'));
+
+          return (
+          <div className="flex flex-col space-y-5 animate-in fade-in duration-300">
+            {canEditSections && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-2.5">
+                <div className="text-xs text-muted">
+                  Click <span className="font-semibold text-foreground">Edit</span> on any section to update it independently, or edit all sections at once.
+                </div>
+                <AppButton
+                  type="button"
+                  variant={editingSection === 'ALL' ? 'secondary' : 'outline'}
+                  size="sm"
+                  onClick={() => setEditingSection(editingSection === 'ALL' ? null : 'ALL')}
+                >
+                  {editingSection === 'ALL' ? 'Done editing all' : 'Edit all sections'}
+                </AppButton>
+              </div>
+            )}
+
             {/* 1. CARD: Business Classification */}
             <AppCard className="overflow-hidden border border-border bg-surface p-0 mb-4">
-              <div className="bg-surface px-5 py-3.5 border-b border-border flex items-center justify-between">
+              <div className="bg-surface px-5 py-3.5 border-b border-border flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
-                  <Target className="w-4 h-4 text-accent" />
+                  <Target className="w-4 h-4 text-accent-soft-text" />
                   <h3 className="text-[14px] font-semibold text-heading">Business classification</h3>
+                  <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium ${editClassification ? 'bg-accent-soft text-accent-soft-text' : 'bg-sunken text-muted'}`}>
+                    {editClassification ? 'Editing' : 'Saved'}
+                  </span>
                 </div>
+                {renderSectionControls('classification')}
               </div>
 
               <div className="p-5 space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="flex flex-col space-y-1.5">
                     <label className="text-[12.5px] font-medium tracking-normal text-muted flex items-center justify-between">
-                      <span className="flex items-center gap-1.5"><Briefcase className="w-3.5 h-3.5 text-accent" /> Business classification <span className="text-danger">*</span></span>
-                      {isEditable && (
-                        <AppButton aria-label="Add" variant="ghost" type="button" onClick={() => { setMasterModalType('issue_type'); setShowAddMasterModal(true); }} className="text-accent hover:text-accent/80 p-0.5 rounded-full hover:bg-accent/10 h-auto min-h-0 min-w-0">
+                      <span className="flex items-center gap-1.5"><Briefcase className="w-3.5 h-3.5 text-accent-soft-text" /> Business classification <span className="text-danger">*</span></span>
+                      {editClassification && (
+                        <AppButton aria-label="Add" variant="ghost" type="button" onClick={() => { setMasterModalType('issue_type'); setShowAddMasterModal(true); }} className="text-accent-soft-text p-0.5 rounded-full hover:bg-accent-soft h-auto min-h-0 min-w-0">
                           <Plus className="w-3.5 h-3.5" />
                         </AppButton>
                       )}
                     </label>
-                    {isEditable ? (
+                    {editClassification ? (
                       <select
                         className="flex h-10 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
                         value={formData.requirement_type_id || ""}
                         onChange={(e) => handleUpdateField('requirement_type_id', e.target.value)}
                       >
-                        <option value="">Select Classification…</option>
+                        <option value="">Select classification…</option>
                         {masters.issue_types?.map((t: any) => (
                           <option key={t.id} value={t.id}>{t.name}</option>
                         ))}
                       </select>
                     ) : (
                       <div className="p-2.5 rounded-lg border border-border bg-surface text-foreground text-sm font-medium">
-                        {masters.issue_types?.find((t: any) => t.id === formData.requirement_type_id)?.name || requirement.business_classification?.name || requirement.requirement_type?.name || '-'}
+                        {masters.issue_types?.find((t: any) => t.id === formData.requirement_type_id)?.name || requirement.business_classification?.name || requirement.requirement_type?.name || '—'}
                       </div>
                     )}
                   </div>
 
                   <div className="flex flex-col space-y-1.5">
                     <label className="text-[12.5px] font-medium tracking-normal text-muted flex items-center justify-between">
-                      <span className="flex items-center gap-1.5"><AlertTriangle className="w-3.5 h-3.5 text-accent" /> Business criticality <span className="text-danger">*</span></span>
+                      <span className="flex items-center gap-1.5"><AlertTriangle className="w-3.5 h-3.5 text-accent-soft-text" /> Business criticality <span className="text-danger">*</span></span>
                     </label>
-                    {isEditable ? (
+                    {editClassification ? (
                       <select
                         className="flex h-10 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
                         value={formData.business_criticality_id || ""}
                         onChange={(e) => handleUpdateField('business_criticality_id', e.target.value)}
                       >
-                        <option value="">Select Criticality…</option>
+                        <option value="">Select criticality…</option>
                         {masters.priority_master?.map((p: any) => (
                           <option key={p.id} value={p.id}>{p.name}</option>
                         ))}
                       </select>
                     ) : (
                       <div className="p-2.5 rounded-lg border border-border bg-surface text-foreground text-sm font-medium">
-                        {masters.priority_master?.find((p: any) => p.id === formData.business_criticality_id)?.name || requirement.business_criticality?.name || requirement.priority?.name || '-'}
+                        {masters.priority_master?.find((p: any) => p.id === formData.business_criticality_id)?.name || requirement.business_criticality?.name || requirement.priority?.name || '—'}
                       </div>
                     )}
                   </div>
 
                   <div className="flex flex-col space-y-1.5">
                     <label className="text-[12.5px] font-medium tracking-normal text-muted flex items-center justify-between">
-                      <span className="flex items-center gap-1.5"><Target className="w-3.5 h-3.5 text-accent" /> Business value</span>
-                      {isEditable && (
-                        <AppButton aria-label="Add" variant="ghost" type="button" onClick={() => { setMasterModalType('business_value'); setShowAddMasterModal(true); }} className="text-accent hover:text-accent/80 p-0.5 rounded-full hover:bg-accent/10 h-auto min-h-0 min-w-0">
+                      <span className="flex items-center gap-1.5"><Target className="w-3.5 h-3.5 text-accent-soft-text" /> Business value</span>
+                      {editClassification && (
+                        <AppButton aria-label="Add" variant="ghost" type="button" onClick={() => { setMasterModalType('business_value'); setShowAddMasterModal(true); }} className="text-accent-soft-text p-0.5 rounded-full hover:bg-accent-soft h-auto min-h-0 min-w-0">
                           <Plus className="w-3.5 h-3.5" />
                         </AppButton>
                       )}
                     </label>
-                    {isEditable ? (
+                    {editClassification ? (
                       <select
                         className="flex h-10 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
                         value={formData.business_value_id || ""}
                         onChange={(e) => handleUpdateField('business_value_id', e.target.value)}
                       >
-                        <option value="">Select Value…</option>
+                        <option value="">Select value…</option>
                         {masters.business_values?.map((bv: any) => (
                           <option key={bv.id} value={bv.id}>{bv.name}</option>
                         ))}
                       </select>
                     ) : (
                       <div className="p-2.5 rounded-lg border border-border bg-surface text-foreground text-sm font-medium">
-                        {masters.business_values?.find((b: any) => b.id === formData.business_value_id)?.name || requirement.business_value?.name || requirement.custom_fields?.business_value || '-'}
+                        {masters.business_values?.find((b: any) => b.id === formData.business_value_id)?.name || requirement.business_value?.name || requirement.custom_fields?.business_value || '—'}
                       </div>
                     )}
                   </div>
@@ -1674,9 +1842,9 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
                   <div className="flex flex-col space-y-1.5">
                     <label className="text-[12.5px] font-medium tracking-normal text-muted flex items-center justify-between">
-                      <span className="flex items-center gap-1.5"><Target className="w-3.5 h-3.5 text-accent" /> Business impact</span>
+                      <span className="flex items-center gap-1.5"><Target className="w-3.5 h-3.5 text-accent-soft-text" /> Business impact</span>
                     </label>
-                    {isEditable ? (
+                    {editClassification ? (
                       <textarea
                         className="flex min-h-[80px] w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
                         value={formData.business_impact}
@@ -1685,16 +1853,16 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                       />
                     ) : (
                       <div className="p-3 rounded-lg border border-border bg-surface text-foreground text-sm whitespace-pre-wrap">
-                        {formData.business_impact || '-'}
+                        {formData.business_impact || '—'}
                       </div>
                     )}
                   </div>
 
                   <div className="flex flex-col space-y-1.5">
                     <label className="text-[12.5px] font-medium tracking-normal text-muted flex items-center justify-between">
-                      <span className="flex items-center gap-1.5"><AlertTriangle className="w-3.5 h-3.5 text-accent" /> Dependency notes <span className="text-danger">*</span></span>
+                      <span className="flex items-center gap-1.5"><AlertTriangle className="w-3.5 h-3.5 text-accent-soft-text" /> Dependency notes <span className="text-danger">*</span></span>
                     </label>
-                    {isEditable ? (
+                    {editClassification ? (
                       <textarea
                         className="flex min-h-[80px] w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
                         value={formData.dependency_notes}
@@ -1703,7 +1871,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                       />
                     ) : (
                       <div className="p-3 rounded-lg border border-border bg-surface text-foreground text-sm whitespace-pre-wrap">
-                        {formData.dependency_notes || '-'}
+                        {formData.dependency_notes || '—'}
                       </div>
                     )}
                   </div>
@@ -1711,42 +1879,35 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
               </div>
             </AppCard>
 
-            {/* 2. CARD: Requirement Reason, Details & Technical Scope */}
+            {/* 2. CARD: Functional & Technical Scope */}
             <AppCard className="overflow-hidden border border-border bg-surface p-0 mb-4">
-              <div className="bg-surface px-5 py-3.5 border-b border-border flex items-center justify-between">
+              <div className="bg-surface px-5 py-3.5 border-b border-border flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
-                  <FileText className="w-4 h-4 text-accent" />
-                  <h3 className="text-[14px] font-semibold text-heading">Requirement reason, details & technical scope</h3>
+                  <FileText className="w-4 h-4 text-accent-soft-text" />
+                  <h3 className="text-[14px] font-semibold text-heading">Functional &amp; technical scope</h3>
+                  <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium ${editScope ? 'bg-accent-soft text-accent-soft-text' : 'bg-sunken text-muted'}`}>
+                    {editScope ? 'Editing' : 'Saved'}
+                  </span>
                 </div>
+                {renderSectionControls('scope')}
               </div>
               <div className="p-5 space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
                   <div className="flex flex-col space-y-1.5">
                     <label className="text-[12.5px] font-medium tracking-normal text-muted flex items-center justify-between">
-                      <span className="flex items-center gap-1.5"><FileText className="w-3.5 h-3.5 text-accent" /> Issue description</span>
+                      <span className="flex items-center gap-1.5"><FileText className="w-3.5 h-3.5 text-accent-soft-text" /> Issue description</span>
                     </label>
-                    <div className="p-3.5 rounded-xl bg-surface border border-border h-full">
-                      <div className="theme-data-value text-foreground whitespace-pre-wrap leading-relaxed break-words">
-                        {requirement.objective || requirement.custom_fields?.description || snap.description || '-'}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col space-y-1.5">
-                    <label className="text-[12.5px] font-medium tracking-normal text-muted flex items-center justify-between">
-                      <span className="flex items-center gap-1.5"><FileText className="w-3.5 h-3.5 text-accent" /> Requirement reason</span>
-                    </label>
-                    {isEditable ? (
+                    {editScope ? (
                       <textarea
-                        className="flex min-h-[80px] h-full w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
-                        value={formData.requirement_reason}
-                        onChange={(e) => handleUpdateField('requirement_reason', e.target.value)}
-                        placeholder="Enter requirement reason…"
+                        className="flex min-h-[90px] w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-primary"
+                        value={formData.objective}
+                        onChange={(e) => handleUpdateField('objective', e.target.value)}
+                        placeholder="Enter issue or objective summary…"
                       />
                     ) : (
                       <div className="p-3.5 rounded-xl bg-surface border border-border h-full">
                         <div className="theme-data-value text-foreground whitespace-pre-wrap leading-relaxed break-words">
-                          {formData.requirement_reason || '-'}
+                          {formData.objective || requirement.custom_fields?.description || snap.description || '—'}
                         </div>
                       </div>
                     )}
@@ -1754,19 +1915,42 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
 
                   <div className="flex flex-col space-y-1.5">
                     <label className="text-[12.5px] font-medium tracking-normal text-muted flex items-center justify-between">
-                      <span className="flex items-center gap-1.5"><FileText className="w-3.5 h-3.5 text-accent" /> Requirement details</span>
+                      <span className="flex items-center gap-1.5"><FileText className="w-3.5 h-3.5 text-accent-soft-text" /> Requirement reason</span>
                     </label>
-                    {isEditable ? (
+                    {editScope ? (
                       <textarea
-                        className="flex min-h-[80px] h-full w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
-                        value={formData.requirement_details}
-                        onChange={(e) => handleUpdateField('requirement_details', e.target.value)}
-                        placeholder="Enter requirement details…"
+                        className="flex min-h-[90px] w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-primary"
+                        value={formData.requirement_reason}
+                        onChange={(e) => handleUpdateField('requirement_reason', e.target.value)}
+                        placeholder="Enter requirement reason…"
                       />
                     ) : (
                       <div className="p-3.5 rounded-xl bg-surface border border-border h-full">
                         <div className="theme-data-value text-foreground whitespace-pre-wrap leading-relaxed break-words">
-                          {formData.requirement_details || '-'}
+                          {formData.requirement_reason || '—'}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col space-y-1.5">
+                    <label className="text-[12.5px] font-medium tracking-normal text-muted flex items-center justify-between">
+                      <span className="flex items-center gap-1.5"><FileText className="w-3.5 h-3.5 text-accent-soft-text" /> Functional scope &amp; details</span>
+                    </label>
+                    {editScope ? (
+                      <textarea
+                        className="flex min-h-[90px] w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-primary"
+                        value={formData.functional_scope || formData.requirement_details}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setFormData((prev: any) => ({ ...prev, functional_scope: v, requirement_details: v }));
+                        }}
+                        placeholder="Enter functional requirements and expected behaviour…"
+                      />
+                    ) : (
+                      <div className="p-3.5 rounded-xl bg-surface border border-border h-full">
+                        <div className="theme-data-value text-foreground whitespace-pre-wrap leading-relaxed break-words">
+                          {formData.functional_scope || formData.requirement_details || '—'}
                         </div>
                       </div>
                     )}
@@ -1775,166 +1959,229 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
 
                 <div className="flex flex-col space-y-1.5 mt-4">
                   <label className="text-[12.5px] font-medium tracking-normal text-muted flex items-center justify-between">
-                    <span className="flex items-center gap-1.5"><Server className="w-3.5 h-3.5 text-accent" /> Technical scope / architecture details <span className="text-danger">*</span></span>
+                    <span className="flex items-center gap-1.5"><Server className="w-3.5 h-3.5 text-accent-soft-text" /> Technical scope / architecture details <span className="text-danger">*</span></span>
                   </label>
-                  {isEditable ? (
+                  {editScope ? (
                     <LazyQuill
                       value={formData.technical_scope}
                       onChange={(v) => handleUpdateField('technical_scope', v)}
-                      placeholder="Enter architecture details…"
+                      placeholder="Enter technical architecture, database/API design, and implementation notes…"
                     />
                   ) : (
                     <div className="p-3 rounded-lg border border-border bg-surface text-foreground text-sm prose dark:prose-invert max-w-none">
-                      <SafeHtml html={formData.technical_scope || ''} />
+                      {formData.technical_scope ? <SafeHtml html={formData.technical_scope} /> : <span className="text-muted">Not specified</span>}
                     </div>
                   )}
                 </div>
               </div>
             </AppCard>
 
-            
-            {/* IT System Conditional Render */}
-            {requirement.custom_fields?.requirement_domain === 'IT & Software System' && (
-              <AppCard className="overflow-hidden border border-border bg-surface p-0 mb-4 animate-in fade-in zoom-in-95 duration-300">
-                <div className="bg-surface px-5 py-3.5 border-b border-border flex items-center justify-between">
+            {/* 3. CARD: Domain Scope (IT & Software / Infrastructure) */}
+            {(editDomain || formData.requirement_domain === 'IT & Software System' || formData.requirement_domain === 'Infrastructure & Hardware') && (
+              <AppCard className="overflow-hidden border border-border bg-surface p-0 mb-4">
+                <div className="bg-surface px-5 py-3.5 border-b border-border flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <Server className="w-4 h-4 text-accent" />
-                    <h3 className="text-[14px] font-semibold text-heading">IT & software scope</h3>
+                    <Server className="w-4 h-4 text-accent-soft-text" />
+                    <h3 className="text-[14px] font-semibold text-heading">
+                      {formData.requirement_domain === 'Infrastructure & Hardware' ? 'Infrastructure & hardware scope' : 'IT & software system scope'}
+                    </h3>
+                    <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium ${editDomain ? 'bg-accent-soft text-accent-soft-text' : 'bg-sunken text-muted'}`}>
+                      {editDomain ? 'Editing' : 'Saved'}
+                    </span>
                   </div>
+                  {renderSectionControls('domain')}
                 </div>
-                <div className="p-5">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                    <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                      <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted">Target system / application</span>
-                      <span className="theme-data-value text-foreground">{requirement.custom_fields?.target_system || '-'}</span>
-                    </div>
-                    <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                      <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted">Data privacy & security</span>
-                      <span className="theme-data-value text-foreground">{requirement.custom_fields?.data_privacy || '-'}</span>
-                    </div>
-                    <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                      <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted">Software license cost</span>
-                      <span className="theme-data-value text-foreground">{requirement.custom_fields?.software_cost ? `₹${requirement.custom_fields.software_cost}` : 'N/A'}</span>
-                    </div>
-                    <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                      <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted">Development cost</span>
-                      <span className="theme-data-value text-foreground">{requirement.custom_fields?.dev_cost ? `₹${requirement.custom_fields.dev_cost}` : 'N/A'}</span>
-                    </div>
-                  </div>
-                  {requirement.custom_fields?.integrations && (
-                    <div className="mt-3.5 flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                      <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted">Integration dependencies</span>
-                      <span className="theme-data-value text-foreground whitespace-pre-wrap">{requirement.custom_fields.integrations}</span>
+                <div className="p-5 space-y-4">
+                  {editDomain && (
+                    <div className="max-w-sm">
+                      <label className="mb-1 block text-[12.5px] font-medium text-muted">Requirement domain</label>
+                      <select
+                        className="flex h-10 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                        value={formData.requirement_domain || 'General Business'}
+                        onChange={(e) => handleUpdateField('requirement_domain', e.target.value)}
+                      >
+                        <option value="General Business">General business</option>
+                        <option value="IT & Software System">IT &amp; software system</option>
+                        <option value="Infrastructure & Hardware">Infrastructure &amp; hardware</option>
+                      </select>
                     </div>
                   )}
+
+                  {formData.requirement_domain === 'Infrastructure & Hardware' ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                      <div className="flex flex-col space-y-1.5">
+                        <label className="text-[12.5px] font-medium text-muted">Target environment</label>
+                        {editDomain ? (
+                          <AppInput value={formData.target_environment} onChange={(e) => handleUpdateField('target_environment', e.target.value)} placeholder="e.g. AWS, On-prem" />
+                        ) : (
+                          <div className="p-3 rounded-xl bg-surface border border-border text-sm text-foreground">{formData.target_environment || '—'}</div>
+                        )}
+                      </div>
+                      <div className="flex flex-col space-y-1.5">
+                        <label className="text-[12.5px] font-medium text-muted">Hardware &amp; capacity needs</label>
+                        {editDomain ? (
+                          <AppInput value={formData.hardware_needs} onChange={(e) => handleUpdateField('hardware_needs', e.target.value)} placeholder="e.g. 2TB storage" />
+                        ) : (
+                          <div className="p-3 rounded-xl bg-surface border border-border text-sm text-foreground">{formData.hardware_needs || '—'}</div>
+                        )}
+                      </div>
+                      <div className="flex flex-col space-y-1.5">
+                        <label className="text-[12.5px] font-medium text-muted">CAPEX amount (₹)</label>
+                        {editDomain ? (
+                          <AppInput type="number" value={formData.capex_amount} onChange={(e) => handleUpdateField('capex_amount', e.target.value)} placeholder="0" />
+                        ) : (
+                          <div className="p-3 rounded-xl bg-surface border border-border text-sm text-foreground tabular">{formData.capex_amount ? `₹${formData.capex_amount}` : '—'}</div>
+                        )}
+                      </div>
+                      <div className="flex flex-col space-y-1.5">
+                        <label className="text-[12.5px] font-medium text-muted">OPEX amount (₹)</label>
+                        {editDomain ? (
+                          <AppInput type="number" value={formData.opex_amount} onChange={(e) => handleUpdateField('opex_amount', e.target.value)} placeholder="0" />
+                        ) : (
+                          <div className="p-3 rounded-xl bg-surface border border-border text-sm text-foreground tabular">{formData.opex_amount ? `₹${formData.opex_amount}` : '—'}</div>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-3.5">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                        <div className="flex flex-col space-y-1.5">
+                          <label className="text-[12.5px] font-medium text-muted">Target system / application</label>
+                          {editDomain ? (
+                            <AppInput value={formData.target_system} onChange={(e) => handleUpdateField('target_system', e.target.value)} placeholder="e.g. SFDC, ERP" />
+                          ) : (
+                            <div className="p-3 rounded-xl bg-surface border border-border text-sm text-foreground">{formData.target_system || '—'}</div>
+                          )}
+                        </div>
+                        <div className="flex flex-col space-y-1.5">
+                          <label className="text-[12.5px] font-medium text-muted">Data privacy &amp; security</label>
+                          {editDomain ? (
+                            <AppInput value={formData.data_privacy} onChange={(e) => handleUpdateField('data_privacy', e.target.value)} placeholder="e.g. Handles PII" />
+                          ) : (
+                            <div className="p-3 rounded-xl bg-surface border border-border text-sm text-foreground">{formData.data_privacy || '—'}</div>
+                          )}
+                        </div>
+                        <div className="flex flex-col space-y-1.5">
+                          <label className="text-[12.5px] font-medium text-muted">Software license cost (₹)</label>
+                          {editDomain ? (
+                            <AppInput type="number" value={formData.software_cost} onChange={(e) => handleUpdateField('software_cost', e.target.value)} placeholder="0" />
+                          ) : (
+                            <div className="p-3 rounded-xl bg-surface border border-border text-sm text-foreground tabular">{formData.software_cost ? `₹${formData.software_cost}` : '—'}</div>
+                          )}
+                        </div>
+                        <div className="flex flex-col space-y-1.5">
+                          <label className="text-[12.5px] font-medium text-muted">Development cost (₹)</label>
+                          {editDomain ? (
+                            <AppInput type="number" value={formData.dev_cost} onChange={(e) => handleUpdateField('dev_cost', e.target.value)} placeholder="0" />
+                          ) : (
+                            <div className="p-3 rounded-xl bg-surface border border-border text-sm text-foreground tabular">{formData.dev_cost ? `₹${formData.dev_cost}` : '—'}</div>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex flex-col space-y-1.5">
+                        <label className="text-[12.5px] font-medium text-muted">Integration dependencies</label>
+                        {editDomain ? (
+                          <textarea
+                            className="flex min-h-[70px] w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                            value={formData.integrations}
+                            onChange={(e) => handleUpdateField('integrations', e.target.value)}
+                            placeholder="List APIs or 3rd party systems…"
+                          />
+                        ) : (
+                          <div className="p-3 rounded-xl bg-surface border border-border text-sm text-foreground whitespace-pre-wrap">{formData.integrations || '—'}</div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex flex-col space-y-1.5">
+                    <label className="text-[12.5px] font-medium text-muted">Budget impact</label>
+                    {editDomain ? (
+                      <AppInput value={formData.budget_impact} onChange={(e) => handleUpdateField('budget_impact', e.target.value)} placeholder="e.g. Approved OPEX or numeric value" />
+                    ) : (
+                      <div className="p-3 rounded-xl bg-surface border border-border text-sm text-foreground">{formData.budget_impact || '—'}</div>
+                    )}
+                  </div>
                 </div>
               </AppCard>
             )}
 
-            {/* Infrastructure Conditional Render */}
-            {requirement.custom_fields?.requirement_domain === 'Infrastructure & Hardware' && (
-              <AppCard className="overflow-hidden border border-border bg-surface p-0 mb-4 animate-in fade-in zoom-in-95 duration-300">
-                <div className="bg-surface px-5 py-3.5 border-b border-border flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <Server className="w-4 h-4 text-accent" />
-                    <h3 className="text-[14px] font-semibold text-heading">Infrastructure scope</h3>
-                  </div>
-                </div>
-                <div className="p-5">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                    <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                      <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted">Target environment</span>
-                      <span className="theme-data-value text-foreground">{requirement.custom_fields?.target_environment || '-'}</span>
-                    </div>
-                    <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                      <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted">Hardware & capacity needs</span>
-                      <span className="theme-data-value text-foreground">{requirement.custom_fields?.hardware_needs || '-'}</span>
-                    </div>
-                    <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                      <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted">CAPEX amount</span>
-                      <span className="theme-data-value text-foreground">{requirement.custom_fields?.capex_amount ? `₹${requirement.custom_fields.capex_amount}` : 'N/A'}</span>
-                    </div>
-                    <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                      <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted">OPEX amount</span>
-                      <span className="theme-data-value text-foreground">{requirement.custom_fields?.opex_amount ? `₹${requirement.custom_fields.opex_amount}` : 'N/A'}</span>
-                    </div>
-                  </div>
-                </div>
-              </AppCard>
-            )}
-
-            {/* 3. CARD: Timelines & Resources */}
+            {/* 4. CARD: Timelines & Resources */}
             <AppCard className="overflow-hidden border border-border bg-surface p-0 mb-4">
-              <div className="bg-surface px-5 py-3.5 border-b border-border flex items-center justify-between">
+              <div className="bg-surface px-5 py-3.5 border-b border-border flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
-                  <Clock className="w-4 h-4 text-accent" />
-                  <h3 className="text-[14px] font-semibold text-heading">Timelines & resources</h3>
+                  <Clock className="w-4 h-4 text-accent-soft-text" />
+                  <h3 className="text-[14px] font-semibold text-heading">Timelines &amp; resources</h3>
+                  <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium ${editTimelines ? 'bg-accent-soft text-accent-soft-text' : 'bg-sunken text-muted'}`}>
+                    {editTimelines ? 'Editing' : 'Saved'}
+                  </span>
                 </div>
+                {renderSectionControls('timelines')}
               </div>
 
               <div className="p-5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
                   <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border justify-center min-h-[76px]">
                     <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-accent" /> Start date <span className="text-danger">*</span>
+                      <Calendar className="w-3.5 h-3.5 text-accent-soft-text" /> Start date <span className="text-danger">*</span>
                     </span>
-                    {isEditable ? (
-                      <AppInput type="date" min={requirement.created_at?.slice(0, 10)} value={formData.start_date} onChange={(e) => handleDateChange('start_date', e.target.value)} className="w-full" />
+                    {editTimelines ? (
+                      <AppInput type="date" value={formData.start_date} onChange={(e) => handleDateChange('start_date', e.target.value)} className="w-full" />
                     ) : (
-                      <span className="theme-data-value text-foreground truncate">
-                        {formatDate(requirement.start_date || requirement.created_at, 'Not Set')}
+                      <span className="theme-data-value text-foreground truncate tabular">
+                        {formatDate(formData.start_date || requirement.start_date, 'Not set')}
                       </span>
                     )}
                   </div>
 
                   <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border justify-center min-h-[76px]">
                     <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-accent" /> Due date <span className="text-danger">*</span>
+                      <Calendar className="w-3.5 h-3.5 text-accent-soft-text" /> Due date <span className="text-danger">*</span>
                     </span>
-                    {isEditable ? (
-                      <AppInput type="date" min={formData.start_date || requirement.created_at?.slice(0, 10)} value={formData.due_date} onChange={(e) => handleDateChange('due_date', e.target.value)} className="w-full" />
+                    {editTimelines ? (
+                      <AppInput type="date" min={formData.start_date || undefined} value={formData.due_date} onChange={(e) => handleDateChange('due_date', e.target.value)} className="w-full" />
                     ) : (
-                      <span className="theme-data-value text-foreground truncate">
-                        {formatDate(requirement.due_date || requirement.expected_completion_date, 'Not Set')}
+                      <span className="theme-data-value text-foreground truncate tabular">
+                        {formatDate(formData.due_date || requirement.due_date || requirement.expected_completion_date, 'Not set')}
                       </span>
                     )}
                   </div>
 
                   <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border justify-center min-h-[76px]">
                     <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
-                      <Hourglass className="w-3.5 h-3.5 text-accent" /> Estimated effort (days) <span className="text-danger">*</span>
+                      <Hourglass className="w-3.5 h-3.5 text-accent-soft-text" /> Estimated effort (days) <span className="text-danger">*</span>
                     </span>
-                    {isEditable ? (
+                    {editTimelines ? (
                       <AppInput type="number" min="1" value={formData.estimated_effort} onChange={handleEffortChange} className="w-full" placeholder="e.g. 5" />
                     ) : (
-                      <span className="theme-data-value text-foreground truncate">
-                        {requirement.estimated_effort || requirement.custom_fields?.estimated_effort || (requirement.start_date && requirement.due_date ? Math.max(1, Math.round((new Date(requirement.due_date).getTime() - new Date(requirement.start_date).getTime()) / (1000 * 60 * 60 * 24))) : '5 Days')}
+                      <span className="theme-data-value text-foreground truncate tabular">
+                        {formData.estimated_effort ? `${formData.estimated_effort} days` : '—'}
                       </span>
                     )}
                   </div>
 
                   <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border justify-center min-h-[76px]">
                     <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
-                      <Briefcase className="w-3.5 h-3.5 text-accent" /> Estimated cost
+                      <Briefcase className="w-3.5 h-3.5 text-accent-soft-text" /> Estimated cost (₹)
                     </span>
-                    {isEditable ? (
-                      <AppInput type="number" placeholder="Amount (e.g. 50000)" value={formData.estimated_cost} onChange={(e) => setFormData({...formData, estimated_cost: e.target.value})} className="w-full" />
+                    {editTimelines ? (
+                      <AppInput type="number" placeholder="e.g. 50000" value={formData.estimated_cost} onChange={(e) => handleUpdateField('estimated_cost', e.target.value)} className="w-full" />
                     ) : (
-                      <span className="theme-data-value text-foreground truncate">
-                        {requirement.estimated_cost ? `₹${requirement.estimated_cost}` : (requirement.custom_fields?.estimated_cost ? `₹${requirement.custom_fields.estimated_cost}` : 'Standard Budget')}
+                      <span className="theme-data-value text-foreground truncate tabular">
+                        {formData.estimated_cost ? `₹${formData.estimated_cost}` : '—'}
                       </span>
                     )}
                   </div>
 
                   <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border justify-center min-h-[76px]">
                     <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
-                      <Users className="w-3.5 h-3.5 text-accent" /> Estimated resources
+                      <Users className="w-3.5 h-3.5 text-accent-soft-text" /> Estimated resources
                     </span>
-                    {isEditable ? (
-                      <AppInput placeholder="e.g. 2 Developers" value={formData.estimated_resources} onChange={(e) => setFormData({...formData, estimated_resources: e.target.value})} className="w-full" />
+                    {editTimelines ? (
+                      <AppInput placeholder="e.g. 2 Developers" value={formData.estimated_resources} onChange={(e) => handleUpdateField('estimated_resources', e.target.value)} className="w-full" />
                     ) : (
                       <span className="theme-data-value text-foreground truncate">
-                        {requirement.estimated_resources || requirement.custom_fields?.estimated_resources || '-'}
+                        {formData.estimated_resources || '—'}
                       </span>
                     )}
                   </div>
@@ -1942,39 +2189,42 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
               </div>
             </AppCard>
 
-
-            {/* 4. CARD: Impacted Departments & Define Approval Sequence * */}
+            {/* 5. CARD: Impacted Departments & Define Approval Sequence */}
             <AppCard className="overflow-hidden border border-border bg-surface p-0 mb-4">
-              <div className="bg-surface px-5 py-3.5 border-b border-border flex items-center justify-between">
+              <div className="bg-surface px-5 py-3.5 border-b border-border flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
-                  <Briefcase className="w-4 h-4 text-accent" />
-                  <h3 className="text-[14px] font-semibold text-heading">Impacted departments & define approval sequence *</h3>
+                  <Shield className="w-4 h-4 text-accent-soft-text" />
+                  <h3 className="text-[14px] font-semibold text-heading">Impacted departments &amp; approval sequence</h3>
+                  <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium ${editApproval ? 'bg-accent-soft text-accent-soft-text' : 'bg-sunken text-muted'}`}>
+                    {editApproval ? 'Editing' : 'Configured'}
+                  </span>
                 </div>
+                {renderSectionControls('approval', Boolean(approvalFlow && approvalFlow.some((f: any) => f.status === 'Approved')))}
               </div>
 
               <div className="p-5 space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                    <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-accent">
+                    <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted">
                       Primary impacted department
                     </span>
                     <div className="flex items-center gap-2">
-                      <span className="px-3 py-1 rounded-full theme-data-value bg-primary text-primary-foreground shadow-xs">
-                        {requirement.department?.name || snap.department || '-'}
+                      <span className="px-3 py-1 rounded-full text-xs font-semibold bg-accent-soft text-accent-soft-text">
+                        {requirement.department?.name || snap.department || '—'}
                       </span>
                     </div>
                   </div>
 
                   <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border">
-                    <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-accent">
-                      Department approvers & stakeholders (sequence configured)
+                    <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted">
+                      Configured approval sequence
                     </span>
                     <div className="flex flex-wrap gap-2">
                       {approvalFlow && approvalFlow.length > 0 ? (
                         approvalFlow.map((flow: any, idx: number) => (
-                          <span key={idx} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-surface border border-border text-foreground">
+                          <span key={idx} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-surface border border-border text-foreground">
                             <span className="w-4 h-4 rounded-full bg-primary text-primary-foreground text-[11px] font-semibold flex items-center justify-center">{idx + 1}</span>
-                            {flow.approver?.full_name || flow.user?.full_name || `Approver Level ${idx + 1}`} - {flow.department?.name || '-'} ({flow.approver?.designation?.name || '-'})
+                            {flow.approver?.full_name || flow.user?.full_name || `Approver ${idx + 1}`} · {flow.department?.name || '—'}
                           </span>
                         ))
                       ) : (formData.impacted_departments?.length > 0 && Object.values(formData.department_approvers).some((arr: any) => arr.length > 0)) ? (
@@ -1986,26 +2236,26 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                             return { approver: user, department: dept };
                           });
                         }).map((flow: any, idx: number) => (
-                          <span key={idx} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-surface border border-border text-foreground">
+                          <span key={idx} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-surface border border-border text-foreground">
                             <span className="w-4 h-4 rounded-full bg-primary text-primary-foreground text-[11px] font-semibold flex items-center justify-center">{idx + 1}</span>
-                            {flow.approver?.full_name || `Approver Level ${idx + 1}`} - {flow.department?.name || '-'} ({flow.approver?.designation?.name || '-'})
+                            {flow.approver?.full_name || `Approver ${idx + 1}`} · {flow.department?.name || '—'}
                           </span>
                         ))
                       ) : (
-                        <span className="text-xs font-medium text-muted italic">Department approver sequence configured</span>
+                        <span className="text-xs text-muted">No approvers selected yet. Click Edit to configure departments and approvers.</span>
                       )}
                     </div>
                   </div>
                 </div>
 
-                {/* Define Approval Sequence * Selector Matrix */}
-                {(!approvalFlow || !approvalFlow.some((f: any) => f.status === 'Approved')) && isEditable && (
+                {/* Define Approval Sequence Selector Matrix */}
+                {editApproval && (
                 <div className="p-4 rounded-xl bg-surface border border-border space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold text-muted flex items-center gap-1.5">
-                      <Shield className="w-3.5 h-3.5 text-accent" /> Select impacted departments & define approval sequence <span className="text-danger">*</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                      <Shield className="w-3.5 h-3.5 text-accent-soft-text" /> Select impacted departments &amp; approver order <span className="text-danger">*</span>
                     </span>
-                    <span className="text-[11px] text-muted font-medium">Click departments to select, then assign approver order (1st, 2nd, etc).</span>
+                    <span className="text-[11px] text-muted">Click departments, then select approvers in approval order.</span>
                   </div>
 
                   {/* 1. Impacted Department Buttons */}
@@ -2015,19 +2265,13 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                       return (
                         <AppButton
                           type="button"
-                          variant="ghost"
+                          variant={isSelected ? "primary" : "outline"}
                           size="sm"
                           key={d.id}
                           onClick={() => handleDepartmentToggle(d.id)}
-                          className={`px-2 py-1 rounded-xl text-[11px] font-semibold transition-all border flex items-center gap-1.5 cursor-pointer ${
-                            isSelected 
-                              ? "bg-theme-btn-primary border-transparent text-theme-btn-primary-text shadow-sm" 
-                              : "bg-surface border-border text-muted hover:text-foreground hover:border-accent/40"
-                          }`}
+                          className="h-8 rounded-lg text-xs"
                         >
-                          <div className={`w-2 h-2 rounded-full ${isSelected ? "bg-surface" : "bg-accent"}`} />
                           <span>{d.name}</span>
-                          {isSelected && <span className="text-[11px] font-semibold bg-surface/20 px-1.5 py-0.2 rounded-full">Selected</span>}
                         </AppButton>
                       );
                     })}
@@ -2041,26 +2285,22 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                       </label>
                       {formData.impacted_departments.map((deptId: string) => {
                         const dept = masters.departments?.find((d: any) => d.id === deptId);
-                        const deptName = dept?.name || '-';
-                        
-                        // Filter users for this department or fallback to all users if none found
-                        let deptUsers = (masters.users || []).filter((u: any) => u.department_id === deptId || u.department === deptName);
-
+                        const deptName = dept?.name || '—';
+                        const deptUsers = (masters.users || []).filter((u: any) => u.department_id === deptId || u.department === deptName);
                         const selectedApprovers = formData.department_approvers[deptId] || [];
 
                         return (
-                          <div key={deptId} className="p-4 rounded-xl border border-border bg-surface space-y-3">
-                            <div className="flex items-center justify-between">
-                              <span className="theme-data-value text-foreground flex items-center gap-1.5">
-                                <span className="w-2 h-2 rounded-full bg-accent" />
-                                {deptName} Approvers
+                          <div key={deptId} className="p-4 rounded-xl border border-border bg-elevated/40 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-foreground">
+                                {deptName} approvers
                               </span>
-                              <span className="text-[12.5px] font-medium tracking-normal text-muted">Select users in order (1st = Approver, 2nd = Executive, etc)</span>
+                              <span className="text-[11.5px] text-muted">Select users in order (1st, 2nd…)</span>
                             </div>
 
                             <div className="flex flex-wrap gap-2 pt-1">
                               {deptUsers.length === 0 ? (
-                                <div className="text-xs text-muted italic p-2 border border-border rounded-lg w-full text-center">
+                                <div className="text-xs text-muted p-2 border border-border rounded-lg w-full text-center">
                                   No users assigned to the {deptName} department.
                                 </div>
                               ) : (
@@ -2071,7 +2311,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                                   return (
                                     <AppButton
                                       type="button"
-                                      variant="ghost"
+                                      variant={isUserSelected ? "primary" : "outline"}
                                       size="sm"
                                       key={u.id}
                                       onClick={() => {
@@ -2096,14 +2336,10 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                                           }
                                         });
                                       }}
-                                      className={`px-2 py-1 rounded-lg text-[11px] font-semibold border flex items-center gap-2 cursor-pointer transition-all ${
-                                        isUserSelected 
-                                          ? "bg-theme-btn-primary border-transparent text-theme-btn-primary-text shadow-xs" 
-                                          : "bg-surface border-border text-foreground hover:border-accent/40"
-                                      }`}
+                                      className="h-8 rounded-lg text-xs gap-1.5"
                                     >
                                       {isUserSelected && (
-                                        <span className="bg-surface/25 w-4 h-4 rounded-full flex items-center justify-center text-[11px] font-semibold">
+                                        <span className="bg-surface/25 w-4 h-4 rounded-full inline-flex items-center justify-center text-[11px] font-semibold">
                                           {orderIndex}
                                         </span>
                                       )}
@@ -2114,21 +2350,20 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                               )}
                             </div>
 
-                            {/* Approval Sequence Preview Strip */}
                             {selectedApprovers.length > 0 && (
                               <div className="mt-2 p-2.5 rounded-lg bg-surface border border-border">
-                                <div className="text-[12.5px] font-medium tracking-normal text-foreground font-semibold mb-1">
-                                  {deptName} - Configured approval sequence
+                                <div className="text-[12px] font-semibold text-foreground mb-1">
+                                  {deptName} sequence
                                 </div>
-                                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-foreground">
+                                <div className="flex flex-wrap items-center gap-2 text-xs text-foreground">
                                   {selectedApprovers.map((id: string, index: number) => {
                                     const user = (masters.users || []).find((u: any) => u.id === id);
-                                    const roleLabel = index === 0 ? "1st (Approver)" : index === 1 ? "2nd (Executive)" : `${index + 1}th Level`;
+                                    const roleLabel = `Level ${index + 1}`;
                                     return (
                                       <div key={id} className="flex items-center gap-1.5">
-                                        <span className="text-accent font-bold">{roleLabel}:</span>
-                                        <span className="bg-surface px-2 py-0.5 rounded border border-border">{user?.full_name || user?.name || 'User'} {user?.designation?.name ? `(${user.designation.name})` : ''}</span>
-                                        {index < selectedApprovers.length - 1 && <span className="text-muted font-bold">→</span>}
+                                        <span className="text-accent-soft-text font-semibold">{roleLabel}:</span>
+                                        <span className="bg-elevated px-2 py-0.5 rounded border border-border">{user?.full_name || user?.name || 'User'}</span>
+                                        {index < selectedApprovers.length - 1 && <span className="text-muted">→</span>}
                                       </div>
                                     );
                                   })}
@@ -2141,26 +2376,23 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                     </div>
                   )}
 
-                  {/* 3. Sign-Off Approver Selection */}
+                  {/* 3. Sign-Off Approver Selection (Optional) */}
                   <div className="mt-4 pt-4 border-t border-border">
                     <label className="block text-[12.5px] font-medium text-muted mb-2">
-                      Designated sign-off approver <span className="text-danger">*</span>
+                      Designated sign-off approver (optional)
                     </label>
                     <select 
                       className="flex h-10 w-full md:w-1/2 rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
                       value={formData.signoff_approver_id}
-                      onChange={(e) => setFormData({ ...formData, signoff_approver_id: e.target.value })}
+                      onChange={(e) => handleUpdateField('signoff_approver_id', e.target.value)}
                     >
-                      <option value="" className="text-muted">-- Select sign-off approver --</option>
+                      <option value="">None (auto-approve after final level)</option>
                       {(masters.users || []).map((u: any) => (
-                        <option key={u.id} value={u.id} className="text-foreground">
+                        <option key={u.id} value={u.id}>
                           {u.full_name || u.name || 'User'} {u.designation?.name ? `(${u.designation.name})` : ''}
                         </option>
                       ))}
                     </select>
-                    <p className="text-[11px] text-muted font-medium mt-1.5">
-                      This user will be responsible for the final sign-off once all departmental approvals are complete.
-                    </p>
                   </div>
 
                 </div>
@@ -2168,92 +2400,9 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
               </div>
             </AppCard>
 
-            {/* 5. CARD: Add New Analysis Remarks (Mandatory for Approvers) & Remarks History */}
-            <AppCard className="overflow-hidden border border-border bg-surface p-0 mb-4">
-              {/* Card Header */}
-              <div className="bg-surface px-5 py-3.5 border-b border-border flex items-center justify-between select-none">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-1.5 h-4 rounded-full bg-accent shadow-xs animate-pulse" />
-                  <FileText className="w-4 h-4 text-accent" />
-                  <h3 className="text-[14px] font-semibold text-heading">Analysis remarks & approver history</h3>
-                </div>
-              </div>
-
-              <div className="p-5 space-y-5">
-                {/* SECTION 1: Add New Analysis Remarks (Always Visible & Accessible) */}
-                <div className="flex flex-col space-y-2 p-4 rounded-2xl bg-surface border border-border">
-                  <label className="theme-data-value text-warning flex items-center gap-1.5">
-                    <AlertTriangle className="w-3.5 h-3.5 text-accent" /> Add new analysis remarks (mandatory for approvers) <span className="text-danger">*</span>
-                  </label>
-                  <LazyQuill
-                    value={approvalRemarks}
-                    onChange={setApprovalRemarks}
-                    placeholder="Enter mandatory analysis remarks, technical recommendations, or approval feedback with rich text decorations…"
-                  />
-                  </div>
-
-                {/* SECTION 2: Remarks History (Separated, Default Minimized) */}
-                <div className="pt-3 border-t border-border space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-[12.5px] font-medium tracking-normal flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 text-theme-icon" /> Remarks history ({auditLogs.length})
-                    </h4>
-                    
-                    <AppButton
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setIsRemarksHistoryMinimized(!isRemarksHistoryMinimized)}
-                      className="theme-data-value text-accent hover:bg-surface-hover flex items-center gap-1 px-2.5 py-1 rounded-lg transition-all"
-                    >
-                      {isRemarksHistoryMinimized ? (
-                        <>
-                          <ChevronDown className="w-4 h-4" />
-                          <span>Show remarks history ({auditLogs.length})</span>
-                        </>
-                      ) : (
-                        <>
-                          <ChevronRight className="w-4 h-4" />
-                          <span>Hide remarks history</span>
-                        </>
-                      )}
-                    </AppButton>
-                  </div>
-
-                  {!isRemarksHistoryMinimized && (
-                    <div className="transition-all duration-300 animate-in fade-in slide-in-from-top-2">
-                      {auditLogs.length > 0 ? (
-                        <div className="space-y-2.5 max-h-60 overflow-y-auto scrollbar-thin pr-1">
-                          {auditLogs.map((log: any, idx: number) => (
-                            <div key={idx} className="flex items-start gap-3 p-3 rounded-xl bg-surface border border-border/60 hover:border-border transition-all">
-                              <div className="w-7 h-7 rounded-full bg-accent-soft text-theme-icon font-bold text-xs flex items-center justify-center shrink-0">
-                                {log.user?.full_name?.substring(0, 2).toUpperCase() || 'U'}
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center justify-between gap-2 mb-1">
-                                  <span className="theme-data-value text-foreground truncate">{log.user?.full_name || log.actor_name || 'System Actor'}</span>
-                                  <span className="text-[12.5px] font-medium tracking-normal text-muted">{formatDateTime(log.performed_at || log.created_at || log.timestamp)}</span>
-                                </div>
-                                <div className="theme-data-value text-muted-foreground leading-relaxed break-words">
-                                  <SafeHtml html={log.new_value?.remarks || log.new_value?.message || log.action || log.remarks || log.message || '-'} />
-                                </div>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="p-4 rounded-xl bg-surface border border-border/50 text-center text-xs text-muted font-medium italic">
-                          No previous remarks recorded. New entries will appear in the audit trail.
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </AppCard>
-
-
           </div>
-        )}
+          );
+        })()}
 
 
 
@@ -2340,62 +2489,91 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
           </div>
         )}
 
-        {activeTab === 'tasks' && (
+        {activeTab === 'tasks' && (() => {
+          const closedCount = linkedTasks.filter((lt: any) => {
+            const st = lt.task?.status?.name || lt.task?.status?.status_name;
+            return Boolean(lt.task?.status?.is_closed) || st === 'Resolved' || st === 'Closed';
+          }).length;
+          const pct = linkedTasks.length > 0 ? Math.round((closedCount / linkedTasks.length) * 100) : 0;
+          const canAssignHere = !isViewMode && (requirement.approval_status === 'Approved' || requirement.approval_status === 'In Progress' || requirement.approval_status === 'Pending UAT') && (isSuperAdmin || hasPermission('TASKS_CREATE') || requirement.creator_id === currentUserId || requirement.current_assignee_id === currentUserId);
+          return (
             <div className="space-y-4 animate-in fade-in duration-300 pt-2 pb-10">
-              <div className="flex items-center justify-between mb-4 pb-2 border-b border-border">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
                 <div className="flex items-center gap-2">
                   <Server className="h-5 w-5 text-theme-icon" />
-                  <h2 className="text-sm font-bold text-foreground">Implementation tasks</h2>
+                  <div>
+                    <h2 className="text-sm font-bold text-foreground">Implementation tasks</h2>
+                    {linkedTasks.length > 0 && (
+                      <p className="text-xs text-muted tabular">
+                        {closedCount} of {linkedTasks.length} completed ({pct}%)
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  {linkedTasks.length > 0 && (
+                    <div className="w-32 h-2 rounded-full bg-sunken overflow-hidden">
+                      <div className="h-full bg-primary transition-all" style={{ width: `${pct}%` }} />
+                    </div>
+                  )}
+                  {canAssignHere && (
+                    <AppButton variant="primary" size="sm" leftIcon={<FilePlus className="h-4 w-4" />} onClick={() => setShowWorkspaceSelector(true)}>
+                      Assign task
+                    </AppButton>
+                  )}
                 </div>
               </div>
               
               {linkedTasks.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-40 opacity-50 mt-4">
-                  <Server className="h-8 w-8 mb-2 text-theme-icon" />
-                  <p className="text-xs text-muted">Generated implementation tasks will appear here.</p>
+                <div className="flex flex-col items-center justify-center py-10 mt-2 rounded-lg border border-border bg-elevated/30">
+                  <Server className="h-7 w-7 mb-2 text-muted" />
+                  <p className="text-sm font-medium text-foreground">No linked tasks yet</p>
+                  <p className="text-xs text-muted mt-0.5">
+                    {canAssignHere ? "Assign a task to start execution and track progress here." : "Implementation tasks appear here once approved and assigned."}
+                  </p>
                 </div>
               ) : (
-                <AppTable>
-                  <AppTableHeader>
-                    <AppTableRow>
-                      <AppTableHead>Task name</AppTableHead>
-                      <AppTableHead>Assignee</AppTableHead>
-                      <AppTableHead>Status</AppTableHead>
-                      <AppTableHead>Due date</AppTableHead>
-                      <AppTableHead>Linked on</AppTableHead>
-                    </AppTableRow>
-                  </AppTableHeader>
-                  <AppTableBody>
-                    {linkedTasks.map((link: any) => (
-                      <AppTableRow key={link.task_id} className="hover:bg-surface-hover transition-colors cursor-pointer" onClick={() => router.push(`/tasks/${link.task_id}`)}>
-                        <AppTableCell className="font-medium text-foreground">
-                          {link.task?.subject || 'Untitled Task'}
-                        </AppTableCell>
-                        <AppTableCell className="text-subtle">
-                          {link.task?.assigned_to_user?.full_name || 'Unassigned'}
-                        </AppTableCell>
-                        <AppTableCell>
-                          <AppBadge
-                            variant="custom"
-                            customColor={link.task?.status?.status_color || 'var(--muted)'}
-                            className="text-[11px]"
-                          >
-                            {link.task?.status?.name || 'New'}
-                          </AppBadge>
-                        </AppTableCell>
-                        <AppTableCell className="text-subtle">
-                          {link.task?.end_date ? formatDate(link.task.end_date) : '-'}
-                        </AppTableCell>
-                        <AppTableCell className="text-muted text-xs">
-                          {formatDate(link.linked_at)}
-                        </AppTableCell>
+                <AppTableContainer>
+                  <AppTable>
+                    <AppTableHeader>
+                      <AppTableRow>
+                        <AppTableHead>Task</AppTableHead>
+                        <AppTableHead>Assignee</AppTableHead>
+                        <AppTableHead>Status</AppTableHead>
+                        <AppTableHead>Due date</AppTableHead>
+                        <AppTableHead>Linked on</AppTableHead>
                       </AppTableRow>
-                    ))}
-                  </AppTableBody>
-                </AppTable>
+                    </AppTableHeader>
+                    <AppTableBody>
+                      {linkedTasks.map((link: any) => (
+                        <AppTableRow key={link.task_id} className="hover:bg-surface-hover transition-colors cursor-pointer" onClick={() => router.push(`/tasks/${link.task_id}`)}>
+                          <AppTableCell className="font-medium text-foreground">
+                            {link.task?.task_code && (
+                              <span className="font-mono text-xs text-muted mr-2">{link.task.task_code}</span>
+                            )}
+                            {link.task?.subject || 'Untitled Task'}
+                          </AppTableCell>
+                          <AppTableCell className="text-subtle">
+                            {link.task?.assigned_to_user?.full_name || 'Unassigned'}
+                          </AppTableCell>
+                          <AppTableCell>
+                            <StatusBadge status={link.task?.status?.name || 'New'} size="sm" />
+                          </AppTableCell>
+                          <AppTableCell className="text-subtle tabular">
+                            {link.task?.end_date ? formatDate(link.task.end_date) : '—'}
+                          </AppTableCell>
+                          <AppTableCell className="text-muted text-xs tabular">
+                            {formatDate(link.linked_at)}
+                          </AppTableCell>
+                        </AppTableRow>
+                      ))}
+                    </AppTableBody>
+                  </AppTable>
+                </AppTableContainer>
               )}
             </div>
-          )}
+          );
+        })()}
 
           {activeTab === 'audit' && (
             <div className="space-y-4 animate-in fade-in duration-300 pt-2 pb-10">
@@ -2489,79 +2667,106 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
       {/* GLOBAL STATIC FOOTERS */}
       <div className="shrink-0 bg-background/95 border-t border-border shadow-sm z-30 empty:hidden px-6 md:px-8 max-sm:px-0 max-sm:pb-[env(safe-area-inset-bottom)] max-sm:shadow-[0_-6px_24px_rgba(16,24,40,0.10)] max-sm:[&>div]:flex-wrap max-sm:[&>div]:gap-2 max-sm:[&>div]:p-3 max-sm:[&>div>button]:flex-1 max-sm:[&>div>button:last-child]:basis-full max-sm:[&>div>button:last-child]:h-12">
         {activeTab === 'analysis' && (
-          <div className="p-4 flex items-center justify-end gap-3">
-            {((!isViewMode && (isEditable || canManageRequirements || isSuperAdmin)) || showApprovalControls) && (
+          <div className="p-4 flex flex-wrap items-center justify-end gap-3">
+            {((!isViewMode && (isEditable || canManageRequirements || isSuperAdmin || canReopen)) || showApprovalControls) && (
               <>
                 {showApprovalControls ? (
                   <>
-                    <span className="text-sm font-semibold text-accent mr-auto flex items-center gap-2">
+                    <span className="text-sm font-semibold text-warning-text mr-auto flex items-center gap-2">
                       <AlertTriangle className="w-4 h-4" />
-                      {isPendingForOther ? 'Manual Override Approval' : 'Pending Your Approval'}
+                      {requirement.approval_status === 'Pending SignOff'
+                        ? 'Pending your sign-off'
+                        : isPendingForOther
+                        ? 'Override approval as Super Admin'
+                        : 'Pending your approval'}
                     </span>
                     <AppButton variant="secondary" onClick={() => submitApproval('Hold')} isLoading={savingApproval} leftIcon={<PauseCircle className="h-4 w-4"/>}>Hold</AppButton>
                     <AppButton variant="destructive" onClick={() => submitApproval('Reject')} isLoading={savingApproval} leftIcon={<XCircle className="h-4 w-4"/>}>Reject</AppButton>
-                    <AppButton variant="primary" onClick={() => submitApproval('Approve')} isLoading={savingApproval} leftIcon={<CheckCircle className="h-4 w-4"/>}>Approve</AppButton>
+                    {requirement.approval_status === 'Pending SignOff' ? (
+                      <AppButton variant="primary" onClick={() => submitApproval('SignOff')} isLoading={savingApproval} leftIcon={<CheckCircle className="h-4 w-4"/>}>Sign off</AppButton>
+                    ) : (
+                      <AppButton variant="primary" onClick={() => submitApproval('Approve')} isLoading={savingApproval} leftIcon={<CheckCircle className="h-4 w-4"/>}>Approve</AppButton>
+                    )}
                   </>
-                ) : (
-                  // a closed requirement has nothing left to decide (approved 30 Nov 2026): no draft/hold/reject/accept bar
-                  isEditable && requirement.approval_status !== 'Closed' ? (
+                ) : isEditable && requirement.approval_status !== 'Closed' ? (
                     <>
                       <AppButton
                         type="button"
                         variant="outline"
+                        isLoading={saving}
                         onClick={() => handleAction('SAVE')}
                         leftIcon={<Save className="w-4 h-4" />}
                       >
-                        Save draft
+                        Save as draft
                       </AppButton>
                       
                       {requirement.approval_status !== 'On Hold' && (
                         <AppButton
                           type="button"
                           variant="secondary"
+                          isLoading={saving}
                           onClick={() => handleAction('HOLD')}
                           leftIcon={<PauseCircle className="w-4 h-4" />}
                         >
-                          Hold requirement
+                          Hold
                         </AppButton>
                       )}
 
                       <AppButton
                         type="button"
                         variant="destructive"
+                        isLoading={saving}
                         onClick={() => handleAction('CANCEL')}
                         leftIcon={<XCircle className="w-4 h-4" />}
                       >
-                        Reject requirement
+                        Reject
                       </AppButton>
 
                       <AppButton
                         type="button"
                         variant="primary"
+                        isLoading={saving}
                         onClick={() => handleAction('ACCEPT')}
                         leftIcon={<CheckCircle className="w-4 h-4" />}
                       >
-                        Accept & initiate approval
+                        Save for approval
                       </AppButton>
                     </>
-                  ) : null
-                )}
+                  ) : canReopen ? (
+                    <AppButton
+                      type="button"
+                      variant="primary"
+                      isLoading={reopening}
+                      onClick={handleReopen}
+                      leftIcon={<RotateCcw className="w-4 h-4" />}
+                    >
+                      Reopen as draft
+                    </AppButton>
+                  ) : null}
               </>
             )}
           </div>
         )}
         
         {activeTab === 'approval' && (
-          <div className="p-4 flex items-center justify-end gap-3">
+          <div className="p-4 flex flex-wrap items-center justify-end gap-3">
             {showApprovalControls && (
               <>
-                <span className="text-sm font-semibold text-accent mr-auto flex items-center gap-2">
+                <span className="text-sm font-semibold text-warning-text mr-auto flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4" />
-                  {isPendingForOther ? 'Manual Override Approval' : 'Pending Your Approval'}
+                  {requirement.approval_status === 'Pending SignOff'
+                    ? 'Pending your sign-off'
+                    : isPendingForOther
+                    ? 'Override approval as Super Admin'
+                    : 'Pending your approval'}
                 </span>
                 <AppButton variant="secondary" onClick={() => submitApproval('Hold')} isLoading={savingApproval} leftIcon={<PauseCircle className="h-4 w-4"/>}>Hold</AppButton>
                 <AppButton variant="destructive" onClick={() => submitApproval('Reject')} isLoading={savingApproval} leftIcon={<XCircle className="h-4 w-4"/>}>Reject</AppButton>
-                <AppButton variant="primary" onClick={() => submitApproval('Approve')} isLoading={savingApproval} leftIcon={<CheckCircle className="h-4 w-4"/>}>Approve</AppButton>
+                {requirement.approval_status === 'Pending SignOff' ? (
+                  <AppButton variant="primary" onClick={() => submitApproval('SignOff')} isLoading={savingApproval} leftIcon={<CheckCircle className="h-4 w-4"/>}>Sign off</AppButton>
+                ) : (
+                  <AppButton variant="primary" onClick={() => submitApproval('Approve')} isLoading={savingApproval} leftIcon={<CheckCircle className="h-4 w-4"/>}>Approve</AppButton>
+                )}
               </>
             )}
           </div>

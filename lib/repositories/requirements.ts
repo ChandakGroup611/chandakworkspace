@@ -106,7 +106,7 @@ export async function getRequirementById(requirementId: string, userId: string) 
 
 export async function canModifyRequirement(requirementId: string, userId: string): Promise<boolean> {
   const req = await getRequirementById(requirementId, userId) as any;
-  const canManage = (await hasPermission(userId, 'SUPER_ADMIN')) || (await hasPermission(userId, 'REQUIREMENTS_MANAGE'));
+  const canManage = (await hasPermission(userId, 'SUPER_ADMIN')) || (await hasPermission(userId, 'REQUIREMENTS_MANAGE')) || (await hasPermission(userId, 'REQUIREMENTS_UPDATE'));
   if (canManage) return true;
   
   // Creator, Requester, Owner, Current Assignee, or Approver can modify
@@ -161,7 +161,7 @@ export async function applyRequirementStatusTransition(
   else if (targetStatus.status_code === 'REQ_APPROVED') newApprovalStatus = 'Approved';
   else if (targetStatus.status_code === 'REQ_REJECTED') newApprovalStatus = 'Rejected';
   else if (targetStatus.status_code === 'REQ_DEVELOPMENT') newApprovalStatus = 'In Progress';
-  else if (targetStatus.status_code === 'REQ_UAT') newApprovalStatus = 'Pending SignOff';
+  else if (targetStatus.status_code === 'REQ_UAT') newApprovalStatus = 'Pending UAT';
 
   const { error: updErr } = await supabaseAdmin
     .from('requirements')

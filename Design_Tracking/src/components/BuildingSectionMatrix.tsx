@@ -207,16 +207,7 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
     const currentTower = towers.find(t => t.id === selectedTowerId) || towers[0];
 
     // Real dynamic disciplines from Master Store
-    const masterDisciplines = state.disciplines && state.disciplines.length > 0
-      ? state.disciplines.map(d => ({ code: d.code, name: d.name }))
-      : [
-          { code: "ARCH", name: "Architectural" },
-          { code: "STR", name: "Structural" },
-          { code: "MEP", name: "MEP Services" },
-          { code: "CIV", name: "Civil & RCC" },
-          { code: "FACD", name: "Façade & Glazing" },
-          { code: "FIRE", name: "Fire & Life Safety" }
-        ];
+    const masterDisciplines = (state.disciplines || []).map(d => ({ code: d.code, name: d.name }));
 
     // Dynamic floors derived from tower floor count
     const totalFloors = Math.max(currentTower?.totalFloors || 10, 3);

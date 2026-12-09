@@ -386,10 +386,11 @@ export default function LoginPage() {
       </div>
 
       {/* RIGHT PANEL - Authentication Form */}
-      <div className="w-full lg:w-1/2 h-full flex flex-col overflow-y-auto bg-background lg:bg-transparent relative text-foreground">
+      <div className="w-full lg:w-1/2 h-full relative overflow-hidden bg-background lg:bg-transparent text-foreground">
         <LoginFormBackdrop />
-        <div className="flex-1 flex items-center justify-center px-5 py-4 sm:p-6 lg:p-12 xl:p-24 relative z-10 min-h-full">
-          <div className={`w-full max-w-[440px] relative mt-2 lg:mt-0 ${formMotion.card}`}>
+        <div className="relative z-10 h-full w-full overflow-y-auto flex flex-col">
+          <div className="w-full my-auto flex justify-center px-4 pt-14 pb-6 sm:px-6 sm:pt-16 sm:pb-6 lg:px-10 lg:pt-14 lg:pb-6">
+            <div className={`w-full max-w-[440px] relative ${formMotion.card}`}>
             
             {/* Crest logo badge straddling the top border */}
             <div className={formMotion.logoBadgeContainer}>
@@ -410,8 +411,8 @@ export default function LoginPage() {
               <LoginScene3D variant="compact" />
             </div>
 
-            <div className={`mb-4 pt-2 lg:mb-8 lg:pt-6 ${formMotion.item}`} style={{ "--d": 0 } as React.CSSProperties}>
-              <h2 className={`mb-2 lg:mb-3 text-[22px] font-semibold text-heading ${formMotion.underline}`}>
+            <div className={`mb-3 pt-4 lg:mb-5 lg:pt-5 ${formMotion.item}`} style={{ "--d": 0 } as React.CSSProperties}>
+              <h2 className={`mb-2 lg:mb-2.5 text-[22px] font-semibold text-heading ${formMotion.underline}`}>
                 Sign in
               </h2>
               <p className="text-[13.5px] text-subtle">
@@ -421,7 +422,7 @@ export default function LoginPage() {
 
             {/* Desktop Notification Alert Enable */}
             {notifPerm === "default" && (
-              <div className="mb-5 hidden items-center justify-between gap-3 rounded-lg border border-info-border bg-info-soft p-3 text-xs lg:flex text-foreground animate-in fade-in duration-200">
+              <div className="mb-3 hidden items-center justify-between gap-3 rounded-lg border border-info-border bg-info-soft p-2.5 text-xs lg:flex text-foreground animate-in fade-in duration-200">
                 <div className="flex items-center gap-2">
                   <Bell className="h-4 w-4 text-info-text shrink-0" />
                   <span className="font-medium">Get desktop message alerts even when logged out</span>
@@ -442,7 +443,7 @@ export default function LoginPage() {
 
             {/* Realtime Alert Displays */}
             {noticeMsg && (
-              <div role="status" className={`mb-5 flex items-start gap-3 rounded-md border p-3 text-[13.5px] ${noticeMsg.type === "info" ? "border-info-border bg-info-soft text-info-text" : "border-warning-border bg-warning-soft text-warning-text"}`}>
+              <div role="status" className={`mb-3 flex items-start gap-3 rounded-md border p-2.5 text-[13px] ${noticeMsg.type === "info" ? "border-info-border bg-info-soft text-info-text" : "border-warning-border bg-warning-soft text-warning-text"}`}>
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
                 <div className="space-y-0.5">
                   <strong className="font-semibold block">{noticeMsg.title}</strong>
@@ -452,7 +453,7 @@ export default function LoginPage() {
             )}
 
             {errorMsg && (
-              <div role="alert" className="mb-5 flex items-start gap-3 rounded-md border border-danger-border bg-danger-soft p-3 text-[13.5px] text-danger-text">
+              <div role="alert" className="mb-3 flex items-start gap-3 rounded-md border border-danger-border bg-danger-soft p-2.5 text-[13px] text-danger-text">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
                 <div className="space-y-0.5">
                   <strong className="block font-semibold">Couldn't sign you in</strong>
@@ -462,7 +463,7 @@ export default function LoginPage() {
             )}
 
             {successMsg && (
-              <div role="status" className="mb-5 flex items-center gap-3 rounded-md border border-success-border bg-success-soft p-3 text-[13.5px] text-success-text">
+              <div role="status" className="mb-3 flex items-center gap-3 rounded-md border border-success-border bg-success-soft p-2.5 text-[13px] text-success-text">
                 <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden />
                 <span className="font-medium">{successMsg}</span>
               </div>
@@ -471,7 +472,7 @@ export default function LoginPage() {
             {/* Phones: "Continue with Microsoft" first (most people sign in with it), then "or", then email. Laptops: unchanged. */}
             <div className="flex flex-col">
             {/* Form */}
-            <form onSubmit={handleStandardAuthSubmit} className="order-3 space-y-4 lg:order-none">
+            <form onSubmit={handleStandardAuthSubmit} className="order-3 space-y-3 lg:order-none">
               <div className={formMotion.item} style={{ "--d": 1 } as React.CSSProperties}>
               <AppInput 
                 label="Email address"
@@ -517,7 +518,7 @@ export default function LoginPage() {
                 disabled={loading}
                 isLoading={loading}
                 size="lg"
-                className={`mt-2 w-full ${formMotion.sheen}`}
+                className={`mt-1 w-full ${formMotion.sheen}`}
                 rightIcon={loading ? undefined : <ArrowRight className="h-4 w-4" />}
               >
                 {loading ? "Signing in…" : "Sign in"}
@@ -526,7 +527,7 @@ export default function LoginPage() {
             </form>
 
             {/* lines on either side of "or" (no background patch, so the animated backdrop shows through) */}
-            <div className={`order-2 flex items-center gap-3 py-4 lg:order-none lg:py-6 ${formMotion.item}`} style={{ "--d": 4 } as React.CSSProperties}>
+            <div className={`order-2 flex items-center gap-3 py-3 lg:order-none lg:py-4 ${formMotion.item}`} style={{ "--d": 4 } as React.CSSProperties}>
               <span className="flex-1 border-t border-border"></span>
               <span className="text-[12.5px] text-muted">or</span>
               <span className="flex-1 border-t border-border"></span>
@@ -564,6 +565,7 @@ export default function LoginPage() {
             </div>
             </div>
 
+          </div>
           </div>
         </div>
       </div>

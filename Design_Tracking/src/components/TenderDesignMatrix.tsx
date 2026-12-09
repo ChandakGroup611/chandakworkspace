@@ -1591,26 +1591,9 @@ export const TenderDesignMatrix: React.FC = () => {
                 )}
 
                 {batchRelatedTowers.length === 0 ? (
-                  <div className="w-full p-3 rounded-lg bg-warning-soft border border-warning-border text-warning-text text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <AlertTriangle className="h-4 w-4 shrink-0 text-warning-text" />
-                      <span>No wings or sub-projects configured for this project yet.</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const newTwr = DesignMasterStore.addTower({
-                          projectId: batchProjectId,
-                          towerName: "Wing A",
-                          towerType: "Sale"
-                        });
-                        setBatchSelectedTowers([newTwr.id]);
-                      }}
-                      className="px-2.5 py-1 rounded-lg bg-warning hover:bg-warning text-white font-semibold text-xs shadow-xs cursor-pointer flex items-center gap-1 shrink-0"
-                    >
-                      <Plus className="h-3 w-3" />
-                      <span>Quick add &ldquo;wing a&rdquo;</span>
-                    </button>
+                  <div className="w-full p-3 rounded-lg bg-warning-soft border border-warning-border text-warning-text text-xs flex items-center gap-2">
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-warning-text" />
+                    <span>No wings or sub-projects configured for this project yet. Add one under Masters → Sub-projects / wings.</span>
                   </div>
                 ) : (
                   <div className="space-y-1.5 max-h-48 overflow-y-auto custom-scrollbar p-1">

@@ -17,12 +17,13 @@ interface TicketFormERPProps {
   initialData?: Record<string, any>;
   /** create (default) · view (same form, read-only) · edit (same form, pre-filled) */
   recordMode?: RecordMode;
+  forceRequirement?: boolean;
   onCancel: () => void;
   onDiscard?: () => void;
   onSubmit: (data: any) => void;
 }
 
-export function TicketFormERP({ scope, onCancel, onDiscard, onSubmit, initialData, recordMode = "create" }: TicketFormERPProps) {
+export function TicketFormERP({ scope, onCancel, onDiscard, onSubmit, initialData, recordMode = "create", forceRequirement = false }: TicketFormERPProps) {
   const { isLight: isLightMode } = useTheme();
   
   const [loading, setLoading] = useState(true);
@@ -57,7 +58,7 @@ export function TicketFormERP({ scope, onCancel, onDiscard, onSubmit, initialDat
     ...(initialData || {}),
   }));
 
-  const [isReqCategory, setIsReqCategory] = useState(false);
+  const [isReqCategory, setIsReqCategory] = useState(forceRequirement);
   const [isEditingAttachment, setIsEditingAttachment] = useState(false);
   const [editingAttachmentName, setEditingAttachmentName] = useState("");
 
@@ -99,14 +100,22 @@ export function TicketFormERP({ scope, onCancel, onDiscard, onSubmit, initialDat
   useEffect(() => {
     if (!formData.categoryId) {
       setSubcategories([]);
-      setIsReqCategory(false);
+      setIsReqCategory(forceRequirement);
       return;
     }
     const cat = (masters.ticket_category || []).find((c: any) => c.id === formData.categoryId);
-    setIsReqCategory(cat?.is_requirement_category || cat?.name?.toUpperCase().includes('REQUIREMENT') || false);
+    setIsReqCategory(forceRequirement || cat?.is_requirement_category || cat?.name?.toUpperCase().includes('REQUIREMENT') || false);
 
     fetchDependentMasters("ticket_subcategory", formData.categoryId).then(setSubcategories);
-  }, [formData.categoryId, masters.ticket_category]);
+  }, [formData.categoryId, masters.ticket_category, forceRequirement]);
+
+  useEffect(() => {
+    if (!forceRequirement || formData.categoryId || !Array.isArray(masters.ticket_category)) return;
+    const reqCat = masters.ticket_category.find((c: any) => c.is_requirement_category || c.name?.toUpperCase().includes('REQUIREMENT'));
+    if (reqCat?.id) {
+      setFormData(prev => ({ ...prev, categoryId: reqCat.id }));
+    }
+  }, [forceRequirement, formData.categoryId, masters.ticket_category]);
 
   const handlePriorityChange = (id: string) => {
     const prios = masters.master_priority || [];
@@ -125,7 +134,19 @@ export function TicketFormERP({ scope, onCancel, onDiscard, onSubmit, initialDat
       toast.warning("Operational priority is mandatory. Please select a priority.");
       return;
     }
-    onSubmit({ ...formData, isReqCategory });
+    onSubmit({ ...formData, isReqCategory: isReqCategory || forceRequirement });
+  };
+
+  const handleSaveAsDraft = () => {
+    if (!formData.subject?.trim()) {
+      toast.warning("Subject is required to save as draft.");
+      return;
+    }
+    if (!formData.priorityId) {
+      toast.warning("Operational priority is mandatory. Please select a priority.");
+      return;
+    }
+    onSubmit({ ...formData, isReqCategory: true, _asDraft: true });
   };
 
   if (loading) {
@@ -307,8 +328,8 @@ export function TicketFormERP({ scope, onCancel, onDiscard, onSubmit, initialDat
               </div>
 
               {formData.requirement_domain === "IT & Software System" && (
-                <div className="space-y-4 mt-4 animate-in fade-in slide-in-from-top-4 duration-300 bg-theme-btn-primary text-theme-btn-primary-text/5 p-4 rounded-xl border border-info-border">
-                  <h5 className="font-bold text-accent">IT & software system scope</h5>
+                <div className="space-y-4 mt-4 animate-in fade-in slide-in-from-top-4 duration-300 bg-accent-soft p-4 rounded-xl border border-info-border">
+                  <h5 className="font-semibold text-accent-soft-text">IT &amp; software system scope</h5>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <label className={`text-xs font-bold text-muted`}>Target system / application</label>
@@ -337,8 +358,8 @@ export function TicketFormERP({ scope, onCancel, onDiscard, onSubmit, initialDat
               )}
 
               {formData.requirement_domain === "Infrastructure & Hardware" && (
-                <div className="space-y-4 mt-4 animate-in fade-in slide-in-from-top-4 duration-300 bg-theme-btn-primary text-theme-btn-primary-text/5 p-4 rounded-xl border border-border">
-                  <h5 className="font-bold text-accent">Infrastructure scope</h5>
+                <div className="space-y-4 mt-4 animate-in fade-in slide-in-from-top-4 duration-300 bg-accent-soft p-4 rounded-xl border border-border">
+                  <h5 className="font-semibold text-accent-soft-text">Infrastructure scope</h5>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <label className={`text-xs font-bold text-muted`}>Target environment</label>
@@ -372,9 +393,7 @@ export function TicketFormERP({ scope, onCancel, onDiscard, onSubmit, initialDat
             <CreateOnly>
             <div className="flex-1 space-y-2">
               <label className={`text-sm font-bold text-muted`}>Technical evidence (screenshots / logs)</label>
-              <div className={`relative group border-2 border-dashed rounded-2xl p-4 transition-all ${
-                "border-border hover:border-theme-btn-primary/30 bg-elevated/50"
-              } ${isReqCategory && !formData.attachment ? 'border-danger-border bg-danger/5' : ''}`}>
+              <div className="relative group border-2 border-dashed rounded-2xl p-4 transition-all border-border hover:border-theme-btn-primary/30 bg-elevated/50">
                 {!formData.attachment ? (
                   <>
                     <input 
@@ -555,18 +574,23 @@ export function TicketFormERP({ scope, onCancel, onDiscard, onSubmit, initialDat
             </CreateOnly>
 
             <EditOnly>
-            <div className="flex items-center gap-3 shrink-0 pb-1 md:ml-auto">
+            <div className="flex flex-wrap items-center gap-2 shrink-0 pb-1 md:ml-auto">
               {onDiscard && recordMode === "create" && (
                 <AppButton variant="outline" type="button" onClick={onDiscard} className="text-danger border-danger/30 hover:bg-danger/10 hover:border-danger hover:text-danger">
                   Discard
                 </AppButton>
               )}
-              <AppButton variant="ghost" type="button" onClick={onCancel} className={"text-muted"}>
+              <AppButton variant="ghost" type="button" onClick={onCancel} className="text-muted">
                 {recordMode === "create" ? "Back" : "Cancel"}
               </AppButton>
-              <AppButton variant="primary" type="submit" className="bg-theme-btn-primary hover:opacity-90 text-theme-btn-primary-text min-w-[140px]">
+              {recordMode === "create" && (isReqCategory || forceRequirement) && (
+                <AppButton variant="secondary" type="button" onClick={handleSaveAsDraft}>
+                  Save as draft
+                </AppButton>
+              )}
+              <AppButton variant="primary" type="submit" className="min-w-[140px]">
                 <Send className="h-4 w-4 mr-2" />
-                {recordMode === "create" ? "Initialize workflow" : "Save changes"}
+                {recordMode === "create" ? ((isReqCategory || forceRequirement) ? "Create requirement" : "Initialize workflow") : "Save changes"}
               </AppButton>
             </div>
             </EditOnly>

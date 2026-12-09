@@ -131,10 +131,12 @@ export async function canModifyAttachmentTarget(
       if (!UUID_RE.test(recordId)) return false;
       const { data: task } = await supabaseAdmin
         .from("tasks")
-        .select("assigned_to, owner_id, created_by, workspace_id, is_frozen, workspace:workspaces(workspace_owner_id)")
+        .select("assigned_to, owner_id, created_by, workspace_id, status:status_master(is_closed), workspace:workspaces(workspace_owner_id)")
         .eq("id", recordId)
+        .eq("is_deleted", false)
         .maybeSingle();
-      if (!task || task.is_frozen) return false;
+      const taskStatus = Array.isArray((task as any)?.status) ? (task as any).status[0] : (task as any)?.status;
+      if (!task || taskStatus?.is_closed) return false;
       if (task.assigned_to === userId || task.owner_id === userId || task.created_by === userId) {
         return true;
       }
@@ -154,13 +156,27 @@ export async function canModifyAttachmentTarget(
           return true;
         }
       }
-      const { data: participant } = await supabaseAdmin
-        .from("task_participants")
-        .select("participation_role")
-        .eq("task_id", recordId)
-        .eq("user_id", userId)
-        .maybeSingle();
-      return Boolean(participant && (participant.participation_role === "EXECUTOR" || participant.participation_role === "PRIMARY"));
+      const [participantRes, assigneeRes] = await Promise.all([
+        supabaseAdmin
+          .from("task_participants")
+          .select("participation_role")
+          .eq("task_id", recordId)
+          .eq("user_id", userId)
+          .maybeSingle(),
+        supabaseAdmin
+          .from("task_assignees")
+          .select("id")
+          .eq("task_id", recordId)
+          .eq("user_id", userId)
+          .eq("is_deleted", false)
+          .limit(1)
+          .maybeSingle(),
+      ]);
+      const participant = participantRes.data;
+      return Boolean(
+        assigneeRes.data ||
+        (participant && (participant.participation_role === "EXECUTOR" || participant.participation_role === "PRIMARY"))
+      );
     }
     case "ticket": {
       if (!UUID_RE.test(recordId)) return false;

@@ -284,23 +284,6 @@ export const DataEntryFormsModal: React.FC<DataEntryFormsModalProps> = ({
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-semibold text-foreground">Tower / wing *</label>
-                    {pkgProjectId && pkgAvailableTowers.length === 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const newTwr = DesignMasterStore.addTower({
-                            projectId: pkgProjectId,
-                            towerName: "Wing A",
-                            towerType: "Sale"
-                          });
-                          setPkgTowerId(newTwr.id);
-                        }}
-                        className="h-5 px-2 rounded-md bg-success-soft hover:bg-success-soft text-success-text border border-success-border text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
-                      >
-                        <Plus className="h-3 w-3" />
-                        <span>Quick add wing a</span>
-                      </button>
-                    )}
                   </div>
                   <select
                     required
@@ -308,7 +291,7 @@ export const DataEntryFormsModal: React.FC<DataEntryFormsModalProps> = ({
                     onChange={e => setPkgTowerId(e.target.value)}
                     className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-background text-foreground font-semibold focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
                   >
-                    <option value="">{pkgAvailableTowers.length === 0 ? "No Wings (Click + Quick Add above)" : "Select Wing"}</option>
+                    <option value="">{pkgAvailableTowers.length === 0 ? "No wings yet — add one in Masters → Sub-projects" : "Select Wing"}</option>
                     {pkgAvailableTowers.map(t => (
                       <option key={t.id} value={t.id}>{t.displayLabel}</option>
                     ))}
@@ -455,23 +438,6 @@ export const DataEntryFormsModal: React.FC<DataEntryFormsModalProps> = ({
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-semibold text-foreground">Tower / wing *</label>
-                    {liaisonProjectId && liaisonAvailableTowers.length === 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const newTwr = DesignMasterStore.addTower({
-                            projectId: liaisonProjectId,
-                            towerName: "Wing A",
-                            towerType: "Sale"
-                          });
-                          setLiaisonTowerId(newTwr.id);
-                        }}
-                        className="h-5 px-2 rounded-md bg-success-soft hover:bg-success-soft text-success-text border border-success-border text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
-                      >
-                        <Plus className="h-3 w-3" />
-                        <span>Quick add wing a</span>
-                      </button>
-                    )}
                   </div>
                   <select
                     required
@@ -479,7 +445,7 @@ export const DataEntryFormsModal: React.FC<DataEntryFormsModalProps> = ({
                     onChange={e => setLiaisonTowerId(e.target.value)}
                     className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-background text-foreground font-semibold focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
                   >
-                    <option value="">{liaisonAvailableTowers.length === 0 ? "No Wings (Click + Quick Add above)" : "Select Wing"}</option>
+                    <option value="">{liaisonAvailableTowers.length === 0 ? "No wings yet — add one in Masters → Sub-projects" : "Select Wing"}</option>
                     {liaisonAvailableTowers.map(t => (
                       <option key={t.id} value={t.id}>{t.displayLabel}</option>
                     ))}

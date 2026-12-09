@@ -1195,7 +1195,9 @@ export default function TaskExecutionController({
       router.refresh();
     } catch (e: any) {
       console.error(e);
-      setError(e.message || "Failed to save changes.");
+      const errMsg = e?.message || "Failed to save changes.";
+      setError(errMsg);
+      toast.error(errMsg);
       setTimeout(() => setError(null), 8000);
     } finally {
       batchSavingRef.current = false;
@@ -2421,16 +2423,18 @@ export default function TaskExecutionController({
                                   </div>
                                 </div>
                               ) : (
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <div className="flex items-center gap-2 min-w-0 flex-1">
-                                    <span className="truncate text-[13px] font-medium text-foreground" title={item.file_name}>{item.file_name}</span>
+                                <div className="flex flex-col gap-2 min-w-0">
+                                  <div className="flex items-start justify-between gap-2 min-w-0">
+                                    <span className="min-w-0 flex-1 break-all text-[13px] font-medium text-foreground leading-snug" title={item.file_name}>
+                                      {item.file_name}
+                                    </span>
                                     {isTemp && (
-                                      <span className="shrink-0 rounded bg-warning-soft px-1.5 py-0.5 text-[11px] font-medium text-warning">
+                                      <span className="shrink-0 rounded bg-warning-soft px-1.5 py-0.5 text-[11px] font-medium text-warning-text">
                                         Staged
                                       </span>
                                     )}
                                   </div>
-                                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                  <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-border/50">
                                     {viewUrl && (
                                       <a href={viewUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center gap-1 text-[12.5px] font-medium text-accent-soft-text hover:underline" title="View attachment">
                                         <Eye className="w-3.5 h-3.5" /> View

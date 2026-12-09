@@ -64,8 +64,8 @@ export function DesignStatusMasterView() {
     setIsActive(true);
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSave = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!name.trim()) {
       toast.error("Status label is required.");
       return;
