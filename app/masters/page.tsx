@@ -204,7 +204,7 @@ function MastersPageContent() {
         let pData: any[] = [];
         try {
           // Attempt query directly without assuming is_deleted column existence
-          let pQuery = supabase.from(currentConfig.parentTable).select('id, code, name');
+          let pQuery = supabase.from(currentConfig.parentTable).select('id, code, name, is_deleted').eq('is_deleted', false);
           
           // Apply strict scope isolation for parent lookups if scope is defined and parent table itself is scope-restricted
           const parentConfig = MASTER_TABLES.find(t => t.table === currentConfig.parentTable && t.scopeId !== null);

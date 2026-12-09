@@ -239,6 +239,90 @@ function sanitizeMasterPayload(tableName: string, rawPayload: any, isCreate: boo
   return payload;
 }
 
+const MASTER_UNIQUENESS_SPEC: Record<string, {
+  codeField?: string;
+  nameField?: string;
+  parentKey?: string;
+  hasScope?: boolean;
+  hasSoftDelete?: boolean;
+}> = {
+  issue_types: { codeField: "code", nameField: "name", hasScope: true, hasSoftDelete: true },
+  issue_subtypes: { codeField: "code", nameField: "name", parentKey: "issue_type_id", hasScope: true, hasSoftDelete: true },
+  ticket_categories: { codeField: "code", nameField: "name", hasScope: true, hasSoftDelete: true },
+  ticket_subcategories: { codeField: "code", nameField: "name", parentKey: "category_id", hasScope: true, hasSoftDelete: true },
+  assets: { codeField: "code", nameField: "name", hasScope: true, hasSoftDelete: true },
+  software_systems: { codeField: "code", nameField: "name", hasScope: true, hasSoftDelete: true },
+  software_modules: { codeField: "code", nameField: "name", parentKey: "system_id", hasScope: true, hasSoftDelete: true },
+  software_submodules: { codeField: "code", nameField: "name", parentKey: "module_id", hasScope: true, hasSoftDelete: true },
+  departments: { codeField: "code", nameField: "name", hasScope: true, hasSoftDelete: true },
+  designations: { codeField: "code", nameField: "name", parentKey: "department_id", hasScope: true, hasSoftDelete: true },
+  status_master: { codeField: "status_code", nameField: "status_name", hasScope: true, hasSoftDelete: true },
+  priority_master: { codeField: "priority_code", nameField: "priority_name", hasScope: true, hasSoftDelete: true },
+  company_master: { codeField: "company_code", nameField: "company_name", hasScope: false, hasSoftDelete: true },
+  fleet_insurance_vendors: { codeField: "code", nameField: "name", hasScope: false, hasSoftDelete: true },
+  vendor_master: { nameField: "name", hasScope: false, hasSoftDelete: false },
+};
+
+/** Validates uniqueness strictly within the same (scope_id, parentKey) for active rows; allows identical values in other scopes/parents. */
+async function assertNoDuplicateMasterRecord(
+  supabaseAdmin: any,
+  tableName: string,
+  payload: Record<string, any>,
+  excludeId?: string
+): Promise<string | null> {
+  const spec = MASTER_UNIQUENESS_SPEC[tableName];
+  if (!spec) return null;
+
+  const incomingCode = spec.codeField && payload[spec.codeField] !== undefined
+    ? String(payload[spec.codeField] || "").trim().toUpperCase()
+    : "";
+  const incomingName = spec.nameField && payload[spec.nameField] !== undefined
+    ? String(payload[spec.nameField] || "").trim().toLowerCase()
+    : "";
+  if (!incomingCode && !incomingName) return null;
+
+  let existingRecord: Record<string, any> | null = null;
+  if (excludeId) {
+    const { data } = await supabaseAdmin.from(tableName).select("*").eq("id", excludeId).maybeSingle();
+    existingRecord = data || null;
+  }
+
+  const effectiveScope = spec.hasScope
+    ? (payload.scope_id !== undefined ? payload.scope_id : existingRecord?.scope_id ?? null)
+    : null;
+  const effectiveParent = spec.parentKey
+    ? (payload[spec.parentKey] !== undefined ? payload[spec.parentKey] : existingRecord?.[spec.parentKey] ?? null)
+    : null;
+
+  const selectCols = Array.from(new Set(["id", spec.codeField, spec.nameField].filter(Boolean))).join(", ");
+  let q = supabaseAdmin.from(tableName).select(selectCols);
+  if (spec.hasSoftDelete) {
+    q = q.eq("is_deleted", false);
+  }
+  if (spec.hasScope) {
+    q = effectiveScope !== null && effectiveScope !== undefined && effectiveScope !== ""
+      ? q.eq("scope_id", effectiveScope)
+      : q.is("scope_id", null);
+  }
+  if (spec.parentKey) {
+    q = effectiveParent !== null && effectiveParent !== undefined && effectiveParent !== ""
+      ? q.eq(spec.parentKey, effectiveParent)
+      : q.is(spec.parentKey, null);
+  }
+
+  const { data: rows } = await q;
+  for (const row of rows || []) {
+    if (excludeId && row.id === excludeId) continue;
+    if (incomingCode && spec.codeField && String(row[spec.codeField] || "").trim().toUpperCase() === incomingCode) {
+      return `A record with code "${incomingCode}" already exists in this scope.`;
+    }
+    if (incomingName && spec.nameField && String(row[spec.nameField] || "").trim().toLowerCase() === incomingName) {
+      return `A record with name "${String(payload[spec.nameField]).trim()}" already exists in this scope.`;
+    }
+  }
+  return null;
+}
+
 /**
  * Generic Master Action
  */
@@ -254,6 +338,8 @@ export async function saveMasterEntity(tableName: string, payload: any, editId?:
 
   const { supabaseAdmin } = await import("@/lib/supabase/service_role");
   const cleanPayload = sanitizeMasterPayload(tableName, payload, !editId);
+  const dupError = await assertNoDuplicateMasterRecord(supabaseAdmin, tableName, cleanPayload, editId);
+  if (dupError) return { success: false, error: dupError };
 
   let res;
   if (editId) {
@@ -316,6 +402,10 @@ export async function executeMasterMutation(table: string, payload: any, action:
   
   try {
     // 1. Core Mutation
+    if (action === "CREATE" || action === "UPDATE") {
+      const dupError = await assertNoDuplicateMasterRecord(supabaseAdmin, table, cleanPayload, action === "UPDATE" ? editId : undefined);
+      if (dupError) return { success: false, error: dupError };
+    }
     if (action === "CREATE") {
       const { data, error } = await supabaseAdmin.from(table).insert([cleanPayload]).select().single();
       if (error) throw error;
@@ -508,20 +598,23 @@ export async function bulkImportMasterRecords(
         continue;
       }
 
-      // Check existing duplicate by code or name
+      // Resolve parent key BEFORE duplicate check so identical codes in different parents are preserved
+      let resolvedParentId = raw.parent_id || null;
+      if (!resolvedParentId && (raw.parent_code || raw.parent_name) && parentMap.size > 0) {
+        resolvedParentId = parentMap.get((raw.parent_code || raw.parent_name || "").trim().toLowerCase()) || null;
+      }
+
+      // Check existing duplicate by code or name within the same scope & parent
+      const targetScopeId = !TABLES_WITHOUT_SCOPE_ID.has(table) ? (scopeId || raw.scope_id || null) : null;
       const existing = existingList.find((ex: any) => {
+        if (!TABLES_WITHOUT_SCOPE_ID.has(table) && (ex.scope_id ?? null) !== (targetScopeId ?? null)) return false;
+        if (parentKey && (ex[parentKey] ?? null) !== (resolvedParentId ?? null)) return false;
         const exCode = (ex.code || ex.status_code || ex.priority_code || ex.company_code || "").trim().toUpperCase();
         const exName = (ex.name || ex.status_name || ex.priority_name || ex.company_name || "").trim().toLowerCase();
         if (cleanCode && exCode && exCode === cleanCode) return true;
         if (cleanName && exName && exName === cleanName.toLowerCase()) return true;
         return false;
       });
-
-      // Resolve parent key if required
-      let resolvedParentId = raw.parent_id || null;
-      if (!resolvedParentId && (raw.parent_code || raw.parent_name) && parentMap.size > 0) {
-        resolvedParentId = parentMap.get((raw.parent_code || raw.parent_name || "").trim().toLowerCase()) || null;
-      }
 
       const payload: Record<string, any> = {
         description: raw.description ? String(raw.description).trim() : null,
