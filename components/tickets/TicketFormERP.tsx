@@ -10,6 +10,7 @@ import { useTheme } from "@/components/theme/ThemeProvider";
 import { fetchMastersByScope, fetchDependentMasters } from "@/lib/actions/masters";
 import { RecordModeProvider, RecordFieldset, CreateOnly, EditOnly, type RecordMode } from "@/components/ui/record";
 import ChandakLoader from "@/components/ui/ChandakLoader";
+import { RequirementOriginFields } from "./RequirementOriginFields";
 
 interface TicketFormERPProps {
   scope: any;
@@ -39,6 +40,8 @@ export function TicketFormERP({ scope, onCancel, onDiscard, onSubmit, initialDat
     categoryId: "",
     subcategoryId: "",
     priorityId: "",
+    departmentId: "",
+    requesterId: "",
     subject: "",
     remark: "",
     requirement_description: "",
@@ -134,7 +137,8 @@ export function TicketFormERP({ scope, onCancel, onDiscard, onSubmit, initialDat
       toast.warning("Operational priority is mandatory. Please select a priority.");
       return;
     }
-    onSubmit({ ...formData, isReqCategory: isReqCategory || forceRequirement });
+    const cat = (masters.ticket_category || []).find((c: any) => c.id === formData.categoryId);
+    onSubmit({ ...formData, categoryName: cat?.name || null, isReqCategory: isReqCategory || forceRequirement });
   };
 
   const handleSaveAsDraft = () => {
@@ -146,7 +150,8 @@ export function TicketFormERP({ scope, onCancel, onDiscard, onSubmit, initialDat
       toast.warning("Operational priority is mandatory. Please select a priority.");
       return;
     }
-    onSubmit({ ...formData, isReqCategory: true, _asDraft: true });
+    const cat = (masters.ticket_category || []).find((c: any) => c.id === formData.categoryId);
+    onSubmit({ ...formData, categoryName: cat?.name || null, isReqCategory: true, _asDraft: true });
   };
 
   if (loading) {
@@ -252,7 +257,7 @@ export function TicketFormERP({ scope, onCancel, onDiscard, onSubmit, initialDat
                 className={`w-full h-11 px-4 rounded-xl text-sm transition-all focus:outline-none focus:ring-2 focus:ring-theme-btn-primary/50 disabled:opacity-50 ${ "theme-input-structural text-foreground" }`}
                 value={formData.subcategoryId}
                 onChange={(e) => setFormData(prev => ({ ...prev, subcategoryId: e.target.value }))}
-                required
+                required={subcategories.length > 0}
                 disabled={!formData.categoryId}
               >
                 <option value="">Select subcategory</option>
@@ -290,6 +295,14 @@ export function TicketFormERP({ scope, onCancel, onDiscard, onSubmit, initialDat
           {isReqCategory && (
             <div className="grid grid-cols-1 gap-y-4 animate-in fade-in slide-in-from-top-2 p-4 bg-accent-soft border border-theme-btn-primary/20 rounded-2xl mt-4">
               <h4 className="text-sm font-bold text-theme-icon mb-2">Requirement details (mandatory)</h4>
+
+              <RequirementOriginFields
+                departments={masters.departments || []}
+                users={masters.users || []}
+                departmentId={formData.departmentId}
+                requesterId={formData.requesterId}
+                onChange={(patch) => setFormData(prev => ({ ...prev, ...patch }))}
+              />
               
               <div className="space-y-2">
                 <label className={`text-sm font-bold text-muted`}>Requirement reason <span className="text-danger">*</span></label>

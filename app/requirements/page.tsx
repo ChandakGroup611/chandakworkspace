@@ -28,8 +28,15 @@ import {
   Clock,
   Layers,
   LayoutList,
-  Printer
+  Printer,
+  Settings2,
+  GripVertical
 } from "lucide-react";
+import { useLocalReportConfig, UIFieldDefinition } from "@/hooks/useLocalReportConfig";
+import DynamicReportBuilder from "@/components/reports/DynamicReportBuilder";
+import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from "@dnd-kit/core";
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, horizontalListSortingStrategy, useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useIsDesktop } from "@/hooks/useMediaQuery";
@@ -67,6 +74,8 @@ interface RequirementItem {
   requester: string;
   stage: string;
   approvalStatus: string;
+  taskStatus: string;
+  hasActiveTasks?: boolean;
   currentApprover: string;
   currentApproverId?: string | null;
   createdAt: string;
@@ -102,6 +111,55 @@ interface ReqListFilterPayload {
   dueFrom: string;
   dueTo: string;
   kpiCard: null | "PENDING" | "APPROVED" | "IN_PROGRESS" | "REJECTED" | "OVERDUE";
+}
+
+const INITIAL_REQUIREMENT_FIELDS: UIFieldDefinition[] = [
+  { field_key: "id", display_name: "Requirement", data_type: "text", is_default: true, default_width: 140 },
+  { field_key: "title", display_name: "Title", data_type: "text", is_default: true, default_width: 240 },
+  { field_key: "softwareSystem", display_name: "System or asset", data_type: "text", is_default: true, default_width: 150 },
+  { field_key: "module", display_name: "Module", data_type: "text", is_default: true, default_width: 130 },
+  { field_key: "priority", display_name: "Priority", data_type: "badge", is_default: true, default_width: 110 },
+  { field_key: "storyPoints", display_name: "Points", data_type: "number", is_default: true, default_width: 80 },
+  { field_key: "dueDate", display_name: "Due Date", data_type: "date", is_default: true, default_width: 120 },
+  { field_key: "department", display_name: "Department", data_type: "text", is_default: true, default_width: 120 },
+  { field_key: "createdBy", display_name: "Raised by", data_type: "text", is_default: true, default_width: 150 },
+  { field_key: "assignee", display_name: "Assignee", data_type: "text", is_default: true, default_width: 160 },
+  { field_key: "taskStatus", display_name: "Task status", data_type: "badge", is_default: true, default_width: 140 },
+  { field_key: "approvalStatus", display_name: "Approval", data_type: "badge", is_default: true, default_width: 150 },
+];
+
+function DraggableReqTableHead({ col }: { col: { field_id: string; field_key: string; display_name: string } }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: col.field_id });
+  const style: React.CSSProperties = {
+    transform: CSS.Translate.toString(transform),
+    transition,
+    opacity: isDragging ? 0.55 : 1,
+    zIndex: isDragging ? 40 : undefined,
+  };
+  return (
+    <AppTableHead
+      ref={setNodeRef}
+      style={style}
+      className={cn(
+        col.field_key === "id" && "w-[140px]",
+        col.field_key === "title" && "min-w-[220px]",
+        col.field_key === "storyPoints" && "text-right"
+      )}
+    >
+      <div
+        className={cn(
+          "inline-flex items-center gap-1 cursor-grab active:cursor-grabbing select-none group",
+          col.field_key === "storyPoints" && "justify-end w-full"
+        )}
+        title="Drag to shuffle column order"
+        {...attributes}
+        {...listeners}
+      >
+        <GripVertical className="h-3 w-3 text-muted opacity-0 group-hover:opacity-100 transition-opacity shrink-0" aria-hidden />
+        <span>{col.display_name}</span>
+      </div>
+    </AppTableHead>
+  );
 }
 
 function istDay(value: string | null | undefined): string {
@@ -166,6 +224,38 @@ function RequirementsPageContent() {
   const [currentPage, setCurrentPage] = useState(1);
   const REQS_PAGE_SIZE = 50;
   const isDesktop = useIsDesktop();
+  const {
+    layout: reqColumnLayout,
+    availableFields: reqAvailableFields,
+    loading: reqColumnsLoading,
+    saveLayout: saveReqColumnLayout,
+    resetToDefault: resetReqColumnLayout,
+  } = useLocalReportConfig("REQUIREMENTS_LIST", INITIAL_REQUIREMENT_FIELDS);
+  const [isColumnsOpen, setIsColumnsOpen] = useState(false);
+
+  const visibleColumns = useMemo(
+    () => [...reqColumnLayout].filter((c) => c.is_visible).sort((a, b) => a.display_order - b.display_order),
+    [reqColumnLayout]
+  );
+
+  const columnSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+
+  const handleColumnDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const sorted = [...reqColumnLayout].sort((a, b) => a.display_order - b.display_order);
+    const oldIndex = sorted.findIndex((i) => i.field_id === active.id);
+    const newIndex = sorted.findIndex((i) => i.field_id === over.id);
+    if (oldIndex === -1 || newIndex === -1) return;
+    const reordered = arrayMove(sorted, oldIndex, newIndex).map((item, idx) => ({
+      ...item,
+      display_order: idx + 1,
+    }));
+    await saveReqColumnLayout(reordered);
+  };
 
   const isReqListFilterHydratedRef = useRef(false);
   useEffect(() => {
@@ -388,7 +478,14 @@ function RequirementsPageContent() {
         const diffTime = Math.abs(new Date().getTime() - createdDate.getTime());
         const ageingDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
+        const hasApprovedFlowStep = Array.isArray(d?.requirement_approval_flow) && d.requirement_approval_flow.some((f: any) => f?.status === 'Approved');
         let statusStr = d?.approval_status || 'Draft';
+        if (
+          statusStr === 'In Progress' &&
+          (hasApprovedFlowStep || (Array.isArray(d?.linked_task_statuses) && d.linked_task_statuses.length > 0))
+        ) {
+          statusStr = 'Approved';
+        }
         if (d?.requirement_approval_flow && Array.isArray(d.requirement_approval_flow) && d.requirement_approval_flow.length > 0) {
           if (statusStr === 'Pending' || statusStr === 'Pending Approval') {
             const pendingLevel = d.requirement_approval_flow.find((f: any) => f?.status === 'Pending')?.level;
@@ -399,6 +496,12 @@ function RequirementsPageContent() {
             }
           }
         }
+
+        const linkedTaskAssignees: string[] = Array.isArray(d?.linked_task_assignees) ? d.linked_task_assignees : [];
+        const assigneeDisplay =
+          linkedTaskAssignees.length > 0
+            ? linkedTaskAssignees.join(', ')
+            : (d?.assignee?.full_name || (d?.current_assignee_id ? 'Assigned' : 'Unassigned'));
 
         return {
           id: d?.code || d?.requirement_code || d?.id,
@@ -416,10 +519,12 @@ function RequirementsPageContent() {
           priorityColor: d?.priority?.priority_color || null,
           department: d?.department?.name || '-',
           createdBy: d?.creator?.full_name || '-',
-          assignee: d?.assignee?.full_name || (d?.current_assignee_id ? 'Assigned' : 'Unassigned'),
+          assignee: assigneeDisplay,
           requester: d?.requester?.full_name || d?.creator?.full_name || '-',
           stage: d?.current_stage || d?.status?.status_name || 'Requirement Registration',
           approvalStatus: statusStr,
+          taskStatus: d?.task_status_summary || '—',
+          hasActiveTasks: Boolean(d?.has_active_tasks),
           currentApprover: d?.current_assignee_id ? 'Assigned' : '-',
           currentApproverId: d.current_assignee_id,
           createdAt: formatDate(createdDate),
@@ -502,12 +607,17 @@ function RequirementsPageContent() {
   };
 
   // KPI Metrics Calculation from authorized dataset
-  const countPending = useMemo(() => reqs.filter(r => r.approvalStatus.toLowerCase().includes('pending')).length, [reqs]);
-  const countApproved = useMemo(() => reqs.filter(r => r.approvalStatus.toLowerCase().includes('approved') || r.approvalStatus.toLowerCase() === 'closed').length, [reqs]);
-  const countInProgress = useMemo(() => reqs.filter(r => {
+  const isApprovedReq = (r: RequirementItem) => {
     const s = r.approvalStatus.toLowerCase();
-    return s.includes('in progress') || s.includes('development') || s.includes('uat');
-  }).length, [reqs]);
+    return !s.includes('pending') && (s.includes('approved') || s === 'ready to put to use' || s === 'closed');
+  };
+  const isInProgressReq = (r: RequirementItem) => {
+    const s = r.approvalStatus.toLowerCase();
+    return Boolean(r.hasActiveTasks) || r.stage.toLowerCase().includes('development') || s.includes('in progress') || s.includes('development') || s.includes('uat');
+  };
+  const countPending = useMemo(() => reqs.filter(r => r.approvalStatus.toLowerCase().includes('pending')).length, [reqs]);
+  const countApproved = useMemo(() => reqs.filter(isApprovedReq).length, [reqs]);
+  const countInProgress = useMemo(() => reqs.filter(isInProgressReq).length, [reqs]);
   const countRejected = useMemo(() => reqs.filter(r => {
     const s = r.approvalStatus.toLowerCase();
     return s.includes('rejected') || s.includes('hold') || s.includes('cancelled');
@@ -576,10 +686,9 @@ function RequirementsPageContent() {
       if (kpiCard === "PENDING") {
         if (!r.approvalStatus.toLowerCase().includes('pending')) return false;
       } else if (kpiCard === "APPROVED") {
-        if (!r.approvalStatus.toLowerCase().includes('approved') && r.approvalStatus.toLowerCase() !== 'closed') return false;
+        if (!isApprovedReq(r)) return false;
       } else if (kpiCard === "IN_PROGRESS") {
-        const s = r.approvalStatus.toLowerCase();
-        if (!s.includes('in progress') && !s.includes('development') && !s.includes('uat')) return false;
+        if (!isInProgressReq(r)) return false;
       } else if (kpiCard === "REJECTED") {
         const s = r.approvalStatus.toLowerCase();
         if (!s.includes('rejected') && !s.includes('hold') && !s.includes('cancelled')) return false;
@@ -750,6 +859,17 @@ function RequirementsPageContent() {
               onUpdateFilter={updateSavedFilter}
               currentPayload={currentFilterPayload}
             />
+
+            <AppButton
+              type="button"
+              variant="outline"
+              size="sm"
+              leftIcon={<Settings2 className="h-4 w-4" />}
+              onClick={() => setIsColumnsOpen(true)}
+              disabled={reqColumnsLoading}
+            >
+              Columns
+            </AppButton>
 
             {hasPermission("REQUIREMENTS_REPORTS_VIEW") && (
               <AppButton type="button" variant="ghost" onClick={() => router.push('/requirements/reports')}>
@@ -1322,120 +1442,157 @@ function RequirementsPageContent() {
               ) : (
               /* Desktop Table */
               <div className="min-w-0 flex-1">
-                <AppTableContainer>
-                  <AppTable>
-                    <AppTableHeader>
-                      <AppTableRow>
-                        <AppTableHead className="w-[140px]">Requirement</AppTableHead>
-                        <AppTableHead className="min-w-[240px]">Title</AppTableHead>
-                        <AppTableHead>System or asset</AppTableHead>
-                        <AppTableHead>Module</AppTableHead>
-                        <AppTableHead>Priority</AppTableHead>
-                        <AppTableHead className="text-right">Points</AppTableHead>
-                        <AppTableHead>Due Date</AppTableHead>
-                        <AppTableHead>Department</AppTableHead>
-                        <AppTableHead>Raised by</AppTableHead>
-                        <AppTableHead>Assignee</AppTableHead>
-                        <AppTableHead>Approval</AppTableHead>
-                        <AppTableHead className="w-24 text-right">Actions</AppTableHead>
-                      </AppTableRow>
-                    </AppTableHeader>
-                    <AppTableBody>
-                      {pagedReqs.map((r) => {
-                        const overdue = isOverdue(r);
-                        return (
-                          <AppTableRow
-                            key={r.id}
-                            data-record-id={r.id}
-                            data-highlight={highlightId === r.id || highlightId === r.dbId || undefined}
-                            className="cursor-pointer"
-                            onClick={() => navigateToRequirement(r.dbId, "tab=details")}
-                          >
-                            <AppTableCell className="whitespace-nowrap font-mono text-[12.5px] font-medium text-accent-soft-text">
-                              <div className="flex items-center gap-1.5">
-                                <span>{r.id}</span>
-                                {overdue && (
-                                  <span className="inline-flex items-center gap-0.5 rounded bg-danger-soft px-1 py-0.2 text-[11px] font-bold text-danger-text" title="Overdue">
-                                    <Clock className="h-3 w-3" />
-                                  </span>
-                                )}
-                              </div>
-                            </AppTableCell>
-                            <AppTableCell className="max-w-[280px] truncate font-medium text-foreground" title={r.title}>
-                              {r.title}
-                            </AppTableCell>
-                            <AppTableCell className="text-subtle">{r.softwareSystem !== '-' ? r.softwareSystem : '—'}</AppTableCell>
-                            <AppTableCell className="text-subtle">{r.module !== '-' ? r.module : '—'}</AppTableCell>
-                            <AppTableCell>{r.priority !== '-' ? <PriorityIndicator priority={r.priority} /> : <span className="text-muted">—</span>}</AppTableCell>
-                            <AppTableCell className="text-right tabular text-subtle">{r.storyPoints > 0 ? r.storyPoints : '—'}</AppTableCell>
-                            <AppTableCell className="whitespace-nowrap tabular text-subtle">
-                              {r.dueDate ? (
-                                <span className={overdue ? "font-semibold text-danger-text" : ""}>
-                                  {formatDate(r.dueDate)}
-                                </span>
-                              ) : '—'}
-                            </AppTableCell>
-                            <AppTableCell className="text-subtle">{r.department !== '-' ? r.department : '—'}</AppTableCell>
-                            <AppTableCell><UserCell name={r.createdBy !== '-' ? r.createdBy : null} emptyLabel="—" /></AppTableCell>
-                            <AppTableCell><UserCell name={r.assignee !== 'Unassigned' ? r.assignee : null} emptyLabel="Unassigned" /></AppTableCell>
-                            <AppTableCell>
-                              <div className="flex flex-col items-start gap-0.5">
-                                <StatusBadge status={baseStatus(r.approvalStatus)} />
-                                {r.approvalStatus.includes(" · ") && (
-                                  <span className="text-[11px] text-muted">{r.approvalStatus.split(" · ")[1]}</span>
-                                )}
-                              </div>
-                            </AppTableCell>
-                            <AppTableCell>
-                              <div className="flex items-center justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
-                                <button
-                                  type="button"
-                                  className={iconBtn}
-                                  title="Print Change Order"
-                                  aria-label={`Print ${r.id}`}
-                                  onClick={() => setPrintTargetReq(r)}
-                                >
-                                  <Printer className="h-4 w-4" aria-hidden />
-                                </button>
-                                <button
-                                  type="button"
-                                  className={iconBtn}
-                                  title="View"
-                                  aria-label={`View ${r.id}`}
-                                  onClick={() => navigateToRequirement(r.dbId, "mode=view")}
-                                >
-                                  <Eye className="h-4 w-4" aria-hidden />
-                                </button>
-                                {canUpdate && (
+                <DndContext sensors={columnSensors} collisionDetection={closestCenter} onDragEnd={handleColumnDragEnd}>
+                  <AppTableContainer>
+                    <AppTable>
+                      <AppTableHeader>
+                        <AppTableRow>
+                          <SortableContext items={visibleColumns.map((c) => c.field_id)} strategy={horizontalListSortingStrategy}>
+                            {visibleColumns.map((col) => (
+                              <DraggableReqTableHead key={col.field_id} col={col} />
+                            ))}
+                          </SortableContext>
+                          <AppTableHead className="w-24 text-right">Actions</AppTableHead>
+                        </AppTableRow>
+                      </AppTableHeader>
+                      <AppTableBody>
+                        {pagedReqs.map((r) => {
+                          const overdue = isOverdue(r);
+                          const renderReqCell = (fieldKey: string) => {
+                            switch (fieldKey) {
+                              case "id":
+                                return (
+                                  <AppTableCell key={fieldKey} className="whitespace-nowrap font-mono text-[12.5px] font-medium text-accent-soft-text">
+                                    <div className="flex items-center gap-1.5">
+                                      <span>{r.id}</span>
+                                      {overdue && (
+                                        <span className="inline-flex items-center gap-0.5 rounded bg-danger-soft px-1 py-0.2 text-[11px] font-bold text-danger-text" title="Overdue">
+                                          <Clock className="h-3 w-3" />
+                                        </span>
+                                      )}
+                                    </div>
+                                  </AppTableCell>
+                                );
+                              case "title":
+                                return (
+                                  <AppTableCell key={fieldKey} className="max-w-[280px] truncate font-medium text-foreground" title={r.title}>
+                                    {r.title}
+                                  </AppTableCell>
+                                );
+                              case "softwareSystem":
+                                return <AppTableCell key={fieldKey} className="text-subtle">{r.softwareSystem !== '-' ? r.softwareSystem : '—'}</AppTableCell>;
+                              case "module":
+                                return <AppTableCell key={fieldKey} className="text-subtle">{r.module !== '-' ? r.module : '—'}</AppTableCell>;
+                              case "priority":
+                                return <AppTableCell key={fieldKey}>{r.priority !== '-' ? <PriorityIndicator priority={r.priority} /> : <span className="text-muted">—</span>}</AppTableCell>;
+                              case "storyPoints":
+                                return <AppTableCell key={fieldKey} className="text-right tabular text-subtle">{r.storyPoints > 0 ? r.storyPoints : '—'}</AppTableCell>;
+                              case "dueDate":
+                                return (
+                                  <AppTableCell key={fieldKey} className="whitespace-nowrap tabular text-subtle">
+                                    {r.dueDate ? (
+                                      <span className={overdue ? "font-semibold text-danger-text" : ""}>
+                                        {formatDate(r.dueDate)}
+                                      </span>
+                                    ) : '—'}
+                                  </AppTableCell>
+                                );
+                              case "department":
+                                return <AppTableCell key={fieldKey} className="text-subtle">{r.department !== '-' ? r.department : '—'}</AppTableCell>;
+                              case "createdBy":
+                                return <AppTableCell key={fieldKey}><UserCell name={r.createdBy !== '-' ? r.createdBy : null} emptyLabel="—" /></AppTableCell>;
+                              case "assignee":
+                                return <AppTableCell key={fieldKey}><UserCell name={r.assignee !== 'Unassigned' ? r.assignee : null} emptyLabel="Unassigned" /></AppTableCell>;
+                              case "taskStatus":
+                                return (
+                                  <AppTableCell key={fieldKey}>
+                                    {r.taskStatus && r.taskStatus !== '—' ? (
+                                      <div className="flex flex-wrap gap-1">
+                                        {r.taskStatus.split(', ').map((st) => (
+                                          <StatusBadge key={st} status={st} />
+                                        ))}
+                                      </div>
+                                    ) : (
+                                      <span className="text-muted">—</span>
+                                    )}
+                                  </AppTableCell>
+                                );
+                              case "approvalStatus":
+                                return (
+                                  <AppTableCell key={fieldKey}>
+                                    <div className="flex flex-col items-start gap-0.5">
+                                      <StatusBadge status={baseStatus(r.approvalStatus)} />
+                                      {r.approvalStatus.includes(" · ") && (
+                                        <span className="text-[11px] text-muted">{r.approvalStatus.split(" · ")[1]}</span>
+                                      )}
+                                    </div>
+                                  </AppTableCell>
+                                );
+                              default:
+                                return <AppTableCell key={fieldKey} className="text-subtle">—</AppTableCell>;
+                            }
+                          };
+
+                          return (
+                            <AppTableRow
+                              key={r.id}
+                              data-record-id={r.id}
+                              data-highlight={highlightId === r.id || highlightId === r.dbId || undefined}
+                              className="cursor-pointer"
+                              onClick={() => navigateToRequirement(r.dbId, "tab=details")}
+                            >
+                              {visibleColumns.map((col) => renderReqCell(col.field_key))}
+                              <AppTableCell>
+                                <div className="flex items-center justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
                                   <button
                                     type="button"
                                     className={iconBtn}
-                                    title="Edit"
-                                    aria-label={`Edit ${r.id}`}
-                                    onClick={() => navigateToRequirement(r.dbId, "tab=details&mode=edit")}
+                                    title="Print Change Order"
+                                    aria-label={`Print ${r.id}`}
+                                    onClick={() => setPrintTargetReq(r)}
                                   >
-                                    <Edit2 className="h-4 w-4" aria-hidden />
+                                    <Printer className="h-4 w-4" aria-hidden />
                                   </button>
-                                )}
-                                {canDelete && (
                                   <button
                                     type="button"
-                                    className={`${iconBtn} hover:bg-danger-soft hover:text-danger-text`}
-                                    title="Delete"
-                                    aria-label={`Delete ${r.id}`}
-                                    onClick={(e) => handleDeleteClick(e, r.dbId)}
+                                    className={iconBtn}
+                                    title="View"
+                                    aria-label={`View ${r.id}`}
+                                    onClick={() => navigateToRequirement(r.dbId, "mode=view")}
                                   >
-                                    <Trash2 className="h-4 w-4" aria-hidden />
+                                    <Eye className="h-4 w-4" aria-hidden />
                                   </button>
-                                )}
-                              </div>
-                            </AppTableCell>
-                          </AppTableRow>
-                        );
-                      })}
-                    </AppTableBody>
-                  </AppTable>
-                </AppTableContainer>
+                                  {canUpdate && (
+                                    <button
+                                      type="button"
+                                      className={iconBtn}
+                                      title="Edit"
+                                      aria-label={`Edit ${r.id}`}
+                                      onClick={() => navigateToRequirement(r.dbId, "tab=details&mode=edit")}
+                                    >
+                                      <Edit2 className="h-4 w-4" aria-hidden />
+                                    </button>
+                                  )}
+                                  {canDelete && (
+                                    <button
+                                      type="button"
+                                      className={`${iconBtn} hover:bg-danger-soft hover:text-danger-text`}
+                                      title="Delete"
+                                      aria-label={`Delete ${r.id}`}
+                                      onClick={(e) => handleDeleteClick(e, r.dbId)}
+                                    >
+                                      <Trash2 className="h-4 w-4" aria-hidden />
+                                    </button>
+                                  )}
+                                </div>
+                              </AppTableCell>
+                            </AppTableRow>
+                          );
+                        })}
+                      </AppTableBody>
+                    </AppTable>
+                  </AppTableContainer>
+                </DndContext>
               </div>
               )}
               {totalReqPages > 1 && (
@@ -1471,6 +1628,16 @@ function RequirementsPageContent() {
           })()}
         </div>
       </div>
+
+      <DynamicReportBuilder
+        isOpen={isColumnsOpen}
+        onClose={() => setIsColumnsOpen(false)}
+        layout={reqColumnLayout}
+        availableFields={reqAvailableFields}
+        onSave={saveReqColumnLayout}
+        onReset={resetReqColumnLayout}
+        reportName="Requirements"
+      />
 
       {printTargetReq && (
         <RequirementPrintModal

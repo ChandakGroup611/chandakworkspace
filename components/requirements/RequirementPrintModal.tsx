@@ -38,9 +38,17 @@ export function RequirementPrintModal({ isOpen, onClose, requirement }: Requirem
   const requestDate = formatDate(currentReq.created_at || currentReq.createdAt || currentReq.createdDateRaw);
   const programType = currentReq.software_system?.name || currentReq.softwareSystem || currentReq.system_name || currentReq.scope || "General Systems";
   const requestedBy = currentReq.requester?.full_name || currentReq.requester_name || currentReq.requester || currentReq.creator?.full_name || currentReq.createdBy || "System User";
-  const departmentName = currentReq.module?.name || currentReq.moduleName || currentReq.department?.name || currentReq.department_name || currentReq.department || "Operations";
+  const departmentName = currentReq.department?.name || currentReq.department_name || currentReq.department || "Operations";
   const approvalStatus = currentReq.approval_status || currentReq.approvalStatus || currentReq.status_name || currentReq.status?.name || "Draft";
-  const typeOfChange = currentReq.category?.name || currentReq.category_name || currentReq.category || currentReq.scope || "New Requirement / Enhancement";
+  const typeOfChange =
+    currentReq.category?.name ||
+    currentReq.category_name ||
+    currentReq.intake_snapshot?.issueCategoryName ||
+    currentReq.custom_fields?.issue_category_name ||
+    currentReq.issue_type_name ||
+    currentReq.category ||
+    currentReq.scope ||
+    "New Requirement / Change Requirement";
   
   const descriptionOfChange = 
     currentReq.functional_scope ||
@@ -104,6 +112,14 @@ export function RequirementPrintModal({ isOpen, onClose, requirement }: Requirem
 
   const amendmentVersion = currentReq.amendment_version || currentReq.amendmentVersion || 0;
   const revisedDetails = currentReq.revised_details || currentReq.revisedDetails || null;
+
+  const signoffMatrixRows: Array<{ departmentName: string; userName: string }> =
+    Array.isArray(currentReq.combined_signature_rows) && currentReq.combined_signature_rows.length > 0
+      ? currentReq.combined_signature_rows
+      : approvalFlow.map((f: any) => ({
+          departmentName: f?.department?.name || "—",
+          userName: f?.approver?.full_name || "—",
+        }));
 
   // Print triggering function using dedicated print window with standard A4 typography
   const handlePrint = () => {
@@ -402,6 +418,30 @@ export function RequirementPrintModal({ isOpen, onClose, requirement }: Requirem
             </div>
           </div>
 
+          ${signoffMatrixRows.length > 0 ? `
+          <div class="section-title" style="margin-top: 26px;">Department &amp; User Sign-Off Sequence</div>
+          <table class="doc-table">
+            <thead>
+              <tr>
+                <th style="width: 10%;">Sr No.</th>
+                <th style="width: 30%;">Department Name</th>
+                <th style="width: 30%;">User Name</th>
+                <th style="width: 30%;">User Signature</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${signoffMatrixRows.map((row, idx) => `
+              <tr>
+                <td style="text-align: center; height: 42px; vertical-align: middle;">${idx + 1}</td>
+                <td style="vertical-align: middle;">${row.departmentName || "—"}</td>
+                <td style="vertical-align: middle;">${row.userName || "—"}</td>
+                <td style="height: 42px;">&nbsp;</td>
+              </tr>
+              `).join("")}
+            </tbody>
+          </table>
+          ` : ""}
+
           <div class="doc-footer">
             Generated on ${formatDateTime(new Date().toISOString())}
           </div>
@@ -607,6 +647,34 @@ export function RequirementPrintModal({ isOpen, onClose, requirement }: Requirem
                 <div>Authorizing Authority</div>
               </div>
             </div>
+
+            {signoffMatrixRows.length > 0 && (
+              <>
+                <div className="text-sm font-bold text-heading border-b border-border pb-1 mt-6 mb-2">
+                  Department &amp; User Sign-Off Sequence
+                </div>
+                <table className="w-full border-collapse border border-border text-xs mb-4">
+                  <thead>
+                    <tr className="bg-elevated text-foreground">
+                      <th className="border border-border p-2 text-center w-16">Sr No.</th>
+                      <th className="border border-border p-2 text-left">Department Name</th>
+                      <th className="border border-border p-2 text-left">User Name</th>
+                      <th className="border border-border p-2 text-left w-48">User Signature</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {signoffMatrixRows.map((row, idx) => (
+                      <tr key={`${row.departmentName}-${row.userName}-${idx}`}>
+                        <td className="border border-border p-2 text-center h-12">{idx + 1}</td>
+                        <td className="border border-border p-2">{row.departmentName || "—"}</td>
+                        <td className="border border-border p-2">{row.userName || "—"}</td>
+                        <td className="border border-border p-2 h-12">&nbsp;</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
           </div>
         </div>
 

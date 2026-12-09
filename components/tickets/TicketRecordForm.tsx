@@ -69,6 +69,8 @@ export function requirementToFormData(req: any): Record<string, any> {
     issueSubtypeId: str(cf.issue_sub_type_id ?? snap.issueSubtypeId),
     assetId: str(cf.asset_id ?? snap.assetId),
     priorityId: str(req.priority_id ?? snap.priority),
+    departmentId: str(req.department_id ?? cf.department_id ?? snap.departmentId),
+    requesterId: str(req.requester_id ?? cf.requester_id ?? snap.requesterId),
     subject: str(req.title),
     remark: str(req.objective ?? cf.description ?? snap.description),
     requirement_description: str(req.functional_scope || cf.requirement_details || nested.requirement_description || snap.requirementDescription),
@@ -132,7 +134,8 @@ export function IntakeRecordForm({
   };
 
   const formKey = `${mode}-${version || ""}`;
-  const formProps = { scope, initialData, recordMode: mode, onCancel: () => setMode("view"), onSubmit: handleSubmit };
+  const isRequirementRecord = title.toLowerCase().includes("requirement") || Boolean(initialData?.requirement_description || initialData?.business_reason);
+  const formProps = { scope, initialData, recordMode: mode, forceRequirement: isRequirementRecord, onCancel: () => setMode("view"), onSubmit: handleSubmit };
 
   return (
     <section className="theme-card-structural">

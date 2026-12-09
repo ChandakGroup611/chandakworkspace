@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { AppButton } from "@/components/ui/AppButton";
 import { AppInput } from "@/components/ui/AppInput";
 import { AppBadge } from "@/components/ui/AppBadge";
-import { Users, Plus, RefreshCw, ArrowLeft, ShieldAlert, Trash2, Paperclip, Eye, Download, CheckCircle, PauseCircle, XCircle, FilePlus, Save, Edit2, AlertTriangle, Briefcase, Server, Calendar, Shield, Clock, FileText, Target, Hourglass, ChevronDown, ChevronRight, X, Printer, RotateCcw } from "lucide-react";
+import { Users, Plus, RefreshCw, ArrowLeft, ArrowUp, ArrowDown, ShieldAlert, Trash2, Paperclip, Eye, Download, CheckCircle, PauseCircle, XCircle, FilePlus, Save, Edit2, AlertTriangle, Briefcase, Server, Calendar, Shield, Clock, FileText, Target, Hourglass, ChevronDown, ChevronRight, X, Printer, RotateCcw } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -144,6 +144,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
     impacted_departments: [] as string[],
     department_approvers: {} as Record<string, string[]>,
     signoff_approver_id: "",
+    custom_approval_sequence: [] as Array<{ department_id: string; department_name: string; user_id?: string; user_name: string }>,
     analysis_remarks: ""
   });
 
@@ -262,6 +263,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
           impacted_departments: data.custom_fields?.impacted_departments || [],
           department_approvers: data.custom_fields?.department_approvers || {},
           signoff_approver_id: data.custom_fields?.signoff_approver_id || "",
+          custom_approval_sequence: Array.isArray(data.custom_fields?.custom_approval_sequence) ? data.custom_fields.custom_approval_sequence : [],
           analysis_remarks: ""
         });
 
@@ -582,7 +584,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
     setFormData(newFormData);
   };
 
-  const handleSaveSection = async (section: 'classification' | 'scope' | 'domain' | 'timelines' | 'approval') => {
+  const handleSaveSection = async (section: 'classification' | 'scope' | 'domain' | 'timelines' | 'approval' | 'custom_sequence') => {
     setSavingSection(section);
     setError(null);
     try {
@@ -905,7 +907,13 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-[12.5px] font-medium text-accent-soft-text">{requirement.code || reqId}</span>
-              <StatusBadge status={requirement.approval_status || requirement.status?.name || "Draft"} />
+              <StatusBadge
+                status={
+                  requirement.approval_status === 'In Progress' && (approvalFlow?.some((f: any) => f.status === 'Approved') || linkedTasks.length > 0)
+                    ? 'Approved'
+                    : (requirement.approval_status || requirement.status?.name || "Draft")
+                }
+              />
               {requirement.amendment_version > 0 && (
                 <span className="rounded bg-sunken px-1.5 text-[12px] leading-5 text-subtle" title="Amendment version">v{requirement.amendment_version}</span>
               )}
@@ -2515,6 +2523,209 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
 
                 </div>
                 )}
+
+                {/* Custom Department & User Name Sequence (Print Sign-Off) */}
+                {(() => {
+                  const customSeq: Array<{ department_id: string; department_name: string; user_id?: string; user_name: string }> =
+                    Array.isArray(formData.custom_approval_sequence) ? formData.custom_approval_sequence : [];
+                  const editCustomSeq =
+                    canEditSections && (!hasApprovedStage || editingSection === 'custom_sequence' || editingSection === 'ALL');
+
+                  const updateCustomSeq = (next: typeof customSeq) =>
+                    setFormData((prev: any) => ({ ...prev, custom_approval_sequence: next }));
+
+                  return (
+                    <div className="p-4 rounded-xl bg-surface border border-border space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                            <Users className="w-3.5 h-3.5 text-accent-soft-text" /> Custom department &amp; user sequence (print sign-off)
+                          </span>
+                          <p className="text-[11.5px] text-muted mt-0.5">
+                            Appended after the impacted departments sequence on the printed Change Order table.
+                          </p>
+                        </div>
+                        {canEditSections && hasApprovedStage && (
+                          <div className="flex items-center gap-2">
+                            {editCustomSeq ? (
+                              <>
+                                <AppButton
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => {
+                                    setEditingSection(null);
+                                    loadData({ silent: true });
+                                  }}
+                                  disabled={savingSection === 'custom_sequence'}
+                                >
+                                  Cancel
+                                </AppButton>
+                                <AppButton
+                                  type="button"
+                                  variant="primary"
+                                  size="sm"
+                                  isLoading={savingSection === 'custom_sequence'}
+                                  onClick={() => handleSaveSection('custom_sequence')}
+                                  leftIcon={<Save className="h-3.5 w-3.5" />}
+                                >
+                                  Save sequence
+                                </AppButton>
+                              </>
+                            ) : (
+                              <AppButton
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setEditingSection('custom_sequence')}
+                                leftIcon={<Edit2 className="h-3.5 w-3.5" />}
+                              >
+                                Edit
+                              </AppButton>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      <datalist id="req-custom-seq-users">
+                        {(masters.users || []).map((u: any) => (
+                          <option key={u.id} value={u.full_name || u.name || ''} />
+                        ))}
+                      </datalist>
+
+                      {customSeq.length === 0 ? (
+                        <div className="text-xs text-muted py-2">
+                          No custom department/user rows added.
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          {customSeq.map((row, idx) => (
+                            <div key={idx} className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center p-2.5 rounded-lg bg-elevated/40 border border-border">
+                              <div className="md:col-span-1 text-xs font-semibold text-accent-soft-text tabular">
+                                #{idx + 1}
+                              </div>
+                              <div className="md:col-span-5">
+                                {editCustomSeq ? (
+                                  <select
+                                    aria-label={`Custom sequence ${idx + 1} department`}
+                                    value={row.department_id || ""}
+                                    onChange={(e) => {
+                                      const deptId = e.target.value;
+                                      const dept = (masters.departments || []).find((d: any) => d.id === deptId);
+                                      const next = [...customSeq];
+                                      next[idx] = {
+                                        ...row,
+                                        department_id: deptId,
+                                        department_name: dept?.name || "",
+                                      };
+                                      updateCustomSeq(next);
+                                    }}
+                                    className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-xs text-foreground"
+                                  >
+                                    <option value="">Select department</option>
+                                    {(masters.departments || []).map((d: any) => (
+                                      <option key={d.id} value={d.id}>{d.name}</option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <span className="text-xs font-medium text-foreground">{row.department_name || '—'}</span>
+                                )}
+                              </div>
+                              <div className="md:col-span-4">
+                                {editCustomSeq ? (
+                                  <input
+                                    type="text"
+                                    list="req-custom-seq-users"
+                                    aria-label={`Custom sequence ${idx + 1} user name`}
+                                    placeholder="Select or enter user name"
+                                    value={row.user_name || ""}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      const matched = (masters.users || []).find(
+                                        (u: any) => (u.full_name || u.name || "").toLowerCase() === val.trim().toLowerCase()
+                                      );
+                                      const next = [...customSeq];
+                                      next[idx] = {
+                                        ...row,
+                                        user_id: matched?.id || undefined,
+                                        user_name: val,
+                                      };
+                                      updateCustomSeq(next);
+                                    }}
+                                    className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-xs text-foreground placeholder:text-muted"
+                                  />
+                                ) : (
+                                  <span className="text-xs text-foreground">{row.user_name || '—'}</span>
+                                )}
+                              </div>
+                              {editCustomSeq && (
+                                <div className="md:col-span-2 flex items-center justify-end gap-1">
+                                  <AppButton
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label="Move row up"
+                                    disabled={idx === 0}
+                                    onClick={() => {
+                                      const next = [...customSeq];
+                                      [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                                      updateCustomSeq(next);
+                                    }}
+                                  >
+                                    <ArrowUp className="h-3.5 w-3.5" />
+                                  </AppButton>
+                                  <AppButton
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label="Move row down"
+                                    disabled={idx === customSeq.length - 1}
+                                    onClick={() => {
+                                      const next = [...customSeq];
+                                      [next[idx + 1], next[idx]] = [next[idx], next[idx + 1]];
+                                      updateCustomSeq(next);
+                                    }}
+                                  >
+                                    <ArrowDown className="h-3.5 w-3.5" />
+                                  </AppButton>
+                                  <AppButton
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label="Remove row"
+                                    onClick={() => updateCustomSeq(customSeq.filter((_, i) => i !== idx))}
+                                    className="text-danger-text hover:bg-danger-soft"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </AppButton>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {editCustomSeq && (
+                        <div>
+                          <AppButton
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            leftIcon={<Plus className="h-3.5 w-3.5" />}
+                            onClick={() =>
+                              updateCustomSeq([
+                                ...customSeq,
+                                { department_id: "", department_name: "", user_id: undefined, user_name: "" },
+                              ])
+                            }
+                          >
+                            Add department &amp; user
+                          </AppButton>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             </AppCard>
 

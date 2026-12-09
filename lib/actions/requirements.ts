@@ -419,19 +419,78 @@ export async function fetchRequirements(workspaceId?: string | null) {
   }
 
   if (filtered && filtered.length > 0) {
-    const creatorIds = [...new Set(filtered.map((d: any) => d.creator_id).filter(Boolean))];
-    if (creatorIds.length > 0) {
-      const { data: users } = await supabaseAdmin.from('user_master').select('id, full_name').in('id', creatorIds);
+    const reqIds = filtered.map((d: any) => d.id).filter(Boolean);
+    const { data: reqTaskLinks } = await supabaseAdmin
+      .from('requirement_tasks')
+      .select(`
+        requirement_id,
+        linked_at,
+        task:tasks(
+          id,
+          task_code,
+          subject,
+          assigned_to,
+          is_deleted,
+          status:status_master(name:status_name, status_color, is_closed)
+        )
+      `)
+      .in('requirement_id', reqIds)
+      .order('linked_at', { ascending: false });
+
+    const userIds = new Set<string>();
+    filtered.forEach((d: any) => {
+      if (d.creator_id) userIds.add(d.creator_id);
+    });
+    (reqTaskLinks || []).forEach((link: any) => {
+      if (link?.task && !link.task.is_deleted && link.task.assigned_to) {
+        userIds.add(link.task.assigned_to);
+      }
+    });
+
+    const userMap: Record<string, any> = {};
+    if (userIds.size > 0) {
+      const { data: users } = await supabaseAdmin
+        .from('user_master')
+        .select('id, full_name')
+        .in('id', Array.from(userIds));
       if (users) {
-        const userMap: Record<string, any> = {};
-        users.forEach((u: any) => userMap[u.id] = u);
-        filtered.forEach((d: any) => {
-          if (d.creator_id && userMap[d.creator_id]) {
-            (d as any).creator = userMap[d.creator_id];
-          }
+        users.forEach((u: any) => {
+          userMap[u.id] = u;
         });
       }
     }
+
+    const linksByReq: Record<string, any[]> = {};
+    (reqTaskLinks || []).forEach((link: any) => {
+      if (!link?.requirement_id || !link?.task || link.task.is_deleted) return;
+      if (!linksByReq[link.requirement_id]) linksByReq[link.requirement_id] = [];
+      linksByReq[link.requirement_id].push(link.task);
+    });
+
+    filtered.forEach((d: any) => {
+      if (d.creator_id && userMap[d.creator_id]) {
+        (d as any).creator = userMap[d.creator_id];
+      }
+      const linkedTasks = linksByReq[d.id] || [];
+      const taskAssignees = Array.from(
+        new Set(
+          linkedTasks
+            .map((t: any) => (t.assigned_to ? userMap[t.assigned_to]?.full_name : null))
+            .filter((name: any): name is string => Boolean(name && String(name).trim()))
+        )
+      );
+      const taskStatuses = Array.from(
+        new Set(
+          linkedTasks
+            .map((t: any) => t.status?.name)
+            .filter((s: any): s is string => Boolean(s && String(s).trim()))
+        )
+      );
+      (d as any).linked_task_assignees = taskAssignees;
+      (d as any).linked_task_statuses = taskStatuses;
+      (d as any).task_status_summary = taskStatuses.length > 0 ? taskStatuses.join(', ') : '—';
+      (d as any).has_active_tasks = linkedTasks.some((t: any) => !t.status?.is_closed);
+    });
   }
 
   return filtered ? JSON.parse(JSON.stringify(filtered)) : [];
@@ -691,7 +750,10 @@ export async function submitRequirementAnalysis(reqId: string, payload: any, per
       estimated_cost: payload.estimated_cost,
       impacted_departments: payload.impacted_departments,
       department_approvers: payload.department_approvers,
-      signoff_approver_id: payload.signoff_approver_id
+      signoff_approver_id: payload.signoff_approver_id,
+      custom_approval_sequence: Array.isArray(payload.custom_approval_sequence)
+        ? payload.custom_approval_sequence
+        : (existingCustomFields.custom_approval_sequence || [])
     },
     updated_at: new Date().toISOString()
   };
@@ -1021,6 +1083,8 @@ export async function updateRequirementIntakeForm(reqId: string, form: Record<st
   customFields.issue_type_id = clean(form.issueTypeId);
   customFields.issue_sub_type_id = clean(form.issueSubtypeId);
   customFields.asset_id = clean(form.assetId);
+  if (form.departmentId !== undefined) customFields.department_id = clean(form.departmentId);
+  if (form.requesterId !== undefined) customFields.requester_id = clean(form.requesterId);
 
   const update: Record<string, any> = {
     title: clean(form.subject),
@@ -1028,6 +1092,8 @@ export async function updateRequirementIntakeForm(reqId: string, form: Record<st
     functional_scope: clean(form.requirement_description),
     requirement_reason: clean(form.business_reason),
     priority_id: clean(form.priorityId),
+    ...(clean(form.departmentId) ? { department_id: clean(form.departmentId) } : {}),
+    ...(clean(form.requesterId) ? { requester_id: clean(form.requesterId) } : {}),
     software_system_id: clean(form.systemId),
     module_id: clean(form.moduleId),
     sub_module_id: clean(form.submoduleId),
@@ -1062,7 +1128,7 @@ export async function updateRequirementIntakeForm(reqId: string, form: Record<st
 
 export async function saveRequirementSection(
   reqId: string,
-  section: 'classification' | 'scope' | 'domain' | 'timelines' | 'approval',
+  section: 'classification' | 'scope' | 'domain' | 'timelines' | 'approval' | 'custom_sequence',
   data: Record<string, any>
 ) {
   const performedBy = await signedInUserId();
@@ -1140,6 +1206,12 @@ export async function saveRequirementSection(
     cf.impacted_departments = Array.isArray(data.impacted_departments) ? data.impacted_departments : [];
     cf.department_approvers = data.department_approvers || {};
     cf.signoff_approver_id = data.signoff_approver_id || null;
+    if (Array.isArray(data.custom_approval_sequence)) {
+      cf.custom_approval_sequence = data.custom_approval_sequence;
+    }
+    update.custom_fields = cf;
+  } else if (section === 'custom_sequence') {
+    cf.custom_approval_sequence = Array.isArray(data.custom_approval_sequence) ? data.custom_approval_sequence : [];
     update.custom_fields = cf;
   }
 
@@ -1657,16 +1729,16 @@ export async function createTaskFromRequirement(reqId: string, workspaceId: stri
     workspace_id: workspaceId
   }, user.id);
 
-  // Update requirement status to 'In Progress' (and REQ_DEVELOPMENT) when a linked task is created
+  // Advance execution stage status (REQ_DEVELOPMENT) without overwriting Requirement approval_status
   const { data: reqData } = await supabaseAdmin.from('requirements').select('approval_status').eq('id', reqId).single();
   if (reqData && (reqData.approval_status === 'Approved' || reqData.approval_status === 'Pending UAT')) {
     const devStatus = await resolveRequirementStatusByCode('REQ_DEVELOPMENT');
-    await supabaseAdmin.from('requirements').update({
-      approval_status: 'In Progress',
-      ...(devStatus ? { status_id: devStatus.id } : {}),
-      updated_at: new Date().toISOString()
-    }).eq('id', reqId);
-    await logActivityEvent('REQUIREMENT', reqId, 'STATUS_UPDATE', { status: reqData.approval_status }, { status: 'In Progress' }, user.id);
+    if (devStatus) {
+      await supabaseAdmin.from('requirements').update({
+        status_id: devStatus.id,
+        updated_at: new Date().toISOString()
+      }).eq('id', reqId);
+    }
   }
   await recalculateRequirementCompletion(reqId);
 
@@ -1934,12 +2006,67 @@ export async function fetchRequirementPrintDetails(reqId: string) {
   const baseReq = await fetchRequirement(reqId);
   if (!baseReq) return null;
 
-  const [flowData, linkedTasks, ticketLinksRes, logs] = await Promise.all([
+  const [flowData, linkedTasks, ticketLinksRes, logs, allDeptsRes, allUsersRes] = await Promise.all([
     fetchRequirementApprovalFlow(reqId),
     fetchLinkedTasks(reqId),
     supabaseAdmin.from('ticket_requirements').select('ticket_id').eq('requirement_id', reqId),
     fetchRequirementAuditLogs(reqId),
+    supabaseAdmin.from('departments').select('id, name').eq('is_deleted', false),
+    supabaseAdmin.from('user_master').select('id, full_name').eq('is_deleted', false),
   ]);
+
+  let issueTypeName: string | null = null;
+  const rawIssueTypeId = baseReq.custom_fields?.issue_type_id || baseReq.intake_snapshot?.issueTypeId;
+  if (!baseReq.category?.name && rawIssueTypeId) {
+    const { data: itRow } = await supabaseAdmin
+      .from('issue_types')
+      .select('name')
+      .eq('id', rawIssueTypeId)
+      .maybeSingle();
+    issueTypeName = itRow?.name || null;
+  }
+
+  const deptNameMap = new Map<string, string>((allDeptsRes.data || []).map((d: any) => [d.id, d.name]));
+  const userNameMap = new Map<string, string>((allUsersRes.data || []).map((u: any) => [u.id, u.full_name]));
+
+  // Build ordered Impacted Departments + Approver rows
+  const impactedSequenceRows: Array<{ departmentName: string; userName: string }> = [];
+  if (Array.isArray(flowData) && flowData.length > 0) {
+    flowData.forEach((f: any) => {
+      impactedSequenceRows.push({
+        departmentName: f?.department?.name || '—',
+        userName: f?.approver?.full_name || '—',
+      });
+    });
+  } else if (Array.isArray(baseReq.custom_fields?.impacted_departments)) {
+    const approverMap = baseReq.custom_fields?.department_approvers || {};
+    baseReq.custom_fields.impacted_departments.forEach((deptId: string) => {
+      const deptName = deptNameMap.get(deptId) || '—';
+      const userIds: string[] = Array.isArray(approverMap[deptId]) ? approverMap[deptId] : [];
+      if (userIds.length > 0) {
+        userIds.forEach((uid: string) => {
+          impactedSequenceRows.push({
+            departmentName: deptName,
+            userName: userNameMap.get(uid) || '—',
+          });
+        });
+      } else {
+        impactedSequenceRows.push({ departmentName: deptName, userName: '—' });
+      }
+    });
+  }
+
+  const customSeqRaw = Array.isArray(baseReq.custom_fields?.custom_approval_sequence)
+    ? baseReq.custom_fields.custom_approval_sequence
+    : [];
+  const customSequenceRows: Array<{ departmentName: string; userName: string }> = customSeqRaw
+    .filter((row: any) => (row?.department_name && String(row.department_name).trim()) || (row?.user_name && String(row.user_name).trim()))
+    .map((row: any) => ({
+      departmentName: String(row.department_name || deptNameMap.get(row.department_id) || '—').trim(),
+      userName: String(row.user_name || (row.user_id ? userNameMap.get(row.user_id) : '') || '—').trim(),
+    }));
+
+  const combinedSignatureRows = [...impactedSequenceRows, ...customSequenceRows];
 
   const ticketIds = new Set<string>();
   if (baseReq.source_ticket_id) ticketIds.add(baseReq.source_ticket_id);
@@ -1993,6 +2120,8 @@ export async function fetchRequirementPrintDetails(reqId: string) {
       linked_task_assignees: taskAssignees,
       ticket_assignees: Array.from(new Set(ticketAssignees)),
       approval_remarks: approvalRemarksText,
+      issue_type_name: issueTypeName,
+      combined_signature_rows: combinedSignatureRows,
     })
   );
 }

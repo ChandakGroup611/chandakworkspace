@@ -145,6 +145,14 @@ export async function fetchMastersByScope(scopeId: string) {
     if (item) results[item.key] = item.data;
   });
 
+  // Include active departments and users so requirement origin fields are immediately populated
+  const [deptsRes, usersRes] = await Promise.all([
+    supabaseAdmin.from("departments").select("id, name").eq("is_deleted", false).order("name"),
+    supabaseAdmin.from("user_master").select("id, full_name, department_id").eq("is_active", true).eq("is_deleted", false).order("full_name"),
+  ]);
+  results.departments = deptsRes.data || [];
+  results.users = usersRes.data || [];
+
   mastersCacheByScope.set(scopeId, { data: results, timestamp: now });
   return results;
 }
