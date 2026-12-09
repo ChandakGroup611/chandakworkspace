@@ -14,13 +14,13 @@ import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { getAllowedDmacProjectIds, requireDesign, safeStorageSegment } from "@/lib/permissions/design-guard";
 import { notifyDrawingEvent } from "@/lib/dmac/notify";
 import {
-  createPreApprovalDesignTaskForDrawing,
   initiateDrawingCoordinationOnApproval,
   syncTrackerOnRevisionResubmitted,
 } from "@/lib/dmac/coordination-internal";
 import { getDesignModuleUsers } from "@/lib/dmac/design-users-internal";
 import { recordDesignFieldAudit } from "@/lib/design/field-audit";
 import { autoMatchDrawingToExpectedDeliverable } from "@/lib/actions/design-cockpit";
+import { addDaysYYYYMMDD, todayIST } from "@/lib/utils/date-utils";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_FILE_BYTES = 28 * 1024 * 1024; // the server action body limit is 30 MB
@@ -837,21 +837,6 @@ export async function submitNewDrawingAction(formData: FormData): Promise<
         referenceNumber: referenceNumberRaw || null,
       }).catch(() => {});
 
-      let senderTeamIds: string[] = [];
-      try {
-        senderTeamIds = JSON.parse(String(formData.get("senderTeamIds") || "[]")).filter((x: unknown) => typeof x === "string" && UUID_RE.test(x));
-      } catch {
-        senderTeamIds = [];
-      }
-      const dueDateParam = dateOrNull("plannedApprovalDate");
-      const taskCreated = await createPreApprovalDesignTaskForDrawing({
-        drawingId: drawingId as string,
-        actorId: user.id,
-        actorEmail: user.email || null,
-        senderTeamIds,
-        dueDateIso: dueDateParam ? `${dueDateParam}T18:00:00.000Z` : null,
-      }).catch(() => ({ trackerId: undefined, taskId: undefined }));
-
       await notifyDrawingEvent("Drawing Submitted", drawingId as string, user.id, { revision: (rev as any)?.revision || "R0" });
       return {
         success: true,
@@ -861,8 +846,6 @@ export async function submitNewDrawingAction(formData: FormData): Promise<
           drawingNumber,
           revision: (rev as any)?.revision || "R0",
           submitted: true,
-          taskId: taskCreated.taskId,
-          trackerId: taskCreated.trackerId,
         },
       };
     } catch (subErr: any) {
@@ -1067,8 +1050,8 @@ function addMonthsIsoDate(yyyyMmDd: string, monthsToAdd: number): string {
 }
 
 /**
- * Auto-creates monthly recurring placeholder drawings (`NOT_SUBMITTED`) + linked Workflow Tasks
- * + SLA due dates + mail reminders for all subsequent floors after the 1st floor drawing.
+ * Auto-creates monthly recurring approval schedule entries (`NOT_SUBMITTED`, Drawing Missing)
+ * anchored to `baseSubmissionDate`. Design Tasks are NOT created until a drawing is uploaded & approved.
  */
 export async function scheduleRecurringFloorDrawingsAction(params: {
   projectId: string;
@@ -1080,8 +1063,9 @@ export async function scheduleRecurringFloorDrawingsAction(params: {
   subPackage?: string | null;
   drawingType?: string | null;
   consultantName?: string | null;
-  floors: Array<{ id: string; code: string }>;
-}): Promise<ActionResult<{ createdCount: number; items: Array<{ floorCode: string; drawingNumber: string; scheduledDate: string; taskId: string }> }>> {
+  referenceNumber?: string | null;
+  floors: Array<{ id: string; code: string; monthOffset?: number }>;
+}): Promise<ActionResult<{ createdCount: number; items: Array<{ floorCode: string; drawingNumber: string; drawingId: string; scheduledDate: string; taskId?: string }> }>> {
   try {
     const project = await resolveProject(params.projectId);
     const user = await requireDesign("drawings", [scopeOf(project)]);
@@ -1092,14 +1076,15 @@ export async function scheduleRecurringFloorDrawingsAction(params: {
       return { success: true, data: { createdCount: 0, items: [] } };
     }
 
-    const { createAutoScheduledFloorTaskAndTracker } = await import("@/lib/dmac/coordination-internal");
-    const items: Array<{ floorCode: string; drawingNumber: string; scheduledDate: string; taskId: string }> = [];
+    const items: Array<{ floorCode: string; drawingNumber: string; drawingId: string; scheduledDate: string; taskId?: string }> = [];
 
     for (let idx = 0; idx < params.floors.length; idx++) {
       const fl = params.floors[idx];
-      const monthOffset = idx + 1;
+      const monthOffset = typeof fl.monthOffset === "number" ? fl.monthOffset : idx + 1;
       const scheduledSub = addMonthsIsoDate(params.baseSubmissionDate, monthOffset);
-      const scheduledApp = params.baseApprovalDate ? addMonthsIsoDate(params.baseApprovalDate, monthOffset) : null;
+      const scheduledApp = params.baseApprovalDate
+        ? addMonthsIsoDate(params.baseApprovalDate, monthOffset)
+        : addDaysYYYYMMDD(scheduledSub, 7);
       const floorTitle = `${params.title.trim()} (${fl.code})`;
 
       const { data: drawingId, error: regErr } = await supabaseAdmin.rpc("fn_dmac_register_drawing", {
@@ -1118,7 +1103,7 @@ export async function scheduleRecurringFloorDrawingsAction(params: {
         p_reviewer: null,
         p_consultant_name: params.consultantName || null,
         p_sub_package: params.subPackage || null,
-        p_reference_number: null,
+        p_reference_number: params.referenceNumber || null,
         p_drawing_date: scheduledSub,
         p_drawing_type: params.drawingType || null,
       });
@@ -1131,21 +1116,25 @@ export async function scheduleRecurringFloorDrawingsAction(params: {
         .single();
       const drawingNumber = String(created?.drawing_number || "");
 
-      const { taskId } = await createAutoScheduledFloorTaskAndTracker({
-        drawingId: drawingId as string,
-        drawingNumber,
-        drawingTitle: floorTitle,
-        projectId: project.id,
-        departmentId: params.departmentId,
-        subPackage: params.subPackage || null,
-        actorId: user.id,
-        actorEmail: user.email || null,
-        scheduledDateIso: `${scheduledSub}T09:00:00.000Z`,
-        generationNo: monthOffset + 1,
-        floorCode: fl.code,
-      });
+      await recordDesignFieldAudit([
+        {
+          drawingId: drawingId as string,
+          drawingNumber,
+          revisionNo: 0,
+          entityType: "APPROVAL",
+          action: "MONTHLY_APPROVAL_SCHEDULED",
+          fieldName: "planned_submission_date",
+          fieldLabel: "Scheduled Approval Track Date",
+          oldValue: null,
+          newValue: scheduledSub,
+          oldDisplay: "Not scheduled",
+          newDisplay: `Scheduled for ${scheduledSub} (Drawing Missing until uploaded)`,
+          actorId: user.id,
+          actorEmail: user.email || null,
+        },
+      ]).catch(() => {});
 
-      items.push({ floorCode: fl.code, drawingNumber, scheduledDate: scheduledSub, taskId });
+      items.push({ floorCode: fl.code, drawingNumber, drawingId: drawingId as string, scheduledDate: scheduledSub });
     }
 
     return { success: true, data: { createdCount: items.length, items } };
@@ -1196,7 +1185,17 @@ export async function reviewDrawingRevisionAction(params: {
         .from("dmac_drawing_revisions").select("id").eq("drawing_id", d.id).eq("is_superseded", false).maybeSingle();
       revisionId = cur?.id || null;
     }
-    if (!revisionId) throw new Error("Nothing has been submitted for this drawing yet.");
+    if (!revisionId) throw new Error("Drawing is Missing — attach a drawing sheet before approving or reviewing.");
+
+    if (params.decisionCode === "A" || params.decisionCode === "B") {
+      const { count: fileCount } = await supabaseAdmin
+        .from("dmac_revision_files")
+        .select("id", { count: "exact", head: true })
+        .eq("revision_id", revisionId);
+      if (!fileCount || fileCount === 0) {
+        throw new Error("Drawing is Missing — attach a drawing sheet before approving.");
+      }
+    }
 
     // Reviewers named in the project's approval chain (or their delegates) may decide their
     // stage without the general GFC-approval right. Everyone else needs it.
@@ -1662,5 +1661,217 @@ export async function fetchLiveGfcHandoverAction(): Promise<{
     return { success: true, releases };
   } catch (err) {
     return { success: false, releases: [], error: fail(err, "Failed to load GFC handover data").error };
+  }
+}
+
+export type ApprovalSlaCode = "SCHEDULED" | "MISSING_OVERDUE" | "WITHIN_SLA" | "DUE_SOON" | "SLA_BREACHED" | "COMPLETED";
+
+export interface DesignApprovalQueueRow {
+  drawingId: string;
+  legacyDrawingId: string | null;
+  drawingNumber: string;
+  title: string;
+  referenceNumber: string | null;
+  projectId: string;
+  projectName: string;
+  projectCode: string | null;
+  buildingName: string | null;
+  departmentId: string;
+  disciplineName: string;
+  subPackage: string | null;
+  consultantName: string | null;
+  drawingType: string | null;
+  currentStatus: "NOT_SUBMITTED" | "UNDER_REVIEW" | "RETURNED" | "APPROVED" | "GFC" | string;
+  latestRevNo: number | null;
+  displayRev: string;
+  hasAttachment: boolean;
+  primaryFileId: string | null;
+  primaryFileName: string | null;
+  primaryFileMime: string | null;
+  cadFileId: string | null;
+  cadFileName: string | null;
+  plannedSubmissionDate: string | null;
+  plannedApprovalDate: string | null;
+  drawingDate: string | null;
+  submittedAt: string | null;
+  approvedAt: string | null;
+  changeSummary: string | null;
+  openCommentsCount: number;
+  trackerId: string | null;
+  taskCode: string | null;
+  taskCoordinationStatus: string | null;
+  isTaskClosed: boolean;
+  approvalSlaCode: ApprovalSlaCode;
+  approvalSlaLabel: string;
+  createdAt: string | null;
+}
+
+/**
+ * Rich Design Approvals queue backed by dmac_drawings + revisions + files + coordination tracker.
+ * Surfaces both uploaded drawings (UNDER_REVIEW / RETURNED / APPROVED / GFC) and scheduled drawings
+ * awaiting attachment (NOT_SUBMITTED -> "Drawing is Missing") with Track-date SLA state.
+ */
+export async function fetchDesignApprovalsQueueAction(): Promise<{
+  success: boolean;
+  rows: DesignApprovalQueueRow[];
+  error?: string;
+}> {
+  try {
+    const user = await requireDesign("any");
+    const allowedDmacProjIds = await getAllowedDmacProjectIds(user.id);
+
+    let q = supabaseAdmin
+      .from("dmac_drawings")
+      .select(`
+        id, project_id, building_id, department_id, drawing_number, title, current_status, latest_rev_no,
+        planned_submission_date, planned_approval_date, consultant_name, sub_package, reference_number,
+        drawing_date, drawing_type, legacy_drawing_id, created_at, status_changed_at,
+        dmac_projects ( id, code, name ),
+        dmac_buildings ( id, code, name ),
+        dmac_departments ( id, code, name )
+      `)
+      .is("deleted_at", null)
+      .order("planned_submission_date", { ascending: true, nullsFirst: false })
+      .order("created_at", { ascending: false })
+      .limit(500);
+
+    if (allowedDmacProjIds) {
+      const ids = Array.from(allowedDmacProjIds);
+      if (ids.length === 0) return { success: true, rows: [] };
+      q = q.in("project_id", ids);
+    }
+
+    const { data: drawings, error } = await q;
+    if (error) throw error;
+    const list = drawings || [];
+    if (list.length === 0) return { success: true, rows: [] };
+
+    const drawingIds = list.map((d: any) => d.id);
+    const [revsRes, trackersRes] = await Promise.all([
+      supabaseAdmin
+        .from("dmac_drawing_revisions")
+        .select("id, drawing_id, rev_no, submitted_at, change_summary, is_superseded, dmac_revision_files(id, file_role, file_name, mime_type)")
+        .in("drawing_id", drawingIds)
+        .eq("is_superseded", false),
+      supabaseAdmin
+        .from("drawing_coordination_tracker")
+        .select("id, drawing_id, task_code, coordination_status_code, is_closed, approved_at")
+        .in("drawing_id", drawingIds)
+        .eq("is_deleted", false),
+    ]);
+
+    const revByDrawing = new Map<string, any>();
+    const activeRevIds: string[] = [];
+    for (const r of (revsRes.data || []) as any[]) {
+      revByDrawing.set(r.drawing_id, r);
+      activeRevIds.push(r.id);
+    }
+
+    const openCommentsByRev = new Map<string, number>();
+    if (activeRevIds.length > 0) {
+      const { data: openComments } = await supabaseAdmin
+        .from("dmac_drawing_comments")
+        .select("revision_id")
+        .in("revision_id", activeRevIds)
+        .eq("status", "OPEN");
+      for (const c of (openComments || []) as any[]) {
+        openCommentsByRev.set(c.revision_id, (openCommentsByRev.get(c.revision_id) || 0) + 1);
+      }
+    }
+
+    const trackerByDrawing = new Map<string, any>();
+    for (const t of (trackersRes.data || []) as any[]) {
+      trackerByDrawing.set(t.drawing_id, t);
+    }
+
+    const todayStr = todayIST();
+    const soonLimitStr = addDaysYYYYMMDD(todayStr, 2) || todayStr;
+
+    const rows: DesignApprovalQueueRow[] = list.map((d: any) => {
+      const proj = Array.isArray(d.dmac_projects) ? d.dmac_projects[0] : d.dmac_projects;
+      const bld = Array.isArray(d.dmac_buildings) ? d.dmac_buildings[0] : d.dmac_buildings;
+      const dept = Array.isArray(d.dmac_departments) ? d.dmac_departments[0] : d.dmac_departments;
+      const rev = revByDrawing.get(d.id);
+      const files: any[] = Array.isArray(rev?.dmac_revision_files) ? rev.dmac_revision_files : [];
+      const primary = files.find((f) => f.file_role === "PRIMARY_PDF") || files[0] || null;
+      const cad = files.find((f) => f.file_role === "CAD_DWG") || null;
+      const tracker = trackerByDrawing.get(d.id);
+
+      const hasAttachment = Boolean(primary?.id);
+      const st = String(d.current_status || "NOT_SUBMITTED");
+      const plannedSub: string | null = d.planned_submission_date || null;
+      const plannedApp: string | null = d.planned_approval_date || (plannedSub ? addDaysYYYYMMDD(plannedSub, 7) : null);
+
+      let approvalSlaCode: ApprovalSlaCode = "WITHIN_SLA";
+      let approvalSlaLabel = "Within SLA";
+
+      if (st === "APPROVED" || st === "GFC") {
+        approvalSlaCode = "COMPLETED";
+        approvalSlaLabel = st === "GFC" ? "GFC released" : "Approved";
+      } else if (!hasAttachment || st === "NOT_SUBMITTED") {
+        if (plannedSub && plannedSub > todayStr) {
+          approvalSlaCode = "SCHEDULED";
+          approvalSlaLabel = `Scheduled · Starts ${plannedSub}`;
+        } else {
+          approvalSlaCode = "MISSING_OVERDUE";
+          approvalSlaLabel = plannedSub ? `Drawing missing (Due ${plannedSub})` : "Drawing missing";
+        }
+      } else if (plannedApp) {
+        if (todayStr > plannedApp) {
+          approvalSlaCode = "SLA_BREACHED";
+          approvalSlaLabel = `Approval overdue (Target ${plannedApp})`;
+        } else if (todayStr >= soonLimitStr || plannedApp <= soonLimitStr) {
+          approvalSlaCode = "DUE_SOON";
+          approvalSlaLabel = `Approval due ${plannedApp}`;
+        } else {
+          approvalSlaCode = "WITHIN_SLA";
+          approvalSlaLabel = `Target ${plannedApp}`;
+        }
+      }
+
+      return {
+        drawingId: d.id,
+        legacyDrawingId: d.legacy_drawing_id || null,
+        drawingNumber: d.drawing_number,
+        title: d.title,
+        referenceNumber: d.reference_number || null,
+        projectId: d.project_id,
+        projectName: proj?.name || "",
+        projectCode: proj?.code || null,
+        buildingName: bld?.code && bld.code !== "GEN" ? bld.name : null,
+        departmentId: d.department_id,
+        disciplineName: dept?.name || "",
+        subPackage: d.sub_package || null,
+        consultantName: d.consultant_name || null,
+        drawingType: d.drawing_type || null,
+        currentStatus: st,
+        latestRevNo: d.latest_rev_no ?? null,
+        displayRev: d.latest_rev_no === null || d.latest_rev_no === undefined ? "–" : `R${d.latest_rev_no}`,
+        hasAttachment,
+        primaryFileId: primary?.id || null,
+        primaryFileName: primary?.file_name || null,
+        primaryFileMime: primary?.mime_type || null,
+        cadFileId: cad?.id || null,
+        cadFileName: cad?.file_name || null,
+        plannedSubmissionDate: plannedSub,
+        plannedApprovalDate: plannedApp,
+        drawingDate: d.drawing_date || null,
+        submittedAt: rev?.submitted_at || null,
+        approvedAt: tracker?.approved_at || (st === "APPROVED" || st === "GFC" ? d.status_changed_at : null),
+        changeSummary: rev?.change_summary || null,
+        openCommentsCount: rev?.id ? openCommentsByRev.get(rev.id) || 0 : 0,
+        trackerId: tracker?.id || null,
+        taskCode: tracker?.task_code || null,
+        taskCoordinationStatus: tracker?.coordination_status_code || null,
+        isTaskClosed: Boolean(tracker?.is_closed),
+        approvalSlaCode,
+        approvalSlaLabel,
+        createdAt: d.created_at || null,
+      };
+    });
+
+    return { success: true, rows };
+  } catch (err) {
+    return { success: false, rows: [], error: fail(err, "Failed to load Design Approvals queue").error };
   }
 }

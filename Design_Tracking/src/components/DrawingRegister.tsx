@@ -20,7 +20,8 @@ import {
   Maximize2,
   Sparkles,
   Trash2,
-  PenTool
+  PenTool,
+  Upload
 } from "lucide-react";
 import { toast } from "react-toastify";
 import { DesignMasterStore } from "../services/designMasterStore";
@@ -37,6 +38,7 @@ import { recordReceiverDrawingViewedAction } from "@/lib/actions/drawing-coordin
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { DesignTrashConfirmModal } from "./DesignTrashConfirmModal";
 import { designDate } from "../utils/designDate";
+import { canonicalStatus, statusLabel } from "../utils/coordinationStatus";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { UniversalFilterBar } from "@/components/ui/UniversalFilterBar";
 import { todayIST } from "@/lib/utils/date-utils";
@@ -126,7 +128,15 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
     const filtered = drawings.filter(item => {
       if (selectedDisciplineFilters.length > 0 && !selectedDisciplineFilters.includes(item.discipline)) return false;
       if (selectedProjectFilters.length > 0 && !selectedProjectFilters.includes(item.project)) return false;
-      if (selectedStatusFilters.length > 0 && !selectedStatusFilters.includes(item.status)) return false;
+      if (selectedStatusFilters.length > 0) {
+        const matchesStatus = selectedStatusFilters.some((st) => {
+          if (st === "DRAWING_RECEIVED") {
+            return canonicalStatus(item.coordinationStatusCode || "") === "DRAWING_RECEIVED";
+          }
+          return item.status === st;
+        });
+        if (!matchesStatus) return false;
+      }
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
         const matches = 
@@ -215,11 +225,18 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
         subtitle: "Civil team acknowledged"
       },
       {
+        value: "DRAWING_RECEIVED",
+        label: "Drawing received",
+        count: drawings.filter(d => canonicalStatus(d.coordinationStatusCode || "") === "DRAWING_RECEIVED").length,
+        colorDot: "var(--info)",
+        subtitle: "Opened by receiving department"
+      },
+      {
         value: "Not Submitted",
-        label: "Not Submitted",
-        count: drawings.filter(d => d.status === "Not Submitted").length,
-        colorDot: "var(--muted)",
-        subtitle: "Placeholder / scheduled sheet"
+        label: "Drawing is Missing (Not Submitted)",
+        count: drawings.filter(d => d.status === "Not Submitted" || !d.fileUrl).length,
+        colorDot: "var(--danger)",
+        subtitle: "Scheduled — attach drawing sheet"
       }
     ];
   }, [drawings]);
@@ -288,50 +305,63 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
   };
 
   const handleViewDrawing = async (item: DrawingItem) => {
-    recordReceiverDrawingViewedAction({ drawingId: item.id })
-      .then((vr) => {
+    if (!item.fileUrl) {
+      onOpenReviewModal(item);
+      return;
+    }
+    recordReceiverDrawingViewedAction({ drawingId: item.dmacId || item.id })
+      .then(async (vr) => {
         if (vr.success && vr.autoMarkedReceived) {
-          toast.info(`${item.code} viewed by Receiving Department — marked Received.`);
+          toast.info(`${item.code} viewed by Receiving Department — marked Drawing Received.`);
+          await DesignMasterStore.refreshDrawings();
         }
       })
       .catch(() => {});
-    if (item.fileUrl) {
-      if (item.fileUrl.startsWith("storage:")) {
-        const res = await fetchDesignDrawingSignedUrlAction(item.fileUrl);
-        if (res.success && res.signedUrl) {
-          window.open(res.signedUrl, "_blank", "noopener,noreferrer");
-          return;
-        }
-      } else {
-        window.open(item.fileUrl, "_blank", "noopener,noreferrer");
+    if (item.fileUrl.startsWith("storage:")) {
+      const res = await fetchDesignDrawingSignedUrlAction(item.fileUrl);
+      if (res.success && res.signedUrl) {
+        window.open(res.signedUrl, "_blank", "noopener,noreferrer");
         return;
       }
+    } else {
+      window.open(item.fileUrl, "_blank", "noopener,noreferrer");
+      return;
     }
     setPreviewDrawing(item);
   };
 
   const handleDownloadDrawing = async (item: DrawingItem) => {
-    if (item.fileUrl) {
-      if (item.fileUrl.startsWith("storage:")) {
-        const res = await fetchDesignDrawingSignedUrlAction(item.fileUrl);
-        if (res.success && res.signedUrl) {
-          const a = document.createElement("a");
-          a.href = res.signedUrl;
-          a.download = item.fileName || `${item.code}_${item.revision}.pdf`;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          return;
+    if (!item.fileUrl) {
+      onOpenReviewModal(item);
+      return;
+    }
+    recordReceiverDrawingViewedAction({ drawingId: item.dmacId || item.id })
+      .then(async (vr) => {
+        if (vr.success && vr.autoMarkedReceived) {
+          toast.info(`${item.code} downloaded by Receiving Department — marked Drawing Received.`);
+          await DesignMasterStore.refreshDrawings();
         }
-      } else {
+      })
+      .catch(() => {});
+    if (item.fileUrl.startsWith("storage:")) {
+      const res = await fetchDesignDrawingSignedUrlAction(item.fileUrl);
+      if (res.success && res.signedUrl) {
         const a = document.createElement("a");
-        a.href = item.fileUrl;
+        a.href = res.signedUrl;
         a.download = item.fileName || `${item.code}_${item.revision}.pdf`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
         return;
       }
+    } else {
+      const a = document.createElement("a");
+      a.href = item.fileUrl;
+      a.download = item.fileName || `${item.code}_${item.revision}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      return;
     }
     setPreviewDrawing(item);
   };
@@ -732,13 +762,27 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                       </span>
                     </td>
                     <td className="p-3.5 whitespace-nowrap min-w-[170px]">
-                      <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1 whitespace-nowrap ${getStatusBadge(item.status)}`}>
-                        {item.status === "Approved (GFC)" && <CheckCircle2 className="h-3 w-3 shrink-0" />}
-                        {item.status === "Under Review" && <Clock className="h-3 w-3 shrink-0" />}
-                        {item.status === "Revision Requested" && <AlertCircle className="h-3 w-3 shrink-0" />}
-                        {item.status === "Site Handed Over" && <ShieldCheck className="h-3 w-3 shrink-0" />}
-                        <span className="whitespace-nowrap">{item.status}</span>
-                      </span>
+                      <div className="flex flex-col items-start gap-1">
+                        <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1 whitespace-nowrap ${
+                          !item.fileUrl || item.status === "Not Submitted"
+                            ? "bg-danger-soft text-danger-text border-danger-border"
+                            : getStatusBadge(item.status)
+                        }`}>
+                          {item.status === "Approved (GFC)" && <CheckCircle2 className="h-3 w-3 shrink-0" />}
+                          {item.status === "Under Review" && <Clock className="h-3 w-3 shrink-0" />}
+                          {(item.status === "Revision Requested" || !item.fileUrl || item.status === "Not Submitted") && <AlertCircle className="h-3 w-3 shrink-0" />}
+                          {item.status === "Site Handed Over" && <ShieldCheck className="h-3 w-3 shrink-0" />}
+                          <span className="whitespace-nowrap">
+                            {!item.fileUrl || item.status === "Not Submitted" ? "Drawing is Missing" : item.status}
+                          </span>
+                        </span>
+                        {item.coordinationStatusCode && (
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-info-soft text-info-text border border-info-border whitespace-nowrap">
+                            {item.taskCode ? `${item.taskCode} · ` : ""}
+                            {statusLabel(item.coordinationStatusCode, item.coordinationStatusCode)}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="p-3.5 text-foreground font-medium whitespace-nowrap min-w-[200px]">
                       {item.consultant}
@@ -776,24 +820,38 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                         >
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => handleViewDrawing(item)}
-                          className="h-7 px-2 rounded-lg border border-border bg-surface hover:bg-sunken text-foreground font-semibold text-xs inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
-                          title="Open the drawing file"
-                        >
-                          <ExternalLink className="h-3 w-3 shrink-0" />
-                          <span>Open file</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDownloadDrawing(item)}
-                          className="h-7 px-2 rounded-lg border border-border bg-surface hover:bg-sunken text-foreground font-semibold text-xs inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
-                          title="Download drawing file"
-                        >
-                          <Download className="h-3 w-3 shrink-0" />
-                          <span>Download</span>
-                        </button>
+                        {item.fileUrl ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleViewDrawing(item)}
+                              className="h-7 px-2 rounded-lg border border-border bg-surface hover:bg-sunken text-foreground font-semibold text-xs inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                              title="Open the drawing file"
+                            >
+                              <ExternalLink className="h-3 w-3 shrink-0" />
+                              <span>View Drawing</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadDrawing(item)}
+                              className="h-7 px-2 rounded-lg border border-border bg-surface hover:bg-sunken text-foreground font-semibold text-xs inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                              title="Download drawing file"
+                            >
+                              <Download className="h-3 w-3 shrink-0" />
+                              <span>Download</span>
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onOpenReviewModal(item)}
+                            className="h-7 px-2 rounded-lg border border-danger-border bg-danger-soft text-danger-text hover:opacity-90 font-semibold text-xs inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                            title="Drawing is Missing — attach R0 file"
+                          >
+                            <Upload className="h-3 w-3 shrink-0" />
+                            <span>Drawing is Missing · Attach</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setPreviewDrawing(item)}
@@ -864,7 +922,7 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
           backLabel="Back to Drawing Register"
           headerActions={
             <div className="flex items-center gap-2">
-              {previewDrawing.fileUrl && (
+              {previewDrawing.fileUrl ? (
                 <>
                   <AppButton
                     type="button"
@@ -874,7 +932,7 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                     className="text-xs h-9 font-semibold gap-1.5"
                   >
                     <Eye className="h-3.5 w-3.5" />
-                    <span>View source file</span>
+                    <span>View Drawing</span>
                   </AppButton>
                   <AppButton
                     type="button"
@@ -887,6 +945,11 @@ export const DrawingRegister: React.FC<DrawingRegisterProps> = ({
                     <span>Download file</span>
                   </AppButton>
                 </>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg border border-danger-border bg-danger-soft text-danger-text text-xs font-semibold">
+                  <AlertCircle className="h-3.5 w-3.5" />
+                  <span>Drawing is Missing</span>
+                </span>
               )}
               <AppButton
                 type="button"

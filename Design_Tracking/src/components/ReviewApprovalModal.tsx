@@ -705,6 +705,15 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
               )}
 
               <div className={previewableFile && showSheetPreview ? "xl:col-span-6 space-y-6" : "xl:col-span-12 space-y-6"}>
+            {!previewableFile && status === "NOT_SUBMITTED" && (
+              <div className="p-4 rounded-xl border border-danger-border bg-danger-soft/30 flex items-center gap-3 text-xs">
+                <AlertCircle className="h-5 w-5 text-danger-text shrink-0" />
+                <div>
+                  <div className="font-bold text-danger-text">Drawing is Missing</div>
+                  <div className="text-muted-foreground">No drawing sheet is attached yet. Upload R0 below to submit this drawing for Approval.</div>
+                </div>
+              </div>
+            )}
             {status === "UNDER_REVIEW" && (
               <AppCard className="border-border shadow-xs">
                 <AppCardHeader className="bg-surface/50 border-b border-border pb-3">

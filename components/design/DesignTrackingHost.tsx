@@ -719,6 +719,7 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
               drawings={accessibleDrawings}
               onOpenReviewModal={(drawing) => setSelectedDrawingForReview(drawing)}
               onOpenMarkupStudio={(drawing) => void handleOpenMarkupStudio(drawing)}
+              onRefreshDrawings={() => DesignMasterStore.refreshDrawings()}
               canDelete={isCurrentUserSuperAdmin}
             />
           )}

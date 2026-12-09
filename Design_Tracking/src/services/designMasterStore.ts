@@ -729,7 +729,13 @@ export class DesignMasterStore {
         tags: d.tags || [],
         isGfc: !!d.is_gfc,
         gfcReleasedDate: d.gfc_released_date || undefined,
-        gfcRecipient: d.gfc_recipient || undefined
+        gfcRecipient: d.gfc_recipient || undefined,
+        dmacId: d.dmac_id || undefined,
+        plannedSubmissionDate: d.planned_submission_date || undefined,
+        plannedApprovalDate: d.planned_approval_date || undefined,
+        coordinationStatusCode: d.coordination_status_code || undefined,
+        taskCode: d.task_code || undefined,
+        isTaskClosed: Boolean(d.is_task_closed),
       }));
       hasChanges = true;
     }

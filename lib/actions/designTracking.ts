@@ -75,6 +75,8 @@ export async function fetchFullDesignTrackingState() {
       drawingsRes,
       transmittalsRes,
       rfisRes,
+      trackersMetaRes,
+      dmacMetaRes,
       auditRes,
       rbacRes,
       userAccessRes,
@@ -92,6 +94,8 @@ export async function fetchFullDesignTrackingState() {
       fetchAllRows(() => byProject(supabase.from("design_drawings").select("*").order("created_at", { ascending: false }).order("id"))),
       fetchAllRows(() => byProject(supabase.from("design_transmittals").select("*").eq("is_deleted", false).order("issue_date", { ascending: false }).order("id"))),
       fetchAllRows(() => byProject(supabase.from("design_rfis").select("*").eq("is_deleted", false).order("raised_date", { ascending: false }).order("id"))),
+      supabase.from("drawing_coordination_tracker").select("drawing_id, drawing_number, task_code, coordination_status_code, is_closed").eq("is_deleted", false),
+      supabase.from("dmac_drawings").select("id, legacy_drawing_id, drawing_number, planned_submission_date, planned_approval_date").is("deleted_at", null),
       byProject(supabase.from("design_matrix_audit_logs").select("*").order("timestamp", { ascending: false }).limit(150)),
       supabase.from("design_rbac_policies").select("*"),
       // Everyone's access list is for Design administrators only; others get their own entry
@@ -132,6 +136,36 @@ export async function fetchFullDesignTrackingState() {
       }
     }
 
+    const trackerByDrawingKey = new Map<string, any>();
+    for (const tr of trackersMetaRes.data || []) {
+      if (tr.drawing_id) trackerByDrawingKey.set(String(tr.drawing_id), tr);
+      if (tr.drawing_number) trackerByDrawingKey.set(String(tr.drawing_number), tr);
+    }
+    const dmacByDrawingKey = new Map<string, any>();
+    for (const dm of dmacMetaRes.data || []) {
+      if (dm.id) dmacByDrawingKey.set(String(dm.id), dm);
+      if (dm.legacy_drawing_id) dmacByDrawingKey.set(String(dm.legacy_drawing_id), dm);
+      if (dm.drawing_number) dmacByDrawingKey.set(String(dm.drawing_number), dm);
+    }
+    const enrichedDrawings = drawingsRes.error
+      ? null
+      : (drawingsRes.data || []).map((dr: any) => {
+          const dm = dmacByDrawingKey.get(String(dr.id)) || dmacByDrawingKey.get(String(dr.code));
+          const tr =
+            (dm?.id ? trackerByDrawingKey.get(String(dm.id)) : null) ||
+            trackerByDrawingKey.get(String(dr.id)) ||
+            trackerByDrawingKey.get(String(dr.code));
+          return {
+            ...dr,
+            dmac_id: dm?.id || dr.id,
+            planned_submission_date: dm?.planned_submission_date || null,
+            planned_approval_date: dm?.planned_approval_date || null,
+            coordination_status_code: tr?.coordination_status_code || null,
+            task_code: tr?.task_code || null,
+            is_task_closed: Boolean(tr?.is_closed),
+          };
+        });
+
     return {
       success: true,
       data: {
@@ -144,7 +178,7 @@ export async function fetchFullDesignTrackingState() {
         packageStatuses: matrixRes.error ? null : matrixRes.data,
         lookAheads: lookAheadsRes.error ? null : lookAheadsRes.data,
         statutoryClearances: clearancesRes.error ? null : clearancesRes.data,
-        drawings: drawingsRes.error ? null : drawingsRes.data,
+        drawings: enrichedDrawings,
         transmittals: transmittalsRes.error ? null : transmittalsRes.data,
         rfis: rfisRes.error ? null : rfisRes.data,
         auditLogs: auditRes.data || null,

@@ -62,6 +62,10 @@ function formatBytes(bytes: number): string {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 }
 
+const MAX_DRAWING_BYTES = 28 * 1024 * 1024;
+const ALLOWED_SHEET_EXTS = new Set(["pdf", "dwg", "dxf", "zip", "png", "jpg", "jpeg", "tif", "tiff"]);
+const ALLOWED_CAD_EXTS = new Set(["dwg", "dxf", "zip"]);
+
 /** Normalize package / discipline / category names across Design Masters & DMAC departments. */
 function normalizeCategoryKey(raw?: string | null): string {
   const s = String(raw || "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -85,6 +89,23 @@ function normalizeCategoryKey(raw?: string | null): string {
   if (s === "fin" || s === "fini" || s.startsWith("finishing")) return "finishing";
   if (s === "lege" || s.startsWith("legend")) return "legend";
   return s;
+}
+
+/** Month-end safe YYYY-MM-DD month addition for recurring Drawing Track schedules. */
+function addMonthsIso(yyyyMmDd: string, monthsToAdd: number): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(yyyyMmDd);
+  if (!m) {
+    const dt = new Date();
+    dt.setMonth(dt.getMonth() + monthsToAdd);
+    return dt.toISOString().split("T")[0];
+  }
+  const year = parseInt(m[1], 10);
+  const month = parseInt(m[2], 10) - 1 + monthsToAdd;
+  const day = parseInt(m[3], 10);
+  const target = new Date(Date.UTC(year, month, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(day, lastDay));
+  return target.toISOString().split("T")[0];
 }
 
 export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
@@ -138,6 +159,8 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
   const [generatingFloors, setGeneratingFloors] = useState<boolean>(false);
   const lastSyncedFloorBuildingRef = useRef<string>("");
   const [creationMode, setCreationMode] = useState<"SINGLE_SHEET" | "PER_FLOOR" | "RECURRING_FLOORS">("SINGLE_SHEET");
+  const [attachmentMode, setAttachmentMode] = useState<"FIRST_ONLY" | "PER_DESIGN">("FIRST_ONLY");
+  const [perFloorFiles, setPerFloorFiles] = useState<Record<string, { file: File | null; cadFile: File | null }>>({});
   const [uploadTargetMode, setUploadTargetMode] = useState<"NEW_DRAWING" | "EXISTING_SCHEDULED">("NEW_DRAWING");
   const [pendingDrawings, setPendingDrawings] = useState<PendingScheduledDrawingItem[]>([]);
   const [selectedPendingDrawingId, setSelectedPendingDrawingId] = useState<string>("");
@@ -242,6 +265,59 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
   }, [setup?.buildings, masterTowersForProject]);
 
   const building = buildingOptions.find((b) => b.id === buildingId);
+
+  const seriesScheduleRows = React.useMemo(() => {
+    const allFloors = [...(building?.floors || [])].sort((a, b) => a.floorOrder - b.floorOrder);
+    const orderedSelected = allFloors.filter((f) => floorIds.includes(f.id));
+    const targetFloors =
+      creationMode === "RECURRING_FLOORS"
+        ? orderedSelected.length > 0
+          ? orderedSelected
+          : allFloors
+        : creationMode === "PER_FLOOR"
+        ? orderedSelected
+        : [];
+    const baseTrackDate = plannedSubmission || drawingDate || todayIST();
+    return targetFloors.map((fl, idx) => ({
+      id: fl.id,
+      code: fl.code,
+      name: fl.name,
+      monthOffset: creationMode === "RECURRING_FLOORS" ? idx : 0,
+      trackDate: creationMode === "RECURRING_FLOORS" ? addMonthsIso(baseTrackDate, idx) : baseTrackDate,
+    }));
+  }, [building?.floors, floorIds, creationMode, plannedSubmission, drawingDate]);
+
+  const handlePerFloorFileSelect = (floorId: string, kind: "file" | "cadFile", nextFile: File | null) => {
+    setUploadError(null);
+    if (nextFile) {
+      const ext = (nextFile.name.split(".").pop() || "").toLowerCase();
+      if (kind === "file" && !ALLOWED_SHEET_EXTS.has(ext)) {
+        const msg = `Unsupported file format ".${ext || "unknown"}". Allowed: PDF, DWG, DXF, ZIP, PNG, JPG, TIFF.`;
+        setUploadError(msg);
+        toast.error(msg);
+        return;
+      }
+      if (kind === "cadFile" && !ALLOWED_CAD_EXTS.has(ext)) {
+        const msg = `Unsupported CAD format ".${ext || "unknown"}". Allowed: DWG, DXF, ZIP.`;
+        setUploadError(msg);
+        toast.error(msg);
+        return;
+      }
+      if (nextFile.size > MAX_DRAWING_BYTES) {
+        const msg = `File "${nextFile.name}" exceeds the 28 MB maximum size limit.`;
+        setUploadError(msg);
+        toast.error(msg);
+        return;
+      }
+    }
+    setPerFloorFiles((prev) => ({
+      ...prev,
+      [floorId]: {
+        file: kind === "file" ? nextFile : prev[floorId]?.file || null,
+        cadFile: kind === "cadFile" ? nextFile : prev[floorId]?.cadFile || null,
+      },
+    }));
+  };
 
   // Sync the inline floor-generator inputs with the newly selected building's actual floors
   useEffect(() => {
@@ -537,10 +613,6 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
 
   if (!isOpen) return null;
 
-  const MAX_DRAWING_BYTES = 28 * 1024 * 1024;
-  const ALLOWED_SHEET_EXTS = new Set(["pdf", "dwg", "dxf", "zip", "png", "jpg", "jpeg", "tif", "tiff"]);
-  const ALLOWED_CAD_EXTS = new Set(["dwg", "dxf", "zip"]);
-
   const handleFileChange = (file: File | null) => {
     setUploadError(null);
     if (previewUrl) {
@@ -680,12 +752,25 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
       return;
     }
 
-    if (!selectedFile) { setUploadError("Attach the drawing sheet for R0."); return; }
+    const hasAnyPerDesignFile =
+      (creationMode === "RECURRING_FLOORS" || creationMode === "PER_FLOOR") &&
+      attachmentMode === "PER_DESIGN" &&
+      (seriesScheduleRows.some((r) => Boolean(perFloorFiles[r.id]?.file)) || Boolean(selectedFile));
+
+    if (uploadTargetMode === "NEW_DRAWING" && !selectedFile && !hasAnyPerDesignFile) {
+      setUploadError(
+        creationMode === "RECURRING_FLOORS" && attachmentMode === "FIRST_ONLY"
+          ? "Attach at least the 1st drawing sheet (R0), or choose individual attachments."
+          : "Attach at least one drawing sheet for R0."
+      );
+      return;
+    }
     if (!departmentId || !buildingId) { setUploadError("Pick the building and discipline."); return; }
 
     if (uploadTargetMode === "EXISTING_SCHEDULED") {
+      if (!selectedFile) { setUploadError("Attach the drawing sheet for R0."); return; }
       if (!selectedPendingDrawingId) {
-        setUploadError("Select an auto-scheduled floor drawing to upload.");
+        setUploadError("Select an auto-scheduled drawing to upload.");
         return;
       }
       setSubmitting(true);
@@ -695,16 +780,16 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
         fd.append("drawingId", selectedPendingDrawingId);
         fd.append("file", selectedFile);
         if (stagedCadFile) fd.append("cadFile", stagedCadFile);
-        fd.append("changeSummary", description.trim() || "Design uploaded from Drawing Register for scheduled floor task");
+        fd.append("changeSummary", description.trim() || "Design uploaded from Drawing Register for scheduled approval");
         const res = await submitDrawingRevisionAction(fd);
         if (!res.success) throw new Error(res.error);
-        toast.success(`R0 uploaded for approval and attached to the linked floor task.`);
+        toast.success(`R0 uploaded and sent to Design Approvals.`);
         onDrawingUploaded(selectedPendingDrawingId);
         if (previewUrl) URL.revokeObjectURL(previewUrl);
         setSubmitting(false);
         onClose();
       } catch (err: any) {
-        setUploadError(err?.message || "Failed to upload drawing for scheduled floor.");
+        setUploadError(err?.message || "Failed to upload drawing for scheduled entry.");
         setSubmitting(false);
       }
       return;
@@ -718,65 +803,115 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
     setSubmitting(true);
     setUploadError(null);
     try {
-      // Order selected floors bottom-to-top (lowest floor_order first) for predictable sequence
       const orderedFloors = (building?.floors || [])
         .filter((f) => floorIds.includes(f.id))
         .sort((a, b) => a.floorOrder - b.floorOrder);
 
       if (creationMode === "RECURRING_FLOORS") {
-        // 1st floor drawing is submitted immediately with the attached file; remaining floors get monthly scheduled placeholder drawings + tasks
         const allBuildingFloors = [...(building?.floors || [])].sort((a, b) => a.floorOrder - b.floorOrder);
-        const firstFloor = orderedFloors[0] || allBuildingFloors[0] || null;
-        const remainingFloors =
-          orderedFloors.length > 1
-            ? orderedFloors.slice(1)
-            : allBuildingFloors.filter((f) => f.id !== firstFloor?.id);
-
-        const fd = new FormData();
-        fd.append("projectId", projectId);
-        fd.append("buildingId", buildingId);
-        fd.append("departmentId", departmentId);
-        const firstFloorIds = firstFloor ? [firstFloor.id] : [];
-        fd.append("floorIds", JSON.stringify(firstFloorIds));
-        if (firstFloor) fd.append("primaryFloorId", firstFloor.id);
-        fd.append("title", firstFloor ? `${title.trim()} (${firstFloor.code})` : title.trim());
-        if (referenceNumber.trim()) fd.append("referenceNumber", referenceNumber.trim());
-        if (subPackage.trim()) fd.append("subPackage", subPackage.trim());
-        if (drawingType) fd.append("drawingType", drawingType);
-        if (drawingDate) fd.append("drawingDate", drawingDate);
-        fd.append("plannedSubmissionDate", plannedSubmission);
-        fd.append("plannedApprovalDate", plannedApproval);
-        fd.append("consultantName", consultant.trim());
-        fd.append("changeSummary", description.trim());
-        fd.append("file", selectedFile);
-        if (stagedCadFile) fd.append("cadFile", stagedCadFile);
-
-        const firstRes = await submitNewDrawingAction(fd);
-        if (!firstRes.success) throw new Error(firstRes.error);
-
+        const targetFloors = orderedFloors.length > 0 ? orderedFloors : allBuildingFloors;
         const baseDate = plannedSubmission || drawingDate || todayIST();
-        let scheduledCount = 0;
-        if (remainingFloors.length > 0) {
-          const schedRes = await scheduleRecurringFloorDrawingsAction({
-            projectId,
-            buildingId,
-            departmentId,
-            title: title.trim(),
-            baseSubmissionDate: baseDate,
-            baseApprovalDate: plannedApproval || null,
-            subPackage: subPackage.trim() || null,
-            drawingType: drawingType || null,
-            consultantName: consultant.trim() || null,
-            floors: remainingFloors.map((f) => ({ id: f.id, code: f.code })),
-          });
-          if (!schedRes.success) throw new Error(schedRes.error);
-          scheduledCount = schedRes.data.createdCount;
+
+        let lastDrawingRef = "";
+        let attachedCount = 0;
+        const missingFloors: Array<{ id: string; code: string; monthOffset: number }> = [];
+
+        if (targetFloors.length === 0) {
+          if (!selectedFile) throw new Error("Attach the drawing sheet (PDF) for R0.");
+          const fd = new FormData();
+          fd.append("projectId", projectId);
+          fd.append("buildingId", buildingId);
+          fd.append("departmentId", departmentId);
+          fd.append("floorIds", JSON.stringify([]));
+          fd.append("title", title.trim());
+          if (referenceNumber.trim()) fd.append("referenceNumber", referenceNumber.trim());
+          if (subPackage.trim()) fd.append("subPackage", subPackage.trim());
+          if (drawingType) fd.append("drawingType", drawingType);
+          if (drawingDate) fd.append("drawingDate", drawingDate);
+          fd.append("plannedSubmissionDate", baseDate);
+          fd.append("plannedApprovalDate", plannedApproval);
+          fd.append("consultantName", consultant.trim());
+          fd.append("changeSummary", description.trim());
+          fd.append("file", selectedFile);
+          if (stagedCadFile) fd.append("cadFile", stagedCadFile);
+          const res = await submitNewDrawingAction(fd);
+          if (!res.success) throw new Error(res.error);
+          lastDrawingRef = res.data.drawingRef;
+          attachedCount = 1;
+        } else {
+          for (let idx = 0; idx < targetFloors.length; idx++) {
+            const fl = targetFloors[idx];
+            const subDate = addMonthsIso(baseDate, idx);
+            const appDate = plannedApproval ? addMonthsIso(plannedApproval, idx) : "";
+            const rowFile =
+              attachmentMode === "PER_DESIGN"
+                ? perFloorFiles[fl.id]?.file || (idx === 0 ? selectedFile : null)
+                : idx === 0
+                ? selectedFile
+                : null;
+            const rowCad =
+              attachmentMode === "PER_DESIGN"
+                ? perFloorFiles[fl.id]?.cadFile || (idx === 0 ? stagedCadFile : null)
+                : idx === 0
+                ? stagedCadFile
+                : null;
+
+            if (rowFile) {
+              const fd = new FormData();
+              fd.append("projectId", projectId);
+              fd.append("buildingId", buildingId);
+              fd.append("departmentId", departmentId);
+              fd.append("floorIds", JSON.stringify([fl.id]));
+              fd.append("primaryFloorId", fl.id);
+              fd.append("title", `${title.trim()} (${fl.code})`);
+              if (referenceNumber.trim()) fd.append("referenceNumber", referenceNumber.trim());
+              if (subPackage.trim()) fd.append("subPackage", subPackage.trim());
+              if (drawingType) fd.append("drawingType", drawingType);
+              if (drawingDate) fd.append("drawingDate", drawingDate || subDate);
+              fd.append("plannedSubmissionDate", subDate);
+              fd.append("plannedApprovalDate", appDate);
+              fd.append("consultantName", consultant.trim());
+              fd.append("changeSummary", description.trim());
+              fd.append("file", rowFile);
+              if (rowCad) fd.append("cadFile", rowCad);
+
+              const res = await submitNewDrawingAction(fd);
+              if (!res.success) throw new Error(res.error);
+              lastDrawingRef = res.data.drawingRef;
+              attachedCount++;
+            } else {
+              missingFloors.push({ id: fl.id, code: fl.code, monthOffset: idx });
+            }
+          }
+
+          if (missingFloors.length > 0) {
+            const schedRes = await scheduleRecurringFloorDrawingsAction({
+              projectId,
+              buildingId,
+              departmentId,
+              title: title.trim(),
+              baseSubmissionDate: baseDate,
+              baseApprovalDate: plannedApproval || null,
+              subPackage: subPackage.trim() || null,
+              drawingType: drawingType || null,
+              consultantName: consultant.trim() || null,
+              referenceNumber: referenceNumber.trim() || null,
+              floors: missingFloors,
+            });
+            if (!schedRes.success) throw new Error(schedRes.error);
+            if (!lastDrawingRef && schedRes.data.items[0]?.drawingId) {
+              lastDrawingRef = schedRes.data.items[0].drawingId;
+            }
+          }
         }
 
+        const totalApprovals = attachedCount + missingFloors.length;
         toast.success(
-          `${firstRes.data.drawingNumber} submitted for R0, plus ${scheduledCount} monthly floor task${scheduledCount === 1 ? "" : "s"} auto-scheduled.`
+          missingFloors.length > 0
+            ? `Created ${totalApprovals} monthly Design Approvals (${attachedCount} with file, ${missingFloors.length} marked Drawing is Missing until attached).`
+            : `Created ${attachedCount} monthly Design Approval${attachedCount === 1 ? "" : "s"} with attachments.`
         );
-        onDrawingUploaded(firstRes.data.drawingRef);
+        onDrawingUploaded(lastDrawingRef);
         if (previewUrl) URL.revokeObjectURL(previewUrl);
         setSubmitting(false);
         onClose();
@@ -785,17 +920,31 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
 
       const selectedFloorEntries =
         creationMode === "PER_FLOOR" && floorIds.length > 1
-          ? floorIds.map((fid) => ({
-              id: fid,
-              label: building?.floors.find((f) => f.id === fid)?.code || fid,
-            }))
+          ? orderedFloors.map((fl) => ({ id: fl.id, label: fl.code || fl.id }))
           : [null];
 
       let lastDrawingRef = "";
       let createdCount = 0;
       let submittedCount = 0;
+      const perFloorMissing: Array<{ id: string; code: string; monthOffset: number }> = [];
 
-      for (const floorEntry of selectedFloorEntries) {
+      for (let idx = 0; idx < selectedFloorEntries.length; idx++) {
+        const floorEntry = selectedFloorEntries[idx];
+        const rowFile =
+          floorEntry && attachmentMode === "PER_DESIGN"
+            ? perFloorFiles[floorEntry.id]?.file || (idx === 0 ? selectedFile : null)
+            : selectedFile;
+        const rowCad =
+          floorEntry && attachmentMode === "PER_DESIGN"
+            ? perFloorFiles[floorEntry.id]?.cadFile || (idx === 0 ? stagedCadFile : null)
+            : stagedCadFile;
+
+        if (!rowFile && floorEntry) {
+          perFloorMissing.push({ id: floorEntry.id, code: floorEntry.label, monthOffset: 0 });
+          continue;
+        }
+        if (!rowFile) throw new Error("Attach the drawing sheet for R0.");
+
         const fd = new FormData();
         fd.append("projectId", projectId);
         fd.append("buildingId", buildingId);
@@ -813,8 +962,8 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
         fd.append("plannedApprovalDate", plannedApproval);
         fd.append("consultantName", consultant.trim());
         fd.append("changeSummary", description.trim());
-        fd.append("file", selectedFile);
-        if (stagedCadFile) fd.append("cadFile", stagedCadFile);
+        fd.append("file", rowFile);
+        if (rowCad) fd.append("cadFile", rowCad);
 
         const res = await submitNewDrawingAction(fd);
         if (!res.success) throw new Error(res.error);
@@ -826,10 +975,31 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
         }
       }
 
+      if (perFloorMissing.length > 0) {
+        const schedRes = await scheduleRecurringFloorDrawingsAction({
+          projectId,
+          buildingId,
+          departmentId,
+          title: title.trim(),
+          baseSubmissionDate: plannedSubmission || drawingDate || todayIST(),
+          baseApprovalDate: plannedApproval || null,
+          subPackage: subPackage.trim() || null,
+          drawingType: drawingType || null,
+          consultantName: consultant.trim() || null,
+          referenceNumber: referenceNumber.trim() || null,
+          floors: perFloorMissing,
+        });
+        if (!schedRes.success) throw new Error(schedRes.error);
+      }
+
       if (selectedFloorEntries.length > 1) {
-        toast.success(`Created ${createdCount} floor-wise drawings & ${submittedCount} R0 review tasks.`);
+        toast.success(
+          perFloorMissing.length > 0
+            ? `Created ${createdCount + perFloorMissing.length} floor approvals (${submittedCount} attached, ${perFloorMissing.length} Drawing is Missing).`
+            : `Created ${createdCount} floor drawings and sent ${submittedCount} for Approval.`
+        );
       } else if (submittedCount > 0) {
-        toast.success(`Drawing registered and R0 sent for review.`);
+        toast.success(`Drawing registered and R0 sent to Design Approvals.`);
       }
       onDrawingUploaded(lastDrawingRef);
       if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -895,7 +1065,15 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
         isCreate
           ? uploadTargetMode === "EXISTING_SCHEDULED"
             ? !selectedPendingDrawingId || !selectedFile
-            : !title.trim() || !selectedFile || !buildingId || !departmentId
+            : !title.trim() ||
+              !buildingId ||
+              !departmentId ||
+              (!selectedFile &&
+                !(
+                  (creationMode === "RECURRING_FLOORS" || creationMode === "PER_FLOOR") &&
+                  attachmentMode === "PER_DESIGN" &&
+                  seriesScheduleRows.some((r) => Boolean(perFloorFiles[r.id]?.file))
+                ))
           : !code.trim() || !title.trim()
       }
     >
@@ -1257,8 +1435,8 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                     </button>
                   </div>
 
-                  {/* Task / Sheet Creation Mode */}
-                  <div className="flex flex-col gap-2 pt-2 border-t border-border/60 text-xs">
+                  {/* Approval & Monthly Schedule Creation Mode */}
+                  <div className="flex flex-col gap-3 pt-2 border-t border-border/60 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-3">
                         <label className="inline-flex items-center gap-1.5 cursor-pointer">
@@ -1268,7 +1446,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                             checked={creationMode === "SINGLE_SHEET"}
                             onChange={() => setCreationMode("SINGLE_SHEET")}
                           />
-                          <span>Single sheet &amp; task</span>
+                          <span>Single drawing (1 approval)</span>
                         </label>
                         <label className="inline-flex items-center gap-1.5 cursor-pointer">
                           <input
@@ -1277,37 +1455,165 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                             checked={creationMode === "PER_FLOOR"}
                             onChange={() => setCreationMode("PER_FLOOR")}
                           />
-                          <span>Separate sheet &amp; task per floor (now)</span>
+                          <span>Separate drawing per floor (now)</span>
                         </label>
                         <label className="inline-flex items-center gap-1.5 cursor-pointer">
                           <input
                             type="radio"
                             name="creationMode"
                             checked={creationMode === "RECURRING_FLOORS"}
-                            onChange={() => setCreationMode("RECURRING_FLOORS")}
+                            onChange={() => {
+                              setCreationMode("RECURRING_FLOORS");
+                              if (!plannedSubmission) setPlannedSubmission(todayIST());
+                            }}
                           />
-                          <span>Monthly floor recursion (1st now + auto-schedule next floors)</span>
+                          <span>Monthly drawing track (auto-schedule approvals from start date)</span>
                         </label>
                       </div>
                       <span className="font-semibold text-primary">
                         {creationMode === "RECURRING_FLOORS"
-                          ? `1 immediate R0 + ${Math.max(0, (floorIds.length > 1 ? floorIds.length : building?.floors.length || 1) - 1)} monthly auto-tasks`
-                          : `Will create: ${creationMode === "PER_FLOOR" && floorIds.length > 1 ? `${floorIds.length} drawings & ${floorIds.length} tasks` : "1 drawing & 1 task"}`}
+                          ? `Will generate ${Math.max(1, seriesScheduleRows.length)} monthly approval${seriesScheduleRows.length === 1 ? "" : "s"} (Design Task on Approval)`
+                          : `Will create: ${creationMode === "PER_FLOOR" && floorIds.length > 1 ? `${floorIds.length} drawings for approval` : "1 drawing for approval"}`}
                       </span>
                     </div>
+
+                    {seriesScheduleRows.length > 1 && (
+                      <div className="rounded-lg border border-border bg-surface p-3 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-foreground">
+                            Attachment option ({seriesScheduleRows.length} drawings)
+                          </span>
+                          <div className="flex flex-wrap items-center gap-3">
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                              <input
+                                type="radio"
+                                name="attachmentMode"
+                                checked={attachmentMode === "FIRST_ONLY"}
+                                onChange={() => setAttachmentMode("FIRST_ONLY")}
+                              />
+                              <span>1st approval attached now (rest manually later)</span>
+                            </label>
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                              <input
+                                type="radio"
+                                name="attachmentMode"
+                                checked={attachmentMode === "PER_DESIGN"}
+                                onChange={() => setAttachmentMode("PER_DESIGN")}
+                              />
+                              <span>Individual attachment per drawing</span>
+                            </label>
+                          </div>
+                        </div>
+
+                        <div className="divide-y divide-border/70 border border-border rounded-lg overflow-hidden bg-background">
+                          {seriesScheduleRows.map((row, idx) => {
+                            const rowFile =
+                              attachmentMode === "PER_DESIGN"
+                                ? perFloorFiles[row.id]?.file || (idx === 0 ? selectedFile : null)
+                                : idx === 0
+                                ? selectedFile
+                                : null;
+                            const rowCad =
+                              attachmentMode === "PER_DESIGN"
+                                ? perFloorFiles[row.id]?.cadFile || (idx === 0 ? stagedCadFile : null)
+                                : idx === 0
+                                ? stagedCadFile
+                                : null;
+
+                            return (
+                              <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className="font-mono font-semibold text-primary">#{idx + 1}</span>
+                                  <span className="font-semibold text-foreground">{row.code}</span>
+                                  <span className="text-muted-foreground">·</span>
+                                  <span className="font-mono text-muted-foreground">
+                                    Track date: {designDate(row.trackDate)}
+                                  </span>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {rowFile ? (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-success-soft text-success-text border border-success-border font-medium max-w-[200px] truncate">
+                                      <CheckCircle2 className="h-3 w-3 shrink-0" />
+                                      <span className="truncate">{rowFile.name}</span>
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-warning-soft text-warning-text border border-warning-border font-medium">
+                                      <AlertCircle className="h-3 w-3 shrink-0" />
+                                      <span>Drawing is Missing</span>
+                                    </span>
+                                  )}
+
+                                  {attachmentMode === "PER_DESIGN" && (
+                                    <>
+                                      <label className="inline-flex items-center gap-1 h-7 px-2.5 rounded border border-border bg-surface hover:bg-sunken text-foreground font-semibold cursor-pointer">
+                                        <Upload className="h-3 w-3" />
+                                        <span>{rowFile ? "Change file" : "Attach sheet"}</span>
+                                        <input
+                                          type="file"
+                                          accept=".pdf,.dwg,.dxf,.zip,.png,.jpg,.jpeg,.tif,.tiff"
+                                          className="hidden"
+                                          onChange={(e) => {
+                                            handlePerFloorFileSelect(row.id, "file", e.target.files?.[0] || null);
+                                            e.target.value = "";
+                                          }}
+                                        />
+                                      </label>
+                                      <label className="inline-flex items-center gap-1 h-7 px-2 rounded border border-border bg-surface hover:bg-sunken text-muted-foreground hover:text-foreground font-medium cursor-pointer">
+                                        <Paperclip className="h-3 w-3" />
+                                        <span>{rowCad ? "CAD attached" : "+ CAD"}</span>
+                                        <input
+                                          type="file"
+                                          accept=".dwg,.dxf,.zip"
+                                          className="hidden"
+                                          onChange={(e) => {
+                                            handlePerFloorFileSelect(row.id, "cadFile", e.target.files?.[0] || null);
+                                            e.target.value = "";
+                                          }}
+                                        />
+                                      </label>
+                                      {(perFloorFiles[row.id]?.file || perFloorFiles[row.id]?.cadFile) && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setPerFloorFiles((prev) => {
+                                              const next = { ...prev };
+                                              delete next[row.id];
+                                              return next;
+                                            })
+                                          }
+                                          className="h-7 w-7 rounded border border-border hover:bg-danger-soft text-muted-foreground hover:text-danger-text inline-flex items-center justify-center cursor-pointer"
+                                          title="Clear row attachment"
+                                        >
+                                          <Trash2 className="h-3 w-3" />
+                                        </button>
+                                      )}
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
                 )}
 
-                {/* Row 4: Planned Dates */}
+                {/* Row 4: Drawing Track Start Date & Planned Approval SLA Date */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-foreground">Planned submission</label>
+                    <label className="text-xs font-semibold text-foreground">
+                      {creationMode === "RECURRING_FLOORS" ? "Drawing track start date *" : "Planned submission"}
+                    </label>
                     <input type="date" value={plannedSubmission} onChange={(e) => setPlannedSubmission(e.target.value)}
                       className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground" />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-foreground">Planned approval</label>
+                    <label className="text-xs font-semibold text-foreground">
+                      {creationMode === "RECURRING_FLOORS" ? "1st Approval SLA target date" : "Planned approval"}
+                    </label>
                     <input type="date" value={plannedApproval} min={plannedSubmission || undefined} onChange={(e) => setPlannedApproval(e.target.value)}
                       className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground" />
                   </div>

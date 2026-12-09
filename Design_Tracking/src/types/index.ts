@@ -39,6 +39,12 @@ export interface DrawingItem {
   drawingDate?: string;
   drawingType?: string;
   subPackage?: string;
+  dmacId?: string;
+  plannedSubmissionDate?: string;
+  plannedApprovalDate?: string;
+  coordinationStatusCode?: string;
+  taskCode?: string;
+  isTaskClosed?: boolean;
 }
 
 export interface DrawingRevision {

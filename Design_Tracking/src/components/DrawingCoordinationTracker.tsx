@@ -818,6 +818,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                   <a
                     href={`/api/proxy-attachment/${activePreviewFile.id}?download=1`}
                     download={activePreviewFile.fileName}
+                    onClick={() => void triggerReceiverViewReceipt(selected)}
                     className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-border bg-background hover:bg-sunken font-semibold text-foreground"
                   >
                     <Download className="h-3.5 w-3.5 text-primary" />
