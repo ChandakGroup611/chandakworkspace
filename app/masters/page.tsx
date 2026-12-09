@@ -142,6 +142,8 @@ function MastersPageContent() {
 
   // Modal State
   const [showModal, setShowModal] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [editRecordId, setEditRecordId] = useState<string | null>(null);
   const [formCode, setFormCode] = useState("");
@@ -232,55 +234,25 @@ function MastersPageContent() {
           }
         } catch (e) {}
 
-        // If still no parents, seed some to unblock UI
-        if (pData.length === 0) {
-          pData = [
-            { id: `p-seed-1`, code: `${currentConfig.parentTable.slice(0, 3).toUpperCase()}-P01`, name: `Baseline ${currentConfig.parentTable} (Seed)` },
-            { id: `p-seed-2`, code: `${currentConfig.parentTable.slice(0, 3).toUpperCase()}-P02`, name: `Standard ${currentConfig.parentTable} (Seed)` }
-          ];
-        }
-        
         const validParents = pData.filter((p: any) => p.is_deleted !== true);
         setParentOptions(validParents);
         if (validParents.length > 0) {
           setFormParentId(validParents[0].id);
+        } else {
+          setFormParentId("");
         }
       } else {
         setParentOptions([]);
         setFormParentId("");
       }
     } catch (err: any) {
-      console.warn("Master Table query restricted by strict RLS access schemas:", err);
+      console.warn("Master Table query warning:", err);
       setRecords([]);
-
-      // Hydrate parent configuration dropmenu lists similarly if parent constraint defined
       if (currentConfig.parentTable) {
-        let pLocal: any[] = [];
-        const parentConfigId = MASTER_TABLES.find(t => t.table === currentConfig.parentTable && t.scopeId === currentConfig.scopeId)?.id || currentConfig.parentTable;
-        
-        try {
-          const pStored = localStorage.getItem(`demo_masters_cache_${parentConfigId}`);
-          if (pStored) pLocal = JSON.parse(pStored);
-        } catch (e) {}
-
-        const pSeeds = [
-          { id: `p-seed-1`, code: `${currentConfig.parentTable.slice(0, 3).toUpperCase()}-P01`, name: `Global Enterprise ${currentConfig.parentTable}`, is_active: true },
-          { id: `p-seed-2`, code: `${currentConfig.parentTable.slice(0, 3).toUpperCase()}-P02`, name: `Standard Operations ${currentConfig.parentTable}`, is_active: true }
-        ];
-
-        const mergedP = [...pLocal];
-        pSeeds.forEach(ps => {
-          if (!mergedP.some(mp => mp.code === ps.code)) mergedP.push(ps);
-        });
-
-        const validParents = mergedP.filter((p: any) => !p.is_deleted);
-        setParentOptions(validParents);
-        if (validParents.length > 0) {
-          setFormParentId(validParents[0].id);
-        }
+        setParentOptions([]);
+        setFormParentId("");
       }
-
-      setErrorAlert(`Note: Remote table lookup requires migration sync. Loaded local persistence cache alongside sandbox starter seeds.`);
+      setErrorAlert(err?.message || "Failed to load master records.");
     } finally {
       setLoading(false);
     }
@@ -342,6 +314,7 @@ function MastersPageContent() {
 
   const openCreateModal = () => {
     setViewOnly(false);
+    setModalError(null);
     setEditRecordId(null);
     setFormCode("");
     setFormName("");
@@ -364,6 +337,7 @@ function MastersPageContent() {
 
   const openEditModal = (rec: any) => {
     setViewOnly(false);
+    setModalError(null);
     setEditRecordId(rec.id);
     setFormCode(rec.code || rec.status_code || rec.priority_code || "");
     setFormName(rec.name || rec.status_name || rec.priority_name || "");
@@ -387,20 +361,28 @@ function MastersPageContent() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formCode.trim() || !formName.trim()) {
-      setErrorAlert("Code and Name fields are strictly mandatory.");
+      setModalError("Short code and display name are required.");
+      return;
+    }
+    if (currentConfig.parentRequired && !formParentId) {
+      setModalError(`Please select a ${currentConfig.parentTable?.replace(/_/g, " ") || "parent record"} before saving.`);
       return;
     }
 
     setErrorAlert(null);
+    setModalError(null);
     setSuccessAlert(null);
+    setSaving(true);
 
     const payload: any = {
       code: formCode.trim().toUpperCase(),
       name: formName.trim(),
       description: formDesc.trim() || null,
       is_active: true,
-      scope_id: formScopeId || null
     };
+    if (currentConfig.table !== "fleet_insurance_vendors") {
+      payload.scope_id = formScopeId || null;
+    }
 
     // Table specific mappings
     if (currentConfig.table === "status_master") {
@@ -432,7 +414,7 @@ function MastersPageContent() {
       payload.asset_tag = formAssetTag.trim().toUpperCase() || `TAG-${Date.now().toString().slice(-6)}`;
       payload.status = "OPERATIONAL";
     }
-    if (currentConfig.table === "workflow_states" || currentConfig.table === "status_master") {
+    if (currentConfig.table === "status_master") {
       // Automap module and scope_type based on the Operational Governance Scope selected
       if (formScopeId === 'e1f8e8e8-e1e1-4e1e-a1e1-e1e1e1e1e1e1') {
         payload.module = 'infra';
@@ -450,12 +432,12 @@ function MastersPageContent() {
     }
 
     if (editRecordId) {
-      // Perform UPDATE workflow for master editing
       try {
         const res = await executeMasterMutation(currentConfig.table, payload, "UPDATE", editRecordId);
         if (!res.success) throw new Error(res.error);
 
-        setSuccessAlert(`Successfully updated dynamic master record '${payload.code || payload.name}'.`);
+        setSuccessAlert(`Successfully updated master record '${payload.code || payload.status_code || payload.priority_code || payload.name || payload.status_name || payload.priority_name}'.`);
+        toast.success("Master record updated.");
         setShowModal(false);
         setEditRecordId(null);
         setFormCode("");
@@ -464,14 +446,11 @@ function MastersPageContent() {
         setFormAssetTag("");
         fetchRecords();
       } catch (err: any) {
-        console.warn("Master Update intercepted by sandbox state fallback:", err);
-        toast.error("Database Error on Update: " + (err.message || err.details || JSON.stringify(err)));
-        setShowModal(false);
-        setEditRecordId(null);
-        setFormCode("");
-        setFormName("");
-        setFormDesc("");
-        setFormAssetTag("");
+        const msg = sanitizeErrorMessage(err);
+        setModalError(msg);
+        toast.error(msg);
+      } finally {
+        setSaving(false);
       }
       return;
     }
@@ -480,7 +459,8 @@ function MastersPageContent() {
       const res = await executeMasterMutation(currentConfig.table, payload, "CREATE");
       if (!res.success) throw new Error(res.error);
 
-      setSuccessAlert(`Successfully provisioned dynamic master record '${payload.code || payload.name}'.`);
+      setSuccessAlert(`Successfully created master record '${payload.code || payload.status_code || payload.priority_code || payload.name || payload.status_name || payload.priority_name}'.`);
+      toast.success("Master record created.");
       setShowModal(false);
       setFormCode("");
       setFormName("");
@@ -488,16 +468,11 @@ function MastersPageContent() {
       setFormAssetTag("");
       fetchRecords();
     } catch (err: any) {
-      console.warn("Master Creation validation intercepted:", err);
-      
-      // ALERTS THE ACTUAL DATABASE ERROR SO THE USER SEES IT IMMEDIATELY
-      toast.error(sanitizeErrorMessage(err));
-
-      setShowModal(false);
-      setFormCode("");
-      setFormName("");
-      setFormDesc("");
-      setFormAssetTag("");
+      const msg = sanitizeErrorMessage(err);
+      setModalError(msg);
+      toast.error(msg);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -910,7 +885,7 @@ function MastersPageContent() {
                                   Parent: {parentOptions.find((p: any) => p.id === rec[currentConfig.parentKey!])?.name || parentOptions.find((p: any) => p.id === rec[currentConfig.parentKey!])?.code || "Unmapped"}
                                 </span>
                               )}
-                              {activeTab === "master_priorities" && rec.max_sla_hours !== undefined && (
+                              {currentConfig.table === "priority_master" && rec.max_sla_hours !== undefined && (
                                 <span className="text-[11px] font-semibold text-warning-text bg-warning-soft px-2 py-0.5 rounded flex items-center gap-1">
                                   <Clock className="h-3 w-3" /> {rec.max_sla_hours * 60}m SLA
                                 </span>
@@ -963,13 +938,13 @@ function MastersPageContent() {
                                 {currentConfig.parentTable && (
                                   <AppTableHead>Parent link</AppTableHead>
                                 )}
-                                {activeTab === "master_priorities" && (
+                                {currentConfig.table === "priority_master" && (
                                   <AppTableHead>SLA target</AppTableHead>
                                 )}
                                 {activeTab === "assets" && (
                                   <AppTableHead>Asset tag</AppTableHead>
                                 )}
-                                {activeTab === "workflow_states" && (
+                                {currentConfig.table === "status_master" && (
                                   <AppTableHead>Module scope</AppTableHead>
                                 )}
                                 <AppTableHead className="text-center">Status</AppTableHead>
@@ -1021,7 +996,7 @@ function MastersPageContent() {
                                     </AppTableCell>
                                   )}
 
-                                  {activeTab === "master_priorities" && (
+                                  {currentConfig.table === "priority_master" && (
                                     <AppTableCell>
                                       {rec.max_sla_hours !== undefined ? (
                                         <div className="flex items-center gap-2">
@@ -1048,7 +1023,7 @@ function MastersPageContent() {
                                     </AppTableCell>
                                   )}
 
-                                  {activeTab === "workflow_states" && (
+                                  {currentConfig.table === "status_master" && (
                                     <AppTableCell>
                                       <span className={`text-xs font-mono font-semibold px-2 py-0.5 rounded border ${
                                         "text-accent-soft-text bg-accent-soft border-border-active"
@@ -1161,6 +1136,12 @@ function MastersPageContent() {
 
             {/* Input elements form */}
             <form onSubmit={handleCreate} className="p-6 space-y-6">
+              {modalError && (
+                <div className="p-3 rounded-lg bg-danger-soft border border-danger-border text-xs text-danger-text flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span>{modalError}</span>
+                </div>
+              )}
               <fieldset disabled={viewOnly} className={viewOnly ? "record-readonly contents" : "contents"}>
               {/* Code */}
               <div className="space-y-1.5">
@@ -1260,7 +1241,7 @@ function MastersPageContent() {
               )}
 
               {/* Target SLA target minutes input */}
-              {currentConfig.table === "master_priorities" && (
+              {currentConfig.table === "priority_master" && (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-3 rounded-lg border border-success-border bg-success-soft">
                   <div className="space-y-1.5">
                     <label className="text-[0.8rem] font-semibold text-success-text block">
@@ -1300,10 +1281,11 @@ function MastersPageContent() {
 
               {/* Associated System Module dropdown removed - dynamically assigned based on Governance Scope */}
 
-              {/* Operational Scope Flag (1=INFRA, 2=ERP) */}
+              {/* Operational Scope Flag (for scope-enabled master tables only) */}
+              {currentConfig.scopeId !== null && (
               <div className="space-y-1.5 p-3 rounded-lg bg-surface/[0.02] border border-border">
                 <label className="text-[0.8rem] font-semibold text-muted block">
-                  Operational governance scope <span className="text-danger-text">*</span>
+                  Operational governance scope
                 </label>
                 <select
                   value={formScopeId || ""}
@@ -1311,7 +1293,6 @@ function MastersPageContent() {
                   className={`w-full h-9 px-3 rounded-lg border text-xs font-semibold focus:outline-none focus:border-border-active cursor-pointer ${
                     "bg-surface border-border text-foreground"
                   }`}
-                  required
                 >
                   <option value="e1f8e8e8-e1e1-4e1e-a1e1-e1e1e1e1e1e1" className={"bg-surface"}>[Flag 1] IT INFRASTRUCTURE</option>
                   <option value="e2f8e8e8-e2e2-4e2e-a2e2-e2e2e2e2e2e2" className={"bg-surface"}>[Flag 2] ERP / SOFTWARE</option>
@@ -1320,6 +1301,7 @@ function MastersPageContent() {
                 </select>
                 <span className="text-[0.7rem] text-muted block">Determines which operational flow this master record appears in.</span>
               </div>
+              )}
               {/* Custom asset tags */}
               {activeTab === "assets" && (
                 <div className="space-y-1.5">
@@ -1360,9 +1342,11 @@ function MastersPageContent() {
                   type="submit" 
                   variant="primary" 
                   size="sm"
-                  leftIcon={<Plus className="h-3 w-3" />}
+                  disabled={saving}
+                  isLoading={saving}
+                  leftIcon={saving ? undefined : <Plus className="h-3 w-3" />}
                 >
-                  {editRecordId ? "Update Record" : "Save Record"}
+                  {saving ? "Saving…" : editRecordId ? "Update Record" : "Save Record"}
                 </AppButton>
                 )}
               </div>

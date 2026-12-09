@@ -114,6 +114,7 @@ export default function DepartmentsMasterPage() {
       }
       if (!res.success) throw new Error(res.error);
 
+      toast.success(editId ? "Department updated." : "Department created.");
       if (editId) flashHighlight(editId);
       setShowModal(false);
       fetchDepartments();
@@ -129,6 +130,7 @@ export default function DepartmentsMasterPage() {
     try {
       const res = await deleteMasterEntity("departments", id);
       if (!res.success) throw new Error(res.error);
+      toast.success("Department deleted.");
       fetchDepartments();
     } catch (e: any) {
       toast.error("Error deleting department: " + e.message);

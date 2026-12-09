@@ -76,7 +76,7 @@ export default function DesignationsMasterPage() {
     setFormName("");
     setFormCode("");
     setFormDesc("");
-    setFormDeptId("");
+    setFormDeptId(departments[0]?.id || "");
     setFormIsActive(true);
     setErrorMsg(null);
   };
@@ -110,6 +110,10 @@ export default function DesignationsMasterPage() {
       setErrorMsg("Name and Code are required");
       return;
     }
+    if (!formDeptId) {
+      setErrorMsg("Department is required.");
+      return;
+    }
 
     setSaving(true);
     setErrorMsg(null);
@@ -118,7 +122,7 @@ export default function DesignationsMasterPage() {
         name: formName.trim(),
         code: formCode.trim().toUpperCase(),
         description: formDesc.trim(),
-        department_id: formDeptId || null,
+        department_id: formDeptId,
         is_active: formIsActive
       };
 
@@ -130,6 +134,7 @@ export default function DesignationsMasterPage() {
       }
       if (!res.success) throw new Error(res.error);
 
+      toast.success(editId ? "Designation updated." : "Designation created.");
       if (editId) flashHighlight(editId);
       setShowModal(false);
       fetchData();
@@ -281,13 +286,14 @@ export default function DesignationsMasterPage() {
                     </div>
                     
                     <div className="space-y-2">
-                      <label className="text-sm font-semibold text-muted">Department</label>
+                      <label className="text-sm font-semibold text-muted">Department <span className="text-danger-text">*</span></label>
                       <select 
                         value={formDeptId} 
                         onChange={e => setFormDeptId(e.target.value)} 
+                        required
                         className="w-full h-11 px-4 rounded-lg text-sm transition-all focus:ring-2 outline-none bg-surface border-border text-foreground focus:border-primary focus:ring-ring border"
                       >
-                        <option value="">No department</option>
+                        <option value="">Select department</option>
                         {departments.map(dept => (
                           <option key={dept.id} value={dept.id}>{dept.name}</option>
                         ))}

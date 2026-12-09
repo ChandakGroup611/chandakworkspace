@@ -192,6 +192,7 @@ const ALLOWED_MASTER_TABLES = new Set([
   "issue_subtypes",
   "ticket_categories",
   "ticket_subcategories",
+  "assets",
   "asset_master",
   "software_systems",
   "system_modules",
@@ -200,13 +201,43 @@ const ALLOWED_MASTER_TABLES = new Set([
   "software_submodules",
   "company_master",
   "vendors",
+  "vendor_master",
+  "fleet_insurance_vendors",
   "departments",
   "designations",
   "status_master",
   "priority_master",
   "sla_holidays",
   "ticket_scopes",
+  "master_cities",
+  "master_industry_types",
+  "master_vendor_types",
 ]);
+
+const TABLES_WITHOUT_SCOPE_ID = new Set([
+  "company_master",
+  "vendor_master",
+  "vendors",
+  "fleet_insurance_vendors",
+  "master_cities",
+  "master_industry_types",
+  "master_vendor_types",
+]);
+
+function sanitizeMasterPayload(tableName: string, rawPayload: any, isCreate: boolean): Record<string, any> {
+  const payload = rawPayload && typeof rawPayload === "object" ? { ...rawPayload } : {};
+  if (TABLES_WITHOUT_SCOPE_ID.has(tableName)) {
+    delete payload.scope_id;
+  }
+  if (tableName === "company_master" && isCreate && !String(payload.company_code || "").trim()) {
+    const prefix = String(payload.company_name || "COMP")
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 4) || "COMP";
+    payload.company_code = `CO-${prefix}-${Date.now().toString().slice(-4)}`;
+  }
+  return payload;
+}
 
 /**
  * Generic Master Action
@@ -221,18 +252,19 @@ export async function saveMasterEntity(tableName: string, payload: any, editId?:
                        (editId ? (await checkServerPermission("MASTERS_UPDATE") || await checkServerPermission("MASTERS_EDIT")) : await checkServerPermission("MASTERS_CREATE"));
   if (!isAuthorized) return { success: false, error: "Unauthorized." };
 
-  const cookieStore = await cookies();
-  const supabase = createClient(cookieStore);
+  const { supabaseAdmin } = await import("@/lib/supabase/service_role");
+  const cleanPayload = sanitizeMasterPayload(tableName, payload, !editId);
 
   let res;
   if (editId) {
-    res = await supabase.from(tableName).update(payload).eq("id", editId);
+    res = await supabaseAdmin.from(tableName).update(cleanPayload).eq("id", editId).select().maybeSingle();
   } else {
-    res = await supabase.from(tableName).insert([payload]);
+    res = await supabaseAdmin.from(tableName).insert([cleanPayload]).select().single();
   }
 
   if (res.error) return { success: false, error: res.error.message };
-  return { success: true };
+  revalidatePath("/masters");
+  return { success: true, data: res.data };
 }
 
 export async function deleteMasterEntity(tableName: string, id: string, hardDelete = false) {
@@ -245,17 +277,17 @@ export async function deleteMasterEntity(tableName: string, id: string, hardDele
                        await checkServerPermission("MASTERS_DELETE");
   if (!isAuthorized) return { success: false, error: "Unauthorized." };
 
-  const cookieStore = await cookies();
-  const supabase = createClient(cookieStore);
+  const { supabaseAdmin } = await import("@/lib/supabase/service_role");
 
   let res;
   if (hardDelete) {
-    res = await supabase.from(tableName).delete().eq("id", id);
+    res = await supabaseAdmin.from(tableName).delete().eq("id", id);
   } else {
-    res = await supabase.from(tableName).update({ is_deleted: true }).eq("id", id);
+    res = await supabaseAdmin.from(tableName).update({ is_deleted: true }).eq("id", id);
   }
 
   if (res.error) return { success: false, error: res.error.message };
+  revalidatePath("/masters");
   return { success: true };
 }
 
@@ -275,64 +307,72 @@ export async function executeMasterMutation(table: string, payload: any, action:
   if (!isAuthorized) return { success: false, error: "Unauthorized." };
 
   const cookieStore = await cookies();
-  const supabase = createClient(cookieStore);
+  const supabaseUser = createClient(cookieStore);
+  const { data: { user: actor } } = await supabaseUser.auth.getUser().catch(() => ({ data: { user: null } }));
+  const { supabaseAdmin } = await import("@/lib/supabase/service_role");
+  const cleanPayload = sanitizeMasterPayload(table, payload, action === "CREATE");
   
   let recordId = editId;
   
   try {
     // 1. Core Mutation
     if (action === "CREATE") {
-      const { data, error } = await supabase.from(table).insert([payload]).select().single();
+      const { data, error } = await supabaseAdmin.from(table).insert([cleanPayload]).select().single();
       if (error) throw error;
       recordId = data?.id;
     } else if (action === "DELETE") {
-      const { data, error } = await supabase.from(table).delete().eq('id', editId!).select();
+      const { data, error } = await supabaseAdmin.from(table).delete().eq('id', editId!).select();
       if (error) throw error;
       if (!data || data.length === 0) throw new Error("Deletion failed. It may have already been deleted, or you don't have permission.");
     } else {
-      let updateRes = await supabase.from(table).update({ ...payload, updated_at: new Date().toISOString() }).eq('id', editId!);
+      let updateRes = await supabaseAdmin.from(table).update({ ...cleanPayload, updated_at: new Date().toISOString() }).eq('id', editId!);
       if (updateRes.error && updateRes.error.message?.includes('updated_at')) {
-        updateRes = await supabase.from(table).update(payload).eq('id', editId!);
+        updateRes = await supabaseAdmin.from(table).update(cleanPayload).eq('id', editId!);
       }
       if (updateRes.error) throw updateRes.error;
     }
 
-    // 2. Audit Log
-    const auditPayload: any = {
-      master_table: table,
-      record_id: recordId || editId || "00000000-0000-0000-0000-000000000000",
-      operation: action
-    };
-    if (action === "CREATE" || action === "UPDATE") auditPayload.after_values = payload;
-    if (action === "DELETE") auditPayload.before_values = originalRecord;
-    if (action === "ACTIVATE" || action === "DEACTIVATE") {
-      auditPayload.before_values = { is_active: action === "DEACTIVATE" };
-      auditPayload.after_values = { is_active: action === "ACTIVATE" };
-    }
-    await supabase.from("master_audit_logs").insert([auditPayload]);
-
-    // 3. Notification (Skip for DELETE)
-    if (action !== "DELETE") {
-      const actionType = action === "CREATE" ? "create" : "update";
-      let msg = `Master record status modified to '${action === "ACTIVATE" ? "ACTIVE" : "DISABLED"}' on relation '${table}'.`;
-      if (action === "CREATE" || action === "UPDATE") {
-        msg = `Master record '${payload.code || payload.name}' ${action.toLowerCase()}d in relation '${table}'.`;
+    // 2. Audit Log & Notification (non-blocking ancillary logging)
+    try {
+      const auditPayload: any = {
+        master_table: table,
+        record_id: recordId || editId || "00000000-0000-0000-0000-000000000000",
+        operation: action,
+        actor_id: actor?.id || null,
+      };
+      if (action === "CREATE" || action === "UPDATE") auditPayload.after_values = cleanPayload;
+      if (action === "DELETE") auditPayload.before_values = originalRecord;
+      if (action === "ACTIVATE" || action === "DEACTIVATE") {
+        auditPayload.before_values = { is_active: action === "DEACTIVATE" };
+        auditPayload.after_values = { is_active: action === "ACTIVATE" };
       }
-      
-      await supabase.from("notification_queue").insert([{
-        entity_type: table,
-        entity_id: payload?.code || payload?.name || recordId || editId || "00000000-0000-0000-0000-000000000000",
-        module: "masters",
-        action_type: actionType,
-        actor: "System Administrator",
-        target_user_id: "GLOBAL_OPS",
-        payload: { message: msg, values: payload },
-        redirect_url: `/masters?scope=OTHER`,
-        priority_level: "MEDIUM",
-        is_read: false
-      }]);
+      await supabaseAdmin.from("master_audit_logs").insert([auditPayload]);
+
+      if (action !== "DELETE") {
+        const actionType = action === "CREATE" ? "create" : "update";
+        let msg = `Master record status modified to '${action === "ACTIVATE" ? "ACTIVE" : "DISABLED"}' on relation '${table}'.`;
+        if (action === "CREATE" || action === "UPDATE") {
+          msg = `Master record '${cleanPayload.code || cleanPayload.status_code || cleanPayload.priority_code || cleanPayload.name}' ${action.toLowerCase()}d in relation '${table}'.`;
+        }
+        
+        await supabaseAdmin.from("notification_queue").insert([{
+          entity_type: table,
+          entity_id: cleanPayload?.code || cleanPayload?.name || recordId || editId || "00000000-0000-0000-0000-000000000000",
+          module: "masters",
+          action_type: actionType,
+          actor: "System Administrator",
+          target_user_id: "GLOBAL_OPS",
+          payload: { message: msg, values: cleanPayload },
+          redirect_url: `/masters?scope=OTHER`,
+          priority_level: "MEDIUM",
+          is_read: false
+        }]);
+      }
+    } catch (ancillaryErr) {
+      console.warn("[executeMasterMutation] Ancillary log skipped:", ancillaryErr);
     }
 
+    revalidatePath("/masters");
     return { success: true, data: { id: recordId } };
   } catch (err: any) {
     return { success: false, error: err.message || JSON.stringify(err) };
@@ -426,12 +466,11 @@ export async function bulkImportMasterRecords(
       return { success: false, added: 0, updated: 0, skipped: 0, error: "No records to import." };
     }
 
-    const cookieStore = await cookies();
-    const supabase = createClient(cookieStore);
+    const { supabaseAdmin: supabase } = await import("@/lib/supabase/service_role");
 
     // 1. Fetch existing records for duplicate resolution
     let existingQuery = supabase.from(table).select("*");
-    if (scopeId) {
+    if (scopeId && !TABLES_WITHOUT_SCOPE_ID.has(table)) {
       existingQuery = existingQuery.eq("scope_id", scopeId);
     }
     const { data: existingData, error: fetchErr } = await existingQuery;
@@ -487,8 +526,10 @@ export async function bulkImportMasterRecords(
       const payload: Record<string, any> = {
         description: raw.description ? String(raw.description).trim() : null,
         is_active: raw.is_active !== undefined ? Boolean(raw.is_active) : true,
-        scope_id: scopeId || raw.scope_id || null
       };
+      if (!TABLES_WITHOUT_SCOPE_ID.has(table)) {
+        payload.scope_id = scopeId || raw.scope_id || null;
+      }
 
       if (table === "status_master") {
         payload.status_code = cleanCode || cleanName.slice(0, 4).toUpperCase();
@@ -518,13 +559,13 @@ export async function bulkImportMasterRecords(
         payload.status = raw.status || "OPERATIONAL";
         if (resolvedParentId) payload.department_id = resolvedParentId;
       } else if (table === "company_master") {
-        payload.company_code = cleanCode;
+        payload.company_code = cleanCode || `CO-${Date.now().toString().slice(-6)}`;
         payload.company_name = cleanName;
-        payload.short_name = raw.short_name || null;
+        payload.industry = raw.industry || raw.short_name || null;
+        payload.contact_person = raw.contact_person || null;
         payload.email = raw.email || null;
         payload.phone = raw.phone || null;
-        payload.address = raw.address || null;
-        payload.remarks = raw.remarks || raw.description || null;
+        payload.status = raw.status || "ACTIVE";
       } else if (table === "fleet_insurance_vendors") {
         payload.name = cleanName || cleanCode;
         payload.code = cleanCode || (cleanName ? cleanName.toUpperCase().replace(/[^A-Z0-9]/g, "_").slice(0, 30) : `VEND_${Date.now().toString().slice(-4)}`);
@@ -538,6 +579,8 @@ export async function bulkImportMasterRecords(
         payload.is_active = raw.is_active !== undefined ? raw.is_active : true;
         payload.is_deleted = false;
       } else if (table === "vendor_master") {
+        delete payload.description;
+        delete payload.is_active;
         payload.name = cleanName || cleanCode;
         payload.website = raw.website || null;
         payload.contact_name = raw.contact_name || raw.contact_person || null;

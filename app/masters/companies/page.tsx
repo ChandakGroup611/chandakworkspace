@@ -52,15 +52,15 @@ export default function CompanyMasterPage() {
   const [errorAlert, setErrorAlert] = useState<string | null>(null);
   const [successAlert, setSuccessAlert] = useState<string | null>(null);
 
-  // Form State
+  // Form State (aligned to company_master columns)
   const [editId, setEditId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [formCode, setFormCode] = useState("");
   const [formName, setFormName] = useState("");
-  const [formShortName, setFormShortName] = useState("");
+  const [formIndustry, setFormIndustry] = useState("");
+  const [formContactPerson, setFormContactPerson] = useState("");
   const [formEmail, setFormEmail] = useState("");
   const [formContact, setFormContact] = useState("");
-  const [formAddress, setFormAddress] = useState("");
-  const [formRemarks, setFormRemarks] = useState("");
   
   const fetchCompanies = async () => {
     setLoading(true);
@@ -103,14 +103,14 @@ export default function CompanyMasterPage() {
 
   const openCreateModal = () => {
     setViewOnly(false);
+    setErrorAlert(null);
     setEditId(null);
     setFormCode("");
     setFormName("");
-    setFormShortName("");
+    setFormIndustry("");
+    setFormContactPerson("");
     setFormEmail("");
     setFormContact("");
-    setFormAddress("");
-    setFormRemarks("");
     setShowModal(true);
   };
 
@@ -121,33 +121,36 @@ export default function CompanyMasterPage() {
 
   const openEditModal = (company: any) => {
     setViewOnly(false);
+    setErrorAlert(null);
     setEditId(company.id);
-    setFormCode(company.company_code);
-    setFormName(company.company_name);
-    setFormShortName(company.short_name || "");
+    setFormCode(company.company_code || "");
+    setFormName(company.company_name || "");
+    setFormIndustry(company.industry || "");
+    setFormContactPerson(company.contact_person || "");
     setFormEmail(company.email || "");
     setFormContact(company.phone || "");
-    setFormAddress(company.address || "");
-    setFormRemarks(company.remarks || "");
     setShowModal(true);
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formName) {
-      setErrorAlert("Company Name is required.");
+    if (!formName.trim()) {
+      setErrorAlert("Company name is required.");
       return;
     }
 
+    const generatedCode = formCode.trim().toUpperCase() || `CO-${formName.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4) || "COMP"}-${Date.now().toString().slice(-4)}`;
     const payload: any = {
+      company_code: generatedCode,
       company_name: formName.trim(),
-      short_name: formShortName.trim(),
-      email: formEmail.trim(),
-      phone: formContact.trim(),
-      address: formAddress.trim(),
-      remarks: formRemarks.trim(),
+      industry: formIndustry.trim() || null,
+      contact_person: formContactPerson.trim() || null,
+      email: formEmail.trim() || null,
+      phone: formContact.trim() || null,
+      status: "ACTIVE",
     };
 
+    setSaving(true);
     try {
       let res;
       if (editId) {
@@ -164,6 +167,8 @@ export default function CompanyMasterPage() {
       fetchCompanies();
     } catch (err: any) {
       setErrorAlert(`Failed to save company: ${err.message}`);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -300,13 +305,13 @@ export default function CompanyMasterPage() {
                   <AppTableCell className="py-3 px-4">
                     <div className="flex flex-col">
                       <span className={`text-sm font-semibold ${"text-foreground"}`}>{c.name}</span>
-                      <span className="text-xs text-muted">{c.short_name}</span>
+                      <span className="text-xs text-muted">{c.industry || "—"}</span>
                     </div>
                   </AppTableCell>
                   <AppTableCell className="py-3 px-4 text-xs text-muted">
                     <div className="flex flex-col">
-                      <span>{c.email}</span>
-                      <span>{c.contact}</span>
+                      <span>{c.email || "—"}</span>
+                      <span>{c.phone || c.contact_person || "—"}</span>
                     </div>
                   </AppTableCell>
                   <AppTableCell className="py-3 px-4">
@@ -353,7 +358,7 @@ export default function CompanyMasterPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="text-sm text-muted font-semibold">Company code</label>
-                  <AppInput disabled placeholder="[Auto-Generated]" value={editId ? formCode : "[Auto-Generated]"} />
+                  <AppInput placeholder="Auto-generated if blank" value={formCode} onChange={e => setFormCode(e.target.value)} className="font-mono uppercase" />
                 </div>
                 <div className="space-y-1">
                   <label className="text-sm text-muted font-semibold">Company name *</label>
@@ -363,38 +368,24 @@ export default function CompanyMasterPage() {
               
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-sm text-muted font-semibold">Short name</label>
-                  <AppInput placeholder="Acme" value={formShortName} onChange={e => setFormShortName(e.target.value)} />
+                  <label className="text-sm text-muted font-semibold">Industry</label>
+                  <AppInput placeholder="Real estate / Engineering" value={formIndustry} onChange={e => setFormIndustry(e.target.value)} />
                 </div>
+                <div className="space-y-1">
+                  <label className="text-sm text-muted font-semibold">Contact person</label>
+                  <AppInput placeholder="Primary contact name" value={formContactPerson} onChange={e => setFormContactPerson(e.target.value)} />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="text-sm text-muted font-semibold">Email address</label>
                   <AppInput type="email" placeholder="contact@acme.com" value={formEmail} onChange={e => setFormEmail(e.target.value)} />
                 </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-sm text-muted font-semibold">Contact number</label>
-                <AppInput placeholder="+1 (555) 000-0000" value={formContact} onChange={e => setFormContact(e.target.value)} />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-sm text-muted font-semibold">Physical address</label>
-                <textarea 
-                  className="w-full bg-surface border border-border dark:border-border rounded-lg p-3 text-sm text-foreground focus:border-primary focus:outline-none"
-                  rows={2}
-                  value={formAddress}
-                  onChange={e => setFormAddress(e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-sm text-muted font-semibold">Remarks</label>
-                <textarea 
-                  className="w-full bg-surface border border-border dark:border-border rounded-lg p-3 text-sm text-foreground focus:border-primary focus:outline-none"
-                  rows={2}
-                  value={formRemarks}
-                  onChange={e => setFormRemarks(e.target.value)}
-                />
+                <div className="space-y-1">
+                  <label className="text-sm text-muted font-semibold">Contact number</label>
+                  <AppInput placeholder="+91 98000 00000" value={formContact} onChange={e => setFormContact(e.target.value)} />
+                </div>
               </div>
 
               </fieldset>
@@ -403,7 +394,7 @@ export default function CompanyMasterPage() {
                 {viewOnly ? (
                 <AppButton type="button" variant="primary" onClick={() => setViewOnly(false)} leftIcon={<RecordPencilIcon className="h-4 w-4" />}>Edit</AppButton>
               ) : (
-              <AppButton variant="primary" type="submit">Save company record</AppButton>
+              <AppButton variant="primary" type="submit" disabled={saving} isLoading={saving}>{saving ? "Saving…" : "Save company record"}</AppButton>
               )}
               </div>
             </form>

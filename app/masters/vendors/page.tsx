@@ -532,7 +532,11 @@ export default function VendorMasterPage() {
                         <AppButton aria-label="Add new industry" type="button" variant="outline" onClick={async () => {
                           const newInd = (await promptAction({ title: "Add an industry type", label: "Industry type", confirmLabel: "Add" }));
                           if (newInd && newInd.trim()) {
-                            await saveMasterEntity("master_industry_types", { name: newInd.trim() });
+                            const res = await saveMasterEntity("master_industry_types", { name: newInd.trim() });
+                            if (!res.success) {
+                              toast.error(res.error || "Failed to add industry type");
+                              return;
+                            }
                             await fetchDependencies();
                             setFormIndustryType([...formIndustryType, newInd.trim()]);
                           }
@@ -571,7 +575,11 @@ export default function VendorMasterPage() {
                             }
                             const newVen = (await promptAction({ title: `Add a vendor type for ${targetIndustry}`, label: "Vendor type", confirmLabel: "Add" }));
                             if (newVen && newVen.trim()) {
-                              await saveMasterEntity("master_vendor_types", { name: newVen.trim(), industry_name: targetIndustry });
+                              const res = await saveMasterEntity("master_vendor_types", { name: newVen.trim(), industry_name: targetIndustry });
+                              if (!res.success) {
+                                toast.error(res.error || "Failed to add vendor type");
+                                return;
+                              }
                               await fetchDependencies();
                               setFormVendorType([...formVendorType, newVen.trim()]);
                             }

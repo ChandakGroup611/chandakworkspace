@@ -68,7 +68,19 @@ export default function Navbar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => 
   const [loggingOut, setLoggingOut] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
-  useEffect(() => { setAvatarError(false); }, [profile?.profile_photo]);
+  const [avatarRetry, setAvatarRetry] = useState(0);
+  useEffect(() => {
+    setAvatarError(false);
+    setAvatarRetry(0);
+  }, [profile?.profile_photo]);
+  useEffect(() => {
+    if (!avatarError || !profile?.profile_photo || avatarRetry >= 1) return;
+    const t = window.setTimeout(() => {
+      setAvatarError(false);
+      setAvatarRetry((c) => c + 1);
+    }, 2500);
+    return () => window.clearTimeout(t);
+  }, [avatarError, profile?.profile_photo, avatarRetry]);
   const boxRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -257,7 +269,7 @@ export default function Navbar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => 
                 {profile?.profile_photo && !avatarError ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
-                    src={profile.profile_photo}
+                    src={avatarRetry > 0 && profile.profile_photo ? `${profile.profile_photo}${profile.profile_photo.includes("?") ? "&" : "?"}r=${avatarRetry}` : profile.profile_photo}
                     alt=""
                     onError={() => setAvatarError(true)}
                     className="h-full w-full object-cover"
