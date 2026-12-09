@@ -520,7 +520,7 @@ function RequirementsPageContent() {
           department: d?.department?.name || '-',
           createdBy: d?.creator?.full_name || '-',
           assignee: assigneeDisplay,
-          requester: d?.requester?.full_name || d?.creator?.full_name || '-',
+          requester: d?.custom_fields?.requested_by_name || d?.requester?.full_name || d?.creator?.full_name || '-',
           stage: d?.current_stage || d?.status?.status_name || 'Requirement Registration',
           approvalStatus: statusStr,
           taskStatus: d?.task_status_summary || '—',

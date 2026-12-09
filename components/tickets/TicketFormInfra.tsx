@@ -38,6 +38,7 @@ export function TicketFormInfra({ scope, onCancel, onDiscard, onSubmit, initialD
     priorityId: "",
     departmentId: "",
     requesterId: "",
+    requesterName: "",
     assetId: "",
     subject: "",
     remark: "",
@@ -311,6 +312,7 @@ export function TicketFormInfra({ scope, onCancel, onDiscard, onSubmit, initialD
                 users={masters.users || []}
                 departmentId={formData.departmentId}
                 requesterId={formData.requesterId}
+                requesterName={formData.requesterName}
                 onChange={(patch) => setFormData(prev => ({ ...prev, ...patch }))}
               />
               

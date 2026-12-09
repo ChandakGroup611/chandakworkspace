@@ -1,28 +1,37 @@
 "use client";
 
-import React from "react";
+import React, { useId } from "react";
 
 interface RequirementOriginFieldsProps {
   departments: Array<{ id: string; name: string }>;
   users: Array<{ id: string; full_name: string; department_id?: string | null }>;
   departmentId: string;
   requesterId: string;
-  onChange: (patch: { departmentId?: string; requesterId?: string }) => void;
+  requesterName?: string;
+  onChange: (patch: { departmentId?: string; requesterId?: string; requesterName?: string }) => void;
   required?: boolean;
 }
 
 /**
- * Manual Requested Department & Requested By Person selectors during Requirement creation/intake.
- * Optional on creation so missed entries can still be added or updated in Business Analysis.
+ * Manual Requested Department & Requested By Person inputs during Requirement creation/intake.
+ * Supports picking an existing user or typing any external/manual requester name (e.g. Srushti Shinde).
  */
 export function RequirementOriginFields({
   departments,
   users,
   departmentId,
   requesterId,
+  requesterName,
   onChange,
   required = false,
 }: RequirementOriginFieldsProps) {
+  const listId = useId();
+  const matchedUser = (users || []).find((u) => u.id === requesterId);
+  const resolvedValue =
+    requesterName !== undefined
+      ? requesterName || (requesterId ? matchedUser?.full_name || "" : "")
+      : matchedUser?.full_name || "";
+
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       <div className="space-y-2">
@@ -48,19 +57,30 @@ export function RequirementOriginFields({
         <label className="text-sm font-bold text-muted">
           Requested by {required && <span className="text-danger">*</span>}
         </label>
-        <select
-          className="w-full h-11 px-4 rounded-xl text-sm transition-all focus:outline-none focus:ring-2 focus:ring-theme-btn-primary/50 theme-input-structural text-foreground"
-          value={requesterId}
-          onChange={(e) => onChange({ requesterId: e.target.value })}
+        <input
+          type="text"
+          list={listId}
+          className="w-full h-11 px-4 rounded-xl text-sm transition-all focus:outline-none focus:ring-2 focus:ring-theme-btn-primary/50 theme-input-structural text-foreground placeholder:text-muted"
+          placeholder="Select or type requested by name"
+          value={resolvedValue}
+          onChange={(e) => {
+            const val = e.target.value;
+            const trimmed = val.trim().toLowerCase();
+            const found = (users || []).find(
+              (u) => (u.full_name || "").trim().toLowerCase() === trimmed
+            );
+            onChange({
+              requesterName: val,
+              requesterId: found ? found.id : "",
+            });
+          }}
           required={required}
-        >
-          <option value="">Select requested by person</option>
+        />
+        <datalist id={listId}>
           {(users || []).map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.full_name}
-            </option>
+            <option key={u.id} value={u.full_name} />
           ))}
-        </select>
+        </datalist>
       </div>
     </div>
   );

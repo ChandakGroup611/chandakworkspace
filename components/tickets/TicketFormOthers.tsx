@@ -39,6 +39,7 @@ export function TicketFormOthers({ scope, onCancel, onDiscard, onSubmit, initial
     priorityId: "",
     departmentId: "",
     requesterId: "",
+    requesterName: "",
     subject: "",
     remark: "",
     business_reason: "",
@@ -272,6 +273,7 @@ export function TicketFormOthers({ scope, onCancel, onDiscard, onSubmit, initial
                 users={masters.users || []}
                 departmentId={formData.departmentId}
                 requesterId={formData.requesterId}
+                requesterName={formData.requesterName}
                 onChange={(patch) => setFormData(prev => ({ ...prev, ...patch }))}
               />
               

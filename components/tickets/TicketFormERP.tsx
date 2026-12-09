@@ -42,6 +42,7 @@ export function TicketFormERP({ scope, onCancel, onDiscard, onSubmit, initialDat
     priorityId: "",
     departmentId: "",
     requesterId: "",
+    requesterName: "",
     subject: "",
     remark: "",
     requirement_description: "",
@@ -301,6 +302,7 @@ export function TicketFormERP({ scope, onCancel, onDiscard, onSubmit, initialDat
                 users={masters.users || []}
                 departmentId={formData.departmentId}
                 requesterId={formData.requesterId}
+                requesterName={formData.requesterName}
                 onChange={(patch) => setFormData(prev => ({ ...prev, ...patch }))}
               />
               

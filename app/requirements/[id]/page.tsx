@@ -129,6 +129,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
     dependency_notes: "",
     department_id: "",
     requester_id: "",
+    requested_by_name: "",
     start_date: "",
     due_date: "",
     expected_completion_date: "",
@@ -250,6 +251,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
           dependency_notes: data.dependency_notes || "",
           department_id: data.department_id || "",
           requester_id: data.requester_id || "",
+          requested_by_name: data.custom_fields?.requested_by_name || data.requester?.full_name || "",
           start_date: toISTDateString(data.start_date) || "",
           due_date: toISTDateString(data.due_date) || "",
           expected_completion_date: toISTDateString(data.expected_completion_date) || "",
@@ -862,7 +864,10 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
     (requirement.approval_status === 'Pending' && approvalFlow.length === 0)
   );
   const isEditable = !isViewMode && !isClosedOrTerminal && (canManageRequirements || isDraftOrReviewStatus || requirement.creator_id === currentUserId || requirement.requester_id === currentUserId);
-  const canEditSections = !isViewMode && !isClosedOrTerminal && (canManageRequirements || isDraftOrReviewStatus || requirement.creator_id === currentUserId || requirement.requester_id === currentUserId);
+  const canEditSections = !isViewMode && (
+    (!isClosedOrTerminal && (canManageRequirements || isDraftOrReviewStatus || requirement.creator_id === currentUserId || requirement.requester_id === currentUserId)) ||
+    (requirement.approval_status === 'Closed' && canManageRequirements)
+  );
   const canReopen = !isViewMode && (canManageRequirements || requirement.creator_id === currentUserId || requirement.requester_id === currentUserId) && (
     requirement.approval_status === 'Closed' ||
     requirement.approval_status === 'Rejected' ||
@@ -973,7 +978,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
               </div>
               <div className="flex items-center gap-1.5">
                 <dt className="text-muted">Requested by</dt>
-                <dd className="font-medium text-foreground">{requirement.requester?.full_name || requirement.creator?.full_name || '-'}</dd>
+                <dd className="font-medium text-foreground">{requirement.custom_fields?.requested_by_name || requirement.requester?.full_name || requirement.creator?.full_name || '-'}</dd>
               </div>
               {requirement.put_to_use_date && (
                 <div className="flex items-center gap-1.5">
@@ -1749,8 +1754,8 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
 
                 <div className="flex flex-col p-3 rounded-xl bg-surface border border-border">
                   <span className="text-[12.5px] font-medium tracking-normal mb-1 text-muted flex items-center gap-1">Requested by</span>
-                  <span className="theme-data-value text-foreground truncate" title={requirement.requester?.full_name || requirement.creator?.full_name || '-'}>
-                    {requirement.requester?.full_name || requirement.creator?.full_name || '-'}
+                  <span className="theme-data-value text-foreground truncate" title={requirement.custom_fields?.requested_by_name || requirement.requester?.full_name || requirement.creator?.full_name || '-'}>
+                    {requirement.custom_fields?.requested_by_name || requirement.requester?.full_name || requirement.creator?.full_name || '-'}
                   </span>
                 </div>
 
@@ -1935,20 +1940,40 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                       <Users className="w-3.5 h-3.5 text-accent-soft-text" /> Requested by
                     </label>
                     {editClassification ? (
-                      <select
-                        aria-label="Requested by"
-                        className="flex h-10 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                        value={formData.requester_id || ""}
-                        onChange={(e) => handleUpdateField('requester_id', e.target.value)}
-                      >
-                        <option value="">Select requested by person…</option>
-                        {(masters.users || []).map((u: any) => (
-                          <option key={u.id} value={u.id}>{u.full_name || u.name || 'User'}</option>
-                        ))}
-                      </select>
+                      <>
+                        <input
+                          type="text"
+                          list="req-ba-users"
+                          aria-label="Requested by"
+                          placeholder="Select or type requested by person…"
+                          className="flex h-10 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-primary"
+                          value={
+                            formData.requested_by_name ||
+                            masters.users?.find((u: any) => u.id === formData.requester_id)?.full_name ||
+                            ""
+                          }
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            const trimmed = val.trim().toLowerCase();
+                            const matched = (masters.users || []).find(
+                              (u: any) => (u.full_name || u.name || "").trim().toLowerCase() === trimmed
+                            );
+                            setFormData((prev: any) => ({
+                              ...prev,
+                              requested_by_name: val,
+                              requester_id: matched ? matched.id : "",
+                            }));
+                          }}
+                        />
+                        <datalist id="req-ba-users">
+                          {(masters.users || []).map((u: any) => (
+                            <option key={u.id} value={u.full_name || u.name || ''} />
+                          ))}
+                        </datalist>
+                      </>
                     ) : (
                       <div className="p-2.5 rounded-lg border border-border bg-surface text-foreground text-sm font-medium">
-                        {masters.users?.find((u: any) => u.id === formData.requester_id)?.full_name || requirement.requester?.full_name || '—'}
+                        {formData.requested_by_name || requirement.custom_fields?.requested_by_name || masters.users?.find((u: any) => u.id === formData.requester_id)?.full_name || requirement.requester?.full_name || '—'}
                       </div>
                     )}
                   </div>

@@ -71,6 +71,7 @@ export function requirementToFormData(req: any): Record<string, any> {
     priorityId: str(req.priority_id ?? snap.priority),
     departmentId: str(req.department_id ?? cf.department_id ?? snap.departmentId),
     requesterId: str(req.requester_id ?? cf.requester_id ?? snap.requesterId),
+    requesterName: str(cf.requested_by_name ?? snap.requestedByName ?? req.requester?.full_name),
     subject: str(req.title),
     remark: str(req.objective ?? cf.description ?? snap.description),
     requirement_description: str(req.functional_scope || cf.requirement_details || nested.requirement_description || snap.requirementDescription),

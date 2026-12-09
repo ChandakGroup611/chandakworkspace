@@ -37,7 +37,7 @@ export function RequirementPrintModal({ isOpen, onClose, requirement }: Requirem
   const reqTitle = currentReq.title || "Untitled Requirement";
   const requestDate = formatDate(currentReq.created_at || currentReq.createdAt || currentReq.createdDateRaw);
   const programType = currentReq.software_system?.name || currentReq.softwareSystem || currentReq.system_name || currentReq.scope || "General Systems";
-  const requestedBy = currentReq.requester?.full_name || currentReq.requester_name || currentReq.requester || currentReq.creator?.full_name || currentReq.createdBy || "System User";
+  const requestedBy = currentReq.custom_fields?.requested_by_name || currentReq.requester?.full_name || currentReq.requester_name || currentReq.requester || currentReq.creator?.full_name || currentReq.createdBy || "System User";
   const departmentName = currentReq.department?.name || currentReq.department_name || currentReq.department || "Operations";
   const approvalStatus = currentReq.approval_status || currentReq.approvalStatus || currentReq.status_name || currentReq.status?.name || "Draft";
   const typeOfChange =

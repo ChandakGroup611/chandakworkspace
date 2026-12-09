@@ -643,7 +643,7 @@ export async function createRequirement(payload: {
       technical_scope: payload.technical_scope || null,
       requirement_reason: payload.requirement_reason ?? payload.custom_fields?.business_reason ?? null,
       requirement_details: payload.requirement_details ?? payload.functional_scope ?? null,
-      requester_id: payload.requester_id || null,
+      requester_id: (payload.requester_id && UUID_REGEX.test(String(payload.requester_id))) ? payload.requester_id : null,
       intake_snapshot: payload.intake_snapshot || null,
       budget_impact: budgetImpactNum,
       approval_status: payload.approval_status || 'Draft',
@@ -743,7 +743,8 @@ export async function submitRequirementAnalysis(reqId: string, payload: any, per
     custom_fields: {
       ...existingCustomFields,
       ...(payload.department_id ? { department_id: payload.department_id } : {}),
-      ...(payload.requester_id !== undefined ? { requester_id: payload.requester_id || null } : {}),
+      ...(payload.requester_id !== undefined ? { requester_id: (payload.requester_id && UUID_REGEX.test(String(payload.requester_id))) ? payload.requester_id : null } : {}),
+      ...(payload.requested_by_name !== undefined ? { requested_by_name: String(payload.requested_by_name || '').trim() || null } : {}),
       business_reason: payload.requirement_reason ?? existingCustomFields.business_reason ?? null,
       requirement_details: payload.requirement_details ?? payload.functional_scope ?? existingCustomFields.requirement_details ?? null,
       business_value: payload.business_value_id || null,
@@ -1097,7 +1098,11 @@ export async function updateRequirementIntakeForm(reqId: string, form: Record<st
   customFields.issue_sub_type_id = clean(form.issueSubtypeId);
   customFields.asset_id = clean(form.assetId);
   if (form.departmentId !== undefined) customFields.department_id = clean(form.departmentId);
-  if (form.requesterId !== undefined) customFields.requester_id = clean(form.requesterId);
+  if (form.requesterId !== undefined) {
+    const reqUuid = form.requesterId && UUID_REGEX.test(String(form.requesterId)) ? String(form.requesterId).trim() : null;
+    customFields.requester_id = reqUuid;
+  }
+  if (form.requesterName !== undefined) customFields.requested_by_name = clean(form.requesterName);
 
   const update: Record<string, any> = {
     title: clean(form.subject),
@@ -1106,7 +1111,9 @@ export async function updateRequirementIntakeForm(reqId: string, form: Record<st
     requirement_reason: clean(form.business_reason),
     priority_id: clean(form.priorityId),
     ...(clean(form.departmentId) ? { department_id: clean(form.departmentId) } : {}),
-    ...(clean(form.requesterId) ? { requester_id: clean(form.requesterId) } : {}),
+    ...(form.requesterId !== undefined
+      ? { requester_id: (form.requesterId && UUID_REGEX.test(String(form.requesterId))) ? String(form.requesterId).trim() : null }
+      : {}),
     software_system_id: clean(form.systemId),
     module_id: clean(form.moduleId),
     sub_module_id: clean(form.submoduleId),
@@ -1175,6 +1182,9 @@ export async function saveRequirementSection(
         data.requester_id && UUID_REGEX.test(String(data.requester_id)) ? data.requester_id : null;
       update.requester_id = reqUser;
       cf.requester_id = reqUser;
+    }
+    if (data.requested_by_name !== undefined) {
+      cf.requested_by_name = String(data.requested_by_name || '').trim() || null;
     }
     update.requirement_type_id = data.requirement_type_id || null;
     update.business_criticality_id = data.business_criticality_id || null;
