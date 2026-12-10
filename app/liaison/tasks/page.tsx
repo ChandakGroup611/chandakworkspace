@@ -1,0 +1,120 @@
+import React from "react";
+import Link from "next/link";
+import { Plus } from "lucide-react";
+import ListFilters from "@/components/meet/lists/ListFilters";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
+import { DueChip, PriorityBadge, StatusBadge } from "@/components/liaison/bits";
+import { getLiaisonContext, getLiaisonLookups, listLiaisonTasks, type TaskFilters } from "@/lib/actions/liaison";
+import { TASK_STATUSES } from "@/lib/liaison/constants";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Liaison tasks · Chandak Workspace" };
+
+export default async function LiaisonTasksPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const sp = await searchParams;
+  const ctxRes = await getLiaisonContext();
+  if (!ctxRes.success) return <ErrorState message={ctxRes.error} />;
+  const ctx = ctxRes.data;
+  const defaultOwner = ctx.view === "user" ? "me" : "all";
+  const filters: TaskFilters = {
+    owner: (sp.owner as TaskFilters["owner"]) || defaultOwner,
+    status: sp.status || "open",
+    project_id: sp.project,
+    due: (sp.due as TaskFilters["due"]) || undefined,
+    q: sp.q,
+  };
+  const [res, lookups] = await Promise.all([listLiaisonTasks(filters), getLiaisonLookups()]);
+  const canAdd = ctx.permissions.includes("LIAISON_TASK_CREATE") || ctx.permissions.includes("LIAISON_MANAGE");
+  const rows = res.success ? res.data : [];
+
+  return (
+    <div className="space-y-4 pb-6">
+      <PageHeader
+        title="Tasks"
+        description="Every visit, letter, follow-up and payment with an authority."
+        actions={
+          canAdd ? (
+            <Link href="/liaison/tasks/new" className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
+              <Plus className="h-4 w-4" /> New task
+            </Link>
+          ) : undefined
+        }
+      />
+
+      <ListFilters
+        action="/liaison/tasks"
+        search={sp.q}
+        searchPlaceholder="Search task titles"
+        resultLabel={`${rows.length} task${rows.length === 1 ? "" : "s"}`}
+        fields={[
+          { name: "owner", label: "Whose", type: "select", value: filters.owner, defaultValue: defaultOwner, options: [{ id: "me", label: "Mine" }, { id: "all", label: "Everyone's" }] },
+          { name: "status", label: "Status", type: "select", value: filters.status, defaultValue: "open", options: [{ id: "open", label: "All open" }, ...TASK_STATUSES.map((s) => ({ id: s, label: s })), { id: "all", label: "Any status" }] },
+          { name: "project", label: "Project", type: "select", value: sp.project, anyLabel: "Any project", options: lookups.success ? lookups.data.projects.map((p) => ({ id: p.id, label: p.name })) : [] },
+          { name: "due", label: "Due", type: "select", value: sp.due, anyLabel: "Any time", options: [{ id: "overdue", label: "Overdue" }, { id: "today", label: "Due today" }, { id: "week", label: "Next 7 days" }] },
+        ]}
+      />
+
+      {!res.success ? (
+        <ErrorState message={res.error} />
+      ) : rows.length === 0 ? (
+        <div className="rounded-xl border border-border bg-surface">
+          <EmptyState title="No tasks match" description={canAdd ? "Change the filters, or add the first task for this project." : "Change the filters to see more."} />
+        </div>
+      ) : (
+        <>
+          <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface shadow-sm md:block">
+            <table className="w-full text-left text-[13.5px]">
+              <thead className="text-[12px] text-muted">
+                <tr className="border-b border-border">
+                  <th className="px-4 py-2.5 font-medium">Task</th>
+                  <th className="px-3 py-2.5 font-medium">Project</th>
+                  <th className="px-3 py-2.5 font-medium">Authority</th>
+                  <th className="px-3 py-2.5 font-medium">Owner</th>
+                  <th className="px-3 py-2.5 font-medium">Priority</th>
+                  <th className="px-3 py-2.5 font-medium">Status</th>
+                  <th className="px-4 py-2.5 font-medium">Due</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((t) => (
+                  <tr key={t.id} className="border-b border-border last:border-0 hover:bg-surface-hover">
+                    <td className="max-w-[360px] px-4 py-2.5">
+                      <Link href={`/liaison/tasks/${t.id}`} className="block truncate font-medium text-foreground hover:underline">{t.title}</Link>
+                      <span className="text-[12px] text-muted">
+                        T-{t.task_no} · {t.task_type}
+                        {t.case_no ? ` · ${t.case_no}` : ""}
+                        {t.checklist.length ? ` · ${t.checklist.filter((c) => c.done).length}/${t.checklist.length} checklist` : ""}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5 text-subtle">{t.project_name}</td>
+                    <td className="px-3 py-2.5 text-subtle">{t.authority_name || "—"}</td>
+                    <td className="px-3 py-2.5 text-subtle">{t.owner_name}</td>
+                    <td className="px-3 py-2.5"><PriorityBadge priority={t.priority} /></td>
+                    <td className="px-3 py-2.5"><StatusBadge status={t.status} /></td>
+                    <td className="px-4 py-2.5"><DueChip due={t.due_date} done={t.status === "Done"} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <ul className="space-y-2 md:hidden">
+            {rows.map((t) => (
+              <li key={t.id}>
+                <Link href={`/liaison/tasks/${t.id}`} className="block rounded-xl border border-border bg-surface p-3 shadow-sm">
+                  <p className="text-[12px] text-muted">T-{t.task_no} · {t.project_name}</p>
+                  <p className="mt-0.5 text-[14px] font-medium text-foreground">{t.title}</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <StatusBadge status={t.status} />
+                    <DueChip due={t.due_date} done={t.status === "Done"} />
+                    <span className="text-[12.5px] text-subtle">{t.owner_name}</span>
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}

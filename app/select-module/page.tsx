@@ -15,8 +15,7 @@ import {
   Loader2,
   ShieldCheck,
   Video,
-  Wallet
-} from "lucide-react";
+  Wallet, Landmark } from "lucide-react";
 import type { UserModulesResult } from "@/lib/actions/module-switcher";
 import { getUserAllowedModules } from "@/lib/actions/module-switcher";
 import {
@@ -107,6 +106,12 @@ const SHORTCUTS: Record<string, { label: string; href: string; icon: React.Eleme
     { label: "Subscriptions", href: "/amc/subscriptions", icon: Repeat },
     { label: "Register", href: "/amc/register", icon: BookOpen },
     { label: "Reports", href: "/amc/reports", icon: BarChart3 },
+  ],
+  LIAISON: [
+    { label: "Tasks", href: "/liaison/tasks", icon: FileText },
+    { label: "Cases", href: "/liaison/cases", icon: BookOpen },
+    { label: "Masters", href: "/liaison/masters", icon: Repeat },
+    { label: "Home", href: "/liaison", icon: BarChart3 },
   ],
 };
 import { moduleLook } from "@/lib/module-look";
@@ -252,12 +257,13 @@ export default function SelectModulePage() {
           ORG_BUDGET: "/budget",
           AUDIT_LENS: "/audit",
           AMC: "/amc",
+          LIAISON: "/liaison",
         };
         destination = fallbackRoutes[targetCode] || "/";
       }
 
       if (nextParam && nextParam !== "/" && !nextParam.includes("/login")) {
-        if (targetCode === "TASK_WORKFLOW" && !nextParam.startsWith("/vehicle") && !nextParam.startsWith("/design") && !nextParam.startsWith("/dashboards") && !nextParam.startsWith("/meet") && !nextParam.startsWith("/budget") && !nextParam.startsWith("/audit")) {
+        if (targetCode === "TASK_WORKFLOW" && !nextParam.startsWith("/vehicle") && !nextParam.startsWith("/design") && !nextParam.startsWith("/dashboards") && !nextParam.startsWith("/meet") && !nextParam.startsWith("/budget") && !nextParam.startsWith("/audit") && !nextParam.startsWith("/liaison")) {
           destination = nextParam;
         } else if (targetCode === "VEHICLE_DESK" && nextParam.startsWith("/vehicle")) {
           destination = nextParam;
@@ -270,6 +276,8 @@ export default function SelectModulePage() {
         } else if (targetCode === "ORG_BUDGET" && nextParam.startsWith("/budget")) {
           destination = nextParam;
         } else if (targetCode === "AUDIT_LENS" && nextParam.startsWith("/audit")) {
+          destination = nextParam;
+        } else if (targetCode === "LIAISON" && nextParam.startsWith("/liaison")) {
           destination = nextParam;
         }
       }
@@ -289,6 +297,7 @@ export default function SelectModulePage() {
         ORG_BUDGET: "/budget",
         AUDIT_LENS: "/audit",
         AMC: "/amc",
+        LIAISON: "/liaison",
       };
       document.cookie = `active_module=${targetCode}; path=/; max-age=2592000; SameSite=Lax`;
       window.location.href = goTo || fallbackRoutes[targetCode] || "/";
@@ -311,6 +320,8 @@ export default function SelectModulePage() {
         return { icon: LineChart, features: ["IT and marketing budgets on live IN4 data", "KPI drill-downs and Excel exports", "Scheduled report emails"] };
       case "AMC":
         return { icon: CalendarClock, features: ["Maintenance contracts and warranties", "Renewal reminders", "Vendor service levels"] };
+      case "LIAISON":
+        return { icon: Landmark, features: ["Approvals with MTNL, MHADA, MCGM and others", "Cases, stages, tasks and follow-ups", "Per-task audit log and role dashboards"] };
       case "DESIGN_TRACKING":
         return { icon: Compass, features: ["Drawing registers and revisions", "Consultant reviews and approvals", "GFC handover to site"] };
       default:
@@ -319,7 +330,7 @@ export default function SelectModulePage() {
   };
 
   const sortedModules = (data?.modules || []).slice().sort((a, b) => {
-    const order: Record<string, number> = { TASK_WORKFLOW: 1, VEHICLE_DESK: 2, DESIGN_TRACKING: 3, DASHBOARDS: 4, CHANDAK_MEET: 5, ORG_BUDGET: 6, AUDIT_LENS: 7, AMC: 8 };
+    const order: Record<string, number> = { TASK_WORKFLOW: 1, VEHICLE_DESK: 2, DESIGN_TRACKING: 3, DASHBOARDS: 4, CHANDAK_MEET: 5, ORG_BUDGET: 6, AUDIT_LENS: 7, AMC: 8, LIAISON: 9 };
     return (order[a.code] || 99) - (order[b.code] || 99);
   });
 

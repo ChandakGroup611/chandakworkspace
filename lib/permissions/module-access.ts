@@ -15,7 +15,8 @@ export type ModuleCode =
   | "DASHBOARDS"
   | "AMC"
   | "AUDIT_LENS"
-  | "CHANDAK_MESSENGER";
+  | "CHANDAK_MESSENGER"
+  | "LIAISON";
 
 export interface ModuleScope {
   type:
