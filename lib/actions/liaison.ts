@@ -1218,3 +1218,21 @@ export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
     insights,
   });
 }
+
+/* ------------------------------------------------------------------ */
+/* For the Users screens: Liaison projects to pick as access scope     */
+/* ------------------------------------------------------------------ */
+
+export async function listLiaisonProjectsForAccess(): Promise<Result<{ id: string; code: string; name: string }[]>> {
+  const { checkServerPermission } = await import("@/lib/permissions");
+  const allowed =
+    (await checkServerPermission("SUPER_ADMIN")) ||
+    (await checkServerPermission("USERS_MANAGE")) ||
+    (await checkServerPermission("USERS_UPDATE")) ||
+    (await checkServerPermission("USERS_CREATE")) ||
+    (await checkServerPermission("LIAISON_MANAGE"));
+  if (!allowed) return fail("You cannot manage user access.");
+  const { data, error } = await supabaseAdmin.from("liaison_projects").select("id, code, name").eq("is_deleted", false).order("name");
+  if (error) return fail(error.message);
+  return ok(data || []);
+}

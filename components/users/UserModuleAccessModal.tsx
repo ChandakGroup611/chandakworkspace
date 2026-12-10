@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import { LiaisonProjectScope } from "@/components/users/LiaisonProjectScope";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { fetchUserModuleAccessAction, saveUserModuleAccessAction } from "@/lib/actions/users";
@@ -88,6 +89,13 @@ const MODULE_DEFINITIONS = [
     desc: "Internal audit plans, fieldwork testing, evidence vault, CAPA & compliance",
     icon: ShieldCheck,
     defaultRole: "STANDARD"
+  },
+  {
+    code: "LIAISON",
+    name: "Liaison Tracker",
+    desc: "Approvals with authorities: cases, stages, tasks, follow-ups and audit log",
+    icon: Landmark,
+    defaultRole: "STANDARD"
   }
 ];
 
@@ -107,6 +115,7 @@ export function UserModuleAccessModal({
   const [designSubProjectIds, setDesignSubProjectIds] = useState<string[]>([]);
   const [auditDepartmentIds, setAuditDepartmentIds] = useState<string[]>([]);
   const [auditProjectIds, setAuditProjectIds] = useState<string[]>([]);
+  const [liaisonProjectIds, setLiaisonProjectIds] = useState<string[]>([]);
   const [designDepartmentId, setDesignDepartmentId] = useState<string>("");
   const [designDepartments, setDesignDepartments] = useState<DesignDepartmentMasterRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -155,6 +164,7 @@ export function UserModuleAccessModal({
         let loadedDesignDepartmentId = "";
         let loadedAuditDepartmentIds: string[] = [];
         let loadedAuditProjectIds: string[] = [];
+        let loadedLiaisonProjectIds: string[] = [];
 
         for (const r of rows) {
           if (r.module_code === "DASHBOARDS") {
@@ -183,6 +193,9 @@ export function UserModuleAccessModal({
               loadedAuditDepartmentIds = Array.isArray((r.scope as any).department_ids) ? (r.scope as any).department_ids : [];
               loadedAuditProjectIds = Array.isArray((r.scope as any).project_ids) ? (r.scope as any).project_ids.map(String) : [];
             }
+            if (r.module_code === "LIAISON" && r.scope) {
+              loadedLiaisonProjectIds = Array.isArray((r.scope as any).project_ids) ? (r.scope as any).project_ids.map(String) : [];
+            }
             if (r.is_default) defaultFound = r.module_code;
           }
         }
@@ -192,6 +205,7 @@ export function UserModuleAccessModal({
         setDesignDepartmentId(loadedDesignDepartmentId);
         setAuditDepartmentIds(loadedAuditDepartmentIds);
         setAuditProjectIds(loadedAuditProjectIds);
+        setLiaisonProjectIds(loadedLiaisonProjectIds);
         setModuleConfigs(newModConfigs);
         setDashboardConfigs(newDashConfigs);
         setDefaultModule(defaultFound);
@@ -217,6 +231,11 @@ export function UserModuleAccessModal({
 
   const handleSave = async () => {
     if (!user) return;
+    const liaisonCfg = moduleConfigs["LIAISON"];
+    if (liaisonCfg?.enabled && liaisonCfg.scopeType === "projects" && liaisonProjectIds.length === 0) {
+      setErrorMsg("Select at least one project for Liaison Tracker scope.");
+      return;
+    }
     const auditCfg = moduleConfigs["AUDIT_LENS"];
     if (auditCfg?.enabled && auditCfg.scopeType !== "all") {
       if ((auditCfg.scopeType === "departments" || auditCfg.scopeType === "departments_projects") && auditDepartmentIds.length === 0) {
@@ -250,6 +269,8 @@ export function UserModuleAccessModal({
                     type: cfg.scopeType || "all",
                     ...(designDepartmentId ? { design_department_id: designDepartmentId } : {}),
                   }
+              : modCode === "LIAISON" && cfg.scopeType === "projects"
+              ? { type: "projects", project_ids: liaisonProjectIds }
               : modCode === "AUDIT_LENS" && cfg.scopeType !== "all"
               ? {
                   type: cfg.scopeType,
@@ -418,6 +439,8 @@ export function UserModuleAccessModal({
                                   <option value="all">ALL (Unrestricted)</option>
                                   {mod.code === "DESIGN_TRACKING" ? (
                                     <option value="projects">SPECIFIC (Projects &amp; Sub-projects)</option>
+                                  ) : mod.code === "LIAISON" ? (
+                                    <option value="projects">SPECIFIC (Liaison projects)</option>
                                   ) : mod.code === "AUDIT_LENS" ? (
                                     <>
                                       <option value="departments">SPECIFIC (Departments)</option>
@@ -436,6 +459,10 @@ export function UserModuleAccessModal({
                         <p className="text-[11px] text-muted-foreground ml-6 mt-1">
                           {mod.desc}
                         </p>
+
+                        {cfg.enabled && mod.code === "LIAISON" && cfg.scopeType === "projects" && (
+                          <LiaisonProjectScope value={liaisonProjectIds} onChange={setLiaisonProjectIds} />
+                        )}
 
                         {cfg.enabled && mod.code === "AUDIT_LENS" && cfg.scopeType !== "all" && (
                           <div className="ml-6 mt-2.5 p-2.5 rounded-lg border border-border bg-surface space-y-2 text-[11px]">

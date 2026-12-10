@@ -184,7 +184,7 @@ export async function GET(request: NextRequest) {
 
     const allActive = fetchedModules && fetchedModules.length > 0 ? fetchedModules : DEFAULT_MODULES;
 
-    const ALLOWED_CORE_MODULE_CODES = new Set(["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING", "DASHBOARDS", "CHANDAK_MEET", "ORG_BUDGET", "AUDIT_LENS", "AMC"]);
+    const ALLOWED_CORE_MODULE_CODES = new Set(["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING", "DASHBOARDS", "CHANDAK_MEET", "ORG_BUDGET", "AUDIT_LENS", "AMC", "LIAISON"]);
 
     // Strict Authorization: Non-admins only see modules they are explicitly assigned
     const allowedModules = allActive
@@ -209,6 +209,7 @@ export async function GET(request: NextRequest) {
         if (m.code === "ORG_BUDGET" && !route) route = "/budget";
         if (m.code === "AUDIT_LENS" && !route) route = "/audit";
         if (m.code === "AMC" && !route) route = "/amc";
+        if (m.code === "LIAISON" && !route) route = "/liaison";
         
         const isThisDefault = defaultModuleCode 
           ? defaultModuleCode === m.code

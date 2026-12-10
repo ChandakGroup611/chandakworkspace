@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useEffect } from "react";
+import { LiaisonProjectScope } from "@/components/users/LiaisonProjectScope";
 import { AppCard } from "@/components/ui/AppCard";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppInput } from "@/components/ui/AppInput";
@@ -96,6 +97,13 @@ const MODULE_DEFINITIONS = [
     desc: "Internal audit plans, fieldwork testing, evidence vault, CAPA & compliance",
     icon: ShieldCheck,
     defaultRole: "STANDARD"
+  },
+  {
+    code: "LIAISON",
+    name: "Liaison Tracker",
+    desc: "Approvals with authorities: cases, stages, tasks, follow-ups and audit log",
+    icon: Landmark,
+    defaultRole: "STANDARD"
   }
 ];
 
@@ -128,6 +136,7 @@ export function UserInviteWizardModal({
   const [designDepartments, setDesignDepartments] = useState<DesignDepartmentMasterRow[]>([]);
   const [auditDepartmentIds, setAuditDepartmentIds] = useState<string[]>([]);
   const [auditProjectIds, setAuditProjectIds] = useState<string[]>([]);
+  const [liaisonProjectIds, setLiaisonProjectIds] = useState<string[]>([]);
   // Wizard State
   const [step, setStep] = useState<number>(1);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -216,7 +225,8 @@ export function UserInviteWizardModal({
     DESIGN_TRACKING: { enabled: false, role_code: "VIEWER", scopeType: "all" },
     CHANDAK_MEET: { enabled: false, role_code: "STANDARD", scopeType: "all" },
     ORG_BUDGET: { enabled: false, role_code: "VIEWER", scopeType: "all" },
-    AUDIT_LENS: { enabled: false, role_code: "STANDARD", scopeType: "all" }
+    AUDIT_LENS: { enabled: false, role_code: "STANDARD", scopeType: "all" },
+    LIAISON: { enabled: false, role_code: "STANDARD", scopeType: "all" }
   });
 
   // Step 4: Dashboards
@@ -279,6 +289,11 @@ export function UserInviteWizardModal({
       }
       if (moduleConfigs["DESIGN_TRACKING"]?.enabled && designDepartments.length > 0 && !designDepartmentId) {
         setErrorMsg("Select a Design & Tracking department for this user.");
+        return false;
+      }
+      const liaisonCfg = moduleConfigs["LIAISON"];
+      if (liaisonCfg?.enabled && liaisonCfg.scopeType === "projects" && liaisonProjectIds.length === 0) {
+        setErrorMsg("Select at least one project for Liaison Tracker scope.");
         return false;
       }
       const auditCfg = moduleConfigs["AUDIT_LENS"];
@@ -352,6 +367,8 @@ export function UserInviteWizardModal({
                     type: cfg.scopeType || "all",
                     ...(designDepartmentId ? { design_department_id: designDepartmentId } : {}),
                   }
+              : modCode === "LIAISON" && cfg.scopeType === "projects"
+              ? { type: "projects", project_ids: liaisonProjectIds }
               : modCode === "AUDIT_LENS" && cfg.scopeType !== "all"
               ? {
                   type: cfg.scopeType,
@@ -799,6 +816,8 @@ export function UserInviteWizardModal({
                                 <option value="all">ALL (Unrestricted)</option>
                                 {mod.code === "DESIGN_TRACKING" ? (
                                   <option value="projects">SPECIFIC (Projects &amp; Sub-projects)</option>
+                                ) : mod.code === "LIAISON" ? (
+                                  <option value="projects">SPECIFIC (Liaison projects)</option>
                                 ) : mod.code === "AUDIT_LENS" ? (
                                   <>
                                     <option value="departments">SPECIFIC (Departments)</option>
@@ -817,6 +836,10 @@ export function UserInviteWizardModal({
                       <p className="text-[11px] text-muted-foreground ml-6 mt-1">
                         {mod.desc}
                       </p>
+
+                      {cfg.enabled && mod.code === "LIAISON" && cfg.scopeType === "projects" && (
+                        <LiaisonProjectScope value={liaisonProjectIds} onChange={setLiaisonProjectIds} />
+                      )}
 
                       {cfg.enabled && mod.code === "AUDIT_LENS" && cfg.scopeType !== "all" && (
                         <div className="ml-6 mt-2.5 p-2.5 rounded-lg border border-border bg-surface space-y-2 text-[11px]">
