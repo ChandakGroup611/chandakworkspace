@@ -16,7 +16,7 @@ import { useRecordHighlight } from "@/components/ui/record";
 import { DeleteDraftButton } from "./record-list";
 import * as A from "@/lib/budget/actions";
 import { addTowerFull } from "@/lib/budget/manual-actions";
-import { BUILDING_TYPES, RATE_BASES, fmt, fmtArea, fmtPct, fmtRupees, formatBudgetPeriod, versionTitle, versionSubtitle, dmy, plural } from "@/lib/budget/format";
+import { BUILDING_TYPES, RATE_BASES, fmt, fmtArea, fmtPct, fmtRupees, formatBudgetPeriod, versionShort, versionTitle, versionSubtitle, dmy, plural } from "@/lib/budget/format";
 import {
   Building2,
   Layers,
@@ -2069,7 +2069,7 @@ export function ProjectsMasterTable({
           <Link key={p.id} href={cur ? `/budget/${p.id}/view?v=${cur.number}` : `/budget/${p.id}`} className="pm-card">
             <div className="pm-card-top">
               <span className="chip">{p.code}</span>
-              {cur ? <span className={`pill ${cur.status}`}>R{cur.number} · {cur.status.replace("_", " ")}</span> : <span className="sub">No version yet</span>}
+              {cur ? <span className={`pill ${cur.status}`}>{versionShort(cur.number)} · {cur.status.replace("_", " ")}</span> : <span className="sub">No version yet</span>}
             </div>
             <div className="pm-card-name">{p.name}{p.location ? <span className="sub"> · {p.location}</span> : null}</div>
             {cur && (
@@ -2096,7 +2096,7 @@ export function ProjectsMasterTable({
               <tr>
                 <th>Code</th>
                 <th className="label">Project name</th>
-                <th>Revision</th>
+                <th>Version</th>
                 <th className="n">Total Carpet Area For Sale (sft)</th>
                 <th className="n">% of Carpet Area Sold</th>
                 <th className="n">Available (sft)</th>
@@ -2158,7 +2158,7 @@ export function ProjectsMasterTable({
                     </td>
                     <td>
                       <span className={`pill ${cur.status}`}>
-                        R{cur.number} · {cur.status.replace("_", " ")}
+                        {versionShort(cur.number)} · {cur.status.replace("_", " ")}
                       </span>
                     </td>
                     <td className="n">
@@ -2254,7 +2254,7 @@ export function ProjectsMasterTable({
                     {p.location && <div className="project-progress-loc">{p.location}</div>}
                   </div>
                   <span className={`pill ${cur.status}`}>
-                    R{cur.number}
+                    {versionShort(cur.number)}
                   </span>
                 </div>
                 <div className="project-progress-amounts">
@@ -2415,7 +2415,7 @@ export function EditBudgetDetailsModal({
               <label>Budget Title / Classification</label>
               <div className="p-2.5 rounded bg-elevated border border-border text-xs space-y-1">
                 <div className="font-semibold text-ink flex items-center gap-1.5">
-                  <span className={`pill ${version.status}`}>R{version.number} · {version.status.replace("_", " ")}</span>
+                  <span className={`pill ${version.status}`}>{versionShort(version.number)} · {version.status.replace("_", " ")}</span>
                   <span>{title}</span>
                 </div>
                 <div className="text-muted">
@@ -2520,7 +2520,7 @@ export function BudgetsRegistryTable({
     const title = versionTitle(v.number).toLowerCase();
     return (
       title.includes(q) ||
-      `r${v.number}`.includes(q) ||
+      versionShort(v.number).toLowerCase().includes(q) ||
       prep.includes(q) ||
       apprv.includes(q) ||
       reason.includes(q)
@@ -2637,7 +2637,7 @@ export function BudgetsRegistryTable({
                   </td>
                   <td>
                     <span className={`pill ${v.status}`}>
-                      R{v.number} · {v.status.replace("_", " ")}
+                      {versionShort(v.number)} · {v.status.replace("_", " ")}
                     </span>
                   </td>
                   <td className="n">{t ? fmt(t.initial_cr) : "—"}</td>

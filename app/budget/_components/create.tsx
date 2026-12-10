@@ -1,6 +1,6 @@
 import Link from "next/link";
 import * as D from "@/lib/budget/data";
-import { nextQuarterEnd, versionTitle } from "@/lib/budget/format";
+import { nextQuarterEnd, versionShort, versionTitle } from "@/lib/budget/format";
 import { BudgetWizard, type WizLine } from "./budget-wizard";
 import { Notice } from "./shell";
 import { type Ctx, getTemplate } from "./views";
@@ -21,12 +21,12 @@ export async function CreateBudget(c: Ctx, mode: "create" | "edit" = "create") {
   const nextNo = Math.max(0, ...versions.map((v) => v.number)) + 1;
   if (mode === "edit") {
     // Edit budget always changes the open draft; an approved or signed-off version is opened read-only on its page.
-    if (!realOpen) return <Notice kind="locked">{lastApp ? <>{versionTitle(lastApp.number)} is approved and locked, so it cannot be edited. <Link href={`/budget/${pid}/view?v=${lastApp.number}`}>Open {versionTitle(lastApp.number).replace(/^[A-Z]/, (c) => c.toLowerCase())}</Link>{D.can(me, "version.open", pid) && <> or <Link href={`/budget/${pid}/create`}>start revision R{nextNo - 1}</Link> from its figures</>}.</> : <>This project has no budget yet. <Link href={`/budget/${pid}/create`}>Create budget</Link>.</>}</Notice>;
-    if (realOpen.status === "in_review") return <Notice kind="draft">R{realOpen.number} is under sign-off, so its figures are locked. <Link href={`/budget/${pid}/view?v=${realOpen.number}`}>Open R{realOpen.number}</Link> and use Take back to change it.</Notice>;
-    if (!D.canChangeDraft(me, realOpen)) return <Notice>Only the person who prepared R{realOpen.number} (or an administrator) edits the whole budget. {D.can(me, "budget.edit", pid) ? <>You can change your department&apos;s lines on the <Link href={`/budget/${pid}/entry?v=${realOpen.number}&mode=form`}>budget sheet</Link>.</> : null}</Notice>;
+    if (!realOpen) return <Notice kind="locked">{lastApp ? <>{versionTitle(lastApp.number)} is approved and locked, so it cannot be edited. <Link href={`/budget/${pid}/view?v=${lastApp.number}`}>Open {versionTitle(lastApp.number).replace(/^[A-Z]/, (c) => c.toLowerCase())}</Link>{D.can(me, "version.open", pid) && <> or <Link href={`/budget/${pid}/create`}>start {versionTitle(nextNo).replace(/^[A-Z]/, (c) => c.toLowerCase())}</Link> from its figures</>}.</> : <>This project has no budget yet. <Link href={`/budget/${pid}/create`}>Create budget</Link>.</>}</Notice>;
+    if (realOpen.status === "in_review") return <Notice kind="draft">{versionShort(realOpen.number)} is under sign-off, so its figures are locked. <Link href={`/budget/${pid}/view?v=${realOpen.number}`}>Open {versionShort(realOpen.number)}</Link> and use Take back to change it.</Notice>;
+    if (!D.canChangeDraft(me, realOpen)) return <Notice>Only the person who prepared {versionShort(realOpen.number)} (or an administrator) edits the whole budget. {D.can(me, "budget.edit", pid) ? <>You can change your department&apos;s lines on the <Link href={`/budget/${pid}/entry?v=${realOpen.number}&mode=form`}>budget sheet</Link>.</> : null}</Notice>;
   } else {
-    if (realOpen?.status === "in_review") return <Notice kind="draft">R{realOpen.number} is under sign-off, so a new revision cannot be started yet. <Link href={`/budget/${pid}/view?v=${realOpen.number}`}>Open R{realOpen.number}</Link>.</Notice>;
-    if (realOpen) return <Notice>Draft R{realOpen.number} is already open. <Link href={`/budget/${pid}/view?v=${realOpen.number}`}>Open it</Link>{D.can(me, "budget.edit", pid) ? <> or type your lines on the <Link href={`/budget/${pid}/entry?v=${realOpen.number}&mode=form`}>budget sheet</Link></> : null}.</Notice>;
+    if (realOpen?.status === "in_review") return <Notice kind="draft">{versionShort(realOpen.number)} is under sign-off, so a new revision cannot be started yet. <Link href={`/budget/${pid}/view?v=${realOpen.number}`}>Open {versionShort(realOpen.number)}</Link>.</Notice>;
+    if (realOpen) return <Notice>Draft {versionShort(realOpen.number)} is already open. <Link href={`/budget/${pid}/view?v=${realOpen.number}`}>Open it</Link>{D.can(me, "budget.edit", pid) ? <> or type your lines on the <Link href={`/budget/${pid}/entry?v=${realOpen.number}&mode=form`}>budget sheet</Link></> : null}.</Notice>;
     if (!D.can(me, "version.open", pid)) return <Notice>The budget preparer or an administrator creates the budget here.</Notice>;
   }
   const open = mode === "edit" ? realOpen : null;

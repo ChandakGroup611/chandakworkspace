@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import * as XLSX from "xlsx";
 import * as A from "@/lib/budget/actions";
 import BudgetImporter, { type CostRow, type ImportPayload } from "@/lib/budget/importer";
-import { dmy, fmt, fmtRupees, isNeg, monthName, toCr, plural } from "@/lib/budget/format";
+import { dmy, fmt, fmtRupees, isNeg, monthName, toCr, plural, versionShort } from "@/lib/budget/format";
 
 // Import from Excel: the browser reads the workbook, the database previews the import without saving
 // (budget_preview_import / budget_check_incurred), and Save runs the same import for real.
@@ -69,7 +69,7 @@ export function ImportPanel({ projects, projectId, canDetail, canCost }: {
       if (pending.kind === "detail") {
         const r = await A.importWorkbook(pending.target === "new" ? null : Number(pending.target), pending.payload);
         if (!r.ok) return setError(r.error);
-        setDone(<>{pending.fileName} is in draft R{r.versionNumber}: {plural(r.linesChanged, "line")} changed, {r.adjustments} cost entr{r.adjustments === 1 ? "y" : "ies"} added.{" "}
+        setDone(<>{pending.fileName} is in draft {versionShort(r.versionNumber)}: {plural(r.linesChanged, "line")} changed, {r.adjustments} cost entr{r.adjustments === 1 ? "y" : "ies"} added.{" "}
           <Link href={`/budget/${r.projectId}/entry?v=${r.versionNumber}`}>Review it in Budget entry</Link>, type any further changes, then approve.</>);
       } else {
         const ok = (pending.checked ?? []).filter((x) => !x.problem);
@@ -116,13 +116,13 @@ function DetailPreview({ p, projects, busy, onTarget, onSave, onCancel }: {
 }) {
   const pl = p.payload, s = p.preview;
   const target = projects.find((x) => String(x.id) === p.target);
-  const into = !s ? "" : s.into === "new project" ? `a new project ${pl.project.name} with draft R${s.version_number}`
-    : s.into === "open draft" ? `the open draft R${s.version_number} of ${target?.name}` : s.version_number === 1 ? `the original budget (draft R1) of ${target?.name}` : `a new draft R${s.version_number} of ${target?.name}, copied from its latest approved version`;
+  const into = !s ? "" : s.into === "new project" ? `a new project ${pl.project.name} with draft ${versionShort(s.version_number)}`
+    : s.into === "open draft" ? `the open draft ${versionShort(s.version_number)} of ${target?.name}` : s.version_number === 1 ? `the original budget (draft) of ${target?.name}` : `a new draft ${versionShort(s.version_number)} of ${target?.name}, copied from its latest approved version`;
   const sheet = pl.sheet_totals_cr;
   const checks: [string, number | null, number | undefined][] = s ? [["Estimated CTC", sheet.ctc, s.totals.ctc_cr], ["Cost incurred", sheet.incurred, s.totals.incurred_cr], ["Initial budget", sheet.initial, s.totals.initial_cr]] : [];
   return (
     <section className="panel">
-      <div className="panel-head"><h2>Preview: {p.fileName}</h2><span className="sub">Budget workbook as on {dmy(pl.as_on)}{pl.revision != null && ` (revision R${pl.revision} in the file)`}</span></div>
+      <div className="panel-head"><h2>Preview: {p.fileName}</h2><span className="sub">Budget workbook as on {dmy(pl.as_on)}{pl.revision != null && ` (${versionShort(pl.revision)} in the file)`}</span></div>
       <div className="row"><label>Import into<select value={p.target} disabled={busy} onChange={(e) => onTarget(e.currentTarget.value)}>
         {projects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}<option value="new">New project: {pl.project.name}</option></select></label></div>
       {!s ? <p className="sub">{busy ? "Checking the file against the database…" : "Preview not available."}</p> : <>

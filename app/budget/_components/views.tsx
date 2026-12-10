@@ -1,7 +1,7 @@
 import Link from "next/link";
 import * as D from "@/lib/budget/data";
 import type { Db, Me, Project, Version } from "@/lib/budget/data";
-import { RATE_BASES, dmy, fmt, fmtArea, fmtPct, fmtRupees, formatBudgetPeriod, versionTitle, versionSubtitle, isNeg, monthName, nextQuarterEnd, toCr, plural } from "@/lib/budget/format";
+import { RATE_BASES, dmy, fmt, fmtArea, fmtPct, fmtRupees, formatBudgetPeriod, versionShort, versionTitle, versionSubtitle, isNeg, monthName, nextQuarterEnd, toCr, plural } from "@/lib/budget/format";
 import { resolveProjectBudgetAreas } from "@/lib/budget/areas";
 import { type Cells, cr, day, loadCustom, loadVersionCustom, lookupNames, rupeesFromPaise } from "@/lib/budget/custom";
 import { groupDetail } from "@/lib/budget/group";
@@ -216,7 +216,7 @@ export async function Overview(c: Ctx & { version: Version }) {
         <section className="panel">
           <div className="panel-head">
             <h2>Version progression & CTC evolution</h2>
-            <span className="sub">Revision history from baseline R1 to R{Math.max(...versions.map((x) => x.number))}</span>
+            <span className="sub">Revision history from Original budget to {versionShort(Math.max(...versions.map((x) => x.number)))}</span>
           </div>
           <div className="version-flow">
             {versionEvolution.map(({ version: ver, totals: vt, diffCr, isCurrent }) => (
@@ -227,7 +227,7 @@ export async function Overview(c: Ctx & { version: Version }) {
                 title={`${versionTitle(ver.number)} as on ${dmy(ver.as_on)}`}
               >
                 <div className="version-node-head">
-                  <strong>R{ver.number}</strong>
+                  <strong>{versionShort(ver.number)}</strong>
                   <span className={`pill ${ver.status}`}>{ver.status}</span>
                 </div>
                 <span className="version-node-date">{dmy(ver.as_on)}</span>
@@ -248,7 +248,7 @@ export async function Overview(c: Ctx & { version: Version }) {
         <section className="panel">
           <div className="panel-head">
             <h2>Tower-wise budget allocation</h2>
-            <span className="sub">Construction cost split across towers · R{v.number}</span>
+            <span className="sub">Construction cost split across towers · {versionShort(v.number)}</span>
           </div>
           <div className="tower-alloc-grid">
             {towerList.map((tw) => {
@@ -285,7 +285,7 @@ export async function Overview(c: Ctx & { version: Version }) {
       <section className="panel">
         <div className="panel-head">
           <h2>Departments</h2>
-          <span className="sub">All amounts in crores · R{v.number}</span>
+          <span className="sub">All amounts in crores · {versionShort(v.number)}</span>
         </div>
         {topDepts.length > 0 && (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10, marginBottom: 14 }}>
@@ -321,7 +321,7 @@ export async function Overview(c: Ctx & { version: Version }) {
             {versions.slice().reverse().map((x) => {
               const xt = totals.find((y) => y.version_id === x.id)!;
               const pt = totals.find((y) => y.version_id === x.parent_id);
-              return <tr key={x.id}><td><Link href={`/budget/${project.id}/overview?v=${x.number}`}>R{x.number}</Link></td><td>{dmy(x.as_on)}</td><td><span className={`pill ${x.status}`}>{x.status}</span></td>
+              return <tr key={x.id}><td><Link href={`/budget/${project.id}/overview?v=${x.number}`}>{versionShort(x.number)}</Link></td><td>{dmy(x.as_on)}</td><td><span className={`pill ${x.status}`}>{x.status}</span></td>
                 <td className="n">{fmt(xt.ctc_cr)}</td><td className="n">{pt && <Neg v={xt.ctc_cr - pt.ctc_cr} />}</td><td>{(x.prepared_by && names[x.prepared_by]) || ""}</td><td>{x.reason}</td>
                 <td className="actions">
                   <div className="actions-group">
@@ -332,9 +332,9 @@ export async function Overview(c: Ctx & { version: Version }) {
             })}
           </tbody></table></div>
           {D.can(me, "version.open", project.id) && !draft && approved ? <>
-            <div className="row"><Link className="btn-action primary" href={`/budget/${project.id}/create`}>Create budget R{Math.max(...versions.map((x) => x.number)) + 1}</Link></div>
+            <div className="row"><Link className="btn-action primary" href={`/budget/${project.id}/create`}>Create {versionTitle(Math.max(...versions.map((x) => x.number)) + 1).replace(/^[A-Z]/, (ch) => ch.toLowerCase())}</Link></div>
             <p className="note">Opens the next version as a draft under Prepare budget. Two ways to fill it: departments type their changes on the Budget sheet, or upload the revised workbook on Import Excel. Both land in the same draft.</p></>
-            : <p className="note">{draft ? (draft.status === "in_review" ? `R${draft.number} is under sign-off. It is approved or sent back before another version is opened.` : `Draft R${draft.number} is open. Approve or delete it before opening another.`) : "Only the budget preparer or an administrator opens new versions."}</p>}
+            : <p className="note">{draft ? (draft.status === "in_review" ? `${versionShort(draft.number)} is under sign-off. It is approved or sent back before another version is opened.` : `Draft ${versionShort(draft.number)} is open. Approve or delete it before opening another.`) : "Only the budget preparer or an administrator opens new versions."}</p>}
         </section>
         {lastImport && <section className="panel"><div className="panel-head"><h2>What the last import found in the Excel</h2></div>
           <p className="sub">{lastImport.file_name}, imported {dmy(lastImport.imported_at)} by {(lastImport.imported_by && names[lastImport.imported_by]) || "the preparer"}.
@@ -376,8 +376,8 @@ function NextStep({ c, draft }: { c: Ctx & { version: Version }; draft: Version 
     actions.push({ href: `/budget/${pid}/${draft.status === "draft" && canPrepare ? "entry" : "overview"}?v=${draft.number}`, label: `Go to ${versionTitle(draft.number)}`, primary: true });
   } else {
     title = `${versionTitle(v.number)} is approved and locked`;
-    text = D.can(me, "version.open", pid) ? `To revise the budget, start ${versionTitle(next).replace(/^R/, "r")}: it opens as an editable draft.` : "Read the reports, or record cost incurred under Actuals.";
-    if (D.can(me, "version.open", pid)) actions.push({ href: `/budget/${pid}/create`, label: `Start ${versionTitle(next).replace(/^R/, "r")}`, primary: true });
+    text = D.can(me, "version.open", pid) ? `To revise the budget, start ${versionTitle(next).replace(/^[A-Z]/, (ch) => ch.toLowerCase())}: it opens as an editable draft.` : "Read the reports, or record cost incurred under Actuals.";
+    if (D.can(me, "version.open", pid)) actions.push({ href: `/budget/${pid}/create`, label: `Start ${versionTitle(next).replace(/^[A-Z]/, (ch) => ch.toLowerCase())}`, primary: true });
     actions.push({ href: `/budget/${pid}/summary?v=${v.number}`, label: "Summary report", primary: !D.can(me, "version.open", pid) });
   }
   return (
@@ -397,7 +397,7 @@ export async function MySignoffs({ sb }: { sb: Db }) {
   if (!mine.length) return null;
   return (
     <Notice kind="draft">Waiting for your signature:{" "}
-      {mine.map((m, i) => <span key={m.version_id}>{i > 0 && ", "}<Link href={`/budget/${m.project_id}/detail?v=${m.number}`}>{m.project} R{m.number}</Link> as {m.level}</span>)}.
+      {mine.map((m, i) => <span key={m.version_id}>{i > 0 && ", "}<Link href={`/budget/${m.project_id}/detail?v=${m.number}`}>{m.project} {versionShort(m.number)}</Link> as {m.level}</span>)}.
       Open the version to read it; sign or send it back from the banner.</Notice>
   );
 }
@@ -411,7 +411,7 @@ async function SignoffPanel({ c }: { c: Ctx & { version: Version } }) {
   const who = (id: string | null) => (id && names[id]) || "Member";
   return (
     <div className="grid2">
-      <section className="panel"><div className="panel-head"><h2>Sign-off · R{v.number}</h2><span className="sub">Each level signs in order; the last signature approves the version</span></div>
+      <section className="panel"><div className="panel-head"><h2>Sign-off · {versionShort(v.number)}</h2><span className="sub">Each level signs in order; the last signature approves the version</span></div>
         <div className="scroll"><table><thead><tr><th>Level</th><th className="label-sm">Approvers</th><th>Signed</th></tr></thead><tbody>
           {steps.map((s) => <tr key={s.level_id}><td>{s.title}</td><td>{s.approver_ids.map(who).join(", ")}</td>
             <td>{s.signed_by ? `${who(s.signed_by)}, ${dmy(s.signed_at!)}` : s.is_next ? <span className="chip warn">waiting</span> : v.status === "approved" ? "" : "Not yet"}</td></tr>)}
@@ -463,8 +463,8 @@ async function Insights({ c }: { c: Ctx & { version: Version } }) {
     <div className="grid2">
       <section className="panel"><div className="panel-head"><h2>Budget summary</h2><span className="sub">Written from this version&apos;s own figures</span></div>
         {note ? <><p className="ai-note">{note.body}</p>
-          <p className="note">{note.provider === "rules" ? "Written by rule" : "Written by AI"} on {dmy(note.created_at)}{note.created_by && names[note.created_by] ? ` for ${names[note.created_by]}` : ""}. Every figure in it is checked against R{v.number}; it also goes into the Summary Excel under &quot;Note:-&quot;.</p></>
-          : <p className="sub">No summary yet for R{v.number}.</p>}
+          <p className="note">{note.provider === "rules" ? "Written by rule" : "Written by AI"} on {dmy(note.created_at)}{note.created_by && names[note.created_by] ? ` for ${names[note.created_by]}` : ""}. Every figure in it is checked against {versionShort(v.number)}; it also goes into the Summary Excel under &quot;Note:-&quot;.</p></>
+          : <p className="sub">No summary yet for {versionShort(v.number)}.</p>}
         {canWrite ? <F.WriteSummaryButton projectId={project.id} versionNumber={v.number} again={!!note} />
           : <p className="note">The budget preparer or an administrator writes the summary.</p>}
       </section>
@@ -688,8 +688,8 @@ export async function Entry(c: Ctx & { version: Version }) {
   const total: F.EntryRow = { kind: "dept", key: "total", label: "Total (all departments)", ...g.total };
   let notice: React.ReactNode;
   const draft = draftOf(versions);
-  if (v.status === "in_review") notice = <>R{v.number} is under sign-off and locked. {D.canChangeDraft(me, { ...v, status: "draft" }) ? "Take it back to draft from the banner above to make changes." : "The preparer takes it back if changes are needed."}</>;
-  else if (v.status === "approved") notice = <>R{v.number} is approved and locked. {draft ? <>Changes go into the newer {draft.status === "draft" ? "draft" : "version"} R{draft.number}: <Link className="btn-action primary" href={`/budget/${project.id}/entry?v=${draft.number}`}>{draft.status === "draft" ? `Edit draft R${draft.number}` : `Open R${draft.number}`}</Link></> : D.can(me, "version.open", project.id) ? "To type a budget by hand, start the next version below; it opens as an editable draft." : "The budget preparer opens the next version."}</>;
+  if (v.status === "in_review") notice = <>{versionShort(v.number)} is under sign-off and locked. {D.canChangeDraft(me, { ...v, status: "draft" }) ? "Take it back to draft from the banner above to make changes." : "The preparer takes it back if changes are needed."}</>;
+  else if (v.status === "approved") notice = <>{versionShort(v.number)} is approved and locked. {draft ? <>Changes go into the newer {draft.status === "draft" ? "draft" : "version"} {versionShort(draft.number)}: <Link className="btn-action primary" href={`/budget/${project.id}/entry?v=${draft.number}`}>{draft.status === "draft" ? `Edit draft ${versionShort(draft.number)}` : `Open ${versionShort(draft.number)}`}</Link></> : D.can(me, "version.open", project.id) ? "To type a budget by hand, start the next version below; it opens as an editable draft." : "The budget preparer opens the next version."}</>;
   else if (!D.can(me, "budget.edit", project.id)) notice = `You can read every figure here (role: ${me.role}); departments and the preparer make the changes.`;
   else if (D.limitedToDepartments(me)) notice = "You can change your own department's lines. Other departments' lines are read only for you.";
   else notice = <>Type amounts in crores, then press Tab or Enter, or <Link href={`/budget/${project.id}/import`}>import a workbook</Link> into this draft. Balance, variance, PSF, GST and totals are recalculated by the database either way. The Source column shows where each figure came from.</>;
@@ -728,16 +728,16 @@ export async function Entry(c: Ctx & { version: Version }) {
       <VersionBanner sb={sb} me={me} project={project} version={v} names={c.names} />
       <Notice kind={v.status === "approved" ? "locked" : ""}>{notice}</Notice>
       {canOpenNext && <section className="panel" id="manual-entry">
-        <div className="panel-head"><h3>Create budget R{v.number + 1}</h3><span className="sub">R{v.number} is locked. The Create budget form takes you through every input: as-on date, areas, towers, lines by department with Initial, CTC and cost incurred, GST, then review</span></div>
+        <div className="panel-head"><h3>Create {versionTitle(v.number + 1).replace(/^[A-Z]/, (ch) => ch.toLowerCase())}</h3><span className="sub">{versionShort(v.number)} is locked. The Create budget form takes you through every input: as-on date, areas, towers, lines by department with Initial, CTC and cost incurred, GST, then review</span></div>
         <div className="row"><Link className="btn-action primary big" href={`/budget/${project.id}/create`}>Open the Create budget form →</Link></div>
-        <details><summary>Or only open R{v.number + 1} as an empty draft and type in the sheet</summary>
+        <details><summary>Or only open {versionShort(v.number + 1)} as an empty draft and type in the sheet</summary>
           <F.OpenVersionForm projectId={project.id} defaultDate={nextQuarterEnd(v.as_on)} />
         </details>
       </section>}
       <section className="panel">
         <div className="panel-head">
           <div>
-            <h2>Budget entry · R{v.number}</h2>
+            <h2>Budget entry · {versionShort(v.number)}</h2>
             <span className="sub">{formMode ? "Line by line" : "Department working sheets"} · All amounts in crores</span>
           </div>
           {v.status === "draft" && <nav className="seg" aria-label="Entry view">
@@ -758,7 +758,7 @@ export async function Entry(c: Ctx & { version: Version }) {
             </div>
           </div>
         </div>
-        {figs.length === 0 && <Notice kind="draft">R{v.number} has no budget lines yet. {canAddLine ? <>Add them in <a href="#add-lines">Add several lines</a> below, with their amounts, or follow <Link href={`/budget/${project.id}/start?v=${v.number}`}>Get started</Link>.</> : "The budget preparer adds the lines."}</Notice>}
+        {figs.length === 0 && <Notice kind="draft">{versionShort(v.number)} has no budget lines yet. {canAddLine ? <>Add them in <a href="#add-lines">Add several lines</a> below, with their amounts, or follow <Link href={`/budget/${project.id}/start?v=${v.number}`}>Get started</Link>.</> : "The budget preparer adds the lines."}</Notice>}
         {formMode ? (
           <LineByLineForm lines={formLines} sheetHref={sheetHref} />
         ) : (
@@ -777,15 +777,15 @@ export async function Entry(c: Ctx & { version: Version }) {
         {missing.length > 0 && <p className="note bad-text">{plural(missing.length, "required field")} still empty, needed before approval: {missing.slice(0, 6).map((m) => `${m.field} (${m.record})`).join(", ")}{missing.length > 6 ? " …" : ""}</p>}
       </section>
       {vf.length > 0 && <section className="panel">
-        <div className="panel-head"><h3>Version fields · R{v.number}</h3><span className="sub">Custom fields of this version{v.status === "approved" ? "; locked with it" : ""}</span></div>
+        <div className="panel-head"><h3>Version fields · {versionShort(v.number)}</h3><span className="sub">Custom fields of this version{v.status === "approved" ? "; locked with it" : ""}</span></div>
         <CustomFieldsForm fields={vf} sections={sectionsOf(vf)} entity="version" entityId={v.id} cells={custom.version.cells.get(v.id) ?? {}} editable={D.canChangeDraft(me, v)} picks={picks} />
       </section>}
       {gridForm && <section className="panel" id="add-lines">
-        <div className="panel-head"><h3>Add several lines · R{v.number}</h3><span className="sub">One row per line, with its amounts; saved together into this draft</span></div>
+        <div className="panel-head"><h3>Add several lines · {versionShort(v.number)}</h3><span className="sub">One row per line, with its amounts; saved together into this draft</span></div>
         <LinesGrid projectId={project.id} departments={gridForm.depts} towers={towers.map((t) => ({ id: t.id, label: t.name }))} summaryOptions={gridForm.options} draftNumber={v.number} startRows={figs.length ? 3 : 5} />
       </section>}
       {canAddLine && headForm && <section className="panel" id="add-line">
-        <div className="panel-head"><h3>Add a GST or single line · R{v.number}</h3><span className="sub">Adds one cost head to {project.name}, including GST lines worked out from other lines; it appears above at 0.00</span></div>
+        <div className="panel-head"><h3>Add a GST or single line · {versionShort(v.number)}</h3><span className="sub">Adds one cost head to {project.name}, including GST lines worked out from other lines; it appears above at 0.00</span></div>
         <F.AddHeadForm projectId={project.id} departments={headForm.depts} baseOptions={headForm.baseOptions} summaryOptions={headForm.options} gstRules={headForm.gstRules} />
       </section>}
       {v.status === "draft" && splitHeads.length > 0 && towers.length > 0 && <section className="panel" id="split-head">
@@ -794,7 +794,7 @@ export async function Entry(c: Ctx & { version: Version }) {
           towers={towers.map((t) => ({ id: t.id, label: t.type ? `${t.name} · ${t.type}` : t.name }))} />
       </section>}
       {ocMoves.length > 0 && <section className="panel">
-        <div className="panel-head"><h3>OC dates · R{v.number}</h3><span className="sub">A date that moved since the previous version needs its reason before approval; both go on the Detail report</span></div>
+        <div className="panel-head"><h3>OC dates · {versionShort(v.number)}</h3><span className="sub">A date that moved since the previous version needs its reason before approval; both go on the Detail report</span></div>
         <div className="scroll"><table><thead><tr><th>Tower</th><th>Planned OC</th><th>Previous version</th><th>This version</th><th className="label-sm">Reason for the change</th></tr></thead><tbody>
           {ocMoves.map((t) => <F.TowerNoteRow key={t.tower_id} versionId={v.id} t={t} editable={editOc} />)}
         </tbody></table></div>
@@ -855,7 +855,7 @@ export async function Workings(c: Ctx & { version: Version }) {
     <>
       <VersionBanner sb={sb} me={me} project={project} version={v} names={c.names} />
       <section className="panel">
-        <div className="panel-head"><h2>Tower workings · R{v.number}</h2>
+        <div className="panel-head"><h2>Tower workings · {versionShort(v.number)}</h2>
           <div className="actions-group">
             <F.QuerySelect name="tower" label="" value={String(t.tower_id)} options={areas.map((a): [string, string] => [String(a.tower_id), a.type ? `${a.name} · ${a.type}` : a.name])} />
             <Download c={c} kind="workings" />
@@ -883,7 +883,7 @@ export async function Workings(c: Ctx & { version: Version }) {
           {check.map((x) => <tr key={x.cost_head_id} className={Number(x.unallocated_paise) !== 0 ? "flag" : ""}><td>{x.department}</td><td>{head(x)}</td>
             {towersUsed.map((a) => <td key={a.tower_id} className="n">{fmt(crOf(work.filter((w) => w.tower_id === a.tower_id && w.cost_head_id === x.cost_head_id).reduce((s, w) => s + Number(w.ctc_paise), 0)))}</td>)}
             <td className="n"><Neg v={crOf(x.unallocated_paise)} /></td><td className="n">{fmt(crOf(x.total_paise))}</td></tr>)}
-          {check.length === 0 && <tr><td colSpan={4 + towersUsed.length} className="sub">No cost head is split by tower in R{v.number}.</td></tr>}
+          {check.length === 0 && <tr><td colSpan={4 + towersUsed.length} className="sub">No cost head is split by tower in {versionShort(v.number)}.</td></tr>}
         </tbody></table></div>
         <p className="note">Not allocated is the part of the cost head still on its line without a tower; the towers plus it always equal the Detail report.</p>
       </section>
@@ -916,7 +916,7 @@ export async function Schedules(c: Ctx & { version: Version }) {
           <div className="panel-head">
             <div>
               <h2>Supporting schedules directory</h2>
-              <span className="sub">{schedules.length} schedules in R{v.number} · Total worked out: ₹{fmt(totalScheduleCr)} Cr</span>
+              <span className="sub">{schedules.length} schedules in {versionShort(v.number)} · Total worked out: ₹{fmt(totalScheduleCr)} Cr</span>
             </div>
           </div>
           <div className="scroll">
@@ -970,7 +970,7 @@ export async function Schedules(c: Ctx & { version: Version }) {
           <F.ScheduleEditor s={s} editable={editable(s.line_id)} />
         </section>
       ); })}
-      {schedules.length === 0 && <section className="panel"><p className="sub">No schedules in R{v.number} yet.</p></section>}
+      {schedules.length === 0 && <section className="panel"><p className="sub">No schedules in {versionShort(v.number)} yet.</p></section>}
     </>
   );
 }
@@ -998,7 +998,7 @@ export async function LineView(c: Ctx & { version: Version }) {
   return (
     <>
       <section className="panel">
-        <div className="panel-head"><h2>{name}</h2><span className="sub">R{v.number} as on {dmy(v.as_on)} · {v.status.replace("_", " ")}</span>
+        <div className="panel-head"><h2>{name}</h2><span className="sub">{versionShort(v.number)} as on {dmy(v.as_on)} · {v.status.replace("_", " ")}</span>
           <div className="row">
             <Link className="btn" href={`/budget/${project.id}/entry?v=${v.number}`}>Budget entry</Link>
             <Link className="btn" href={`/budget/${project.id}/detail?v=${v.number}`}>Detail report</Link>
@@ -1020,7 +1020,7 @@ export async function LineView(c: Ctx & { version: Version }) {
       <section className="panel"><h3>This line in every version</h3>
         <div className="scroll"><table><thead><tr><th>Version</th><th>As on</th><th>Status</th><th className="n">Initial (Cr)</th><th className="n">CTC (Cr)</th><th className="n">Incurred (Cr)</th><th className="label-sm">Remark</th></tr></thead><tbody>
           {across.map((x) => ({ x, vv: byVersion.get(x.version_id) })).filter((r) => r.vv).sort((a, b) => b.vv!.number - a.vv!.number).map(({ x, vv }) => (
-            <tr key={x.line_id} className={x.line_id === f.line_id ? "flag" : ""}><td><Link href={`/budget/${project.id}/line?v=${vv!.number}&id=${x.line_id}`}>R{vv!.number}</Link></td><td>{dmy(vv!.as_on)}</td>
+            <tr key={x.line_id} className={x.line_id === f.line_id ? "flag" : ""}><td><Link href={`/budget/${project.id}/line?v=${vv!.number}&id=${x.line_id}`}>{versionShort(vv!.number)}</Link></td><td>{dmy(vv!.as_on)}</td>
               <td>{vv!.status.replace("_", " ")}</td><td className="n">{fmt(x.initial_cr)}</td><td className="n">{fmt(x.ctc_cr)}</td><td className="n">{fmt(x.incurred_cr)}</td><td>{x.remark}</td></tr>))}
         </tbody></table></div>
       </section>
@@ -1066,7 +1066,7 @@ export function ImportHistory({ imports, pname, vnum, names }: { imports: Awaite
           const what = i.kind === "detail" ? `${s.lines_changed ?? 0} lines, ${s.incurred_adjustments ?? 0} cost entries, ${s.new_heads ?? 0} new heads, ${s.new_towers ?? 0} new towers`
             : `${s.entries ?? 0} cost entries (${fmt(toCr(s.total_paise ?? 0))} Cr)`;
           return <tr key={i.id}><td>{dmy(i.imported_at)}</td><td>{i.file_name}</td><td>{i.kind === "detail" ? "Budget workbook" : "Cost sheet"}</td>
-            <td>{pname.get(i.project_id)}{i.version_id && vnum.has(i.version_id) ? ` R${vnum.get(i.version_id)}` : ""}</td><td>{what}</td><td>{(i.imported_by && names[i.imported_by]) || ""}</td></tr>;
+            <td>{pname.get(i.project_id)}{i.version_id && vnum.has(i.version_id) ? ` ${versionShort(vnum.get(i.version_id))}` : ""}</td><td>{what}</td><td>{(i.imported_by && names[i.imported_by]) || ""}</td></tr>;
         })}
         {imports.length === 0 && <tr><td colSpan={6} className="sub">No imports yet.</td></tr>}
       </tbody></table></div>
@@ -1108,7 +1108,7 @@ export async function Summary(c: Ctx & { version: Version }) {
     <>
       <section className="panel">
         <div className="panel-head"><h2>Project budget summary</h2><span className="sub">Chandak Group internal working · amounts in crores</span><Download c={c} kind="summary" /></div>
-        <dl className="sumhead"><dt>Project name</dt><dd>{project.name}</dd><dt>Version</dt><dd>R{v.number} ({v.status})</dd><dt>Date</dt><dd>{dmy(v.as_on)}</dd><dt>Print date</dt><dd>{dmy(todayIST())}</dd></dl>
+        <dl className="sumhead"><dt>Project name</dt><dd>{project.name}</dd><dt>Version</dt><dd>{versionShort(v.number)} ({v.status})</dd><dt>Date</dt><dd>{dmy(v.as_on)}</dd><dt>Print date</dt><dd>{dmy(todayIST())}</dd></dl>
         <div className="scroll"><table><thead><tr><th className="sr">Sr</th><th className="label">Category</th><th className="label">Sub-category</th><th className="n">Carpet area</th><th className="n">Engg. construction area</th><th className="n">Amount</th><th className="n">Total amount</th></tr></thead><tbody>
           {[...byCat].map(([cat, subs], i) => (
             <SummaryCategory key={cat} sr={i + 1} cat={cat} total={Number(thisCats.find((x) => x.category === cat)?.budget_cr ?? 0)}
@@ -1140,11 +1140,11 @@ export async function Summary(c: Ctx & { version: Version }) {
       </div>
       <section className="panel"><h3>Version history</h3>
         <div className="scroll"><table><thead><tr><th>Version</th><th>As on</th><th>Status</th><th className="n">Total carpet area</th><th className="n">Construction area (Engg)</th><th className="n">Total budget (Cr)</th></tr></thead><tbody>
-          {upTo.map((x) => { const xt = totals.find((y) => y.version_id === x.id)!; return <tr key={x.id}><td>R{x.number}</td><td>{dmy(x.as_on)}</td><td><span className={`pill ${x.status}`}>{x.status}</span></td><td className="n">{fmtArea(xt.total_carpet)}</td><td className="n">{fmtArea(xt.eng_area)}</td><td className="n">{fmt(xt.ctc_cr)}</td></tr>; })}
+          {upTo.map((x) => { const xt = totals.find((y) => y.version_id === x.id)!; return <tr key={x.id}><td>{versionShort(x.number)}</td><td>{dmy(x.as_on)}</td><td><span className={`pill ${x.status}`}>{x.status}</span></td><td className="n">{fmtArea(xt.total_carpet)}</td><td className="n">{fmtArea(xt.eng_area)}</td><td className="n">{fmt(xt.ctc_cr)}</td></tr>; })}
         </tbody></table></div>
       </section>
       <section className="panel"><h3>Budget version-wise and category-wise breakup</h3>
-        <div className="scroll"><table><thead><tr><th className="sr">Sr</th><th className="label">Category</th>{upTo.map((x) => <th key={x.id} className="n">R{x.number}<br />{dmy(x.as_on)}</th>)}<th className="label-sm">Reason</th></tr></thead><tbody>
+        <div className="scroll"><table><thead><tr><th className="sr">Sr</th><th className="label">Category</th>{upTo.map((x) => <th key={x.id} className="n">{versionShort(x.number)}<br />{dmy(x.as_on)}</th>)}<th className="label-sm">Reason</th></tr></thead><tbody>
           {thisCats.map((x, i) => <tr key={x.category}><td>{i + 1}</td><td>{x.category}</td>
             {upTo.map((u) => <td key={u.id} className="n">{fmt(cats.find((y) => y.version_id === u.id && y.category === x.category)?.budget_cr ?? 0)}</td>)}<td>{v.category_reasons?.[x.category]}</td></tr>)}
           <tr className="total"><td></td><td>Total</td>{upTo.map((u) => <td key={u.id} className="n">{fmt(totals.find((y) => y.version_id === u.id)?.ctc_cr)}</td>)}<td></td></tr>
@@ -1183,7 +1183,7 @@ export async function Detail(c: Ctx & { version: Version }) {
   return (
     <>
       <section className="panel">
-        <div className="panel-head"><h2>{project.name} as on {dmy(v.as_on)} · R{v.number}</h2><Filters ctx={c} depts={g.departments.map((d) => d.department)} towers={towers} /><Download c={c} kind="detail" /></div>
+        <div className="panel-head"><h2>{project.name} as on {dmy(v.as_on)} · {versionShort(v.number)}</h2><Filters ctx={c} depts={g.departments.map((d) => d.department)} towers={towers} /><Download c={c} kind="detail" /></div>
         <div className="grid2">
           <div className="scroll"><table><tbody>
             <tr><td>Construction area, Engineering team (sft)</td><td className="n">{fmtArea(a.eng_area)}</td></tr>
@@ -1252,7 +1252,7 @@ export async function Compare(c: Ctx) {
   const [rows, cats] = await Promise.all([D.getCompare(sb, A.id, B.id), D.getCategoryTotals(sb, [A.id, B.id])]);
   const only = search.all !== "1";
   const shown = only ? rows.filter((r) => r.change !== "same") : rows;
-  const opts = versions.map((x): [string, string] => [String(x.number), `R${x.number} · ${dmy(x.as_on)}`]);
+  const opts = versions.map((x): [string, string] => [String(x.number), `${versionShort(x.number)} · ${dmy(x.as_on)}`]);
   const catNames = [...new Set(cats.map((x) => x.category))];
   const cat = (vid: number, name: string) => Number(cats.find((x) => x.version_id === vid && x.category === name)?.budget_cr ?? 0);
   return (
@@ -1261,8 +1261,8 @@ export async function Compare(c: Ctx) {
         <div className="panel-head"><h2>Compare versions · {project.name}</h2>
           <div className="row"><F.QuerySelect name="from" label="From" value={String(A.number)} options={opts} /><F.QuerySelect name="to" label="To" value={String(B.number)} options={opts} />
             <F.QuerySelect name="all" label="Show" value={only ? "" : "1"} options={[["", "Changed lines only"], ["1", "All lines"]]} /></div></div>
-        <p className="sub">{plural(rows.filter((r) => r.change !== "same").length, "line")} differ between R{A.number} and R{B.number}. Amounts in crores.</p>
-        <div className="scroll"><table><thead><tr><th className="label">Department</th><th className="label">Cost head</th><th className="n">Initial R{A.number}</th><th className="n">Initial R{B.number}</th><th className="n">CTC R{A.number}</th><th className="n">CTC R{B.number}</th><th className="n">Change</th><th className="n">%</th><th className="label-sm">Remark</th></tr></thead><tbody>
+        <p className="sub">{plural(rows.filter((r) => r.change !== "same").length, "line")} differ between {versionShort(A.number)} and {versionShort(B.number)}. Amounts in crores.</p>
+        <div className="scroll"><table><thead><tr><th className="label">Department</th><th className="label">Cost head</th><th className="n">Initial {versionShort(A.number)}</th><th className="n">Initial {versionShort(B.number)}</th><th className="n">CTC {versionShort(A.number)}</th><th className="n">CTC {versionShort(B.number)}</th><th className="n">Change</th><th className="n">%</th><th className="label-sm">Remark</th></tr></thead><tbody>
           {shown.map((r, i) => <tr key={i}><td>{r.department}</td><td>{r.sub_category || r.category}{r.subproject && <span className="chip">{r.subproject}</span>}{(r.change === "added" || r.change === "removed") && <span className="chip warn">{r.change}</span>}</td>
             <td className="n">{fmt(r.from_initial_cr)}</td><td className="n">{fmt(r.to_initial_cr)}</td><td className="n">{fmt(r.from_ctc_cr)}</td><td className="n">{fmt(r.to_ctc_cr)}</td>
             <td className="n"><Neg v={r.ctc_change_cr} /></td><td className="n">{fmtPct(r.ctc_change_pct)}</td><td>{r.to_remark}</td></tr>)}
@@ -1270,7 +1270,7 @@ export async function Compare(c: Ctx) {
         </tbody></table></div>
       </section>
       <section className="panel"><h3>Category totals (Estimated CTC)</h3>
-        <div className="scroll"><table><thead><tr><th className="label">Category</th><th className="n">R{A.number}</th><th className="n">R{B.number}</th><th className="n">Change</th><th className="label-sm">Reason</th></tr></thead><tbody>
+        <div className="scroll"><table><thead><tr><th className="label">Category</th><th className="n">{versionShort(A.number)}</th><th className="n">{versionShort(B.number)}</th><th className="n">Change</th><th className="label-sm">Reason</th></tr></thead><tbody>
           {catNames.map((n) => <tr key={n}><td>{n}</td><td className="n">{fmt(cat(A.id, n))}</td><td className="n">{fmt(cat(B.id, n))}</td><td className="n"><Neg v={cat(B.id, n) - cat(A.id, n)} /></td><td>{B.category_reasons?.[n]}</td></tr>)}
         </tbody></table></div>
       </section>
@@ -1338,7 +1338,7 @@ export async function Incurred(c: Ctx) {
                 className="btn"
                 href={`/budget/${project.id}/export/bills?v=${v.number}`}
                 download
-                title={`Bills dated up to ${monthName(v.as_on)}, the ones R${v.number} counts`}
+                title={`Bills dated up to ${monthName(v.as_on)}, the ones ${versionShort(v.number)} counts`}
               >
                 Download Excel
               </a>
@@ -1767,7 +1767,7 @@ export async function Setup(c: Ctx) {
           {v && (
             <section className="panel">
               <div className="panel-head">
-                <h2>Areas for R{v.number}</h2>
+                <h2>Areas for {versionShort(v.number)}</h2>
                 <span className="sub">{editAreas ? "Saved with this draft version" : "Areas are kept per version; edit them on a draft version"}</span>
               </div>
               <F.AreasForm key={v.id} versionId={v.id} areas={v.areas as Record<string, unknown>} editable={editAreas} net={areas?.net_sale_carpet ?? null} />

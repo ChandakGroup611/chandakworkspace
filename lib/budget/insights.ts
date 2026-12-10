@@ -1,4 +1,5 @@
 import * as D from "./data";
+import { versionShort } from "./format";
 
 // Alerts and the AI budget summary of a version. Every figure here is worked out by this code from the
 // database's own figures (paise, exact); the AI is only asked to put those figures into words, and its
@@ -70,7 +71,7 @@ export async function factsFor(sb: D.Db, project: D.Project, v: D.Version, versi
   const sum = (ls: D.LineFigure[], k: "initial_paise" | "ctc_paise" | "incurred_paise") => ls.reduce((s, l) => s + Number(l[k]), 0);
   const init = sum(lines, "initial_paise"), ctc = sum(lines, "ctc_paise"), inc = sum(lines, "incurred_paise");
   const out: string[] = [
-    `Version: Project ${project.name}, budget version R${v.number} (${v.status.replace("_", " ")}), as on ${dmy(v.as_on)}.`,
+    `Version: Project ${project.name}, budget version ${versionShort(v.number)} (${v.status.replace("_", " ")}), as on ${dmy(v.as_on)}.`,
     `Total: Initial budget ${money(cr(init))}; estimated cost to complete (CTC) ${money(cr(ctc))}; ${ctc >= init ? "above" : "below"} the initial budget by ${money(cr(Math.abs(ctc - init)))}.`,
     `Total: Cost incurred ${money(cr(inc))}, which is ${ctc ? pct((inc * 100) / ctc) : "0.00%"} of CTC; balance CTC ${money(cr(ctc - inc))}.`,
   ];
@@ -82,12 +83,12 @@ export async function factsFor(sb: D.Db, project: D.Project, v: D.Version, versi
   for (const [c, ls] of byCat) {
     const cc = sum(ls, "ctc_paise"), ci = sum(ls, "incurred_paise");
     let s = `Category: ${c}: CTC ${money(cr(cc))}, incurred ${money(cr(ci))} (${cc ? pct((ci * 100) / cc) : "0.00%"} used)`;
-    if (prev) { const d = cc - prevCat(c); if (d) s += `, ${d > 0 ? "up" : "down"} ${money(cr(Math.abs(d)))} since R${prev.number}`; }
+    if (prev) { const d = cc - prevCat(c); if (d) s += `, ${d > 0 ? "up" : "down"} ${money(cr(Math.abs(d)))} since ${versionShort(prev.number)}`; }
     out.push(s + ".");
   }
   if (prev) {
     const pc = sum(prevLines, "ctc_paise");
-    out.push(`Since: Since R${prev.number} (as on ${dmy(prev.as_on)}), total CTC moved ${ctc >= pc ? "up" : "down"} by ${money(cr(Math.abs(ctc - pc)))}${pc ? ` (${pct((Math.abs(ctc - pc) * 100) / pc)})` : ""}.`);
+    out.push(`Since: Since ${versionShort(prev.number)} (as on ${dmy(prev.as_on)}), total CTC moved ${ctc >= pc ? "up" : "down"} by ${money(cr(Math.abs(ctc - pc)))}${pc ? ` (${pct((Math.abs(ctc - pc) * 100) / pc)})` : ""}.`);
     const changes = (await D.getCompare(sb, prev.id, v.id)).filter((x) => x.change !== "same" && x.ctc_change_cr)
       .sort((a, b) => Math.abs(b.ctc_change_cr) - Math.abs(a.ctc_change_cr)).slice(0, 5);
     for (const x of changes) {

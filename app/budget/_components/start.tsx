@@ -1,7 +1,7 @@
 import Link from "next/link";
 import * as D from "@/lib/budget/data";
 import type { Version } from "@/lib/budget/data";
-import { BUILDING_TYPES, dmy, fmt, fmtArea, nextQuarterEnd, plural } from "@/lib/budget/format";
+import { BUILDING_TYPES, dmy, fmt, fmtArea, nextQuarterEnd, plural, versionShort } from "@/lib/budget/format";
 import * as F from "./forms";
 import { AddTowerForm, LinesGrid } from "./manual";
 import { VersionBanner } from "./shell";
@@ -57,7 +57,7 @@ export async function GetStarted(c: Ctx) {
       summary: plain.length ? `${plural(plain.length, "line")} in ${plural(new Set(plain.map((h) => h.department_id)).size, "department")}` : "No budget lines yet: add the cost heads this project will spend on.",
       action: { href: `/budget/${pid}/setup${q}${q ? "&" : "?"}section=heads`, label: "All cost heads" },
       body: canSetup && form ? <>
-        <p className="sub">Type one row per line. Pick a department, then use <b>Fill suggestions</b> for its usual lines. {draft ? `Amounts you type go straight into draft R${draft.number}.` : "Amounts can be typed now or after R1 is opened."}</p>
+        <p className="sub">Type one row per line. Pick a department, then use <b>Fill suggestions</b> for its usual lines. {draft ? `Amounts you type go straight into draft ${versionShort(draft.number)}.` : "Amounts can be typed now or after Original budget is opened."}</p>
         <LinesGrid projectId={pid} departments={form.depts} towers={towers.map((t) => ({ id: t.id, label: t.name }))} summaryOptions={form.options} draftNumber={draft?.number ?? null} startRows={plain.length ? 3 : 5} />
       </> : <p className="note">The budget preparer adds budget lines.</p>,
     },
@@ -70,24 +70,24 @@ export async function GetStarted(c: Ctx) {
       </> : <p className="note">The budget preparer adds GST lines.</p>,
     },
     {
-      key: "version", title: "Open version R1", done: versions.length > 0,
-      summary: versions.length ? `R${work!.number} as on ${dmy(work!.as_on)} is ${work!.status.replace("_", " ")}` : "A version holds the figures as on a date; R1 is the first budget.",
+      key: "version", title: "Open Original budget", done: versions.length > 0,
+      summary: versions.length ? `${versionShort(work!.number)} as on ${dmy(work!.as_on)} is ${work!.status.replace("_", " ")}` : "A version holds the figures as on a date; Original is the first budget.",
       action: versions.length && draft ? { href: href("setup", "section=towers"), label: "Areas of this version" } : undefined,
-      body: versions.length ? <p className="sub">{draft ? <>Set the project areas of R{draft.number} (carpet, sold, construction area) under <Link href={href("setup", "section=towers")}>Towers &amp; areas</Link>; PSF figures use them.</> : "Versions are listed on the Overview."}</p>
+      body: versions.length ? <p className="sub">{draft ? <>Set the project areas of {versionShort(draft.number)} (carpet, sold, construction area) under <Link href={href("setup", "section=towers")}>Towers &amp; areas</Link>; PSF figures use them.</> : "Versions are listed on the Overview."}</p>
         : canOpen ? <>
-          <p className="sub">Recommended: the <b>Create budget form</b> takes the as-on date, areas, towers, every line with Initial, CTC and cost incurred, and GST in one guided flow, and opens R1 when you save.</p>
+          <p className="sub">Recommended: the <b>Create budget form</b> takes the as-on date, areas, towers, every line with Initial, CTC and cost incurred, and GST in one guided flow, and opens Original budget when you save.</p>
           <div className="row"><Link className="btn-action primary" href={`/budget/${pid}/create`}>Open the Create budget form →</Link></div>
-          <details><summary>Or open an empty R1 and type in the sheet</summary><F.OpenVersionForm projectId={pid} defaultDate={nextQuarterEnd(todayIST())} first /></details>
+          <details><summary>Or open an empty Original budget and type in the sheet</summary><F.OpenVersionForm projectId={pid} defaultDate={nextQuarterEnd(todayIST())} first /></details>
         </>
         : <p className="note">The budget preparer opens the first version.</p>,
     },
     {
       key: "figures", title: "Type Initial budget and Estimated CTC", done: !!workTotals && workTotals.ctc_cr > 0 && zeroLines === 0,
-      summary: !work ? "After R1 is opened." : workTotals && workTotals.ctc_cr > 0
-        ? `CTC ${fmt(workTotals.ctc_cr)} Cr · Initial ${fmt(workTotals.initial_cr)} Cr${zeroLines ? ` · ${plural(zeroLines, "line")} still at 0` : ""}`
+      summary: !work ? "After Original budget is opened." : workTotals && workTotals.ctc_cr > 0
+        ? `CTC ₹${fmt(workTotals.ctc_cr)} Cr · Initial ₹${fmt(workTotals.initial_cr)} Cr${zeroLines ? ` · ${plural(zeroLines, "line")} still at 0` : ""}`
         : "No figures yet.",
       action: work && draft ? { href: href("entry", "mode=form"), label: "Enter line by line" } : undefined,
-      body: !work ? <p className="sub">Open R1 first.</p> : draft && canEdit ? <>
+      body: !work ? <p className="sub">Open Original budget first.</p> : draft && canEdit ? <>
         <p className="sub">The <b>Edit budget</b> page has every input on one page; <b>line by line</b> walks through each line with Save &amp; next; the <b>budget sheet</b> shows every line in one table. All three edit the same figures.</p>
         <div className="actions-group">
           <Link className="btn-action primary" href={`/budget/${pid}/edit?v=${draft.number}`}>Edit budget</Link>
@@ -95,7 +95,7 @@ export async function GetStarted(c: Ctx) {
           <Link className="btn-action" href={href("entry")}>Open budget sheet</Link>
           <Link className="btn-action" href={href("schedules")}>Schedules (workings)</Link>
         </div>
-      </> : <p className="sub">R{work.number} is {work.status.replace("_", " ")}; figures are locked. {approved && canOpen && !open ? <Link href={`/budget/${pid}/create`}>Create the next version</Link> : null}</p>,
+      </> : <p className="sub">{versionShort(work.number)} is {work.status.replace("_", " ")}; figures are locked. {approved && canOpen && !open ? <Link href={`/budget/${pid}/create`}>Create the next version</Link> : null}</p>,
     },
     {
       key: "cost", title: "Record cost incurred", optional: true, done: entries.length > 0,
@@ -111,12 +111,12 @@ export async function GetStarted(c: Ctx) {
     },
     {
       key: "signoff", title: "Send for sign-off and approve", done: approved,
-      summary: approved ? "Approved: the figures are locked and the reports are final." : open?.status === "in_review" ? `R${open.number} is waiting for signatures` : chain.length ? `${plural(chain.length, "sign-off level")}: ${chain.map((l) => l.title).join(" → ")}` : "No sign-off chain: the preparer approves directly.",
+      summary: approved ? "Approved: the figures are locked and the reports are final." : open?.status === "in_review" ? `${versionShort(open.number)} is waiting for signatures` : chain.length ? `${plural(chain.length, "sign-off level")}: ${chain.map((l) => l.title).join(" → ")}` : "No sign-off chain: the preparer approves directly.",
       action: { href: `/budget/${pid}/setup${q}${q ? "&" : "?"}section=signoff`, label: "Sign-off chain" },
       body: open ? <>
-        <p className="sub">When the figures are complete, send R{open.number} from the bar below. Lines whose CTC moved more than 10% need a remark first.</p>
+        <p className="sub">When the figures are complete, send {versionShort(open.number)} from the bar below. Lines whose CTC moved more than 10% need a remark first.</p>
         <VersionBanner sb={sb} me={me} project={project} version={open} names={c.names} />
-      </> : <p className="sub">{approved ? <Link href={href("summary")}>Read the Summary report</Link> : "Open R1 first."}</p>,
+      </> : <p className="sub">{approved ? <Link href={href("summary")}>Read the Summary report</Link> : "Open Original budget first."}</p>,
     },
   ];
 

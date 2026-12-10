@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as A from "@/lib/budget/actions";
+import { versionShort } from "@/lib/budget/format";
 import { useAction } from "./forms";
 import { usePersistentFilters } from "@/hooks/usePersistentFilters";
 import { UniversalFilterBar } from "@/components/ui/UniversalFilterBar";
@@ -222,7 +223,7 @@ export function DeleteDraftButton({ versionId, number, back }: { versionId: numb
   const router = useRouter();
   return <>
     {confirm ? <span className="actions-group">
-      <button type="button" className="btn-action danger" disabled={pending} onClick={() => run(() => A.deleteDraft(versionId), () => { router.push(back); router.refresh(); })}>{pending ? "Deleting…" : `Yes, delete R${number}`}</button>
+      <button type="button" className="btn-action danger" disabled={pending} onClick={() => run(() => A.deleteDraft(versionId), () => { router.push(back); router.refresh(); })}>{pending ? "Deleting…" : `Yes, delete ${versionShort(number)}`}</button>
       <button type="button" className="btn-action" onClick={() => setConfirm(false)}>Cancel</button>
     </span> : <button type="button" className="btn-action danger" onClick={() => setConfirm(true)}>Delete</button>}
     {banner}

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { versionShort } from "./format";
 import { createClient, getEffectiveClient } from "./supabase";
 import BudgetImporter from "./importer";
 
@@ -93,7 +94,7 @@ export async function saveBudgetWizard(projectId: number, p: WizardPayload): Pro
 
   // 1. Version: the open draft, or a new draft copied from the latest approved version (same as Start R…)
   let { data: draft } = await sb.from("budget_versions").select("id, number, status, areas").eq("project_id", projectId).neq("status", "approved").maybeSingle();
-  if (draft && draft.status !== "draft") return fail(`R${draft.number} is under sign-off; take it back to draft before changing it`);
+  if (draft && draft.status !== "draft") return fail(`${versionShort(draft.number)} is under sign-off; take it back to draft before changing it`);
   if (!draft) {
     const { data: id, error } = await sb.rpc("budget_create_version", { p_project: projectId, p_as_on: p.asOn, p_reason: p.reason.trim() || "Budget typed on screen" });
     if (error) return step("Opening the version", error);

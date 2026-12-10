@@ -7,7 +7,7 @@ import { Shell } from "../_components/shell";
 
 export const dynamic = "force-dynamic";
 
-/** Same names as the rest of the module: Original budget (R1), Revision 1 (R2), … */
+/** Same names as the rest of the module: Original budget, Revision 1 (R1), … */
 const budgetLabel = (versionNumber: number) => versionTitle(versionNumber);
 
 function optionFor(

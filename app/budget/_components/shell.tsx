@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { type Db, type Me, type Project, type Version, can, canApprove, canChangeDraft, chainOf, getSignoffLevels, getSignoffStatus, limitedToDepartments } from "@/lib/budget/data";
-import { dmy, formatBudgetPeriod, versionTitle } from "@/lib/budget/format";
+import { dmy, formatBudgetPeriod, versionShort, versionTitle } from "@/lib/budget/format";
 import { Selectors, SignoffActions } from "./forms";
 import { MoreMenu } from "./more-menu";
 
@@ -123,7 +123,7 @@ export function Shell({ me, projects, project, versions, version, tab, children 
                 {area === "overview" && tab !== "view"
                   ? <h1 className="crumb-current"><Link href={href("view")} className="crumb-project">{project.name}</Link></h1>
                   : <Link href={href("view")} className="crumb-project">{project.name}</Link>}
-                {version && <span className={`pill ${version.status}`}>R{version.number} · {version.status.replace("_", " ")}</span>}
+                {version && <span className={`pill ${version.status}`}>{versionShort(version.number)} · {version.status.replace("_", " ")}</span>}
                 {area !== "overview" && <><span className="crumb-sep" aria-hidden>›</span>
                   {areaDef?.subs ? <><Link href={href(areaDef.first)}>{areaDef.label}</Link><span className="crumb-sep" aria-hidden>›</span><h1 className="crumb-current">{TAB_LABEL[tab] ?? tab}</h1></>
                     : <h1 className="crumb-current">{areaDef?.label ?? TAB_LABEL[tab] ?? tab}</h1>}</>}

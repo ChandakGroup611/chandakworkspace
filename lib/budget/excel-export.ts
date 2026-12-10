@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import type { Areas, LineFigure, Tower } from "./data";
 import { resolveProjectBudgetAreas } from "./areas";
+import { versionShort } from "./format";
 import { DETAIL_TEMPLATE, SUMMARY_TEMPLATE } from "./excel-templates";
 
 // Excel downloads of the Detail and Summary reports, laid out as the company's two formats: every row
@@ -149,7 +150,7 @@ export async function detailWorkbook(x: DetailExport) {
   const util = (r: number) => f(`IF(H${r}=0,0,I${r}/H${r})`);
 
   // heading: title, construction areas, carpet areas, sale value, OC dates
-  S.row(1, { A: `Chandak ${x.project} As On ${dmy(x.asOn)}_R${x.versionNumber}` }); S.merge("A1:M1");
+  S.row(1, { A: `Chandak ${x.project} As On ${dmy(x.asOn)}_${versionShort(x.versionNumber)}` }); S.merge("A1:M1");
   S.row(2, { A: "Construction Area (Sft) Engineering Team (Sale + Rehab + Society)", L: num(a.eng_area) }); S.merge("A2:K2"); S.merge("L2:M2");
   S.row(3, { A: "Construction Area (Sft) Design Team (Sale + Rehab + Society)", L: num(a.design_area) }); S.merge("A3:K3"); S.merge("L3:M3");
   const r4 = S.row(4); S.copyText(4, r4);
@@ -313,7 +314,7 @@ export async function billsWorkbook(x: BillsExport) {
   const wb = new ExcelJS.Workbook();
   const heading = (ws: ExcelJS.Worksheet, labels: string[], widths: number[]) => {
     widths.forEach((w, c) => (ws.getColumn(c + 1).width = w));
-    ws.getCell("A1").value = `${x.project} · bills up to ${dmy(x.asOn)} (R${x.versionNumber})`; ws.getCell("A1").font = { bold: true, size: 13 };
+    ws.getCell("A1").value = `${x.project} · bills up to ${dmy(x.asOn)} (${versionShort(x.versionNumber)})`; ws.getCell("A1").font = { bold: true, size: 13 };
     labels.forEach((label, c) => { const cell = ws.getRow(3).getCell(c + 1); cell.value = label; cell.font = { bold: true }; cell.fill = headFill; cell.border = box; });
   };
   const bills = wb.addWorksheet("Bills", { views: [{ state: "frozen", ySplit: 3 }] });
@@ -351,7 +352,7 @@ export async function workingsWorkbook(x: WorkingsExport) {
     [8, 22, 46, 14, 16, 16, 18, 16, 40].forEach((w, i) => (ws.getColumn(i + 1).width = w));
     ws.getCell("A1").value = "Budget CTC"; ws.getCell("A1").font = { bold: true, size: 14 };
     const info: [string, Value][] = [["PROJECT NAME:", x.project], ["SUB PROJECT:", t.name], ["BUILDING TYPE:", t.type], ["CONSTRUCTION (BUA):", t.bua], ["DESIGN AREA:", t.design],
-      ["REVISION:", `R${x.versionNumber}`], ["DATE:", day(x.asOn)]];
+      ["REVISION:", versionShort(x.versionNumber)], ["DATE:", day(x.asOn)]];
     info.forEach(([k, v], i) => { const r = ws.getRow(2 + i); r.getCell(2).value = k; r.getCell(2).font = { bold: true }; r.getCell(3).value = v as ExcelJS.CellValue; });
     ws.getCell("C8").numFmt = "dd/mm/yyyy"; ws.getCell("C5").numFmt = "#,##0"; ws.getCell("C6").numFmt = "#,##0";
     const h = 10;
@@ -375,7 +376,7 @@ export async function workingsWorkbook(x: WorkingsExport) {
   // allocation check: towers, not allocated, total
   const ws = wb.addWorksheet("Allocation", { pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } });
   const n = x.towers.length;
-  ws.getCell("A1").value = `${x.project} R${x.versionNumber}: cost heads split by tower`; ws.getCell("A1").font = { bold: true, size: 13 };
+  ws.getCell("A1").value = `${x.project} ${versionShort(x.versionNumber)}: cost heads split by tower`; ws.getCell("A1").font = { bold: true, size: 13 };
   const hr = ws.getRow(3);
   ["Department", "Cost head", ...x.towers.map((t) => t.name), "Not allocated", "Total of towers", "Total (Detail)", "Diff"].forEach((label, i) => {
     const c = hr.getCell(i + 1); c.value = label; c.font = { bold: true }; c.fill = headFill; c.border = box; c.alignment = { wrapText: true, horizontal: "center" };

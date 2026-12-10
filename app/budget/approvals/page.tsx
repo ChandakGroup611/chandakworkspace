@@ -1,6 +1,6 @@
 import Link from "next/link";
 import * as D from "@/lib/budget/data";
-import { dmy, formatBudgetPeriod, versionTitle } from "@/lib/budget/format";
+import { dmy, formatBudgetPeriod, versionShort, versionTitle } from "@/lib/budget/format";
 import { SignoffActions } from "../_components/forms";
 import { loadSession } from "../_components/page-data";
 import { Shell } from "../_components/shell";
@@ -56,7 +56,7 @@ export default async function BudgetApprovals() {
     const period = formatBudgetPeriod(v.as_on, p.fy_start_month);
     return (
       <td>
-        <Link href={`/budget/${p.id}/overview?v=${v.number}`}><b>{p.name}</b> · R{v.number}</Link>
+        <Link href={`/budget/${p.id}/overview?v=${v.number}`}><b>{p.name}</b> · {versionShort(v.number)}</Link>
         <span className="sub" style={{ display: "block" }}>{versionTitle(v.number)} · {period.fy} {period.quarter} · as on {period.asOnFormatted}</span>
       </td>
     );
@@ -142,7 +142,7 @@ export default async function BudgetApprovals() {
                 return (
                   <tr key={e.id}>
                     <td>{dmy(e.at)}</td>
-                    <td>{v && p ? <Link href={`/budget/${p.id}/overview?v=${v.number}`}>{p.name} · R{v.number}</Link> : "—"}</td>
+                    <td>{v && p ? <Link href={`/budget/${p.id}/overview?v=${v.number}`}>{p.name} · {versionShort(v.number)}</Link> : "—"}</td>
                     <td><span className={`chip ${e.action === "signed" ? "ok" : e.action === "returned" ? "bad" : ""}`}>{ACTION_LABEL[e.action]}</span></td>
                     <td>{e.level_title}</td>
                     <td>{who(e.user_id)}</td>

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { versionShort } from "./format";
 import { getEffectiveClient } from "./supabase";
 
 export type BudgetEntityType =
@@ -168,7 +169,7 @@ export async function inspectBudgetDependencies(
       push(makeStep(10, "custom_values", "Custom field values", (customValsRes.data || []).map(() => ({ label: "Value" }))));
       push(makeStep(11, "custom_fields", "Custom fields", ctx.fields.map((f) => ({ label: f.label }))));
       push(makeStep(12, "imports", "Excel import records", (importsRes.data || []).map((i: any) => ({ label: i.file_name }))));
-      push(makeStep(13, "versions", "Budget versions", ctx.versions.map((v) => ({ label: `R${v.number}` }))));
+      push(makeStep(13, "versions", "Budget versions", ctx.versions.map((v) => ({ label: versionShort(v.number) }))));
       push(makeStep(14, "cost_heads", "Cost heads", ctx.heads.map((h) => ({ label: h.category }))));
       push(makeStep(15, "towers", "Towers & buildings", (towersRes.data || []).map((t: any) => ({ label: t.name }))));
     } else if (entityType === "tower") {
@@ -279,7 +280,7 @@ export async function inspectBudgetDependencies(
       const versionId = Number(entityId);
       const { data: v } = await sb.from("budget_versions").select("id, number").eq("id", versionId).maybeSingle();
       if (!v) return fail("Budget version not found");
-      entityName = `R${v.number}`;
+      entityName = versionShort(v.number);
 
       const [linesRes, commentsRes, aiNotesRes, signoffsRes, importsRes, childVersRes] = await Promise.all([
         sb.from("budget_lines").select("id").eq("version_id", versionId),
@@ -304,7 +305,7 @@ export async function inspectBudgetDependencies(
       push(makeStep(4, "ai_notes", "AI notes", (aiNotesRes.data || []).map(() => ({ label: "AI note" }))));
       push(makeStep(5, "signoffs", "Version sign-offs", (signoffsRes.data || []).map((s: any) => ({ label: s.level_title }))));
       push(makeStep(6, "imports", "Excel import records", (importsRes.data || []).map((i: any) => ({ label: i.file_name }))));
-      push(makeStep(7, "unlink_child_versions", "Derived child versions (unlink parent)", (childVersRes.data || []).map((cv: any) => ({ label: `R${cv.number}` }))));
+      push(makeStep(7, "unlink_child_versions", "Derived child versions (unlink parent)", (childVersRes.data || []).map((cv: any) => ({ label: versionShort(cv.number) }))));
       push(makeStep(8, "budget_lines", "Budget lines", (linesRes.data || []).map((l: any) => ({ label: `Line #${l.id}` }))));
     } else if (entityType === "schedule") {
       const schedId = Number(entityId);

@@ -9,7 +9,7 @@ import { BUILDING_TYPES, RATE_BASES, dmy, fmt, fmtArea, versionTitle } from "@/l
 import { resolveProjectBudgetAreas } from "@/lib/budget/areas";
 import { ProjectBudgetAreasPanel } from "./ProjectBudgetAreasPanel";
 
-/** "Original budget" / "Revision 1 (R2)" for use inside a sentence ("the original budget", "revision 1 (R2)"). */
+/** "Original budget" / "Revision 1 (R1)" for use inside a sentence ("the original budget", "revision 1 (R1)"). */
 const vIn = (k: number | null | undefined) => versionTitle(k).replace(/^[A-Z]/, (c) => c.toLowerCase());
 import { useAction } from "./forms";
 

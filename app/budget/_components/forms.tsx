@@ -6,7 +6,7 @@ import { useEffect, useState, useTransition } from "react";
 import * as A from "@/lib/budget/actions";
 import { writeBudgetSummary } from "@/lib/budget/insights-actions";
 import type { CustomField } from "@/lib/budget/data";
-import { BUILDING_TYPES, RATE_BASES, dmy, fmt, fmtPct, inputCr, isNeg, versionTitle, plural } from "@/lib/budget/format";
+import { BUILDING_TYPES, RATE_BASES, dmy, fmt, fmtPct, inputCr, isNeg, versionShort, versionTitle, plural } from "@/lib/budget/format";
 import { fieldTitle } from "@/lib/budget/fields";
 import { type Cell, CustomInput, NewRecordFields, type Picks, clearNewRecordFields, readNewRecordFields } from "./custom-fields";
 import { BudgetDependencyDeleteDialog } from "./BudgetDependencyDeleteDialog";
@@ -88,7 +88,7 @@ export function Selectors(props: {
           <select value={props.versionNumber ?? ""} onChange={(e) => router.push(`/budget/${props.projectId}/${props.tab}?v=${e.target.value}`)}>
             {props.versions.length === 0 && <option value="">No version yet</option>}
             {props.versions.slice().reverse().map((v) => (
-              <option key={v.number} value={v.number}>R{v.number} · {dmy(v.as_on)} · {v.status.replace("_", " ")}</option>
+              <option key={v.number} value={v.number}>{versionShort(v.number)} · {dmy(v.as_on)} · {v.status.replace("_", " ")}</option>
             ))}
           </select>
         </label>

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import * as M from "@/lib/budget/manual-actions";
-import { BUILDING_TYPES, fmt, plural } from "@/lib/budget/format";
+import { BUILDING_TYPES, fmt, plural, versionShort } from "@/lib/budget/format";
 import { useAction } from "./forms";
 
 // Guided, typed entry: everything a person needs to build a budget by hand, without an Excel file.
@@ -148,8 +148,8 @@ export function LinesGrid({ projectId, departments, towers, summaryOptions, draf
     })),
     (res) => {
       setNotice(res.draftNumber
-        ? `Saved ${plural(res.lines, "line")} in draft R${res.draftNumber}${res.heads ? ` (${res.heads} new cost head${res.heads === 1 ? "" : "s"})` : ""}. They are in the budget sheet now.`
-        : `Added ${plural(res.heads, "cost head")}. Open version R1 to type their amounts.`);
+        ? `Saved ${plural(res.lines, "line")} in draft ${versionShort(res.draftNumber)}${res.heads ? ` (${res.heads} new cost head${res.heads === 1 ? "" : "s"})` : ""}. They are in the budget sheet now.`
+        : `Added ${plural(res.heads, "cost head")}. Open Original budget to type their amounts.`);
       setRows(Array.from({ length: 3 }, () => emptyRow(first)));
     },
   );
@@ -191,7 +191,7 @@ export function LinesGrid({ projectId, departments, towers, summaryOptions, draf
           <button type="button" className="btn-action" onClick={() => setRows([...rows, emptyRow(rows[rows.length - 1]?.dept ?? first)])}>+ Row</button>
           <button type="button" className="btn-action" onClick={() => setRows([...rows, ...Array.from({ length: 5 }, () => emptyRow(rows[rows.length - 1]?.dept ?? first))])}>+ 5 rows</button>
         </div>
-        <span className="note">{draftNumber ? `Amounts go into draft R${draftNumber}. CTC left blank starts equal to Initial.` : "No draft is open, so only the lines are added; open R1 to type amounts."}</span>
+        <span className="note">{draftNumber ? `Amounts go into draft ${versionShort(draftNumber)}. CTC left blank starts equal to Initial.` : "No draft is open, so only the lines are added; open Original budget to type amounts."}</span>
         <button className="primary" disabled={pending || filled.length === 0} onClick={save}>{pending ? "Saving…" : `Save ${filled.length || ""} line${filled.length === 1 ? "" : "s"}`}</button>
       </div>
       {banner}
@@ -246,7 +246,7 @@ export function LineByLineForm({ lines, sheetHref }: { lines: FormLine[]; sheetH
           <div className="lbl-head">
             <span className="sub">Line {i + 1} of {list.length} · {l.department}</span>
             <h3>{l.label}{l.tower && <span className="chip">{l.tower}</span>}{l.taxRule && <span className="chip">{l.taxRule}</span>}</h3>
-            {l.previousCtc != null && <span className="sub">Previous version CTC: {fmt(l.previousCtc)} Cr · Cost incurred so far: {fmt(l.incurredCr)} Cr</span>}
+            {l.previousCtc != null && <span className="sub">Previous version CTC: ₹{fmt(l.previousCtc)} Cr · Cost incurred so far: ₹{fmt(l.incurredCr)} Cr</span>}
           </div>
           <div className="mg-row">
             <label>Initial budget (Cr)<input className="amt big" inputMode="decimal" value={v.initial} onChange={(e) => change("initial", e.target.value)}

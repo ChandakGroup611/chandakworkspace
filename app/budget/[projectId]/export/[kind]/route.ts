@@ -1,6 +1,7 @@
 import * as D from "@/lib/budget/data";
 import { billsExport, billsWorkbook, detailExport, detailWorkbook, summaryExport, summaryWorkbook, workingsExport, workingsWorkbook } from "@/lib/budget/export";
 import { latestNote } from "@/lib/budget/insights";
+import { versionShort } from "@/lib/budget/format";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ projectI
     : kind === "bills" ? await billsWorkbook(await billsExport(sb, project, v))
     : await summaryWorkbook(await summaryExport(sb, project, v, versions, names, (await latestNote(sb, v.id))?.body ?? null));
   const date = v.as_on.slice(0, 10).split("-").reverse().join("-");
-  const name = `${project.name} ${kind === "detail" ? "Detail Budget" : kind === "workings" ? "Tower Workings" : kind === "bills" ? "Bills" : "Budget Summary"} R${v.number} as on ${date}.xlsx`;
+  const name = `${project.name} ${kind === "detail" ? "Detail Budget" : kind === "workings" ? "Tower Workings" : kind === "bills" ? "Bills" : "Budget Summary"} ${versionShort(v.number)} as on ${date}.xlsx`;
   return new Response(file as ArrayBuffer, {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

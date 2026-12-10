@@ -1,7 +1,7 @@
 import Link from "next/link";
 import * as D from "@/lib/budget/data";
 import type { Version } from "@/lib/budget/data";
-import { dmy, fmt, fmtPct, formatBudgetPeriod, isNeg, versionTitle } from "@/lib/budget/format";
+import { dmy, fmt, fmtPct, formatBudgetPeriod, isNeg, versionShort, versionTitle } from "@/lib/budget/format";
 import { DeleteDraftButton, DeleteLineButton, RecordList, type RecordRow, SavedBanner } from "./record-list";
 import { Notice, VersionBanner } from "./shell";
 import type { Ctx } from "./views";
@@ -52,7 +52,7 @@ export async function BudgetRecord(c: Ctx & { version: Version }) {
       f.util_pct == null ? "" : fmtPct(f.util_pct),
     ],
     title: `${f.category}${f.sub_category ? ` · ${f.sub_category}` : ""}`,
-    subtitle: `${f.department}${f.subproject ? ` · ${f.subproject}` : ""} · R${v.number}`,
+    subtitle: `${f.department}${f.subproject ? ` · ${f.subproject}` : ""} · ${versionShort(v.number)}`,
     detail: [
       ["Department", f.department], ["Category", f.category], ["Sub-category", f.sub_category ?? ""], ["Tower", f.subproject ?? "Whole project"],
       ["Initial budget (Cr)", fmt(f.initial_cr)], ["Estimated CTC (Cr)", <b key="b">{fmt(f.ctc_cr)}</b>], ["Cost incurred (Cr)", fmt(f.incurred_cr)],
@@ -96,7 +96,7 @@ export async function BudgetRecord(c: Ctx & { version: Version }) {
         <div className="br-actions">
           {r.canEdit && <Link className="btn-action primary big" href={`/budget/${pid}/edit${q}`}>✎ Edit budget</Link>}
           {!r.canEdit && r.canEditLines && <Link className="btn-action primary big" href={`/budget/${pid}/entry${q}&mode=form`}>✎ Edit my lines</Link>}
-          {r.canStartNext && <Link className="btn-action primary big" href={`/budget/${pid}/create`}>+ Start {versionTitle(r.nextNumber).replace(/^R/, "r")}</Link>}
+          {r.canStartNext && <Link className="btn-action primary big" href={`/budget/${pid}/create`}>+ Start {versionTitle(r.nextNumber).replace(/^[A-Z]/, (c) => c.toLowerCase())}</Link>}
           <Link className="btn-action" href={`/budget/${pid}/entry${q}`}>Budget sheet</Link>
           <Link className="btn-action" href={`/budget/${pid}/summary${q}`}>Summary report</Link>
           <Link className="btn-action" href={`/budget/${pid}/detail${q}`}>Detail report</Link>
@@ -160,9 +160,9 @@ export async function BudgetRecord(c: Ctx & { version: Version }) {
           {versions.slice().reverse().map((x) => {
             const xt = totals.find((y) => y.version_id === x.id);
             return <li key={x.id} aria-current={x.id === v.id ? "true" : undefined}>
-              <Link href={`/budget/${pid}/view?v=${x.number}`}><b>R{x.number}</b> {versionTitle(x.number)}</Link>
+              <Link href={`/budget/${pid}/view?v=${x.number}`}><b>{versionShort(x.number)}</b>{x.number > 1 ? ` ${versionTitle(x.number)}` : ""}</Link>
               <span className={`pill ${x.status}`}>{x.status.replace("_", " ")}</span>
-              <span className="sub">as on {dmy(x.as_on)} · CTC {fmt(xt?.ctc_cr)} Cr</span>
+              <span className="sub">as on {dmy(x.as_on)} · CTC ₹{fmt(xt?.ctc_cr)} Cr</span>
             </li>;
           })}
         </ul>

@@ -42,20 +42,27 @@ export function nextQuarterEnd(iso: string) {
 }
 
 /**
- * Formats a version number into user-friendly accounting terminology:
- * Version 1 = "Original budget"
- * Version 2 = "Revision 1 (R2)"
- * Version 3 = "Revision 2 (R3)"
+ * Formats a database version number (`1` = first/original budget, `2` = R1, `3` = R2, …)
+ * into user-facing labels without modifying stored database version numbers:
+ *   number === 1 -> Short: "Original"  | Title: "Original budget"
+ *   number === 2 -> Short: "R1"        | Title: "Revision 1 (R1)"
+ *   number === 3 -> Short: "R2"        | Title: "Revision 2 (R2)"
  */
+export function versionShort(versionNumber: number | null | undefined): string {
+  if (versionNumber == null) return "";
+  if (versionNumber <= 1) return "Original";
+  return `R${versionNumber - 1}`;
+}
+
 export function versionTitle(versionNumber: number | null | undefined): string {
   if (versionNumber == null) return "Budget";
-  if (versionNumber === 1) return "Original budget";
-  return `Revision ${versionNumber - 1} (R${versionNumber})`;
+  if (versionNumber <= 1) return "Original budget";
+  return `Revision ${versionNumber - 1} (R${versionNumber - 1})`;
 }
 
 export function versionSubtitle(versionNumber: number | null | undefined): string {
   if (versionNumber == null) return "";
-  if (versionNumber === 1) return "First budget of the project";
+  if (versionNumber <= 1) return "First budget of the project";
   return `Revision ${versionNumber - 1} of the original budget`;
 }
 

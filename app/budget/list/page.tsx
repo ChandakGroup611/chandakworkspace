@@ -1,6 +1,6 @@
 import Link from "next/link";
 import * as D from "@/lib/budget/data";
-import { dmy, fmt, fmtArea, fmtPct, formatBudgetPeriod, isNeg, versionTitle } from "@/lib/budget/format";
+import { dmy, fmt, fmtArea, fmtPct, formatBudgetPeriod, isNeg, versionShort, versionTitle } from "@/lib/budget/format";
 import { resolveProjectBudgetAreas } from "@/lib/budget/areas";
 import { loadSession } from "../_components/page-data";
 import { Shell } from "../_components/shell";
@@ -38,12 +38,12 @@ export default async function AllBudgets({ searchParams }: { searchParams?: Prom
     const href = `/budget/${p.id}/view?v=${v.number}`;
     return {
       id: `${p.id}-${v.number}`,
-      search: [p.name, p.code, `r${v.number}`, versionTitle(v.number), v.reason, who(v.prepared_by), v.status].filter(Boolean).join(" ").toLowerCase(),
+      search: [p.name, p.code, versionShort(v.number), versionTitle(v.number), v.reason, who(v.prepared_by), v.status].filter(Boolean).join(" ").toLowerCase(),
       filters: { project: String(p.id), status: v.status, fy: per.fy, latest: latest ? "latest" : "older" },
       tone: (t?.variance_cr ?? 0) < 0 ? "warn" : "",
       cells: [
         <span key="p"><Link href={href} className="rl-link">{p.name}</Link><small className="sub block">{p.code}{p.location ? ` · ${p.location}` : ""}</small></span>,
-        <span key="v"><b>R{v.number}</b> <small className="sub">{v.number === 1 ? "Baseline" : `Revision ${v.number - 1}`}</small>{latest && <span className="chip">Latest</span>}</span>,
+        <span key="v"><b>{versionShort(v.number)}</b> <small className="sub">{v.number === 1 ? "Initial budget" : `Revision ${v.number - 1}`}</small>{latest && <span className="chip">Latest</span>}</span>,
         <span key="s" className={`pill ${v.status}`}>{v.status.replace("_", " ")}</span>,
         <span key="f">{per.fy} · {per.quarter}<small className="sub block">as on {dmy(v.as_on)}</small></span>,
         areaRes.totalCarpetForSale != null ? fmtArea(areaRes.totalCarpetForSale) : "—",
@@ -57,7 +57,7 @@ export default async function AllBudgets({ searchParams }: { searchParams?: Prom
       title: `${p.name} · ${versionTitle(v.number)}`,
       subtitle: <><span className={`pill ${v.status}`}>{v.status.replace("_", " ")}</span> {per.label}</>,
       detail: [
-        ["Project", `${p.name} (${p.code})`], ["Version", `R${v.number} · ${versionTitle(v.number)}`], ["Status", v.status.replace("_", " ")],
+        ["Project", `${p.name} (${p.code})`], ["Version", `${versionShort(v.number)} · ${versionTitle(v.number)}`], ["Status", v.status.replace("_", " ")],
         ["Financial year", `${per.fy} · ${per.quarter}`], ["As on", dmy(v.as_on)], ["Reason", v.reason ?? ""],
         ["Total Carpet Area For Sale (sft)", areaRes.totalCarpetForSale != null ? fmtArea(areaRes.totalCarpetForSale) : "—"],
         ["% of Carpet Area Sold", areaRes.soldPct != null ? fmtPct(areaRes.soldPct) : "—"],
@@ -70,7 +70,7 @@ export default async function AllBudgets({ searchParams }: { searchParams?: Prom
       href, hrefLabel: "Open budget",
       actions: <>
         {r.canEdit && <Link className="btn-action primary" href={`/budget/${p.id}/edit?v=${v.number}`}>Edit</Link>}
-        {r.canStartNext && <Link className="btn-action" href={`/budget/${p.id}/create`}>Revise (R{r.nextNumber})</Link>}
+        {r.canStartNext && <Link className="btn-action" href={`/budget/${p.id}/create`}>Revise ({versionShort(r.nextNumber)})</Link>}
         <Link className="btn-action" href={`/budget/${p.id}/summary?v=${v.number}`}>Report</Link>
         {r.canDelete && <DeleteDraftButton versionId={v.id} number={v.number} back="/budget/list" />}
       </>,
