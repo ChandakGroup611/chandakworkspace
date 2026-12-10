@@ -656,7 +656,7 @@ export default function AMCReportsClient({
           action={hasFilters ? <AppButton size="sm" variant="outline" onClick={resetFilters}>Clear filters</AppButton> : undefined}
         />
       ) : (
-        <AppTableContainer maxHeight="calc(100vh - 340px)">
+        <AppTableContainer>
           <AppTable>
             <AppTableHeader>
               <AppTableRow>

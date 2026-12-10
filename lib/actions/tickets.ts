@@ -877,15 +877,24 @@ export async function createEnterpriseTicket(payload: any) {
     throw new Error("Operational Priority is mandatory. Please select a priority.");
   }
 
-  // Fetch Category
+  // Fetch Category or Issue Type for Requirement detection
   let isRequirement = false;
   if (category_id) {
     const { data: cat } = await supabaseAdmin
       .from('ticket_categories')
-      .select('is_requirement_category')
+      .select('is_requirement_category, name')
       .eq('id', category_id)
       .single();
-    if (cat?.is_requirement_category) {
+    if (cat?.is_requirement_category || String(cat?.name || '').toUpperCase().includes('REQUIREMENT')) {
+      isRequirement = true;
+    }
+  } else if (issue_type_id) {
+    const { data: it } = await supabaseAdmin
+      .from('issue_types')
+      .select('name')
+      .eq('id', issue_type_id)
+      .maybeSingle();
+    if (String(it?.name || '').toUpperCase().includes('REQUIREMENT')) {
       isRequirement = true;
     }
   }
@@ -916,30 +925,44 @@ export async function createEnterpriseTicket(payload: any) {
     }
     newState = reqStatus;
   } else {
-    // Look up the single default status for the ticket's scope
-    const { data: defaultStatus } = await supabaseAdmin
-      .from('status_master')
-      .select('id, is_closed, is_terminal')
-      .eq('scope_type', dbScopeType)
-      .eq('is_default', true)
-      .eq('is_active', true)
-      .eq('is_deleted', false)
-      .maybeSingle();
+    // Look up the single default status for the ticket's scope (or ERP default for OTHERS if none configured)
+    const fallbackScopes = dbScopeType === 'OTHERS' ? ['OTHERS', 'ERP'] : [dbScopeType];
+    let defaultStatus: any = null;
+    for (const sc of fallbackScopes) {
+      const { data: ds } = await supabaseAdmin
+        .from('status_master')
+        .select('id, is_closed, is_terminal')
+        .eq('scope_type', sc)
+        .eq('is_default', true)
+        .eq('is_active', true)
+        .eq('is_deleted', false)
+        .maybeSingle();
+      if (ds && !ds.is_closed && !ds.is_terminal) {
+        defaultStatus = ds;
+        break;
+      }
+    }
 
     if (defaultStatus && !defaultStatus.is_closed && !defaultStatus.is_terminal) {
       newState = defaultStatus;
     } else {
-      // Fallback: search for active initial status by code ('OPEN', 'NEW') strictly in scope
-      const { data: namedStatus } = await supabaseAdmin
-        .from('status_master')
-        .select('id')
-        .eq('scope_type', dbScopeType)
-        .in('status_code', ['OPEN', 'NEW'])
-        .eq('is_active', true)
-        .eq('is_deleted', false)
-        .order('status_order', { ascending: true })
-        .limit(1)
-        .maybeSingle();
+      let namedStatus: any = null;
+      for (const sc of fallbackScopes) {
+        const { data: ns } = await supabaseAdmin
+          .from('status_master')
+          .select('id')
+          .eq('scope_type', sc)
+          .in('status_code', ['OPEN', 'NEW'])
+          .eq('is_active', true)
+          .eq('is_deleted', false)
+          .order('status_order', { ascending: true })
+          .limit(1)
+          .maybeSingle();
+        if (ns) {
+          namedStatus = ns;
+          break;
+        }
+      }
 
       if (namedStatus) {
         newState = namedStatus;
@@ -1058,34 +1081,50 @@ export async function createEnterpriseTicket(payload: any) {
     Promise.resolve().then(async () => {
       try {
         const scopePrefix = payload.scope_type === 'ERP/SOFTWARE' ? 'ERP' : (payload.scope_type === 'INFRA' ? 'INF' : 'OTH');
-        const date = new Date();
-        const year = date.getFullYear();
-        const nextYear = (year + 1).toString().slice(-2);
-        const month = (date.getMonth() + 1).toString().padStart(2, '0');
-        const sequencePrefix = `${scopePrefix}-REQ-${year}-${nextYear}-${month}`;
-
-        const reqCode = `${sequencePrefix}-${Math.floor(Math.random() * 1000000).toString().padStart(6, '0')}`;
+        const year = new Date().getFullYear();
+        const searchPrefix = `${scopePrefix}-REQ-${year}-`;
+        const { data: latestReqs } = await supabaseAdmin
+          .from('requirements')
+          .select('code')
+          .ilike('code', `${searchPrefix}%`)
+          .order('code', { ascending: false })
+          .limit(1);
+        let nextNum = 1;
+        if (latestReqs?.[0]?.code) {
+          const tail = parseInt(String(latestReqs[0].code).split('-')[3] || '0', 10);
+          if (!isNaN(tail)) nextNum = tail + 1;
+        }
+        const reqCode = `${searchPrefix}${nextNum.toString().padStart(6, '0')}`;
 
         const { data: req, error: reqErr } = await supabaseAdmin.from('requirements').insert({
           code: reqCode,
           title: ticket.title || ticket.subject || 'New Requirement',
-          objective: payload.custom_fields.business_reason,
+          objective: payload.description || payload.custom_fields.business_reason,
           functional_scope: payload.custom_fields.requirement_description,
+          requirement_reason: payload.custom_fields.business_reason,
+          requirement_details: payload.custom_fields.requirement_description,
+          approval_status: 'Draft',
           status_id: reqState?.id || statusId,
           creator_id: user.id,
-          department_id: creatorInfo?.department_id || finalDeptId,
+          requester_id: user.id,
+          department_id: department_id || creatorInfo?.department_id || finalDeptId,
+          scope: payload.scope_type,
+          priority_id: finalPriorityId,
+          software_system_id,
+          module_id,
+          sub_module_id,
+          category_id,
+          sub_category_id,
           custom_fields: {
+            ...(payload.custom_fields || {}),
             source_ticket_id: ticket.id,
             source_ticket_code: ticket.code,
             requester_id: user.id,
-            requester_department_id: creatorInfo?.department_id,
+            requester_department_id: department_id || creatorInfo?.department_id,
             scope: payload.scope_type,
             requirement_reason: payload.custom_fields.business_reason,
             requirement_details: payload.custom_fields.requirement_description,
-            approval_status: 'Pending',
-            tat_status: 'On Time',
             current_stage: 'Requirement Registration',
-            requirement_status: 'Submitted'
           }
         }).select().single();
 

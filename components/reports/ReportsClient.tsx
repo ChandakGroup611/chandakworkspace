@@ -836,7 +836,7 @@ export default function ReportsClient() {
       <div className="hidden lg:block">
         <AppTableContainer>
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-            <div className="relative overflow-auto lg:max-h-[600px]">
+            <div className="relative">
               <AppTable className="w-full border-separate border-spacing-0">
                 <AppTableHeader className="sticky top-0 z-40 bg-elevated">
                   <AppTableRow>

@@ -50,7 +50,10 @@ export function SelfServicePortal({ initialData }: SelfServicePortalProps = {}) 
     let alive = true;
     fetch("/api/masters/scopes")
       .then((r) => (r.ok ? r.json() : []))
-      .then((data) => { if (alive && Array.isArray(data)) setScopes(data); })
+      .then((data) => {
+        if (!alive || !Array.isArray(data)) return;
+        setScopes(data.filter((s: any) => ["INFRA", "ERP", "OTHERS"].includes(String(s?.code || "").toUpperCase())));
+      })
       .catch(() => {});
     return () => { alive = false; };
   }, []);
@@ -95,7 +98,7 @@ export function SelfServicePortal({ initialData }: SelfServicePortalProps = {}) 
   };
 
   return (
-    <PageContainer strict={true}>
+    <PageContainer>
       <PageHeader
         title="My IT support"
         description="Ask for help and follow your requests in one place."
@@ -220,8 +223,12 @@ export function SelfServicePortal({ initialData }: SelfServicePortalProps = {}) 
         <TicketCreationWizard
           initialScope={wizardScope}
           onClose={() => setShowWizard(false)}
-          onSuccess={() => {
+          onSuccess={(code) => {
             setShowWizard(false);
+            if (code && code.includes("-REQ-")) {
+              router.push(`/requirements?created=${encodeURIComponent(code)}`);
+              return;
+            }
             fetchData();
           }}
         />

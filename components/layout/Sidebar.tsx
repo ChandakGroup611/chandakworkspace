@@ -104,6 +104,7 @@ const taskNavGroups: NavGroup[] = [
           { label: "Enrolled workspaces", href: "/workspaces/enrolled", permission: "ENROLLED_WORKSPACES_VIEW" },
           { label: "Workspace tasks", href: "/workspaces/tasks", permission: "TASKS_VIEW" },
           { label: "Transfer tasks", href: "/workspaces/transfer-tasks", permission: "TASKS_TRANSFER_VIEW" },
+          { label: "Bulk update members", href: "/workspaces/bulk-members", permission: ["TASKS_TRANSFER_VIEW", "WORKSPACES_UPDATE", "WORKSPACES_MANAGE", "TASKS_ASSIGN", "TASKS_MANAGE"] },
           { label: "Data migration", href: "/migration", permission: "DATA_MIGRATION_VIEW" },
           { label: "Reports and analytics", href: "/workspaces/reports", permission: "REPORTS_VIEW" }
         ]

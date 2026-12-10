@@ -624,43 +624,59 @@ export async function createRequirement(payload: {
   
   code = `${searchPrefix}${nextNum.toString().padStart(6, '0')}`;
 
-  const customFields = {
+  const customFields: Record<string, any> = {
     ...(payload.custom_fields || {}),
     workspace_id: payload.workspace_id,
     sub_workspace_id: payload.sub_workspace_id,
     business_value: payload.business_value
   };
+  if (!customFields.issue_category_name && customFields.issue_type_id && UUID_REGEX.test(String(customFields.issue_type_id))) {
+    const { data: itRow } = await supabaseAdmin
+      .from('issue_types')
+      .select('name')
+      .eq('id', String(customFields.issue_type_id))
+      .maybeSingle();
+    if (itRow?.name) customFields.issue_category_name = itRow.name;
+  }
 
   const budgetImpactNum = parseNumericOrNull(payload.custom_fields?.budget_impact);
 
-  const { data, error } = await supabaseAdmin
-    .from('requirements')
-    .insert([{
-      code: code,
-      title: payload.title,
-      objective: payload.objective,
-      functional_scope: payload.functional_scope,
-      technical_scope: payload.technical_scope || null,
-      requirement_reason: payload.requirement_reason ?? payload.custom_fields?.business_reason ?? null,
-      requirement_details: payload.requirement_details ?? payload.functional_scope ?? null,
-      requester_id: (payload.requester_id && UUID_REGEX.test(String(payload.requester_id))) ? payload.requester_id : null,
-      intake_snapshot: payload.intake_snapshot || null,
-      budget_impact: budgetImpactNum,
-      approval_status: payload.approval_status || 'Draft',
-      custom_fields: customFields,
-      creator_id: payload.created_by,
-      status_id: (statusId && statusId.trim()) ? statusId : null,
-      department_id: departmentId,
-      scope: payload.scope || reqScope || null,
-      software_system_id: payload.software_system_id || null,
-      module_id: payload.module_id || null,
-      sub_module_id: payload.sub_module_id || null,
-      category_id: payload.category_id || null,
-      sub_category_id: payload.sub_category_id || null,
-      priority_id: payload.priority_id || null
-    }])
-    .select()
-    .single();
+  let data: any = null;
+  let error: any = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const attemptCode = attempt === 0 ? code : `${searchPrefix}${(nextNum + attempt).toString().padStart(6, '0')}`;
+    const res = await supabaseAdmin
+      .from('requirements')
+      .insert([{
+        code: attemptCode,
+        title: payload.title,
+        objective: payload.objective,
+        functional_scope: payload.functional_scope,
+        technical_scope: payload.technical_scope || null,
+        requirement_reason: payload.requirement_reason ?? payload.custom_fields?.business_reason ?? null,
+        requirement_details: payload.requirement_details ?? payload.functional_scope ?? null,
+        requester_id: (payload.requester_id && UUID_REGEX.test(String(payload.requester_id))) ? payload.requester_id : null,
+        intake_snapshot: payload.intake_snapshot || null,
+        budget_impact: budgetImpactNum,
+        approval_status: payload.approval_status || 'Draft',
+        custom_fields: customFields,
+        creator_id: payload.created_by,
+        status_id: (statusId && statusId.trim()) ? statusId : null,
+        department_id: departmentId,
+        scope: payload.scope || reqScope || null,
+        software_system_id: payload.software_system_id || null,
+        module_id: payload.module_id || null,
+        sub_module_id: payload.sub_module_id || null,
+        category_id: payload.category_id || null,
+        sub_category_id: payload.sub_category_id || null,
+        priority_id: payload.priority_id || null
+      }])
+      .select()
+      .single();
+    data = res.data;
+    error = res.error;
+    if (!error || error.code !== '23505') break;
+  }
 
   if (error) {
     console.error("Error creating requirement:", error);

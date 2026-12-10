@@ -982,7 +982,7 @@ export default function UserMasterPage() {
                   </p>
                 </div>
               ) : (
-                <AppTableContainer className="rounded-none border-none overflow-auto lg:max-h-[650px]">
+                <AppTableContainer className="rounded-none border-none">
                   <AppTable cardsOnPhone>
                     <AppTableHeader>
                       <tr>

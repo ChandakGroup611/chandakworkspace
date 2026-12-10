@@ -48,9 +48,11 @@ export async function fetchScopes() {
       .order("name");
     
     if (!error && data && data.length > 0) {
-      cachedScopes = data;
+      const supported = data.filter((s: any) => ["INFRA", "ERP", "OTHERS"].includes(String(s?.code || "").toUpperCase()));
+      const result = supported.length > 0 ? supported : CANONICAL_SCOPES;
+      cachedScopes = result;
       scopesCachedAt = now;
-      return data;
+      return result;
     }
   } catch (err) {
     console.error("[fetchScopes] error fetching ticket scopes, using canonical fallback:", err);

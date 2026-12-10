@@ -4,12 +4,13 @@ import React, { useState, useEffect } from "react";
 import { toast } from "react-toastify";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppInput } from "@/components/ui/AppInput";
-import { Paperclip, Send, X, Loader2, Eye, Download } from "lucide-react";
+import { Send, X } from "lucide-react";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { fetchMastersByScope, fetchDependentMasters } from "@/lib/actions/masters";
 import { RecordModeProvider, RecordFieldset, CreateOnly, EditOnly, type RecordMode } from "@/components/ui/record";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import { RequirementOriginFields } from "./RequirementOriginFields";
+import { StagedAttachmentField } from "./StagedAttachmentField";
 
 interface TicketFormInfraProps {
   scope: any;
@@ -60,7 +61,7 @@ export function TicketFormInfra({ scope, onCancel, onDiscard, onSubmit, initialD
     ...(initialData || {}),
   }));
 
-  const [isReqCategory, setIsReqCategory] = useState(forceRequirement);
+  const [isReqCategory, setIsReqCategory] = useState(false);
 
   const handleAddSpec = () => {
     setFormData(prev => ({
@@ -118,14 +119,14 @@ export function TicketFormInfra({ scope, onCancel, onDiscard, onSubmit, initialD
   useEffect(() => {
     if (!formData.categoryId) {
       setSubCategories([]);
-      setIsReqCategory(forceRequirement);
+      setIsReqCategory(false);
       return;
     }
     const cat = (masters.ticket_category || []).find((c: any) => c.id === formData.categoryId);
-    setIsReqCategory(forceRequirement || cat?.is_requirement_category || cat?.name?.toUpperCase().includes('REQUIREMENT') || false);
+    setIsReqCategory(Boolean(cat?.is_requirement_category || cat?.name?.toUpperCase().includes('REQUIREMENT')));
 
     fetchDependentMasters("ticket_subcategory", formData.categoryId).then(setSubCategories);
-  }, [formData.categoryId, masters.ticket_category, forceRequirement]);
+  }, [formData.categoryId, masters.ticket_category]);
 
   useEffect(() => {
     if (!forceRequirement || formData.categoryId || !Array.isArray(masters.ticket_category)) return;
@@ -203,10 +204,10 @@ export function TicketFormInfra({ scope, onCancel, onDiscard, onSubmit, initialD
                 className={`w-full h-11 px-4 rounded-xl text-sm transition-all focus:outline-none focus:ring-2 focus:ring-theme-btn-primary/50 disabled:opacity-50 ${ "theme-input-structural text-foreground" }`}
                 value={formData.issueSubtypeId}
                 onChange={(e) => setFormData({ ...formData, issueSubtypeId: e.target.value })}
-                required
-                disabled={!formData.issueTypeId}
+                required={subTypes.length > 0}
+                disabled={!formData.issueTypeId || subTypes.length === 0}
               >
-                <option value="">Select subtype</option>
+                <option value="">{formData.issueTypeId && subTypes.length === 0 ? "No subtypes available" : "Select subtype"}</option>
                 {subTypes.map((t: any) => (
                   <option key={t.id} value={t.id}>{t.name}</option>
                 ))}
@@ -223,7 +224,9 @@ export function TicketFormInfra({ scope, onCancel, onDiscard, onSubmit, initialD
                 required
               >
                 <option value="">Select category</option>
-                {(masters.ticket_category || []).map((c: any) => (
+                {(masters.ticket_category || [])
+                  .filter((c: any) => !forceRequirement || c.is_requirement_category || c.name?.toUpperCase().includes('REQUIREMENT'))
+                  .map((c: any) => (
                   <option key={c.id} value={c.id}>{c.name}</option>
                 ))}
               </select>
@@ -236,9 +239,9 @@ export function TicketFormInfra({ scope, onCancel, onDiscard, onSubmit, initialD
                 value={formData.subcategoryId}
                 onChange={(e) => setFormData({ ...formData, subcategoryId: e.target.value })}
                 required={subCategories.length > 0}
-                disabled={!formData.categoryId}
+                disabled={!formData.categoryId || subCategories.length === 0}
               >
-                <option value="">Select subcategory</option>
+                <option value="">{formData.categoryId && subCategories.length === 0 ? "No subcategories available" : "Select subcategory"}</option>
                 {subCategories.map((s: any) => (
                   <option key={s.id} value={s.id}>{s.name}</option>
                 ))}
@@ -281,7 +284,7 @@ export function TicketFormInfra({ scope, onCancel, onDiscard, onSubmit, initialD
             <div className="md:col-span-2 lg:col-span-3 space-y-2">
               <label className={`text-sm font-bold text-muted`}>Subject <span className="text-danger-text">*</span></label>
               <AppInput 
-                placeholder="Summarise the infrastructure fault…"
+                placeholder={isReqCategory || forceRequirement ? "Summarise the infrastructure requirement…" : "Summarise the infrastructure fault…"}
                 value={formData.subject}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => setFormData({ ...formData, subject: e.target.value })}
                 required
@@ -291,10 +294,13 @@ export function TicketFormInfra({ scope, onCancel, onDiscard, onSubmit, initialD
           </div>
 
           <div className="space-y-2">
-            <label className={`text-sm font-bold text-muted`}>Incident description & technical details</label>
+            <label className={`text-sm font-bold text-muted`}>
+              {isReqCategory || forceRequirement ? "Requirement summary & background" : "Incident description & technical details"}{" "}
+              <span className="text-danger-text">*</span>
+            </label>
             <textarea 
               className={`w-full p-4 rounded-2xl text-sm transition-all focus:outline-none focus:ring-2 focus:ring-theme-btn-primary/50 min-h-[100px] resize-none ${ "theme-input-structural text-foreground placeholder:text-muted" }`}
-              placeholder="Describe the hardware fault, server impact, or network outage in detail…"
+              placeholder={isReqCategory || forceRequirement ? "Provide context and scope overview for this requirement…" : "Describe the hardware fault, server impact, or network outage in detail…"}
               value={formData.remark}
               onChange={(e) => setFormData({ ...formData, remark: e.target.value })}
               required
@@ -455,7 +461,7 @@ export function TicketFormInfra({ scope, onCancel, onDiscard, onSubmit, initialD
                       </div>
                     </div>
                   ) : (
-                    <div className="text-center py-4 text-sm text-muted/70 italic border border-dashed border-border rounded-xl">
+                    <div className="text-center py-4 text-sm text-muted/70 italic border border-border rounded-xl">
                       No specifications added. Click 'add spec' to itemize requirement.
                     </div>
                   )}
@@ -467,100 +473,12 @@ export function TicketFormInfra({ scope, onCancel, onDiscard, onSubmit, initialD
 
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mt-2">
             <CreateOnly>
-            <div className="flex-1 space-y-2">
-              <label className={`text-sm font-bold text-muted`}>Operational attachments (log files / screenshots)</label>
-              <div className={`relative group border-2 border-dashed rounded-2xl p-4 transition-all ${
-                "border-border hover:border-theme-btn-primary/30 bg-elevated/50"
-              }`}>
-                {!formData.attachment ? (
-                  <>
-                    <input 
-                      type="file" 
-                      className="absolute inset-0 opacity-0 cursor-pointer z-10"
-                      onChange={(e) => setFormData({ ...formData, attachment: e.target.files?.[0] || null })}
-                    />
-                    <div className="flex items-center gap-3">
-                      <div className={`p-2 rounded-lg bg-surface shadow-sm`}>
-                        <Paperclip className={`h-4 w-4 text-theme-icon`} />
-                      </div>
-                      <div>
-                        <p className={`text-xs font-medium ${"text-foreground"}`}>
-                          Select or drop technical evidence
-                        </p>
-                        <p className="text-xs text-muted tracking-tight">Max 10MB • PDF, JPG, PNG, LOG</p>
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <div className={`p-2 rounded-lg bg-surface shadow-sm shrink-0`}>
-                        <Paperclip className={`h-4 w-4 text-theme-icon`} />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold truncate text-foreground" title={formData.attachment.name}>
-                          {formData.attachment.name}
-                        </p>
-                        <p className="text-xs text-muted">
-                          {(formData.attachment.size / 1024).toFixed(1)} KB • ready to upload
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0 z-20">
-                      <AppButton 
-                        variant="secondary" 
-                        size="sm"
-                        type="button"
-                        onClick={() => {
-                          if (formData.attachment) {
-                            const url = URL.createObjectURL(formData.attachment);
-                            window.open(url, '_blank');
-                          }
-                        }}
-                        className="px-2.5 py-1 text-xs text-accent hover:bg-accent-soft flex items-center gap-1 font-semibold"
-                        title="View document"
-                      >
-                        <Eye className="h-3.5 w-3.5" />
-                        <span>View</span>
-                      </AppButton>
-                      <AppButton 
-                        variant="secondary" 
-                        size="sm"
-                        type="button"
-                        onClick={() => {
-                          if (formData.attachment) {
-                            const url = URL.createObjectURL(formData.attachment);
-                            const a = document.createElement('a');
-                            a.href = url;
-                            a.download = formData.attachment.name;
-                            document.body.appendChild(a);
-                            a.click();
-                            document.body.removeChild(a);
-                            URL.revokeObjectURL(url);
-                          }
-                        }}
-                        className="px-2.5 py-1 text-xs text-theme-icon hover:bg-accent-soft flex items-center gap-1 font-semibold"
-                        title="Download document"
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        <span>Download</span>
-                      </AppButton>
-                      <AppButton aria-label="Remove file" 
-                        variant="secondary" 
-                        size="sm"
-                        type="button"
-                        onClick={() => setFormData({ ...formData, attachment: null })}
-                        className="p-1 rounded-md hover:bg-danger/10 text-danger transition-colors"
-                        title="Remove file"
-                      >
-                        <X className="h-4 w-4" />
-                      </AppButton>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
+              <StagedAttachmentField
+                label="Operational attachments (log files / screenshots)"
+                emptyPrompt="Select or drop technical evidence"
+                file={formData.attachment}
+                onChange={(attachment) => setFormData({ ...formData, attachment })}
+              />
             </CreateOnly>
 
             <EditOnly>

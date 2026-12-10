@@ -1278,7 +1278,7 @@ export default function RequirementListViewClient({ initialReqs }: { initialReqs
           />
         ) : (
           <>
-            <AppTableContainer className="max-h-[60vh] overflow-auto">
+            <AppTableContainer>
               <AppTable>
                 <AppTableHeader>
                   <AppTableRow>

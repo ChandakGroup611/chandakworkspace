@@ -277,7 +277,7 @@ export default function RequirementsPage() {
   }
 
   return (
-    <PageContainer strict={true}>
+    <PageContainer>
       <PageHeader
         title="Requirement approvals"
         description={`${visibleReqs.length} ${visibleReqs.length === 1 ? "requirement" : "requirements"} · ${waitingOnMe > 0 ? `${waitingOnMe} waiting for your decision` : "none waiting for you"}`}
@@ -337,7 +337,7 @@ export default function RequirementsPage() {
           countLabel="approvals"
         />
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="flex flex-col">
           {visibleReqs.length === 0 ? (
             <div className="theme-card-structural">
               {loadingReqs ? (
@@ -351,7 +351,7 @@ export default function RequirementsPage() {
               )}
             </div>
           ) : (
-            <AppTableContainer className="flex-1 overflow-auto">
+            <AppTableContainer>
               <AppTable cardsOnPhone>
                 <AppTableHeader>
                   <AppTableRow>

@@ -831,7 +831,7 @@ function RequirementsPageContent() {
   }
 
   return (
-    <PageContainer strict={true}>
+    <PageContainer>
       <PageHeader
         title="Requirements"
         description="Change requests and new requirements, from registration to approval"

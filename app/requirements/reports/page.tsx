@@ -22,7 +22,7 @@ export default async function RequirementReportsPage() {
   const reqs = await fetchRequirementAnalyticsData();
 
   return (
-    <PageContainer strict={true} className="p-6">
+    <PageContainer className="p-6">
       <RequirementListViewClient initialReqs={reqs} />
     </PageContainer>
   );

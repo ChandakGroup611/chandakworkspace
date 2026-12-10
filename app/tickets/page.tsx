@@ -568,7 +568,7 @@ function TicketsPageContent() {
   }
 
   return (
-    <PageContainer strict={true}>
+    <PageContainer>
       {/* Compact Page Header */}
       <PageHeader
         title="Tickets"

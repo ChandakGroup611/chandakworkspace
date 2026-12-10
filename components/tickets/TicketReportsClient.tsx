@@ -986,7 +986,7 @@ export default function TicketReportsClient() {
         />
       ) : (
         <div className="space-y-2">
-          <AppTableContainer maxHeight="calc(100vh - 360px)">
+          <AppTableContainer>
             <AppTable>
               <AppTableHeader>
                 <AppTableRow>

@@ -11,7 +11,10 @@ import ChandakLoader from "@/components/ui/ChandakLoader";
 interface TicketScopeSelectorProps {
   onSelect: (scope: any) => void;
   onDiscard?: () => void;
+  mode?: "ticket" | "requirement";
 }
+
+const SUPPORTED_SCOPE_CODES = new Set(["INFRA", "ERP", "OTHERS"]);
 
 const FALLBACK_SCOPES = [
   {
@@ -34,7 +37,7 @@ const FALLBACK_SCOPES = [
   }
 ];
 
-export function TicketScopeSelector({ onSelect, onDiscard }: TicketScopeSelectorProps) {
+export function TicketScopeSelector({ onSelect, onDiscard, mode = "ticket" }: TicketScopeSelectorProps) {
   const { isLight: isLightMode } = useTheme();
   const [dbScopes, setDbScopes] = React.useState<any[]>(FALLBACK_SCOPES);
 
@@ -44,16 +47,18 @@ export function TicketScopeSelector({ onSelect, onDiscard }: TicketScopeSelector
       .then(r => r.json())
       .then(data => {
         if (!isMounted) return;
-        if (Array.isArray(data) && data.length > 0) {
-          setDbScopes(data);
+        const filtered = Array.isArray(data) ? data.filter((s: any) => SUPPORTED_SCOPE_CODES.has(String(s?.code || "").toUpperCase())) : [];
+        if (filtered.length > 0) {
+          setDbScopes(filtered);
         }
       })
       .catch(() => {
         fetchScopes()
           .then(data => {
             if (!isMounted) return;
-            if (data && data.length > 0) {
-              setDbScopes(data);
+            const filtered = Array.isArray(data) ? data.filter((s: any) => SUPPORTED_SCOPE_CODES.has(String(s?.code || "").toUpperCase())) : [];
+            if (filtered.length > 0) {
+              setDbScopes(filtered);
             }
           })
           .catch(() => {});
@@ -76,7 +81,9 @@ export function TicketScopeSelector({ onSelect, onDiscard }: TicketScopeSelector
   return (
     <div className="flex flex-col items-center justify-center space-y-6 py-4 animate-in fade-in zoom-in duration-300">
       <div className="text-center space-y-1">
-        <h2 className="text-xl font-bold text-foreground">Select ticket category</h2>
+        <h2 className="text-xl font-bold text-foreground">
+          {mode === "requirement" ? "Select requirement scope" : "Select ticket category"}
+        </h2>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5 w-full px-4">

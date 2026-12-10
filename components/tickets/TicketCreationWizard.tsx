@@ -206,9 +206,13 @@ export function TicketCreationWizard({ onClose, onSuccess, initialScope, mode = 
               .from('requirement-files')
               .uploadToSignedUrl(uploadRes.path, uploadRes.token, data.attachment);
 
-            if (uploadError) console.error("Failed to upload attachment:", uploadError);
-          } catch (attErr) {
+            if (uploadError) {
+              console.error("Failed to upload attachment:", uploadError);
+              toast.warning(`Requirement created, but attachment upload failed: ${uploadError.message}`);
+            }
+          } catch (attErr: any) {
             console.error("Failed to initialize attachment:", attErr);
+            toast.warning(`Requirement created, but attachment failed: ${attErr?.message || "Upload error"}`);
           }
         }
         setReceiptData({
@@ -216,50 +220,54 @@ export function TicketCreationWizard({ onClose, onSuccess, initialScope, mode = 
           module: "Requirement",
           recordCode: result.code,
           subject: payload.title,
-          status: "Draft",
+          status: data._asDraft ? "Draft" : "Submitted",
           createdAt: new Date().toLocaleString("en-IN"),
           href: `/requirements/${result.id}?tab=analysis`,
         });
         return;
       }
 
-      const result = await createEnterpriseTicket(payload);
+      const result: any = await createEnterpriseTicket(payload);
 
-      if (result.success && result.ticket) {
-        // Upload attachment if any
-        if (data.attachment) {
-          try {
-            const uploadRes = await initializeAttachmentUpload({
-              module_type: 'ticket',
-              record_id: result.ticket.id,
-              file_name: data.attachment.name,
-              mime_type: data.attachment.type,
-              file_size: data.attachment.size
-            });
-
-            // Standard Supabase JS client storage upload using the signed URL
-            const { error: uploadError } = await supabase.storage
-              .from(data.isReqCategory ? 'requirement-files' : 'ticket-attachments')
-                .uploadToSignedUrl(uploadRes.path, uploadRes.token, data.attachment);
-
-            if (uploadError) {
-              console.error("Failed to upload attachment to signed URL:", uploadError);
-            }
-          } catch (attErr) {
-            console.error("Failed to initialize attachment:", attErr);
-          }
-        }
-
-        setReceiptData({
-          receiptNo: `RCP-${result.ticket.code}`,
-          module: "Ticket",
-          recordCode: result.ticket.code,
-          subject: payload.title,
-          status: "Open",
-          createdAt: new Date().toLocaleString("en-IN"),
-          href: `/tickets`,
-        });
+      if (!result || result.error || !result.success || !result.ticket) {
+        throw new Error(result?.error || "Failed to initialize operational ticket");
       }
+
+      // Upload attachment if any
+      if (data.attachment) {
+        try {
+          const uploadRes = await initializeAttachmentUpload({
+            module_type: 'ticket',
+            record_id: result.ticket.id,
+            file_name: data.attachment.name,
+            mime_type: data.attachment.type,
+            file_size: data.attachment.size
+          });
+
+          // Ticket module_type signed URL always targets ticket-attachments bucket
+          const { error: uploadError } = await supabase.storage
+            .from('ticket-attachments')
+            .uploadToSignedUrl(uploadRes.path, uploadRes.token, data.attachment);
+
+          if (uploadError) {
+            console.error("Failed to upload attachment to signed URL:", uploadError);
+            toast.warning(`Ticket created, but attachment upload failed: ${uploadError.message}`);
+          }
+        } catch (attErr: any) {
+          console.error("Failed to initialize attachment:", attErr);
+          toast.warning(`Ticket created, but attachment failed: ${attErr?.message || "Upload error"}`);
+        }
+      }
+
+      setReceiptData({
+        receiptNo: `RCP-${result.ticket.code}`,
+        module: "Ticket",
+        recordCode: result.ticket.code,
+        subject: payload.title,
+        status: "Open",
+        createdAt: new Date().toLocaleString("en-IN"),
+        href: `/tickets`,
+      });
     } catch (err: any) {
       console.error("Critical submission error details:", err.message || err);
       toast.error(`Failed to initialize operational ticket: ${err.message || "Please verify connectivity"}`);
@@ -272,7 +280,7 @@ export function TicketCreationWizard({ onClose, onSuccess, initialScope, mode = 
     <EnterpriseWizardShell
       title={
         <div className="flex items-center gap-3">
-          {step === "FORM" && (
+          {step === "FORM" && !receiptData && (
             <AppButton aria-label="Previous" 
               size="sm"
               variant="ghost"
@@ -282,10 +290,21 @@ export function TicketCreationWizard({ onClose, onSuccess, initialScope, mode = 
               <ChevronLeft className="h-5 w-5" />
             </AppButton>
           )}
-          <span>{mode === "requirement" ? "New requirement" : "New support ticket"}</span>
+          <span>
+            {receiptData
+              ? `${receiptData.module} created`
+              : mode === "requirement"
+              ? "New requirement"
+              : "New support ticket"}
+          </span>
         </div>
       }
       subtitle={
+        receiptData ? (
+          <span className="text-xs text-muted font-semibold mt-1 block">
+            {receiptData.recordCode} · Submission confirmed
+          </span>
+        ) : (
         <span className="flex items-center gap-2 mt-1">
           <span className={`h-1.5 w-1.5 rounded-full ${step === "SCOPE" ? "bg-theme-btn-primary" : "bg-muted"}`} />
           <span className={`h-1.5 w-1.5 rounded-full ${step === "FORM" ? "bg-theme-btn-primary" : "bg-muted"}`} />
@@ -293,6 +312,7 @@ export function TicketCreationWizard({ onClose, onSuccess, initialScope, mode = 
             {step === "SCOPE" ? "Step 1: Category" : `Step 2: ${scope?.name || scope?.code || (mode === "requirement" ? "Requirement" : "Ticket")} details`}
           </span>
         </span>
+        )
       }
       onClose={onClose}
       size="xl"
@@ -301,7 +321,7 @@ export function TicketCreationWizard({ onClose, onSuccess, initialScope, mode = 
         {receiptData ? (
           <VoiceReceiptCard receipt={receiptData} onClose={() => onSuccess(receiptData.recordCode || "")} />
         ) : step === "SCOPE" ? (
-          <TicketScopeSelector onSelect={handleScopeSelect} onDiscard={onClose} />
+          <TicketScopeSelector onSelect={handleScopeSelect} onDiscard={onClose} mode={mode} />
         ) : (
           <div className="relative space-y-4">
             {isSubmitting && (
