@@ -506,6 +506,8 @@ export async function getUniversalModuleRbacAction(
       supported.has("projects") || supported.has("departments_projects")
         ? moduleCode === "AUDIT_LENS"
           ? supabaseAdmin.from("audit_projects").select("id, name, code").order("name").limit(300)
+          : moduleCode === "LIAISON"
+          ? supabaseAdmin.from("liaison_projects").select("id, name, code").eq("is_deleted", false).order("name").limit(300)
           : supabaseAdmin.from("design_projects").select("id, name, code").order("name").limit(300)
         : Promise.resolve({ data: [] as any[] }),
       supported.has("departments") || supported.has("departments_projects")

@@ -55,6 +55,12 @@ const TABS: Record<string, Tab[]> = {
     { label: "Subscriptions", href: "/amc/subscriptions", icon: FileText, match: (p) => p.startsWith("/amc/subscriptions"), permission: "AMC_VIEW" },
     { label: "Reports", href: "/amc/reports", icon: LineChart, match: (p) => p.startsWith("/amc/reports") || p.startsWith("/amc/transactions") || p.startsWith("/amc/analytics"), permission: "AMC_VIEW" },
   ],
+  liaison: [
+    { label: "Home", href: "/liaison", icon: LayoutDashboard, match: (p) => p === "/liaison", permission: "LIAISON_VIEW" },
+    { label: "Tasks", href: "/liaison/tasks", icon: CheckCircle2, match: (p) => p.startsWith("/liaison/tasks"), permission: "LIAISON_VIEW" },
+    { label: "Cases", href: "/liaison/cases", icon: FolderKanban, match: (p) => p.startsWith("/liaison/cases"), permission: "LIAISON_VIEW" },
+    { label: "Masters", href: "/liaison/masters", icon: Database, match: (p) => p.startsWith("/liaison/masters") || p.startsWith("/liaison/settings"), permission: "LIAISON_VIEW" },
+  ],
   meet: [
     { label: "Overview", href: "/meet", icon: LayoutDashboard, match: (p) => p === "/meet", permission: "MEETINGS_VIEW" },
     { label: "Meetings", href: "/meet/meetings", icon: Video, match: (p) => p.startsWith("/meet/meetings") || p.startsWith("/meet/sessions") || p.startsWith("/meet/live"), permission: "MEETINGS_VIEW" },
@@ -98,6 +104,7 @@ function moduleCodeForNavKey(key: string): string {
   if (key === "design") return "DESIGN_TRACKING";
   if (key === "dashboards") return "DASHBOARDS";
   if (key === "amc") return "AMC";
+  if (key === "liaison") return "LIAISON";
   return "TASK_WORKFLOW";
 }
 
@@ -123,7 +130,7 @@ export default function MobileBottomNav({ onOpenMobileMenu }: { onOpenMobileMenu
   }, []);
 
   if (!mounted) return null;
-  let key = pathname.startsWith("/budget") ? "budget" : pathname.startsWith("/meet") ? "meet" : pathname.startsWith("/audit") ? "audit" : pathname.startsWith("/vehicle") ? "vehicle" : pathname.startsWith("/design") ? "design" : pathname.startsWith("/dashboards") ? "dashboards" : pathname.startsWith("/amc") ? "amc" : "task";
+  let key = pathname.startsWith("/budget") ? "budget" : pathname.startsWith("/meet") ? "meet" : pathname.startsWith("/audit") ? "audit" : pathname.startsWith("/vehicle") ? "vehicle" : pathname.startsWith("/design") ? "design" : pathname.startsWith("/dashboards") ? "dashboards" : pathname.startsWith("/amc") ? "amc" : pathname.startsWith("/liaison") ? "liaison" : "task";
   if (pathname.startsWith("/settings") || pathname === "/profile") {
     if (typeof document !== "undefined") {
       const m = document.cookie.match(/(?:^|; )active_module=([^;]*)/);
@@ -134,6 +141,7 @@ export default function MobileBottomNav({ onOpenMobileMenu }: { onOpenMobileMenu
       else if (mod === "VEHICLE_DESK") key = "vehicle";
       else if (mod === "DESIGN_TRACKING") key = "design";
       else if (mod === "DASHBOARDS") key = "dashboards";
+      else if (mod === "LIAISON") key = "liaison";
       else key = "task";
     }
   }
