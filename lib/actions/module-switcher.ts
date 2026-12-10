@@ -40,6 +40,7 @@ const ALLOWED_CORE_MODULE_CODES = new Set([
   "ORG_BUDGET",
   "AUDIT_LENS",
   "AMC",
+  "LIAISON",
 ]);
 
 const DEFAULT_FALLBACK_MODULES: ModuleInfo[] = [
@@ -244,6 +245,7 @@ export async function getUserAllowedModules(targetUserId?: string): Promise<User
         if (m.code === "ORG_BUDGET" && !route) route = "/budget";
         if (m.code === "AUDIT_LENS" && !route) route = "/audit";
         if (m.code === "AMC" && !route) route = "/amc";
+        if (m.code === "LIAISON" && !route) route = "/liaison";
         return {
           ...m,
           route_path: route,
