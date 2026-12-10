@@ -62,20 +62,612 @@ export async function deleteNotification(notificationId: string) {
   }
 }
 
-export async function deleteQueueNotification(notificationId: string) {
+const UUID_STR_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function normalizeRedirectPath(raw: string | null | undefined): string | null {
+  const s = String(raw || "").trim();
+  if (!s) return null;
+  const cleaned = s.replace(/^https?:\/\/(chandakgroup\.tech|localhost:\d+)/i, "");
+  return cleaned || "/";
+}
+
+function classifyCanonicalModuleKey(row: {
+  module?: string | null;
+  entity_type?: string | null;
+  redirect_url?: string | null;
+  entity_id?: string | null;
+  payload?: Record<string, any> | null;
+}): string {
+  const mod = String(row.module || "").trim().toLowerCase();
+  const etype = String(row.entity_type || "").trim().toLowerCase();
+  const url = String(row.redirect_url || "").trim().toLowerCase();
+  const eid = String(row.entity_id || "").trim().toLowerCase();
+  const ptype = String(row.payload?.type || "").trim().toLowerCase();
+
+  if (mod.includes("messenger") || etype === "messenger" || url.includes("#messenger:") || eid.startsWith("#messenger:")) {
+    return "messenger";
+  }
+  if (mod.includes("requirement") || etype === "requirement" || ptype.includes("requirement") || url.includes("/requirements")) {
+    return "requirements";
+  }
+  if (mod.includes("ticket") || etype === "ticket" || ptype.includes("ticket") || url.includes("/tickets")) {
+    return "tickets";
+  }
+  if (mod.includes("design") || mod.includes("dmac") || mod.includes("dms") || etype.includes("drawing") || etype === "design" || eid.startsWith("dmac-") || url.includes("/design")) {
+    return "designs";
+  }
+  if (mod.includes("workspace") || etype === "workspace" || (url.includes("/workspaces") && !url.includes("task=") && !url.includes("/tasks/"))) {
+    return "workspaces";
+  }
+  if (mod.includes("meet") || etype === "meet" || url.includes("/meet")) {
+    return "meets";
+  }
+  if (mod.includes("vehicle") || mod.includes("fleet") || etype === "vehicle" || url.includes("/vehicle")) {
+    return "vehicles";
+  }
+  if (mod.includes("amc") || etype === "amc" || url.includes("/amc")) {
+    return "amc";
+  }
+  if (mod.includes("budget") || etype === "budget" || url.includes("/budget")) {
+    return "budget";
+  }
+  if (mod.includes("audit") || etype === "audit" || url.includes("/audit")) {
+    return "audit";
+  }
+  if (mod.includes("master") || mod.includes("system") || url.includes("/masters")) {
+    return "system";
+  }
+  return "tasks";
+}
+
+function extractUuidFromUrl(url: string | null | undefined, segmentPrefix: string): string | null {
+  if (!url) return null;
+  const idx = url.indexOf(segmentPrefix);
+  if (idx === -1) return null;
+  const rest = url.slice(idx + segmentPrefix.length).split(/[?#&/]/)[0];
+  return UUID_STR_RE.test(rest) ? rest : null;
+}
+
+export async function fetchNotificationFeedAction(params?: {
+  filter?: "ALL" | "UNREAD" | "CRITICAL";
+  moduleFilter?: string;
+  offset?: number;
+  limit?: number;
+}) {
+  const cookieStore = await cookies();
+  const supabase = createClient(cookieStore);
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return {
+      items: [] as any[],
+      totalMatching: 0,
+      unreadCount: 0,
+      criticalCount: 0,
+      allCount: 0,
+      moduleCounts: {} as Record<string, number>,
+      hasMore: false,
+    };
+  }
+
+  const filter = params?.filter || "UNREAD";
+  const moduleFilter = params?.moduleFilter || "ALL";
+  const offset = Math.max(0, params?.offset ?? 0);
+  const limit = Math.min(Math.max(params?.limit ?? 30, 10), 100);
+
+  const [{ data: profile }, { data: roleRow }] = await Promise.all([
+    supabaseAdmin.from("user_master").select("created_at, role:roles(code)").eq("id", user.id).maybeSingle(),
+    supabaseAdmin.from("user_master").select("role_id").eq("id", user.id).maybeSingle(),
+  ]);
+
+  const roleCode =
+    (profile as any)?.role?.code ||
+    (Array.isArray((profile as any)?.role) ? (profile as any)?.role[0]?.code : null) ||
+    (roleRow?.role_id ? null : null);
+  const isSuperAdmin = roleCode === "SUPER_ADMIN";
+
+  const recipientFilter = isSuperAdmin
+    ? `target_user_id.eq.${user.id},recipient_id.eq.${user.id},target_user_id.eq.GLOBAL_OPS`
+    : `target_user_id.eq.${user.id},recipient_id.eq.${user.id}`;
+
+  const allRows: any[] = [];
+  const seenTnIds = new Set<string>();
+
+  // Fetch both notification_queue and task_notifications in parallel for a complete unified feed
+  let nqMetaQuery = supabaseAdmin
+    .from("notification_queue")
+    .select("id, module, entity_type, entity_id, redirect_url, priority_level, is_read, created_at, payload")
+    .or(recipientFilter)
+    .order("created_at", { ascending: false })
+    .limit(600);
+
+  let tnMetaQuery = supabaseAdmin
+    .from("task_notifications")
+    .select("id, title, message, link, is_read, created_at")
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: false })
+    .limit(600);
+
+  if (profile?.created_at) {
+    nqMetaQuery = nqMetaQuery.gte("created_at", profile.created_at);
+    tnMetaQuery = tnMetaQuery.gte("created_at", profile.created_at);
+  }
+
+  const [{ data: nqMetaRows, error: nqErr }, { data: tnMetaRows, error: tnErr }] = await Promise.all([
+    nqMetaQuery,
+    tnMetaQuery,
+  ]);
+
+  if (nqErr) console.error("[fetchNotificationFeedAction] nq fetch failed:", nqErr);
+  if (tnErr) console.error("[fetchNotificationFeedAction] tn fetch failed:", tnErr);
+
+  const nqSigMap = new Set<string>();
+  for (const r of (nqMetaRows || []) as any[]) {
+    if (r.payload?.id) seenTnIds.add(String(r.payload.id));
+    const linkNorm = normalizeRedirectPath(r.redirect_url) || "";
+    const minBucket = r.created_at ? String(r.created_at).slice(0, 16) : "";
+    if (linkNorm) nqSigMap.add(`${linkNorm}|${minBucket}`);
+    allRows.push({ ...r, source: "queue" as const });
+  }
+
+  const inferTnAction = (title: string): string => {
+    const t = title.toLowerCase();
+    if (t.includes("status changed")) return "status_changed";
+    if (t.includes("assigned") || t.includes("assignment")) return "assigned";
+    if (t.includes("signed off")) return "signed_off";
+    if (t.includes("approve") || t.includes("approval")) return "approval";
+    if (t.includes("message from")) return "message";
+    if (t.includes("mentioned")) return "mention";
+    if (t.includes("watcher")) return "watcher_added";
+    if (t.includes("remark") || t.includes("comment")) return "comment_added";
+    return "update";
+  };
+
+  for (const tn of (tnMetaRows || []) as any[]) {
+    if (seenTnIds.has(String(tn.id))) continue;
+    const linkNorm = normalizeRedirectPath(tn.link) || "";
+    const minBucket = tn.created_at ? String(tn.created_at).slice(0, 16) : "";
+    if (linkNorm && nqSigMap.has(`${linkNorm}|${minBucket}`)) continue;
+
+    const titleStr = String(tn.title || "");
+    const isUrgent = /overdue|escalat|critical|sla breach/i.test(`${titleStr} ${tn.message || ""}`);
+
+    allRows.push({
+      id: tn.id,
+      source: "task_notif" as const,
+      entity_type: null,
+      entity_id: null,
+      module: null,
+      action_type: inferTnAction(titleStr),
+      actor: "System",
+      target_user_id: user.id,
+      redirect_url: linkNorm || tn.link || null,
+      priority_level: isUrgent ? "CRITICAL" : "MEDIUM",
+      is_read: Boolean(tn.is_read),
+      created_at: tn.created_at,
+      payload: {
+        title: tn.title,
+        message: tn.message,
+      },
+    });
+  }
+
+  allRows.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+
+  let unreadCount = 0;
+  let criticalCount = 0;
+  const moduleCounts: Record<string, number> = {};
+
+  const filteredMetaRows: any[] = [];
+  for (const r of allRows) {
+    const canonicalMod = classifyCanonicalModuleKey(r);
+    if (!r.is_read) {
+      unreadCount++;
+      if (r.priority_level === "CRITICAL") criticalCount++;
+    }
+    const matchesStatus =
+      filter === "UNREAD"
+        ? !r.is_read
+        : filter === "CRITICAL"
+          ? r.priority_level === "CRITICAL"
+          : true;
+
+    if (matchesStatus) {
+      moduleCounts[canonicalMod] = (moduleCounts[canonicalMod] || 0) + 1;
+      if (moduleFilter === "ALL" || moduleFilter === canonicalMod) {
+        filteredMetaRows.push(r);
+      }
+    }
+  }
+
+  const pageMeta = filteredMetaRows.slice(offset, offset + limit);
+  if (pageMeta.length === 0) {
+    return {
+      items: [],
+      totalMatching: filteredMetaRows.length,
+      unreadCount,
+      criticalCount,
+      allCount: allRows.length,
+      moduleCounts,
+      hasMore: false,
+    };
+  }
+
+  const pageQueueIds = pageMeta.filter((m) => m.source === "queue").map((m) => m.id);
+  const { data: fullQueueRows } = pageQueueIds.length > 0
+    ? await supabaseAdmin.from("notification_queue").select("*").in("id", pageQueueIds)
+    : { data: [] as any[] };
+  const fullQueueMap = new Map<string, any>((fullQueueRows || []).map((q: any) => [q.id, q]));
+
+  const rawData = pageMeta.map((m) => {
+    if (m.source === "queue") {
+      const full = fullQueueMap.get(m.id);
+      return full ? { ...full, source: "queue" as const } : m;
+    }
+    return m;
+  });
+
+  // Batch enrich actors, tasks, workspaces, tickets, requirements, and drawings
+  const actorUuidSet = new Set<string>();
+  const taskIdSet = new Set<string>();
+  const workspaceIdSet = new Set<string>();
+  const ticketIdSet = new Set<string>();
+  const reqIdSet = new Set<string>();
+  const designIdSet = new Set<string>();
+
+  for (const n of rawData as any[]) {
+    if (typeof n.actor === "string" && UUID_STR_RE.test(n.actor)) {
+      actorUuidSet.add(n.actor);
+    }
+    const modKey = classifyCanonicalModuleKey(n);
+    const eid = typeof n.entity_id === "string" ? n.entity_id.trim() : "";
+    const url = typeof n.redirect_url === "string" ? n.redirect_url.trim() : "";
+
+    const taskUrlId = extractUuidFromUrl(url, "/tasks/");
+    const wsUrlId = extractUuidFromUrl(url, "/workspaces/");
+    const tkUrlId = extractUuidFromUrl(url, "/tickets/") || extractUuidFromUrl(url, "id=");
+    const reqUrlId = extractUuidFromUrl(url, "/requirements/");
+    const dsgUrlId = extractUuidFromUrl(url, "/design/");
+
+    if (modKey === "tasks" || modKey === "meets") {
+      if (taskUrlId) taskIdSet.add(taskUrlId);
+      else if (UUID_STR_RE.test(eid)) taskIdSet.add(eid);
+    } else if (modKey === "workspaces") {
+      if (wsUrlId) workspaceIdSet.add(wsUrlId);
+      else if (UUID_STR_RE.test(eid)) workspaceIdSet.add(eid);
+    } else if (modKey === "tickets") {
+      if (n.payload?.ticket_id && UUID_STR_RE.test(n.payload.ticket_id)) ticketIdSet.add(n.payload.ticket_id);
+      else if (tkUrlId) ticketIdSet.add(tkUrlId);
+      else if (UUID_STR_RE.test(eid)) ticketIdSet.add(eid);
+    } else if (modKey === "requirements") {
+      if (n.payload?.requirement_id && UUID_STR_RE.test(n.payload.requirement_id)) reqIdSet.add(n.payload.requirement_id);
+      else if (reqUrlId) reqIdSet.add(reqUrlId);
+      else if (UUID_STR_RE.test(eid)) reqIdSet.add(eid);
+    } else if (modKey === "designs") {
+      if (dsgUrlId) designIdSet.add(dsgUrlId);
+      else if (UUID_STR_RE.test(eid)) designIdSet.add(eid);
+    }
+  }
+
+  const [userRes, tasksRes, taskLogsRes, wsRes, ticketsRes, reqsRes, designsRes] = await Promise.all([
+    actorUuidSet.size > 0
+      ? supabaseAdmin.from("user_master").select("id, full_name").in("id", Array.from(actorUuidSet))
+      : Promise.resolve({ data: [] as any[] }),
+    taskIdSet.size > 0
+      ? supabaseAdmin
+          .from("tasks")
+          .select("id, task_code, subject, workspace_id, parent_task_id, workspace:workspaces!tasks_workspace_id_fkey(workspace_name, parent:workspaces!parent_workspace_id(workspace_name)), parent_task:tasks!parent_task_id(subject)")
+          .in("id", Array.from(taskIdSet))
+      : Promise.resolve({ data: [] as any[] }),
+    taskIdSet.size > 0
+      ? supabaseAdmin
+          .from("task_activity_logs")
+          .select("task_id, actor_id, action, created_at, actor:user_master!task_activity_logs_actor_id_fkey(full_name)")
+          .in("task_id", Array.from(taskIdSet))
+          .order("created_at", { ascending: false })
+          .limit(200)
+      : Promise.resolve({ data: [] as any[] }),
+    workspaceIdSet.size > 0
+      ? supabaseAdmin
+          .from("workspaces")
+          .select("id, workspace_name, workspace_code, parent:workspaces!parent_workspace_id(workspace_name)")
+          .in("id", Array.from(workspaceIdSet))
+      : Promise.resolve({ data: [] as any[] }),
+    ticketIdSet.size > 0
+      ? supabaseAdmin
+          .from("tickets")
+          .select("id, code, title, department:departments(name)")
+          .in("id", Array.from(ticketIdSet))
+      : Promise.resolve({ data: [] as any[] }),
+    reqIdSet.size > 0
+      ? supabaseAdmin
+          .from("requirements")
+          .select("id, code, title, approval_status, department:departments(name)")
+          .in("id", Array.from(reqIdSet))
+      : Promise.resolve({ data: [] as any[] }),
+    designIdSet.size > 0
+      ? supabaseAdmin
+          .from("dmac_drawings")
+          .select("id, drawing_number, title")
+          .in("id", Array.from(designIdSet))
+      : Promise.resolve({ data: [] as any[] }),
+  ]);
+
+  const userMap = new Map<string, string>((userRes.data || []).map((u: any) => [u.id, u.full_name]));
+  const taskMap = new Map<string, any>((tasksRes.data || []).map((t: any) => [t.id, t]));
+  const taskLogsByTaskId = new Map<string, any[]>();
+  for (const l of (taskLogsRes.data || []) as any[]) {
+    const arr = taskLogsByTaskId.get(l.task_id) || [];
+    arr.push(l);
+    taskLogsByTaskId.set(l.task_id, arr);
+  }
+  const wsMap = new Map<string, any>((wsRes.data || []).map((w: any) => [w.id, w]));
+  const ticketMap = new Map<string, any>((ticketsRes.data || []).map((t: any) => [t.id, t]));
+  const reqMap = new Map<string, any>((reqsRes.data || []).map((r: any) => [r.id, r]));
+  const designMap = new Map<string, any>((designsRes.data || []).map((d: any) => [d.id, d]));
+
+  const items = rawData.map((n: any) => {
+    const modKey = classifyCanonicalModuleKey(n);
+    const eid = typeof n.entity_id === "string" ? n.entity_id.trim() : "";
+    const url = normalizeRedirectPath(n.redirect_url);
+
+    let resolvedLabel: string | undefined = n.payload?.entity_label || undefined;
+    let resolvedCode: string | undefined = n.payload?.entity_code || undefined;
+    let resolvedLocation: string | undefined = n.payload?.location || undefined;
+    let inferredActorName: string | undefined = undefined;
+
+    if (modKey === "tasks" || modKey === "meets") {
+      const tid = extractUuidFromUrl(url, "/tasks/") || (UUID_STR_RE.test(eid) ? eid : null);
+      const t = tid ? taskMap.get(tid) : null;
+      if (t) {
+        if (!resolvedLabel && t.subject) resolvedLabel = t.subject;
+        if (t.task_code) resolvedCode = t.task_code;
+        if (!resolvedLocation) {
+          const wsObj = Array.isArray(t.workspace) ? t.workspace[0] : t.workspace;
+          const wsParent = wsObj && (Array.isArray(wsObj.parent) ? wsObj.parent[0] : wsObj.parent);
+          const pTask = Array.isArray(t.parent_task) ? t.parent_task[0] : t.parent_task;
+          const parts = [wsParent?.workspace_name, wsObj?.workspace_name, pTask?.subject].filter(Boolean);
+          if (parts.length > 0) resolvedLocation = Array.from(new Set(parts)).join(" › ");
+        }
+      }
+      if (tid && (!n.actor || n.actor === "System")) {
+        const logs = taskLogsByTaskId.get(tid) || [];
+        const notifTs = n.created_at ? new Date(n.created_at).getTime() : 0;
+        const nearLog = logs.find((l: any) => Math.abs(new Date(l.created_at).getTime() - notifTs) < 120000) || logs[0];
+        const actorObj = nearLog && (Array.isArray(nearLog.actor) ? nearLog.actor[0] : nearLog.actor);
+        if (actorObj?.full_name) inferredActorName = actorObj.full_name;
+      }
+    } else if (modKey === "workspaces") {
+      const wid = extractUuidFromUrl(url, "/workspaces/") || (UUID_STR_RE.test(eid) ? eid : null);
+      const w = wid ? wsMap.get(wid) : null;
+      if (w) {
+        if (!resolvedLabel) resolvedLabel = w.workspace_name;
+        if (w.workspace_code) resolvedCode = w.workspace_code;
+        if (!resolvedLocation) {
+          const wParent = Array.isArray(w.parent) ? w.parent[0] : w.parent;
+          if (wParent?.workspace_name) resolvedLocation = wParent.workspace_name;
+        }
+      }
+    } else if (modKey === "tickets") {
+      const tkId = n.payload?.ticket_id || extractUuidFromUrl(url, "/tickets/") || (UUID_STR_RE.test(eid) ? eid : null);
+      const tk = tkId ? ticketMap.get(tkId) : null;
+      if (tk) {
+        if (!resolvedLabel) resolvedLabel = tk.title;
+        if (tk.code) resolvedCode = tk.code;
+        if (!resolvedLocation) {
+          const dept = Array.isArray(tk.department) ? tk.department[0] : tk.department;
+          if (dept?.name) resolvedLocation = dept.name;
+        }
+      }
+    } else if (modKey === "requirements") {
+      const rqId = n.payload?.requirement_id || extractUuidFromUrl(url, "/requirements/") || (UUID_STR_RE.test(eid) ? eid : null);
+      const rq = rqId ? reqMap.get(rqId) : null;
+      if (rq) {
+        if (!resolvedLabel) resolvedLabel = rq.title;
+        if (rq.code) resolvedCode = rq.code;
+        if (!resolvedLocation) {
+          const dept = Array.isArray(rq.department) ? rq.department[0] : rq.department;
+          if (dept?.name) resolvedLocation = dept.name;
+        }
+      }
+    } else if (modKey === "designs") {
+      const did = extractUuidFromUrl(url, "/design/") || (UUID_STR_RE.test(eid) ? eid : null);
+      const d = did ? designMap.get(did) : null;
+      if (d) {
+        if (!resolvedLabel) resolvedLabel = d.title;
+        if (d.drawing_number) resolvedCode = d.drawing_number;
+      }
+    }
+
+    // Avoid showing sub-workspace SWS-* code as a Task code when task entity_id was SWS-*
+    if (modKey === "tasks" && resolvedCode && String(resolvedCode).startsWith("SWS-")) {
+      resolvedCode = undefined;
+    }
+
+    const actorName =
+      n.payload?.changed_by && n.payload.changed_by !== "System"
+        ? n.payload.changed_by
+        : typeof n.actor === "string" && UUID_STR_RE.test(n.actor)
+          ? userMap.get(n.actor) || "System"
+          : n.actor && n.actor !== "System"
+            ? n.actor
+            : inferredActorName || "System";
+
+    return {
+      ...n,
+      module: modKey,
+      redirect_url: url || n.redirect_url,
+      actor_name: actorName,
+      resolved_entity_label: resolvedLabel,
+      resolved_entity_code: resolvedCode,
+      resolved_location: resolvedLocation,
+    };
+  });
+
+  return {
+    items,
+    totalMatching: filteredMetaRows.length,
+    unreadCount,
+    criticalCount,
+    allCount: allRows.length,
+    moduleCounts,
+    hasMore: offset + items.length < filteredMetaRows.length,
+  };
+}
+
+export async function markQueueNotificationReadAction(
+  notificationId: string,
+  source?: "queue" | "task_notif"
+) {
+  const cookieStore = await cookies();
+  const supabase = createClient(cookieStore);
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error("Unauthorized");
+
+  if (source === "task_notif") {
+    await supabaseAdmin
+      .from("task_notifications")
+      .update({ is_read: true })
+      .eq("id", notificationId)
+      .eq("user_id", user.id);
+    return;
+  }
+
+  const { data: notif } = await supabaseAdmin
+    .from("notification_queue")
+    .select("target_user_id, recipient_id, entity_type, entity_id, action_type, actor, payload")
+    .eq("id", notificationId)
+    .maybeSingle();
+
+  if (!notif) {
+    await supabaseAdmin
+      .from("task_notifications")
+      .update({ is_read: true })
+      .eq("id", notificationId)
+      .eq("user_id", user.id);
+    return;
+  }
+
+  if (
+    notif.target_user_id !== user.id &&
+    notif.recipient_id !== user.id &&
+    notif.target_user_id !== "GLOBAL_OPS"
+  ) {
+    throw new Error("Unauthorized");
+  }
+
+  await supabaseAdmin.from("notification_queue").update({ is_read: true }).eq("id", notificationId);
+  if ((notif as any).payload?.id) {
+    await supabaseAdmin
+      .from("task_notifications")
+      .update({ is_read: true })
+      .eq("id", (notif as any).payload.id)
+      .eq("user_id", user.id);
+  }
+
+  try {
+    await supabaseAdmin.from("notification_history").insert([
+      {
+        original_notification_id:
+          notificationId.length === 36 ? notificationId : "00000000-0000-0000-0000-000000000001",
+        entity_type: notif.entity_type || "task",
+        entity_id: notif.entity_id || "SYS",
+        action_type: notif.action_type || "read",
+        actor: notif.actor || "System",
+        target_user_id: notif.target_user_id || notif.recipient_id || user.id,
+      },
+    ]);
+  } catch {}
+}
+
+export async function markAllQueueNotificationsReadAction() {
+  const cookieStore = await cookies();
+  const supabase = createClient(cookieStore);
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error("Unauthorized");
+
+  await Promise.all([
+    supabaseAdmin
+      .from("notification_queue")
+      .update({ is_read: true })
+      .or(`target_user_id.eq.${user.id},recipient_id.eq.${user.id}`)
+      .eq("is_read", false),
+    supabaseAdmin
+      .from("task_notifications")
+      .update({ is_read: true })
+      .eq("user_id", user.id)
+      .eq("is_read", false),
+  ]);
+
+  try {
+    const { data: roleData } = await supabaseAdmin
+      .from("user_master")
+      .select("role:roles(code)")
+      .eq("id", user.id)
+      .single();
+    const rCode =
+      (roleData as any)?.role?.code ||
+      (Array.isArray((roleData as any)?.role) ? (roleData as any)?.role[0]?.code : null);
+    if (rCode === "SUPER_ADMIN") {
+      await supabaseAdmin
+        .from("notification_queue")
+        .update({ is_read: true })
+        .eq("target_user_id", "GLOBAL_OPS")
+        .eq("is_read", false);
+    }
+  } catch {}
+}
+
+export async function deleteQueueNotification(
+  notificationId: string,
+  source?: "queue" | "task_notif"
+) {
   const cookieStore = await cookies();
   const supabase = createClient(cookieStore);
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error("Unauthorized");
 
-  const { data: notif } = await supabaseAdmin.from("notification_queue").select("target_user_id").eq("id", notificationId).single();
-  if (!notif) return;
+  if (source === "task_notif") {
+    await supabaseAdmin
+      .from("task_notifications")
+      .delete()
+      .eq("id", notificationId)
+      .eq("user_id", user.id);
+    return;
+  }
 
-  if (notif.target_user_id !== user.id && notif.target_user_id !== 'GLOBAL_OPS') {
+  const { data: notif } = await supabaseAdmin
+    .from("notification_queue")
+    .select("target_user_id, recipient_id, payload")
+    .eq("id", notificationId)
+    .maybeSingle();
+
+  if (!notif) {
+    await supabaseAdmin
+      .from("task_notifications")
+      .delete()
+      .eq("id", notificationId)
+      .eq("user_id", user.id);
+    return;
+  }
+
+  if (notif.target_user_id !== user.id && notif.recipient_id !== user.id && notif.target_user_id !== 'GLOBAL_OPS') {
     throw new Error("Unauthorized");
   }
 
   await supabaseAdmin.from("notification_queue").delete().eq("id", notificationId);
+  if ((notif as any).payload?.id) {
+    await supabaseAdmin
+      .from("task_notifications")
+      .delete()
+      .eq("id", (notif as any).payload.id)
+      .eq("user_id", user.id);
+  }
 }
 
 export async function clearAllQueueNotifications() {
@@ -84,7 +676,10 @@ export async function clearAllQueueNotifications() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error("Unauthorized");
 
-  await supabaseAdmin.from("notification_queue").delete().or(`target_user_id.eq.${user.id},recipient_id.eq.${user.id}`);
+  await Promise.all([
+    supabaseAdmin.from("notification_queue").delete().or(`target_user_id.eq.${user.id},recipient_id.eq.${user.id}`),
+    supabaseAdmin.from("task_notifications").delete().eq("user_id", user.id),
+  ]);
   
   // Try to clear GLOBAL_OPS if they are admin, fail silently if not
   try {
@@ -169,28 +764,142 @@ export async function dispatchNotification(
 
       // Also insert into global notification queue for realtime stream consumers
       try {
-        const isWorkspace = !isMessenger && link?.includes('workspaces') && !link?.includes('task=');
-        const isTicket = !isMessenger && link?.includes('tickets');
-        const isDesign = !isMessenger && (moduleCode === 'DESIGN_TRACKING' || link?.startsWith('/design'));
-        const entityType = isMessenger ? 'messenger' : (isWorkspace ? 'workspace' : (isTicket ? 'ticket' : (isDesign ? 'design' : 'task')));
-        const moduleType = isMessenger ? 'messenger' : (isWorkspace ? 'workspaces' : (isTicket ? 'tickets' : (isDesign ? 'designs' : 'tasks')));
+        const modUpper = String(moduleCode || "").toUpperCase();
+        const lowerLink = String(link || "").toLowerCase();
+        const isWorkspace = !isMessenger && (modUpper === 'WORKSPACE' || (lowerLink.includes('workspaces') && !lowerLink.includes('task=') && !lowerLink.includes('/tasks/')));
+        const isRequirement = !isMessenger && (modUpper.includes('REQUIREMENT') || lowerLink.includes('/requirements'));
+        const isTicket = !isMessenger && (modUpper.includes('TICKET') || lowerLink.includes('/tickets'));
+        const isDesign = !isMessenger && (modUpper.includes('DESIGN') || lowerLink.startsWith('/design'));
+        const isMeet = !isMessenger && (modUpper.includes('MEET') || lowerLink.startsWith('/meet'));
+        const isVehicle = !isMessenger && (modUpper.includes('VEHICLE') || modUpper.includes('FLEET') || lowerLink.startsWith('/vehicle'));
+        const isAmc = !isMessenger && (modUpper.includes('AMC') || lowerLink.startsWith('/amc'));
+        const isBudget = !isMessenger && (modUpper.includes('BUDGET') || lowerLink.startsWith('/budget'));
+        const isAudit = !isMessenger && (modUpper.includes('AUDIT') || lowerLink.startsWith('/audit'));
+
+        const entityType = isMessenger
+          ? 'messenger'
+          : isWorkspace
+            ? 'workspace'
+            : isRequirement
+              ? 'requirement'
+              : isTicket
+                ? 'ticket'
+                : isDesign
+                  ? 'design'
+                  : isMeet
+                    ? 'meet'
+                    : isVehicle
+                      ? 'vehicle'
+                      : isAmc
+                        ? 'amc'
+                        : isBudget
+                          ? 'budget'
+                          : isAudit
+                            ? 'audit'
+                            : 'task';
+
+        const moduleType = isMessenger
+          ? 'messenger'
+          : isWorkspace
+            ? 'workspaces'
+            : isRequirement
+              ? 'requirements'
+              : isTicket
+                ? 'tickets'
+                : isDesign
+                  ? 'designs'
+                  : isMeet
+                    ? 'meets'
+                    : isVehicle
+                      ? 'vehicles'
+                      : isAmc
+                        ? 'amc'
+                        : isBudget
+                          ? 'budget'
+                          : isAudit
+                            ? 'audit'
+                            : 'tasks';
+
+        let resolvedActor =
+          customPayload?.actor_name ||
+          customPayload?.changed_by ||
+          customPayload?.creator_name ||
+          customPayload?.['Mentioned By'] ||
+          customPayload?.sender_name ||
+          '';
+
+        const actorIdCandidate = customPayload?.actor_id || customPayload?.triggering_user_id;
+        if ((!resolvedActor || resolvedActor === 'System') && actorIdCandidate) {
+          try {
+            const { data: actorUser } = await supabaseAdmin
+              .from('user_master')
+              .select('full_name')
+              .eq('id', actorIdCandidate)
+              .maybeSingle();
+            if (actorUser?.full_name) resolvedActor = actorUser.full_name;
+          } catch {}
+        }
+        if (!resolvedActor) resolvedActor = 'System';
+
+        let locationBreadcrumb = customPayload?.location || customPayload?.workspace_name || null;
+        let entityCode =
+          customPayload?.task_code ||
+          customPayload?.ticket_no ||
+          customPayload?.ticket_code ||
+          customPayload?.req_code ||
+          customPayload?.drawing_number ||
+          customPayload?.entity_code ||
+          null;
+        const entityLabel =
+          customPayload?.task_name ||
+          customPayload?.ticket_title ||
+          customPayload?.req_name ||
+          customPayload?.entity_label ||
+          null;
+
+        if (!locationBreadcrumb && customPayload?.workspace_id) {
+          try {
+            const { data: ws } = await supabaseAdmin
+              .from('workspaces')
+              .select('workspace_name, parent:workspaces!parent_workspace_id(workspace_name)')
+              .eq('id', customPayload.workspace_id)
+              .maybeSingle();
+            if (ws?.workspace_name) {
+              const pObj = Array.isArray((ws as any).parent) ? (ws as any).parent[0] : (ws as any).parent;
+              locationBreadcrumb = pObj?.workspace_name && pObj.workspace_name !== ws.workspace_name
+                ? `${pObj.workspace_name} › ${ws.workspace_name}`
+                : ws.workspace_name;
+            }
+          } catch {}
+        }
+
+        const normalizedUrl = normalizeRedirectPath(link);
 
         await supabaseAdmin.from('notification_queue').insert([{
           target_user_id: userId,
           recipient_id: userId,
           entity_type: entityType,
-          entity_id: extractedEntityId,
+          entity_id: entityCode || extractedEntityId,
           module: moduleType,
           action_type: eventCode?.toLowerCase() || 'notification',
-          actor: customPayload?.actor_name || 'System',
-          redirect_url: link || null,
+          actor: resolvedActor,
+          redirect_url: normalizedUrl,
           priority_level: eventCode === 'CRITICAL' ? 'CRITICAL' : 'MEDIUM',
           is_read: false,
           payload: { 
             id: notif?.id || null,
             title,
             message,
-            entity_code: customPayload?.entity_code || null,
+            entity_code: entityCode,
+            entity_label: entityLabel,
+            location: locationBreadcrumb,
+            action_detail: customPayload?.status_transition
+              ? `Status: ${customPayload.status_transition}`
+              : customPayload?.status
+                ? `Status: ${customPayload.status}`
+                : null,
+            remarks: customPayload?.remarks || customPayload?.remark || null,
+            changed_by: resolvedActor,
           }
         }]);
       } catch (e) {

@@ -139,15 +139,31 @@ export async function changeRequirementStatus(
   const statusTransitionDisplay = `${oldName} → ${newName}`;
 
   if (req.creator_id && req.creator_id !== userId) {
+    const { data: actorUser } = await supabaseAdmin.from('user_master').select('full_name').eq('id', userId).maybeSingle();
+    const actorName = actorUser?.full_name || 'System';
     await supabaseAdmin.from('notification_queue').insert([{
+      target_user_id: req.creator_id,
       recipient_id: req.creator_id,
+      entity_type: 'requirement',
+      entity_id: req.code || reqId,
+      module: 'requirements',
+      action_type: 'status_changed',
+      actor: actorName,
+      redirect_url: `/requirements/${reqId}`,
+      priority_level: 'MEDIUM',
       payload: {
         type: 'REQUIREMENT_STATUS_CHANGED',
+        title: `Requirement Status Changed: ${req.title || req.code}`,
         message: `Requirement ${req.code} status changed from ${oldName} to ${newName}.`,
         requirement_id: reqId,
+        entity_code: req.code,
+        entity_label: req.title || req.code,
         old_status: oldName,
         new_status: newName,
-        status_transition: statusTransitionDisplay
+        status_transition: statusTransitionDisplay,
+        action_detail: `Status: ${statusTransitionDisplay}`,
+        remarks: remark || null,
+        changed_by: actorName
       },
       is_read: false
     }]);

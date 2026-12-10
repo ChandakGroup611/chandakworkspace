@@ -78,6 +78,7 @@ export interface BulkUpdateMembersResult {
   success: boolean;
   error?: string;
   updatedCount: number;
+  unchangedCount?: number;
   skippedCount: number;
   warnings: BulkUpdateItemError[];
   errors: BulkUpdateItemError[];
@@ -268,15 +269,77 @@ async function cascadeRemoveUsersFromWorkspaceTasks(
   }
 }
 
+function collectDescendantIds(
+  rootId: string,
+  childrenMap: Map<string, string[]>
+): string[] {
+  const result: string[] = [];
+  const seen = new Set<string>([rootId]);
+  const queue: string[] = [rootId];
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    for (const childId of childrenMap.get(cur) || []) {
+      if (!seen.has(childId)) {
+        seen.add(childId);
+        result.push(childId);
+        queue.push(childId);
+      }
+    }
+  }
+  return result;
+}
+
+function computeEligibleHierarchyUsers(
+  workspaceId: string,
+  wsMetaMap: Map<string, { ownerId: string | null; parentId: string | null }>,
+  wsMembersMap: Map<string, Set<string>>,
+  activeUserSet: Set<string>
+): Set<string> {
+  const eligible = new Set<string>();
+  let cursor: string | null = workspaceId;
+  const seen = new Set<string>();
+  while (cursor && !seen.has(cursor) && seen.size < 50) {
+    seen.add(cursor);
+    const meta = wsMetaMap.get(cursor);
+    if (meta?.ownerId && activeUserSet.has(meta.ownerId)) {
+      eligible.add(meta.ownerId);
+    }
+    const direct = wsMembersMap.get(cursor);
+    if (direct) {
+      for (const uid of direct) {
+        if (activeUserSet.has(uid)) {
+          eligible.add(uid);
+        }
+      }
+    }
+    cursor = meta?.parentId ?? null;
+  }
+  return eligible;
+}
+
+function sameIdSet(a: string[], b: string[]): boolean {
+  const setA = new Set(a.filter(Boolean));
+  const setB = new Set(b.filter(Boolean));
+  if (setA.size !== setB.size) return false;
+  for (const id of setA) {
+    if (!setB.has(id)) return false;
+  }
+  return true;
+}
+
 /**
  * Loads editable Workspaces, Sub-workspaces, Tasks, Sub-tasks and active users
- * for the Bulk Update Members console, strictly filtering records to those the caller can edit.
+ * for the Bulk Update Members console, strictly filtering records to those the caller can edit
+ * and computing Workspace/Sub-workspace hierarchy eligible users for Tasks & Sub-tasks.
  */
 export async function fetchBulkMembersConsoleData(): Promise<{
   error?: string;
   records: BulkMemberRecord[];
   users: BulkMemberUserOption[];
   workspaces: { id: string; name: string; parent_workspace_id: string | null }[];
+  eligibleTaskUserIdsByWs: Record<string, string[]>;
+  directMemberUserIdsByWs: Record<string, string[]>;
+  userNamesById: Record<string, string>;
 }> {
   const cookieStore = await cookies();
   const supabase = createClient(cookieStore);
@@ -285,7 +348,15 @@ export async function fetchBulkMembersConsoleData(): Promise<{
   } = await supabase.auth.getUser();
 
   if (!user) {
-    return { error: "Unauthenticated", records: [], users: [], workspaces: [] };
+    return {
+      error: "Unauthenticated",
+      records: [],
+      users: [],
+      workspaces: [],
+      eligibleTaskUserIdsByWs: {},
+      directMemberUserIdsByWs: {},
+      userNamesById: {},
+    };
   }
 
   const hasEntryPerm = await hasAnyPermission(user.id, [
@@ -302,6 +373,9 @@ export async function fetchBulkMembersConsoleData(): Promise<{
       records: [],
       users: [],
       workspaces: [],
+      eligibleTaskUserIdsByWs: {},
+      directMemberUserIdsByWs: {},
+      userNamesById: {},
     };
   }
 
@@ -317,14 +391,26 @@ export async function fetchBulkMembersConsoleData(): Promise<{
   const globalWsAdmin = isSuperAdmin || wsManagePerm || wsUpdatePerm;
   const globalTaskAssign = isSuperAdmin || taskManagePerm || taskAssignPerm;
 
-  const [visibleWorkspaces, moduleUsers] = await Promise.all([
+  const [visibleWorkspaces, moduleUsers, { data: allWsTree }] = await Promise.all([
     getVisibleWorkspaces(user.id, isSuperAdmin),
-    getModuleScopedUsers("TASK_WORKFLOW"),
+    getModuleScopedUsers("TASK_WORKFLOW", { includeSuperAdmins: true }),
+    supabaseAdmin
+      .from("workspaces")
+      .select("id, workspace_owner_id, parent_workspace_id")
+      .eq("is_deleted", false),
   ]);
 
   const wsList = visibleWorkspaces || [];
   const wsMap = new Map<string, any>();
   wsList.forEach((w: any) => wsMap.set(w.id, w));
+
+  const allWsMetaMap = new Map<string, { ownerId: string | null; parentId: string | null }>();
+  for (const w of allWsTree || []) {
+    allWsMetaMap.set(w.id, {
+      ownerId: w.workspace_owner_id || null,
+      parentId: w.parent_workspace_id || null,
+    });
+  }
 
   const getRootWs = (wsId: string) => {
     let cur = wsMap.get(wsId);
@@ -340,10 +426,24 @@ export async function fetchBulkMembersConsoleData(): Promise<{
 
   const wsIds = wsList.map((w: any) => w.id);
 
+  // Include all ancestor workspace IDs so hierarchy member resolution stays complete
+  const memberFetchWsSet = new Set<string>(wsIds);
+  for (const wsId of wsIds) {
+    let cursor = allWsMetaMap.get(wsId)?.parentId ?? null;
+    const seen = new Set<string>([wsId]);
+    while (cursor && !seen.has(cursor) && seen.size < 50) {
+      seen.add(cursor);
+      memberFetchWsSet.add(cursor);
+      cursor = allWsMetaMap.get(cursor)?.parentId ?? null;
+    }
+  }
+  const memberFetchWsIds = Array.from(memberFetchWsSet);
+
   // Fetch active workspace_members explicitly so deleted rows are excluded
   const wsMembersByWs = new Map<string, { user_id: string; role: string }[]>();
-  for (let i = 0; i < wsIds.length; i += 100) {
-    const chunk = wsIds.slice(i, i + 100);
+  const wsMemberIdSetByWs = new Map<string, Set<string>>();
+  for (let i = 0; i < memberFetchWsIds.length; i += 100) {
+    const chunk = memberFetchWsIds.slice(i, i + 100);
     const { data: members } = await supabaseAdmin
       .from("workspace_members")
       .select("workspace_id, user_id, role")
@@ -354,58 +454,89 @@ export async function fetchBulkMembersConsoleData(): Promise<{
       const arr = wsMembersByWs.get(m.workspace_id) || [];
       arr.push({ user_id: m.user_id, role: m.role });
       wsMembersByWs.set(m.workspace_id, arr);
+
+      const idSet = wsMemberIdSetByWs.get(m.workspace_id) || new Set<string>();
+      idSet.add(m.user_id);
+      wsMemberIdSetByWs.set(m.workspace_id, idSet);
     });
   }
 
-  // Fetch tasks & sub-tasks inside visible workspaces
+  // Fetch tasks & sub-tasks inside visible workspaces (paginated to avoid 1000-row cap)
   let rawTasks: any[] = [];
-  for (let i = 0; i < wsIds.length; i += 100) {
-    const chunk = wsIds.slice(i, i + 100);
-    const { data: tasksChunk } = await supabaseAdmin
-      .from("tasks")
-      .select(
+  for (let i = 0; i < wsIds.length; i += 50) {
+    const chunk = wsIds.slice(i, i + 50);
+    let offset = 0;
+    while (true) {
+      const { data: tasksChunk } = await supabaseAdmin
+        .from("tasks")
+        .select(
+          `
+          id,
+          subject,
+          task_code,
+          workspace_id,
+          parent_task_id,
+          assigned_to,
+          owner_id,
+          created_by,
+          created_at,
+          status:status_master!tasks_status_id_fkey(status_name, status_color),
+          parent_task:tasks!parent_task_id(subject, task_code),
+          assignees:task_participants(user_id, participation_role)
         `
-        id,
-        subject,
-        task_code,
-        workspace_id,
-        parent_task_id,
-        assigned_to,
-        owner_id,
-        created_by,
-        created_at,
-        status:status_master!tasks_status_id_fkey(status_name, status_color),
-        parent_task:tasks!parent_task_id(subject, task_code),
-        assignees:task_participants(user_id, participation_role)
-      `
-      )
-      .in("workspace_id", chunk)
-      .eq("is_deleted", false)
-      .order("created_at", { ascending: false });
+        )
+        .in("workspace_id", chunk)
+        .eq("is_deleted", false)
+        .order("created_at", { ascending: false })
+        .range(offset, offset + 999);
 
-    if (tasksChunk) rawTasks = rawTasks.concat(tasksChunk);
+      if (!tasksChunk || tasksChunk.length === 0) break;
+      rawTasks = rawTasks.concat(tasksChunk);
+      if (tasksChunk.length < 1000) break;
+      offset += 1000;
+    }
   }
 
   const wsLeaderIds = new Set<string>();
   const editableWorkspaceIds = new Set<string>();
 
-  for (const w of wsList) {
-    const members = wsMembersByWs.get(w.id) || [];
-    const myMember = members.find((m) => m.user_id === user.id);
-    if (w.owner_id === user.id || (myMember && LEADER_ROLES.has(myMember.role))) {
-      wsLeaderIds.add(w.id);
+  await Promise.all(
+    wsList.map(async (w: any) => {
+      const members = wsMembersByWs.get(w.id) || [];
+      const myMember = members.find((m) => m.user_id === user.id);
+      if (w.owner_id === user.id || (myMember && LEADER_ROLES.has(myMember.role))) {
+        wsLeaderIds.add(w.id);
+      }
+      const editableWs = await canCallerManageWorkspace(
+        user.id,
+        w.id,
+        w.owner_id,
+        globalWsAdmin,
+        myMember?.role
+      );
+      if (editableWs) {
+        editableWorkspaceIds.add(w.id);
+      }
+    })
+  );
+
+  // Inherit leader status down from ancestor workspaces when caller leads an ancestor
+  const wsHasAncestorLeader = (wsId: string): boolean => {
+    let cursor: string | null = wsId;
+    const seen = new Set<string>();
+    while (cursor && !seen.has(cursor) && seen.size < 50) {
+      seen.add(cursor);
+      if (wsLeaderIds.has(cursor)) return true;
+      const meta = allWsMetaMap.get(cursor);
+      if (meta?.ownerId === user.id) return true;
+      const ancMembers = wsMembersByWs.get(cursor) || [];
+      if (ancMembers.some((m) => m.user_id === user.id && LEADER_ROLES.has(m.role))) {
+        return true;
+      }
+      cursor = meta?.parentId ?? null;
     }
-    const editableWs = await canCallerManageWorkspace(
-      user.id,
-      w.id,
-      w.owner_id,
-      globalWsAdmin,
-      myMember?.role
-    );
-    if (editableWs) {
-      editableWorkspaceIds.add(w.id);
-    }
-  }
+    return false;
+  };
 
   const records: BulkMemberRecord[] = [];
 
@@ -443,7 +574,7 @@ export async function fetchBulkMembersConsoleData(): Promise<{
   for (const t of rawTasks) {
     const isTaskOwnerOrCreator =
       t.assigned_to === user.id || t.owner_id === user.id || t.created_by === user.id;
-    const isLeader = t.workspace_id ? wsLeaderIds.has(t.workspace_id) : false;
+    const isLeader = t.workspace_id ? wsHasAncestorLeader(t.workspace_id) : false;
 
     if (!globalTaskAssign && !isLeader && !isTaskOwnerOrCreator) {
       continue;
@@ -480,27 +611,88 @@ export async function fetchBulkMembersConsoleData(): Promise<{
     });
   }
 
+  const mappedUsers: BulkMemberUserOption[] = (moduleUsers || []).map((u: any) => ({
+    id: u.id,
+    full_name: u.full_name || u.email || "Unknown user",
+    email: u.email || "",
+    avatar_url: u.avatar_url || null,
+    department_name: u.department_name || null,
+    designation_name: u.designation_name || null,
+  }));
+
+  const activeUserSet = new Set<string>(mappedUsers.map((u) => u.id));
+  const userNamesById: Record<string, string> = {};
+  for (const u of mappedUsers) {
+    userNamesById[u.id] = u.full_name;
+  }
+
+  // Resolve names for any inactive or cross-module assignees/members shown in the grid
+  const missingNameIds = new Set<string>();
+  for (const r of records) {
+    for (const uid of [
+      r.primaryUserId,
+      ...r.memberIds,
+      ...r.managerIds,
+      ...r.executorIds,
+      ...r.watcherIds,
+    ]) {
+      if (uid && !userNamesById[uid]) missingNameIds.add(uid);
+    }
+  }
+  if (missingNameIds.size > 0) {
+    const idList = Array.from(missingNameIds);
+    for (let i = 0; i < idList.length; i += 200) {
+      const { data: extraUsers } = await supabaseAdmin
+        .from("user_master")
+        .select("id, full_name, email")
+        .in("id", idList.slice(i, i + 200));
+      for (const eu of extraUsers || []) {
+        userNamesById[eu.id] = eu.full_name || eu.email || "User";
+      }
+    }
+  }
+
+  // Compute eligible hierarchy users (Workspace + Sub-workspace chain) per workspaceId
+  const eligibleTaskUserIdsByWs: Record<string, string[]> = {};
+  const directMemberUserIdsByWs: Record<string, string[]> = {};
+  for (const wsId of memberFetchWsIds) {
+    const eligible = computeEligibleHierarchyUsers(
+      wsId,
+      allWsMetaMap,
+      wsMemberIdSetByWs,
+      activeUserSet
+    );
+    eligibleTaskUserIdsByWs[wsId] = Array.from(eligible);
+
+    const directSet = new Set<string>();
+    const meta = allWsMetaMap.get(wsId);
+    if (meta?.ownerId && activeUserSet.has(meta.ownerId)) {
+      directSet.add(meta.ownerId);
+    }
+    for (const uid of wsMemberIdSetByWs.get(wsId) || []) {
+      if (activeUserSet.has(uid)) directSet.add(uid);
+    }
+    directMemberUserIdsByWs[wsId] = Array.from(directSet);
+  }
+
   return {
     records,
-    users: (moduleUsers || []).map((u: any) => ({
-      id: u.id,
-      full_name: u.full_name || u.email || "Unknown user",
-      email: u.email || "",
-      avatar_url: u.avatar_url || null,
-      department_name: u.department_name || null,
-      designation_name: u.designation_name || null,
-    })),
+    users: mappedUsers,
     workspaces: wsList.map((w: any) => ({
       id: w.id,
       name: w.name,
       parent_workspace_id: w.parent_workspace_id || null,
     })),
+    eligibleTaskUserIdsByWs,
+    directMemberUserIdsByWs,
+    userNamesById,
   };
 }
 
 /**
  * Applies role-aware bulk member updates across Workspaces, Sub-workspaces, Tasks, and Sub-tasks.
- * Reuses per-record RBAC checks, dependency validation, ancestor auto-enrollment, and audit trails.
+ * Enforces Workspace/Sub-workspace hierarchy membership for Tasks & Sub-tasks, dependency checks,
+ * ancestor auto-enrollment for Sub-workspaces, and audit trails.
  */
 export async function bulkUpdateMembersAction(
   payload: BulkUpdateMembersPayload
@@ -516,6 +708,7 @@ export async function bulkUpdateMembersAction(
       success: false,
       error: "Unauthenticated",
       updatedCount: 0,
+      unchangedCount: 0,
       skippedCount: 0,
       warnings: [],
       errors: [],
@@ -527,13 +720,14 @@ export async function bulkUpdateMembersAction(
       success: false,
       error: "Select at least one record to update.",
       updatedCount: 0,
+      unchangedCount: 0,
       skippedCount: 0,
       warnings: [],
       errors: [],
     };
   }
 
-  const activeUsers = await getModuleScopedUsers("TASK_WORKFLOW");
+  const activeUsers = await getModuleScopedUsers("TASK_WORKFLOW", { includeSuperAdmins: true });
   const activeUserSet = new Set<string>((activeUsers || []).map((u: any) => u.id));
   const userNameMap = new Map<string, string>(
     (activeUsers || []).map((u: any) => [u.id, u.full_name || u.email || u.id])
@@ -546,18 +740,45 @@ export async function bulkUpdateMembersAction(
   ]);
   const globalWsAdmin = isSuperAdmin || wsManagePerm || wsUpdatePerm;
 
-  // Build parent map for ancestor enrollment of sub-workspaces
-  const { data: allWsTreeRows } = await supabaseAdmin
-    .from("workspaces")
-    .select("id, parent_workspace_id")
-    .eq("is_deleted", false);
-  const wsParentMap = new Map<string, string | null>(
-    (allWsTreeRows || []).map((w: any) => [w.id, w.parent_workspace_id || null])
-  );
+  // Load workspace tree & active workspace memberships for hierarchy checks & cascading
+  const [{ data: allWsTreeRows }, { data: allActiveWsMembers }] = await Promise.all([
+    supabaseAdmin
+      .from("workspaces")
+      .select("id, workspace_owner_id, parent_workspace_id")
+      .eq("is_deleted", false),
+    supabaseAdmin
+      .from("workspace_members")
+      .select("workspace_id, user_id")
+      .eq("is_deleted", false),
+  ]);
+
+  const wsParentMap = new Map<string, string | null>();
+  const wsMetaMap = new Map<string, { ownerId: string | null; parentId: string | null }>();
+  const wsChildrenMap = new Map<string, string[]>();
+  for (const w of allWsTreeRows || []) {
+    wsParentMap.set(w.id, w.parent_workspace_id || null);
+    wsMetaMap.set(w.id, {
+      ownerId: w.workspace_owner_id || null,
+      parentId: w.parent_workspace_id || null,
+    });
+    if (w.parent_workspace_id) {
+      const children = wsChildrenMap.get(w.parent_workspace_id) || [];
+      children.push(w.id);
+      wsChildrenMap.set(w.parent_workspace_id, children);
+    }
+  }
+
+  const wsDirectMemberSetMap = new Map<string, Set<string>>();
+  for (const m of allActiveWsMembers || []) {
+    const set = wsDirectMemberSetMap.get(m.workspace_id) || new Set<string>();
+    set.add(m.user_id);
+    wsDirectMemberSetMap.set(m.workspace_id, set);
+  }
 
   const warnings: BulkUpdateItemError[] = [];
   const errors: BulkUpdateItemError[] = [];
   let updatedCount = 0;
+  let unchangedCount = 0;
   let skippedCount = 0;
 
   const wsTargets = payload.targets.filter(
@@ -638,11 +859,14 @@ export async function bulkUpdateMembersAction(
           ? wsChanges.ownerId
           : ws.workspace_owner_id || null;
 
+      const prevRoleMap = new Map<string, string>();
       const roleMap = new Map<string, string>();
-      const rowIdByUser = new Map<string, string>();
       rawMembers.forEach((m) => {
-        rowIdByUser.set(m.user_id, m.id);
-        if (!m.is_deleted) roleMap.set(m.user_id, m.role || "member");
+        if (!m.is_deleted) {
+          const r = m.role || "member";
+          prevRoleMap.set(m.user_id, r);
+          roleMap.set(m.user_id, r);
+        }
       });
 
       const currentMemberIds = activeMembers.map((m) => m.user_id as string);
@@ -663,7 +887,14 @@ export async function bulkUpdateMembersAction(
       } else if (wsChanges.managersMode === "remove") {
         const demoteSet = new Set(wsChanges.managerIds);
         for (const uid of demoteSet) {
-          if (uid !== nextOwnerId && roleMap.has(uid)) {
+          if (uid === nextOwnerId) {
+            warnings.push({
+              id: ws.id,
+              entityType: target.entityType,
+              label,
+              reason: `Kept workspace owner (${userNameMap.get(uid) || "Owner"}) as manager.`,
+            });
+          } else if (roleMap.has(uid)) {
             roleMap.set(uid, "member");
           }
         }
@@ -691,8 +922,18 @@ export async function bulkUpdateMembersAction(
       nextMemberIds = Array.from(new Set(nextMemberIds)).filter(Boolean);
       const nextMemberSet = new Set(nextMemberIds);
       const removedIds = currentMemberIds.filter((uid) => !nextMemberSet.has(uid));
+      const addedIds = nextMemberIds.filter((uid) => !currentMemberIds.includes(uid));
+      const ownerChanged = Boolean(nextOwnerId && nextOwnerId !== ws.workspace_owner_id);
+      const rolesChanged = nextMemberIds.some(
+        (uid) => (roleMap.get(uid) || "member") !== (prevRoleMap.get(uid) || "member")
+      );
 
-      // Validate task dependencies before removing any member
+      if (!ownerChanged && removedIds.length === 0 && addedIds.length === 0 && !rolesChanged) {
+        unchangedCount++;
+        continue;
+      }
+
+      // Validate task & sub-workspace dependencies before removing any member
       if (removedIds.length > 0) {
         const deps = await checkWorkspaceUserDependencies(ws.id, removedIds);
         const blockingReasons: string[] = [];
@@ -702,27 +943,28 @@ export async function bulkUpdateMembersAction(
           const res = deps[uid];
           if (res && res.type === "executive") {
             blockedSet.add(uid);
-            blockingReasons.push(
-              `${userNameMap.get(uid) || uid} is active Assignee/Executor on ${res.blockingItems.length} task(s)`
-            );
+            const itemsPreview =
+              res.blockingItems.length > 0
+                ? res.blockingItems.slice(0, 3).join(", ")
+                : `${res.blockingItems.length} active item(s)`;
+            blockingReasons.push(`${userNameMap.get(uid) || uid}: ${itemsPreview}`);
           }
         }
 
         if (blockedSet.size > 0) {
-          // Keep blocked users so no active task is orphaned, still apply non-blocked edits or fail item cleanly
           skippedCount++;
           errors.push({
             id: ws.id,
             entityType: target.entityType,
             label,
-            reason: `Cannot remove: ${blockingReasons.join("; ")}. Reassign those tasks first.`,
+            reason: `Cannot remove: ${blockingReasons.join("; ")}. Reassign those items first.`,
           });
           continue;
         }
       }
 
       // Update workspace owner if changed
-      if (nextOwnerId && nextOwnerId !== ws.workspace_owner_id) {
+      if (ownerChanged) {
         const { error: ownerErr } = await supabaseAdmin
           .from("workspaces")
           .update({
@@ -743,15 +985,27 @@ export async function bulkUpdateMembersAction(
         }
       }
 
-      // Remove removed members + purge stale soft-deleted rows
+      // Remove removed members (+ descendant sub-workspace memberships + tasks) & purge soft-deleted rows
       if (removedIds.length > 0) {
-        await supabaseAdmin
-          .from("workspace_members")
-          .delete()
-          .eq("workspace_id", ws.id)
-          .in("user_id", removedIds);
+        const descendantIds = collectDescendantIds(ws.id, wsChildrenMap);
+        const removeWsScope = [ws.id, ...descendantIds];
+        for (let i = 0; i < removeWsScope.length; i += 100) {
+          await supabaseAdmin
+            .from("workspace_members")
+            .delete()
+            .in("workspace_id", removeWsScope.slice(i, i + 100))
+            .in("user_id", removedIds);
+        }
 
         await cascadeRemoveUsersFromWorkspaceTasks(ws.id, removedIds);
+
+        // Sync in-memory maps so downstream tasks in the same batch see removals
+        for (const rwsId of removeWsScope) {
+          const set = wsDirectMemberSetMap.get(rwsId);
+          if (set) {
+            removedIds.forEach((uid) => set.delete(uid));
+          }
+        }
       }
 
       await supabaseAdmin
@@ -785,10 +1039,27 @@ export async function bulkUpdateMembersAction(
         }
       }
 
-      // Ensure added members are also enrolled in ancestor parent workspaces
-      const addedIds = nextMemberIds.filter((uid) => !currentMemberIds.includes(uid));
+      // Sync in-memory maps so downstream tasks in the same batch see newly added members/owner
+      wsDirectMemberSetMap.set(ws.id, new Set(nextMemberIds));
+      if (ownerChanged) {
+        wsMetaMap.set(ws.id, {
+          ownerId: nextOwnerId,
+          parentId: ws.parent_workspace_id || null,
+        });
+      }
+
+      // Ensure added sub-workspace members are also enrolled in ancestor parent workspaces
       if (ws.parent_workspace_id && addedIds.length > 0) {
         await enrollUsersInAncestorWorkspaces(ws.id, addedIds, wsParentMap);
+        let cursor = ws.parent_workspace_id as string | null;
+        const seen = new Set<string>([ws.id]);
+        while (cursor && !seen.has(cursor) && seen.size < 50) {
+          seen.add(cursor);
+          const ancSet = wsDirectMemberSetMap.get(cursor) || new Set<string>();
+          addedIds.forEach((uid) => ancSet.add(uid));
+          wsDirectMemberSetMap.set(cursor, ancSet);
+          cursor = wsParentMap.get(cursor) ?? null;
+        }
       }
 
       await logActivityEvent(
@@ -804,7 +1075,7 @@ export async function bulkUpdateMembersAction(
     }
   }
 
-  // 2. Process Tasks & Sub-tasks
+  // 2. Process Tasks & Sub-tasks (with strict Workspace / Sub-workspace hierarchy enforcement)
   const taskChanges = payload.taskChanges;
   const hasTaskChanges =
     taskChanges &&
@@ -830,6 +1101,7 @@ export async function bulkUpdateMembersAction(
       .eq("is_deleted", false);
 
     const taskById = new Map<string, any>((taskRows || []).map((t: any) => [t.id, t]));
+    const hierarchyEligibleCache = new Map<string, Set<string>>();
 
     for (const target of taskTargets) {
       const task = taskById.get(target.id);
@@ -845,37 +1117,129 @@ export async function bulkUpdateMembersAction(
         continue;
       }
 
+      let wsEligibleSet = activeUserSet;
+      if (task.workspace_id) {
+        if (!hierarchyEligibleCache.has(task.workspace_id)) {
+          hierarchyEligibleCache.set(
+            task.workspace_id,
+            computeEligibleHierarchyUsers(
+              task.workspace_id,
+              wsMetaMap,
+              wsDirectMemberSetMap,
+              activeUserSet
+            )
+          );
+        }
+        wsEligibleSet = hierarchyEligibleCache.get(task.workspace_id)!;
+      }
+
       const {
         executorIds: currentExecutors,
         watcherIds: currentWatchers,
       } = splitTaskParticipants(task.task_participants);
 
-      let nextExecutors = applyMultiMode(
-        currentExecutors,
-        taskChanges.executorsMode,
-        taskChanges.executorIds,
-        activeUserSet
-      );
-
-      const primaryCandidate =
-        taskChanges.primaryMode === "set" &&
-        taskChanges.primaryAssigneeId &&
-        activeUserSet.has(taskChanges.primaryAssigneeId)
-          ? taskChanges.primaryAssigneeId
-          : undefined;
+      // Validate Primary Assignee against task's Workspace/Sub-workspace hierarchy
+      let primaryCandidate: string | undefined = undefined;
+      if (taskChanges.primaryMode === "set" && taskChanges.primaryAssigneeId) {
+        if (!activeUserSet.has(taskChanges.primaryAssigneeId)) {
+          skippedCount++;
+          errors.push({
+            id: task.id,
+            entityType: target.entityType,
+            label,
+            reason: "Selected Primary Assignee is inactive or deleted.",
+          });
+          continue;
+        }
+        if (!wsEligibleSet.has(taskChanges.primaryAssigneeId)) {
+          skippedCount++;
+          errors.push({
+            id: task.id,
+            entityType: target.entityType,
+            label,
+            reason: `${userNameMap.get(taskChanges.primaryAssigneeId) || "Selected user"} is not a member of this task's Workspace / Sub-workspace hierarchy.`,
+          });
+          continue;
+        }
+        primaryCandidate = taskChanges.primaryAssigneeId;
+      }
 
       const effectivePrimary = primaryCandidate ?? task.assigned_to ?? null;
 
-      // Ensure new Primary Assignee is included cleanly if no executors exist or updating assignees
+      // Filter / validate Executives against hierarchy on add / replace
+      let eligibleExecutorInputs = taskChanges.executorIds;
+      if (taskChanges.executorsMode === "add") {
+        const ineligible = taskChanges.executorIds.filter((uid) => !wsEligibleSet.has(uid));
+        eligibleExecutorInputs = taskChanges.executorIds.filter((uid) => wsEligibleSet.has(uid));
+        if (ineligible.length > 0) {
+          const names = ineligible.map((uid) => userNameMap.get(uid) || uid).join(", ");
+          if (
+            eligibleExecutorInputs.length === 0 &&
+            !primaryCandidate &&
+            taskChanges.watchersMode === "none"
+          ) {
+            skippedCount++;
+            errors.push({
+              id: task.id,
+              entityType: target.entityType,
+              label,
+              reason: `Not a member of this task's Workspace / Sub-workspace hierarchy: ${names}.`,
+            });
+            continue;
+          }
+          warnings.push({
+            id: task.id,
+            entityType: target.entityType,
+            label,
+            reason: `Skipped non-hierarchy member(s) for Executives: ${names}.`,
+          });
+        }
+      } else if (taskChanges.executorsMode === "replace") {
+        const ineligible = taskChanges.executorIds.filter((uid) => !wsEligibleSet.has(uid));
+        if (ineligible.length > 0) {
+          const names = ineligible.map((uid) => userNameMap.get(uid) || uid).join(", ");
+          skippedCount++;
+          errors.push({
+            id: task.id,
+            entityType: target.entityType,
+            label,
+            reason: `Cannot replace Executives — not in this task's Workspace / Sub-workspace hierarchy: ${names}.`,
+          });
+          continue;
+        }
+      }
+
+      let nextExecutors = applyMultiMode(
+        currentExecutors,
+        taskChanges.executorsMode,
+        eligibleExecutorInputs,
+        taskChanges.executorsMode === "remove" ? activeUserSet : wsEligibleSet
+      );
+
+      // Primary Assignee stays implicitly an Executor if newly set (or guard against removing unchanged Primary)
       if (primaryCandidate && !nextExecutors.includes(primaryCandidate)) {
         nextExecutors = [...nextExecutors, primaryCandidate];
+      } else if (
+        !primaryCandidate &&
+        effectivePrimary &&
+        taskChanges.executorsMode === "remove" &&
+        taskChanges.executorIds.includes(effectivePrimary) &&
+        currentExecutors.includes(effectivePrimary) &&
+        !nextExecutors.includes(effectivePrimary)
+      ) {
+        nextExecutors = [...nextExecutors, effectivePrimary];
+        warnings.push({
+          id: task.id,
+          entityType: target.entityType,
+          label,
+          reason: `Kept ${userNameMap.get(effectivePrimary) || "Primary Assignee"} as Executive because they are still the Primary Assignee.`,
+        });
       }
 
       const primaryChanged = Boolean(primaryCandidate && primaryCandidate !== task.assigned_to);
       const executorsChanged =
-        taskChanges.executorsMode !== "none" &&
-        (nextExecutors.length !== currentExecutors.length ||
-          nextExecutors.some((id) => !currentExecutors.includes(id)));
+        (taskChanges.executorsMode !== "none" || Boolean(primaryCandidate)) &&
+        !sameIdSet(nextExecutors, currentExecutors);
 
       if (primaryChanged || executorsChanged) {
         if (!effectivePrimary && nextExecutors.length === 0) {
@@ -889,19 +1253,73 @@ export async function bulkUpdateMembersAction(
           continue;
         }
 
-        const assignRes = await updateTaskAssignees(
-          task.id,
-          task.workspace_id || "",
-          nextExecutors,
-          primaryCandidate
-        );
-        if (assignRes && assignRes.error) {
+        try {
+          const assignRes = await updateTaskAssignees(
+            task.id,
+            task.workspace_id || "",
+            nextExecutors,
+            primaryCandidate
+          );
+          if (assignRes && assignRes.error) {
+            skippedCount++;
+            errors.push({
+              id: task.id,
+              entityType: target.entityType,
+              label,
+              reason: assignRes.error,
+            });
+            continue;
+          }
+        } catch (err: any) {
           skippedCount++;
           errors.push({
             id: task.id,
             entityType: target.entityType,
             label,
-            reason: assignRes.error,
+            reason: err?.message || "Failed to update task assignees.",
+          });
+          continue;
+        }
+      }
+
+      // Filter / validate Watchers against hierarchy on add / replace
+      let eligibleWatcherInputs = taskChanges.watcherIds;
+      if (taskChanges.watchersMode === "add") {
+        const ineligible = taskChanges.watcherIds.filter((uid) => !wsEligibleSet.has(uid));
+        eligibleWatcherInputs = taskChanges.watcherIds.filter((uid) => wsEligibleSet.has(uid));
+        if (ineligible.length > 0) {
+          const names = ineligible.map((uid) => userNameMap.get(uid) || uid).join(", ");
+          if (
+            eligibleWatcherInputs.length === 0 &&
+            !primaryChanged &&
+            !executorsChanged
+          ) {
+            skippedCount++;
+            errors.push({
+              id: task.id,
+              entityType: target.entityType,
+              label,
+              reason: `Not a member of this task's Workspace / Sub-workspace hierarchy: ${names}.`,
+            });
+            continue;
+          }
+          warnings.push({
+            id: task.id,
+            entityType: target.entityType,
+            label,
+            reason: `Skipped non-hierarchy member(s) for Watchers: ${names}.`,
+          });
+        }
+      } else if (taskChanges.watchersMode === "replace") {
+        const ineligible = taskChanges.watcherIds.filter((uid) => !wsEligibleSet.has(uid));
+        if (ineligible.length > 0) {
+          const names = ineligible.map((uid) => userNameMap.get(uid) || uid).join(", ");
+          skippedCount++;
+          errors.push({
+            id: task.id,
+            entityType: target.entityType,
+            label,
+            reason: `Cannot replace Watchers — not in this task's Workspace / Sub-workspace hierarchy: ${names}.`,
           });
           continue;
         }
@@ -910,8 +1328,8 @@ export async function bulkUpdateMembersAction(
       let nextWatchers = applyMultiMode(
         currentWatchers,
         taskChanges.watchersMode,
-        taskChanges.watcherIds,
-        activeUserSet
+        eligibleWatcherInputs,
+        taskChanges.watchersMode === "remove" ? activeUserSet : wsEligibleSet
       );
 
       // Avoid overwriting active EXECUTOR/Primary role into WATCHER on the unique (task_id, user_id) key
@@ -934,41 +1352,42 @@ export async function bulkUpdateMembersAction(
       }
 
       const watchersChanged =
-        taskChanges.watchersMode !== "none" &&
-        (nextWatchers.length !== currentWatchers.length ||
-          nextWatchers.some((id) => !currentWatchers.includes(id)));
+        taskChanges.watchersMode !== "none" && !sameIdSet(nextWatchers, currentWatchers);
 
       if (watchersChanged) {
-        const watchRes = await updateTaskWatchers(
-          task.id,
-          task.workspace_id || "",
-          nextWatchers
-        );
-        if (watchRes && watchRes.error) {
+        try {
+          const watchRes = await updateTaskWatchers(
+            task.id,
+            task.workspace_id || "",
+            nextWatchers
+          );
+          if (watchRes && watchRes.error) {
+            skippedCount++;
+            errors.push({
+              id: task.id,
+              entityType: target.entityType,
+              label,
+              reason: watchRes.error,
+            });
+            continue;
+          }
+        } catch (err: any) {
           skippedCount++;
           errors.push({
             id: task.id,
             entityType: target.entityType,
             label,
-            reason: watchRes.error,
+            reason: err?.message || "Failed to update task watchers.",
           });
           continue;
         }
       }
 
-      // Ensure parent workspaces also enroll any newly added task assignees/watchers
-      if (task.workspace_id && wsParentMap.get(task.workspace_id)) {
-        const addedTaskUsers = Array.from(
-          new Set([
-            ...(primaryCandidate ? [primaryCandidate] : []),
-            ...nextExecutors,
-            ...nextWatchers,
-          ])
-        );
-        await enrollUsersInAncestorWorkspaces(task.workspace_id, addedTaskUsers, wsParentMap);
+      if (primaryChanged || executorsChanged || watchersChanged) {
+        updatedCount++;
+      } else {
+        unchangedCount++;
       }
-
-      updatedCount++;
     }
   }
 
@@ -979,6 +1398,7 @@ export async function bulkUpdateMembersAction(
   return {
     success: errors.length === 0,
     updatedCount,
+    unchangedCount,
     skippedCount,
     warnings,
     errors,

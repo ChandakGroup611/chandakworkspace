@@ -2,6 +2,7 @@ import Link from "next/link";
 import * as D from "@/lib/budget/data";
 import type { Db, Me, Project, Version } from "@/lib/budget/data";
 import { RATE_BASES, dmy, fmt, fmtArea, fmtPct, fmtRupees, formatBudgetPeriod, versionTitle, versionSubtitle, isNeg, monthName, nextQuarterEnd, toCr, plural } from "@/lib/budget/format";
+import { resolveProjectBudgetAreas } from "@/lib/budget/areas";
 import { type Cells, cr, day, loadCustom, loadVersionCustom, lookupNames, rupeesFromPaise } from "@/lib/budget/custom";
 import { groupDetail } from "@/lib/budget/group";
 import { fieldTitle } from "@/lib/budget/fields";
@@ -165,28 +166,41 @@ export async function Overview(c: Ctx & { version: Version }) {
       })()}
 
       {/* Project Financial & Physical Metrics Strip */}
-      <div className="sub-kpis-strip">
-        <div className="sub-kpi-item">
-          <span>Engg construction area</span>
-          <b>{v.areas.eng_area ? `${fmtArea(v.areas.eng_area)} sft` : "—"}</b>
-        </div>
-        <div className="sub-kpi-item">
-          <span>Net sale carpet</span>
-          <b>{v.areas.total_carpet ? `${fmtArea(v.areas.total_carpet)} sft` : "—"}</b>
-        </div>
-        <div className="sub-kpi-item">
-          <span>Construction rate</span>
-          <b>{psf != null ? `₹${fmt(psf)} / sft` : "—"}</b>
-        </div>
-        <div className="sub-kpi-item">
-          <span>Projected sale value</span>
-          <b>{v.areas.sale_value_cr != null ? `₹${fmt(v.areas.sale_value_cr)} Cr` : "—"}</b>
-        </div>
-        <div className="sub-kpi-item">
-          <span>Towers / Sub-projects</span>
-          <b>{towers.length > 0 ? `${towers.length} tower${towers.length === 1 ? "" : "s"}` : "None split"}</b>
-        </div>
-      </div>
+      {(() => {
+        const areaSummary = resolveProjectBudgetAreas(v.areas);
+        return (
+          <div className="sub-kpis-strip">
+            <div className="sub-kpi-item">
+              <span>Engg construction area</span>
+              <b>{v.areas.eng_area ? `${fmtArea(v.areas.eng_area)} sft` : "—"}</b>
+            </div>
+            <div className="sub-kpi-item">
+              <span>Total Carpet Area For Sale</span>
+              <b>{areaSummary.totalCarpetForSale != null ? `${fmtArea(areaSummary.totalCarpetForSale)} sft` : "—"}</b>
+            </div>
+            <div className="sub-kpi-item">
+              <span>% Sold / Available</span>
+              <b>
+                {areaSummary.soldPct != null || areaSummary.availableArea != null
+                  ? `${fmtPct(areaSummary.soldPct) || "—"} sold · ${fmtArea(areaSummary.availableArea) || "—"} sft (${fmtPct(areaSummary.availablePct) || "—"})`
+                  : "—"}
+              </b>
+            </div>
+            <div className="sub-kpi-item">
+              <span>Construction rate</span>
+              <b>{psf != null ? `₹${fmt(psf)} / sft` : "—"}</b>
+            </div>
+            <div className="sub-kpi-item">
+              <span>Projected sale value</span>
+              <b>{v.areas.sale_value_cr != null ? `₹${fmt(v.areas.sale_value_cr)} Cr` : "—"}</b>
+            </div>
+            <div className="sub-kpi-item">
+              <span>Towers / Sub-projects</span>
+              <b>{towers.length > 0 ? `${towers.length} tower${towers.length === 1 ? "" : "s"}` : "None split"}</b>
+            </div>
+          </div>
+        );
+      })()}
 
       <div className="kpis">
         {kpi("Initial budget (a)", `₹${fmt(t.initial_cr)} Cr`, "Crores")}
@@ -220,7 +234,7 @@ export async function Overview(c: Ctx & { version: Version }) {
                 <span className="version-node-ctc">{vt ? `₹${fmt(vt.ctc_cr)} Cr` : "—"}</span>
                 {diffCr != null && diffCr !== 0 && (
                   <span className={`version-node-diff ${diffCr > 0 ? "neg" : ""}`}>
-                    {diffCr > 0 ? `+${fmt(diffCr)} Cr` : `${fmt(diffCr)} Cr`}
+                    {diffCr > 0 ? `+₹${fmt(diffCr)} Cr` : `−₹${fmt(Math.abs(diffCr))} Cr`}
                   </span>
                 )}
               </Link>
@@ -466,23 +480,36 @@ async function Insights({ c }: { c: Ctx & { version: Version } }) {
 export function Portfolio({
   projects,
   totals,
+  versions = [],
   canManage = true,
   canCreate = false,
 }: {
   projects: Project[];
   totals: D.Totals[];
+  versions?: Version[];
   canManage?: boolean;
   canCreate?: boolean;
 }) {
+  const versionById = new Map(versions.map((v) => [v.id, v]));
   const summaries = projects.map((p) => {
     const pv = totals.filter((t) => t.project_id === p.id);
     const approved = pv.filter((t) => t.status === "approved").pop();
     const cur = approved ?? pv[pv.length - 1];
+    const ver = cur ? versionById.get(cur.version_id) : undefined;
+    const areaResolved = ver ? resolveProjectBudgetAreas(ver.areas) : null;
     return {
       project: p,
       cur,
       allVersions: pv,
       hasApproved: !!approved,
+      areaSummary: areaResolved
+        ? {
+            totalCarpetForSale: areaResolved.totalCarpetForSale,
+            soldPct: areaResolved.soldPct,
+            availableArea: areaResolved.availableArea,
+            availablePct: areaResolved.availablePct,
+          }
+        : undefined,
     };
   });
 
@@ -543,7 +570,7 @@ export function Portfolio({
             {kpi("Cost incurred", `₹${fmt(totalIncurredCr)} Cr`, "Recorded bills and vouchers")}
             {kpi("Balance to spend", `₹${fmt(totalBalanceCr)} Cr`, "CTC not yet spent")}
             {kpi("Variance vs initial", <CrAmt v={totalVarianceCr} />, totalVarianceCr < 0 ? "Portfolio CTC is above initial" : "Within initial baseline")}
-            {kpi("Utilised", fmtPct(overallUtilPct), overallUtilPct != null ? `${fmt(totalIncurredCr)} / ${fmt(totalCtcCr)} Cr` : undefined)}
+            {kpi("Utilised", fmtPct(overallUtilPct), overallUtilPct != null ? `₹${fmt(totalIncurredCr)} Cr of ₹${fmt(totalCtcCr)} Cr` : undefined)}
           </div>
         </>
       )}
@@ -978,16 +1005,16 @@ export async function LineView(c: Ctx & { version: Version }) {
             {canDeleteLine && <DeleteLineButton lineId={f.line_id} back={`/budget/${project.id}/view?v=${v.number}`} />}
           </div></div>
         <div className="scroll"><table><tbody>
-          <tr><td>Initial budget (a)</td><td className="n">{fmt(f.initial_cr)} Cr</td></tr>
-          <tr><td>Estimated CTC (b)</td><td className="n">{fmt(f.ctc_cr)} Cr</td></tr>
-          <tr><td>Cost incurred (c)</td><td className="n">{f.is_tax || f.incurred_source === "override" ? fmt(f.incurred_cr) : <Link href={incurredHref}>{fmt(f.incurred_cr)}</Link>} Cr <span className="note">({f.incurred_source})</span></td></tr>
-          <tr><td>Balance CTC (b − c)</td><td className="n"><Neg v={f.balance_cr} /> Cr</td></tr>
-          <tr><td>Variance (a − b)</td><td className="n"><Neg v={f.variance_cr} /> Cr</td></tr>
+          <tr><td>Initial budget (a)</td><td className="n">₹{fmt(f.initial_cr)} Cr</td></tr>
+          <tr><td>Estimated CTC (b)</td><td className="n">₹{fmt(f.ctc_cr)} Cr</td></tr>
+          <tr><td>Cost incurred (c)</td><td className="n">₹{f.is_tax || f.incurred_source === "override" ? fmt(f.incurred_cr) : <Link href={incurredHref}>{fmt(f.incurred_cr)}</Link>} Cr <span className="note">({f.incurred_source})</span></td></tr>
+          <tr><td>Balance CTC (b − c)</td><td className="n"><CrAmt v={f.balance_cr} /></td></tr>
+          <tr><td>Variance (a − b)</td><td className="n"><CrAmt v={f.variance_cr} /></td></tr>
           <tr><td>Utilised</td><td className="n">{fmtPct(f.util_pct)}</td></tr>
-          <tr><td>PSF on CTC</td><td className="n">{fmt(f.psf_ctc)}</td></tr>
+          <tr><td>PSF on CTC</td><td className="n">{f.psf_ctc == null ? "—" : `₹${fmt(f.psf_ctc)} per sq ft`}</td></tr>
           <tr><td>How the CTC is set</td><td>{rule}{schedule && <> · <Link href={`/budget/${project.id}/schedules?v=${v.number}#s${schedule.id}`}>Open schedule</Link></>}</td></tr>
           <tr><td>Summary row</td><td>{f.summary_category} · {f.summary_subcategory}</td></tr>
-          <tr><td>Remark</td><td>{f.remark}</td></tr>
+          <tr><td>Remark</td><td>{f.remark || "—"}</td></tr>
         </tbody></table></div>
       </section>
       <section className="panel"><h3>This line in every version</h3>
@@ -1074,7 +1101,7 @@ export async function Summary(c: Ctx & { version: Version }) {
   };
   const a = v.areas;
   const commitments = a.commitments ?? [];
-  const sold = Number(a.sold_area ?? 0), net = Number(areas?.net_sale_carpet ?? 0);
+  const resolved = resolveProjectBudgetAreas(a, areas?.net_sale_carpet);
   const t = totals.find((x) => x.version_id === v.id)!;
   const sumBy = (k: "budget_cr" | "incurred_cr" | "balance_cr") => thisCats.reduce((s, x) => s + Number(x[k]), 0);
   return (
@@ -1096,9 +1123,9 @@ export async function Summary(c: Ctx & { version: Version }) {
           <div className="scroll"><table><tbody>
             <tr><td>Total sale carpet area (A)</td><td className="n">{fmtArea(a.total_carpet)}</td></tr>
             {commitments.map((x, i) => <tr key={i}><td>{x.name} ({String.fromCharCode(66 + i)})</td><td className="n">{fmtArea(x.area)}</td></tr>)}
-            <tr className="total"><td>Net sale carpet area (E = A − {commitments.map((_, i) => String.fromCharCode(66 + i)).join(" − ") || "0"})</td><td className="n">{fmtArea(areas?.net_sale_carpet)}</td></tr>
-            <tr><td>Sold</td><td className="n">{fmtArea(a.sold_area)} ({fmtPct(net ? (sold * 100) / net : null)})</td></tr>
-            <tr><td>Available</td><td className="n">{fmtArea(net - sold)} ({fmtPct(net ? ((net - sold) * 100) / net : null)})</td></tr>
+            <tr className="total"><td>Total Carpet Area For Sale (E = A − {commitments.map((_, i) => String.fromCharCode(66 + i)).join(" − ") || "0"})</td><td className="n">{fmtArea(resolved.totalCarpetForSale)}</td></tr>
+            <tr><td>Sold (% of Carpet Area Sold)</td><td className="n">{fmtArea(resolved.soldArea)} ({fmtPct(resolved.soldPct)})</td></tr>
+            <tr><td>Available (% Available Carpet Area)</td><td className="n">{fmtArea(resolved.availableArea)} ({fmtPct(resolved.availablePct)})</td></tr>
             <tr><td>Residential area</td><td className="n">{fmtArea(a.residential_area)}</td></tr><tr><td>Commercial area</td><td className="n">{fmtArea(a.commercial_area)}</td></tr>
             <tr><td>Retail area</td><td className="n">{fmtArea(a.retail_area)}</td></tr><tr><td>Society sale</td><td className="n">{fmtArea(a.society_sale_area)}</td></tr>
           </tbody></table></div>
@@ -1145,7 +1172,7 @@ export async function Detail(c: Ctx & { version: Version }) {
   const vf = custom.version.fields.filter((f) => f.show_in_reports);
   const g = groupDetail(figs, v.areas.eng_area);
   const a = v.areas;
-  const net = Number(areas?.net_sale_carpet ?? 0), sold = Number(a.sold_area ?? 0);
+  const resolved = resolveProjectBudgetAreas(a, areas?.net_sale_carpet);
   const oc = towers.map((t) => ({ ...t, oc_date: v.tower_notes?.[String(t.id)]?.oc_date ?? t.oc_date, reason: v.tower_notes?.[String(t.id)]?.reason ?? null }));
   const remarks = v.department_remarks ?? {};
   const steps = await D.getSignoffStatus(sb, v.id);
@@ -1162,8 +1189,8 @@ export async function Detail(c: Ctx & { version: Version }) {
             <tr><td>Construction area, Engineering team (sft)</td><td className="n">{fmtArea(a.eng_area)}</td></tr>
             <tr><td>Construction area, Design team (sft)</td><td className="n">{fmtArea(a.design_area)}</td></tr>
             <tr><td>Total sale value (Cr)</td><td className="n">{fmt(a.sale_value_cr)}</td></tr>
-            <tr><td>Total carpet area / for sale (sft)</td><td className="n">{fmtArea(a.total_carpet)} / {fmtArea(areas?.net_sale_carpet)}</td></tr>
-            <tr><td>Sold / available (sft)</td><td className="n">{fmtArea(sold)} ({fmtPct(net ? (sold * 100) / net : null)}) / {fmtArea(net - sold)} ({fmtPct(net ? ((net - sold) * 100) / net : null)})</td></tr>
+            <tr><td>Total carpet area / Total Carpet Area For Sale (sft)</td><td className="n">{fmtArea(a.total_carpet)} / {fmtArea(resolved.totalCarpetForSale)}</td></tr>
+            <tr><td>Sold / Available (sft)</td><td className="n">{fmtArea(resolved.soldArea)} ({fmtPct(resolved.soldPct)}) / {fmtArea(resolved.availableArea)} ({fmtPct(resolved.availablePct)})</td></tr>
           </tbody></table></div>
           <div className="scroll"><table><tbody>
             {oc.filter((x) => x.oc_date).map((x) => <tr key={x.id}><td>OC date {x.name}{x.reason && <div className="note">{x.reason}</div>}</td><td className="n">{dmy(x.oc_date)}</td></tr>)}

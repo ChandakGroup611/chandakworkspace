@@ -25,7 +25,9 @@ export interface Version {
 export interface Areas {
   total_carpet?: number | null; sold_area?: number | null; eng_area?: number | null; design_area?: number | null;
   sale_value_cr?: number | null; residential_area?: number | null; commercial_area?: number | null; retail_area?: number | null;
-  society_sale_area?: number | null; commitments?: { name: string; area: number }[];
+  society_sale_area?: number | null;
+  total_carpet_for_sale?: number | null; sold_pct?: number | null; available_area?: number | null; available_pct?: number | null;
+  commitments?: { name: string; area: number }[];
 }
 export interface Totals {
   version_id: number; project_id: number; number: number; label: string; as_on: string; status: string;

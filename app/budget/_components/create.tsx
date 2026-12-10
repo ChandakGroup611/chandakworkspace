@@ -77,7 +77,7 @@ export async function CreateBudget(c: Ctx, mode: "create" | "edit" = "create") {
 
   const a = (source?.areas ?? {}) as Record<string, unknown>;
   const areas: Record<string, string> = {};
-  for (const k of ["total_carpet", "sold_area", "eng_area", "design_area", "sale_value_cr", "residential_area", "commercial_area", "retail_area", "society_sale_area"]) areas[k] = s(a[k]);
+  for (const k of ["total_carpet", "sold_area", "eng_area", "design_area", "sale_value_cr", "residential_area", "commercial_area", "retail_area", "society_sale_area", "total_carpet_for_sale", "sold_pct", "available_area", "available_pct"]) areas[k] = s(a[k]);
   const commitments = ((a.commitments as { name: string; area: number }[] | undefined) ?? []).map((x) => ({ name: x.name, area: s(x.area) }));
   const summaryOptions: Record<string, string[]> = {};
   for (const t of template) (summaryOptions[t.category] ??= []).push(t.subcategory);

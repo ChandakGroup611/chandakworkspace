@@ -305,15 +305,31 @@ export async function changeTicketStatus(
     const statusTransitionDisplay = `${oldName} → ${newName}`;
 
     if (ticket.creator_id && ticket.creator_id !== userId) {
+      const { data: actorUser } = await supabaseAdmin.from('user_master').select('full_name').eq('id', userId).maybeSingle();
+      const actorName = actorUser?.full_name || 'System';
       await supabaseAdmin.from('notification_queue').insert([{
+        target_user_id: ticket.creator_id,
         recipient_id: ticket.creator_id,
+        entity_type: 'ticket',
+        entity_id: ticket.code || ticketId,
+        module: 'tickets',
+        action_type: isClosedOrTerminal ? 'resolved' : 'status_changed',
+        actor: actorName,
+        redirect_url: `/tickets/${ticketId}`,
+        priority_level: 'MEDIUM',
         payload: {
           type: isClosedOrTerminal ? 'TICKET_RESOLVED' : 'TICKET_STATUS_CHANGED',
+          title: `Ticket Status Changed: ${ticket.title || ticket.code}`,
           message: `Ticket ${ticket.code} status changed from ${oldName} to ${newName}.`,
           ticket_id: ticketId,
+          entity_code: ticket.code,
+          entity_label: ticket.title || ticket.code,
           old_status: oldName,
           new_status: newName,
-          status_transition: statusTransitionDisplay
+          status_transition: statusTransitionDisplay,
+          action_detail: `Status: ${statusTransitionDisplay}`,
+          remarks: remark || null,
+          changed_by: actorName
         },
         is_read: false
       }]);
@@ -643,13 +659,28 @@ export async function updateTicketDetails(ticketId: string, payload: {
           link: `${process.env.NEXT_PUBLIC_SITE_URL || 'https://chandakgroup.tech'}/tickets/${updatedTicket.id}`
         }).catch((e: any) => console.error("[NotificationEngine] Ticket reassignment event failed", e));
       }
-      if (updatedTicket && assigneeChanged && newAssigneeId !== user.id) {
+      if (updatedTicket && assigneeChanged && newAssigneeId && newAssigneeId !== user.id) {
+        const { data: actorUser } = await supabaseAdmin.from('user_master').select('full_name').eq('id', user.id).maybeSingle();
+        const actorName = actorUser?.full_name || 'System';
         await supabaseAdmin.from('notification_queue').insert({
-          recipient_id: payload.assignee_id,
+          target_user_id: newAssigneeId,
+          recipient_id: newAssigneeId,
+          entity_type: 'ticket',
+          entity_id: updatedTicket.code || updatedTicket.id,
+          module: 'tickets',
+          action_type: 'assigned',
+          actor: actorName,
+          redirect_url: `/tickets/${updatedTicket.id}`,
+          priority_level: 'MEDIUM',
           payload: {
             type: 'TICKET_ASSIGNED',
+            title: `Ticket Assigned: ${updatedTicket.title || updatedTicket.code}`,
             message: `Ticket ${updatedTicket.code} has been assigned to you.`,
-            ticket_id: updatedTicket.id
+            ticket_id: updatedTicket.id,
+            entity_code: updatedTicket.code,
+            entity_label: updatedTicket.title || updatedTicket.code,
+            remarks: payload.remark || null,
+            changed_by: actorName
           },
           is_read: false
         });
@@ -1151,13 +1182,25 @@ export async function createEnterpriseTicket(payload: any) {
             await supabaseAdmin.from('tickets').update({ status_id: convertedState.id }).eq('id', ticket.id);
           }
 
-          // Notify SUPER_ADMIN queue
+          // Notify SUPER_ADMIN / creator queue
           await supabaseAdmin.from('notification_queue').insert({
-            recipient_id: user.id, // For now notify self, ideally fetch SUPER_ADMIN
+            target_user_id: user.id,
+            recipient_id: user.id,
+            entity_type: 'requirement',
+            entity_id: req.code || req.id,
+            module: 'requirements',
+            action_type: 'created',
+            actor: 'System',
+            redirect_url: `/requirements/${req.id}`,
+            priority_level: 'MEDIUM',
             payload: {
               type: 'REQUIREMENT_CREATED',
-              message: `New Requirement auto-generated from Ticket ${ticket.code}`,
-              requirement_id: req.id
+              title: `Requirement Created: ${req.title || req.code}`,
+              message: `New Requirement auto-generated from Ticket ${ticket.code}.`,
+              requirement_id: req.id,
+              entity_code: req.code,
+              entity_label: req.title || req.code,
+              action_detail: `Converted from Ticket ${ticket.code}`
             },
             is_read: false
           });

@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import type { Areas, LineFigure, Tower } from "./data";
+import { resolveProjectBudgetAreas } from "./areas";
 import { DETAIL_TEMPLATE, SUMMARY_TEMPLATE } from "./excel-templates";
 
 // Excel downloads of the Detail and Summary reports, laid out as the company's two formats: every row
@@ -152,10 +153,15 @@ export async function detailWorkbook(x: DetailExport) {
   S.row(2, { A: "Construction Area (Sft) Engineering Team (Sale + Rehab + Society)", L: num(a.eng_area) }); S.merge("A2:K2"); S.merge("L2:M2");
   S.row(3, { A: "Construction Area (Sft) Design Team (Sale + Rehab + Society)", L: num(a.design_area) }); S.merge("A3:K3"); S.merge("L3:M3");
   const r4 = S.row(4); S.copyText(4, r4);
+  const resolved = resolveProjectBudgetAreas(a);
   const commitments = (a.commitments ?? []).map((c) => Number(c.area)).filter((n) => n);
   const r5 = S.row(5, {
-    B: num(a.total_carpet), C: f(`B5${commitments.map((n) => `-${n}`).join("")}`), D: num(a.sold_area),
-    G: f("IF(C5=0,0,D5/C5)"), I: f("C5-D5"), L: f("IF(C5=0,0,I5/C5)"),
+    B: num(a.total_carpet),
+    C: resolved.isForSaleManual ? num(resolved.totalCarpetForSale) : f(`B5${commitments.map((n) => `-${n}`).join("")}`),
+    D: num(a.sold_area),
+    G: resolved.isSoldPctManual ? (resolved.soldPct ?? 0) / 100 : f("IF(C5=0,0,D5/C5)"),
+    I: resolved.isAvailableManual ? num(resolved.availableArea) : f("C5-D5"),
+    L: resolved.isAvailablePctManual ? (resolved.availablePct ?? 0) / 100 : f("IF(C5=0,0,I5/C5)"),
   });
   for (const m of ["A4:A5", "D4:F4", "G4:H4", "I4:K4", "L4:M4", "D5:F5", "G5:H5", "I5:K5", "L5:M5"]) S.merge(m);
   void r5;
@@ -437,6 +443,7 @@ export async function summaryWorkbook(x: SummaryExport) {
   S.skip();
 
   // area particulars
+  const resolvedSummary = resolveProjectBudgetAreas(a);
   const ph = S.row(71, { D: "Particluars" }); S.merge(`D${ph}:E${ph}`); S.merge(`F${ph}:G${ph}`);
   const area = (label: string, v: Value, from = 72) => { const r = S.row(from, { D: label, F: v }); S.merge(`D${r}:E${r}`); S.merge(`F${r}:G${r}`); return r; };
   const ra = area("Total Sale Carpet Area (Sq.Ft.) (A)", num(a.total_carpet));
@@ -447,7 +454,33 @@ export async function summaryWorkbook(x: SummaryExport) {
     return area(`${c.name} (Sq.Ft.) (${L})`, num(c.area));
   });
   const netL = String.fromCharCode(66 + letters.length);
-  area(`Net Sale Carpet Area (Sq.Ft.) (${netL}=A${letters.map((l) => `-${l}`).join("")})`, f(`F${ra}${commitRows.map((r) => `-F${r}`).join("")}`), 76);
+  const rForSale = area(
+    `Total Carpet Area For Sale (Sq.Ft.) (${netL}=A${letters.map((l) => `-${l}`).join("")})`,
+    resolvedSummary.isForSaleManual ? num(resolvedSummary.totalCarpetForSale) : f(`F${ra}${commitRows.map((r) => `-F${r}`).join("")}`),
+    76
+  );
+  const rSold = area("Sold Area (Sq.Ft.)", num(a.sold_area), 79);
+  const rSoldPct = area(
+    "% of Carpet Area Sold",
+    resolvedSummary.isSoldPctManual
+      ? num(resolvedSummary.soldPct)
+      : f(`IF(F${rForSale}=0,0,(F${rSold}*100)/F${rForSale})`),
+    79
+  );
+  S.ws.getCell(`F${rSoldPct}`).numFmt = "0.00";
+  const rAvail = area(
+    "Available Carpet Area (Sq.Ft.)",
+    resolvedSummary.isAvailableManual ? num(resolvedSummary.availableArea) : f(`F${rForSale}-F${rSold}`),
+    79
+  );
+  const rAvailPct = area(
+    "% Available Carpet Area",
+    resolvedSummary.isAvailablePctManual
+      ? num(resolvedSummary.availablePct)
+      : f(`IF(F${rForSale}=0,0,(F${rAvail}*100)/F${rForSale})`),
+    79
+  );
+  S.ws.getCell(`F${rAvailPct}`).numFmt = "0.00";
   { const r = S.row(77); S.merge(`D${r}:E${r}`); S.merge(`F${r}:G${r}`); }
   { const r = S.row(78, { D: "Sale Tower Area" }); S.merge(`D${r}:E${r}`); S.merge(`F${r}:G${r}`); }
   area("Residential Area", num(a.residential_area), 79);

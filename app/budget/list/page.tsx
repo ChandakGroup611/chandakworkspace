@@ -1,6 +1,7 @@
 import Link from "next/link";
 import * as D from "@/lib/budget/data";
-import { dmy, fmt, fmtPct, formatBudgetPeriod, isNeg, versionTitle } from "@/lib/budget/format";
+import { dmy, fmt, fmtArea, fmtPct, formatBudgetPeriod, isNeg, versionTitle } from "@/lib/budget/format";
+import { resolveProjectBudgetAreas } from "@/lib/budget/areas";
 import { loadSession } from "../_components/page-data";
 import { Shell } from "../_components/shell";
 import { budgetRights } from "../_components/budget-record";
@@ -33,6 +34,7 @@ export default async function AllBudgets({ searchParams }: { searchParams?: Prom
     const own = versions.filter((x) => x.project_id === p.id);
     const r = budgetRights(me, own, v);
     const latest = Math.max(...own.map((x) => x.number)) === v.number;
+    const areaRes = resolveProjectBudgetAreas(v.areas);
     const href = `/budget/${p.id}/view?v=${v.number}`;
     return {
       id: `${p.id}-${v.number}`,
@@ -44,6 +46,10 @@ export default async function AllBudgets({ searchParams }: { searchParams?: Prom
         <span key="v"><b>R{v.number}</b> <small className="sub">{v.number === 1 ? "Baseline" : `Revision ${v.number - 1}`}</small>{latest && <span className="chip">Latest</span>}</span>,
         <span key="s" className={`pill ${v.status}`}>{v.status.replace("_", " ")}</span>,
         <span key="f">{per.fy} · {per.quarter}<small className="sub block">as on {dmy(v.as_on)}</small></span>,
+        areaRes.totalCarpetForSale != null ? fmtArea(areaRes.totalCarpetForSale) : "—",
+        areaRes.soldPct != null ? fmtPct(areaRes.soldPct) : "—",
+        areaRes.availableArea != null ? fmtArea(areaRes.availableArea) : "—",
+        areaRes.availablePct != null ? fmtPct(areaRes.availablePct) : "—",
         fmt(t?.initial_cr), <b key="c">{fmt(t?.ctc_cr)}</b>, fmt(t?.incurred_cr), <Neg key="b" v={t?.balance_cr} />,
         t?.util_pct == null ? "" : fmtPct(t.util_pct),
         who(v.prepared_by),
@@ -53,6 +59,10 @@ export default async function AllBudgets({ searchParams }: { searchParams?: Prom
       detail: [
         ["Project", `${p.name} (${p.code})`], ["Version", `R${v.number} · ${versionTitle(v.number)}`], ["Status", v.status.replace("_", " ")],
         ["Financial year", `${per.fy} · ${per.quarter}`], ["As on", dmy(v.as_on)], ["Reason", v.reason ?? ""],
+        ["Total Carpet Area For Sale (sft)", areaRes.totalCarpetForSale != null ? fmtArea(areaRes.totalCarpetForSale) : "—"],
+        ["% of Carpet Area Sold", areaRes.soldPct != null ? fmtPct(areaRes.soldPct) : "—"],
+        ["Available (sft)", areaRes.availableArea != null ? fmtArea(areaRes.availableArea) : "—"],
+        ["% Available Carpet Area", areaRes.availablePct != null ? fmtPct(areaRes.availablePct) : "—"],
         ["Initial budget (Cr)", fmt(t?.initial_cr)], ["Estimated CTC (Cr)", fmt(t?.ctc_cr)], ["Cost incurred (Cr)", fmt(t?.incurred_cr)],
         ["Balance (Cr)", <Neg key="b" v={t?.balance_cr} />], ["Variance vs initial (Cr)", <Neg key="va" v={t?.variance_cr} />], ["Utilised", t?.util_pct == null ? "" : fmtPct(t.util_pct)],
         ["Prepared by", who(v.prepared_by)], ["Approved by", v.approved_by ? `${who(v.approved_by)}${v.approved_at ? `, ${dmy(v.approved_at)}` : ""}` : "Not yet"],
@@ -90,7 +100,10 @@ export default async function AllBudgets({ searchParams }: { searchParams?: Prom
         </div>
 
         <RecordList
-          columns={[{ label: "Project", className: "label" }, { label: "Version" }, { label: "Status" }, { label: "Period" }, { label: "Initial", className: "n" },
+          columns={[{ label: "Project", className: "label" }, { label: "Version" }, { label: "Status" }, { label: "Period" },
+            { label: "Total Carpet Area For Sale", className: "n" }, { label: "% of Carpet Area Sold", className: "n" },
+            { label: "Available", className: "n" }, { label: "% Available Carpet Area", className: "n" },
+            { label: "Initial", className: "n" },
             { label: "CTC", className: "n" }, { label: "Incurred", className: "n" }, { label: "Balance", className: "n" }, { label: "Utilised", className: "n" }, { label: "Prepared by" }]}
           rows={rows}
           initialFilters={sp.project ? { project: sp.project } : sp.status ? { status: sp.status } : undefined}

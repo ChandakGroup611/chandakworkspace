@@ -32,7 +32,7 @@ export default async function BudgetHome({
   const sp = searchParams ? await searchParams : {};
   const { sb, me, block } = await loadSession();
   if (block || !me) return block;
-  const [projects, totals] = await Promise.all([D.getProjects(sb), D.getTotals(sb)]);
+  const [projects, totals, versions] = await Promise.all([D.getProjects(sb), D.getTotals(sb), D.getVersions(sb)]);
 
   const neededTab = sp.needProject ? TAB_NAMES[sp.needProject] || sp.needProject : null;
 
@@ -50,6 +50,7 @@ export default async function BudgetHome({
         <Portfolio
           projects={projects}
           totals={totals}
+          versions={versions}
           canManage={D.can(me, "project.setup")}
           canCreate={D.can(me, "project.create") || D.can(me, "version.open")}
         />

@@ -298,3 +298,4 @@ All changes to the Chandak Workspace application will be documented in this file
 - `2026-12-07` · `4567c692` · Run `47828724322` PASS · Decluttered Design Task header (1 primary CTA) and added Workspace-Task-style `Task Properties` panel in right rail.
 - `2026-12-07` · `94ad20bd` · Run `47836076240` PASS · Aligned Design Task hero fact strip with Workspace Task UI (`Responsible Dept | Tracking Status | Latest Sheet | Next Action`) and unified `Drawing Received` → `Design Received`.
 - `2026-12-07` · `451096c2` · Run `47851306869` PASS · Added `onError` initials fallback for broken `profile_photo` URLs in `Navbar.tsx` and `Sidebar.tsx`.
+- `2026-12-10` · Unified per-module Notifications feed & pagination, Bulk Update Members workspace/sub-workspace hierarchy scoping, and Organization Budget Project Areas (Total Carpet Area For Sale, % Sold, Available, % Available with auto/manual mode).

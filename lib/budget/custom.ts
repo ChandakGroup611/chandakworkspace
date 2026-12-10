@@ -1,5 +1,6 @@
 // Server only: custom field values and formula results for the screens.
 import * as D from "./data";
+import { resolveProjectBudgetAreas } from "./areas";
 import { Dec, calculate, display, errorOf, toValue, type FieldDef, type Value } from "./formula";
 
 // Custom field values for the screens: stored values plus the formula fields calculated here, on the
@@ -75,9 +76,12 @@ export async function loadVersionCustom(sb: D.Db, project: D.Project, v: D.Versi
   net: number | null | undefined, names: Record<string, string>) {
   const lines = await loadCustom(sb, "line", project.id, new Map(figs.map((f) => [f.line_id, lineBuiltins(f, v.areas.eng_area)])), names);
   const a = v.areas;
+  const resolvedAreas = resolveProjectBudgetAreas(a, net ?? null);
   const versionBase: Record<string, Value> = {
     total_initial: cr(totals?.initial_cr), total_ctc: cr(totals?.ctc_cr), total_incurred: cr(totals?.incurred_cr), total_balance: cr(totals?.balance_cr),
-    total_variance: cr(totals?.variance_cr), total_carpet: cr(a.total_carpet), net_sale_carpet: cr(net ?? null), sold_area: cr(a.sold_area),
+    total_variance: cr(totals?.variance_cr), total_carpet: cr(a.total_carpet), net_sale_carpet: cr(resolvedAreas.totalCarpetForSale ?? net ?? null), sold_area: cr(a.sold_area),
+    total_carpet_for_sale: cr(resolvedAreas.totalCarpetForSale), sold_pct: cr(resolvedAreas.soldPct),
+    available_area: cr(resolvedAreas.availableArea), available_pct: cr(resolvedAreas.availablePct),
     eng_area: cr(a.eng_area), design_area: cr(a.design_area), sale_value_cr: cr(a.sale_value_cr), as_on: day(v.as_on),
   };
   const version = await loadCustom(sb, "version", project.id, new Map([[v.id, versionBase]]), names, new Map([[v.id, [...lines.inputs.values()]]]));

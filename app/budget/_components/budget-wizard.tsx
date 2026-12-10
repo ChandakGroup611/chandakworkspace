@@ -6,6 +6,8 @@ import { toast } from "react-toastify";
 import { useEffect, useMemo, useState, useRef } from "react";
 import * as W from "@/lib/budget/wizard-actions";
 import { BUILDING_TYPES, RATE_BASES, dmy, fmt, fmtArea, versionTitle } from "@/lib/budget/format";
+import { resolveProjectBudgetAreas } from "@/lib/budget/areas";
+import { ProjectBudgetAreasPanel } from "./ProjectBudgetAreasPanel";
 
 /** "Original budget" / "Revision 1 (R2)" for use inside a sentence ("the original budget", "revision 1 (R2)"). */
 const vIn = (k: number | null | undefined) => versionTitle(k).replace(/^[A-Z]/, (c) => c.toLowerCase());
@@ -103,7 +105,11 @@ export function BudgetWizard(props: WizardProps) {
 
   // ---------- calculations shown live (the database works out the stored figures the same way) ----------
   const commitTotal = s.commitments.reduce((t, c) => t + n(c.area), 0);
-  const areaOf = (basis: string) => basis === "net_sale_carpet" ? n(s.areas.total_carpet) - commitTotal : n(s.areas[basis]);
+  const resolvedProjectAreas = resolveProjectBudgetAreas({ ...s.areas, commitments: s.commitments });
+  const areaOf = (basis: string) =>
+    basis === "net_sale_carpet" || basis === "total_carpet_for_sale"
+      ? (resolvedProjectAreas.totalCarpetForSale ?? 0)
+      : n(s.areas[basis]);
   const ctcOf = (l: WizLine) => l.method === "rate" ? (n(l.rate) * areaOf(l.basis)) / 1e7 : l.ctc.trim() === "" ? n(l.initial) : n(l.ctc);
   const incOf = (l: WizLine) => (l.incurred == null ? l.incurredNow : n(l.incurred));
   const gstOf = (g: W.WizardGst, f: "initial" | "ctc") => {
@@ -258,6 +264,15 @@ export function BudgetWizard(props: WizardProps) {
             <tr className="total"><td>Net sale carpet area (A − commitments)</td><td className="n">{fmt(n(s.areas.total_carpet) - commitTotal)}</td><td></td></tr>
           </tbody></table></div>
           <button className="btn-action" onClick={() => up((x) => ({ ...x, commitments: [...x.commitments, { name: "", area: "" }] }))}>+ Commitment</button>
+
+          <ProjectBudgetAreasPanel
+            areas={s.areas}
+            commitments={s.commitments}
+            editable={!readOnly}
+            onFieldChange={(key, rawValue) =>
+              up((x) => ({ ...x, areas: { ...x.areas, [key]: rawValue } }))
+            }
+          />
           </fieldset>
         </div>}
 
@@ -380,7 +395,7 @@ export function BudgetWizard(props: WizardProps) {
               <td className="n">{fmt(initial)}</td><td className="n">{fmt(ctc)}</td><td className="n">{fmt(inc)}</td><td className="n">{fmt(ctc - inc)}</td><td className="n"><span className={initial - ctc < 0 ? "neg" : ""}>{fmt(initial - ctc)}</span></td></tr>)}
             <tr className="total"><td>Total</td><td className="n">{s.lines.length + s.gst.length}</td><td className="n">{fmt(grand.initial)}</td><td className="n">{fmt(grand.ctc)}</td><td className="n">{fmt(grand.inc)}</td><td className="n">{fmt(grand.ctc - grand.inc)}</td><td className="n">{fmt(grand.initial - grand.ctc)}</td></tr>
           </tbody></table></div>
-          <p className="note">As on {dmy(s.asOn)} · {s.towers.length} tower{s.towers.length === 1 ? "" : "s"} · net sale carpet {fmtArea(n(s.areas.total_carpet) - commitTotal)} sft. Figures here are a preview; the database works out the final ones the same way.</p>
+          <p className="note">As on {dmy(s.asOn)} · {s.towers.length} tower{s.towers.length === 1 ? "" : "s"} · Total Carpet Area For Sale {fmtArea(resolvedProjectAreas.totalCarpetForSale)} sft. Figures here are a preview; the database works out the final ones the same way.</p>
           {!readOnly && allProblems.length > 0 && <div className="banner error"><div><b>Fix these before saving:</b><ul className="plain">{allProblems.slice(0, 12).map((p) => <li key={p}>{p}</li>)}</ul></div></div>}
           {!readOnly && warnings.length > 0 && <div className="banner draft"><div><b>Can be saved, but check:</b><ul className="plain">{warnings.slice(0, 12).map((p) => <li key={p}>{p}</li>)}</ul>{warnings.length > 12 && `…and ${warnings.length - 12} more`}</div></div>}
         </div>}

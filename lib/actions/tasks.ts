@@ -415,7 +415,7 @@ export async function createTask(payload: {
         `/tasks/${task.id}`,
         'TASK',
         'ASSIGNED',
-        { task_name: task.subject, status: 'NEW', creator_name: creatorName, _disableEmail: true }
+        { task_id: task.id, task_code: task.task_code, task_name: task.subject, status: 'NEW', workspace_id: task.workspace_id, creator_name: creatorName, actor_name: creatorName, actor_id: creatorId, _disableEmail: true }
       ).catch(e => console.error("[createTask] dispatchNotification primary failed", e));
     }
 
@@ -429,7 +429,7 @@ export async function createTask(payload: {
             `/tasks/${task.id}`,
             'TASK',
             'ASSIGNED',
-            { task_name: task.subject, status: 'NEW', creator_name: creatorName, _disableEmail: true }
+            { task_id: task.id, task_code: task.task_code, task_name: task.subject, status: 'NEW', workspace_id: task.workspace_id, creator_name: creatorName, actor_name: creatorName, actor_id: creatorId, _disableEmail: true }
           ).catch(e => console.error("[createTask] dispatchNotification participant failed", e));
         }
       }
@@ -2538,9 +2538,12 @@ export async function updateTaskAssignees(taskId: string, workspaceId: string, a
     return { error: "At least one assignee or primary assignee must be selected." };
   }
 
-  // Fetch all workspace members
-  const { fetchWorkspaceStakeholders } = await import("@/lib/actions/workspaces");
-  const stakeholders = await fetchWorkspaceStakeholders(workspaceId);
+  // Fetch user names directly for audit log & notifications (avoids workspace access error for task creators/assignees)
+  const lookupUserIds = Array.from(new Set([...assignees, primaryAssigneeId, userId].filter(Boolean) as string[]));
+  const { data: lookupUsers } = lookupUserIds.length > 0
+    ? await supabaseAdmin.from('user_master').select('id, full_name').in('id', lookupUserIds)
+    : { data: [] };
+  const stakeholders = (lookupUsers || []) as { id: string; full_name: string }[];
 
   // Prepare participants array
   const uniqueAssigneeIds = Array.from(new Set(assignees));
@@ -2633,9 +2636,11 @@ export async function updateTaskAssignees(taskId: string, workspaceId: string, a
     }
   }]);
 
-  // Fetch task subject for notifications
-  const { data: taskDetails } = await supabaseAdmin.from('tasks').select('subject').eq('id', taskId).single();
+  // Fetch task subject & code for notifications
+  const { data: taskDetails } = await supabaseAdmin.from('tasks').select('subject, task_code').eq('id', taskId).single();
   const taskSubject = taskDetails?.subject || 'Task';
+  const taskCode = taskDetails?.task_code || '';
+  const actorName = stakeholders.find((s: any) => s.id === userId)?.full_name || 'System';
 
   // Notify newly assigned primary assignee if changed
   if (primaryChanged && finalPrimaryId) {
@@ -2646,7 +2651,7 @@ export async function updateTaskAssignees(taskId: string, workspaceId: string, a
       `/tasks/${taskId}`,
       'TASK',
       'ASSIGNED',
-      { _disableEmail: true, task_id: taskId }
+      { _disableEmail: true, task_id: taskId, task_code: taskCode, task_name: taskSubject, workspace_id: effectiveWsId, actor_id: userId, actor_name: actorName }
     ).catch(e => console.error("[updateTaskAssignees] dispatchNotification primary failed", e));
 
     queueBusinessEvent("Task", "Assigned", {
@@ -2677,7 +2682,7 @@ export async function updateTaskAssignees(taskId: string, workspaceId: string, a
         `/tasks/${taskId}`,
         'TASK',
         'ASSIGNED',
-        { _disableEmail: true, task_id: taskId }
+        { _disableEmail: true, task_id: taskId, task_code: taskCode, task_name: taskSubject, workspace_id: effectiveWsId, actor_id: userId, actor_name: actorName }
       ).catch(e => console.error("[updateTaskAssignees] dispatchNotification executor failed", e));
     }
   });
@@ -2695,12 +2700,14 @@ export async function updateTaskWatchers(taskId: string, workspaceId: string, wa
   const { data: task } = await supabaseAdmin.from('tasks').select('assigned_to, created_by, owner_id, workspace_id, subject').eq('id', taskId).single();
   if (!task) return { error: "Task not found" };
 
-  // Check permissions: Super Admin, Primary Assignee, Creator, or Workspace Leader
+  // Check permissions: Super Admin, TASKS_ASSIGN, Primary Assignee, Creator, or Workspace Leader
   const { hasPermission } = await import("@/lib/permissions");
+  const { can } = await import("@/lib/permissions/module-access");
   const isSuperAdmin = await hasPermission(userId, "SUPER_ADMIN") || await hasPermission(userId, "TASKS_MANAGE");
+  const effectiveWsId = workspaceId || task.workspace_id;
+  const canAssignPerm = isSuperAdmin || (await can(userId, "TASK_WORKFLOW", "TASKS_ASSIGN", { workspace_id: effectiveWsId || undefined }));
 
   let isWorkspaceLeader = false;
-  const effectiveWsId = workspaceId || task.workspace_id;
   if (effectiveWsId) {
     const { data: ws } = await supabaseAdmin.from('workspaces').select('workspace_owner_id').eq('id', effectiveWsId).maybeSingle();
     if (ws?.workspace_owner_id === userId) {
@@ -2715,13 +2722,15 @@ export async function updateTaskWatchers(taskId: string, workspaceId: string, wa
 
   const isTaskOwnerOrCreator = task.assigned_to === userId || task.created_by === userId || task.owner_id === userId;
 
-  if (!isSuperAdmin && !isWorkspaceLeader && !isTaskOwnerOrCreator) {
+  if (!isSuperAdmin && !canAssignPerm && !isWorkspaceLeader && !isTaskOwnerOrCreator) {
     return { error: "You do not have permission to edit watchers. Only the Primary Assignee, Creator, Workspace Leader, or Super Admin can do this." };
   }
 
-  // Fetch all workspace members for validation & audit names
-  const { fetchWorkspaceStakeholders } = await import("@/lib/actions/workspaces");
-  const stakeholders = await fetchWorkspaceStakeholders(workspaceId);
+  const lookupWatcherUserIds = Array.from(new Set([...watchers, userId].filter(Boolean)));
+  const { data: lookupWatcherUsers } = lookupWatcherUserIds.length > 0
+    ? await supabaseAdmin.from('user_master').select('id, full_name').in('id', lookupWatcherUserIds)
+    : { data: [] };
+  const stakeholders = (lookupWatcherUsers || []) as { id: string; full_name: string }[];
 
   // Fetch existing watchers to identify who is newly added vs already watching
   const { data: existingWatchersData } = await supabaseAdmin

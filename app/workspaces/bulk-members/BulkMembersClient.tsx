@@ -86,21 +86,25 @@ const MANAGER_MODE_OPTIONS: { value: "none" | "add" | "remove"; label: string }[
 function UserChecklistRule({
   title,
   helper,
+  emptyMessage,
   mode,
   onModeChange,
   modeOptions,
   selectedUserIds,
   onSelectedUserIdsChange,
   users,
+  badgeTextByUserId,
 }: {
   title: string;
   helper?: string;
+  emptyMessage?: string;
   mode: string;
   onModeChange: (next: string) => void;
   modeOptions: { value: string; label: string }[];
   selectedUserIds: string[];
   onSelectedUserIdsChange: (next: string[]) => void;
   users: BulkMemberUserOption[];
+  badgeTextByUserId?: Record<string, string>;
 }) {
   const [userSearch, setUserSearch] = useState("");
   const active = mode !== "none";
@@ -196,10 +200,13 @@ function UserChecklistRule({
 
           <div className="max-h-44 overflow-y-auto rounded-md border border-border bg-surface p-1.5 divide-y divide-border/40">
             {filteredUsers.length === 0 ? (
-              <p className="py-4 text-center text-xs text-muted">No matching people.</p>
+              <p className="py-4 text-center text-xs text-muted px-2">
+                {users.length === 0 && emptyMessage ? emptyMessage : "No matching people."}
+              </p>
             ) : (
               filteredUsers.map((u) => {
                 const checked = selectedUserIds.includes(u.id);
+                const badgeText = badgeTextByUserId?.[u.id];
                 return (
                   <label
                     key={u.id}
@@ -212,6 +219,11 @@ function UserChecklistRule({
                       className="h-4 w-4 rounded border-border accent-primary shrink-0"
                     />
                     <span className="font-medium truncate">{u.full_name}</span>
+                    {badgeText && (
+                      <span className="shrink-0 rounded bg-sunken px-1.5 py-0.5 text-[10.5px] font-medium text-subtle">
+                        {badgeText}
+                      </span>
+                    )}
                     {u.department_name && (
                       <span className="ml-auto shrink-0 text-[11px] text-muted">
                         {u.department_name}
@@ -231,6 +243,7 @@ function UserChecklistRule({
 function SingleUserRule({
   title,
   helper,
+  emptyOptionLabel,
   keepLabel,
   setLabel,
   placeholder,
@@ -239,9 +252,11 @@ function SingleUserRule({
   selectedUserId,
   onSelectedUserIdChange,
   users,
+  badgeTextByUserId,
 }: {
   title: string;
   helper: string;
+  emptyOptionLabel?: string;
   keepLabel: string;
   setLabel: string;
   placeholder: string;
@@ -250,6 +265,7 @@ function SingleUserRule({
   selectedUserId: string;
   onSelectedUserIdChange: (next: string) => void;
   users: BulkMemberUserOption[];
+  badgeTextByUserId?: Record<string, string>;
 }) {
   return (
     <div className="rounded-lg border border-border bg-elevated/40 p-3 space-y-2">
@@ -273,12 +289,17 @@ function SingleUserRule({
           aria-label={`Select ${title.toLowerCase()}`}
           value={selectedUserId}
           onChange={(e) => onSelectedUserIdChange(e.target.value)}
-          className="h-10 sm:h-9 w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground focus:outline-none focus:border-primary"
+          disabled={users.length === 0}
+          className="h-10 sm:h-9 w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground focus:outline-none focus:border-primary disabled:opacity-60"
         >
-          <option value="">{placeholder}</option>
+          <option value="">
+            {users.length === 0 && emptyOptionLabel ? emptyOptionLabel : placeholder}
+          </option>
           {users.map((u) => (
             <option key={u.id} value={u.id}>
-              {u.full_name}
+              {badgeTextByUserId?.[u.id]
+                ? `${u.full_name} (${badgeTextByUserId[u.id]})`
+                : u.full_name}
             </option>
           ))}
         </select>
@@ -295,11 +316,23 @@ export default function BulkMembersClient({
     records: BulkMemberRecord[];
     users: BulkMemberUserOption[];
     workspaces: { id: string; name: string; parent_workspace_id: string | null }[];
+    eligibleTaskUserIdsByWs?: Record<string, string[]>;
+    directMemberUserIdsByWs?: Record<string, string[]>;
+    userNamesById?: Record<string, string>;
   };
 }) {
   const [records, setRecords] = useState<BulkMemberRecord[]>(initialData.records || []);
   const [users, setUsers] = useState<BulkMemberUserOption[]>(initialData.users || []);
   const [workspaces, setWorkspaces] = useState(initialData.workspaces || []);
+  const [eligibleTaskUserIdsByWs, setEligibleTaskUserIdsByWs] = useState<
+    Record<string, string[]>
+  >(initialData.eligibleTaskUserIdsByWs || {});
+  const [directMemberUserIdsByWs, setDirectMemberUserIdsByWs] = useState<
+    Record<string, string[]>
+  >(initialData.directMemberUserIdsByWs || {});
+  const [userNamesById, setUserNamesById] = useState<Record<string, string>>(
+    initialData.userNamesById || {}
+  );
   const [loading, setLoading] = useState(false);
 
   const [typeFilter, setTypeFilter] = useState<"ALL" | BulkRecordType>("ALL");
@@ -492,6 +525,148 @@ export default function BulkMembersClient({
     selectedBreakdown.WORKSPACE > 0 || selectedBreakdown.SUB_WORKSPACE > 0;
   const hasTaskTarget = selectedBreakdown.TASK > 0 || selectedBreakdown.SUB_TASK > 0;
 
+  const selectedWsRecords = useMemo(
+    () =>
+      selectedRecords.filter(
+        (r) => r.entityType === "WORKSPACE" || r.entityType === "SUB_WORKSPACE"
+      ),
+    [selectedRecords]
+  );
+
+  const selectedTaskRecords = useMemo(
+    () =>
+      selectedRecords.filter(
+        (r) => r.entityType === "TASK" || r.entityType === "SUB_TASK"
+      ),
+    [selectedRecords]
+  );
+
+  const resolveUserName = (id: string) =>
+    userById.get(id)?.full_name || userNamesById[id] || "User";
+
+  const makeFallbackUserOption = (id: string): BulkMemberUserOption =>
+    userById.get(id) || {
+      id,
+      full_name: userNamesById[id] || "Assigned user",
+      email: "",
+    };
+
+  // Current members / managers across selected Workspaces (for clean "Remove" lists)
+  const wsCurrentMemberUsers = useMemo(() => {
+    const idSet = new Set<string>();
+    selectedWsRecords.forEach((r) => {
+      if (r.primaryUserId) idSet.add(r.primaryUserId);
+      r.memberIds.forEach((id) => idSet.add(id));
+    });
+    return Array.from(idSet)
+      .map(makeFallbackUserOption)
+      .sort((a, b) => a.full_name.localeCompare(b.full_name));
+  }, [selectedWsRecords, userById, userNamesById]);
+
+  const wsCurrentManagerUsers = useMemo(() => {
+    const idSet = new Set<string>();
+    selectedWsRecords.forEach((r) => {
+      if (r.primaryUserId) idSet.add(r.primaryUserId);
+      r.managerIds.forEach((id) => idSet.add(id));
+    });
+    return Array.from(idSet)
+      .map(makeFallbackUserOption)
+      .sort((a, b) => a.full_name.localeCompare(b.full_name));
+  }, [selectedWsRecords, userById, userNamesById]);
+
+  // Task/Sub-task users strictly scoped to their Workspace & Sub-workspace hierarchy
+  const {
+    taskHierarchyUsers,
+    taskHierarchyBadges,
+    taskHasMultiWorkspaceSpan,
+    taskCurrentExecutorUsers,
+    taskCurrentWatcherUsers,
+  } = useMemo(() => {
+    if (selectedTaskRecords.length === 0) {
+      return {
+        taskHierarchyUsers: [] as BulkMemberUserOption[],
+        taskHierarchyBadges: {} as Record<string, string>,
+        taskHasMultiWorkspaceSpan: false,
+        taskCurrentExecutorUsers: [] as BulkMemberUserOption[],
+        taskCurrentWatcherUsers: [] as BulkMemberUserOption[],
+      };
+    }
+
+    const totalTasks = selectedTaskRecords.length;
+    const distinctWsIds = new Set(
+      selectedTaskRecords.map((r) => r.workspaceId).filter(Boolean)
+    );
+    const hasMissingWorkspace = selectedTaskRecords.some((r) => !r.workspaceId);
+
+    const eligibleCountByUser = new Map<string, number>();
+    const directSet = new Set<string>();
+
+    if (hasMissingWorkspace && distinctWsIds.size === 0) {
+      users.forEach((u) => eligibleCountByUser.set(u.id, totalTasks));
+    } else {
+      for (const taskRec of selectedTaskRecords) {
+        const wsId = taskRec.workspaceId;
+        const eligibleIds = wsId ? eligibleTaskUserIdsByWs[wsId] || [] : [];
+        const uniqueForTask = new Set(eligibleIds);
+        uniqueForTask.forEach((uid) => {
+          eligibleCountByUser.set(uid, (eligibleCountByUser.get(uid) || 0) + 1);
+        });
+        const directIds = wsId ? directMemberUserIdsByWs[wsId] || [] : [];
+        directIds.forEach((uid) => directSet.add(uid));
+      }
+    }
+
+    const badges: Record<string, string> = {};
+    const scopedUsers = users
+      .filter((u) => eligibleCountByUser.has(u.id))
+      .sort((a, b) => {
+        const aCount = eligibleCountByUser.get(a.id) || 0;
+        const bCount = eligibleCountByUser.get(b.id) || 0;
+        if (bCount !== aCount) return bCount - aCount;
+        const aDirect = directSet.has(a.id) ? 1 : 0;
+        const bDirect = directSet.has(b.id) ? 1 : 0;
+        if (bDirect !== aDirect) return bDirect - aDirect;
+        return a.full_name.localeCompare(b.full_name);
+      });
+
+    const isMultiWs = distinctWsIds.size > 1;
+    for (const u of scopedUsers) {
+      const cnt = eligibleCountByUser.get(u.id) || 0;
+      if (isMultiWs && cnt < totalTasks) {
+        badges[u.id] = `${cnt}/${totalTasks} tasks`;
+      } else if (!directSet.has(u.id) && directSet.size > 0) {
+        badges[u.id] = "Parent workspace";
+      }
+    }
+
+    const execSet = new Set<string>();
+    const watcherSet = new Set<string>();
+    selectedTaskRecords.forEach((r) => {
+      r.executorIds.forEach((id) => execSet.add(id));
+      r.watcherIds.forEach((id) => watcherSet.add(id));
+    });
+
+    return {
+      taskHierarchyUsers: scopedUsers,
+      taskHierarchyBadges: badges,
+      taskHasMultiWorkspaceSpan:
+        isMultiWs && scopedUsers.some((u) => (eligibleCountByUser.get(u.id) || 0) < totalTasks),
+      taskCurrentExecutorUsers: Array.from(execSet)
+        .map(makeFallbackUserOption)
+        .sort((a, b) => a.full_name.localeCompare(b.full_name)),
+      taskCurrentWatcherUsers: Array.from(watcherSet)
+        .map(makeFallbackUserOption)
+        .sort((a, b) => a.full_name.localeCompare(b.full_name)),
+    };
+  }, [
+    selectedTaskRecords,
+    users,
+    eligibleTaskUserIdsByWs,
+    directMemberUserIdsByWs,
+    userById,
+    userNamesById,
+  ]);
+
   const allPagedSelected =
     pagedRecords.length > 0 && pagedRecords.every((r) => selectedIds.has(r.id));
 
@@ -542,6 +717,9 @@ export default function BulkMembersClient({
       setRecords(fresh.records);
       setUsers(fresh.users);
       setWorkspaces(fresh.workspaces);
+      setEligibleTaskUserIdsByWs(fresh.eligibleTaskUserIdsByWs || {});
+      setDirectMemberUserIdsByWs(fresh.directMemberUserIdsByWs || {});
+      setUserNamesById(fresh.userNamesById || {});
       const validIds = new Set(fresh.records.map((r) => r.id));
       setSelectedIds((prev) => new Set(Array.from(prev).filter((id) => validIds.has(id))));
     } catch (err: any) {
@@ -614,14 +792,22 @@ export default function BulkMembersClient({
       }
 
       setLastResult(res);
+      const unchangedNote =
+        res.unchangedCount && res.unchangedCount > 0
+          ? ` (${res.unchangedCount} already matched)`
+          : "";
       if (res.errors.length === 0) {
-        toast.success(`Updated members on ${res.updatedCount} record(s).`);
+        if (res.updatedCount === 0 && (res.unchangedCount || 0) > 0) {
+          toast.info(`No changes needed — ${res.unchangedCount} record(s) already matched.`);
+        } else {
+          toast.success(`Updated members on ${res.updatedCount} record(s)${unchangedNote}.`);
+        }
         setIsModalOpen(false);
         resetModalForm();
         setSelectedIds(new Set());
       } else {
         toast.warning(
-          `Updated ${res.updatedCount} record(s); ${res.errors.length} could not be updated.`
+          `Updated ${res.updatedCount} record(s); ${res.errors.length} could not be updated${unchangedNote}.`
         );
         setIsModalOpen(false);
       }
@@ -636,7 +822,7 @@ export default function BulkMembersClient({
 
   const formatNamesSummary = (ids: string[]) => {
     if (ids.length === 0) return "None";
-    const names = ids.map((id) => userById.get(id)?.full_name || "User");
+    const names = ids.map((id) => resolveUserName(id));
     if (names.length <= 2) return names.join(", ");
     return `${names.slice(0, 2).join(", ")} +${names.length - 2}`;
   };
@@ -1000,7 +1186,7 @@ export default function BulkMembersClient({
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-muted">{isWs ? "Owner:" : "Primary:"}</span>
                       <span className="font-medium text-foreground truncate">
-                        {r.primaryUserId ? userById.get(r.primaryUserId)?.full_name || "Assigned" : "Unassigned"}
+                        {r.primaryUserId ? resolveUserName(r.primaryUserId) : "Unassigned"}
                       </span>
                     </div>
                     {isWs ? (
@@ -1110,7 +1296,10 @@ export default function BulkMembersClient({
                               {isWs ? "Owner" : "Primary"}
                             </span>
                             <UserCell
-                              name={primaryUser?.full_name || null}
+                              name={
+                                primaryUser?.full_name ||
+                                (r.primaryUserId ? resolveUserName(r.primaryUserId) : null)
+                              }
                               emptyLabel="Unassigned"
                             />
                           </div>
@@ -1267,25 +1456,39 @@ export default function BulkMembersClient({
                   <UserChecklistRule
                     title="Workspace members"
                     helper="Add, remove, or replace enrolled workspace members."
+                    emptyMessage="No current members on the selected workspace(s)."
                     mode={wsMembersMode}
-                    onModeChange={(next) => setWsMembersMode(next as MultiUpdateMode)}
+                    onModeChange={(next) => {
+                      const nextMode = next as MultiUpdateMode;
+                      setWsMembersMode(nextMode);
+                      if (nextMode === "remove") {
+                        const allowed = new Set(wsCurrentMemberUsers.map((u) => u.id));
+                        setWsMemberIds((prev) => prev.filter((id) => allowed.has(id)));
+                      }
+                    }}
                     modeOptions={MULTI_MODE_OPTIONS}
                     selectedUserIds={wsMemberIds}
                     onSelectedUserIdsChange={setWsMemberIds}
-                    users={users}
+                    users={wsMembersMode === "remove" ? wsCurrentMemberUsers : users}
                   />
 
                   <UserChecklistRule
                     title="Workspace managers"
                     helper="Promote members to manager (adds to workspace if needed) or demote back to member."
+                    emptyMessage="No current managers on the selected workspace(s)."
                     mode={wsManagersMode}
-                    onModeChange={(next) =>
-                      setWsManagersMode(next as "none" | "add" | "remove")
-                    }
+                    onModeChange={(next) => {
+                      const nextMode = next as "none" | "add" | "remove";
+                      setWsManagersMode(nextMode);
+                      if (nextMode === "remove") {
+                        const allowed = new Set(wsCurrentManagerUsers.map((u) => u.id));
+                        setWsManagerIds((prev) => prev.filter((id) => allowed.has(id)));
+                      }
+                    }}
                     modeOptions={MANAGER_MODE_OPTIONS}
                     selectedUserIds={wsManagerIds}
                     onSelectedUserIdsChange={setWsManagerIds}
-                    users={users}
+                    users={wsManagersMode === "remove" ? wsCurrentManagerUsers : users}
                   />
 
                   <SingleUserRule
@@ -1312,43 +1515,82 @@ export default function BulkMembersClient({
                       {selectedBreakdown.TASK + selectedBreakdown.SUB_TASK})
                     </h3>
                     <span className="text-[11px] text-muted">
-                      Updates Primary Assignee, Executives & Watchers cleanly
+                      Scoped to Workspace / Sub-workspace members ({taskHierarchyUsers.length} eligible)
                     </span>
                   </div>
 
+                  {taskHasMultiWorkspaceSpan && (
+                    <div className="rounded-lg border border-info-border bg-info-soft/40 px-3 py-2 text-[11.5px] text-foreground">
+                      Selected tasks belong to different Workspaces. Users marked{" "}
+                      <span className="font-semibold">k/n tasks</span> only update tasks where
+                      they are Workspace / Sub-workspace members.
+                    </div>
+                  )}
+
                   <SingleUserRule
                     title="Primary assignee"
-                    helper="Assign a primary owner across the selected tasks/sub-tasks."
+                    helper="Only members of the selected tasks' Workspace / Sub-workspace hierarchy can be assigned."
+                    emptyOptionLabel="No members in selected tasks' workspace hierarchy"
                     keepLabel="Keep current primary"
                     setLabel="Set primary assignee"
                     placeholder="Select primary assignee…"
                     mode={taskPrimaryMode}
-                    onModeChange={setTaskPrimaryMode}
+                    onModeChange={(next) => {
+                      setTaskPrimaryMode(next);
+                      if (next === "set" && taskPrimaryId && !taskHierarchyUsers.some((u) => u.id === taskPrimaryId)) {
+                        setTaskPrimaryId("");
+                      }
+                    }}
                     selectedUserId={taskPrimaryId}
                     onSelectedUserIdChange={setTaskPrimaryId}
-                    users={users}
+                    users={taskHierarchyUsers}
+                    badgeTextByUserId={taskHierarchyBadges}
                   />
 
                   <UserChecklistRule
                     title="Executives"
-                    helper="Add, remove, or replace executives on selected tasks & sub-tasks."
+                    helper="Add, remove, or replace executives (only Workspace / Sub-workspace hierarchy members for additions)."
+                    emptyMessage={
+                      taskExecutorsMode === "remove"
+                        ? "No executives are currently assigned on the selected task(s)."
+                        : "No eligible members in the selected tasks' Workspace / Sub-workspace hierarchy."
+                    }
                     mode={taskExecutorsMode}
-                    onModeChange={(next) => setTaskExecutorsMode(next as MultiUpdateMode)}
+                    onModeChange={(next) => {
+                      const nextMode = next as MultiUpdateMode;
+                      setTaskExecutorsMode(nextMode);
+                      const pool = nextMode === "remove" ? taskCurrentExecutorUsers : taskHierarchyUsers;
+                      const allowed = new Set(pool.map((u) => u.id));
+                      setTaskExecutorIds((prev) => prev.filter((id) => allowed.has(id)));
+                    }}
                     modeOptions={MULTI_MODE_OPTIONS}
                     selectedUserIds={taskExecutorIds}
                     onSelectedUserIdsChange={setTaskExecutorIds}
-                    users={users}
+                    users={taskExecutorsMode === "remove" ? taskCurrentExecutorUsers : taskHierarchyUsers}
+                    badgeTextByUserId={taskExecutorsMode === "remove" ? undefined : taskHierarchyBadges}
                   />
 
                   <UserChecklistRule
                     title="Watchers"
-                    helper="Add, remove, or replace watchers (active executives keep executive role)."
+                    helper="Add, remove, or replace watchers (only Workspace / Sub-workspace hierarchy members for additions)."
+                    emptyMessage={
+                      taskWatchersMode === "remove"
+                        ? "No watchers are currently assigned on the selected task(s)."
+                        : "No eligible members in the selected tasks' Workspace / Sub-workspace hierarchy."
+                    }
                     mode={taskWatchersMode}
-                    onModeChange={(next) => setTaskWatchersMode(next as MultiUpdateMode)}
+                    onModeChange={(next) => {
+                      const nextMode = next as MultiUpdateMode;
+                      setTaskWatchersMode(nextMode);
+                      const pool = nextMode === "remove" ? taskCurrentWatcherUsers : taskHierarchyUsers;
+                      const allowed = new Set(pool.map((u) => u.id));
+                      setTaskWatcherIds((prev) => prev.filter((id) => allowed.has(id)));
+                    }}
                     modeOptions={MULTI_MODE_OPTIONS}
                     selectedUserIds={taskWatcherIds}
                     onSelectedUserIdsChange={setTaskWatcherIds}
-                    users={users}
+                    users={taskWatchersMode === "remove" ? taskCurrentWatcherUsers : taskHierarchyUsers}
+                    badgeTextByUserId={taskWatchersMode === "remove" ? undefined : taskHierarchyBadges}
                   />
                 </section>
               )}

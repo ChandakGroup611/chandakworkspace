@@ -1,28 +1,55 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
-import { 
-  Bell, 
-  CheckCircle2, 
-  Trash2, 
-  ExternalLink, 
-  ShieldAlert, 
+import {
+  Bell,
+  Car,
+  Check,
+  CheckCircle2,
+  CheckSquare,
+  ChevronDown,
+  ChevronUp,
+  ClipboardCheck,
+  Compass,
+  ExternalLink,
+  FileCheck2,
+  FolderKanban,
+  Loader2,
+  MapPin,
+  MessageSquare,
+  Settings2,
+  ShieldAlert,
+  ShieldCheck,
+  Ticket,
+  Trash2,
+  UserCheck,
+  Video,
+  Wallet,
   X,
-  Layers,
-  Sparkles
 } from "lucide-react";
 import { EnterpriseDrawerShell } from "@/components/ui/enterprise/EnterpriseDrawerShell";
 import { useProfile, usePermissions } from "@/hooks/usePermissions";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { deleteQueueNotification, clearAllQueueNotifications } from "@/lib/actions/notifications";
+import {
+  clearAllQueueNotifications,
+  deleteQueueNotification,
+  fetchNotificationFeedAction,
+  markAllQueueNotificationsReadAction,
+  markQueueNotificationReadAction,
+} from "@/lib/actions/notifications";
 import { AppButton } from "@/components/ui/AppButton";
-import { formatNotificationDisplay } from "@/lib/notifications/format-notification";
+import { formatDateTime } from "@/components/ui/data";
+import {
+  formatNotificationDisplay,
+  MODULE_STYLE_MAP,
+  type CanonicalModuleKey,
+} from "@/lib/notifications/format-notification";
 
 export interface NotificationItem {
   id: string;
+  source?: "queue" | "task_notif";
   entity_type: string;
   entity_id: string;
   module: string;
@@ -36,182 +63,169 @@ export interface NotificationItem {
   created_at: string;
   actor_name?: string;
   resolved_entity_label?: string;
+  resolved_entity_code?: string;
+  resolved_location?: string;
 }
+
+const MODULE_ICON_MAP: Record<CanonicalModuleKey, React.ElementType> = {
+  tasks: CheckSquare,
+  workspaces: FolderKanban,
+  tickets: Ticket,
+  requirements: FileCheck2,
+  designs: Compass,
+  meets: Video,
+  vehicles: Car,
+  amc: ShieldCheck,
+  budget: Wallet,
+  audit: ClipboardCheck,
+  messenger: MessageSquare,
+  system: Settings2,
+};
+
+const PAGE_SIZE = 30;
 
 export default function RealtimeNotificationsDrawer() {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const [mounted, setMounted] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
-  const [activeFilter, setActiveFilter] = useState<"ALL" | "UNREAD" | "CRITICAL">("UNREAD");
+  const [activeFilter, setActiveFilter] = useState<"UNREAD" | "CRITICAL" | "ALL">("UNREAD");
+  const [moduleFilter, setModuleFilter] = useState<string>("ALL");
   const [toasts, setToasts] = useState<NotificationItem[]>([]);
-  
+
   const { data: profile } = useProfile();
   const { roleCode } = usePermissions();
   const currentUserId = profile?.id;
-  const queryClient = useQueryClient();
 
-  const [localNotifications, setLocalNotifications] = useState<NotificationItem[]>([]);
+  const [items, setItems] = useState<NotificationItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [totalMatching, setTotalMatching] = useState(0);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [criticalCount, setCriticalCount] = useState(0);
+  const [allCount, setAllCount] = useState(0);
+  const [moduleCounts, setModuleCounts] = useState<Record<string, number>>({});
+  const [expandedDetailsIds, setExpandedDetailsIds] = useState<Set<string>>(new Set());
 
-  const { data: fetchedNotifications, isLoading: loading } = useQuery({
-    queryKey: ['notifications', currentUserId],
-    enabled: !!currentUserId,
-    queryFn: async () => {
-      let query = supabase
-        .from("notification_queue")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(40);
+  const loadFeed = useCallback(
+    async (opts?: { reset?: boolean; currentOffset?: number }) => {
+      if (!currentUserId) return;
+      const reset = opts?.reset ?? true;
+      const nextOffset = reset ? 0 : (opts?.currentOffset ?? items.length);
 
-      if (profile?.created_at) {
-        query = query.gte("created_at", profile.created_at);
+      if (reset) setLoading(true);
+      else setLoadingMore(true);
+
+      try {
+        const res = await fetchNotificationFeedAction({
+          filter: activeFilter,
+          moduleFilter,
+          offset: nextOffset,
+          limit: PAGE_SIZE,
+        });
+
+        setUnreadCount(res.unreadCount);
+        setCriticalCount(res.criticalCount);
+        setAllCount(res.allCount);
+        setTotalMatching(res.totalMatching);
+        setModuleCounts(res.moduleCounts);
+        setHasMore(res.hasMore);
+
+        if (reset) {
+          setItems(res.items as NotificationItem[]);
+        } else {
+          setItems((prev) => {
+            const seen = new Set(prev.map((p) => p.id));
+            const merged = [...prev];
+            for (const row of res.items as NotificationItem[]) {
+              if (!seen.has(row.id)) merged.push(row);
+            }
+            return merged;
+          });
+        }
+      } catch (err) {
+        console.error("[NotificationsDrawer] Failed to fetch feed:", err);
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
       }
-
-      if (roleCode === "SUPER_ADMIN") {
-        query = query.or(`target_user_id.eq.${currentUserId},target_user_id.eq.GLOBAL_OPS`);
-      } else {
-        query = query.eq("target_user_id", currentUserId);
-      }
-
-      const { data, error } = await query;
-
-      if (error) throw error;
-      
-      const rawData = data || [];
-      if (rawData.length === 0) return [];
-
-      const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-      const rawActorIds = [...new Set(rawData.map((n: any) => n.actor).filter(Boolean))];
-      const validActorUuids = rawActorIds.filter((id) => typeof id === "string" && UUID_REGEX.test(id));
-
-      // Batch-resolve UUID entity_id labels for rows that lack a human payload.title
-      const taskUuids = new Set<string>();
-      const workspaceUuids = new Set<string>();
-      const designUuids = new Set<string>();
-      const ticketUuids = new Set<string>();
-
-      for (const n of rawData) {
-        if (n.payload?.title) continue;
-        const eid = typeof n.entity_id === "string" ? n.entity_id.trim() : "";
-        if (!UUID_REGEX.test(eid)) continue;
-        const mod = String(n.module || "").toLowerCase();
-        const etype = String(n.entity_type || "").toLowerCase();
-        if (mod.includes("workspace") || etype === "workspace") workspaceUuids.add(eid);
-        else if (mod.includes("design") || etype.includes("drawing")) designUuids.add(eid);
-        else if (mod.includes("ticket") || etype === "ticket") ticketUuids.add(eid);
-        else taskUuids.add(eid);
-      }
-
-      const [userRes, tasksRes, workspacesRes, designsRes, ticketsRes] = await Promise.all([
-        validActorUuids.length > 0
-          ? supabase.from("user_master").select("id, full_name").in("id", validActorUuids)
-          : Promise.resolve({ data: [] as any[] }),
-        taskUuids.size > 0
-          ? supabase.from("tasks").select("id, subject").in("id", Array.from(taskUuids)).eq("is_deleted", false)
-          : Promise.resolve({ data: [] as any[] }),
-        workspaceUuids.size > 0
-          ? supabase.from("workspaces").select("id, workspace_name, workspace_code").in("id", Array.from(workspaceUuids)).eq("is_deleted", false)
-          : Promise.resolve({ data: [] as any[] }),
-        designUuids.size > 0
-          ? supabase.from("dmac_drawings").select("id, drawing_number, title").in("id", Array.from(designUuids)).is("deleted_at", null)
-          : Promise.resolve({ data: [] as any[] }),
-        ticketUuids.size > 0
-          ? supabase.from("tickets").select("id, code, title").in("id", Array.from(ticketUuids)).eq("is_deleted", false)
-          : Promise.resolve({ data: [] as any[] }),
-      ]);
-
-      const userMap: Record<string, string> = {};
-      for (const u of userRes.data || []) userMap[u.id] = u.full_name;
-
-      const entityLabelMap: Record<string, string> = {};
-      for (const t of tasksRes.data || []) if (t.subject) entityLabelMap[t.id] = t.subject;
-      for (const w of workspacesRes.data || []) {
-        if (w.workspace_name) entityLabelMap[w.id] = w.workspace_name;
-        else if (w.workspace_code) entityLabelMap[w.id] = w.workspace_code;
-      }
-      for (const d of designsRes.data || []) {
-        entityLabelMap[d.id] = [d.drawing_number, d.title].filter(Boolean).join(" · ");
-      }
-      for (const tk of ticketsRes.data || []) {
-        entityLabelMap[tk.id] = [tk.code, tk.title].filter(Boolean).join(" · ");
-      }
-
-      const activeTaskSet = new Set((tasksRes.data || []).map((t: any) => t.id));
-      const activeDesignSet = new Set((designsRes.data || []).map((d: any) => d.id));
-
-      return rawData
-        .filter((n: any) => {
-          const eid = n.entity_id;
-          if (!eid) return true;
-          if (taskUuids.has(eid) && !activeTaskSet.has(eid)) return false;
-          if (designUuids.has(eid) && !activeDesignSet.has(eid)) return false;
-          return true;
-        })
-        .map((n: any) => ({
-          ...n,
-          actor_name: userMap[n.actor] || n.actor,
-          resolved_entity_label: entityLabelMap[n.entity_id] || undefined,
-        }));
     },
-    staleTime: 60000,
-  });
+    [currentUserId, activeFilter, moduleFilter, items.length]
+  );
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  // Sync fetched data to local state
+  // Load initial summary and refresh whenever filter/moduleFilter changes
   useEffect(() => {
-    if (fetchedNotifications) {
-      setLocalNotifications(fetchedNotifications);
-    }
-  }, [fetchedNotifications]);
+    if (!mounted || !currentUserId) return;
+    loadFeed({ reset: true });
+  }, [mounted, currentUserId, activeFilter, moduleFilter]);
 
-  // Realtime subscription active for the badge count
+  // Realtime subscription active for live updates & badge accuracy
   useEffect(() => {
-    if (mounted && currentUserId) {
-      const channelId = `global_notification_buffer_${currentUserId}_${Date.now()}`;
-      const channel = supabase
-        .channel(channelId)
-        .on(
-          "postgres_changes",
-          { event: "INSERT", schema: "public", table: "notification_queue" },
-          (payload: any) => {
-            const newItem = payload.new as NotificationItem;
-            
-            const isGlobal = newItem.target_user_id === 'GLOBAL_OPS';
-            if (newItem.target_user_id === currentUserId || (isGlobal && roleCode === 'SUPER_ADMIN')) {
-              setLocalNotifications(prev => [newItem, ...prev]);
-            }
+    if (!mounted || !currentUserId) return;
+    const channelId = `global_notification_buffer_${currentUserId}_${Date.now()}`;
+    const channel = supabase
+      .channel(channelId)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "notification_queue" },
+        (payload: any) => {
+          const newItem = payload.new as NotificationItem;
+          const isGlobal = newItem.target_user_id === "GLOBAL_OPS";
+          if (
+            newItem.target_user_id === currentUserId ||
+            (newItem as any).recipient_id === currentUserId ||
+            (isGlobal && roleCode === "SUPER_ADMIN")
+          ) {
+            loadFeed({ reset: true });
           }
-        )
-        .subscribe();
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "task_notifications",
+          filter: `user_id=eq.${currentUserId}`,
+        },
+        () => {
+          loadFeed({ reset: true });
+        }
+      )
+      .subscribe();
 
-      return () => {
-        supabase.removeChannel(channel);
-      };
-    }
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [mounted, currentUserId, roleCode]);
 
-  const handleConsumeNotification = async (item: NotificationItem) => {
-    setLocalNotifications(prev => prev.filter(n => n.id !== item.id));
-    queryClient.setQueryData(['notifications', currentUserId], (old: any) => old?.filter((n: any) => n.id !== item.id));
+  const handleOpenNotification = async (item: NotificationItem) => {
+    const view = formatNotificationDisplay(item);
 
-    try {
-      await deleteQueueNotification(item.id);
+    if (!item.is_read) {
+      setItems((prev) =>
+        activeFilter === "UNREAD"
+          ? prev.filter((n) => n.id !== item.id)
+          : prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n))
+      );
+      setUnreadCount((c) => Math.max(0, c - 1));
+      if (item.priority_level === "CRITICAL") {
+        setCriticalCount((c) => Math.max(0, c - 1));
+      }
+      try {
+        await markQueueNotificationReadAction(item.id, item.source);
+      } catch (e) {
+        console.error("[Notifications] mark read error:", e);
+      }
+    }
 
-      await supabase.from("notification_history").insert([{
-        original_notification_id: item.id.length === 36 ? item.id : "00000000-0000-0000-0000-000000000001",
-        entity_type: item.entity_type,
-        entity_id: item.entity_id,
-        action_type: item.action_type,
-        actor: item.actor,
-        target_user_id: item.target_user_id
-      }]);
-    } catch (e) {}
-
-    if (item.redirect_url) {
-      const target = item.redirect_url.trim();
+    if (view.redirectPath) {
+      const target = view.redirectPath;
       const messengerMatch = target.match(/#messenger:([a-zA-Z0-9-]+)/);
       if (messengerMatch) {
         window.location.hash = `messenger:${messengerMatch[1]}`;
@@ -219,264 +233,564 @@ export default function RealtimeNotificationsDrawer() {
         setIsOpen(false);
         return;
       }
-      if (mounted) {
-        router.push(target);
-        setIsOpen(false);
-      } else {
-        window.location.href = target;
-      }
+      setIsOpen(false);
+      router.push(target);
     }
   };
 
-  const handleDismissNotification = async (e: React.MouseEvent, id: string) => {
+  const handleMarkSingleRead = async (e: React.MouseEvent, item: NotificationItem) => {
     e.stopPropagation();
-    setLocalNotifications(prev => prev.filter(n => n.id !== id));
-    queryClient.setQueryData(['notifications', currentUserId], (old: any) => old?.filter((n: any) => n.id !== id));
+    if (item.is_read) return;
+    setItems((prev) =>
+      activeFilter === "UNREAD"
+        ? prev.filter((n) => n.id !== item.id)
+        : prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n))
+    );
+    setUnreadCount((c) => Math.max(0, c - 1));
+    if (item.priority_level === "CRITICAL") {
+      setCriticalCount((c) => Math.max(0, c - 1));
+    }
     try {
-      await deleteQueueNotification(id);
-    } catch (e) {
-      console.error(e);
+      await markQueueNotificationReadAction(item.id, item.source);
+    } catch (err) {
+      console.error(err);
     }
   };
 
-  const markAllAsRead = async () => {
-    setLocalNotifications(prev => prev.filter(n => n.is_read));
-    queryClient.setQueryData(['notifications', currentUserId], (old: any) => old?.filter((n: any) => n.is_read));
+  const handleDismissNotification = async (
+    e: React.MouseEvent,
+    item: NotificationItem
+  ) => {
+    e.stopPropagation();
+    setItems((prev) => prev.filter((n) => n.id !== item.id));
+    setTotalMatching((c) => Math.max(0, c - 1));
+    setAllCount((c) => Math.max(0, c - 1));
+    if (!item.is_read) {
+      setUnreadCount((c) => Math.max(0, c - 1));
+      if (item.priority_level === "CRITICAL") setCriticalCount((c) => Math.max(0, c - 1));
+    }
+    try {
+      await deleteQueueNotification(item.id, item.source);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    if (unreadCount === 0) return;
+    setUnreadCount(0);
+    setCriticalCount(0);
+    if (activeFilter === "UNREAD") {
+      setItems([]);
+      setTotalMatching(0);
+      setHasMore(false);
+    } else {
+      setItems((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    }
+    try {
+      await markAllQueueNotificationsReadAction();
+      await loadFeed({ reset: true });
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleClearAll = async () => {
+    setItems([]);
+    setTotalMatching(0);
+    setUnreadCount(0);
+    setCriticalCount(0);
+    setAllCount(0);
+    setModuleCounts({});
+    setHasMore(false);
     try {
       await clearAllQueueNotifications();
-    } catch (e) {
-      console.error(e);
+    } catch (err) {
+      console.error(err);
     }
   };
 
-  const unreadCount = localNotifications.filter(n => !n.is_read).length;
-  const criticalCount = localNotifications.filter(n => n.priority_level === "CRITICAL" && !n.is_read).length;
+  const toggleExpandedDetails = (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    setExpandedDetailsIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
-  const filteredItems = localNotifications.filter(n => {
-    if (activeFilter === "UNREAD") return !n.is_read;
-    if (activeFilter === "CRITICAL") return n.priority_level === "CRITICAL";
-    return true;
-  });
+  const availableModuleTabs = useMemo(() => {
+    const order: CanonicalModuleKey[] = [
+      "tasks",
+      "workspaces",
+      "tickets",
+      "requirements",
+      "designs",
+      "meets",
+      "vehicles",
+      "amc",
+      "budget",
+      "audit",
+      "messenger",
+      "system",
+    ];
+    return order.filter((k) => (moduleCounts[k] || 0) > 0 || moduleFilter === k);
+  }, [moduleCounts, moduleFilter]);
 
   return (
     <>
-      <button 
+      <AppButton
         type="button"
-        aria-label="Toggle notifications stream"
-        onClick={() => setIsOpen(!isOpen)}
-        className="relative inline-flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-surface-hover hover:text-foreground"
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Open notifications"
+        onClick={() => {
+          const next = !isOpen;
+          setIsOpen(next);
+          if (next) loadFeed({ reset: true });
+        }}
+        className="relative"
       >
-        <Bell className={`h-4 w-4 ${unreadCount > 0 ? "text-warning" : ""}`} />
+        <Bell className={`h-4 w-4 ${unreadCount > 0 ? "text-primary" : "text-muted"}`} />
         {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-warning px-1 text-[11px] font-semibold text-primary-foreground shadow-xs ring-2 ring-surface font-mono leading-none z-10">
-            {unreadCount > 99 ? '99+' : unreadCount}
+          <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-semibold text-primary-foreground shadow-xs ring-2 ring-surface font-mono leading-none z-10">
+            {unreadCount > 99 ? "99+" : unreadCount}
           </span>
         )}
-      </button>
+      </AppButton>
 
-      {/* Mobile Toast Notification Overlay */}
-      {mounted && createPortal(
-        <div className="fixed top-6 right-6 z-[var(--z-toast)] flex flex-col gap-3 w-full max-w-sm px-4 pointer-events-none">
-          {toasts.map(toast => {
-            const isCritical = toast.priority_level === "CRITICAL";
-            const view = formatNotificationDisplay(toast);
-            
-            return (
-              <div
-                key={toast.id}
-                className="pointer-events-auto flex items-start gap-3 rounded-xl p-3.5 bg-elevated border border-border text-foreground shadow-md transition-colors hover:bg-surface-hover group animate-in slide-in-from-right-12 duration-200"
-              >
-                <button
-                  type="button"
-                  onClick={() => handleConsumeNotification(toast)}
-                  className="flex-1 flex items-start gap-3 text-left bg-transparent border-0 p-0 cursor-pointer min-w-0"
+      {/* Live Toast Notification Overlay */}
+      {mounted &&
+        toasts.length > 0 &&
+        createPortal(
+          <div className="fixed top-6 right-6 z-[var(--z-toast)] flex flex-col gap-3 w-full max-w-sm px-4 pointer-events-none">
+            {toasts.map((toast) => {
+              const isCritical = toast.priority_level === "CRITICAL";
+              const view = formatNotificationDisplay(toast);
+              const ModIcon = isCritical ? ShieldAlert : MODULE_ICON_MAP[view.moduleKey];
+
+              return (
+                <div
+                  key={toast.id}
+                  className={`pointer-events-auto flex items-start gap-3 rounded-xl p-3.5 bg-surface border border-border border-l-[3px] ${
+                    isCritical ? "border-l-danger" : view.style.borderAccent
+                  } text-foreground shadow-lg transition-colors hover:bg-surface-hover group animate-in slide-in-from-right-12 duration-200`}
                 >
-                  <div className="shrink-0 mt-0.5">
-                    <div className={`p-2 rounded-lg ${
-                      isCritical 
-                        ? "bg-danger-soft text-danger border border-danger-border" 
-                        : "bg-warning-soft text-warning border border-warning-border"
-                    }`}>
-                      {isCritical ? <ShieldAlert className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => handleOpenNotification(toast)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        handleOpenNotification(toast);
+                      }
+                    }}
+                    className="flex-1 flex items-start gap-3 text-left cursor-pointer min-w-0 focus-visible:outline-2 focus-visible:outline-ring rounded-md"
+                  >
+                    <div
+                      className={`shrink-0 mt-0.5 p-2 rounded-lg border ${
+                        isCritical
+                          ? "bg-danger-soft text-danger-text border-danger-border"
+                          : view.style.iconBoxClass
+                      }`}
+                    >
+                      <ModIcon className="h-4 w-4" aria-hidden />
                     </div>
-                  </div>
-                  <div className="flex-1 min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                      {view.badgeCode && (
-                        <span className="font-mono font-medium text-foreground">{view.badgeCode}</span>
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <span className={`rounded border px-1.5 py-0.5 font-medium ${view.style.pillClass}`}>
+                          {view.moduleLabel}
+                        </span>
+                        {view.badgeCode && (
+                          <span className="font-mono font-medium text-muted">{view.badgeCode}</span>
+                        )}
+                      </div>
+                      <h4 className="text-xs font-semibold leading-snug text-foreground break-words">
+                        {view.title}
+                      </h4>
+                      {view.remark && (
+                        <p className="text-xs text-muted line-clamp-2 break-words">{view.remark}</p>
                       )}
-                      <span className={`font-medium ${isCritical ? 'text-danger' : 'text-warning'}`}>
-                        {view.moduleLabel}
-                      </span>
-                    </div>
-                    <h4 className="text-xs font-semibold leading-snug text-foreground break-words">
-                      {view.title}
-                    </h4>
-                    <p className="text-xs text-muted leading-relaxed line-clamp-2 break-words">
-                      {view.message}
-                    </p>
-                    <div className="flex items-center justify-between text-[11px] pt-1 border-t border-border mt-1 text-muted">
-                      <span>Actor: <strong className="font-medium text-foreground">{view.actorLabel}</strong></span>
-                      <span className={`${isCritical ? 'text-danger' : 'text-warning'} font-medium group-hover:underline`}>View details &rarr;</span>
+                      <div className="flex items-center justify-between text-[11px] pt-1 border-t border-border mt-1 text-muted">
+                        <span>By: <strong className="font-medium text-foreground">{view.actorLabel}</strong></span>
+                        <span className="text-primary font-medium group-hover:underline">Open &rarr;</span>
+                      </div>
                     </div>
                   </div>
-                </button>
 
-                <div className="shrink-0">
-                  <AppButton 
+                  <AppButton
+                    type="button"
                     variant="ghost"
-                    size="icon"
+                    size="icon-sm"
                     aria-label="Dismiss toast"
                     onClick={(e) => {
                       e.stopPropagation();
-                      setToasts(prev => prev.filter(t => t.id !== toast.id));
+                      setToasts((prev) => prev.filter((t) => t.id !== toast.id));
                     }}
-                    className="h-5 w-5 p-0"
                   >
                     <X className="h-3.5 w-3.5" />
                   </AppButton>
                 </div>
-              </div>
-            );
-          })}
-        </div>,
-        document.body
-      )}
+              );
+            })}
+          </div>,
+          document.body
+        )}
 
       {isOpen && (
         <EnterpriseDrawerShell
           title={
             <div className="flex items-center gap-2">
-              <div className="p-1.5 rounded-lg bg-accent-soft text-primary shrink-0">
-                <Sparkles className="h-4 w-4" />
+              <div className="p-1.5 rounded-lg bg-accent-soft text-accent-soft-text shrink-0">
+                <Bell className="h-4 w-4" aria-hidden />
               </div>
-              <span className="text-sm font-semibold text-heading">Activity</span>
+              <span className="text-sm font-semibold text-heading">Notifications</span>
             </div>
           }
-          subtitle="Live database mutations"
+          subtitle="Module activity, remarks & assignments"
           onClose={() => setIsOpen(false)}
-          size="sm"
+          size="md"
           footer={
-            <div className="w-full p-2 text-xs text-muted flex items-center justify-between gap-2">
-              <span>Auto-redirect anchors bound instantly</span>
-              <ExternalLink className="h-3 w-3 text-muted" />
+            <div className="w-full px-1 py-1.5 text-xs text-muted flex flex-wrap items-center justify-between gap-2">
+              <span className="tabular-nums">
+                Showing {items.length} of {totalMatching} matching ({allCount} total)
+              </span>
+              {allCount > 0 && (
+                <AppButton
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={handleClearAll}
+                  className="text-danger-text hover:bg-danger-soft"
+                >
+                  Clear all
+                </AppButton>
+              )}
             </div>
           }
         >
           <div className="flex flex-col h-full space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="p-1 rounded-lg flex items-center gap-1 bg-sunken border border-border">
+            {/* Top Status Filters + Mark All Read */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="p-1 rounded-lg flex flex-wrap items-center gap-1 bg-sunken border border-border">
                 <AppButton
+                  type="button"
                   size="sm"
                   variant={activeFilter === "UNREAD" ? "primary" : "ghost"}
                   onClick={() => setActiveFilter("UNREAD")}
-                  className="h-7 text-xs font-medium px-2.5"
+                  className="h-8 text-xs font-medium px-2.5"
                 >
                   Unread ({unreadCount})
                 </AppButton>
                 <AppButton
+                  type="button"
                   size="sm"
                   variant={activeFilter === "CRITICAL" ? "primary" : "ghost"}
                   onClick={() => setActiveFilter("CRITICAL")}
-                  className="h-7 text-xs font-medium px-2.5"
+                  className="h-8 text-xs font-medium px-2.5"
                 >
-                  Escalations ({criticalCount})
+                  Urgent ({criticalCount})
                 </AppButton>
                 <AppButton
+                  type="button"
                   size="sm"
                   variant={activeFilter === "ALL" ? "primary" : "ghost"}
                   onClick={() => setActiveFilter("ALL")}
-                  className="h-7 text-xs font-medium px-2.5"
+                  className="h-8 text-xs font-medium px-2.5"
                 >
-                  All ({localNotifications.length})
+                  All ({allCount})
                 </AppButton>
               </div>
-              
+
               {unreadCount > 0 && (
                 <AppButton
+                  type="button"
                   variant="outline"
                   size="sm"
-                  onClick={markAllAsRead}
-                  className="h-7 text-xs font-medium"
+                  onClick={handleMarkAllRead}
+                  leftIcon={<Check className="h-3.5 w-3.5" />}
+                  className="h-8 text-xs font-medium"
                 >
-                  Clear badges
+                  Mark all read
                 </AppButton>
               )}
             </div>
 
-            <div className="flex-1 space-y-2 pb-4 overflow-y-auto">
+            {/* Module Color Filter Pills */}
+            {availableModuleTabs.length > 0 && (
+              <div
+                role="tablist"
+                aria-label="Filter by module"
+                className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar"
+              >
+                <AppButton
+                  type="button"
+                  size="sm"
+                  variant={moduleFilter === "ALL" ? "primary" : "secondary"}
+                  onClick={() => setModuleFilter("ALL")}
+                  className="h-7 px-2.5 text-[11px] shrink-0"
+                >
+                  All modules
+                </AppButton>
+                {availableModuleTabs.map((modKey) => {
+                  const spec = MODULE_STYLE_MAP[modKey];
+                  const ModIcon = MODULE_ICON_MAP[modKey];
+                  const active = moduleFilter === modKey;
+                  return (
+                    <AppButton
+                      key={modKey}
+                      type="button"
+                      size="sm"
+                      variant={active ? "primary" : "outline"}
+                      onClick={() => setModuleFilter(active ? "ALL" : modKey)}
+                      className="h-7 px-2.5 text-[11px] shrink-0 gap-1.5"
+                    >
+                      <ModIcon className="h-3 w-3" aria-hidden />
+                      <span>{spec.shortLabel}</span>
+                      <span
+                        className={`rounded px-1 text-[10px] tabular-nums ${
+                          active ? "bg-surface/20" : "bg-sunken text-subtle"
+                        }`}
+                      >
+                        {moduleCounts[modKey] || 0}
+                      </span>
+                    </AppButton>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Feed List */}
+            <div className="flex-1 space-y-2.5 pb-4 overflow-y-auto pr-0.5">
               {loading ? (
-                <div className="space-y-2 py-4">
-                  {[1, 2, 3].map(i => (
-                    <div key={i} className="h-14 rounded-lg animate-pulse border bg-surface border-border" />
+                <div className="space-y-2.5 py-2">
+                  {[1, 2, 3, 4].map((i) => (
+                    <div key={i} className="h-24 rounded-lg animate-pulse border bg-surface border-border" />
                   ))}
                 </div>
-              ) : filteredItems.length === 0 ? (
-                <div className="text-center py-12 space-y-1.5 text-muted">
-                  <CheckCircle2 className="h-5 w-5 mx-auto text-success" />
-                  <span className="text-xs font-medium block">Zero pending items</span>
+              ) : items.length === 0 ? (
+                <div className="text-center py-12 space-y-2 text-muted">
+                  <CheckCircle2 className="h-6 w-6 mx-auto text-success" />
+                  <p className="text-xs font-medium text-foreground">No notifications here</p>
+                  <p className="text-[11px] text-muted">
+                    {activeFilter === "UNREAD"
+                      ? "Switch to All or another module filter to review older updates."
+                      : "New activity across your modules will appear here."}
+                  </p>
                 </div>
               ) : (
-                filteredItems.map(item => {
-                  const isCritical = item.priority_level === "CRITICAL";
-                  const view = formatNotificationDisplay(item);
+                <>
+                  {items.map((item) => {
+                    const isCritical = item.priority_level === "CRITICAL";
+                    const view = formatNotificationDisplay(item);
+                    const ModIcon = isCritical ? ShieldAlert : MODULE_ICON_MAP[view.moduleKey];
+                    const isExpanded = expandedDetailsIds.has(item.id);
 
-                  return (
-                    <div
-                      key={item.id}
-                      className={`p-2.5 rounded-lg border text-left transition-colors relative group flex gap-2.5 ${
-                        !item.is_read 
-                          ? isCritical 
-                            ? "bg-danger-soft border-danger-border" 
-                            : "bg-warning-soft border-warning-border"
-                          : "bg-surface border-border hover:bg-surface-hover"
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleConsumeNotification(item)}
-                        className="flex-1 flex gap-2.5 text-left bg-transparent border-0 p-0 cursor-pointer min-w-0"
+                    return (
+                      <div
+                        key={item.id}
+                        className={`rounded-lg border border-l-[3px] transition-colors ${
+                          isCritical
+                            ? "border-danger-border border-l-danger bg-danger-soft/25"
+                            : `border-border ${view.style.borderAccent} ${
+                                !item.is_read ? "bg-elevated shadow-2xs" : "bg-surface/75 opacity-90"
+                              }`
+                        }`}
                       >
-                        <div className="shrink-0 mt-0.5">
-                          <div className={`p-1.5 rounded-md ${
-                            isCritical ? "bg-danger-soft text-danger" : "bg-warning-soft text-warning"
-                          }`}>
-                            {isCritical ? <ShieldAlert className="h-3.5 w-3.5" /> : <Layers className="h-3.5 w-3.5" />}
-                          </div>
-                        </div>
-                        <div className="flex-1 min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                            <span className="font-semibold text-foreground break-words leading-snug">{view.title}</span>
-                            {view.badgeCode && (
-                              <span className="font-mono text-[10px] text-muted">{view.badgeCode}</span>
-                            )}
-                            <span className="text-muted">&bull;</span>
-                            <span className={`font-medium ${isCritical ? 'text-danger' : 'text-warning'}`}>{view.moduleLabel}</span>
-                          </div>
-                          <p className={`text-xs leading-relaxed break-words line-clamp-3 ${!item.is_read ? "text-foreground/90" : "text-muted"}`}>
-                            {view.message}
-                          </p>
-                          <div className="flex items-center justify-between text-[11px] pt-1 border-t border-border mt-1 text-muted">
-                            <span>Actor: <strong className="font-medium text-foreground">{view.actorLabel}</strong></span>
-                            <span>{new Date(item.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                          </div>
-                        </div>
-                      </button>
+                        <div className="p-3 space-y-2">
+                          {/* Row 1: Module Icon, Module Pill, Action, Ref Code, Date & Time */}
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                              <span
+                                className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${
+                                  isCritical
+                                    ? "bg-danger-soft text-danger-text border-danger-border"
+                                    : view.style.iconBoxClass
+                                }`}
+                              >
+                                <ModIcon className="h-3.5 w-3.5" aria-hidden />
+                              </span>
+                              <span
+                                className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-semibold ${
+                                  isCritical
+                                    ? "bg-danger-soft text-danger-text border-danger-border"
+                                    : view.style.pillClass
+                                }`}
+                              >
+                                {view.moduleLabel}
+                              </span>
+                              <span className="rounded bg-sunken px-1.5 py-0.5 text-[11px] font-medium text-subtle">
+                                {view.actionLabel}
+                              </span>
+                              {view.badgeCode && (
+                                <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-foreground">
+                                  {view.badgeCode}
+                                </span>
+                              )}
+                            </div>
 
-                      <div className="shrink-0 flex items-start pt-0.5">
-                        <AppButton 
-                          variant="ghost" 
-                          size="icon"
-                          aria-label="Delete notification"
-                          onClick={(e) => handleDismissNotification(e, item.id)} 
-                          className="opacity-0 group-hover:opacity-100 h-6 w-6 p-0 text-muted hover:text-danger rounded"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </AppButton>
+                            <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0 ml-auto">
+                              {!item.is_read && (
+                                <span
+                                  className={`h-2 w-2 rounded-full ${
+                                    isCritical ? "bg-danger" : view.style.dotClass
+                                  }`}
+                                  title="Unread"
+                                />
+                              )}
+                              <time
+                                dateTime={item.created_at}
+                                className="text-[11px] text-muted tabular-nums whitespace-nowrap"
+                              >
+                                {formatDateTime(item.created_at)}
+                              </time>
+                            </div>
+                          </div>
+
+                          {/* Row 2: Clickable Title & Reference Details */}
+                          <div
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => handleOpenNotification(item)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                handleOpenNotification(item);
+                              }
+                            }}
+                            className="cursor-pointer space-y-1.5 rounded-md p-1 -m-1 hover:bg-surface-hover/70 focus-visible:outline-2 focus-visible:outline-ring"
+                          >
+                            <h4 className="text-[13px] font-semibold leading-snug text-foreground break-words">
+                              {view.title}
+                            </h4>
+
+                            {view.location && (
+                              <div className="flex items-center gap-1.5 text-[11.5px] text-subtle">
+                                <MapPin className="h-3 w-3 shrink-0 text-muted" aria-hidden />
+                                <span className="truncate" title={view.location}>
+                                  {view.location}
+                                </span>
+                              </div>
+                            )}
+
+                            {view.actionDetail && (
+                              <div className="text-[11.5px] font-medium text-foreground/90">
+                                {view.actionDetail}
+                              </div>
+                            )}
+
+                            {view.remark && (
+                              <div className="rounded-md border border-border/80 bg-sunken/70 px-2.5 py-1.5 text-xs text-foreground/90 break-words">
+                                <span className="font-semibold text-subtle">Remark: </span>
+                                <span className={isExpanded ? "" : "line-clamp-2"}>{view.remark}</span>
+                              </div>
+                            )}
+
+                            {view.detailsText && (isExpanded || !view.remark) && (
+                              <p
+                                className={`text-xs leading-relaxed text-muted break-words ${
+                                  isExpanded ? "" : "line-clamp-2"
+                                }`}
+                              >
+                                {view.detailsText}
+                              </p>
+                            )}
+                          </div>
+
+                          {/* Row 3: Actor, Expand Toggle & Actions */}
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-border/70 text-[11px] text-muted">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <UserCheck className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden />
+                              <span className="truncate">
+                                By <strong className="font-semibold text-foreground">{view.actorLabel}</strong>
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1 sm:shrink-0">
+                              {(view.detailsText || (view.remark && view.remark.length > 90)) && (
+                                <AppButton
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={(e) => toggleExpandedDetails(e, item.id)}
+                                  className="h-7 px-2 text-[11px]"
+                                  rightIcon={
+                                    isExpanded ? (
+                                      <ChevronUp className="h-3 w-3" />
+                                    ) : (
+                                      <ChevronDown className="h-3 w-3" />
+                                    )
+                                  }
+                                >
+                                  {isExpanded ? "Less" : "Details"}
+                                </AppButton>
+                              )}
+
+                              {view.redirectPath && (
+                                <AppButton
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => handleOpenNotification(item)}
+                                  className="h-7 px-2 text-[11px] text-primary"
+                                  rightIcon={<ExternalLink className="h-3 w-3" />}
+                                >
+                                  Open
+                                </AppButton>
+                              )}
+
+                              {!item.is_read && (
+                                <AppButton
+                                  type="button"
+                                  size="icon-sm"
+                                  variant="ghost"
+                                  aria-label="Mark as read"
+                                  title="Mark as read"
+                                  onClick={(e) => handleMarkSingleRead(e, item)}
+                                  className="h-9 w-9 sm:h-7 sm:w-7 text-muted hover:text-success-text"
+                                >
+                                  <Check className="h-3.5 w-3.5" />
+                                </AppButton>
+                              )}
+
+                              <AppButton
+                                type="button"
+                                size="icon-sm"
+                                variant="ghost"
+                                aria-label="Delete notification"
+                                title="Delete"
+                                onClick={(e) => handleDismissNotification(e, item)}
+                                className="h-9 w-9 sm:h-7 sm:w-7 text-muted hover:text-danger-text"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </AppButton>
+                            </div>
+                          </div>
+                        </div>
                       </div>
+                    );
+                  })}
+
+                  {hasMore && (
+                    <div className="pt-1 pb-2 flex justify-center">
+                      <AppButton
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={loadingMore}
+                        onClick={() => loadFeed({ reset: false, currentOffset: items.length })}
+                        leftIcon={loadingMore ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : undefined}
+                        className="w-full"
+                      >
+                        {loadingMore
+                          ? "Loading more…"
+                          : `Load more (${Math.max(0, totalMatching - items.length)} remaining)`}
+                      </AppButton>
                     </div>
-                  );
-                })
+                  )}
+                </>
               )}
             </div>
           </div>

@@ -16,7 +16,7 @@ import { useRecordHighlight } from "@/components/ui/record";
 import { DeleteDraftButton } from "./record-list";
 import * as A from "@/lib/budget/actions";
 import { addTowerFull } from "@/lib/budget/manual-actions";
-import { BUILDING_TYPES, RATE_BASES, fmt, fmtRupees, formatBudgetPeriod, versionTitle, versionSubtitle, dmy, plural } from "@/lib/budget/format";
+import { BUILDING_TYPES, RATE_BASES, fmt, fmtArea, fmtPct, fmtRupees, formatBudgetPeriod, versionTitle, versionSubtitle, dmy, plural } from "@/lib/budget/format";
 import {
   Building2,
   Layers,
@@ -1980,6 +1980,12 @@ export function ProjectsMasterTable({
       util_pct: number | null;
     };
     hasApproved: boolean;
+    areaSummary?: {
+      totalCarpetForSale: number | null;
+      soldPct: number | null;
+      availableArea: number | null;
+      availablePct: number | null;
+    };
   }[];
   canManage?: boolean;
   canCreate?: boolean;
@@ -2059,7 +2065,7 @@ export function ProjectsMasterTable({
 
       {/* Phones (board 18, 1 Dec 2026): one card per project instead of the squeezed table. Figures in crores. */}
       <div className="phone-only pm-cards">
-        {filtered.map(({ project: p, cur }) => (
+        {filtered.map(({ project: p, cur, areaSummary }) => (
           <Link key={p.id} href={cur ? `/budget/${p.id}/view?v=${cur.number}` : `/budget/${p.id}`} className="pm-card">
             <div className="pm-card-top">
               <span className="chip">{p.code}</span>
@@ -2072,6 +2078,10 @@ export function ProjectsMasterTable({
                 <div><span>CTC</span><b>{fmt(cur.ctc_cr)}</b></div>
                 <div><span>Incurred</span><b>{fmt(cur.incurred_cr)}</b></div>
                 <div><span>Utilised</span><b className={(cur.util_pct ?? 0) > 100 ? "neg" : ""}>{cur.util_pct != null ? `${fmt(cur.util_pct)}%` : "—"}</b></div>
+                <div><span>For Sale</span><b>{areaSummary?.totalCarpetForSale != null ? fmtArea(areaSummary.totalCarpetForSale) : "—"}</b></div>
+                <div><span>% Sold</span><b>{areaSummary?.soldPct != null ? fmtPct(areaSummary.soldPct) : "—"}</b></div>
+                <div><span>Available</span><b>{areaSummary?.availableArea != null ? fmtArea(areaSummary.availableArea) : "—"}</b></div>
+                <div><span>% Avail</span><b>{areaSummary?.availablePct != null ? fmtPct(areaSummary.availablePct) : "—"}</b></div>
               </div>
             )}
           </Link>
@@ -2087,6 +2097,10 @@ export function ProjectsMasterTable({
                 <th>Code</th>
                 <th className="label">Project name</th>
                 <th>Revision</th>
+                <th className="n">Total Carpet Area For Sale (sft)</th>
+                <th className="n">% of Carpet Area Sold</th>
+                <th className="n">Available (sft)</th>
+                <th className="n">% Available Carpet Area</th>
                 <th className="n">Initial (Cr)</th>
                 <th className="n">CTC (Cr)</th>
                 <th className="n">Incurred (Cr)</th>
@@ -2097,7 +2111,7 @@ export function ProjectsMasterTable({
               </tr>
             </thead>
             <tbody>
-              {filtered.map(({ project: p, cur }) => {
+              {filtered.map(({ project: p, cur, areaSummary }) => {
                 if (!cur) {
                   return (
                     <tr key={p.id}>
@@ -2110,7 +2124,7 @@ export function ProjectsMasterTable({
                           <div className="text-xs text-muted mt-0.5">{p.location}</div>
                         )}
                       </td>
-                      <td colSpan={6} className="sub">
+                      <td colSpan={10} className="sub">
                         No version opened yet
                       </td>
                       <td>—</td>
@@ -2146,6 +2160,24 @@ export function ProjectsMasterTable({
                       <span className={`pill ${cur.status}`}>
                         R{cur.number} · {cur.status.replace("_", " ")}
                       </span>
+                    </td>
+                    <td className="n">
+                      {areaSummary?.totalCarpetForSale != null
+                        ? fmtArea(areaSummary.totalCarpetForSale)
+                        : "—"}
+                    </td>
+                    <td className="n">
+                      {areaSummary?.soldPct != null ? fmtPct(areaSummary.soldPct) : "—"}
+                    </td>
+                    <td className="n">
+                      {areaSummary?.availableArea != null
+                        ? fmtArea(areaSummary.availableArea)
+                        : "—"}
+                    </td>
+                    <td className="n">
+                      {areaSummary?.availablePct != null
+                        ? fmtPct(areaSummary.availablePct)
+                        : "—"}
                     </td>
                     <td className="n">{fmt(cur.initial_cr)}</td>
                     <td className="n">
@@ -2199,7 +2231,7 @@ export function ProjectsMasterTable({
 
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={10} className="sub text-center py-6">
+                  <td colSpan={14} className="sub text-center py-6">
                     No projects matching &quot;{search}&quot;.
                   </td>
                 </tr>

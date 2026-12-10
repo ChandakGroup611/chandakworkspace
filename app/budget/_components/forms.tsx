@@ -517,7 +517,7 @@ export function ScheduleEditor({ s, editable }: {
             // the new row stays in place (so typing is never lost to a refresh); clear it for the next one
             for (const [k, d] of [["label", ""], ["qty", ""], ["rate", ""], ["pct", "100"], ["periods", "1"], ["amount", ""], ["remark", ""]]) (document.getElementById(f(k, "new")) as HTMLInputElement).value = d;
           })}>+ Add row</button></td></tr>}
-        <tr className="total"><td colSpan={editable ? 6 : 5}>Total = CTC of the line</td><td className="n">{rupees(total)}</td><td>{fmt(total / 1e9)} Cr</td>{editable && <td></td>}</tr>
+        <tr className="total"><td colSpan={editable ? 6 : 5}>Total = CTC of the line</td><td className="n">{rupees(total)}</td><td>₹{fmt(total / 1e9)} Cr</td>{editable && <td></td>}</tr>
       </tbody></table></div>
       {editable && <div className="row">
         <button className="btn-action danger" disabled={pending} onClick={() => setConfirm(true)}>Delete schedule</button>
@@ -1080,6 +1080,8 @@ export function AddTowerButton({ projectId }: { projectId: number }) {
   return <><div className="row" id="add-tower"><input type="text" id="new-tower" placeholder="Tower name" /><button className="btn-action primary" disabled={pending} onClick={() => run(() => A.addTower(projectId, value("new-tower")))}>+ Add tower</button></div>{banner}</>;
 }
 
+import { ProjectBudgetAreasPanel } from "./ProjectBudgetAreasPanel";
+
 const AREA_FIELDS: [string, string][] = [
   ["total_carpet", "Total carpet area (A)"], ["sold_area", "Sold"], ["eng_area", "Construction area, Engg team"], ["design_area", "Construction area, Design team"],
   ["sale_value_cr", "Total sale value (Cr)"], ["residential_area", "Residential"], ["commercial_area", "Commercial"], ["retail_area", "Retail"], ["society_sale_area", "Society sale"],
@@ -1087,15 +1089,20 @@ const AREA_FIELDS: [string, string][] = [
 export function AreasForm({ versionId, areas, editable, net }: { versionId: number; areas: Record<string, unknown> & { commitments?: { name: string; area: number }[] }; editable: boolean; net: number | null }) {
   const { run, banner } = useAction();
   // only the changed field is sent (the server merges it); commitments are kept here so quick edits build on each other
+  const [formAreas, setFormAreas] = useState<Record<string, unknown>>(areas);
   const [commitments, setCommitments] = useState(areas.commitments ?? []);
   const save = (patch: object) => run(() => A.updateVersion(versionId, { areas: patch }));
   const saveCommitments = (next: { name: string; area: number }[]) => { setCommitments(next); save({ commitments: next }); };
+  const netLive = formAreas.total_carpet != null && formAreas.total_carpet !== ""
+    ? Number(formAreas.total_carpet) - commitments.reduce((s, c) => s + (Number(c.area) || 0), 0)
+    : net;
   return (
     <>
       {banner}
       <div className="row">
         {AREA_FIELDS.map(([k, label]) => (
-          <label key={k}>{label}<input type="number" disabled={!editable} defaultValue={(areas[k] as number | null) ?? ""} key={k}
+          <label key={k}>{label}<input type="number" disabled={!editable} value={(formAreas[k] as string | number | null) ?? ""} key={k}
+            onChange={(e) => { const v = e.target.value; setFormAreas((prev) => ({ ...prev, [k]: v === "" ? null : v })); }}
             onBlur={(e) => { const v = e.currentTarget.value; if (v !== String(areas[k] ?? "")) save({ [k]: v === "" ? null : Number(v) }); }} /></label>
         ))}
       </div>
@@ -1107,9 +1114,27 @@ export function AreasForm({ versionId, areas, editable, net }: { versionId: numb
             <td className="n"><input type="number" className="amt" disabled={!editable} defaultValue={c.area} aria-label="Area" onBlur={(e) => Number(e.currentTarget.value) !== c.area && saveCommitments(commitments.map((x, j) => (j === i ? { ...x, area: Number(e.currentTarget.value) || 0 } : x)))} /></td>
             {editable && <td className="actions"><button className="btn-action danger" onClick={() => saveCommitments(commitments.filter((_, j) => j !== i))}>Remove</button></td>}</tr>
         ))}
-        <tr className="total"><td></td><td>Net sale carpet area (E)</td><td className="n">{net == null ? "" : new Intl.NumberFormat("en-IN").format(net)}</td>{editable && <td></td>}</tr>
+        <tr className="total"><td></td><td>Net sale carpet area (E)</td><td className="n">{netLive == null ? "" : new Intl.NumberFormat("en-IN").format(netLive)}</td>{editable && <td></td>}</tr>
       </tbody></table></div>
       {editable && <div className="row"><button className="btn-action primary" onClick={() => saveCommitments([...commitments, { name: "New commitment", area: 0 }])}>+ Add commitment</button></div>}
+
+      <ProjectBudgetAreasPanel
+        areas={formAreas}
+        commitments={commitments}
+        dbNetSaleCarpet={net}
+        editable={editable}
+        onFieldChange={(key, rawValue) =>
+          setFormAreas((prev) => ({ ...prev, [key]: rawValue === "" ? null : rawValue }))
+        }
+        onFieldCommit={(key, rawValue) => {
+          const clean = rawValue.replace(/,/g, "").trim();
+          const nextNum = clean === "" ? null : Number(clean);
+          if (clean !== "" && !Number.isFinite(nextNum)) return;
+          if (nextNum !== (areas[key] ?? null)) {
+            save({ [key]: nextNum });
+          }
+        }}
+      />
     </>
   );
 }

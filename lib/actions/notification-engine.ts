@@ -336,24 +336,98 @@ export async function queueBusinessEvent(moduleName: string, eventName: string, 
                           moduleName;
         const rawMessage =
           autoHydratedPayload.remarks ||
+          autoHydratedPayload.remark ||
           autoHydratedPayload.description ||
           autoHydratedPayload.status_transition ||
           `${moduleName} ${eventName}`;
         const notifTitle = `${moduleName} ${eventName}: ${itemLabel}`;
         const notifMessage = stripHtmlToText(String(rawMessage || "")).slice(0, 500) || `${moduleName} ${eventName}`;
 
-        const isWorkspace = moduleName === 'Workspace' || (payload.link?.includes('workspaces') && !payload.link?.includes('task='));
-        const isTicket = moduleName === 'Ticket' || payload.link?.includes('tickets');
-        const isDesign = moduleName === 'Design' || payload.link?.includes('/design');
-        const entityType = isWorkspace ? 'workspace' : (isTicket ? 'ticket' : (isDesign ? 'design' : 'task'));
-        const moduleType = isWorkspace ? 'workspaces' : (isTicket ? 'tickets' : (moduleName.toLowerCase().endsWith('s') ? moduleName.toLowerCase() : `${moduleName.toLowerCase()}s`));
+        const modLower = moduleName.toLowerCase();
+        const linkLower = String(payload.link || "").toLowerCase();
+        const isWorkspace = modLower === "workspace" || (linkLower.includes("/workspaces") && !linkLower.includes("task=") && !linkLower.includes("/tasks/"));
+        const isTicket = modLower.includes("ticket") || linkLower.includes("/tickets");
+        const isRequirement = modLower.includes("requirement") || linkLower.includes("/requirements");
+        const isDesign = modLower.includes("design") || linkLower.includes("/design");
+        const isMeet = modLower.includes("meet") || linkLower.includes("/meet");
+        const isVehicle = modLower.includes("vehicle") || modLower.includes("fleet") || linkLower.includes("/vehicle");
+        const isAmc = modLower.includes("amc") || linkLower.includes("/amc");
+        const isBudget = modLower.includes("budget") || linkLower.includes("/budget");
+        const isAudit = modLower.includes("audit") || linkLower.includes("/audit");
+
+        const entityType = isWorkspace
+          ? "workspace"
+          : isRequirement
+            ? "requirement"
+            : isTicket
+              ? "ticket"
+              : isDesign
+                ? "design"
+                : isMeet
+                  ? "meet"
+                  : isVehicle
+                    ? "vehicle"
+                    : isAmc
+                      ? "amc"
+                      : isBudget
+                        ? "budget"
+                        : isAudit
+                          ? "audit"
+                          : "task";
+
+        const moduleType = isWorkspace
+          ? "workspaces"
+          : isRequirement
+            ? "requirements"
+            : isTicket
+              ? "tickets"
+              : isDesign
+                ? "designs"
+                : isMeet
+                  ? "meets"
+                  : isVehicle
+                    ? "vehicles"
+                    : isAmc
+                      ? "amc"
+                      : isBudget
+                        ? "budget"
+                        : isAudit
+                          ? "audit"
+                          : "tasks";
+
         const humanCode =
           autoHydratedPayload.task_code ||
           autoHydratedPayload.ticket_no ||
+          autoHydratedPayload.ticket_code ||
+          autoHydratedPayload.req_code ||
           autoHydratedPayload.drawing_number ||
-          autoHydratedPayload.workspace_code ||
+          autoHydratedPayload.registration_number ||
+          (isWorkspace ? autoHydratedPayload.workspace_code : null) ||
           null;
         const extractedEntityId = humanCode || payload.entity_id || 'SYS';
+
+        const locationParts = [
+          autoHydratedPayload.workspace_location || autoHydratedPayload.workspace_name,
+          autoHydratedPayload.parent_task_name,
+          autoHydratedPayload.department,
+        ].filter((v) => typeof v === "string" && v.trim() && v !== itemLabel);
+        const locationBreadcrumb = Array.from(new Set(locationParts)).join(" › ") || null;
+
+        const cleanRemark = stripHtmlToText(String(autoHydratedPayload.remarks || autoHydratedPayload.remark || "")).trim() || null;
+        const cleanDesc = stripHtmlToText(String(autoHydratedPayload.description || "")).trim() || null;
+        const changeSummary =
+          autoHydratedPayload.status_transition
+            ? `Status: ${autoHydratedPayload.status_transition}`
+            : autoHydratedPayload.assigned_to && eventName.toLowerCase().includes("assign")
+              ? `Assigned to: ${autoHydratedPayload.assigned_to}`
+              : autoHydratedPayload.priority && eventName.toLowerCase().includes("priority")
+                ? `Priority: ${autoHydratedPayload.priority}`
+                : null;
+
+        const rawLink = payload.link ? String(payload.link).trim() : "";
+        const normalizedLink = rawLink
+          ? rawLink.replace(/^https?:\/\/(chandakgroup\.tech|localhost:\d+)/i, "") || "/"
+          : null;
 
         const inAppNotifications = candidateUsers.map(user => ({
           target_user_id: user.id,
@@ -363,7 +437,7 @@ export async function queueBusinessEvent(moduleName: string, eventName: string, 
           module: moduleType,
           action_type: eventName.toLowerCase().replace(/\s+/g, '_'),
           actor: finalCreatorName || 'System',
-          redirect_url: payload.link || null,
+          redirect_url: normalizedLink,
           priority_level: (eventName.toLowerCase().includes('critical') || payload.priority === 'CRITICAL') ? 'CRITICAL' : 'MEDIUM',
           is_read: false,
           payload: {
@@ -371,6 +445,14 @@ export async function queueBusinessEvent(moduleName: string, eventName: string, 
             message: notifMessage,
             entity_code: humanCode,
             entity_label: itemLabel,
+            location: locationBreadcrumb,
+            action_detail: changeSummary,
+            status_transition: autoHydratedPayload.status_transition || null,
+            old_status: autoHydratedPayload.old_status || null,
+            new_status: autoHydratedPayload.new_status || autoHydratedPayload.status || null,
+            remarks: cleanRemark,
+            description: cleanDesc && cleanDesc !== cleanRemark ? cleanDesc : null,
+            changed_by: finalCreatorName || 'System',
           }
         }));
 
@@ -434,12 +516,13 @@ async function autoHydratePayload(payload: any, moduleName?: string) {
     try {
       const { data: task } = await supabaseAdmin
         .from('tasks')
-        .select('id, subject, description, priority_id, status_id, start_date, end_date, assigned_to, created_by, workspace_id, parent_task_id')
+        .select('id, task_code, subject, description, priority_id, status_id, start_date, end_date, assigned_to, created_by, workspace_id, parent_task_id')
         .eq('id', payload.entity_id)
         .eq('is_deleted', false)
         .maybeSingle();
 
       if (task) {
+        if (!hydrated.task_code && task.task_code) hydrated.task_code = task.task_code;
         if (!hydrated.task_name) hydrated.task_name = task.subject;
         if (!hydrated.subject) hydrated.subject = task.subject;
         if (!hydrated.description && task.description) hydrated.description = task.description;
@@ -453,17 +536,23 @@ async function autoHydratePayload(payload: any, moduleName?: string) {
         if (!hydrated.workspace_id && task.workspace_id) hydrated.workspace_id = task.workspace_id;
 
         // Auto-fetch workspace details
-        if (task.workspace_id && (!hydrated.workspace_name || !hydrated.workspace_code)) {
+        if (task.workspace_id && (!hydrated.workspace_name || !hydrated.workspace_code || !hydrated.workspace_location)) {
           try {
             const { data: ws } = await supabaseAdmin
               .from('workspaces')
-              .select('workspace_name, workspace_code')
+              .select('workspace_name, workspace_code, parent:workspaces!parent_workspace_id(workspace_name)')
               .eq('id', task.workspace_id)
               .eq('is_deleted', false)
               .maybeSingle();
             if (ws) {
+              const parentObj = Array.isArray((ws as any).parent) ? (ws as any).parent[0] : (ws as any).parent;
               if (!hydrated.workspace_name) hydrated.workspace_name = ws.workspace_name;
               if (!hydrated.workspace_code) hydrated.workspace_code = ws.workspace_code;
+              if (!hydrated.workspace_location) {
+                hydrated.workspace_location = parentObj?.workspace_name && parentObj.workspace_name !== ws.workspace_name
+                  ? `${parentObj.workspace_name} › ${ws.workspace_name}`
+                  : ws.workspace_name;
+              }
             }
           } catch (wErr) {}
         }
@@ -682,7 +771,7 @@ async function autoHydratePayload(payload: any, moduleName?: string) {
       const { data: req } = await supabaseAdmin
         .from('requirements')
         // requirements have no "description" column; the objective is the description
-        .select('code, title, description:objective, approval_status, owner_id, requester_id, due_date')
+        .select('code, title, description:objective, approval_status, owner_id, requester_id, department_id, due_date')
         .eq('id', payload.entity_id)
         .maybeSingle();
       if (req) {
@@ -692,6 +781,7 @@ async function autoHydratePayload(payload: any, moduleName?: string) {
         if (!hydrated.approval_status) hydrated.approval_status = req.approval_status;
         if (!hydrated.assigned_to && req.owner_id) hydrated.assigned_to = req.owner_id;
         if (!hydrated.requester_id && req.requester_id) hydrated.requester_id = req.requester_id;
+        if (!hydrated.department_id && req.department_id) hydrated.department_id = req.department_id;
         if (!hydrated.due_date && req.due_date) hydrated.due_date = req.due_date;
       }
     } catch (e) {
