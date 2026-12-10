@@ -272,6 +272,7 @@ const MODULE_ROUTE_MAP: Record<string, string> = {
   ORG_BUDGET: "/budget",
   AUDIT_LENS: "/audit",
   AMC: "/amc",
+  LIAISON: "/liaison",
 };
 
 export async function POST(request: NextRequest) {
