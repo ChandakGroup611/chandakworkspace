@@ -21,6 +21,7 @@ const MAIN_MODULE_CATALOG: {
   { code: "ORG_BUDGET", name: "Org Budget", description: "Budget Books, Forecasts, Revisions & Approvals" },
   { code: "AMC", name: "AMC & Subscriptions", description: "Contracts, Software Renewals & License Allocations" },
   { code: "AUDIT_LENS", name: "Audit Lens", description: "Audit Plans, Checklists, Findings, CAPA & RERA" },
+  { code: "LIAISON", name: "Liaison Tracker", description: "Approvals with authorities: cases, stages, tasks and follow-ups" },
   { code: "DASHBOARDS", name: "Dashboards", description: "Executive & Department KPI Analytics" },
 ];
 
