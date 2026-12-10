@@ -4,13 +4,35 @@ import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "react-toastify";
-import { Plus, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Plus, X } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { InlineAlert } from "@/components/ui/feedback/States";
 import { createLiaisonTask, updateLiaisonTask, type LiaisonLookups, type TaskInput } from "@/lib/actions/liaison";
 import { PRIORITIES, REMINDERS, REPEAT_RULES, TASK_STATUSES, TASK_TYPES, type ChecklistItem, type LiaisonTask } from "@/lib/liaison/constants";
 import { todayIST, addDaysYYYYMMDD } from "@/lib/utils/date-utils";
-import { Card, Field, fieldClass } from "./bits";
+import { Field, fieldClass, fmtDate } from "./bits";
+
+type SectionId = "basic" | "where" | "people" | "schedule" | "details";
+const SECTIONS: { id: SectionId; label: string }[] = [
+  { id: "basic", label: "Basic information" },
+  { id: "where", label: "Where it belongs" },
+  { id: "people", label: "People" },
+  { id: "schedule", label: "Schedule" },
+  { id: "details", label: "Checklist and documents" },
+];
+
+function Panel({ children }: { children: React.ReactNode }) {
+  return <div className="animate-in fade-in duration-150">{children}</div>;
+}
+
+function SummaryRow({ label, value, muted }: { label: string; value: string; muted?: boolean }) {
+  return (
+    <div className="text-[13px]">
+      <div className="text-[12px] text-muted">{label}</div>
+      <div className={`mt-0.5 break-words font-medium ${muted ? "text-muted" : "text-foreground"}`}>{value}</div>
+    </div>
+  );
+}
 
 type FormState = Required<Omit<TaskInput, "estimated_hours" | "expected_cost">> & { estimated_hours: string; expected_cost: string };
 
@@ -70,6 +92,7 @@ export function TaskForm({
   const [newItem, setNewItem] = useState("");
   const [newTag, setNewTag] = useState("");
   const [newDoc, setNewDoc] = useState("");
+  const [section, setSection] = useState<SectionId>("basic");
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setF((p) => ({ ...p, [k]: v }));
 
@@ -86,15 +109,28 @@ export function TaskForm({
   const toggleIn = (k: "co_owner_ids" | "watcher_ids", id: string) =>
     set(k, f[k].includes(id) ? f[k].filter((x) => x !== id) : [...f[k], id]);
 
+  function sectionProblems(): { section: SectionId; message: string }[] {
+    const out: { section: SectionId; message: string }[] = [];
+    if (!f.title.trim()) out.push({ section: "basic", message: "Add a title." });
+    if (!f.project_id) out.push({ section: "where", message: "Choose a project." });
+    if (!f.owner_id) out.push({ section: "people", message: "Choose an owner." });
+    if (!f.due_date) out.push({ section: "schedule", message: "Choose a due date." });
+    if (f.start_date && f.due_date && f.due_date < f.start_date) out.push({ section: "schedule", message: "The due date cannot be before the start date." });
+    if ((dueMoved || reopening) && !reason.trim()) out.push({ section: "schedule", message: dueMoved ? "Give a reason for changing the due date." : "Give a reason for reopening this task." });
+    return out;
+  }
+  const firstProblem = () => sectionProblems()[0] || null;
+  const problemSections = new Set(sectionProblems().map((x) => x.section));
+  const sectionIndex = SECTIONS.findIndex((x) => x.id === section);
+
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!f.title.trim()) return setError("Add a title.");
-    if (!f.project_id) return setError("Choose a project.");
-    if (!f.owner_id) return setError("Choose an owner.");
-    if (!f.due_date) return setError("Choose a due date.");
-    if (f.start_date && f.due_date < f.start_date) return setError("The due date cannot be before the start date.");
-    if ((dueMoved || reopening) && !reason.trim()) return setError(dueMoved ? "Give a reason for changing the due date." : "Give a reason for reopening this task.");
+    const problem = firstProblem();
+    if (problem) {
+      setSection(problem.section);
+      return setError(problem.message);
+    }
 
     const payload: TaskInput = {
       ...f,
@@ -129,11 +165,39 @@ export function TaskForm({
   const plain = (list: readonly string[]) => list.map((x) => ({ id: x, label: x }));
   const personOpts = people.map((p) => ({ id: p.id, label: p.department ? `${p.name} · ${p.department}` : p.name }));
 
-  return (
-    <form onSubmit={save} className="space-y-4 pb-24 sm:pb-6" noValidate>
-      {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+  const projectName = lookups.projects.find((p) => p.id === f.project_id)?.name;
+  const ownerName = people.find((p) => p.id === f.owner_id)?.name;
+  const authorityName = lookups.authorities.find((a) => a.id === f.authority_id)?.name;
 
-      <Card title="Basic information">
+  return (
+    <form onSubmit={save} className="pb-24 lg:pb-0" noValidate>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
+          <div role="tablist" aria-label="Task sections" className="flex gap-1 overflow-x-auto border-b border-border px-2 sm:px-3">
+            {SECTIONS.map((sec, i) => {
+              const active = sec.id === section;
+              const bad = problemSections.has(sec.id) && error;
+              return (
+                <button
+                  key={sec.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setSection(sec.id)}
+                  className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-[13.5px] font-medium ${active ? "border-primary text-foreground" : "border-transparent text-muted hover:text-foreground"}`}
+                >
+                  <span className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] tabular-nums ${active ? "bg-primary text-primary-foreground" : bad ? "bg-danger-soft text-danger-text" : "bg-sunken text-subtle"}`}>{i + 1}</span>
+                  {sec.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="p-4 sm:p-5">
+      {error && <div className="mb-4"><InlineAlert tone="danger">{error}</InlineAlert></div>}
+
+      {section === "basic" && (
+      <Panel>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Title" required className="sm:col-span-2">
             <input className={fieldClass} value={f.title} maxLength={200} onChange={(e) => set("title", e.target.value)} placeholder="Visit MTNL Corporate for the rent fixation letter" autoFocus={!task} />
@@ -156,9 +220,11 @@ export function TaskForm({
             <input className={fieldClass} value={f.expected_outcome || ""} onChange={(e) => set("expected_outcome", e.target.value)} />
           </Field>
         </div>
-      </Card>
+      </Panel>
+      )}
 
-      <Card title="Where it belongs">
+      {section === "where" && (
+      <Panel>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Project" required>
             {select(f.project_id, (v) => setF((p) => ({ ...p, project_id: v, sub_project_id: "", case_id: "", stage_id: "", depends_on_task_id: "" })), lookups.projects.map((p) => ({ id: p.id, label: `${p.code} · ${p.name}` })), "Choose a project")}
@@ -182,9 +248,11 @@ export function TaskForm({
             <input className={fieldClass} value={f.location || ""} onChange={(e) => set("location", e.target.value)} />
           </Field>
         </div>
-      </Card>
+      </Panel>
+      )}
 
-      <Card title="People">
+      {section === "people" && (
+      <Panel>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Owner" required hint="Only people with Liaison Tracker access are listed">
             {select(f.owner_id, (v) => set("owner_id", v), personOpts, "Choose an owner")}
@@ -195,9 +263,11 @@ export function TaskForm({
           <PeoplePicker label="Co-owners" ids={f.co_owner_ids} people={people.filter((p) => p.id !== f.owner_id)} onToggle={(id) => toggleIn("co_owner_ids", id)} />
           <PeoplePicker label="Watchers" ids={f.watcher_ids} people={people} onToggle={(id) => toggleIn("watcher_ids", id)} />
         </div>
-      </Card>
+      </Panel>
+      )}
 
-      <Card title="Schedule">
+      {section === "schedule" && (
+      <Panel>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Start date">
             <input type="date" className={fieldClass} value={f.start_date || ""} onChange={(e) => set("start_date", e.target.value)} />
@@ -224,9 +294,18 @@ export function TaskForm({
           <input type="checkbox" className="h-4 w-4" checked={f.needs_approval} onChange={(e) => set("needs_approval", e.target.checked)} />
           Needs internal approval before it is done
         </label>
-      </Card>
+        {(dueMoved || reopening) && (
+          <div className="mt-4 rounded-lg border border-warning-border bg-warning-soft p-3">
+            <Field label={dueMoved ? "Why is the due date moving?" : "Why is this task reopening?"} required hint="Saved in this task's audit log">
+              <input className={fieldClass} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Authority asked us to come back after the board meeting" />
+            </Field>
+          </div>
+        )}
+      </Panel>
+      )}
 
-      <Card title="Checklist, tags and documents">
+      {section === "details" && (
+      <Panel>
         <div className="space-y-4">
           <div>
             <p className="mb-1 text-[12px] font-medium text-subtle">Checklist</p>
@@ -254,23 +333,50 @@ export function TaskForm({
             <AddRow value={newDoc} setValue={setNewDoc} placeholder="Request letter to MHADA, inward no. 4471" onAdd={() => { const t = newDoc.trim(); if (t && !f.linked_documents.includes(t)) set("linked_documents", [...f.linked_documents, t]); setNewDoc(""); }} label="Add document" />
           </div>
         </div>
-      </Card>
-
-      {(dueMoved || reopening) && (
-        <Card title="Reason for the change">
-          <Field label={dueMoved ? "Why is the due date moving?" : "Why is this task reopening?"} required hint="Saved in this task's audit log">
-            <input className={fieldClass} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Authority asked us to come back after the board meeting" />
-          </Field>
-        </Card>
+      </Panel>
       )}
+          </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-border bg-surface p-3 sm:static sm:justify-end sm:border-0 sm:bg-transparent sm:p-0">
-        <Link href={task ? `/liaison/tasks/${task.id}` : "/liaison/tasks"} className="inline-flex h-10 flex-1 items-center justify-center rounded-md border border-border-active bg-surface px-4 text-[13.5px] font-semibold text-foreground sm:flex-none">
-          Cancel
-        </Link>
-        <AppButton type="submit" isLoading={saving} className="h-10 flex-1 sm:flex-none">
-          {task ? "Save changes" : "Add task"}
-        </AppButton>
+          <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t border-border bg-surface p-3 lg:static lg:rounded-b-xl lg:px-5">
+            <AppButton type="button" variant="outline" className="h-10" disabled={sectionIndex === 0} onClick={() => setSection(SECTIONS[Math.max(0, sectionIndex - 1)].id)} leftIcon={<ArrowLeft className="h-4 w-4" />}>
+              <span className="hidden sm:inline">Back</span>
+            </AppButton>
+            <div className="flex-1" />
+            <Link href={task ? `/liaison/tasks/${task.id}` : "/liaison/tasks"} className="hidden h-10 items-center justify-center rounded-md border border-border-active bg-surface px-4 text-[13.5px] font-semibold text-foreground sm:inline-flex">
+              Cancel
+            </Link>
+            {sectionIndex < SECTIONS.length - 1 && (
+              <AppButton type="button" variant="outline" className="h-10" onClick={() => setSection(SECTIONS[sectionIndex + 1].id)} rightIcon={<ArrowRight className="h-4 w-4" />}>
+                Next
+              </AppButton>
+            )}
+            <AppButton type="submit" isLoading={saving} className="h-10">
+              {task ? "Save changes" : "Add task"}
+            </AppButton>
+          </div>
+        </div>
+
+        <aside className="hidden lg:block">
+          <div className="sticky top-4 space-y-3 rounded-xl border border-border bg-surface p-4 shadow-sm">
+            <h2 className="text-[15px] font-semibold text-heading">Summary</h2>
+            <SummaryRow label="Title" value={f.title.trim() || "Not added yet"} muted={!f.title.trim()} />
+            <SummaryRow label="Type and priority" value={`${f.task_type} · ${f.priority}`} />
+            <SummaryRow label="Project" value={projectName || "Not chosen"} muted={!projectName} />
+            <SummaryRow label="Authority" value={authorityName || "—"} />
+            <SummaryRow label="Owner" value={ownerName || "Not chosen"} muted={!ownerName} />
+            <SummaryRow label="Due" value={f.due_date ? `${fmtDate(f.due_date)}${f.due_time ? `, ${f.due_time}` : ""}` : "Not set"} muted={!f.due_date} />
+            <SummaryRow label="Checklist" value={f.checklist.length ? `${f.checklist.length} item${f.checklist.length > 1 ? "s" : ""}` : "—"} />
+            <div className="border-t border-border pt-3 text-[13px]">
+              {problemSections.size ? (
+                <button type="button" className="text-left text-warning-text hover:underline" onClick={() => { const pr = firstProblem(); if (pr) setSection(pr.section); }}>
+                  {firstProblem()?.message}
+                </button>
+              ) : (
+                <span className="text-success-text">Ready to save</span>
+              )}
+            </div>
+          </div>
+        </aside>
       </div>
     </form>
   );
