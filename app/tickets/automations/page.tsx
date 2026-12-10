@@ -93,7 +93,7 @@ export default function TicketAutomationsBuilder() {
   };
 
   return (
-    <PageContainer strict={true}>
+    <PageContainer>
       <PageHeader
         title="Ticket automations (IFTTT)"
         badge={<AppBadge variant="warning">Workflow engine</AppBadge>}

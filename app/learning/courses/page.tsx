@@ -79,7 +79,7 @@ export default function LearningCourseBuilder() {
   };
 
   return (
-    <PageContainer strict={true}>
+    <PageContainer>
       <PageHeader
         title="Learning hub builder"
         badge={<AppBadge variant="success">LMS module</AppBadge>}

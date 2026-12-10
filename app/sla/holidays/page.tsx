@@ -213,7 +213,7 @@ export default function HolidayCalendar() {
 
   if (!canView) {
     return (
-      <PageContainer strict={true}>
+      <PageContainer>
         <EmptyState
           kind="error"
           title="You don't have access to SLA schedules"
@@ -224,7 +224,7 @@ export default function HolidayCalendar() {
   }
 
   return (
-    <PageContainer strict={true}>
+    <PageContainer>
       <PageHeader
         title="Working hours and holidays"
         description="SLA timers pause outside working hours and on holidays."

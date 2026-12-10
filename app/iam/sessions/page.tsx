@@ -58,7 +58,7 @@ export default function SessionManagement() {
   });
 
   return (
-    <PageContainer strict={true}>
+    <PageContainer>
       <PageHeader
         title="Active sessions"
         badge={<AppBadge variant="info">Governance</AppBadge>}
@@ -78,8 +78,8 @@ export default function SessionManagement() {
         }
       />
 
-      <div className="mt-6 flex flex-col lg:min-h-0 lg:flex-1 lg:h-[calc(100vh-200px)]">
-        <AppTableContainer className="flex-1 overflow-y-auto bg-surface/40 rounded-lg border border-border/30 shadow-sm">
+      <div className="mt-6">
+        <AppTableContainer className="bg-surface/40 rounded-lg border border-border/30 shadow-sm">
           <AppTable>
             <AppTableHeader>
               <AppTableRow>

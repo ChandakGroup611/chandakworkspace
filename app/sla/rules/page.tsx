@@ -241,7 +241,7 @@ export default function SLARuleBuilder() {
 
   if (!canView) {
     return (
-      <PageContainer strict={true}>
+      <PageContainer>
         <EmptyState
           kind="error"
           title="You don't have access to SLA rules"
@@ -252,7 +252,7 @@ export default function SLARuleBuilder() {
   }
 
   return (
-    <PageContainer strict={true}>
+    <PageContainer>
       <PageHeader
         title="SLA rules"
         description="Response and resolution targets that are applied to tickets and tasks."

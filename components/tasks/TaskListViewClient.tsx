@@ -6,7 +6,6 @@ import { toast } from 'react-toastify';
 import React, { useMemo, useState, useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 import SafeHtml from "@/components/ui/SafeHtml";
-import { useVirtualizer } from '@tanstack/react-virtual';
 import { AppButton } from "@/components/ui/AppButton";
 import { AppInput } from "@/components/ui/AppInput";
 import { AppBadge } from "@/components/ui/AppBadge";
@@ -628,8 +627,6 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
     return Array.from(new Set(tasks.map((t: any) => t.priority?.name).filter(Boolean))) as string[];
   }, [tasks, masterPriorities]);
   const router = useRouter();
-
-  const parentRef = useRef<HTMLDivElement>(null);
 
   const [allWorkspaces, setAllWorkspaces] = useState<any[]>([]);
 
@@ -1547,14 +1544,14 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
 
   const isDesktop = useIsDesktop();
   const [mobileVisibleCount, setMobileVisibleCount] = useState(50);
-
-  const virtualizer = useVirtualizer({
-    count: filtered.length,
-    getScrollElement: () => parentRef.current,
-    estimateSize: () => 64,
-    measureElement: (el) => el.getBoundingClientRect().height,
-    overscan: 6,
-  });
+  const [desktopPage, setDesktopPage] = useState(1);
+  const [desktopPageSize, setDesktopPageSize] = useState(50);
+  const totalDesktopPages = Math.max(1, Math.ceil(filtered.length / desktopPageSize));
+  const safeDesktopPage = Math.min(desktopPage, totalDesktopPages);
+  const pagedDesktopTasks = useMemo(() => {
+    const start = (safeDesktopPage - 1) * desktopPageSize;
+    return filtered.slice(start, start + desktopPageSize);
+  }, [filtered, safeDesktopPage, desktopPageSize]);
 
   if (permsLoading) {
     return (
@@ -2303,9 +2300,9 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
           </div>
         ) : (
           /* Desktop Table View (>=1024px) */
-          <div>
+          <div className="space-y-3">
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-              <div ref={parentRef} className="relative h-[calc(100dvh-220px)] min-h-[420px] overflow-auto rounded-[10px] border border-border bg-surface shadow-sm">
+              <AppTableContainer>
                 <AppTable className="w-full min-w-max border-separate border-spacing-0 table-fixed">
                   <AppTableHeader className="sticky top-0 z-[var(--z-sticky)] bg-sunken">
                     <AppTableRow>
@@ -2338,18 +2335,10 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                     </AppTableRow>
                   </AppTableHeader>
                   <AppTableBody>
-                  {virtualizer.getVirtualItems().length > 0 && virtualizer.getVirtualItems()[0].start > 0 && (
-                    <tr>
-                      <td colSpan={visibleColumns.length + 1} style={{ height: `${virtualizer.getVirtualItems()[0].start}px` }} />
-                    </tr>
-                  )}
-                  {virtualizer.getVirtualItems().map((virtualRow) => {
-                    const task = filtered[virtualRow.index];
+                  {pagedDesktopTasks.map((task) => {
                     return (
-                      <AppTableRow 
-                        key={task.id} 
-                        ref={virtualizer.measureElement}
-                        data-index={virtualRow.index}
+                      <AppTableRow
+                        key={task.id}
                         data-state={selectedTaskIds.has(task.id) ? "selected" : undefined}
                         onClick={() => router.push(`/tasks/${task.id}`)}
                         className="cursor-pointer"
@@ -2682,20 +2671,60 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                     </AppTableRow>
                   );
                 })}
-                {virtualizer.getVirtualItems().length > 0 && (
-                  <tr>
-                    <td 
-                      colSpan={visibleColumns.length + 1} 
-                      style={{ 
-                        height: `${virtualizer.getTotalSize() - virtualizer.getVirtualItems()[virtualizer.getVirtualItems().length - 1].end}px` 
-                      }} 
-                    />
-                  </tr>
-                )}
               </AppTableBody>
             </AppTable>
-          </div>
+          </AppTableContainer>
         </DndContext>
+        {filtered.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-muted">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="tabular-nums">
+                Showing {(safeDesktopPage - 1) * desktopPageSize + 1}–{Math.min(safeDesktopPage * desktopPageSize, filtered.length)} of {filtered.length} tasks
+              </span>
+              <label className="inline-flex items-center gap-1.5">
+                Rows:
+                <select
+                  value={desktopPageSize}
+                  onChange={(e) => {
+                    setDesktopPageSize(Number(e.target.value));
+                    setDesktopPage(1);
+                  }}
+                  className="h-7 rounded border border-border bg-surface px-1.5 text-xs text-foreground"
+                >
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                  <option value={100}>100</option>
+                  <option value={200}>200</option>
+                </select>
+              </label>
+            </div>
+            {totalDesktopPages > 1 && (
+              <div className="flex items-center gap-2">
+                <AppButton
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={safeDesktopPage <= 1}
+                  onClick={() => setDesktopPage((p) => Math.max(1, p - 1))}
+                >
+                  Previous
+                </AppButton>
+                <span className="font-medium text-foreground tabular-nums">
+                  Page {safeDesktopPage} / {totalDesktopPages}
+                </span>
+                <AppButton
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={safeDesktopPage >= totalDesktopPages}
+                  onClick={() => setDesktopPage((p) => Math.min(totalDesktopPages, p + 1))}
+                >
+                  Next
+                </AppButton>
+              </div>
+            )}
+          </div>
+        )}
       </div>
         )
   ) : viewMode === "board" ? (

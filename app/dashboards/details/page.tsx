@@ -38,7 +38,7 @@ export default async function DashboardDetailsPage() {
   const result = await fetchLiveDashboardMetrics();
 
   return (
-    <PageContainer strict={true} className="p-4 sm:p-6">
+    <PageContainer className="p-4 sm:p-6">
       <Suspense fallback={<ListPageSkeleton />}>
         <DashboardDetailsClient
           initialMetrics={result.data || []}

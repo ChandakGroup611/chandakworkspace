@@ -26,6 +26,7 @@ export interface BulkMemberRecord {
   title: string;
   parentId: string | null;
   parentLabel: string;
+  workspaceId: string;
   rootWorkspaceId: string;
   rootWorkspaceName: string;
   statusName: string | null;
@@ -424,6 +425,7 @@ export async function fetchBulkMembersConsoleData(): Promise<{
       title: w.name || "Untitled Workspace",
       parentId: w.parent_workspace_id || null,
       parentLabel: parentWs?.name || "Root workspace",
+      workspaceId: w.id,
       rootWorkspaceId: rootWs?.id || w.id,
       rootWorkspaceName: rootWs?.name || w.name || "Workspace",
       statusName: statusObj?.name || null,
@@ -465,6 +467,7 @@ export async function fetchBulkMembersConsoleData(): Promise<{
       title: t.subject || "Untitled Task",
       parentId: t.parent_task_id || t.workspace_id || null,
       parentLabel,
+      workspaceId: t.workspace_id || "",
       rootWorkspaceId: rootWs?.id || t.workspace_id || "",
       rootWorkspaceName: rootWs?.name || ws?.name || "Workspace",
       statusName: statusObj?.status_name || null,

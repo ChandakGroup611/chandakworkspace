@@ -305,6 +305,8 @@ export default function BulkMembersClient({
   const [typeFilter, setTypeFilter] = useState<"ALL" | BulkRecordType>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [workspaceFilterId, setWorkspaceFilterId] = useState("");
+  const [subWorkspaceFilterId, setSubWorkspaceFilterId] = useState("");
+  const [taskFilterId, setTaskFilterId] = useState("");
   const [personFilterId, setPersonFilterId] = useState("");
   const [pageSize, setPageSize] = useState(50);
   const [currentPage, setCurrentPage] = useState(1);
@@ -343,12 +345,102 @@ export default function BulkMembersClient({
     return counts;
   }, [records]);
 
+  // Build hierarchical Workspace -> Sub-workspace descendant map for cascading filters
+  const { subWorkspaceOptions, subWorkspaceDescendantMap } = useMemo(() => {
+    const childrenByParent = new Map<string, { id: string; name: string; parent_workspace_id: string | null }[]>();
+    workspaces.forEach((w) => {
+      const key = w.parent_workspace_id || "__ROOT__";
+      const arr = childrenByParent.get(key) || [];
+      arr.push(w);
+      childrenByParent.set(key, arr);
+    });
+
+    const descMap = new Map<string, Set<string>>();
+    const collectDescendants = (id: string, guard = new Set<string>()): Set<string> => {
+      if (descMap.has(id)) return descMap.get(id)!;
+      const set = new Set<string>([id]);
+      if (guard.has(id)) return set;
+      guard.add(id);
+      const children = childrenByParent.get(id) || [];
+      for (const child of children) {
+        const sub = collectDescendants(child.id, guard);
+        sub.forEach((s) => set.add(s));
+      }
+      descMap.set(id, set);
+      return set;
+    };
+    workspaces.forEach((w) => collectDescendants(w.id));
+
+    const options: { id: string; label: string }[] = [];
+    const visited = new Set<string>();
+    const appendTree = (parentId: string, depth: number) => {
+      const children = (childrenByParent.get(parentId) || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+      for (const child of children) {
+        if (visited.has(child.id)) continue;
+        visited.add(child.id);
+        const prefix = depth > 0 ? `${"— ".repeat(Math.min(depth, 4))}` : "";
+        options.push({ id: child.id, label: `${prefix}${child.name}` });
+        appendTree(child.id, depth + 1);
+      }
+    };
+
+    if (workspaceFilterId) {
+      appendTree(workspaceFilterId, 0);
+    } else {
+      const roots = (childrenByParent.get("__ROOT__") || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+      for (const r of roots) {
+        const directSubs = (childrenByParent.get(r.id) || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+        for (const sub of directSubs) {
+          if (visited.has(sub.id)) continue;
+          visited.add(sub.id);
+          options.push({ id: sub.id, label: `${r.name} › ${sub.name}` });
+          appendTree(sub.id, 1);
+        }
+      }
+    }
+
+    return { subWorkspaceOptions: options, subWorkspaceDescendantMap: descMap };
+  }, [workspaces, workspaceFilterId]);
+
+  const taskOptions = useMemo(() => {
+    const allowedSubSet = subWorkspaceFilterId
+      ? subWorkspaceDescendantMap.get(subWorkspaceFilterId) || new Set([subWorkspaceFilterId])
+      : null;
+
+    return records
+      .filter((r) => {
+        if (r.entityType !== "TASK") return false;
+        if (workspaceFilterId && r.rootWorkspaceId !== workspaceFilterId && r.workspaceId !== workspaceFilterId) {
+          return false;
+        }
+        if (allowedSubSet && !allowedSubSet.has(r.workspaceId)) {
+          return false;
+        }
+        return true;
+      })
+      .slice()
+      .sort((a, b) => a.title.localeCompare(b.title));
+  }, [records, workspaceFilterId, subWorkspaceFilterId, subWorkspaceDescendantMap]);
+
   const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const allowedSubSet = subWorkspaceFilterId
+      ? subWorkspaceDescendantMap.get(subWorkspaceFilterId) || new Set([subWorkspaceFilterId])
+      : null;
+
     return records.filter((r) => {
       if (typeFilter !== "ALL" && r.entityType !== typeFilter) return false;
-      if (workspaceFilterId && r.rootWorkspaceId !== workspaceFilterId && r.id !== workspaceFilterId && r.parentId !== workspaceFilterId) {
+      if (workspaceFilterId && r.rootWorkspaceId !== workspaceFilterId && r.id !== workspaceFilterId && r.parentId !== workspaceFilterId && r.workspaceId !== workspaceFilterId) {
         return false;
+      }
+      if (allowedSubSet && !allowedSubSet.has(r.workspaceId) && !allowedSubSet.has(r.id)) {
+        return false;
+      }
+      if (taskFilterId) {
+        const matchesTaskTree =
+          (r.entityType === "TASK" && r.id === taskFilterId) ||
+          (r.entityType === "SUB_TASK" && r.parentId === taskFilterId);
+        if (!matchesTaskTree) return false;
       }
       if (personFilterId) {
         const matchesPerson =
@@ -365,7 +457,16 @@ export default function BulkMembersClient({
       }
       return true;
     });
-  }, [records, typeFilter, workspaceFilterId, personFilterId, searchQuery]);
+  }, [
+    records,
+    typeFilter,
+    workspaceFilterId,
+    subWorkspaceFilterId,
+    subWorkspaceDescendantMap,
+    taskFilterId,
+    personFilterId,
+    searchQuery,
+  ]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRecords.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
@@ -699,9 +800,11 @@ export default function BulkMembersClient({
             value={workspaceFilterId}
             onChange={(e) => {
               setWorkspaceFilterId(e.target.value);
+              setSubWorkspaceFilterId("");
+              setTaskFilterId("");
               setCurrentPage(1);
             }}
-            className="h-10 sm:h-9 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:border-primary"
+            className="h-10 sm:h-9 w-full sm:w-auto max-w-full sm:max-w-[210px] rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:border-primary"
           >
             <option value="">All workspaces</option>
             {workspaces
@@ -714,13 +817,54 @@ export default function BulkMembersClient({
           </select>
 
           <select
+            aria-label="Filter by sub-workspace"
+            value={subWorkspaceFilterId}
+            disabled={subWorkspaceOptions.length === 0}
+            onChange={(e) => {
+              setSubWorkspaceFilterId(e.target.value);
+              setTaskFilterId("");
+              setCurrentPage(1);
+            }}
+            className="h-10 sm:h-9 w-full sm:w-auto max-w-full sm:max-w-[230px] rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:border-primary disabled:opacity-50"
+          >
+            <option value="">
+              {subWorkspaceOptions.length === 0 ? "No sub-workspaces" : "All sub-workspaces"}
+            </option>
+            {subWorkspaceOptions.map((sw) => (
+              <option key={sw.id} value={sw.id}>
+                {sw.label}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by task"
+            value={taskFilterId}
+            disabled={taskOptions.length === 0}
+            onChange={(e) => {
+              setTaskFilterId(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="h-10 sm:h-9 w-full sm:w-auto max-w-full sm:max-w-[240px] rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:border-primary disabled:opacity-50"
+          >
+            <option value="">
+              {taskOptions.length === 0 ? "No tasks available" : "All tasks"}
+            </option>
+            {taskOptions.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.code ? `${t.code} · ${t.title}` : t.title}
+              </option>
+            ))}
+          </select>
+
+          <select
             aria-label="Filter by current member"
             value={personFilterId}
             onChange={(e) => {
               setPersonFilterId(e.target.value);
               setCurrentPage(1);
             }}
-            className="h-10 sm:h-9 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:border-primary"
+            className="h-10 sm:h-9 w-full sm:w-auto max-w-full sm:max-w-[210px] rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:border-primary"
           >
             <option value="">All current members</option>
             {users.map((u) => (
@@ -730,7 +874,7 @@ export default function BulkMembersClient({
             ))}
           </select>
 
-          {(searchQuery || workspaceFilterId || personFilterId || typeFilter !== "ALL") && (
+          {(searchQuery || workspaceFilterId || subWorkspaceFilterId || taskFilterId || personFilterId || typeFilter !== "ALL") && (
             <AppButton
               type="button"
               size="sm"
@@ -739,6 +883,8 @@ export default function BulkMembersClient({
                 setTypeFilter("ALL");
                 setSearchQuery("");
                 setWorkspaceFilterId("");
+                setSubWorkspaceFilterId("");
+                setTaskFilterId("");
                 setPersonFilterId("");
                 setCurrentPage(1);
               }}
