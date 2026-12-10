@@ -254,6 +254,14 @@ export function BudgetWizard(props: WizardProps) {
               <label key={k}>{label} ({unit})<input type="text" className="amt" inputMode="decimal" value={s.areas[k] ?? ""} aria-invalid={bad(s.areas[k] ?? "")}
                 onChange={(e) => up((x) => ({ ...x, areas: { ...x.areas, [k]: e.target.value } }))} /></label>
             ))}
+            <ProjectBudgetAreasPanel
+              areas={s.areas}
+              commitments={s.commitments}
+              editable={!readOnly}
+              onFieldChange={(key, rawValue) =>
+                up((x) => ({ ...x, areas: { ...x.areas, [key]: rawValue } }))
+              }
+            />
           </div>
           <h3>Commitments deducted from the sale area</h3>
           <div className="scroll"><table><thead><tr><th className="label">Commitment</th><th className="n">Area (sft)</th><th></th></tr></thead><tbody>
@@ -264,15 +272,6 @@ export function BudgetWizard(props: WizardProps) {
             <tr className="total"><td>Net sale carpet area (A − commitments)</td><td className="n">{fmt(n(s.areas.total_carpet) - commitTotal)}</td><td></td></tr>
           </tbody></table></div>
           <button className="btn-action" onClick={() => up((x) => ({ ...x, commitments: [...x.commitments, { name: "", area: "" }] }))}>+ Commitment</button>
-
-          <ProjectBudgetAreasPanel
-            areas={s.areas}
-            commitments={s.commitments}
-            editable={!readOnly}
-            onFieldChange={(key, rawValue) =>
-              up((x) => ({ ...x, areas: { ...x.areas, [key]: rawValue } }))
-            }
-          />
           </fieldset>
         </div>}
 

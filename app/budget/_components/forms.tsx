@@ -1105,6 +1105,23 @@ export function AreasForm({ versionId, areas, editable, net }: { versionId: numb
             onChange={(e) => { const v = e.target.value; setFormAreas((prev) => ({ ...prev, [k]: v === "" ? null : v })); }}
             onBlur={(e) => { const v = e.currentTarget.value; if (v !== String(areas[k] ?? "")) save({ [k]: v === "" ? null : Number(v) }); }} /></label>
         ))}
+        <ProjectBudgetAreasPanel
+          areas={formAreas}
+          commitments={commitments}
+          dbNetSaleCarpet={net}
+          editable={editable}
+          onFieldChange={(key, rawValue) =>
+            setFormAreas((prev) => ({ ...prev, [key]: rawValue === "" ? null : rawValue }))
+          }
+          onFieldCommit={(key, rawValue) => {
+            const clean = rawValue.replace(/,/g, "").trim();
+            const nextNum = clean === "" ? null : Number(clean);
+            if (clean !== "" && !Number.isFinite(nextNum)) return;
+            if (nextNum !== (areas[key] ?? null)) {
+              save({ [key]: nextNum });
+            }
+          }}
+        />
       </div>
       <h3>Commitments deducted from sale area</h3>
       <div className="scroll"><table><thead><tr><th></th><th className="label">Commitment</th><th className="n">Area (sft)</th>{editable && <th className="actions-col">Actions</th>}</tr></thead><tbody>
@@ -1117,24 +1134,6 @@ export function AreasForm({ versionId, areas, editable, net }: { versionId: numb
         <tr className="total"><td></td><td>Net sale carpet area (E)</td><td className="n">{netLive == null ? "" : new Intl.NumberFormat("en-IN").format(netLive)}</td>{editable && <td></td>}</tr>
       </tbody></table></div>
       {editable && <div className="row"><button className="btn-action primary" onClick={() => saveCommitments([...commitments, { name: "New commitment", area: 0 }])}>+ Add commitment</button></div>}
-
-      <ProjectBudgetAreasPanel
-        areas={formAreas}
-        commitments={commitments}
-        dbNetSaleCarpet={net}
-        editable={editable}
-        onFieldChange={(key, rawValue) =>
-          setFormAreas((prev) => ({ ...prev, [key]: rawValue === "" ? null : rawValue }))
-        }
-        onFieldCommit={(key, rawValue) => {
-          const clean = rawValue.replace(/,/g, "").trim();
-          const nextNum = clean === "" ? null : Number(clean);
-          if (clean !== "" && !Number.isFinite(nextNum)) return;
-          if (nextNum !== (areas[key] ?? null)) {
-            save({ [key]: nextNum });
-          }
-        }}
-      />
     </>
   );
 }

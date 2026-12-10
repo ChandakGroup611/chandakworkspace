@@ -300,3 +300,4 @@ All changes to the Chandak Workspace application will be documented in this file
 - `2026-12-07` · `451096c2` · Run `47851306869` PASS · Added `onError` initials fallback for broken `profile_photo` URLs in `Navbar.tsx` and `Sidebar.tsx`.
 - `2026-12-10` · Unified per-module Notifications feed & pagination, Bulk Update Members workspace/sub-workspace hierarchy scoping, and Organization Budget Project Areas (Total Carpet Area For Sale, % Sold, Available, % Available with auto/manual mode).
 - `2026-12-10` · Organization Budget version labels updated so initial budget displays as `Original` (`Original budget`) and revisions begin at `R1` (`Revision 1 (R1)`) across all views and exports without altering DB data.
+- `2026-12-10` · Placed Organization Budget Project Areas (Total Carpet Area For Sale, % Sold, Available, % Available) inline inside the top Project areas input grid.

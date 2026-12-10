@@ -2,7 +2,6 @@
 
 import React from "react";
 import { resolveProjectBudgetAreas } from "@/lib/budget/areas";
-import { fmtArea, fmtPct } from "@/lib/budget/format";
 
 export type ProjectBudgetAreaKey =
   | "total_carpet_for_sale"
@@ -27,27 +26,27 @@ const COLUMNS: {
 }[] = [
   {
     key: "total_carpet_for_sale",
-    label: "1. Total Carpet Area For Sale",
+    label: "Total Carpet Area For Sale",
     unit: "sft",
-    calcHint: "A − Commitments",
+    calcHint: "Auto: Total carpet area − Commitments",
   },
   {
     key: "sold_pct",
-    label: "2. % of Carpet Area Sold",
+    label: "% of Carpet Area Sold",
     unit: "%",
-    calcHint: "Sold ÷ For Sale × 100",
+    calcHint: "Auto: Sold ÷ For Sale × 100",
   },
   {
     key: "available_area",
-    label: "3. Available",
+    label: "Available",
     unit: "sft",
-    calcHint: "For Sale − Sold",
+    calcHint: "Auto: For Sale − Sold",
   },
   {
     key: "available_pct",
-    label: "4. % Available Carpet Area",
+    label: "% Available Carpet Area",
     unit: "%",
-    calcHint: "Available ÷ For Sale × 100",
+    calcHint: "Auto: Available ÷ For Sale × 100",
   },
 ];
 
@@ -56,6 +55,11 @@ function strVal(v: unknown): string {
   return String(v);
 }
 
+/**
+ * Renders the 4 Project budget area fields inline inside `.wz-areas` / `.row`
+ * matching the surrounding area input format, with live auto-calculation and
+ * optional manual override + one-click reset back to Auto.
+ */
 export function ProjectBudgetAreasPanel({
   areas,
   commitments,
@@ -93,101 +97,54 @@ export function ProjectBudgetAreasPanel({
     },
   };
 
-  const formatMetric = (unit: "sft" | "%", v: number | null) => {
-    if (v == null) return "—";
-    return unit === "%" ? fmtPct(v) : `${fmtArea(v)} sft`;
-  };
-
   return (
-    <div style={{ marginTop: 16, marginBottom: 16 }}>
-      <div
-        className="flex flex-wrap items-center justify-between gap-2"
-        style={{ marginBottom: 8 }}
-      >
-        <div>
-          <h3 style={{ margin: 0 }}>Project budget areas (Auto-calculated or manual)</h3>
-          <p className="sub" style={{ margin: "2px 0 0" }}>
-            Fields 2, 3, and 4 calculate automatically from Total Carpet Area For Sale and Sold area.
-            Type any number to override manually, or click Use auto to return to calculation.
-          </p>
-        </div>
-      </div>
+    <>
+      {COLUMNS.map((col) => {
+        const raw = strVal(areas[col.key]);
+        const meta = autoMap[col.key];
+        const autoDisplay = meta.val == null ? "" : String(meta.val);
 
-      <div className="scroll">
-        <table className="mg-grid">
-          <thead>
-            <tr>
-              {COLUMNS.map((c) => (
-                <th key={c.key} className="n" style={{ minWidth: 185 }}>
-                  <div>{c.label}</div>
-                  <div className="sub" style={{ fontWeight: 400, fontSize: 11 }}>
-                    {c.unit === "%" ? "%" : "sq.ft."} · {c.calcHint}
-                  </div>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              {COLUMNS.map((col) => {
-                const raw = strVal(areas[col.key]);
-                const meta = autoMap[col.key];
-                const autoDisplay =
-                  meta.val == null
-                    ? ""
-                    : col.unit === "%"
-                      ? String(meta.val)
-                      : String(meta.val);
-                const formattedAuto = formatMetric(col.unit, meta.val);
-
-                return (
-                  <td key={col.key} style={{ verticalAlign: "top", padding: "8px 6px" }}>
-                    <div className="flex flex-col gap-1.5">
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        className="amt"
-                        aria-label={col.label}
-                        disabled={!editable}
-                        value={raw}
-                        placeholder={autoDisplay || "0"}
-                        onChange={(e) => onFieldChange(col.key, e.target.value)}
-                        onBlur={(e) => onFieldCommit?.(col.key, e.currentTarget.value)}
-                      />
-                      <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
-                        {meta.manual ? (
-                          <>
-                            <span className="chip">Manual</span>
-                            <span className="sub">Auto: {formattedAuto}</span>
-                            {editable && (
-                              <button
-                                type="button"
-                                className="link"
-                                style={{ fontSize: 11 }}
-                                onClick={() => {
-                                  onFieldChange(col.key, "");
-                                  onFieldCommit?.(col.key, "");
-                                }}
-                              >
-                                Use auto
-                              </button>
-                            )}
-                          </>
-                        ) : (
-                          <>
-                            <span className="chip good">Auto</span>
-                            <span className="font-medium text-foreground">{formattedAuto}</span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </td>
-                );
-              })}
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
+        return (
+          <label key={col.key} title={col.calcHint}>
+            <span className="flex items-center justify-between gap-1.5">
+              <span>
+                {col.label} ({col.unit})
+              </span>
+              {meta.manual ? (
+                editable ? (
+                  <button
+                    type="button"
+                    className="link"
+                    style={{ fontSize: 11, fontWeight: 600 }}
+                    title={`Currently manual override. Click to reset to ${col.calcHint}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onFieldChange(col.key, "");
+                      onFieldCommit?.(col.key, "");
+                    }}
+                  >
+                    Auto reset
+                  </button>
+                ) : (
+                  <span style={{ fontSize: 11, color: "var(--muted)" }}>Manual</span>
+                )
+              ) : (
+                <span style={{ fontSize: 11, color: "var(--muted)" }}>Auto</span>
+              )}
+            </span>
+            <input
+              type="text"
+              inputMode="decimal"
+              aria-label={`${col.label} (${col.unit})`}
+              disabled={!editable}
+              value={raw}
+              placeholder={autoDisplay || "0"}
+              onChange={(e) => onFieldChange(col.key, e.target.value)}
+              onBlur={(e) => onFieldCommit?.(col.key, e.currentTarget.value)}
+            />
+          </label>
+        );
+      })}
+    </>
   );
 }
