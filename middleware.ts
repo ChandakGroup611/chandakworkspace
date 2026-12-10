@@ -310,7 +310,7 @@ export async function middleware(request: NextRequest) {
   }
 
   const activeModule = request.cookies.get("active_module")?.value;
-  const hasActiveModule = Boolean(activeModule && ["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING", "DASHBOARDS", "CHANDAK_MEET", "ORG_BUDGET", "AUDIT_LENS", "AMC"].includes(activeModule));
+  const hasActiveModule = Boolean(activeModule && ["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING", "DASHBOARDS", "CHANDAK_MEET", "ORG_BUDGET", "AUDIT_LENS", "AMC", "LIAISON"].includes(activeModule));
   const moduleChosen = request.cookies.get(MODULE_CHOSEN_COOKIE)?.value === "1" || hasActiveModule;
 
   // If user is authenticated and trying to access login/register, redirect to active module or workspaces
@@ -327,6 +327,7 @@ export async function middleware(request: NextRequest) {
     else if (activeModule === "ORG_BUDGET") defaultDest = "/budget";
     else if (activeModule === "AUDIT_LENS") defaultDest = "/audit";
     else if (activeModule === "AMC") defaultDest = "/amc";
+    else if (activeModule === "LIAISON") defaultDest = "/liaison";
 
     // No module opened yet in this browser session: let the selection screen apply the default-module rule
     const target = !moduleChosen

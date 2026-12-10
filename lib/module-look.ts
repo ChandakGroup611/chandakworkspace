@@ -14,6 +14,7 @@ export const MODULE_LOOK: Record<string, ModuleLook> = {
   ORG_BUDGET: { name: "Organization budget", tagline: "Budgets and cost control", glow: "#34d399", ink: "#059669", height: 140 },
   AUDIT_LENS: { name: "Audit Lens", tagline: "Internal audit", glow: "#fb7185", ink: "#e11d48", height: 96 },
   AMC: { name: "AMC & subscriptions", tagline: "Contracts and renewals", glow: "#fb923c", ink: "#ea580c", height: 124 },
+  LIAISON: { name: "Liaison tracker", tagline: "Approvals with authorities", glow: "#a3e635", ink: "#4d7c0f", height: 112 },
 };
 
 export const DEFAULT_LOOK: ModuleLook = { name: "", tagline: "Module", glow: "#94a3b8", ink: "#64748b", height: 120 };
