@@ -7,6 +7,8 @@ import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { DueChip, PriorityBadge, StatusBadge } from "@/components/liaison/bits";
 import { getLiaisonContext, getLiaisonLookups, listLiaisonTasks, type TaskFilters } from "@/lib/actions/liaison";
 import { TASK_STATUSES } from "@/lib/liaison/constants";
+import { todayIST } from "@/lib/utils/date-utils";
+import { ExportButton, TaskBoard, TaskCalendar, ViewSwitch } from "@/components/liaison/TaskViews";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison tasks · Chandak Workspace" };
@@ -17,9 +19,12 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
   if (!ctxRes.success) return <ErrorState message={ctxRes.error} />;
   const ctx = ctxRes.data;
   const defaultOwner = ctx.view === "user" ? "me" : "all";
+  const view = sp.view === "board" || sp.view === "calendar" ? sp.view : "list";
+  const defaultStatus = view === "list" ? "open" : "all";
+  const month = /^\d{4}-\d{2}$/.test(sp.month || "") ? (sp.month as string) : todayIST().slice(0, 7);
   const filters: TaskFilters = {
     owner: (sp.owner as TaskFilters["owner"]) || defaultOwner,
-    status: sp.status || "open",
+    status: sp.status || defaultStatus,
     project_id: sp.project,
     due: (sp.due as TaskFilters["due"]) || undefined,
     q: sp.q,
@@ -27,6 +32,7 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
   const [res, lookups] = await Promise.all([listLiaisonTasks(filters), getLiaisonLookups()]);
   const canAdd = ctx.permissions.includes("LIAISON_TASK_CREATE") || ctx.permissions.includes("LIAISON_MANAGE");
   const rows = res.success ? res.data : [];
+  const query = new URLSearchParams(Object.entries(sp).filter(([, v]) => typeof v === "string" && v) as [string, string][]).toString();
 
   return (
     <div className="space-y-4 pb-6">
@@ -34,22 +40,28 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
         title="Tasks"
         description="Every visit, letter, follow-up and payment with an authority."
         actions={
-          canAdd ? (
-            <Link href="/liaison/tasks/new" className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
-              <Plus className="h-4 w-4" /> New task
-            </Link>
-          ) : undefined
+          <div className="flex flex-wrap items-center gap-2">
+            <ExportButton rows={rows} />
+            {canAdd && (
+              <Link href="/liaison/tasks/new" className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
+                <Plus className="h-4 w-4" /> New task
+              </Link>
+            )}
+          </div>
         }
       />
 
+      <ViewSwitch current={view} query={query} />
+
       <ListFilters
         action="/liaison/tasks"
+        hidden={{ view: view === "list" ? "" : view, month: view === "calendar" ? month : "" }}
         search={sp.q}
         searchPlaceholder="Search task titles"
         resultLabel={`${rows.length} task${rows.length === 1 ? "" : "s"}`}
         fields={[
           { name: "owner", label: "Whose", type: "select", value: filters.owner, defaultValue: defaultOwner, options: [{ id: "me", label: "Mine" }, { id: "all", label: "Everyone's" }] },
-          { name: "status", label: "Status", type: "select", value: filters.status, defaultValue: "open", options: [{ id: "open", label: "All open" }, ...TASK_STATUSES.map((s) => ({ id: s, label: s })), { id: "all", label: "Any status" }] },
+          { name: "status", label: "Status", type: "select", value: filters.status, defaultValue: defaultStatus, options: [{ id: "open", label: "All open" }, ...TASK_STATUSES.map((s) => ({ id: s, label: s })), { id: "all", label: "Any status" }] },
           { name: "project", label: "Project", type: "select", value: sp.project, anyLabel: "Any project", options: lookups.success ? lookups.data.projects.map((p) => ({ id: p.id, label: p.name })) : [] },
           { name: "due", label: "Due", type: "select", value: sp.due, anyLabel: "Any time", options: [{ id: "overdue", label: "Overdue" }, { id: "today", label: "Due today" }, { id: "week", label: "Next 7 days" }] },
         ]}
@@ -57,6 +69,10 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
 
       {!res.success ? (
         <ErrorState message={res.error} />
+      ) : view === "board" ? (
+        <TaskBoard key={rows.map((r) => r.id + r.status).join()} rows={rows} />
+      ) : view === "calendar" ? (
+        <TaskCalendar rows={rows} month={month} query={query} />
       ) : rows.length === 0 ? (
         <div className="rounded-xl border border-border bg-surface">
           <EmptyState title="No tasks match" description={canAdd ? "Change the filters, or add the first task for this project." : "Change the filters to see more."} />

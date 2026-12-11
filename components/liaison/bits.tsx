@@ -23,6 +23,15 @@ const STATUS_TONE: Record<string, "success" | "warning" | "danger" | "info" | "n
   Active: "success",
   Completed: "success",
   Archived: "neutral",
+  Replied: "info",
+  Needed: "warning",
+  Collected: "info",
+  Submitted: "info",
+  Accepted: "success",
+  Returned: "danger",
+  Planned: "neutral",
+  Paid: "success",
+  Refunded: "neutral",
 };
 
 export function StatusBadge({ status }: { status: string }) {

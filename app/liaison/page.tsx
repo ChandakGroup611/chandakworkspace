@@ -6,6 +6,7 @@ import { ErrorState, EmptyState } from "@/components/ui/feedback/States";
 import { Card, DueChip, PriorityBadge, StatusBadge, fmtDateTime } from "@/components/liaison/bits";
 import type { TaskListRow } from "@/lib/actions/liaison";
 import { CaseTimelinePanel } from "@/components/liaison/CaseTimeline";
+import { DashboardCharts } from "@/components/liaison/DashboardCharts";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison home · Chandak Workspace" };
@@ -58,6 +59,8 @@ export default async function LiaisonHomePage() {
 
       <CaseTimelinePanel timelines={d.timelines} />
 
+      <DashboardCharts a={d.analytics} showTeam={d.view !== "user"} />
+
       <section className="rounded-xl border border-border bg-surface p-4 shadow-sm">
         <h2 className="flex items-center gap-2 text-[15px] font-semibold text-heading">
           <Sparkles className="h-4 w-4 text-accent" aria-hidden /> What needs a look
@@ -96,7 +99,7 @@ export default async function LiaisonHomePage() {
       </div>
 
       {d.view !== "user" && (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div>
           <Card title="Projects">
             {d.projects.length ? (
               <div className="overflow-x-auto">
@@ -125,31 +128,6 @@ export default async function LiaisonHomePage() {
               </div>
             ) : (
               <EmptyState compact title="No project activity yet" />
-            )}
-          </Card>
-          <Card title="Team">
-            {d.team.length ? (
-              <ul className="space-y-2">
-                {d.team.map((m) => {
-                  const total = Math.max(1, m.open + m.doneThisWeek);
-                  return (
-                    <li key={m.id}>
-                      <div className="flex justify-between text-[13px]">
-                        <span className="font-medium text-foreground">{m.name}</span>
-                        <span className="tabular-nums text-subtle">
-                          {m.open} open{m.overdue ? <span className="text-danger-text"> · {m.overdue} overdue</span> : null} · {m.doneThisWeek} done this week
-                        </span>
-                      </div>
-                      <div className="mt-1 flex h-1.5 overflow-hidden rounded-full bg-sunken">
-                        <span className="bg-success" style={{ width: `${(m.doneThisWeek / total) * 100}%` }} />
-                        <span className="bg-danger" style={{ width: `${(m.overdue / total) * 100}%` }} />
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <EmptyState compact title="No tasks assigned yet" />
             )}
           </Card>
         </div>
