@@ -42,6 +42,9 @@ async function tick() {
     // Drawing review escalations (once per drawing per day) and the daily digest (once per day)
     const { runDmacDailyJobs } = await import("@/lib/dmac/sla-jobs");
     await runDmacDailyJobs().catch((e) => console.warn("[meet-scheduler] drawing SLA jobs failed:", e));
+    // Liaison Tracker: one reminder per person per day (overdue, due soon, stages behind plan)
+    const { runLiaisonDailyReminders } = await import("@/lib/liaison/reminders");
+    await runLiaisonDailyReminders().catch((e) => console.warn("[meet-scheduler] liaison reminders failed:", e));
   } catch (err) {
     console.error("[meet-scheduler] round failed:", err);
   }

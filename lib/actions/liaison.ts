@@ -581,6 +581,18 @@ export async function getLiaisonTask(id: string): Promise<Result<TaskDetail>> {
   });
 }
 
+/** In-app notice to the people on a task, never to the person who acted. Email stays off until mail templates are built. */
+async function notifyLiaison(userIds: (string | null | undefined)[], actorId: string, title: string, message: string, link: string, eventCode: string) {
+  const to = Array.from(new Set(userIds.filter((u): u is string => !!u && u !== actorId)));
+  if (!to.length) return;
+  try {
+    const { dispatchNotification } = await import("@/lib/actions/notifications");
+    await Promise.all(to.map((u) => dispatchNotification(u, title, message, link, "LIAISON", eventCode, { _disableEmail: true })));
+  } catch (e) {
+    console.warn("[liaison] notification not sent:", e);
+  }
+}
+
 export async function createLiaisonTask(input: TaskInput): Promise<Result<{ id: string; task_no: number }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
@@ -613,6 +625,17 @@ export async function createLiaisonTask(input: TaskInput): Promise<Result<{ id: 
   const resolve = await displayResolver([values]);
   const summary = ["project_id", "owner_id", "due_date", "priority", "task_type"].map((k) => `${TASK_FIELD_LABELS[k]}: ${resolve(k, values[k])}`).join(" · ");
   await writeTaskAudit(ctx, data.id, data.task_no, [{ action: "Created", field_label: "Task", new_display: summary, details: { values } }]);
+  await notifyLiaison(
+    [values.owner_id as string, ...((values.co_owner_ids as string[]) || [])],
+    ctx.userId,
+    `Liaison task assigned: T-${data.task_no}`,
+    `${ctx.name} gave you "${values.title}", due ${resolve("due_date", values.due_date)}.`,
+    `/liaison/tasks/${data.id}`,
+    "LIAISON_TASK_ASSIGNED"
+  );
+  if (values.needs_approval && values.reviewer_id) {
+    await notifyLiaison([values.reviewer_id as string], ctx.userId, `Approval needed: T-${data.task_no}`, `"${values.title}" needs your approval.`, `/liaison/tasks/${data.id}`, "LIAISON_APPROVAL_NEEDED");
+  }
 
   revalidatePath("/liaison");
   return ok({ id: data.id, task_no: data.task_no });
@@ -674,6 +697,21 @@ export async function updateLiaisonTask(id: string, patch: Partial<TaskInput>, r
       reason: trimmedReason || null,
     }))
   );
+  const link = `/liaison/tasks/${id}`;
+  if (changed.includes("owner_id")) {
+    await notifyLiaison([values.owner_id as string], ctx.userId, `Liaison task assigned: T-${current.task_no}`, `${ctx.name} moved "${merged.title}" to you, due ${resolve("due_date", merged.due_date)}.`, link, "LIAISON_TASK_ASSIGNED");
+  }
+  if (changed.includes("status") || changed.includes("due_date")) {
+    const what = changed.includes("status") ? `status is now ${values.status}` : `due date moved to ${resolve("due_date", values.due_date)}`;
+    await notifyLiaison(
+      [merged.owner_id, ...(merged.co_owner_ids || []), ...(merged.watcher_ids || []), merged.reviewer_id],
+      ctx.userId,
+      `T-${current.task_no}: ${what}`,
+      `${ctx.name} changed "${merged.title}"${trimmedReason ? `. Reason: ${trimmedReason}` : "."}`,
+      link,
+      "LIAISON_TASK_UPDATED"
+    );
+  }
 
   revalidatePath("/liaison");
   return ok({ changed: changed.length });
@@ -713,12 +751,20 @@ export async function addLiaisonTaskComment(id: string, body: string): Promise<R
   const text = (body || "").trim();
   if (!text) return fail("Write a comment first.");
   if (text.length > 4000) return fail("Keep comments under 4,000 characters.");
-  const { data: task } = await supabaseAdmin.from("liaison_tasks").select("id, task_no, project_id").eq("id", id).eq("is_deleted", false).maybeSingle();
+  const { data: task } = await supabaseAdmin.from("liaison_tasks").select("id, task_no, title, project_id, owner_id, co_owner_ids, watcher_ids, reviewer_id").eq("id", id).eq("is_deleted", false).maybeSingle();
   if (!task || !inScope(ctx, task.project_id)) return fail("This task was not found.");
   if (!hasPerm(ctx, "LIAISON_FOLLOWUP") && !hasPerm(ctx, "LIAISON_TASK_EDIT")) return fail("Your role cannot comment on tasks.");
   const { data, error } = await supabaseAdmin.from("liaison_task_comments").insert({ task_id: id, author_id: ctx.userId, body: text }).select("id").single();
   if (error) return fail(error.message);
   await writeTaskAudit(ctx, id, task.task_no, [{ action: "Comment added", field_label: "Comment", new_display: text.length > 140 ? `${text.slice(0, 140)}…` : text }]);
+  await notifyLiaison(
+    [task.owner_id, ...(task.co_owner_ids || []), ...(task.watcher_ids || []), task.reviewer_id],
+    ctx.userId,
+    `Update on T-${task.task_no}`,
+    `${ctx.name}: ${text.length > 160 ? `${text.slice(0, 160)}…` : text}`,
+    `/liaison/tasks/${id}`,
+    "LIAISON_TASK_COMMENT"
+  );
   revalidatePath(`/liaison/tasks/${id}`);
   return ok({ id: data.id });
 }
@@ -737,6 +783,14 @@ export async function decideLiaisonTaskApproval(id: string, decision: "Approved"
   await writeTaskAudit(ctx, id, task.task_no, [
     { action: decision, field_name: "approval_status", field_label: "Approval", old_display: task.approval_status || "Pending", new_display: decision, reason: (reason || "").trim() || null },
   ]);
+  await notifyLiaison(
+    [task.owner_id, ...(task.co_owner_ids || [])],
+    ctx.userId,
+    `T-${task.task_no} ${decision.toLowerCase()}`,
+    `${ctx.name} ${decision.toLowerCase()} "${task.title}"${(reason || "").trim() ? `. Reason: ${(reason || "").trim()}` : "."}`,
+    `/liaison/tasks/${id}`,
+    "LIAISON_APPROVAL_DECIDED"
+  );
   revalidatePath(`/liaison/tasks/${id}`);
   return ok({ changed: 1 });
 }
