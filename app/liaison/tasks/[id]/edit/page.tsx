@@ -1,5 +1,6 @@
 import React from "react";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { BackButton } from "@/components/liaison/BackButton";
 import { ErrorState } from "@/components/ui/feedback/States";
 import { TaskForm } from "@/components/liaison/TaskForm";
 import { getLiaisonContext, getLiaisonLookups, getLiaisonTask, listLiaisonTasks } from "@/lib/actions/liaison";
@@ -17,6 +18,7 @@ export default async function EditLiaisonTaskPage({ params }: { params: Promise<
   const t = res.data.task;
   return (
     <div className="mx-auto max-w-6xl space-y-4">
+      <BackButton fallback={`/liaison/tasks/${t.id}`} />
       <PageHeader title="Edit task" breadcrumbs={[{ label: "Tasks", href: "/liaison/tasks" }, { label: `T-${t.task_no}`, href: `/liaison/tasks/${t.id}` }, { label: "Edit" }]} />
       <TaskForm
         lookups={lookups.data}
