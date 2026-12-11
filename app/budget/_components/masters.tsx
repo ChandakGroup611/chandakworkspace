@@ -861,7 +861,7 @@ function TowerFormDialog({
             <label htmlFor="tm-carpet">Carpet Area (sft)</label>
             <input
               id="tm-carpet"
-              type="number"
+              type="text" inputMode="decimal"
               min="0"
               step="any"
               value={carpetArea}
@@ -874,7 +874,7 @@ function TowerFormDialog({
             <label htmlFor="tm-eng">Construction BUA (sft)</label>
             <input
               id="tm-eng"
-              type="number"
+              type="text" inputMode="decimal"
               min="0"
               step="any"
               value={engArea}
@@ -1295,7 +1295,7 @@ function DepartmentFormDialog({
             <label htmlFor="dept-sort">Sort order</label>
             <input
               id="dept-sort"
-              type="number"
+              type="text" inputMode="numeric"
               value={sort}
               onChange={(e) => setSort(Number(e.target.value))}
             />
@@ -1337,6 +1337,7 @@ function CostHeadsMaster({
   const [selectedDept, setSelectedDept] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [addOpen, setAddOpen] = useState(false);
+  const [addPreset, setAddPreset] = useState<{ project_id: number; department_id: number } | null>(null);
   const [editHead, setEditHead] = useState<CostHeadRow | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CostHeadRow | null>(null);
 
@@ -1500,6 +1501,15 @@ function CostHeadsMaster({
                       <button
                         type="button"
                         className="btn-action"
+                        title="Add a cost head in the same project and department"
+                        onClick={() => { setAddPreset({ project_id: h.project_id, department_id: h.department_id }); setAddOpen(true); }}
+                      >
+                        <Plus className="h-3 w-3 inline mr-1" />
+                        Add below
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-action"
                         onClick={() => setEditHead(h)}
                       >
                         <Pencil className="h-3 w-3 inline mr-1" />
@@ -1531,12 +1541,13 @@ function CostHeadsMaster({
 
       {addOpen && (
         <CostHeadFormDialog
+          preset={addPreset ?? undefined}
           projects={projects}
           departments={departments}
           summaryRows={summaryRows}
           gstRules={gstRules}
           open={addOpen}
-          onClose={() => setAddOpen(false)}
+          onClose={() => { setAddOpen(false); setAddPreset(null); }}
         />
       )}
 
@@ -1569,6 +1580,7 @@ function CostHeadsMaster({
 // Cost Head Dialog
 function CostHeadFormDialog({
   head,
+  preset,
   projects,
   departments,
   summaryRows,
@@ -1577,6 +1589,7 @@ function CostHeadFormDialog({
   onClose,
 }: {
   head?: CostHeadRow;
+  preset?: { project_id: number; department_id: number };
   projects: ProjectRow[];
   departments: DepartmentRow[];
   summaryRows: SummaryRow[];
@@ -1588,8 +1601,8 @@ function CostHeadFormDialog({
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
 
-  const [projectId, setProjectId] = useState<number>(head?.project_id ?? projects[0]?.id ?? 1);
-  const [deptId, setDeptId] = useState<number>(head?.department_id ?? departments[0]?.id ?? 1);
+  const [projectId, setProjectId] = useState<number>(head?.project_id ?? preset?.project_id ?? projects[0]?.id ?? 1);
+  const [deptId, setDeptId] = useState<number>(head?.department_id ?? preset?.department_id ?? departments[0]?.id ?? 1);
   const [category, setCategory] = useState(head?.category ?? "");
   const [subCategory, setSubCategory] = useState(head?.sub_category ?? "");
   const [summarySub, setSummarySub] = useState(head?.summary_subcategory ?? "");
@@ -1759,7 +1772,7 @@ function CostHeadFormDialog({
                   <label htmlFor="chm-rate">Rate %</label>
                   <input
                     id="chm-rate"
-                    type="number"
+                    type="text" inputMode="decimal"
                     min="0"
                     step="0.1"
                     value={taxRate}
@@ -1770,7 +1783,7 @@ function CostHeadFormDialog({
                   <label htmlFor="chm-share">Share %</label>
                   <input
                     id="chm-share"
-                    type="number"
+                    type="text" inputMode="decimal"
                     min="0"
                     max="100"
                     value={taxShare}
@@ -2129,7 +2142,7 @@ function GstRuleFormDialog({
             <label htmlFor="gr-rate">GST Rate (%) *</label>
             <input
               id="gr-rate"
-              type="number"
+              type="text" inputMode="decimal"
               min="0"
               max="100"
               step="0.01"
@@ -2142,7 +2155,7 @@ function GstRuleFormDialog({
             <label htmlFor="gr-share">Eligible Share (%) *</label>
             <input
               id="gr-share"
-              type="number"
+              type="text" inputMode="decimal"
               min="0"
               max="100"
               step="0.01"
@@ -2155,7 +2168,7 @@ function GstRuleFormDialog({
             <label htmlFor="gr-sort">Sort order</label>
             <input
               id="gr-sort"
-              type="number"
+              type="text" inputMode="numeric"
               value={sort}
               onChange={(e) => setSort(Number(e.target.value))}
             />

@@ -1,5 +1,6 @@
 "use client";
 
+import { RowActions, insertAfter } from "./row-actions";
 import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -164,7 +165,7 @@ export function AddTowerModal({
               <label htmlFor="tower-carpet">Carpet Area (sft)</label>
               <input
                 id="tower-carpet"
-                type="number"
+                type="text" inputMode="decimal"
                 min="0"
                 step="any"
                 value={carpetArea}
@@ -177,7 +178,7 @@ export function AddTowerModal({
               <label htmlFor="tower-eng-area">Construction BUA (sft)</label>
               <input
                 id="tower-eng-area"
-                type="number"
+                type="text" inputMode="decimal"
                 min="0"
                 step="any"
                 value={engArea}
@@ -358,7 +359,7 @@ export function EditTowerModal({
               <label htmlFor={`edit-tower-carpet-${t.id}`}>Carpet Area (sft)</label>
               <input
                 id={`edit-tower-carpet-${t.id}`}
-                type="number"
+                type="text" inputMode="decimal"
                 min="0"
                 step="any"
                 value={carpetArea}
@@ -370,7 +371,7 @@ export function EditTowerModal({
               <label htmlFor={`edit-tower-eng-${t.id}`}>Construction BUA (sft)</label>
               <input
                 id={`edit-tower-eng-${t.id}`}
-                type="number"
+                type="text" inputMode="decimal"
                 min="0"
                 step="any"
                 value={engArea}
@@ -680,7 +681,7 @@ export function AddCostHeadModal({
                   <label htmlFor="head-tax-rate">GST Rate (%)</label>
                   <input
                     id="head-tax-rate"
-                    type="number"
+                    type="text" inputMode="decimal"
                     min="0"
                     step="0.1"
                     value={taxRate}
@@ -691,7 +692,7 @@ export function AddCostHeadModal({
                   <label htmlFor="head-tax-share">Share (%)</label>
                   <input
                     id="head-tax-share"
-                    type="number"
+                    type="text" inputMode="decimal"
                     min="0"
                     max="100"
                     value={taxShare}
@@ -901,7 +902,7 @@ export function EditCostHeadModal({
                   <label htmlFor={`edit-head-rate-${h.id}`}>GST Rate (%)</label>
                   <input
                     id={`edit-head-rate-${h.id}`}
-                    type="number"
+                    type="text" inputMode="decimal"
                     min="0"
                     step="0.1"
                     value={taxRate}
@@ -912,7 +913,7 @@ export function EditCostHeadModal({
                   <label htmlFor={`edit-head-share-${h.id}`}>Share (%)</label>
                   <input
                     id={`edit-head-share-${h.id}`}
-                    type="number"
+                    type="text" inputMode="decimal"
                     min="0"
                     max="100"
                     value={taxShare}
@@ -1383,7 +1384,7 @@ export function RecordBillModal({
               <label htmlFor="bill-gst">GST Amount (₹)</label>
               <input
                 id="bill-gst"
-                type="number"
+                type="text" inputMode="decimal"
                 min="0"
                 step="any"
                 value={gstAmount}
@@ -1425,8 +1426,8 @@ export function RecordBillModal({
                 <tr>
                   <th>Cost head</th>
                   <th>Tower (Optional)</th>
-                  <th style={{ width: 140 }}>Basic (₹)</th>
-                  <th style={{ width: 40 }}></th>
+                  <th className="n" style={{ width: 140 }}>Basic (₹)</th>
+                  <th className="acts">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -1461,7 +1462,7 @@ export function RecordBillModal({
                     </td>
                     <td>
                       <input
-                        type="number"
+                        type="text" inputMode="decimal"
                         min="0"
                         step="any"
                         value={s.amount}
@@ -1470,16 +1471,12 @@ export function RecordBillModal({
                       />
                     </td>
                     <td>
-                      {splits.length > 1 && (
-                        <button
-                          type="button"
-                          className="text-bad hover:opacity-80 p-1"
-                          title="Remove split"
-                          onClick={() => removeSplit(idx)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      )}
+                      <RowActions
+                        noun="split"
+                        onAdd={() => setSplits(insertAfter(splits, idx, { head: s.head, tower: null, amount: "" }))}
+                        onRemove={splits.length > 1 ? () => removeSplit(idx) : undefined}
+                        removeBlockedReason="A bill needs at least one split"
+                      />
                     </td>
                   </tr>
                 ))}
@@ -1651,7 +1648,7 @@ export function RecordEntryModal({
               <label htmlFor="entry-amount">Amount (Rupees ₹) *</label>
               <input
                 id="entry-amount"
-                type="number"
+                type="text" inputMode="decimal"
                 min="0"
                 step="any"
                 value={amount}
@@ -1823,7 +1820,7 @@ export function EditLineModal({
               <label htmlFor="line-initial">Initial Budget (Cr)</label>
               <input
                 id="line-initial"
-                type="number"
+                type="text" inputMode="decimal"
                 min="0"
                 step="any"
                 value={initial}
@@ -1853,7 +1850,7 @@ export function EditLineModal({
                 <label htmlFor="line-ctc">Estimated CTC (Cr)</label>
                 <input
                   id="line-ctc"
-                  type="number"
+                  type="text" inputMode="decimal"
                   min="0"
                   step="any"
                   value={ctc}
@@ -1869,7 +1866,7 @@ export function EditLineModal({
                   <label htmlFor="line-rate-val">₹ per sq ft</label>
                   <input
                     id="line-rate-val"
-                    type="number"
+                    type="text" inputMode="decimal"
                     min="0"
                     step="any"
                     value={rateVal}
@@ -1899,7 +1896,7 @@ export function EditLineModal({
                   <label htmlFor="line-total-val">Total Cap (Cr)</label>
                   <input
                     id="line-total-val"
-                    type="number"
+                    type="text" inputMode="decimal"
                     min="0"
                     step="any"
                     value={totalVal}

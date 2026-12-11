@@ -224,7 +224,7 @@ export function SignoffLevelsEditor({ projectId, levels, members, editable }: {
       <div className="scroll"><table><thead><tr><th className="n">Order</th><th>Level</th><th className="label-sm">Approvers (any one signs)</th><th className="actions-col">Actions</th></tr></thead><tbody>
         {levels.map((l) => editable ? (
           <tr key={l.id}>
-            <td className="n"><input type="number" id={`sl-sort-${l.id}`} className="amt" style={{ width: 60 }} defaultValue={l.sort} aria-label="Order" /></td>
+            <td className="n"><input type="text" inputMode="numeric" id={`sl-sort-${l.id}`} className="amt" style={{ width: 60 }} defaultValue={l.sort} aria-label="Order" /></td>
             <td><input type="text" id={`sl-title-${l.id}`} defaultValue={l.title} aria-label="Level title" /></td>
             <td><Pick ids={picked[l.id]} set={(v) => setPicked({ ...edits, [l.id]: v })} /></td>
             <td className="actions">
@@ -237,7 +237,7 @@ export function SignoffLevelsEditor({ projectId, levels, members, editable }: {
         ) : <tr key={l.id}><td className="n">{l.sort}</td><td>{l.title}</td><td>{l.approver_ids.map((i) => name.get(i) ?? "Member").join(", ")}</td><td></td></tr>)}
         {levels.length === 0 && <tr><td colSpan={4} className="sub">No levels.</td></tr>}
         {editable && <tr>
-          <td className="n"><input type="number" id={`sl-sort-new-${k}`} className="amt" style={{ width: 60 }} defaultValue={(levels[levels.length - 1]?.sort ?? 0) + 1} aria-label="New level order" /></td>
+          <td className="n"><input type="text" inputMode="numeric" id={`sl-sort-new-${k}`} className="amt" style={{ width: 60 }} defaultValue={(levels[levels.length - 1]?.sort ?? 0) + 1} aria-label="New level order" /></td>
           <td><input type="text" id={`sl-title-new-${k}`} placeholder="For example: Checked by" aria-label="New level title" /></td>
           <td><Pick ids={newPick} set={setNewPick} /></td>
           <td className="actions"><button className="btn-action primary" disabled={pending} onClick={() => run(() => A.saveSignoffLevel({ project_id: projectId, sort: Number(value(`sl-sort-new-${k}`)) || 0, title: value(`sl-title-new-${k}`), approver_ids: newPick }), () => setNewPick([]))}>+ Add level</button></td>
@@ -462,8 +462,8 @@ export function TowerAreasForm({ versionId, towerId, bua, design, planned }: { v
   return (
     <>
       <div className="row">
-        <label>Construction BUA (sft)<input type="number" id={ids.b} defaultValue={bua ?? ""} key={`b${bua}`} placeholder={planned.bua == null ? "" : String(planned.bua)} /></label>
-        <label>Design area (sft)<input type="number" id={ids.d} defaultValue={design ?? ""} key={`d${design}`} placeholder={planned.design == null ? "" : String(planned.design)} /></label>
+        <label>Construction BUA (sft)<input type="text" inputMode="decimal" id={ids.b} defaultValue={bua ?? ""} key={`b${bua}`} placeholder={planned.bua == null ? "" : String(planned.bua)} /></label>
+        <label>Design area (sft)<input type="text" inputMode="decimal" id={ids.d} defaultValue={design ?? ""} key={`d${design}`} placeholder={planned.design == null ? "" : String(planned.design)} /></label>
         <button disabled={pending} onClick={() => run(() => A.setTowerAreas(versionId, towerId, value(ids.b), value(ids.d)))}>Save areas</button>
       </div>
       {banner}
@@ -488,11 +488,11 @@ export function ScheduleEditor({ s, editable }: {
   const n = (v: number | null | undefined) => (v == null ? "" : String(Number(v)));
   const cells = (rid: number | "new", r?: (typeof s.rows)[number]) => <>
     <td><input type="text" id={f("label", rid)} defaultValue={r?.label ?? ""} aria-label="Item" placeholder={rid === "new" ? "New row" : ""} /></td>
-    <td className="n"><input type="text" className="amt" id={f("qty", rid)} defaultValue={n(r?.qty)} aria-label="Quantity" /></td>
-    <td className="n"><input type="text" className="amt" id={f("rate", rid)} defaultValue={n(r?.rate)} aria-label="Rate" /></td>
-    <td className="n"><input type="text" className="amt" style={{ width: 60 }} id={f("pct", rid)} defaultValue={r ? n(r.pct) : "100"} aria-label="Percent" /></td>
-    <td className="n"><input type="text" className="amt" style={{ width: 60 }} id={f("periods", rid)} defaultValue={r ? n(r.periods) : "1"} aria-label="Periods" /></td>
-    <td className="n"><input type="text" className="amt" id={f("amount", rid)} defaultValue={r?.typed_paise == null ? "" : String(Number(r.typed_paise) / 100)} aria-label="Typed amount" placeholder="calculate" /></td>
+    <td className="n"><input inputMode="decimal" type="text" className="amt" id={f("qty", rid)} defaultValue={n(r?.qty)} aria-label="Quantity" /></td>
+    <td className="n"><input inputMode="decimal" type="text" className="amt" id={f("rate", rid)} defaultValue={n(r?.rate)} aria-label="Rate" /></td>
+    <td className="n"><input inputMode="decimal" type="text" className="amt" style={{ width: 60 }} id={f("pct", rid)} defaultValue={r ? n(r.pct) : "100"} aria-label="Percent" /></td>
+    <td className="n"><input inputMode="decimal" type="text" className="amt" style={{ width: 60 }} id={f("periods", rid)} defaultValue={r ? n(r.periods) : "1"} aria-label="Periods" /></td>
+    <td className="n"><input inputMode="decimal" type="text" className="amt" id={f("amount", rid)} defaultValue={r?.typed_paise == null ? "" : String(Number(r.typed_paise) / 100)} aria-label="Typed amount" placeholder="calculate" /></td>
   </>;
   return (
     <>
@@ -1057,8 +1057,8 @@ export function TowerRow({ t, editable, customFields = [], cells = {}, picks }: 
     <tr>
       <td><input type="text" aria-label="Tower name" defaultValue={t.name} onBlur={save("name", t.name)} />{banner}</td>
       <td><select aria-label="Building type" defaultValue={t.type ?? ""} onChange={save("type", t.type)}><option value="">Not set</option>{BUILDING_TYPES.map((b) => <option key={b}>{b}</option>)}</select></td>
-      <td className="n"><input type="number" className="amt" aria-label="Carpet area" defaultValue={t.carpet_area ?? ""} onBlur={save("carpet_area", t.carpet_area)} /></td>
-      <td className="n"><input type="number" className="amt" aria-label="Engineering construction area" defaultValue={t.eng_area ?? ""} onBlur={save("eng_area", t.eng_area)} /></td>
+      <td className="n"><input type="text" inputMode="decimal" className="amt" aria-label="Carpet area" defaultValue={t.carpet_area ?? ""} onBlur={save("carpet_area", t.carpet_area)} /></td>
+      <td className="n"><input type="text" inputMode="decimal" className="amt" aria-label="Engineering construction area" defaultValue={t.eng_area ?? ""} onBlur={save("eng_area", t.eng_area)} /></td>
       <td><input type="date" aria-label="OC date" defaultValue={t.oc_date ?? ""} onBlur={save("oc_date", t.oc_date)} /></td>
       {custom}
       <td className="actions">
@@ -1101,7 +1101,7 @@ export function AreasForm({ versionId, areas, editable, net }: { versionId: numb
       {banner}
       <div className="row">
         {AREA_FIELDS.map(([k, label]) => (
-          <label key={k}>{label}<input type="number" disabled={!editable} value={(formAreas[k] as string | number | null) ?? ""} key={k}
+          <label key={k}>{label}<input type="text" inputMode="decimal" disabled={!editable} value={(formAreas[k] as string | number | null) ?? ""} key={k}
             onChange={(e) => { const v = e.target.value; setFormAreas((prev) => ({ ...prev, [k]: v === "" ? null : v })); }}
             onBlur={(e) => { const v = e.currentTarget.value; if (v !== String(areas[k] ?? "")) save({ [k]: v === "" ? null : Number(v) }); }} /></label>
         ))}
@@ -1128,7 +1128,7 @@ export function AreasForm({ versionId, areas, editable, net }: { versionId: numb
         {commitments.map((c, i) => (
           <tr key={`${i}-${commitments.length}`}><td>{String.fromCharCode(66 + i)}</td>
             <td><input type="text" disabled={!editable} defaultValue={c.name} aria-label="Commitment" onBlur={(e) => e.currentTarget.value !== c.name && saveCommitments(commitments.map((x, j) => (j === i ? { ...x, name: e.currentTarget.value } : x)))} /></td>
-            <td className="n"><input type="number" className="amt" disabled={!editable} defaultValue={c.area} aria-label="Area" onBlur={(e) => Number(e.currentTarget.value) !== c.area && saveCommitments(commitments.map((x, j) => (j === i ? { ...x, area: Number(e.currentTarget.value) || 0 } : x)))} /></td>
+            <td className="n"><input type="text" inputMode="decimal" className="amt" disabled={!editable} defaultValue={c.area} aria-label="Area" onBlur={(e) => Number(e.currentTarget.value) !== c.area && saveCommitments(commitments.map((x, j) => (j === i ? { ...x, area: Number(e.currentTarget.value) || 0 } : x)))} /></td>
             {editable && <td className="actions"><button className="btn-action danger" onClick={() => saveCommitments(commitments.filter((_, j) => j !== i))}>Remove</button></td>}</tr>
         ))}
         <tr className="total"><td></td><td>Net sale carpet area (E)</td><td className="n">{netLive == null ? "" : new Intl.NumberFormat("en-IN").format(netLive)}</td>{editable && <td></td>}</tr>
@@ -1155,8 +1155,8 @@ export function TaxRuleInputs({ headId, rate, share, baseCount, gstRules = [] }:
   return (
     <>
       <span className="row" style={{ gap: 4, alignItems: "center", flexWrap: "nowrap" }}>
-        GST <input type="text" className="amt" style={{ width: 60 }} aria-label="GST rate" defaultValue={rate} onBlur={save("tax_rate_pct", rate)} />% ×
-        <input type="text" className="amt" style={{ width: 70 }} aria-label="Eligible share" defaultValue={share} onBlur={save("tax_share_pct", share)} />% of {plural(baseCount, "head")}
+        GST <input inputMode="decimal" type="text" className="amt" style={{ width: 60 }} aria-label="GST rate" defaultValue={rate} onBlur={save("tax_rate_pct", rate)} />% ×
+        <input inputMode="decimal" type="text" className="amt" style={{ width: 70 }} aria-label="Eligible share" defaultValue={share} onBlur={save("tax_share_pct", share)} />% of {plural(baseCount, "head")}
         {gstRules.length > 0 && <select aria-label="Apply a GST rule" value={gstRules.find((g) => g.rate === Number(rate) && g.share === Number(share))?.id ?? ""}
           onChange={(e) => { const g = gstRules.find((x) => x.id === Number(e.currentTarget.value)); if (g) run(() => A.updateHead(headId, { tax_rate_pct: g.rate, tax_share_pct: g.share })); }}>
           <option value="">Custom</option>{gstRules.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select>}
@@ -1223,11 +1223,11 @@ export function AddHeadForm({ projectId, departments, baseOptions, summaryOption
             )}
             <label className="field-group" style={{ width: 90 }}>
               <span className="field-label">GST %</span>
-              <input type="text" id="nh-rate" className="form-input" value={rate} onChange={(e) => setRate(e.target.value)} />
+              <input type="text" id="nh-rate" inputMode="decimal" className="form-input" value={rate} onChange={(e) => setRate(e.target.value)} />
             </label>
             <label className="field-group" style={{ width: 110 }}>
               <span className="field-label">Eligible Share %</span>
-              <input type="text" id="nh-share" className="form-input" value={share} onChange={(e) => setShare(e.target.value)} />
+              <input type="text" id="nh-share" inputMode="decimal" className="form-input" value={share} onChange={(e) => setShare(e.target.value)} />
             </label>
             <label className="field-group" style={{ flex: 1, minWidth: 240 }}>
               <span className="field-label">Charged on</span>
@@ -1287,7 +1287,7 @@ export function NewProjectForm({ projects }: { projects: { id: number; name: str
       <div className="row">
         <label style={{ minWidth: 200 }}>Project name<input type="text" id="np-name" placeholder="For example: Chandak Sparkling Wings" /></label>
         <label>Code<input type="text" id="np-code" placeholder="CSW" /></label>
-        <label>Towers<input type="number" id="np-towers" defaultValue={2} min={0} max={50} style={{ width: 80 }} /></label>
+        <label>Towers<input type="text" inputMode="numeric" id="np-towers" defaultValue={2} min={0} max={50} style={{ width: 80 }} /></label>
         <label style={{ minWidth: 220 }}>Cost heads<select id="np-copy"><option value="">Start with none</option>
           {projects.map((p) => <option key={p.id} value={p.id}>Copy the {p.heads} heads of {p.name}</option>)}</select></label>
         <button className="primary" disabled={pending} onClick={() => run(

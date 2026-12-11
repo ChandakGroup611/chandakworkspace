@@ -1,5 +1,6 @@
 "use client";
 
+import { RowActions, insertAfter } from "./row-actions";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
@@ -162,6 +163,7 @@ export function BudgetWizard(props: WizardProps) {
     key: newKey(), headId: null, departmentId: d.id, category, subCategory: "", summary, tower: "", method: "amount" as const,
     initial: "", ctc: "", rate: "", basis: "eng_area", incurred: null, remark: "", prevCtc: null, incurredNow: 0,
   });
+  const addLineAfter = (after: WizLine, line: WizLine) => up((x) => ({ ...x, lines: insertAfter(x.lines, x.lines.findIndex((y) => y.key === after.key), line) }));
   const removeLine = (l: WizLine) => up((x) => ({
     ...x, lines: x.lines.filter((y) => y.key !== l.key), gst: x.gst.map((g) => ({ ...g, base: g.base.filter((b) => b !== l.key) })),
     removed: l.headId ? [...x.removed, [l.headId, l.tower] as [number, string]] : x.removed,
@@ -264,11 +266,12 @@ export function BudgetWizard(props: WizardProps) {
             />
           </div>
           <h3>Commitments deducted from the sale area</h3>
-          <div className="scroll"><table><thead><tr><th className="label">Commitment</th><th className="n">Area (sft)</th><th></th></tr></thead><tbody>
+          <div className="scroll"><table><thead><tr><th className="label">Commitment</th><th className="n">Area (sft)</th><th className="acts">Actions</th></tr></thead><tbody>
             {s.commitments.map((c, i) => <tr key={i}>
               <td><input type="text" value={c.name} placeholder="e.g. Society members" onChange={(e) => up((x) => ({ ...x, commitments: x.commitments.map((y, j) => (j === i ? { ...y, name: e.target.value } : y)) }))} /></td>
               <td className="n"><input className="amt" inputMode="decimal" value={c.area} onChange={(e) => up((x) => ({ ...x, commitments: x.commitments.map((y, j) => (j === i ? { ...y, area: e.target.value } : y)) }))} /></td>
-              <td><button className="btn-action danger" onClick={() => up((x) => ({ ...x, commitments: x.commitments.filter((_, j) => j !== i) }))}>×</button></td></tr>)}
+              <td><RowActions noun="commitment" name={c.name} onAdd={() => up((x) => ({ ...x, commitments: insertAfter(x.commitments, i, { name: "", area: "" }) }))}
+                onRemove={() => up((x) => ({ ...x, commitments: x.commitments.filter((_, j) => j !== i) }))} /></td></tr>)}
             <tr className="total"><td>Net sale carpet area (A − commitments)</td><td className="n">{fmt(n(s.areas.total_carpet) - commitTotal)}</td><td></td></tr>
           </tbody></table></div>
           <button className="btn-action" onClick={() => up((x) => ({ ...x, commitments: [...x.commitments, { name: "", area: "" }] }))}>+ Commitment</button>
@@ -279,7 +282,7 @@ export function BudgetWizard(props: WizardProps) {
           <fieldset disabled={readOnly} className={readOnly ? "wz-ro record-readonly" : "wz-ro"}>
           <h2>Towers and OC dates</h2>
           <p className="sub">Skip this step if the project is not split by building. The building type places a tower&apos;s construction cost on the Summary.</p>
-          <div className="scroll"><table className="mg-grid"><thead><tr><th className="label">Tower *</th><th>Building type</th><th className="n">Carpet (sft)</th><th className="n">Construction BUA (sft)</th><th>Planned OC date</th><th></th></tr></thead><tbody>
+          <div className="scroll"><table className="mg-grid"><thead><tr><th className="label">Tower *</th><th>Building type</th><th className="n">Carpet (sft)</th><th className="n">Construction BUA (sft)</th><th>Planned OC date</th><th className="acts">Actions</th></tr></thead><tbody>
             {s.towers.map((t, i) => {
               const set = (patch: Partial<W.WizardTower>) => up((x) => ({ ...x, towers: x.towers.map((y, j) => (j === i ? { ...y, ...patch } : y)) }));
               return <tr key={t.id ?? `n${i}`}>
@@ -288,7 +291,10 @@ export function BudgetWizard(props: WizardProps) {
                 <td className="n"><input className="amt" inputMode="decimal" value={t.carpet_area} onChange={(e) => set({ carpet_area: e.target.value })} /></td>
                 <td className="n"><input className="amt" inputMode="decimal" value={t.eng_area} onChange={(e) => set({ eng_area: e.target.value })} /></td>
                 <td><input type="date" value={t.oc_date} onChange={(e) => set({ oc_date: e.target.value })} /></td>
-                <td>{t.id == null && <button className="btn-action danger" onClick={() => up((x) => ({ ...x, towers: x.towers.filter((_, j) => j !== i) }))}>×</button>}</td>
+                <td><RowActions noun="tower" name={t.name}
+                  onAdd={() => up((x) => ({ ...x, towers: insertAfter(x.towers, i, { id: null, name: "", type: t.type, carpet_area: "", eng_area: "", oc_date: "" }) }))}
+                  onRemove={t.id == null ? () => up((x) => ({ ...x, towers: x.towers.filter((_, j) => j !== i) })) : undefined}
+                  removeBlockedReason="Existing towers are removed under Project setup" /></td>
               </tr>;
             })}
             {s.towers.length === 0 && <tr><td colSpan={6} className="sub">No towers. Add one, or go on to the budget lines.</td></tr>}
@@ -318,7 +324,7 @@ export function BudgetWizard(props: WizardProps) {
               </div>
               <div className="scroll"><table className="mg-grid wz-lines"><thead><tr>
                 <th className="label">Category *</th><th className="label-sm">Sub-category</th>{towerOpts.length > 0 && <th>Tower</th>}
-                <th className="n">Initial (a)</th><th>CTC set as</th><th className="n">CTC (b)</th><th className="n">Incurred (c)</th><th className="n">Balance (b−c)</th><th className="n">Variance (a−b)</th><th className="label-sm">Remark</th><th></th>
+                <th className="n">Initial (a)</th><th>CTC set as</th><th className="n">CTC (b)</th><th className="n">Incurred (c)</th><th className="n">Balance (b−c)</th><th className="n">Variance (a−b)</th><th className="label-sm">Remark</th><th className="acts">Actions</th>
               </tr></thead><tbody>
                   {curLines.map((l) => {
                     const ctc = ctcOf(l), inc = incOf(l);
@@ -336,7 +342,9 @@ export function BudgetWizard(props: WizardProps) {
                       <td className="n"><span className={ctc - inc < 0 ? "neg" : ""}>{fmt(ctc - inc)}</span></td>
                       <td className="n"><span className={n(l.initial) - ctc < 0 ? "neg" : ""}>{fmt(n(l.initial) - ctc)}</span></td>
                       <td><input type="text" className="rem" value={l.remark} placeholder={moved(l) ? "Remark needed: CTC moved >10%" : ""} onChange={(e) => setLine(l.key, { remark: e.target.value })} /></td>
-                      <td><button className="btn-action danger" aria-label={`Remove ${l.category}`} onClick={() => removeLine(l)}>×</button></td>
+                      <td><RowActions name={l.category} onAdd={() => addLineAfter(l, { ...addLine(cur), tower: l.tower })}
+                        onDuplicate={() => addLineAfter(l, { ...l, key: newKey(), headId: null, prevCtc: null, incurred: null, incurredNow: 0 })}
+                        onRemove={() => removeLine(l)} /></td>
                     </tr>;
                   })}
                   {curLines.length === 0 && <tr><td colSpan={11} className="sub">No lines in {cur.name}. Use Fill suggestions or + Line, or leave it empty if this department has no budget.</td></tr>}
@@ -368,7 +376,10 @@ export function BudgetWizard(props: WizardProps) {
                 <label>Eligible share %<input className="amt" inputMode="decimal" value={g.share} onChange={(e) => set({ share: e.target.value })} style={{ width: 90 }} /></label>
                 <label>Initial (₹ Cr)<input className="amt" inputMode="decimal" value={g.initial} placeholder={`${fmt(gstOf({ ...g, initial: "" }, "initial"))} auto`} onChange={(e) => set({ initial: e.target.value })} /></label>
                 <label>CTC (₹ Cr)<input className="amt" inputMode="decimal" value={g.ctc} placeholder={`${fmt(gstOf({ ...g, ctc: "" }, "ctc"))} auto`} onChange={(e) => set({ ctc: e.target.value })} /></label>
-                <button className="btn-action danger" onClick={() => up((x) => ({ ...x, gst: x.gst.filter((_, j) => j !== i) }))} disabled={g.headId != null} title={g.headId != null ? "Existing GST lines are removed under Project setup" : undefined}>Remove</button>
+                <RowActions noun="GST line" name={g.category}
+                  onAdd={() => up((x) => ({ ...x, gst: insertAfter(x.gst, i, { key: newKey(), headId: null, departmentId: g.departmentId, category: "GST", subCategory: "", summary: null, rate: g.rate, share: g.share, base: [], initial: "", ctc: "", remark: "" }) }))}
+                  onRemove={g.headId == null ? () => up((x) => ({ ...x, gst: x.gst.filter((_, j) => j !== i) })) : undefined}
+                  removeBlockedReason="Existing GST lines are removed under Project setup" />
               </div>
               <details open={!g.base.length}><summary>Charged on {g.base.length} line{g.base.length === 1 ? "" : "s"} · CTC ₹{fmt(gstOf(g, "ctc"))} Cr</summary>
                 <div className="wz-base">

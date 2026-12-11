@@ -1,5 +1,6 @@
 "use client";
 
+import { RowActions, insertAfter } from "./row-actions";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -162,7 +163,7 @@ export function LinesGrid({ projectId, departments, towers, summaryOptions, draf
       </div>
       <div className="scroll"><table className="mg-grid">
         <thead><tr><th>#</th><th className="label">Department *</th><th className="label">Category *</th><th className="label-sm">Sub-category</th><th className="label-sm">Summary row</th>
-          {towers.length > 0 && <th>Tower</th>}<th className="n">Initial (Cr)</th><th className="n">CTC (Cr)</th><th className="label-sm">Remark</th><th></th></tr></thead>
+          {towers.length > 0 && <th>Tower</th>}<th className="n">Initial (Cr)</th><th className="n">CTC (Cr)</th><th className="label-sm">Remark</th><th className="acts">Actions</th></tr></thead>
         <tbody>
           {rows.map((r, i) => {
             const d = dept.get(r.dept);
@@ -179,7 +180,9 @@ export function LinesGrid({ projectId, departments, towers, summaryOptions, draf
                 <td className="n"><input className="amt" inputMode="decimal" aria-label="Initial budget in crores" value={r.initial} onChange={(e) => set(r.k, { initial: e.target.value })} placeholder="0.00" /></td>
                 <td className="n"><input className="amt" inputMode="decimal" aria-label="Estimated CTC in crores" value={r.ctc} onChange={(e) => set(r.k, { ctc: e.target.value })} placeholder={r.initial || "= Initial"} /></td>
                 <td><input type="text" className="rem" aria-label="Remark" value={r.remark} onChange={(e) => set(r.k, { remark: e.target.value })} /></td>
-                <td><button type="button" className="btn-action danger" aria-label={`Remove row ${i + 1}`} onClick={() => setRows(rows.filter((x) => x.k !== r.k))}>×</button></td>
+                <td><RowActions name={`row ${i + 1}`} onAdd={() => setRows((rs) => insertAfter(rs, rs.findIndex((x) => x.k === r.k), { ...emptyRow(r.dept), tower: r.tower }))}
+                  onDuplicate={() => setRows((rs) => insertAfter(rs, rs.findIndex((x) => x.k === r.k), { ...r, k: rowKey++ }))}
+                  onRemove={() => setRows(rows.filter((x) => x.k !== r.k))} /></td>
               </tr>
             );
           })}

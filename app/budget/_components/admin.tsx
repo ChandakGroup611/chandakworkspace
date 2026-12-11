@@ -560,21 +560,21 @@ function FieldEditor({ start, fields, projects, permissions, onDone }: {
       {NUMERIC.includes(f.field_type) && <>
         <h3>2. Number rules</h3>
         <div className="row">
-          {f.field_type === "number" || f.field_type === "percent" ? <label>Decimals<input type="number" min={0} max={9} value={f.options.decimals ?? ""} onChange={(e) => opt({ decimals: e.currentTarget.value === "" ? null : Number(e.currentTarget.value) })} /></label> : null}
+          {f.field_type === "number" || f.field_type === "percent" ? <label>Decimals<input type="text" inputMode="numeric" min={0} max={9} value={f.options.decimals ?? ""} onChange={(e) => opt({ decimals: e.currentTarget.value === "" ? null : Number(e.currentTarget.value) })} /></label> : null}
           <label>Minimum<input type="text" inputMode="decimal" value={f.options.min ?? ""} onChange={(e) => opt({ min: e.currentTarget.value === "" ? null : Number(e.currentTarget.value) })} /></label>
           <label>Maximum<input type="text" inputMode="decimal" value={f.options.max ?? ""} onChange={(e) => opt({ max: e.currentTarget.value === "" ? null : Number(e.currentTarget.value) })} /></label>
           <label>Unit shown<input type="text" value={f.options.unit ?? ""} onChange={(e) => opt({ unit: e.currentTarget.value || null })} placeholder="sft, nos, MT" /></label>
         </div>
         <p className="note">Values are stored as exact decimals. A value with more decimals than allowed is refused, not rounded, so nothing changes silently.</p>
       </>}
-      {(f.field_type === "text" || f.field_type === "long_text") && <div className="row"><label>Longest allowed (characters)<input type="number" min={1} value={f.options.max_length ?? ""} onChange={(e) => opt({ max_length: e.currentTarget.value === "" ? null : Number(e.currentTarget.value) })} /></label></div>}
+      {(f.field_type === "text" || f.field_type === "long_text") && <div className="row"><label>Longest allowed (characters)<input type="text" inputMode="numeric" min={1} value={f.options.max_length ?? ""} onChange={(e) => opt({ max_length: e.currentTarget.value === "" ? null : Number(e.currentTarget.value) })} /></label></div>}
 
       {isFormula && <>
         <h3>2. Formula</h3>
         <div className="row">
           <label style={{ flex: 1, minWidth: 320 }}>= <input className="formula" type="text" aria-label="Formula" value={f.formula ?? ""} onChange={(e) => set({ formula: e.currentTarget.value })} placeholder="planned_qty * rate" /></label>
           <label>Result<select value={f.result_type ?? "number"} onChange={(e) => set({ result_type: e.currentTarget.value })}>{RESULT_TYPES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
-          {(f.result_type === "number" || f.result_type === "percent") && <label>Decimals<input type="number" min={0} max={9} value={f.options.decimals ?? 2} onChange={(e) => opt({ decimals: Number(e.currentTarget.value) })} /></label>}
+          {(f.result_type === "number" || f.result_type === "percent") && <label>Decimals<input type="text" inputMode="numeric" min={0} max={9} value={f.options.decimals ?? 2} onChange={(e) => opt({ decimals: Number(e.currentTarget.value) })} /></label>}
         </div>
         <p id="formula-check" className={check ? "bad-text" : "ok-text"} role="status">{f.formula ? (check ? `âœ— ${check}` : "âœ“ The formula is valid") : "Type a formula, or click the fields and functions below."}</p>
         <div className="note">Fields of this form:</div>
@@ -608,7 +608,7 @@ function FieldEditor({ start, fields, projects, permissions, onDone }: {
       <h3>{isFormula ? "3" : "4"}. Where is it shown?</h3>
       <div className="row">
         <label>Section<input type="text" value={f.section ?? ""} onChange={(e) => set({ section: e.currentTarget.value })} placeholder="More details" /></label>
-        <label>Order<input type="number" value={f.sort} onChange={(e) => set({ sort: Number(e.currentTarget.value) })} style={{ width: 80 }} /></label>
+        <label>Order<input type="text" inputMode="numeric" value={f.sort} onChange={(e) => set({ sort: Number(e.currentTarget.value) })} style={{ width: 80 }} /></label>
         <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><input type="checkbox" checked={f.show_in_entry} onChange={(e) => set({ show_in_entry: e.currentTarget.checked })} /> On entry screens</label>
         <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><input type="checkbox" checked={f.show_in_reports} onChange={(e) => set({ show_in_reports: e.currentTarget.checked })} /> In reports</label>
         {!isFormula && <label>Extra right needed to change it<select value={f.edit_permission ?? ""} onChange={(e) => set({ edit_permission: e.currentTarget.value || null })}>
