@@ -357,7 +357,7 @@ const liaisonNavGroups: NavGroup[] = [
   {
     label: "Liaison work",
     items: [
-      { label: "Home", href: "/liaison", icon: LayoutDashboard, permission: "LIAISON_VIEW" },
+      { label: "Dashboard", href: "/liaison", icon: LayoutDashboard, permission: "LIAISON_VIEW" },
       { label: "Tasks", href: "/liaison/tasks", icon: CheckCircle2, permission: "LIAISON_VIEW" },
       { label: "Cases", href: "/liaison/cases", icon: Landmark, permission: "LIAISON_VIEW" },
     ],

@@ -56,6 +56,8 @@ export default async function LiaisonHomePage() {
         ))}
       </div>
 
+      <CaseTimelinePanel timelines={d.timelines} />
+
       <section className="rounded-xl border border-border bg-surface p-4 shadow-sm">
         <h2 className="flex items-center gap-2 text-[15px] font-semibold text-heading">
           <Sparkles className="h-4 w-4 text-accent" aria-hidden /> What needs a look
@@ -70,7 +72,6 @@ export default async function LiaisonHomePage() {
         </ul>
       </section>
 
-      {d.timelines.length > 0 && <CaseTimelinePanel timelines={d.timelines} />}
 
       <div className="grid gap-4 lg:grid-cols-2">
         {d.view === "user" ? (

@@ -189,7 +189,18 @@ export function CaseTimeline({ data, showCaseLink = false }: { data: CaseTimelin
 export function CaseTimelinePanel({ timelines }: { timelines: CaseTimelineData[] }) {
   const [id, setId] = useState(timelines[0]?.id || "");
   const current = timelines.find((t) => t.id === id) || timelines[0];
-  if (!current) return null;
+  if (!current) {
+    return (
+      <section className="rounded-xl border border-border bg-surface shadow-sm">
+        <div className="border-b border-border px-4 py-3">
+          <h2 className="text-[15px] font-semibold text-heading">Timeline chart</h2>
+        </div>
+        <p className="p-4 text-[13.5px] text-muted">
+          Nothing to plot yet. Open tasks with a due date, and cases opened from a process template, appear here as bars on a day-by-day chart.
+        </p>
+      </section>
+    );
+  }
   return (
     <section className="rounded-xl border border-border bg-surface shadow-sm">
       <div className="flex flex-col gap-2 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">

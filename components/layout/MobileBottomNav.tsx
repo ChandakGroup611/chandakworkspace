@@ -56,7 +56,7 @@ const TABS: Record<string, Tab[]> = {
     { label: "Reports", href: "/amc/reports", icon: LineChart, match: (p) => p.startsWith("/amc/reports") || p.startsWith("/amc/transactions") || p.startsWith("/amc/analytics"), permission: "AMC_VIEW" },
   ],
   liaison: [
-    { label: "Home", href: "/liaison", icon: LayoutDashboard, match: (p) => p === "/liaison", permission: "LIAISON_VIEW" },
+    { label: "Dashboard", href: "/liaison", icon: LayoutDashboard, match: (p) => p === "/liaison", permission: "LIAISON_VIEW" },
     { label: "Tasks", href: "/liaison/tasks", icon: CheckCircle2, match: (p) => p.startsWith("/liaison/tasks"), permission: "LIAISON_VIEW" },
     { label: "Cases", href: "/liaison/cases", icon: FolderKanban, match: (p) => p.startsWith("/liaison/cases"), permission: "LIAISON_VIEW" },
     { label: "Masters", href: "/liaison/masters", icon: Database, match: (p) => p.startsWith("/liaison/masters") || p.startsWith("/liaison/settings"), permission: "LIAISON_VIEW" },
