@@ -68,9 +68,9 @@ export function CaseTimeline({ data, showCaseLink = false }: { data: CaseTimelin
       <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[12.5px] text-subtle">
         <span><span className="text-muted">Period</span> {days.length} days, {short(start)} to {short(lastEnd)}</span>
         {data.route && <span><span className="text-muted">Route</span> {data.route}</span>}
-        <span><span className="text-muted">Progress</span> {doneCount} of {data.stages.length} stages</span>
+        {data.id !== "tasks" && <span><span className="text-muted">Progress</span> {doneCount} of {data.stages.length} stages</span>}
         {behind > 0 && <span className="text-danger-text">{behind} behind plan</span>}
-        {showCaseLink && (
+        {showCaseLink && data.id !== "tasks" && (
           <Link href={`/liaison/cases/${data.id}`} className="ml-auto font-medium text-primary hover:underline">
             Open case
           </Link>
@@ -83,8 +83,8 @@ export function CaseTimeline({ data, showCaseLink = false }: { data: CaseTimelin
           <thead>
             <tr className="bg-sunken text-left text-[12px] text-subtle">
               <th rowSpan={3} className="sticky left-0 z-[2] w-8 border-b border-r border-border bg-sunken px-2 py-1.5 font-medium">#</th>
-              <th rowSpan={3} className="sticky left-8 z-[2] min-w-[150px] max-w-[170px] border-b border-r sm:min-w-[220px] sm:max-w-[260px] border-border bg-sunken px-2 py-1.5 font-medium">Activity</th>
-              <th rowSpan={3} className="hidden whitespace-nowrap border-b border-r border-border px-2 py-1.5 font-medium sm:table-cell">Responsibility</th>
+              <th rowSpan={3} className="sticky left-8 z-[2] min-w-[150px] max-w-[170px] border-b border-r sm:min-w-[220px] sm:max-w-[260px] border-border bg-sunken px-2 py-1.5 font-medium">{data.id === "tasks" ? "Task" : "Activity"}</th>
+              <th rowSpan={3} className="hidden whitespace-nowrap border-b border-r border-border px-2 py-1.5 font-medium sm:table-cell">{data.id === "tasks" ? "Owner" : "Responsibility"}</th>
               <th rowSpan={3} className="hidden whitespace-nowrap border-b border-r border-border px-2 py-1.5 font-medium sm:table-cell">Dates</th>
               <th rowSpan={3} className="hidden border-b border-r border-border px-2 py-1.5 font-medium sm:table-cell">Days</th>
               {months.map((m) => (
@@ -120,7 +120,11 @@ export function CaseTimeline({ data, showCaseLink = false }: { data: CaseTimelin
                   <td className="sticky left-8 z-[1] max-w-[170px] border-r sm:max-w-[260px] border-border bg-surface px-2 py-1.5">
                     <span className={`flex items-center gap-1.5 ${closed ? "text-subtle" : "text-foreground"}`}>
                       {closed && <Check className="h-3.5 w-3.5 shrink-0 text-success" aria-label="Done" />}
-                      <span className="line-clamp-2">{s.name}</span>
+                      {s.href ? (
+                        <Link href={s.href} className="line-clamp-2 hover:underline">{s.name}</Link>
+                      ) : (
+                        <span className="line-clamp-2">{s.name}</span>
+                      )}
                     </span>
                     <span className="mt-0.5 block text-[11.5px] font-normal text-muted sm:hidden">{range(s.planned_start, s.planned_end)}</span>
                   </td>
@@ -191,7 +195,7 @@ export function CaseTimelinePanel({ timelines }: { timelines: CaseTimelineData[]
       <div className="flex flex-col gap-2 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <h2 className="text-[15px] font-semibold text-heading">Timeline chart</h2>
-          <p className="truncate text-[12.5px] text-muted">{current.case_no} · {current.title} · {current.project_name}</p>
+          <p className="truncate text-[12.5px] text-muted">{current.id === "tasks" ? `${current.title} · ${current.project_name}` : `${current.case_no} · ${current.title} · ${current.project_name}`}</p>
         </div>
         {timelines.length > 1 && (
           <select
@@ -201,7 +205,7 @@ export function CaseTimelinePanel({ timelines }: { timelines: CaseTimelineData[]
             className="h-10 w-full rounded-md border border-border bg-surface px-3 text-[16px] sm:h-9 sm:w-72 sm:text-[13.5px]"
           >
             {timelines.map((t) => (
-              <option key={t.id} value={t.id}>{t.case_no} · {t.title}</option>
+              <option key={t.id} value={t.id}>{t.id === "tasks" ? t.title : `${t.case_no} · ${t.title}`}</option>
             ))}
           </select>
         )}

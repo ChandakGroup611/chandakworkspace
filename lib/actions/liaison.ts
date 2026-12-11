@@ -1146,7 +1146,7 @@ export interface CaseTimelineData {
   project_name: string;
   route: string | null;
   target_date: string | null;
-  stages: { id: string; seq: number; name: string; responsible_party: string | null; planned_start: string | null; planned_end: string | null; actual_end: string | null; status: string; is_milestone: boolean }[];
+  stages: { id: string; seq: number; name: string; responsible_party: string | null; planned_start: string | null; planned_end: string | null; actual_end: string | null; status: string; is_milestone: boolean; href?: string }[];
 }
 
 export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
@@ -1248,8 +1248,44 @@ export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
       created_at: String(a.created_at),
     })),
     insights,
-    timelines: await loadTimelines(cases.filter((c) => c.status !== "Closed" && c.status !== "Dropped" && c.stages_total > 0).slice(0, 12)),
+    timelines: [
+      ...(await loadTimelines(cases.filter((c) => c.status !== "Closed" && c.status !== "Dropped" && c.stages_total > 0).slice(0, 12))).filter((t) =>
+        t.stages.some((st) => st.planned_start && st.planned_end)
+      ),
+      ...taskTimeline(ctx.view === "user" ? mine : open),
+    ],
   });
+}
+
+/** Open tasks as one timeline: start (or created) date to due date, by owner. Shown even when no case has a plan. */
+function taskTimeline(tasks: TaskListRow[]): CaseTimelineData[] {
+  const rows = tasks.filter((t) => t.due_date).sort((a, b) => (a.due_date < b.due_date ? -1 : 1)).slice(0, 25);
+  if (!rows.length) return [];
+  return [
+    {
+      id: "tasks",
+      case_no: "Tasks",
+      title: "Open tasks by due date",
+      project_name: `${rows.length} open task${rows.length === 1 ? "" : "s"}`,
+      route: null,
+      target_date: null,
+      stages: rows.map((t, i) => {
+        const begin = (t.start_date || t.created_at.slice(0, 10)) as string;
+        return {
+          id: t.id,
+          seq: i + 1,
+          name: `T-${t.task_no} · ${t.title}`,
+          responsible_party: t.owner_name,
+          planned_start: begin <= t.due_date ? begin : t.due_date,
+          planned_end: t.due_date,
+          actual_end: null,
+          status: t.status,
+          is_milestone: false,
+          href: `/liaison/tasks/${t.id}`,
+        };
+      }),
+    },
+  ];
 }
 
 async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
