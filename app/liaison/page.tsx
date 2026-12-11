@@ -109,7 +109,7 @@ export default async function LiaisonHomePage() {
                     {d.projects.map((p) => (
                       <tr key={p.id} className="border-b border-border last:border-0">
                         <td className="py-2 pr-3">
-                          <Link href={`/liaison/tasks?project=${p.id}`} className="font-medium text-foreground hover:underline">{p.name}</Link>
+                          <Link href={`/liaison/projects/${p.id}`} className="font-medium text-foreground hover:underline">{p.name}</Link>
                         </td>
                         <td className="py-2 pr-3 text-right tabular-nums">{p.open}</td>
                         <td className={`py-2 pr-3 text-right tabular-nums ${p.overdue ? "font-semibold text-danger-text" : ""}`}>{p.overdue}</td>

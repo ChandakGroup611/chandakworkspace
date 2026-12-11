@@ -83,11 +83,11 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
                       <Link href={`/liaison/tasks/${t.id}`} className="block truncate font-medium text-foreground hover:underline">{t.title}</Link>
                       <span className="text-[12px] text-muted">
                         T-{t.task_no} · {t.task_type}
-                        {t.case_no ? ` · ${t.case_no}` : ""}
+                        {t.case_no && t.case_id ? <> · <Link href={`/liaison/cases/${t.case_id}`} className="hover:text-foreground hover:underline">{t.case_no}</Link></> : null}
                         {t.checklist.length ? ` · ${t.checklist.filter((c) => c.done).length}/${t.checklist.length} checklist` : ""}
                       </span>
                     </td>
-                    <td className="px-3 py-2.5 text-subtle">{t.project_name}</td>
+                    <td className="px-3 py-2.5 text-subtle"><Link href={`/liaison/projects/${t.project_id}`} className="hover:text-foreground hover:underline">{t.project_name}</Link></td>
                     <td className="px-3 py-2.5 text-subtle">{t.authority_name || "—"}</td>
                     <td className="px-3 py-2.5 text-subtle">{t.owner_name}</td>
                     <td className="px-3 py-2.5"><PriorityBadge priority={t.priority} /></td>
