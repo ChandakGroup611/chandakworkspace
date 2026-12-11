@@ -348,6 +348,8 @@ export function BudgetWizard(props: WizardProps) {
                     </tr>;
                   })}
                   {curLines.length === 0 && <tr><td colSpan={11} className="sub">No lines in {cur.name}. Use Fill suggestions or + Line, or leave it empty if this department has no budget.</td></tr>}
+                  {!readOnly && <tr className="add-row"><td colSpan={towerOpts.length > 0 ? 11 : 10}>
+                    <button type="button" className="btn-action" onClick={() => up((x) => ({ ...x, lines: [...x.lines, addLine(cur)] }))}>+ Add line</button></td></tr>}
                   {(() => {
                     const t = deptTotals(cur.id); return <tr className="total"><td colSpan={towerOpts.length > 0 ? 3 : 2}>Total {cur.name}{s.gst.some((g) => g.departmentId === cur.id) ? " (with its GST lines)" : ""}</td>
                       <td className="n">{fmt(t.initial)}</td><td></td><td className="n">{fmt(t.ctc)}</td><td className="n">{fmt(t.inc)}</td><td className="n">{fmt(t.ctc - t.inc)}</td><td className="n">{fmt(t.initial - t.ctc)}</td><td colSpan={2}></td></tr>;

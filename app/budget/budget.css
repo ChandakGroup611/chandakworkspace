@@ -2302,3 +2302,9 @@ html:not([data-mode="dark"]):not(.dark) .budget-app { --bg: #f3f5f9; }
 .budget-app .wz-areas label { white-space: nowrap; min-width: 0; }
 .budget-app .wz-areas .fld-lbl, .budget-app .wz-areas label > span:first-child > span:first-child { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .budget-app .wz-areas label > span:first-child:not(.fld-lbl) { display: flex; align-items: center; justify-content: space-between; gap: 8px; white-space: nowrap; min-height: 18px; }
+
+/* Budget lines: "+ Add line" right under the last line, on the left; row buttons stay in view on the right. */
+.budget-app .wz-lines tr.add-row td { background: var(--surface); padding: 8px 10px; border-bottom: 1px dashed var(--line); }
+.budget-app .wz-lines tr.add-row .btn-action { position: sticky; left: 10px; }
+.budget-app .wz-lines tr:not(.add-row):not(.total) > :is(th, td):last-child:not(:only-child) { position: sticky; right: 0; background: var(--surface); box-shadow: -1px 0 0 var(--line); }
+.budget-app .wz-lines thead th:last-child { z-index: 3; background: var(--b-accent-soft); }

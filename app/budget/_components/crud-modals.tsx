@@ -1480,6 +1480,11 @@ export function RecordBillModal({
                     </td>
                   </tr>
                 ))}
+                <tr className="add-row">
+                  <td colSpan={4}>
+                    <button type="button" className="btn-action text-xs" onClick={addSplit}>+ Add split line</button>
+                  </td>
+                </tr>
               </tbody>
             </table>
 
