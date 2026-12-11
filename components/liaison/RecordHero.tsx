@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import { BackButton } from "./BackButton";
 
 export interface Crumb {
   label: string;
@@ -30,7 +31,9 @@ export function RecordHero({
     <section className="relative overflow-hidden rounded-2xl border border-border bg-surface shadow-xs">
       <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary via-primary/70 to-accent" aria-hidden />
       <div className="p-4 sm:p-5">
-        <nav aria-label="Path" className="flex flex-wrap items-center gap-1 text-[12.5px] text-muted">
+        <div className="flex flex-wrap items-center gap-3">
+        <BackButton fallback={[...crumbs].reverse().find((c) => c.href)?.href || "/liaison"} />
+        <nav aria-label="Path" className="flex min-w-0 flex-wrap items-center gap-1 text-[12.5px] text-muted">
           {crumbs.map((c, i) => (
             <React.Fragment key={`${c.label}-${i}`}>
               {i > 0 && <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden />}
@@ -44,6 +47,7 @@ export function RecordHero({
             </React.Fragment>
           ))}
         </nav>
+        </div>
         <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             <h1 className="text-[22px] font-bold leading-tight text-heading sm:text-[24px]">{title}</h1>
