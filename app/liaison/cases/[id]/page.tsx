@@ -6,14 +6,15 @@ import { CaseStatusSelect, StageList } from "@/components/liaison/CaseClient";
 import { Card, DueChip, StatusBadge, fmtDate } from "@/components/liaison/bits";
 import { Avatar, RecordHero } from "@/components/liaison/RecordHero";
 import { CaseTimeline } from "@/components/liaison/CaseTimeline";
-import { getLiaisonCase, getLiaisonContext } from "@/lib/actions/liaison";
+import { getCaseRegisters, getLiaisonCase, getLiaisonContext, getLiaisonLookups } from "@/lib/actions/liaison";
+import { CaseRegisters } from "@/components/liaison/CaseRegisters";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison case · Chandak Workspace" };
 
 export default async function LiaisonCasePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [ctx, res] = await Promise.all([getLiaisonContext(), getLiaisonCase(id)]);
+  const [ctx, res, regs, lookups] = await Promise.all([getLiaisonContext(), getLiaisonCase(id), getCaseRegisters(id), getLiaisonLookups()]);
   if (!res.success) return <ErrorState title="Couldn't open this case" message={res.error} />;
   const d = res.data;
   const c = d.case;
@@ -123,6 +124,20 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
           )}
         </aside>
       </div>
+
+      {regs.success && (
+        <CaseRegisters
+          caseId={c.id}
+          data={regs.data}
+          lk={{
+            stages: d.stages.map((s) => ({ id: s.id, seq: s.seq, name: s.name })),
+            authorities: lookups.success ? lookups.data.authorities.map((a) => ({ id: a.id, label: a.name })) : [],
+            contacts: lookups.success ? lookups.data.contacts.map((x) => ({ id: x.id, label: x.designation ? `${x.name} (${x.designation})` : x.name })) : [],
+            people: lookups.success ? lookups.data.people.map((p) => ({ id: p.id, label: p.name })) : [],
+            tasks: d.tasks.map((t) => ({ id: t.id, label: `T-${t.task_no} · ${t.title}` })),
+          }}
+        />
+      )}
     </div>
   );
 }

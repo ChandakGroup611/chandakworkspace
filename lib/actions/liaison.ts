@@ -1457,3 +1457,148 @@ export async function getLiaisonProject(id: string): Promise<Result<ProjectDetai
     can_add_case: hasPerm(ctx, "LIAISON_CASE_CREATE"),
   });
 }
+
+/* ------------------------------------------------------------------ */
+/* Case registers: letters, documents, payments, visits                */
+/* ------------------------------------------------------------------ */
+
+export type RegisterKind = "letters" | "documents" | "payments" | "followups";
+
+const REGISTER: Record<RegisterKind, { table: string; perm: LiaisonPermission; label: string; fields: string[]; required: string[] }> = {
+  letters: {
+    table: "liaison_letters",
+    perm: "LIAISON_DOC_UPLOAD",
+    label: "Letter",
+    fields: ["stage_id", "direction", "ref_no", "letter_date", "subject", "party", "authority_id", "mode", "reply_due", "status", "file_link", "remarks"],
+    required: ["direction", "letter_date", "subject"],
+  },
+  documents: {
+    table: "liaison_case_documents",
+    perm: "LIAISON_DOC_UPLOAD",
+    label: "Document",
+    fields: ["stage_id", "name", "status", "needed_by", "owner_id", "file_link", "remarks"],
+    required: ["name"],
+  },
+  payments: {
+    table: "liaison_payments",
+    perm: "LIAISON_PAYMENT_RECORD",
+    label: "Payment",
+    fields: ["stage_id", "purpose", "payee", "amount", "status", "due_date", "paid_on", "mode", "reference_no", "receipt_no", "remarks"],
+    required: ["purpose", "amount"],
+  },
+  followups: {
+    table: "liaison_followups",
+    perm: "LIAISON_FOLLOWUP",
+    label: "Visit",
+    fields: ["stage_id", "task_id", "kind", "held_on", "met_with", "contact_id", "outcome", "next_action", "next_date"],
+    required: ["held_on", "outcome"],
+  },
+};
+
+export interface CaseRegisters {
+  letters: Record<string, unknown>[];
+  documents: Record<string, unknown>[];
+  payments: Record<string, unknown>[];
+  followups: Record<string, unknown>[];
+  can: Record<RegisterKind, boolean>;
+  can_delete: boolean;
+  /** False until the registers migration has been run. */
+  ready: boolean;
+}
+
+async function caseInScope(ctx: LiaisonContext, caseId: string): Promise<boolean> {
+  const { data } = await supabaseAdmin.from("liaison_cases").select("project_id").eq("id", caseId).eq("is_deleted", false).maybeSingle();
+  return !!data && inScope(ctx, data.project_id as string);
+}
+
+export async function getCaseRegisters(caseId: string): Promise<Result<CaseRegisters>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!(await caseInScope(ctx, caseId))) return fail("This case was not found, or it is in a project you cannot see.");
+  const q = (table: string, order: string) => supabaseAdmin.from(table).select("*").eq("case_id", caseId).eq("is_deleted", false).order(order, { ascending: false });
+  const [letters, documents, payments, followups] = await Promise.all([
+    q("liaison_letters", "letter_date"),
+    q("liaison_case_documents", "created_at"),
+    q("liaison_payments", "created_at"),
+    q("liaison_followups", "held_on"),
+  ]);
+  const missing = [letters, documents, payments, followups].some((r) => r.error && /does not exist|schema cache/i.test(r.error.message));
+  const all = [letters, documents, payments, followups].flatMap((r) => (r.data || []) as Record<string, unknown>[]);
+  const ids = Array.from(new Set(all.flatMap((r) => [r.created_by, r.owner_id]).filter(Boolean))) as string[];
+  const { data: people } = ids.length ? await supabaseAdmin.from("user_master").select("id, full_name").in("id", ids) : { data: [] as { id: string; full_name: string }[] };
+  const nameOf = new Map((people || []).map((u) => [u.id as string, u.full_name as string]));
+  const flat = (rows: unknown[] | null) =>
+    ((rows || []) as Record<string, unknown>[]).map((r) => ({
+      ...r,
+      creator_name: nameOf.get(r.created_by as string) || null,
+      owner_name: r.owner_id ? nameOf.get(r.owner_id as string) || null : null,
+    }));
+  return ok({
+    letters: flat(letters.data),
+    documents: flat(documents.data),
+    payments: flat(payments.data),
+    followups: flat(followups.data),
+    can: {
+      letters: hasPerm(ctx, "LIAISON_DOC_UPLOAD"),
+      documents: hasPerm(ctx, "LIAISON_DOC_UPLOAD"),
+      payments: hasPerm(ctx, "LIAISON_PAYMENT_RECORD"),
+      followups: hasPerm(ctx, "LIAISON_FOLLOWUP"),
+    },
+    can_delete: hasPerm(ctx, "LIAISON_DELETE"),
+    ready: !missing,
+  });
+}
+
+export async function saveCaseRegisterEntry(kind: RegisterKind, caseId: string, input: Record<string, unknown>, id?: string): Promise<Result<{ id: string }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  const def = REGISTER[kind];
+  if (!def) return fail("Unknown register.");
+  if (!hasPerm(ctx, def.perm)) return fail(`You cannot add or change ${def.label.toLowerCase()}s.`);
+  if (!(await caseInScope(ctx, caseId))) return fail("This case was not found, or it is in a project you cannot see.");
+
+  const row: Record<string, unknown> = {};
+  for (const f of def.fields) {
+    if (!(f in input)) continue;
+    const v = input[f];
+    row[f] = v === "" || v === undefined ? null : typeof v === "string" ? v.trim() : v;
+  }
+  const missing = def.required.filter((f) => row[f] === null || row[f] === undefined || row[f] === "");
+  if (!id && missing.length) return fail(`Fill in ${missing.map((m) => m.replace(/_/g, " ")).join(", ")}.`);
+  if ("amount" in row && row.amount !== null) {
+    const n = Number(String(row.amount).replace(/[₹,\s]/g, ""));
+    if (!Number.isFinite(n) || n < 0) return fail("Enter the amount in rupees, for example 25000.");
+    row.amount = n;
+  }
+  if (kind === "payments" && row.status === "Paid" && !row.paid_on) return fail("Add the date it was paid.");
+  if (row.stage_id) {
+    const { data: st } = await supabaseAdmin.from("liaison_case_stages").select("case_id").eq("id", row.stage_id as string).maybeSingle();
+    if (!st || st.case_id !== caseId) return fail("That stage is not on this case.");
+  }
+
+  if (id) {
+    const { error } = await supabaseAdmin.from(def.table).update({ ...row, updated_at: new Date().toISOString() }).eq("id", id).eq("case_id", caseId);
+    if (error) return fail(error.message);
+    revalidatePath(`/liaison/cases/${caseId}`);
+    return ok({ id });
+  }
+  const { data, error } = await supabaseAdmin.from(def.table).insert({ ...row, case_id: caseId, created_by: ctx.userId }).select("id").single();
+  if (error) return fail(/does not exist|schema cache/i.test(error.message) ? "Registers are not set up yet. Run the registers database script first." : error.message);
+  revalidatePath(`/liaison/cases/${caseId}`);
+  return ok({ id: data.id as string });
+}
+
+export async function deleteCaseRegisterEntry(kind: RegisterKind, caseId: string, id: string): Promise<Result<{ id: string }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  const def = REGISTER[kind];
+  if (!def) return fail("Unknown register.");
+  if (!(await caseInScope(ctx, caseId))) return fail("This case was not found, or it is in a project you cannot see.");
+  const { data: cur } = await supabaseAdmin.from(def.table).select("created_by").eq("id", id).eq("case_id", caseId).maybeSingle();
+  if (!cur) return fail("This entry was not found.");
+  if (!hasPerm(ctx, "LIAISON_DELETE") && cur.created_by !== ctx.userId) return fail("Only the person who added it, or a manager, can remove this.");
+  const { error } = await supabaseAdmin.from(def.table).update({ is_deleted: true, updated_at: new Date().toISOString() }).eq("id", id);
+  if (error) return fail(error.message);
+  revalidatePath(`/liaison/cases/${caseId}`);
+  return ok({ id });
+}
