@@ -1099,9 +1099,9 @@ export function AreasForm({ versionId, areas, editable, net }: { versionId: numb
   return (
     <>
       {banner}
-      <div className="row">
+      <div className="wz-areas">
         {AREA_FIELDS.map(([k, label]) => (
-          <label key={k}>{label}<input type="text" inputMode="decimal" disabled={!editable} value={(formAreas[k] as string | number | null) ?? ""} key={k}
+          <label key={k} title={label}><span className="fld-lbl">{label}</span><input type="text" inputMode="decimal" disabled={!editable} value={(formAreas[k] as string | number | null) ?? ""} key={k}
             onChange={(e) => { const v = e.target.value; setFormAreas((prev) => ({ ...prev, [k]: v === "" ? null : v })); }}
             onBlur={(e) => { const v = e.currentTarget.value; if (v !== String(areas[k] ?? "")) save({ [k]: v === "" ? null : Number(v) }); }} /></label>
         ))}

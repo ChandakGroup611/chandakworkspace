@@ -2296,3 +2296,9 @@ html:not([data-mode="dark"]):not(.dark) .budget-app { --bg: #f3f5f9; }
   .budget-app .scroll:has(> table:is(.mg-grid, .wz-lines)) { max-height: none; overflow: visible; }
   .budget-app .row-acts { display: none; }
 }
+
+/* Project areas (Create / Edit budget step 1 and Project setup): field names on one line, boxes on one baseline. */
+.budget-app .wz-areas { grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); align-items: end; }
+.budget-app .wz-areas label { white-space: nowrap; min-width: 0; }
+.budget-app .wz-areas .fld-lbl, .budget-app .wz-areas label > span:first-child > span:first-child { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.budget-app .wz-areas label > span:first-child:not(.fld-lbl) { display: flex; align-items: center; justify-content: space-between; gap: 8px; white-space: nowrap; min-height: 18px; }

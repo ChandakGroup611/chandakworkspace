@@ -253,7 +253,7 @@ export function BudgetWizard(props: WizardProps) {
           <p className="sub">The areas of the workbook header. Rates per sq ft and PSF figures use them.</p>
           <div className="wz-areas">
             {AREA_INPUTS.map(([k, label, unit]) => (
-              <label key={k}>{label} ({unit})<input type="text" className="amt" inputMode="decimal" value={s.areas[k] ?? ""} aria-invalid={bad(s.areas[k] ?? "")}
+              <label key={k} title={`${label} (${unit})`}><span className="fld-lbl">{label} ({unit})</span><input type="text" className="amt" inputMode="decimal" value={s.areas[k] ?? ""} aria-invalid={bad(s.areas[k] ?? "")}
                 onChange={(e) => up((x) => ({ ...x, areas: { ...x.areas, [k]: e.target.value } }))} /></label>
             ))}
             <ProjectBudgetAreasPanel
