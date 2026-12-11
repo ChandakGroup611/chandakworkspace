@@ -5,6 +5,7 @@ import { getLiaisonContext, getLiaisonDashboard, type LiaisonDashboard } from "@
 import { ErrorState, EmptyState } from "@/components/ui/feedback/States";
 import { Card, DueChip, PriorityBadge, StatusBadge, fmtDateTime } from "@/components/liaison/bits";
 import type { TaskListRow } from "@/lib/actions/liaison";
+import { CaseTimelinePanel } from "@/components/liaison/CaseTimeline";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison home · Chandak Workspace" };
@@ -69,6 +70,8 @@ export default async function LiaisonHomePage() {
         </ul>
       </section>
 
+      {d.timelines.length > 0 && <CaseTimelinePanel timelines={d.timelines} />}
+
       <div className="grid gap-4 lg:grid-cols-2">
         {d.view === "user" ? (
           <Card title="My open tasks" action={<Link href="/liaison/tasks?owner=me" className="text-[13px] text-accent-soft-text hover:underline">View all →</Link>}>
@@ -109,7 +112,7 @@ export default async function LiaisonHomePage() {
                     {d.projects.map((p) => (
                       <tr key={p.id} className="border-b border-border last:border-0">
                         <td className="py-2 pr-3">
-                          <Link href={`/liaison/tasks?project=${p.id}`} className="font-medium text-foreground hover:underline">{p.name}</Link>
+                          <Link href={`/liaison/projects/${p.id}`} className="font-medium text-foreground hover:underline">{p.name}</Link>
                         </td>
                         <td className="py-2 pr-3 text-right tabular-nums">{p.open}</td>
                         <td className={`py-2 pr-3 text-right tabular-nums ${p.overdue ? "font-semibold text-danger-text" : ""}`}>{p.overdue}</td>

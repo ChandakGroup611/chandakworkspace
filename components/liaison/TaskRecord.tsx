@@ -4,7 +4,7 @@ import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { ArrowLeft, Pencil, Trash2, CheckCircle2, XCircle } from "lucide-react";
+import { Pencil, Trash2, CheckCircle2, XCircle } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { EmptyState } from "@/components/ui/feedback/States";
@@ -19,6 +19,7 @@ import {
 } from "@/lib/actions/liaison";
 import { TASK_STATUSES } from "@/lib/liaison/constants";
 import { Card, DueChip, StatusBadge, fieldClass, fmtDate, fmtDateTime } from "./bits";
+import { Avatar, RecordHero, StageDots } from "./RecordHero";
 
 const NEXT_STEP: Record<string, { label: string; status: string } | null> = {
   Open: { label: "Start work", status: "In progress" },
@@ -31,7 +32,7 @@ const NEXT_STEP: Record<string, { label: string; status: string } | null> = {
 export function TaskRecord({ detail }: { detail: TaskDetail }) {
   const router = useRouter();
   const { task, display } = detail;
-  const [tab, setTab] = useState<"updates" | "checklist" | "audit">("updates");
+  const [tab, setTab] = useState<"activity" | "checklist" | "audit">("activity");
   const [comment, setComment] = useState("");
   const [pending, start] = useTransition();
   const done = task.status === "Done";
@@ -102,129 +103,157 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
     });
   }
 
-  const facts: [string, React.ReactNode][] = [
-    ["Owner", display.owner_id],
-    ["Priority", task.priority],
-    ["Due", <DueChip key="due" due={task.due_date} done={done} />],
-    ["Project", display.project_id],
-    ["Authority", display.authority_id],
+  const crumbs = [
+    { label: "Liaison", href: "/liaison" },
+    { label: display.project_id || "Project", href: `/liaison/projects/${task.project_id}` },
+    ...(detail.case_summary ? [{ label: detail.case_summary.case_no, href: `/liaison/cases/${detail.case_summary.id}` }] : [{ label: "Tasks", href: "/liaison/tasks" }]),
+    { label: `T-${task.task_no}` },
   ];
+
+  // One timeline: updates people wrote, plus what changed, newest first.
+  type Entry = { id: string; at: string; who: string; kind: "comment" | "change"; text: string; sub?: string };
+  const timeline: Entry[] = [
+    ...detail.comments.map((c) => ({ id: `c-${c.id}`, at: c.created_at, who: c.author_name, kind: "comment" as const, text: c.body })),
+    ...detail.audit
+      .filter((a) => a.action !== "Comment added")
+      .map((a) => ({
+        id: `a-${a.id}`,
+        at: a.created_at,
+        who: a.actor_name || "Someone",
+        kind: "change" as const,
+        text: a.action === "Created" ? "created this task" : `${a.action.toLowerCase()}${a.field_label && a.field_label !== "Task" && !a.action.toLowerCase().includes(a.field_label.toLowerCase()) ? ` · ${a.field_label.toLowerCase()}` : ""}`,
+        sub: a.action === "Created" ? undefined : [a.old_display && a.old_display !== "—" ? `${a.old_display} → ${a.new_display || "—"}` : a.new_display, a.reason ? `Reason: ${a.reason}` : null].filter(Boolean).join(" · ") || undefined,
+      })),
+  ].sort((a, b) => (a.at < b.at ? 1 : -1));
+
+  const details: [string, string | undefined][] = (
+    [
+      ["Type", task.task_type],
+      ["Sub-project", display.sub_project_id],
+      ["Stage", display.stage_id],
+      ["Authority", display.authority_id],
+      ["Contact", display.contact_id],
+      ["Location", display.location],
+      ["Expected cost", display.expected_cost],
+      ["Expected outcome", display.expected_outcome],
+      ["Depends on", display.depends_on_task_id],
+      ["Documents", display.linked_documents],
+    ] as [string, string | undefined][]
+  ).filter(([, v]) => v && v !== "—");
+
+  const primary = detail.can_edit && next ? (
+    <AppButton onClick={() => changeStatus(next.status)} isLoading={pending}>{next.label}</AppButton>
+  ) : detail.can_edit && done ? (
+    <AppButton variant="secondary" onClick={() => changeStatus("In progress")} disabled={pending}>Reopen</AppButton>
+  ) : null;
 
   return (
     <div className="space-y-4 pb-24 lg:pb-6">
-      <div className="relative overflow-hidden rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
-        <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary to-accent" aria-hidden />
-        <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted">
-          <Link href="/liaison/tasks" className="inline-flex items-center gap-1 hover:text-foreground">
-            <ArrowLeft className="h-3.5 w-3.5" /> Back to tasks
-          </Link>
-          <span>·</span>
-          <span className="tabular-nums">T-{task.task_no}</span>
-          <span>·</span>
-          <span>{task.task_type}</span>
-        </div>
-        <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0">
-            <h1 className="text-[22px] font-bold leading-tight text-heading sm:text-[24px]">{task.title}</h1>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <StatusBadge status={task.status} />
-              {task.needs_approval && (
-                <AppBadge variant={task.approval_status === "Approved" ? "success" : task.approval_status === "Rejected" ? "danger" : "warning"}>
-                  {task.approval_status === "Approved" ? "Approved" : task.approval_status === "Rejected" ? "Approval rejected" : "Waiting for approval"}
-                </AppBadge>
-              )}
-            </div>
-          </div>
-          <div className="hidden shrink-0 flex-wrap items-center gap-2 lg:flex">
+      <RecordHero
+        crumbs={crumbs}
+        title={task.title}
+        chips={
+          <>
+            <StatusBadge status={task.status} />
+            {task.needs_approval ? (
+              <AppBadge variant={task.approval_status === "Approved" ? "success" : task.approval_status === "Rejected" ? "danger" : "warning"}>
+                {task.approval_status === "Approved" ? "Approved" : task.approval_status === "Rejected" ? "Approval rejected" : "Waiting for approval"}
+              </AppBadge>
+            ) : (
+              <DueChip due={task.due_date} done={done} />
+            )}
+          </>
+        }
+        actions={
+          <div className="hidden items-center gap-2 lg:flex">
             {detail.can_edit && (
               <Link href={`/liaison/tasks/${task.id}/edit`} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border-active bg-surface px-3 text-[13.5px] font-semibold hover:bg-surface-hover">
                 <Pencil className="h-4 w-4" /> Edit
               </Link>
             )}
             {detail.can_delete && (
-              <AppButton variant="ghost" onClick={remove} disabled={pending} leftIcon={<Trash2 className="h-4 w-4" />}>
+              <AppButton variant="ghost" onClick={remove} disabled={pending} aria-label="Delete task" leftIcon={<Trash2 className="h-4 w-4" />}>
                 Delete
               </AppButton>
             )}
-            {detail.can_edit && next && (
-              <AppButton onClick={() => changeStatus(next.status)} isLoading={pending}>
-                {next.label}
-              </AppButton>
-            )}
-            {detail.can_edit && done && (
-              <AppButton variant="secondary" onClick={() => changeStatus("In progress")} disabled={pending}>
-                Reopen
-              </AppButton>
-            )}
+            {primary}
           </div>
-        </div>
-        <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-4 sm:grid-cols-5">
-          {facts.map(([k, v]) => (
-            <div key={k} className="min-w-0">
-              <dt className="text-[12px] text-muted">{k}</dt>
-              <dd className="mt-0.5 truncate text-[13.5px] font-medium text-foreground">{v}</dd>
-            </div>
-          ))}
-        </dl>
+        }
+        facts={[
+          ["Owner", <span key="o" className="inline-flex items-center gap-1.5"><Avatar name={display.owner_id || "?"} size={20} />{display.owner_id}</span>],
+          ["Priority", task.priority],
+          ["Due", `${fmtDate(task.due_date)}${task.due_time ? `, ${task.due_time}` : ""}`],
+          ["Project", <Link key="p" href={`/liaison/projects/${task.project_id}`} className="hover:underline">{display.project_id}</Link>],
+          ["Checklist", task.checklist.length ? `${checklistDone} of ${task.checklist.length} done` : "—"],
+        ]}
+      >
         {detail.can_edit && (
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <span className="text-[12px] text-muted">Status</span>
-            <div className="flex gap-1.5 overflow-x-auto">
-              {TASK_STATUSES.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  disabled={pending || s === task.status}
-                  onClick={() => changeStatus(s)}
-                  className={`shrink-0 rounded-full border px-3 py-1 text-[12.5px] ${s === task.status ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-subtle hover:bg-surface-hover"}`}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
+          <div className="mt-4 flex items-center gap-2 overflow-x-auto border-t border-border pt-3">
+            <span className="shrink-0 text-[12px] text-muted">Status</span>
+            {TASK_STATUSES.map((s) => (
+              <button
+                key={s}
+                type="button"
+                disabled={pending || s === task.status}
+                onClick={() => changeStatus(s)}
+                className={`shrink-0 rounded-full border px-3 py-1 text-[12.5px] ${s === task.status ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-subtle hover:bg-surface-hover"}`}
+              >
+                {s}
+              </button>
+            ))}
           </div>
         )}
-      </div>
+      </RecordHero>
+
+      {detail.case_summary && (
+        <Link href={`/liaison/cases/${detail.case_summary.id}`} className="flex flex-col gap-2 rounded-xl border border-border bg-surface px-4 py-3 shadow-xs hover:border-border-active sm:flex-row sm:items-center sm:justify-between">
+          <span className="min-w-0">
+            <span className="block text-[12px] text-muted">Part of case {detail.case_summary.case_no}</span>
+            <span className="block truncate text-[14px] font-semibold text-foreground">{detail.case_summary.title}</span>
+          </span>
+          <span className="flex items-center gap-3">
+            <StageDots stages={detail.case_summary.stages} />
+            <span className="whitespace-nowrap text-[12.5px] text-subtle">
+              {(() => {
+                const cur = detail.case_summary!.stages.find((x) => x.is_current);
+                return cur ? `Now: stage ${cur.seq}` : "All stages done";
+              })()}
+            </span>
+          </span>
+        </Link>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           {detail.can_approve && task.needs_approval && task.approval_status === "Pending" && (
             <div className="flex flex-col gap-3 rounded-xl border border-warning-border bg-warning-soft p-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-[13.5px] text-warning-text">This task needs your internal approval before it can be done.</p>
               <div className="flex gap-2">
-                <AppButton variant="secondary" onClick={() => decide("Rejected")} leftIcon={<XCircle className="h-4 w-4" />} disabled={pending}>
-                  Reject
-                </AppButton>
-                <AppButton onClick={() => decide("Approved")} leftIcon={<CheckCircle2 className="h-4 w-4" />} disabled={pending}>
-                  Approve
-                </AppButton>
+                <AppButton variant="secondary" onClick={() => decide("Rejected")} leftIcon={<XCircle className="h-4 w-4" />} disabled={pending}>Reject</AppButton>
+                <AppButton onClick={() => decide("Approved")} leftIcon={<CheckCircle2 className="h-4 w-4" />} disabled={pending}>Approve</AppButton>
               </div>
             </div>
           )}
 
-          <form onSubmit={postComment} className="rounded-xl border border-border bg-surface p-4 shadow-sm">
-            <label htmlFor="liaison-update" className="text-[15px] font-semibold text-heading">
-              Post an update
-            </label>
-            <textarea
-              id="liaison-update"
-              className={`${fieldClass} mt-2 h-20 py-2`}
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-              placeholder="Met the AGM (Estates). File is with the competent authority; asked to come back Monday."
-            />
-            <div className="mt-2 flex justify-end">
-              <AppButton type="submit" disabled={pending || !comment.trim()}>
-                Post update
-              </AppButton>
-            </div>
-          </form>
+          <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-xs">
+            <form onSubmit={postComment} className="border-b border-border p-4">
+              <label htmlFor="liaison-update" className="text-[15px] font-semibold text-heading">Post an update</label>
+              <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-end">
+                <textarea
+                  id="liaison-update"
+                  className={`${fieldClass} h-[72px] flex-1 resize-none py-2`}
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  placeholder="Met the AGM (Estates). File is with the competent authority; asked to come back Monday."
+                />
+                <AppButton type="submit" disabled={pending || !comment.trim()} className="sm:h-10">Post</AppButton>
+              </div>
+            </form>
 
-          <div className="rounded-xl border border-border bg-surface shadow-sm">
             <div role="tablist" className="flex gap-1 overflow-x-auto border-b border-border px-2">
               {(
                 [
-                  ["updates", `Updates (${detail.comments.length})`],
+                  ["activity", `Activity (${timeline.length})`],
                   ["checklist", `Checklist (${checklistDone}/${task.checklist.length})`],
                   ["audit", `Audit log (${detail.audit.length})`],
                 ] as const
@@ -241,20 +270,33 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
               ))}
             </div>
             <div className="p-4">
-              {tab === "updates" &&
-                (detail.comments.length ? (
-                  <ol className="space-y-3">
-                    {[...detail.comments].reverse().map((c) => (
-                      <li key={c.id} className="rounded-lg bg-sunken px-3 py-2.5">
-                        <p className="text-[12.5px] text-muted">
-                          <span className="font-semibold text-foreground">{c.author_name}</span> · {fmtDateTime(c.created_at)}
-                        </p>
-                        <p className="mt-1 whitespace-pre-wrap text-[14px] text-foreground">{c.body}</p>
+              {tab === "activity" &&
+                (timeline.length ? (
+                  <ol className="relative space-y-4 before:absolute before:bottom-2 before:left-[13px] before:top-2 before:w-px before:bg-border">
+                    {timeline.map((e) => (
+                      <li key={e.id} className="relative flex gap-3">
+                        {e.kind === "comment" ? (
+                          <span className="relative z-[1]"><Avatar name={e.who} size={28} /></span>
+                        ) : (
+                          <span className="relative z-[1] mt-1.5 flex h-[28px] w-[28px] shrink-0 items-start justify-center"><span className="mt-1 h-2.5 w-2.5 rounded-full border-2 border-surface bg-muted ring-1 ring-border" /></span>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[13px] text-subtle">
+                            <span className="font-semibold text-foreground">{e.who}</span>
+                            {e.kind === "change" ? ` ${e.text}` : " posted an update"}
+                            <span className="text-muted"> · {fmtDateTime(e.at)}</span>
+                          </p>
+                          {e.kind === "comment" ? (
+                            <p className="mt-1 whitespace-pre-wrap rounded-lg bg-sunken px-3 py-2 text-[14px] text-foreground">{e.text}</p>
+                          ) : (
+                            e.sub && <p className="mt-0.5 text-[12.5px] text-muted">{e.sub}</p>
+                          )}
+                        </div>
                       </li>
                     ))}
                   </ol>
                 ) : (
-                  <EmptyState compact title="No updates yet" description="Post what happened at each visit or call, so anyone can pick this up." />
+                  <EmptyState compact title="No activity yet" description="Post what happened at each visit or call, so anyone can pick this up." />
                 ))}
 
               {tab === "checklist" &&
@@ -262,8 +304,8 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
                   <ul className="space-y-1.5">
                     {task.checklist.map((c, i) => (
                       <li key={i}>
-                        <label className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5 text-[14px]">
-                          <input type="checkbox" className="h-4 w-4" checked={c.done} disabled={!detail.can_edit || pending} onChange={() => run(() => toggleLiaisonChecklistItem(task.id, i), c.done ? "Item unticked" : "Item ticked")} />
+                        <label className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5 text-[14px] hover:bg-surface-hover">
+                          <input type="checkbox" className="h-4 w-4 accent-primary" checked={c.done} disabled={!detail.can_edit || pending} onChange={() => run(() => toggleLiaisonChecklistItem(task.id, i), c.done ? "Item unticked" : "Item ticked")} />
                           <span className={c.done ? "text-muted line-through" : ""}>{c.text}</span>
                         </label>
                       </li>
@@ -280,7 +322,14 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
 
         <aside className="space-y-4">
           <Card title="People">
-            <Facts rows={[["Owner", display.owner_id], ["Co-owners", display.co_owner_ids], ["Reviewer", display.reviewer_id], ["Watchers", display.watcher_ids]]} />
+            <PeopleList
+              rows={[
+                ["Owner", display.owner_id],
+                ["Co-owners", display.co_owner_ids],
+                ["Reviewer", display.reviewer_id],
+                ["Watchers", display.watcher_ids],
+              ]}
+            />
           </Card>
           <Card title="Schedule">
             <Facts
@@ -290,37 +339,24 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
                 ["Reminder", task.reminder],
                 ["Repeat", task.repeat_rule],
                 ["Estimated hours", task.estimated_hours != null ? String(task.estimated_hours) : "—"],
-                ["Depends on", display.depends_on_task_id],
                 ["Completed", task.completed_at ? fmtDateTime(task.completed_at) : "—"],
               ]}
             />
           </Card>
-          <Card title="Liaison details">
-            <Facts
-              rows={[
-                ["Sub-project", display.sub_project_id],
-                ["Case", display.case_id],
-                ["Stage", display.stage_id],
-                ["Contact", display.contact_id],
-                ["Location", display.location],
-                ["Expected cost", display.expected_cost],
-                ["Expected outcome", display.expected_outcome],
-                ["Tags", display.tags],
-                ["Documents", display.linked_documents],
-                ["Created", fmtDateTime(task.created_at)],
-              ]}
-            />
-            {task.case_id && (
-              <Link href={`/liaison/cases/${task.case_id}`} className="mt-3 inline-block text-[13px] font-medium text-accent-soft-text hover:underline">
-                Open case
-              </Link>
-            )}
-          </Card>
-          {task.description && (
-            <Card title="Description">
-              <p className="whitespace-pre-wrap text-[13.5px] text-foreground">{task.description}</p>
+          {(details.length > 0 || task.tags.length > 0 || task.description) && (
+            <Card title="Details">
+              {task.description && <p className="mb-3 whitespace-pre-wrap text-[13.5px] text-foreground">{task.description}</p>}
+              <Facts rows={details} />
+              {task.tags.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {task.tags.map((t) => (
+                    <span key={t} className="rounded-full bg-sunken px-2.5 py-0.5 text-[12px] text-subtle">{t}</span>
+                  ))}
+                </div>
+              )}
             </Card>
           )}
+          <p className="px-1 text-[12px] text-muted">Created {fmtDateTime(task.created_at)} · Updated {fmtDateTime(task.updated_at)}</p>
         </aside>
       </div>
 
@@ -332,23 +368,44 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
             </Link>
           )}
           {detail.can_edit && next && (
-            <AppButton className="h-11 flex-1" onClick={() => changeStatus(next.status)} isLoading={pending}>
-              {next.label}
-            </AppButton>
+            <AppButton className="h-11 flex-1" onClick={() => changeStatus(next.status)} isLoading={pending}>{next.label}</AppButton>
           )}
           {detail.can_edit && done && (
-            <AppButton className="h-11 flex-1" variant="secondary" onClick={() => changeStatus("In progress")} disabled={pending}>
-              Reopen
-            </AppButton>
+            <AppButton className="h-11 flex-1" variant="secondary" onClick={() => changeStatus("In progress")} disabled={pending}>Reopen</AppButton>
           )}
           {!detail.can_edit && detail.can_delete && (
-            <AppButton className="h-11 flex-1" variant="secondary" onClick={remove} disabled={pending}>
-              Delete
-            </AppButton>
+            <AppButton className="h-11 flex-1" variant="secondary" onClick={remove} disabled={pending}>Delete</AppButton>
           )}
         </div>
       )}
     </div>
+  );
+}
+
+function PeopleList({ rows }: { rows: [string, string | undefined][] }) {
+  return (
+    <ul className="space-y-3">
+      {rows.map(([role, names]) => {
+        const list = names && names !== "—" ? names.split(", ") : [];
+        return (
+          <li key={role}>
+            <p className="text-[12px] text-muted">{role}</p>
+            {list.length ? (
+              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1.5">
+                {list.map((n) => (
+                  <span key={n} className="inline-flex items-center gap-1.5 text-[13px] text-foreground">
+                    <Avatar name={n} size={22} />
+                    {n}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-0.5 text-[13px] text-muted">—</p>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

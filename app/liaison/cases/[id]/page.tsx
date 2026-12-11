@@ -1,9 +1,11 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowLeft, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { ErrorState, EmptyState } from "@/components/ui/feedback/States";
 import { CaseStatusSelect, StageList } from "@/components/liaison/CaseClient";
 import { Card, DueChip, StatusBadge, fmtDate } from "@/components/liaison/bits";
+import { Avatar, RecordHero } from "@/components/liaison/RecordHero";
+import { CaseTimeline } from "@/components/liaison/CaseTimeline";
 import { getLiaisonCase, getLiaisonContext } from "@/lib/actions/liaison";
 
 export const dynamic = "force-dynamic";
@@ -17,22 +19,27 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
   const c = d.case;
   const canAddTask = ctx.success && (ctx.data.permissions.includes("LIAISON_TASK_CREATE") || ctx.data.permissions.includes("LIAISON_MANAGE"));
   const done = d.stages.filter((s) => s.status === "Done" || s.status === "Skipped").length;
+  const pct = d.stages.length ? Math.round((done / d.stages.length) * 100) : 0;
+  const unstaged = d.tasks.filter((t) => !t.stage_id || !d.stages.some((s) => s.id === t.stage_id));
+  const openTasks = d.tasks.filter((t) => t.status !== "Done");
 
   return (
     <div className="space-y-4 pb-6">
-      <div className="relative overflow-hidden rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
-        <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary to-accent" aria-hidden />
-        <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted">
-          <Link href="/liaison/cases" className="inline-flex items-center gap-1 hover:text-foreground"><ArrowLeft className="h-3.5 w-3.5" /> Back to cases</Link>
-          <span>·</span>
-          <span>{c.case_no}</span>
-          {d.type_name && <><span>·</span><span>{d.type_name}</span></>}
-        </div>
-        <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <h1 className="text-[22px] font-bold text-heading sm:text-[24px]">{c.title}</h1>
-            <div className="mt-2"><StatusBadge status={c.status} /></div>
-          </div>
+      <RecordHero
+        crumbs={[
+          { label: "Liaison", href: "/liaison" },
+          { label: d.project_name, href: `/liaison/projects/${c.project_id}` },
+          { label: "Cases", href: "/liaison/cases" },
+          { label: c.case_no },
+        ]}
+        title={c.title}
+        chips={
+          <>
+            <StatusBadge status={c.status} />
+            {d.type_name && <span className="rounded-full bg-sunken px-2.5 py-0.5 text-[12px] text-subtle">{d.type_name}</span>}
+          </>
+        }
+        actions={
           <div className="flex flex-wrap gap-2">
             {d.can_edit_case && <CaseStatusSelect id={c.id} status={c.status} />}
             {canAddTask && (
@@ -41,48 +48,80 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
               </Link>
             )}
           </div>
-        </div>
-        <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-4 sm:grid-cols-5">
-          {[
-            ["Project", d.project_name],
-            ["Owner", d.owner_name || "—"],
-            ["Stages done", `${done} of ${d.stages.length}`],
-            ["Started", fmtDate(c.start_date as string | null)],
-            ["Target", fmtDate(c.target_date as string | null)],
-          ].map(([k, v]) => (
-            <div key={k}>
-              <dt className="text-[12px] text-muted">{k}</dt>
-              <dd className="mt-0.5 text-[13.5px] font-medium text-foreground">{v}</dd>
+        }
+        facts={[
+          ["Owner", d.owner_name ? <span key="o" className="inline-flex items-center gap-1.5"><Avatar name={d.owner_name} size={20} />{d.owner_name}</span> : "—"],
+          ["Progress", `${done} of ${d.stages.length} stages`],
+          ["Open tasks", String(openTasks.length)],
+          ["Started", fmtDate(c.start_date as string | null)],
+          ["Target", fmtDate(c.target_date as string | null)],
+        ]}
+      >
+        {d.stages.length > 0 && (
+          <div className="mt-4">
+            <div className="h-2 overflow-hidden rounded-full bg-sunken" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Stages done">
+              <div className="h-full rounded-full bg-success" style={{ width: `${pct}%` }} />
             </div>
-          ))}
-        </dl>
-        {c.route ? <p className="mt-3 text-[12.5px] text-subtle">Route: {String(c.route)}</p> : null}
-      </div>
+            {c.route ? <p className="mt-2 text-[12.5px] text-subtle">Route: {String(c.route)}</p> : null}
+          </div>
+        )}
+      </RecordHero>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <Card title={`Stages (${d.stages.length})`}>
-          <StageList detail={d} />
+      {d.stages.some((s) => s.planned_start && s.planned_end) && (
+        <Card title="Timeline chart">
+          <CaseTimeline
+            data={{
+              id: c.id,
+              case_no: c.case_no,
+              title: c.title,
+              project_name: d.project_name,
+              route: (c.route as string) || null,
+              target_date: (c.target_date as string) || null,
+              stages: d.stages.map((s) => ({ id: s.id, seq: s.seq, name: s.name, responsible_party: s.responsible_party, planned_start: s.planned_start, planned_end: s.planned_end, actual_end: s.actual_end, status: s.status, is_milestone: s.is_milestone })),
+            }}
+          />
         </Card>
-        <Card title={`Tasks (${d.tasks.length})`}>
-          {d.tasks.length ? (
-            <ul className="divide-y divide-border">
-              {d.tasks.map((t) => (
-                <li key={t.id}>
-                  <Link href={`/liaison/tasks/${t.id}`} className="flex flex-col gap-1 py-2.5 hover:bg-surface-hover">
-                    <span className="text-[13.5px] font-medium text-foreground">{t.title}</span>
-                    <span className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
-                      T-{t.task_no} · {t.owner_name}
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <Card title={`Stages and their tasks`}>
+          <StageList detail={d} canAddTask={canAddTask} />
+        </Card>
+        <aside className="space-y-4">
+          <Card title={`Open tasks (${openTasks.length})`}>
+            {openTasks.length ? (
+              <ul className="-mx-1 divide-y divide-border">
+                {openTasks.map((t) => (
+                  <li key={t.id}>
+                    <Link href={`/liaison/tasks/${t.id}`} className="flex flex-col gap-1 rounded-md px-1 py-2.5 hover:bg-surface-hover">
+                      <span className="text-[13.5px] font-medium text-foreground">{t.title}</span>
+                      <span className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
+                        T-{t.task_no} · {t.owner_name}
+                        <DueChip due={t.due_date} done={false} />
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState compact title="Nothing open" description={d.tasks.length ? "Every task on this case is done." : "Add a task from any stage."} />
+            )}
+          </Card>
+          {unstaged.length > 0 && (
+            <Card title={`Not linked to a stage (${unstaged.length})`}>
+              <ul className="-mx-1 divide-y divide-border">
+                {unstaged.map((t) => (
+                  <li key={t.id}>
+                    <Link href={`/liaison/tasks/${t.id}`} className="flex items-center justify-between gap-2 rounded-md px-1 py-2 text-[13px] hover:bg-surface-hover">
+                      <span className="min-w-0 truncate">{t.title}</span>
                       <StatusBadge status={t.status} />
-                      <DueChip due={t.due_date} done={t.status === "Done"} />
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <EmptyState compact title="No tasks on this case" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
           )}
-        </Card>
+        </aside>
       </div>
     </div>
   );

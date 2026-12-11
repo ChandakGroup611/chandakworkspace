@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { Plus, Pencil, Archive } from "lucide-react";
@@ -13,7 +14,7 @@ import { AUTHORITY_TYPES, LIAISON_CATEGORIES, PROJECT_STATUSES } from "@/lib/lia
 import { Field, fieldClass, fmtDate } from "./bits";
 
 type Row = Record<string, unknown> & { id: string };
-type Col = { key: string; label: string; type?: "text" | "date" | "select" | "textarea" | "email"; options?: { id: string; label: string }[]; required?: boolean; list?: boolean; show?: (r: Row) => string };
+type Col = { key: string; label: string; type?: "text" | "date" | "select" | "textarea" | "email"; options?: { id: string; label: string }[]; required?: boolean; list?: boolean; show?: (r: Row) => React.ReactNode };
 
 export function MastersClient({ data, lookups, canEdit, canArchive }: { data: Record<MasterKind, Row[]>; lookups: LiaisonLookups; canEdit: boolean; canArchive: boolean }) {
   const router = useRouter();
@@ -35,7 +36,7 @@ export function MastersClient({ data, lookups, canEdit, canArchive }: { data: Re
       singular: "project",
       cols: [
         { key: "code", label: "Code", required: true, list: true },
-        { key: "name", label: "Name", required: true, list: true },
+        { key: "name", label: "Name", required: true, list: true, show: (r) => <Link href={`/liaison/projects/${r.id}`} className="font-medium hover:underline">{String(r.name ?? "")}</Link> },
         { key: "location", label: "Location", list: true },
         { key: "company_name", label: "Company" },
         { key: "developer", label: "Developer" },
@@ -158,7 +159,7 @@ export function MastersClient({ data, lookups, canEdit, canArchive }: { data: Re
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} className="border-b border-border last:border-0">
-                    {listCols.map((c) => <td key={c.key} className="px-4 py-2.5 text-foreground">{c.show ? c.show(r) : String(r[c.key] ?? "") || "—"}</td>)}
+                    {listCols.map((c) => <td key={c.key} className="px-4 py-2.5 text-foreground">{c.show ? c.show(r) || "—" : String(r[c.key] ?? "") || "—"}</td>)}
                     {(canEdit || canArchive) && (
                       <td className="whitespace-nowrap px-4 py-2.5 text-right">
                         {canEdit && <AppButton size="sm" variant="ghost" onClick={() => openForm(r)} leftIcon={<Pencil className="h-3.5 w-3.5" />}>Edit</AppButton>}

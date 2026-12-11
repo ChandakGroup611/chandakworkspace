@@ -522,6 +522,7 @@ export interface TaskDetail {
   display: Record<string, string>;
   comments: { id: string; body: string; author_name: string; created_at: string }[];
   audit: LiaisonAuditRow[];
+  case_summary: { id: string; case_no: string; title: string; status: string; stages: { seq: number; name: string; status: string; is_current: boolean; is_linked: boolean }[] } | null;
   can_edit: boolean;
   can_delete: boolean;
   can_approve: boolean;
@@ -547,6 +548,24 @@ export async function getLiaisonTask(id: string): Promise<Result<TaskDetail>> {
   const display: Record<string, string> = {};
   for (const k of EDITABLE_TASK_FIELDS) display[k] = resolve(k, task[k]);
 
+  let case_summary: TaskDetail["case_summary"] = null;
+  if (task.case_id) {
+    const [{ data: c }, { data: st }] = await Promise.all([
+      supabaseAdmin.from("liaison_cases").select("id, case_no, title, status").eq("id", task.case_id).maybeSingle(),
+      supabaseAdmin.from("liaison_case_stages").select("id, seq, name, status").eq("case_id", task.case_id).order("seq"),
+    ]);
+    if (c) {
+      const current = (st || []).find((x) => x.status !== "Done" && x.status !== "Skipped");
+      case_summary = {
+        id: c.id,
+        case_no: c.case_no,
+        title: c.title,
+        status: c.status,
+        stages: (st || []).map((x) => ({ seq: x.seq, name: x.name, status: x.status, is_current: current?.id === x.id, is_linked: x.id === task.stage_id })),
+      };
+    }
+  }
+
   return ok({
     task: task as LiaisonTask,
     display,
@@ -555,6 +574,7 @@ export async function getLiaisonTask(id: string): Promise<Result<TaskDetail>> {
       return { id: String(c.id), body: String(c.body), created_at: String(c.created_at), author_name: (Array.isArray(a) ? a[0]?.full_name : a?.full_name) || "—" };
     }),
     audit: (audit.data || []) as LiaisonAuditRow[],
+    case_summary,
     can_edit: mayEditTask(ctx, task as LiaisonTask),
     can_delete: hasPerm(ctx, "LIAISON_TASK_DELETE"),
     can_approve: hasPerm(ctx, "LIAISON_APPROVE"),
@@ -1115,6 +1135,18 @@ export interface LiaisonDashboard {
   upcoming: TaskListRow[];
   recentActivity: { task_id: string; task_title: string; action: string; field_label: string; new_display: string | null; actor_name: string | null; created_at: string }[];
   insights: string[];
+  timelines: CaseTimelineData[];
+}
+
+/** One case's stages, for the Gantt timeline on the dashboard and the case page. */
+export interface CaseTimelineData {
+  id: string;
+  case_no: string;
+  title: string;
+  project_name: string;
+  route: string | null;
+  target_date: string | null;
+  stages: { id: string; seq: number; name: string; responsible_party: string | null; planned_start: string | null; planned_end: string | null; actual_end: string | null; status: string; is_milestone: boolean }[];
 }
 
 export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
@@ -1216,7 +1248,43 @@ export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
       created_at: String(a.created_at),
     })),
     insights,
+    timelines: await loadTimelines(cases.filter((c) => c.status !== "Closed" && c.status !== "Dropped" && c.stages_total > 0).slice(0, 12)),
   });
+}
+
+async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
+  if (!cases.length) return [];
+  const ids = cases.map((c) => c.id);
+  const [stages, extra] = await Promise.all([
+    supabaseAdmin
+      .from("liaison_case_stages")
+      .select("id, case_id, seq, name, responsible_party, planned_start, planned_end, actual_end, status, is_milestone")
+      .in("case_id", ids)
+      .order("seq"),
+    supabaseAdmin.from("liaison_cases").select("id, route").in("id", ids),
+  ]);
+  const routes = new Map((extra.data || []).map((r) => [r.id as string, (r.route as string) || null]));
+  return cases.map((c) => ({
+    id: c.id,
+    case_no: c.case_no,
+    title: c.title,
+    project_name: c.project_name,
+    route: routes.get(c.id) || null,
+    target_date: c.target_date,
+    stages: (stages.data || [])
+      .filter((st) => st.case_id === c.id)
+      .map((st) => ({
+        id: String(st.id),
+        seq: Number(st.seq),
+        name: String(st.name),
+        responsible_party: (st.responsible_party as string) || null,
+        planned_start: (st.planned_start as string) || null,
+        planned_end: (st.planned_end as string) || null,
+        actual_end: (st.actual_end as string) || null,
+        status: String(st.status),
+        is_milestone: Boolean(st.is_milestone),
+      })),
+  }));
 }
 
 /* ------------------------------------------------------------------ */
@@ -1235,4 +1303,57 @@ export async function listLiaisonProjectsForAccess(): Promise<Result<{ id: strin
   const { data, error } = await supabaseAdmin.from("liaison_projects").select("id, code, name").eq("is_deleted", false).order("name");
   if (error) return fail(error.message);
   return ok(data || []);
+}
+
+/* ------------------------------------------------------------------ */
+/* Project overview: one page joining its sub-projects, cases, tasks   */
+/* ------------------------------------------------------------------ */
+
+export interface ProjectDetail {
+  project: { id: string; code: string; name: string; location: string | null; company_name: string | null; developer: string | null; status: string; start_date: string | null; target_date: string | null; head_name: string | null };
+  subProjects: { id: string; name: string; status: string; target_date: string | null; open_tasks: number }[];
+  cases: CaseRow[];
+  tasks: TaskListRow[];
+  can_add_task: boolean;
+  can_add_case: boolean;
+}
+
+export async function getLiaisonProject(id: string): Promise<Result<ProjectDetail>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!inScope(ctx, id)) return fail("This project was not found, or you cannot see it.");
+  const { data: p, error } = await supabaseAdmin
+    .from("liaison_projects")
+    .select("id, code, name, location, company_name, developer, status, start_date, target_date, head:user_master!liaison_projects_project_head_id_fkey(full_name)")
+    .eq("id", id)
+    .eq("is_deleted", false)
+    .maybeSingle();
+  if (error) return fail(error.message);
+  if (!p) return fail("This project was not found.");
+  const [subs, cases, tasks] = await Promise.all([
+    supabaseAdmin.from("liaison_sub_projects").select("id, name, status, target_date").eq("project_id", id).eq("is_deleted", false).order("name"),
+    listLiaisonCases(),
+    listLiaisonTasks({ project_id: id, status: "all" }),
+  ]);
+  const taskRows = tasks.success ? tasks.data : [];
+  const head = p.head as { full_name?: string } | { full_name?: string }[] | null;
+  return ok({
+    project: {
+      id: p.id,
+      code: p.code,
+      name: p.name,
+      location: p.location,
+      company_name: p.company_name,
+      developer: p.developer,
+      status: p.status,
+      start_date: p.start_date,
+      target_date: p.target_date,
+      head_name: (Array.isArray(head) ? head[0]?.full_name : head?.full_name) || null,
+    },
+    subProjects: (subs.data || []).map((s) => ({ ...s, open_tasks: taskRows.filter((t) => t.sub_project_id === s.id && t.status !== "Done").length })),
+    cases: (cases.success ? cases.data : []).filter((c) => c.project_id === id),
+    tasks: taskRows,
+    can_add_task: hasPerm(ctx, "LIAISON_TASK_CREATE"),
+    can_add_case: hasPerm(ctx, "LIAISON_CASE_CREATE"),
+  });
 }
