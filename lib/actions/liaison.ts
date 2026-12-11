@@ -1135,6 +1135,18 @@ export interface LiaisonDashboard {
   upcoming: TaskListRow[];
   recentActivity: { task_id: string; task_title: string; action: string; field_label: string; new_display: string | null; actor_name: string | null; created_at: string }[];
   insights: string[];
+  timelines: CaseTimelineData[];
+}
+
+/** One case's stages, for the Gantt timeline on the dashboard and the case page. */
+export interface CaseTimelineData {
+  id: string;
+  case_no: string;
+  title: string;
+  project_name: string;
+  route: string | null;
+  target_date: string | null;
+  stages: { id: string; seq: number; name: string; responsible_party: string | null; planned_start: string | null; planned_end: string | null; actual_end: string | null; status: string; is_milestone: boolean }[];
 }
 
 export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
@@ -1236,7 +1248,43 @@ export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
       created_at: String(a.created_at),
     })),
     insights,
+    timelines: await loadTimelines(cases.filter((c) => c.status !== "Closed" && c.status !== "Dropped" && c.stages_total > 0).slice(0, 12)),
   });
+}
+
+async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
+  if (!cases.length) return [];
+  const ids = cases.map((c) => c.id);
+  const [stages, extra] = await Promise.all([
+    supabaseAdmin
+      .from("liaison_case_stages")
+      .select("id, case_id, seq, name, responsible_party, planned_start, planned_end, actual_end, status, is_milestone")
+      .in("case_id", ids)
+      .order("seq"),
+    supabaseAdmin.from("liaison_cases").select("id, route").in("id", ids),
+  ]);
+  const routes = new Map((extra.data || []).map((r) => [r.id as string, (r.route as string) || null]));
+  return cases.map((c) => ({
+    id: c.id,
+    case_no: c.case_no,
+    title: c.title,
+    project_name: c.project_name,
+    route: routes.get(c.id) || null,
+    target_date: c.target_date,
+    stages: (stages.data || [])
+      .filter((st) => st.case_id === c.id)
+      .map((st) => ({
+        id: String(st.id),
+        seq: Number(st.seq),
+        name: String(st.name),
+        responsible_party: (st.responsible_party as string) || null,
+        planned_start: (st.planned_start as string) || null,
+        planned_end: (st.planned_end as string) || null,
+        actual_end: (st.actual_end as string) || null,
+        status: String(st.status),
+        is_milestone: Boolean(st.is_milestone),
+      })),
+  }));
 }
 
 /* ------------------------------------------------------------------ */

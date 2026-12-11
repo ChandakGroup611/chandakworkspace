@@ -5,6 +5,7 @@ import { ErrorState, EmptyState } from "@/components/ui/feedback/States";
 import { CaseStatusSelect, StageList } from "@/components/liaison/CaseClient";
 import { Card, DueChip, StatusBadge, fmtDate } from "@/components/liaison/bits";
 import { Avatar, RecordHero } from "@/components/liaison/RecordHero";
+import { CaseTimeline } from "@/components/liaison/CaseTimeline";
 import { getLiaisonCase, getLiaisonContext } from "@/lib/actions/liaison";
 
 export const dynamic = "force-dynamic";
@@ -65,6 +66,22 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
           </div>
         )}
       </RecordHero>
+
+      {d.stages.some((s) => s.planned_start && s.planned_end) && (
+        <Card title="Timeline chart">
+          <CaseTimeline
+            data={{
+              id: c.id,
+              case_no: c.case_no,
+              title: c.title,
+              project_name: d.project_name,
+              route: (c.route as string) || null,
+              target_date: (c.target_date as string) || null,
+              stages: d.stages.map((s) => ({ id: s.id, seq: s.seq, name: s.name, responsible_party: s.responsible_party, planned_start: s.planned_start, planned_end: s.planned_end, actual_end: s.actual_end, status: s.status, is_milestone: s.is_milestone })),
+            }}
+          />
+        </Card>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card title={`Stages and their tasks`}>

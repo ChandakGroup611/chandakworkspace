@@ -5,6 +5,7 @@ import { getLiaisonContext, getLiaisonDashboard, type LiaisonDashboard } from "@
 import { ErrorState, EmptyState } from "@/components/ui/feedback/States";
 import { Card, DueChip, PriorityBadge, StatusBadge, fmtDateTime } from "@/components/liaison/bits";
 import type { TaskListRow } from "@/lib/actions/liaison";
+import { CaseTimelinePanel } from "@/components/liaison/CaseTimeline";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison home · Chandak Workspace" };
@@ -68,6 +69,8 @@ export default async function LiaisonHomePage() {
           ))}
         </ul>
       </section>
+
+      {d.timelines.length > 0 && <CaseTimelinePanel timelines={d.timelines} />}
 
       <div className="grid gap-4 lg:grid-cols-2">
         {d.view === "user" ? (
