@@ -2,11 +2,9 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { CHART_THEME, SERIES, STATUS_COLOR } from "@/components/ui/charts/chartTheme";
+import { SERIES, STATUS_COLOR } from "@/components/ui/charts/chartTheme";
 import type { LiaisonAnalytics } from "@/lib/actions/liaison";
 
-const ct = CHART_THEME;
 /* Validated pairs (light surface): blue/amber for the trend lines; done/on time/overdue = success, blue, danger. */
 const BLUE = SERIES[1];
 const AMBER = SERIES[3];
@@ -71,27 +69,77 @@ function SimpleTable({ head, rows }: { head: string[]; rows: (string | number)[]
 
 const empty = (msg: string) => <p className="py-8 text-center text-[13px] text-muted">{msg}</p>;
 
-/** Horizontal stacked bars: on time vs overdue (and done for projects). */
-function StackedBars({ data, keys, height }: { data: Record<string, string | number>[]; keys: [string, string, string][]; height: number }) {
+/** Horizontal stacked bars (HTML): one row per item, segments with a 2px surface gap, hover shows the numbers. */
+function StackedBars({ data, keys }: { data: Record<string, string | number>[]; keys: [string, string, string][] }) {
+  const max = Math.max(1, ...data.map((r) => keys.reduce((n, [k]) => n + Number(r[k] || 0), 0)));
   return (
-    <ResponsiveContainer width="100%" height={height}>
-      <BarChart data={data} layout="vertical" margin={{ top: 0, right: 16, bottom: 0, left: 0 }} barCategoryGap={8}>
-        <CartesianGrid {...ct.grid} horizontal={false} vertical />
-        <XAxis type="number" allowDecimals={false} {...ct.axis} />
-        <YAxis type="category" dataKey="name" width={120} {...ct.axis} tick={{ ...ct.axis.tick, width: 116 }} interval={0} />
-        <Tooltip {...ct.tooltip} />
-        {keys.map(([key, label, color], i) => (
-          <Bar key={key} dataKey={key} name={label} stackId="a" fill={color} stroke="var(--bg-surface)" strokeWidth={2} radius={i === keys.length - 1 ? [0, 4, 4, 0] : 0} maxBarSize={18} />
+    <ul className="space-y-2.5">
+      {data.map((r) => {
+        const total = keys.reduce((n, [k]) => n + Number(r[k] || 0), 0);
+        const tip = `${r.name}: ` + keys.map(([k, label]) => `${label} ${r[k]}`).join(", ");
+        return (
+          <li key={String(r.name)} className="group grid grid-cols-[minmax(0,9rem)_1fr_2.5rem] items-center gap-3 text-[13px]" title={tip}>
+            <span className="truncate text-foreground">{String(r.name)}</span>
+            <span className="flex h-3.5 gap-[2px] overflow-hidden rounded" style={{ width: `${(total / max) * 100}%`, minWidth: total ? 6 : 0 }}>
+              {keys.map(([k, label, color]) =>
+                Number(r[k]) > 0 ? <span key={k} aria-label={`${label} ${r[k]}`} className="h-full first:rounded-l last:rounded-r group-hover:opacity-90" style={{ flex: Number(r[k]), background: color }} /> : null
+              )}
+            </span>
+            <span className="text-right tabular-nums text-subtle">{total}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Two-series weekly line chart in plain SVG, with a hover readout per week. */
+function TrendChart({ data }: { data: { label: string; created: number; completed: number }[] }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const W = 560, H = 190, L = 28, R = 24, T = 10, B = 24;
+  const max = Math.max(1, ...data.flatMap((d) => [d.created, d.completed]));
+  const top = Math.ceil(max / 2) * 2;
+  const x = (i: number) => L + (i * (W - L - R)) / Math.max(1, data.length - 1);
+  const y = (v: number) => T + (H - T - B) * (1 - v / top);
+  const path = (k: "created" | "completed") => data.map((d, i) => `${i ? "L" : "M"}${x(i)},${y(d[k])}`).join(" ");
+  const ticks = [0, top / 2, top];
+  const h = hover !== null ? data[hover] : null;
+  return (
+    <div className="relative">
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Tasks created and completed per week" onMouseLeave={() => setHover(null)}>
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="var(--border-subtle)" />
+            <text x={L - 6} y={y(t) + 4} textAnchor="end" fontSize="11" fill="var(--text-muted)">{t}</text>
+          </g>
         ))}
-      </BarChart>
-    </ResponsiveContainer>
+        {data.map((d, i) => (
+          <text key={d.label} x={x(i)} y={H - 6} textAnchor="middle" fontSize="11" fill="var(--text-muted)">{d.label}</text>
+        ))}
+        {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} stroke="var(--border-subtle)" strokeWidth={1.5} />}
+        <path d={path("created")} fill="none" stroke={BLUE} strokeWidth={2} />
+        <path d={path("completed")} fill="none" stroke={AMBER} strokeWidth={2} />
+        {data.map((d, i) => (
+          <g key={i}>
+            <circle cx={x(i)} cy={y(d.created)} r={4} fill={BLUE} stroke="var(--bg-surface)" strokeWidth={2} />
+            <circle cx={x(i)} cy={y(d.completed)} r={4} fill={AMBER} stroke="var(--bg-surface)" strokeWidth={2} />
+            <rect x={x(i) - (W - L - R) / data.length / 2} y={T} width={(W - L - R) / data.length} height={H - T - B} fill="transparent" onMouseEnter={() => setHover(i)} />
+          </g>
+        ))}
+      </svg>
+      {h && (
+        <div className="pointer-events-none absolute top-0 rounded-md border border-border bg-surface px-2.5 py-1.5 text-[12px] shadow-md" style={{ left: `${(x(hover!) / W) * 100}%`, transform: "translateX(-50%)" }}>
+          <p className="font-semibold text-heading">Week of {h.label}</p>
+          <p className="text-subtle">Created {h.created} · Completed {h.completed}</p>
+        </div>
+      )}
+    </div>
   );
 }
 
 export function DashboardCharts({ a, showTeam }: { a: LiaisonAnalytics; showTeam: boolean }) {
   const openTotal = a.byStatus.reduce((n, s) => n + s.count, 0);
   const hasTrend = a.weekly.some((w) => w.created || w.completed);
-  const h = (n: number) => Math.max(120, n * 34 + 30);
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -103,16 +151,7 @@ export function DashboardCharts({ a, showTeam }: { a: LiaisonAnalytics; showTeam
         {hasTrend ? (
           <>
             <Legend items={[["Created", BLUE], ["Completed", AMBER]]} />
-            <ResponsiveContainer width="100%" height={200}>
-              <LineChart data={a.weekly} margin={{ top: 8, right: 16, bottom: 0, left: -16 }}>
-                <CartesianGrid {...ct.grid} />
-                <XAxis dataKey="label" {...ct.axis} />
-                <YAxis allowDecimals={false} {...ct.axis} />
-                <Tooltip {...ct.tooltip} cursor={{ stroke: "var(--border-strong, var(--border-subtle))" }} />
-                <Line type="monotone" dataKey="created" name="Created" stroke={BLUE} strokeWidth={2} dot={{ r: 4, strokeWidth: 2, stroke: "var(--bg-surface)", fill: BLUE }} activeDot={{ r: 5 }} />
-                <Line type="monotone" dataKey="completed" name="Completed" stroke={AMBER} strokeWidth={2} dot={{ r: 4, strokeWidth: 2, stroke: "var(--bg-surface)", fill: AMBER }} activeDot={{ r: 5 }} />
-              </LineChart>
-            </ResponsiveContainer>
+            <TrendChart data={a.weekly} />
           </>
         ) : (
           empty("No tasks created or completed in the last 8 weeks.")
@@ -153,7 +192,7 @@ export function DashboardCharts({ a, showTeam }: { a: LiaisonAnalytics; showTeam
         {a.byAuthority.length ? (
           <>
             <Legend items={[["On time", BLUE], ["Overdue", LATE]]} />
-            <StackedBars data={a.byAuthority} keys={[["onTime", "On time", BLUE], ["overdue", "Overdue", LATE]]} height={h(a.byAuthority.length)} />
+            <StackedBars data={a.byAuthority} keys={[["onTime", "On time", BLUE], ["overdue", "Overdue", LATE]]} />
           </>
         ) : (
           empty("Nothing open.")
@@ -168,7 +207,7 @@ export function DashboardCharts({ a, showTeam }: { a: LiaisonAnalytics; showTeam
         {a.byProject.length ? (
           <>
             <Legend items={[["Done", DONE], ["On time", BLUE], ["Overdue", LATE]]} />
-            <StackedBars data={a.byProject} keys={[["done", "Done", DONE], ["onTime", "On time", BLUE], ["overdue", "Overdue", LATE]]} height={h(a.byProject.length)} />
+            <StackedBars data={a.byProject} keys={[["done", "Done", DONE], ["onTime", "On time", BLUE], ["overdue", "Overdue", LATE]]} />
           </>
         ) : (
           empty("No tasks yet.")
@@ -184,7 +223,7 @@ export function DashboardCharts({ a, showTeam }: { a: LiaisonAnalytics; showTeam
           {a.byOwner.length ? (
             <>
               <Legend items={[["On time", BLUE], ["Overdue", LATE]]} />
-              <StackedBars data={a.byOwner} keys={[["onTime", "On time", BLUE], ["overdue", "Overdue", LATE]]} height={h(a.byOwner.length)} />
+              <StackedBars data={a.byOwner} keys={[["onTime", "On time", BLUE], ["overdue", "Overdue", LATE]]} />
             </>
           ) : (
             empty("Nothing open.")
