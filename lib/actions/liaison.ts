@@ -1131,11 +1131,21 @@ export interface LiaisonDashboard {
   needsAttention: TaskListRow[];
   pendingApprovals: TaskListRow[];
   team: { id: string; name: string; open: number; overdue: number; doneThisWeek: number }[];
-  projects: { id: string; name: string; open: number; overdue: number; cases: number; casesClosed: number }[];
+  projects: { id: string; name: string; open: number; overdue: number; done: number; cases: number; casesClosed: number }[];
   upcoming: TaskListRow[];
   recentActivity: { task_id: string; task_title: string; action: string; field_label: string; new_display: string | null; actor_name: string | null; created_at: string }[];
   insights: string[];
   timelines: CaseTimelineData[];
+  analytics: LiaisonAnalytics;
+}
+
+/** Numbers behind the dashboard charts. All counts are over the tasks this person can see. */
+export interface LiaisonAnalytics {
+  byStatus: { status: string; count: number }[];
+  weekly: { week: string; label: string; created: number; completed: number }[];
+  byAuthority: { name: string; onTime: number; overdue: number }[];
+  byProject: { id: string; name: string; done: number; onTime: number; overdue: number }[];
+  byOwner: { name: string; onTime: number; overdue: number }[];
 }
 
 /** One case's stages, for the Gantt timeline on the dashboard and the case page. */
@@ -1193,13 +1203,14 @@ export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
 
   const projMap = new Map<string, LiaisonDashboard["projects"][number]>();
   for (const t of all) {
-    const row = projMap.get(t.project_id) || { id: t.project_id, name: t.project_name, open: 0, overdue: 0, cases: 0, casesClosed: 0 };
+    const row = projMap.get(t.project_id) || { id: t.project_id, name: t.project_name, open: 0, overdue: 0, done: 0, cases: 0, casesClosed: 0 };
+    if (t.status === "Done") row.done += 1;
     if (t.status !== "Done") row.open += 1;
     if (t.status !== "Done" && t.due_date < today) row.overdue += 1;
     projMap.set(t.project_id, row);
   }
   for (const c of cases) {
-    const row = projMap.get(c.project_id) || { id: c.project_id, name: c.project_name, open: 0, overdue: 0, cases: 0, casesClosed: 0 };
+    const row = projMap.get(c.project_id) || { id: c.project_id, name: c.project_name, open: 0, overdue: 0, done: 0, cases: 0, casesClosed: 0 };
     row.cases += 1;
     if (c.status === "Closed") row.casesClosed += 1;
     projMap.set(c.project_id, row);
@@ -1254,7 +1265,60 @@ export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
       ),
       ...taskTimeline(ctx.view === "user" ? mine : open),
     ],
+    analytics: buildAnalytics(ctx.view === "user" ? all.filter((t) => t.owner_id === ctx.userId || t.co_owner_ids.includes(ctx.userId)) : all, today),
   });
+}
+
+function buildAnalytics(tasks: TaskListRow[], today: string): LiaisonAnalytics {
+  const open = tasks.filter((t) => t.status !== "Done");
+  const late = (t: TaskListRow) => t.due_date < today;
+  const byStatus = TASK_STATUSES.filter((st) => st !== "Done").map((st) => ({ status: st, count: open.filter((t) => t.status === st).length }));
+
+  // Last 8 weeks, Monday to Sunday, India dates.
+  const dow = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
+  const thisMonday = addDaysYYYYMMDD(today, -dow) || today;
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const weekly = Array.from({ length: 8 }, (_, i) => {
+    const start = addDaysYYYYMMDD(thisMonday, (i - 7) * 7) || thisMonday;
+    const end = addDaysYYYYMMDD(start, 6) || start;
+    const inWeek = (d: string | null | undefined) => !!d && d.slice(0, 10) >= start && d.slice(0, 10) <= end;
+    return {
+      week: start,
+      label: `${start.slice(8, 10)} ${MON[+start.slice(5, 7) - 1]}`,
+      created: tasks.filter((t) => inWeek(t.created_at)).length,
+      completed: tasks.filter((t) => t.status === "Done" && inWeek(t.completed_at)).length,
+    };
+  });
+
+  const group = <K extends string>(key: (t: TaskListRow) => K | null) => {
+    const m = new Map<string, { name: string; onTime: number; overdue: number }>();
+    for (const t of open) {
+      const k = key(t);
+      if (!k) continue;
+      const row = m.get(k) || { name: k, onTime: 0, overdue: 0 };
+      if (late(t)) row.overdue += 1;
+      else row.onTime += 1;
+      m.set(k, row);
+    }
+    return Array.from(m.values()).sort((a, b) => b.overdue + b.onTime - (a.overdue + a.onTime)).slice(0, 8);
+  };
+
+  const pm = new Map<string, LiaisonAnalytics["byProject"][number]>();
+  for (const t of tasks) {
+    const row = pm.get(t.project_id) || { id: t.project_id, name: t.project_name, done: 0, onTime: 0, overdue: 0 };
+    if (t.status === "Done") row.done += 1;
+    else if (late(t)) row.overdue += 1;
+    else row.onTime += 1;
+    pm.set(t.project_id, row);
+  }
+
+  return {
+    byStatus,
+    weekly,
+    byAuthority: group((t) => t.authority_name || "No authority"),
+    byProject: Array.from(pm.values()).sort((a, b) => b.overdue - a.overdue || b.onTime - a.onTime).slice(0, 8),
+    byOwner: group((t) => t.owner_name),
+  };
 }
 
 /** Open tasks as one timeline: start (or created) date to due date, by owner. Shown even when no case has a plan. */

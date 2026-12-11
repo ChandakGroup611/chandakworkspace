@@ -1,0 +1,329 @@
+"use client";
+
+import React, { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "react-toastify";
+import { ChevronLeft, ChevronRight, Download, List, Columns3, CalendarDays } from "lucide-react";
+import { DndContext, PointerSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { AppButton } from "@/components/ui/AppButton";
+import { promptAction } from "@/components/ui/feedback/confirm";
+import { setLiaisonTaskStatus, type TaskListRow } from "@/lib/actions/liaison";
+import { TASK_STATUSES } from "@/lib/liaison/constants";
+import { todayIST } from "@/lib/utils/date-utils";
+import { DueChip, PriorityBadge, fmtDate } from "./bits";
+
+/* ------------------------------------------------------------------ */
+/* View switch                                                         */
+/* ------------------------------------------------------------------ */
+
+export function ViewSwitch({ current, query }: { current: string; query: string }) {
+  const href = (v: string) => {
+    const q = new URLSearchParams(query);
+    q.set("view", v);
+    if (v !== "calendar") q.delete("month");
+    return `/liaison/tasks?${q.toString()}`;
+  };
+  const items: [string, string, React.ReactNode][] = [
+    ["list", "List", <List key="l" className="h-4 w-4" />],
+    ["board", "Board", <Columns3 key="b" className="h-4 w-4" />],
+    ["calendar", "Calendar", <CalendarDays key="c" className="h-4 w-4" />],
+  ];
+  return (
+    <div role="tablist" aria-label="View" className="inline-flex rounded-lg border border-border bg-surface p-0.5">
+      {items.map(([v, label, icon]) => (
+        <Link
+          key={v}
+          role="tab"
+          aria-selected={current === v}
+          href={href(v)}
+          className={`inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium ${current === v ? "bg-primary text-primary-foreground" : "text-subtle hover:bg-surface-hover"}`}
+        >
+          {icon}
+          {label}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Excel export                                                        */
+/* ------------------------------------------------------------------ */
+
+export function ExportButton({ rows }: { rows: TaskListRow[] }) {
+  const [busy, setBusy] = useState(false);
+  async function run() {
+    setBusy(true);
+    try {
+      const ExcelJS = (await import("exceljs")).default;
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet("Liaison tasks");
+      ws.columns = [
+        { header: "Task no", key: "no", width: 10 },
+        { header: "Title", key: "title", width: 48 },
+        { header: "Type", key: "type", width: 16 },
+        { header: "Project", key: "project", width: 24 },
+        { header: "Case", key: "case", width: 12 },
+        { header: "Authority", key: "authority", width: 22 },
+        { header: "Owner", key: "owner", width: 20 },
+        { header: "Priority", key: "priority", width: 10 },
+        { header: "Status", key: "status", width: 20 },
+        { header: "Start", key: "start", width: 13 },
+        { header: "Due", key: "due", width: 13 },
+        { header: "Checklist", key: "checklist", width: 11 },
+        { header: "Completed", key: "completed", width: 13 },
+      ];
+      const today = todayIST();
+      for (const t of rows) {
+        const r = ws.addRow({
+          no: `T-${t.task_no}`,
+          title: t.title,
+          type: t.task_type,
+          project: t.project_name,
+          case: t.case_no || "",
+          authority: t.authority_name || "",
+          owner: t.owner_name,
+          priority: t.priority,
+          status: t.status,
+          start: fmtDate(t.start_date),
+          due: fmtDate(t.due_date),
+          checklist: t.checklist.length ? `${t.checklist.filter((c) => c.done).length}/${t.checklist.length}` : "",
+          completed: t.completed_at ? fmtDate(t.completed_at) : "",
+        });
+        if (t.status !== "Done" && t.due_date < today) r.getCell("due").font = { color: { argb: "FFB91C1C" }, bold: true };
+      }
+      ws.getRow(1).font = { bold: true };
+      ws.views = [{ state: "frozen", ySplit: 1 }];
+      ws.autoFilter = { from: "A1", to: "M1" };
+      const buf = await wb.xlsx.writeBuffer();
+      const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `liaison-tasks-${today}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error("Couldn't build the Excel file. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <AppButton variant="secondary" onClick={run} isLoading={busy} disabled={!rows.length} leftIcon={<Download className="h-4 w-4" />}>
+      Export to Excel
+    </AppButton>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Board                                                               */
+/* ------------------------------------------------------------------ */
+
+function BoardCard({ t, draggable }: { t: TaskListRow; draggable: boolean }) {
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: t.id, disabled: !draggable });
+  return (
+    <div
+      ref={setNodeRef}
+      style={transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined}
+      className={`rounded-lg border border-border bg-surface p-3 shadow-xs ${isDragging ? "z-10 opacity-80 shadow-md" : ""} ${draggable ? "cursor-grab touch-none active:cursor-grabbing" : ""}`}
+      {...attributes}
+      {...listeners}
+    >
+      <Link href={`/liaison/tasks/${t.id}`} className="block text-[13.5px] font-medium text-foreground hover:underline" onPointerDown={(e) => e.stopPropagation()}>
+        {t.title}
+      </Link>
+      <p className="mt-0.5 truncate text-[12px] text-muted">
+        T-{t.task_no} · {t.project_name}
+        {t.authority_name ? ` · ${t.authority_name}` : ""}
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {t.priority === "High" && <PriorityBadge priority={t.priority} />}
+        <DueChip due={t.due_date} done={t.status === "Done"} />
+        <span className="ml-auto text-[12px] text-subtle">{t.owner_name}</span>
+      </div>
+    </div>
+  );
+}
+
+function Column({ status, rows, children }: { status: string; rows: number; children: React.ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id: status });
+  return (
+    <section ref={setNodeRef} className={`flex w-[280px] shrink-0 flex-col rounded-xl border bg-sunken/60 ${isOver ? "border-primary ring-2 ring-primary/20" : "border-border"}`}>
+      <header className="flex items-center justify-between px-3 py-2.5">
+        <h3 className="text-[13.5px] font-semibold text-heading">{status}</h3>
+        <span className="rounded-full bg-surface px-2 text-[12px] tabular-nums text-subtle">{rows}</span>
+      </header>
+      <div className="flex min-h-[120px] flex-1 flex-col gap-2 px-2 pb-2">{children}</div>
+    </section>
+  );
+}
+
+export function TaskBoard({ rows }: { rows: TaskListRow[] }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [local, setLocal] = useState(rows);
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } }));
+
+  const columns = useMemo(
+    () =>
+      TASK_STATUSES.map((s) => {
+        let list = local.filter((t) => t.status === s);
+        if (s === "Done") list = list.sort((a, b) => ((b.completed_at || "") > (a.completed_at || "") ? 1 : -1)).slice(0, 20);
+        return { status: s, list };
+      }),
+    [local]
+  );
+
+  async function onDragEnd(e: DragEndEvent) {
+    const id = String(e.active.id);
+    const to = e.over ? String(e.over.id) : null;
+    const task = local.find((t) => t.id === id);
+    if (!task || !to || to === task.status) return;
+    if (!task.can_edit) return void toast.info("You can only move tasks you own or co-own.");
+    let reason: string | undefined;
+    if (task.status === "Done") {
+      const r = await promptAction({ title: "Reopen this task?", label: "Why is it being reopened?", confirmLabel: "Reopen" });
+      if (!r) return;
+      reason = r;
+    }
+    const before = local;
+    setLocal((rs) => rs.map((t) => (t.id === id ? { ...t, status: to as TaskListRow["status"] } : t)));
+    start(async () => {
+      const res = await setLiaisonTaskStatus(id, to, reason);
+      if (!res.success) {
+        setLocal(before);
+        return void toast.error(res.error);
+      }
+      toast.success(`T-${task.task_no} moved to ${to.toLowerCase()}`);
+      router.refresh();
+    });
+  }
+
+  return (
+    <div className={pending ? "opacity-90" : undefined}>
+      <p className="mb-2 text-[12.5px] text-muted">Drag a card to another column to change its status. Done shows the 20 most recent.</p>
+      <DndContext sensors={sensors} onDragEnd={onDragEnd}>
+        <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-3">
+          {columns.map((c) => (
+            <Column key={c.status} status={c.status} rows={c.list.length}>
+              {c.list.map((t) => (
+                <BoardCard key={t.id} t={t} draggable={t.can_edit} />
+              ))}
+              {!c.list.length && <p className="px-1 py-4 text-center text-[12.5px] text-muted">Nothing here</p>}
+            </Column>
+          ))}
+        </div>
+      </DndContext>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Calendar                                                            */
+/* ------------------------------------------------------------------ */
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+export function TaskCalendar({ rows, month, query }: { rows: TaskListRow[]; month: string; query: string }) {
+  const today = todayIST();
+  const [y, m] = month.split("-").map(Number);
+  const first = new Date(Date.UTC(y, m - 1, 1));
+  const daysIn = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const lead = (first.getUTCDay() + 6) % 7; // Monday first
+  const cells: (string | null)[] = [...Array(lead).fill(null), ...Array.from({ length: daysIn }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`)];
+  while (cells.length % 7) cells.push(null);
+  const byDay = new Map<string, TaskListRow[]>();
+  for (const t of rows) {
+    if (!t.due_date?.startsWith(month)) continue;
+    byDay.set(t.due_date, [...(byDay.get(t.due_date) || []), t]);
+  }
+  const monthHref = (ym: string) => {
+    const q = new URLSearchParams(query);
+    q.set("view", "calendar");
+    q.set("month", ym);
+    return `/liaison/tasks?${q.toString()}`;
+  };
+  const shift = (n: number) => {
+    const d = new Date(Date.UTC(y, m - 1 + n, 1));
+    return monthHref(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`);
+  };
+  const inMonth = Array.from(byDay.values()).flat();
+
+  return (
+    <section className="rounded-xl border border-border bg-surface shadow-sm">
+      <header className="flex items-center justify-between border-b border-border px-4 py-3">
+        <h2 className="text-[15px] font-semibold text-heading">{MONTHS[m - 1]} {y}</h2>
+        <div className="flex items-center gap-1">
+          <Link href={shift(-1)} aria-label="Previous month" className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border hover:bg-surface-hover"><ChevronLeft className="h-4 w-4" /></Link>
+          <Link href={monthHref(today.slice(0, 7))} className="inline-flex h-8 items-center rounded-md border border-border px-3 text-[13px] hover:bg-surface-hover">Today</Link>
+          <Link href={shift(1)} aria-label="Next month" className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border hover:bg-surface-hover"><ChevronRight className="h-4 w-4" /></Link>
+        </div>
+      </header>
+
+      <div className="hidden md:block">
+        <div className="grid grid-cols-7 border-b border-border text-[12px] text-muted">
+          {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
+            <div key={d} className="px-2 py-1.5">{d}</div>
+          ))}
+        </div>
+        <div className="grid grid-cols-7">
+          {cells.map((d, i) => {
+            const list = d ? byDay.get(d) || [] : [];
+            return (
+              <div key={i} className={`min-h-[108px] border-b border-r border-border p-1.5 ${i % 7 === 6 ? "border-r-0 bg-sunken/50" : ""} ${!d ? "bg-sunken/30" : ""}`}>
+                {d && (
+                  <>
+                    <p className={`mb-1 inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[12px] tabular-nums ${d === today ? "bg-primary font-semibold text-primary-foreground" : "text-subtle"}`}>{+d.slice(8)}</p>
+                    <ul className="space-y-1">
+                      {list.slice(0, 3).map((t) => {
+                        const late = t.status !== "Done" && t.due_date < today;
+                        return (
+                          <li key={t.id}>
+                            <Link
+                              href={`/liaison/tasks/${t.id}`}
+                              title={`${t.title} · ${t.owner_name} · ${t.status}`}
+                              className={`block truncate rounded px-1.5 py-0.5 text-[12px] ${t.status === "Done" ? "bg-success-soft text-success-text line-through" : late ? "bg-danger-soft text-danger-text" : "bg-accent-soft text-accent-soft-text"}`}
+                            >
+                              {t.title}
+                            </Link>
+                          </li>
+                        );
+                      })}
+                      {list.length > 3 && <li className="px-1.5 text-[11.5px] text-muted">+{list.length - 3} more</li>}
+                    </ul>
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <ul className="divide-y divide-border md:hidden">
+        {inMonth.length ? (
+          inMonth
+            .sort((a, b) => (a.due_date < b.due_date ? -1 : 1))
+            .map((t) => (
+              <li key={t.id}>
+                <Link href={`/liaison/tasks/${t.id}`} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                  <span className="min-w-0">
+                    <span className="block truncate text-[14px] font-medium text-foreground">{t.title}</span>
+                    <span className="text-[12px] text-muted">{t.owner_name}</span>
+                  </span>
+                  <DueChip due={t.due_date} done={t.status === "Done"} />
+                </Link>
+              </li>
+            ))
+        ) : (
+          <li className="px-4 py-8 text-center text-[13px] text-muted">Nothing due this month.</li>
+        )}
+      </ul>
+      <p className="flex flex-wrap gap-x-4 gap-y-1 border-t border-border px-4 py-2 text-[12px] text-subtle">
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-accent-soft ring-1 ring-border" /> Open</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-danger-soft ring-1 ring-border" /> Overdue</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-success-soft ring-1 ring-border" /> Done</span>
+      </p>
+    </section>
+  );
+}
