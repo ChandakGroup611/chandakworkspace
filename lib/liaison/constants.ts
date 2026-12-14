@@ -175,3 +175,25 @@ export const TASK_FIELD_LABELS: Record<string, string> = {
 };
 
 export const EDITABLE_TASK_FIELDS = Object.keys(TASK_FIELD_LABELS);
+
+/* Recycle bin */
+
+export type BinKind =
+  | "tasks" | "letters" | "documents" | "payments" | "followups" | "risks" | "files"
+  | "templates" | "projects" | "sub_projects" | "authorities" | "contacts" | "types";
+
+export const BIN_LABEL: Record<BinKind, string> = {
+  tasks: "Task",
+  letters: "Letter",
+  documents: "Document",
+  payments: "Payment",
+  followups: "Visit or call",
+  risks: "Risk",
+  files: "File",
+  templates: "Process template",
+  projects: "Project",
+  sub_projects: "Sub-project",
+  authorities: "Authority",
+  contacts: "Authority contact",
+  types: "Liaison type",
+};

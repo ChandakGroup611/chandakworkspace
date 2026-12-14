@@ -30,14 +30,15 @@ export function ConfirmDialog({
   confirmLabel?: string;
   cancelLabel?: string;
   tone?: "default" | "danger";
-  onConfirm: () => void | Promise<void>;
+  /** Return false to keep the dialog open, e.g. while a required field is empty. */
+  onConfirm: () => void | boolean | Promise<void | boolean>;
   /** Optional extra content, e.g. a "Reason" textarea for rejections. */
   children?: React.ReactNode;
 }) {
   const [busy, setBusy] = React.useState(false);
   const run = async () => {
     setBusy(true);
-    try { await onConfirm(); onClose(); } finally { setBusy(false); }
+    try { if ((await onConfirm()) !== false) onClose(); } finally { setBusy(false); }
   };
   return (
     <OverlayShell

@@ -86,8 +86,10 @@ export function ConfirmHost() {
   }, []);
   const current = queue[0];
   const [value, setValue] = useState("");
+  const [missing, setMissing] = useState(false);
   useEffect(() => {
     setValue(current?.input?.defaultValue ?? current?.input?.options?.[0] ?? "");
+    setMissing(false);
   }, [current]);
   // ConfirmDialog calls onConfirm and then onClose; only the first call for a request counts.
   const settle = (ok: boolean) => {
@@ -100,7 +102,14 @@ export function ConfirmHost() {
     <ConfirmDialog
       open={!!current}
       onClose={() => settle(false)}
-      onConfirm={() => settle(true)}
+      onConfirm={() => {
+        // A prompt with nothing typed used to close as if cancelled. Keep it open and say what is needed.
+        if (current?.input && !value.trim()) {
+          setMissing(true);
+          return false;
+        }
+        settle(true);
+      }}
       title={current?.title || "Continue?"}
       description={current?.description}
       confirmLabel={current?.confirmLabel}
@@ -125,11 +134,14 @@ export function ConfirmHost() {
               autoFocus
               value={value}
               placeholder={current.input.placeholder}
-              onChange={(e) => setValue(e.target.value)}
+              onChange={(e) => { setValue(e.target.value); if (e.target.value.trim()) setMissing(false); }}
+              aria-invalid={missing || undefined}
+              aria-describedby={missing ? "confirm-host-missing" : undefined}
               onKeyDown={(e) => { if (e.key === "Enter" && value.trim()) { e.preventDefault(); settle(true); } }}
               className="h-9 w-full rounded-md border border-border bg-surface px-3 text-[13.5px] text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ring"
             />
           )}
+          {missing ? <p id="confirm-host-missing" role="alert" className="text-[12.5px] text-danger-text">Enter {current.input.label.toLowerCase()} to continue.</p> : null}
         </div>
       ) : null}
     </ConfirmDialog>

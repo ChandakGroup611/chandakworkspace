@@ -26,6 +26,7 @@ import {
   FileText, CheckCircle2, RotateCcw, Building2, Send, HelpCircle, Key, FolderTree, X, Tag,
   Video, StickyNote, Wallet, DoorOpen, Zap, Search, Bell, Award, PauseCircle, ChevronRight, Flag, Landmark,
   BarChart3,
+  GanttChart,
   ListChecks,
 } from "lucide-react";
 import { usePermissions, useProfile } from "@/hooks/usePermissions";
@@ -362,6 +363,7 @@ const liaisonNavGroups: NavGroup[] = [
       { label: "Dashboard", href: "/liaison", icon: LayoutDashboard, permission: "LIAISON_VIEW" },
       { label: "Tasks", href: "/liaison/tasks", icon: CheckCircle2, permission: "LIAISON_VIEW" },
       { label: "Cases", href: "/liaison/cases", icon: Landmark, permission: "LIAISON_VIEW" },
+      { label: "Timeline", href: "/liaison/timeline", icon: GanttChart, permission: "LIAISON_VIEW" },
       { label: "Reports", href: "/liaison/reports", icon: BarChart3, permission: "LIAISON_VIEW" },
     ],
   },
@@ -370,8 +372,15 @@ const liaisonNavGroups: NavGroup[] = [
     items: [
       { label: "Masters", href: "/liaison/masters", icon: Database, permission: "LIAISON_VIEW" },
       { label: "Process templates", href: "/liaison/masters/templates", icon: ListChecks, permission: "LIAISON_VIEW" },
+      { label: "Recycle bin", href: "/liaison/recycle-bin", icon: Trash2, permission: ["LIAISON_DELETE", "LIAISON_TASK_DELETE"] },
       { label: "Settings", href: "/liaison/settings", icon: Settings, permission: "LIAISON_MANAGE" },
       { label: "Access & roles", href: "/liaison/settings/rbac", icon: Key, permission: "LIAISON_MANAGE" },
+    ],
+  },
+  {
+    label: "Help",
+    items: [
+      { label: "Learning guide", href: "/liaison/learning", icon: BookOpen, permission: "LIAISON_VIEW" },
     ],
   },
 ];

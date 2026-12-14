@@ -375,7 +375,7 @@ export function CaseStatusSelect({ id, status, canClose, openStages, openTasks }
   return (
     <select
       aria-label="Case status"
-      className={`${fieldClass} w-auto`}
+      className={`${fieldClass.replace("w-full", "")} w-44`}
       value={status}
       disabled={pending}
       onChange={async (e) => {
@@ -648,6 +648,7 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
     start(async () => {
       const res = await moveLiaisonStage(s.id, dir);
       if (!res.success) return void toast.error(res.error);
+      toast.success(`Stage ${s.seq} moved ${dir}`);
       router.refresh();
     });
   }
@@ -710,16 +711,18 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
                       {s.actual_start && !s.actual_end ? ` · Started ${fmtDate(s.actual_start)}` : ""}
                       {late ? <span className="text-danger-text"> · Behind plan</span> : null}
                     </div>
-                    {needsApproval && (
-                      <p className="mt-0.5 text-[12.5px] text-warning-text">
-                        {s.approved_at ? `Approved ${fmtDate(s.approved_at)}${s.approved_by_name ? ` by ${s.approved_by_name}` : ""}` : "Needs approval before it is done"}
+                    {s.approved_at ? (
+                      <p className="mt-0.5 text-[12.5px] text-success-text">
+                        Approved {fmtDate(s.approved_at)}{s.approved_by_name ? ` by ${s.approved_by_name}` : ""}
                       </p>
-                    )}
+                    ) : needsApproval && !closed ? (
+                      <p className="mt-0.5 text-[12.5px] text-warning-text">Needs approval before it is done</p>
+                    ) : null}
                     {s.remarks ? <p className="mt-1 text-[12.5px] text-subtle">{s.remarks}</p> : null}
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                     {detail.can_approve && waitingApproval && !closed && (
-                      <AppButton size="sm" variant="secondary" disabled={pending} leftIcon={<CheckCircle2 className="h-4 w-4" />} onClick={async () => { if (await confirmAction({ title: `Approve stage ${s.seq}?`, confirmLabel: "Approve" })) act(s.id, { approve: true }, "Stage approved"); }}>
+                      <AppButton size="sm" variant="secondary" disabled={pending} leftIcon={<CheckCircle2 className="h-4 w-4" />} onClick={async () => { if (await confirmAction({ title: `Approve stage ${s.seq}?`, description: `"${s.name}" can then be marked done.`, confirmLabel: "Approve" })) act(s.id, { approve: true }, `Stage ${s.seq} approved`); }}>
                         Approve
                       </AppButton>
                     )}
@@ -739,7 +742,7 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
                         <Pencil className="h-4 w-4" />
                       </AppButton>
                     )}
-                    {canPlan && (
+                    {canPlan && !closed && (
                       <>
                         <AppButton size="icon" variant="ghost" aria-label={`Move stage ${s.seq} up`} disabled={pending || i === 0} onClick={() => move(s, "up")}>
                           <ArrowUp className="h-4 w-4" />
@@ -747,11 +750,9 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
                         <AppButton size="icon" variant="ghost" aria-label={`Move stage ${s.seq} down`} disabled={pending || last} onClick={() => move(s, "down")}>
                           <ArrowDown className="h-4 w-4" />
                         </AppButton>
-                        {s.status !== "Done" && (
-                          <AppButton size="icon" variant="ghost" aria-label={`Remove stage ${s.seq}`} disabled={pending} onClick={() => remove(s)}>
-                            <Trash2 className="h-4 w-4" />
-                          </AppButton>
-                        )}
+                        <AppButton size="icon" variant="ghost" aria-label={`Remove stage ${s.seq}`} disabled={pending} onClick={() => remove(s)}>
+                          <Trash2 className="h-4 w-4" />
+                        </AppButton>
                       </>
                     )}
                   </div>
@@ -809,8 +810,19 @@ export function CaseHistory({ rows }: { rows: CaseHistoryRow[] }) {
             <span className="shrink-0 tabular-nums text-[12px] text-muted sm:w-40">{mounted ? fmtDateTime(r.created_at) : ""}</span>
             <span className="min-w-0 text-foreground">
               <span className="font-medium">{r.actor_name || "Someone"}</span>
-              <span className="text-muted"> · {ENTITY_LABEL[r.entity_type] || r.entity_type}</span> · {r.action.toLowerCase()}
-              {r.field_label ? <span className="text-subtle"> · {r.field_label}</span> : null}
+              {(() => {
+                // "Case · case opened · Case" read twice: show the record type and label only when they add something.
+                const entity = ENTITY_LABEL[r.entity_type] || r.entity_type;
+                const action = r.action.toLowerCase();
+                const showEntity = !action.startsWith(entity.toLowerCase());
+                const showField = r.field_label && r.field_label.toLowerCase() !== entity.toLowerCase();
+                return (
+                  <>
+                    {showEntity ? <span className="text-muted"> · {entity}</span> : null} · {action}
+                    {showField ? <span className="text-subtle"> · {r.field_label}</span> : null}
+                  </>
+                );
+              })()}
               {r.old_display || r.new_display ? (
                 <span className="block text-[12.5px] text-subtle">
                   {r.old_display && r.old_display !== "—" ? `${r.old_display} → ` : ""}

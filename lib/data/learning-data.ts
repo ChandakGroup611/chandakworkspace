@@ -21,7 +21,8 @@ import {
   CheckCircle2, 
   AlertTriangle,
   Boxes,
-  LineChart
+  LineChart,
+  Landmark
 } from "lucide-react";
 
 // ==============================================================================
@@ -102,6 +103,26 @@ export type LearningModule = {
 // ==============================================================================
 
 export const ecosystemDependencies: ModuleDependency[] = [
+  {
+    sourceModuleId: "iam_rbac",
+    sourceModuleName: "IAM & Security Governance",
+    targetModuleId: "liaison_tracker",
+    targetModuleName: "Liaison Tracker",
+    relationshipType: "ENFORCES_GOVERNANCE_ON",
+    dataTransferred: "Liaison roles (viewer, executive, manager, management, admin) and the projects each person may see",
+    impactOnSourceChange: "Changing a person's Liaison role or projects changes what they see and can do in the Liaison Tracker at once.",
+    impactOnTargetChange: "The Liaison Tracker checks role and project on every screen and action."
+  },
+  {
+    sourceModuleId: "workspaces_masters",
+    sourceModuleName: "Workspaces & Master Entities",
+    targetModuleId: "liaison_tracker",
+    targetModuleName: "Liaison Tracker",
+    relationshipType: "PROVIDES_DATA_TO",
+    dataTransferred: "People and departments used as case owners, task owners, reviewers and watchers",
+    impactOnSourceChange: "A person who leaves stops appearing in owner and reviewer lists; their past work keeps their name.",
+    impactOnTargetChange: "Assignments, approvals and reminders are sent to these people."
+  },
   {
     sourceModuleId: "iam_rbac",
     sourceModuleName: "IAM & Security Governance",
@@ -1304,6 +1325,148 @@ export const learningModules: LearningModule[] = [
       { action: "Schedule Working", outcome: "Line CTC locked to calculated sum of schedule rows.", technicalDetail: "Updates budget_schedules and budget_schedule_rows; syncs budget_lines.ctc_paise." },
       { action: "Bill Recording", outcome: "Incurred cost ledger updated with PO and vendor linkage.", technicalDetail: "Inserts into budget_bills and budget_incurred_entries with unique vendor bill check." },
       { action: "Excel Export", outcome: "Official Chandak formatted workbook generated with live formulas.", technicalDetail: "Generates Chandak Budget Summary Format.xlsx and Detail Format.xlsx with live formulas." }
+    ]
+  },
+
+  {
+    id: "liaison_tracker",
+    code: "LIAISON",
+    title: "Liaison Tracker",
+    category: "CORE_OPS",
+    description: "Approvals and permissions pursued with authorities (MTNL, MHADA, MCGM, Fire, Police, utilities), project by project: cases built from process templates, planned stages, letters, documents, payments, visits, risks, tasks, approvals and a recycle bin.",
+    icon: Landmark,
+    businessPurpose: "Gives management one view of every approval in motion: which stage each case is at, what is late, which letters wait for a reply, what has been paid, and who owes the next step. Standard process templates plan every case the same way, approvals stop work being closed without sign-off, and every change is kept in an audit log.",
+    databaseTables: [
+      "liaison_settings",
+      "liaison_projects",
+      "liaison_sub_projects",
+      "liaison_authorities",
+      "liaison_authority_contacts",
+      "liaison_types",
+      "liaison_process_templates",
+      "liaison_template_stages",
+      "liaison_template_documents",
+      "liaison_template_risks",
+      "liaison_cases",
+      "liaison_case_stages",
+      "liaison_letters",
+      "liaison_case_documents",
+      "liaison_payments",
+      "liaison_followups",
+      "liaison_case_risks",
+      "liaison_files",
+      "liaison_tasks",
+      "liaison_task_comments",
+      "liaison_task_audit_logs",
+      "liaison_audit_logs"
+    ],
+    inflowFromModules: [
+      "IAM & Security Governance (Liaison roles and project scope from Access & roles)",
+      "Workspaces & Master Entities (people and departments for owners, reviewers and watchers)"
+    ],
+    outflowToModules: [
+      "Notifications (assignments, approvals, reminders, in the app and optionally by email)",
+      "Executive Dashboards (open cases, overdue tasks, stage delays)"
+    ],
+    rippleImpactSummary: "Changing working days or holidays changes how new and re-planned cases are dated. Turning Approval mandatory on makes every open task and stage need approval before it is done. Removing a stage renumbers the later stages and moves the case target date.",
+    startInfo: {
+      overview: "Work happens in this order: give access, set the rules, set up masters, build a process template, open a case, run its stages, keep the registers, plan and finish tasks, approve, follow up on the dashboard, report, close the case, and fix mistakes from the recycle bin. The Learning guide inside the module walks through each step with a link to the screen.",
+      navigation: "Liaison Tracker > Learning guide (/liaison/learning). Work: Dashboard (/liaison), Tasks (/liaison/tasks), Cases (/liaison/cases), Timeline (/liaison/timeline), Reports (/liaison/reports). Setup: Masters (/liaison/masters), Process templates (/liaison/masters/templates), Recycle bin (/liaison/recycle-bin), Settings (/liaison/settings), Access & roles (/liaison/settings/rbac).",
+      prerequisites: [
+        "A Liaison role given in Access & roles, with the projects you work on.",
+        "Projects, authorities and liaison types set up in Masters.",
+        "At least one process template for the kind of approval you are pursuing."
+      ]
+    },
+    crudOperations: [
+      {
+        operation: "CREATE",
+        code: "C",
+        title: "Open cases, add tasks and register entries",
+        overview: "Open a case from a template (stages planned on working days), add tasks to stages, and record letters with files, documents, payments, visits and risks.",
+        navigationPath: "Cases > New case, or Project > Open a case; Case > Add task to this stage; Case > Letters / Documents / Payments / Visits and calls / Risks > Add",
+        whoCanPerform: ["Liaison manager (cases)", "Liaison executive (tasks, registers)", "Management", "Liaison admin"],
+        requiredInputs: ["Case: project, title, start date, template", "Task: title, type, priority, owner, due date; reviewer when approval is needed", "Letter: direction, date, subject", "Payment: purpose and amount; paid date when paid"],
+        systemMutations: [
+          "Inserts liaison_cases and its planned liaison_case_stages; copies template documents and risks.",
+          "Inserts liaison_tasks with a task audit line and notifies the owner.",
+          "Inserts register rows and liaison_files (stored in the private liaison-files bucket)."
+        ],
+        safetyAndCascadeRules: "Stages never start or end on a weekly off day or holiday. A file over 25 MB or of an unknown type is refused."
+      },
+      {
+        operation: "READ",
+        code: "R",
+        title: "Dashboard, case page, task views and reports",
+        overview: "See the dashboard, a case with its timeline and registers, tasks as a list, board or calendar, and reports across cases.",
+        navigationPath: "Dashboard / Tasks / Cases / Reports",
+        whoCanPerform: ["Everyone with a Liaison role, within their projects"],
+        requiredInputs: ["Filters: whose, status, project, due"],
+        systemMutations: ["None. Files open through a short-lived secure link after the case is checked."],
+        safetyAndCascadeRules: "Project-scoped people only see their projects. Export needs the Export permission."
+      },
+      {
+        operation: "UPDATE",
+        code: "U",
+        title: "Move stages and tasks, approve, re-plan, close",
+        overview: "Change stage and task status, approve or reject, send for approval again, edit and re-plan a case, and close it.",
+        navigationPath: "Case > stage status / Approve / Re-plan dates / Edit / status; Task > status buttons / Approve / Reject",
+        whoCanPerform: ["Owner and co-owners (their tasks)", "Liaison manager", "Reviewer (approvals)"],
+        requiredInputs: ["Reason when rejecting, reopening, re-planning, closing or dropping"],
+        systemMutations: [
+          "Updates status and actual dates; writes a line to the task or case audit log.",
+          "A done repeating task creates the next one; the last task on a stage offers to mark the stage done."
+        ],
+        safetyAndCascadeRules: "A task waiting for approval or for a task it depends on cannot be done. With Approval mandatory, the owner never approves their own task."
+      },
+      {
+        operation: "DELETE",
+        code: "D",
+        title: "Delete, restore and delete permanently",
+        overview: "Delete tasks with a reason, remove register entries and files, archive masters and templates; restore them from the recycle bin, or delete permanently as an admin.",
+        navigationPath: "Task > Delete; Case > register entry > Remove; Masters > Archive; Recycle bin > Restore / Delete permanently",
+        whoCanPerform: ["Liaison manager (delete tasks, restore)", "Liaison admin (archive masters, delete permanently)"],
+        requiredInputs: ["Reason for deleting a task", "Reason for deleting permanently"],
+        systemMutations: [
+          "Soft delete sets is_deleted with who and when; restore clears it.",
+          "Permanent delete removes the row (and a letter's or document's files); task comments go with the task and links to it are cleared."
+        ],
+        safetyAndCascadeRules: "A master still used by open work cannot be archived. A record still linked to other records cannot be deleted permanently. Audit logs are append-only and are never deleted."
+      }
+    ],
+    fields: [
+      { name: "Approval mandatory", dbColumn: "approval_mandatory", type: "Boolean", isRequired: true, description: "When Yes, every task and stage needs approval before it is done.", purpose: "Four-eyes control across the module." },
+      { name: "Case number", dbColumn: "case_no", type: "Text", isRequired: true, description: "Running number per case, for example LC-001.", purpose: "Short reference in lists, reports and exports." },
+      { name: "Template", dbColumn: "template_id", type: "UUID / FK", isRequired: false, description: "Process template the case was opened from.", purpose: "Plans stages and copies documents and risks.", foreignKeyRelation: "liaison_process_templates.id" },
+      { name: "Planned start / end", dbColumn: "planned_start, planned_end", type: "Date", isRequired: false, description: "Stage dates worked out on working days.", purpose: "Timeline chart and stage delay report." },
+      { name: "Needs approval", dbColumn: "needs_approval", type: "Boolean", isRequired: false, description: "Marks a stage or task that must be approved before it is done.", purpose: "Sign-off on key steps." },
+      { name: "Reviewer", dbColumn: "reviewer_id", type: "UUID / FK", isRequired: false, description: "Person who approves the task.", purpose: "Required when approval is needed.", foreignKeyRelation: "user_master.id" },
+      { name: "Depends on", dbColumn: "depends_on_task_id", type: "UUID / FK", isRequired: false, description: "Task that must be done first.", purpose: "Blocks done until the other task is done.", foreignKeyRelation: "liaison_tasks.id" },
+      { name: "Repeat", dbColumn: "repeat_rule", type: "Dropdown", isRequired: false, description: "Daily, weekly, every 2 weeks or monthly.", purpose: "Creates the next task when this one is done." },
+      { name: "Reply due", dbColumn: "reply_due", type: "Date", isRequired: false, description: "Date a reply to a letter is expected.", purpose: "Letters awaiting reply report and dashboard alert." },
+      { name: "GST % / TDS %", dbColumn: "gst_rate, tds_rate", type: "Number", isRequired: false, description: "Tax on a payment.", purpose: "Works out the amount to pay." },
+      { name: "Deleted by / at", dbColumn: "deleted_by, deleted_at", type: "UUID / FK", isRequired: false, description: "Who removed a record and when.", purpose: "Shown in the recycle bin.", foreignKeyRelation: "user_master.id" }
+    ],
+    steps: [
+      { title: "Step 1: Give access", instruction: "In Access & roles, give each person a Liaison role and the projects they work on." },
+      { title: "Step 2: Set the rules", instruction: "In Settings, choose Approval mandatory, email alerts, weekly off days and holidays." },
+      { title: "Step 3: Set up masters", instruction: "Add projects, sub-projects, authorities, contacts and liaison types." },
+      { title: "Step 4: Build a process template", instruction: "Add stages with days, parallel starts, milestones and approvals, plus documents and risks." },
+      { title: "Step 5: Open a case", instruction: "Pick the project, template and start date; the stages are planned on working days." },
+      { title: "Step 6: Run the stages", instruction: "Move each stage through its statuses, approve where needed, and add, move or remove stages with a reason." },
+      { title: "Step 7: Keep the registers", instruction: "Record letters with files, documents, payments with GST and TDS, visits and risks." },
+      { title: "Step 8: Plan and finish tasks", instruction: "Add tasks to stages with reminders, repeats and dependencies; post updates and mark them done." },
+      { title: "Step 9: Approve or reject", instruction: "Reviewers approve, or reject with a reason; owners fix and send again." },
+      { title: "Step 10: Follow up", instruction: "Use the dashboard, reminders and recent activity every day." },
+      { title: "Step 11: Report and export", instruction: "Use Reports and Export to Excel, or Export case for one case." },
+      { title: "Step 12: Close the case", instruction: "Set the case to Closed (or Dropped) with a reason." },
+      { title: "Step 13: Fix mistakes", instruction: "Restore removed records from the recycle bin; an admin can delete permanently with a reason." }
+    ],
+    results: [
+      { action: "Case opened", outcome: "Stages planned with a target date; documents and risks copied.", technicalDetail: "liaison_cases, liaison_case_stages, liaison_case_documents, liaison_case_risks; audit line 'Case opened'." },
+      { action: "Task done", outcome: "Owner and watchers see it done; next repeat created; stage can be closed.", technicalDetail: "liaison_tasks.status = Done, completed_at; next_task_id set for repeats." },
+      { action: "Approval decided", outcome: "Owner is told; the task can be done, or fixed and sent again.", technicalDetail: "liaison_tasks.approval_status; task audit line with the reason." },
+      { action: "Record restored", outcome: "Back where it was with its history.", technicalDetail: "is_deleted = false; audit line 'Restored'." }
     ]
   },
 

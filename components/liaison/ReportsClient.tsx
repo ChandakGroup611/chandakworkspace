@@ -10,12 +10,14 @@ import { DueDateCell } from "@/components/ui/data";
 import { extractDateExtension } from "@/lib/utils/date-extension";
 import { StatusBadge, fmtDate } from "./bits";
 import { downloadWorkbook, type SheetSpec } from "./excel";
+import { TimelineExplorer } from "./CaseTimeline";
 
 type Key = "stages" | "letters" | "payments" | "followups" | "risks";
+type Tab = Key | "timeline";
 type Col<T> = { header: string; value: (r: T) => string | number; width?: number; cell?: (r: T) => React.ReactNode; num?: boolean };
 
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
-const caseLink = (id: string, no: string) => <Link href={`/liaison/cases/${id}`} className="font-medium text-primary hover:underline">{no}</Link>;
+const caseLink = (id: string, no: string) => <Link href={`/liaison/cases/${id}`} className="whitespace-nowrap font-medium text-primary hover:underline">{no}</Link>;
 
 function columns(today: string) {
   const stages: Col<LiaisonReports["stages"][number]>[] = [
@@ -94,8 +96,8 @@ const TITLES: Record<Key, { tab: string; note: string; file: string }> = {
   risks: { tab: "Risks", note: "Open and watched risks first.", file: "risks" },
 };
 
-export function ReportsClient({ data }: { data: LiaisonReports }) {
-  const [tab, setTab] = useState<Key>("stages");
+export function ReportsClient({ data, initialTab }: { data: LiaisonReports; initialTab?: string }) {
+  const [tab, setTab] = useState<Tab>(initialTab === "timeline" || (initialTab && initialTab in TITLES) ? (initialTab as Tab) : "stages");
   const [onlyLate, setOnlyLate] = useState(true);
   const [busy, setBusy] = useState(false);
   const cols = columns(data.today);
@@ -106,8 +108,8 @@ export function ReportsClient({ data }: { data: LiaisonReports }) {
     if (k === "risks") return [...data.risks].sort((a, b) => (a.status === "Closed" ? 1 : 0) - (b.status === "Closed" ? 1 : 0));
     return data[k] as unknown as Record<string, unknown>[];
   };
-  const rows = rowsFor(tab);
-  const c = cols[tab] as unknown as Col<Record<string, unknown>>[];
+  const rows = tab === "timeline" ? [] : rowsFor(tab);
+  const c = (tab === "timeline" ? [] : cols[tab]) as unknown as Col<Record<string, unknown>>[];
 
   async function exportAll() {
     setBusy(true);
@@ -133,15 +135,22 @@ export function ReportsClient({ data }: { data: LiaisonReports }) {
               {TITLES[k].tab} ({rowsFor(k).length})
             </button>
           ))}
+          <button type="button" role="tab" aria-selected={tab === "timeline"} onClick={() => setTab("timeline")} className={`min-h-[44px] shrink-0 rounded-full border px-4 text-[13px] sm:min-h-[36px] ${tab === "timeline" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-subtle hover:bg-surface-hover"}`}>
+            Timeline
+          </button>
         </div>
         {data.can_export && (
           <AppButton variant="secondary" onClick={exportAll} isLoading={busy} leftIcon={<Download className="h-4 w-4" />}>Export to Excel</AppButton>
         )}
       </div>
+      {tab === "timeline" ? (
+        <TimelineExplorer timelines={data.timelines} calendar={data.calendar} />
+      ) : (
+      <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[13px] text-muted">{TITLES[tab].note}</p>
         {tab === "stages" && (
-          <label className="flex items-center gap-2 text-[13px]">
+          <label className="flex shrink-0 items-center gap-2 whitespace-nowrap text-[13px]">
             <input type="checkbox" className="h-4 w-4" checked={onlyLate} onChange={(e) => setOnlyLate(e.target.checked)} /> Only stages behind plan
           </label>
         )}
@@ -165,6 +174,8 @@ export function ReportsClient({ data }: { data: LiaisonReports }) {
             </tbody>
           </table>
         </div>
+      )}
+      </>
       )}
     </div>
   );

@@ -7,161 +7,272 @@ import type { CaseTimelineData } from "@/lib/actions/liaison";
 import { todayIST } from "@/lib/utils/date-utils";
 import { SERIES } from "@/components/ui/charts/chartTheme";
 
-/* Party colours come from the theme's chart series, in the printed chart's order: blue, amber, teal, then plum for joint work. */
+/*
+ * One Gantt for every timeline in Liaison: a case's stages, open tasks, and all cases side by side.
+ * Nothing here is fixed to the data: the period runs from the earliest start to the latest end,
+ * the scale (day, week or month) follows the length of that period unless the person picks one,
+ * and days off come from Settings (weekly off days and holidays).
+ */
+
+/* Colours come from the theme's chart series, in the printed chart's order: blue, amber, teal, then plum. */
 const PALETTE = [SERIES[1], SERIES[3], SERIES[2], SERIES[0], SERIES[5], SERIES[4]];
-const DAY = 22; // px per day column
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
 
+type Scale = "day" | "week" | "month";
+/** Column width per scale. A day column fits a two-digit date; a month column fits "Sep". */
+const COL: Record<Scale, number> = { day: 22, week: 28, month: 44 };
+/** Auto scale: the finest one whose chart stays within about this many columns. */
+const MAX_AUTO_COLUMNS = 120;
+
+export type WorkCalendar = { weekly_off: number[]; holidays: string[] };
+
 const toUTC = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
+const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const addDays = (d: string, n: number) => iso(toUTC(d) + n * 86400000);
 const diff = (a: string, b: string) => Math.round((toUTC(b) - toUTC(a)) / 86400000);
 const short = (d: string | null) => (d ? `${d.slice(8, 10)} ${MONTHS[+d.slice(5, 7) - 1]}` : "—");
+const shortY = (d: string | null) => (d ? `${short(d)} ${d.slice(0, 4)}` : "—");
 
 function range(a: string | null, b: string | null) {
   if (!a || !b || a === b) return short(a || b);
   return a.slice(0, 7) === b.slice(0, 7) ? `${a.slice(8, 10)}–${short(b)}` : `${short(a)} – ${short(b)}`;
 }
 
-function partyKey(p: string | null) {
-  return (p || "Unassigned").trim();
+export interface GanttRow {
+  id: string;
+  seq: string | number;
+  label: string;
+  /** Second column: responsibility, owner or project. Also picks the bar colour. */
+  group: string | null;
+  start: string | null;
+  end: string | null;
+  /** Share done, 0 to 1, drawn as a darker fill inside the bar. */
+  progress?: number | null;
+  /** A date to mark on the row with a small tick, such as a case's target date. */
+  marker?: string | null;
+  milestone?: boolean;
+  closed?: boolean;
+  late?: boolean;
+  href?: string;
 }
 
-/** Gantt of one case's stages: bars coloured by who is responsible, milestones as diamonds, Sundays shaded, today marked. */
-export function CaseTimeline({ data, showCaseLink = false }: { data: CaseTimelineData; showCaseLink?: boolean }) {
-  const today = todayIST();
-  const planned = data.stages.filter((s) => s.planned_start && s.planned_end);
+type Column = { start: string; end: string; days: number };
 
-  const { start, days, parties } = useMemo(() => {
-    const starts = planned.map((s) => s.planned_start as string).sort();
-    const ends = planned.map((s) => (s.actual_end && s.actual_end > (s.planned_end as string) ? s.actual_end : (s.planned_end as string))).sort();
-    const first = starts[0];
-    const last = ends[ends.length - 1];
-    const list: string[] = [];
-    if (first && last) {
-      const n = Math.min(diff(first, last), 180);
-      for (let i = 0; i <= n; i++) list.push(new Date(toUTC(first) + i * 86400000).toISOString().slice(0, 10));
+function buildColumns(first: string, last: string, scale: Scale): Column[] {
+  const cols: Column[] = [];
+  if (scale === "day") {
+    for (let d = first; d <= last; d = addDays(d, 1)) cols.push({ start: d, end: d, days: 1 });
+  } else if (scale === "week") {
+    // Weeks start on Monday.
+    let d = addDays(first, -((new Date(toUTC(first)).getUTCDay() + 6) % 7));
+    for (; d <= last; d = addDays(d, 7)) cols.push({ start: d, end: addDays(d, 6), days: 7 });
+  } else {
+    let y = +first.slice(0, 4);
+    let m = +first.slice(5, 7) - 1;
+    for (;;) {
+      const start = iso(Date.UTC(y, m, 1));
+      if (start > last) break;
+      const end = iso(Date.UTC(y, m + 1, 0));
+      cols.push({ start, end, days: diff(start, end) + 1 });
+      m += 1;
+      if (m === 12) {
+        m = 0;
+        y += 1;
+      }
     }
-    // Joint parties (with "+" or "&") go last so single parties keep the first colours.
-    const names = Array.from(new Set(data.stages.map((s) => partyKey(s.responsible_party))));
-    names.sort((a, b) => Number(/[+&]/.test(a)) - Number(/[+&]/.test(b)));
-    return { start: first, days: list, parties: new Map(names.map((n, i) => [n, PALETTE[i % PALETTE.length]])) };
-  }, [planned, data.stages]);
-
-  if (!planned.length || !start) {
-    return <p className="text-[13.5px] text-muted">No planned dates on this case yet. Stages get dates when a case is opened from a process template.</p>;
   }
+  return cols;
+}
 
-  const months: { label: string; span: number }[] = [];
-  days.forEach((d) => {
-    const label = `${MONTHS[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
-    const m = months[months.length - 1];
-    if (m && m.label === label) m.span++;
-    else months.push({ label, span: 1 });
-  });
-  const todayIdx = diff(start, today);
-  const doneCount = data.stages.filter((s) => s.status === "Done" || s.status === "Skipped").length;
-  const lastEnd = days[days.length - 1];
-  const behind = data.stages.filter((s) => s.status !== "Done" && s.status !== "Skipped" && s.planned_end && s.planned_end < today).length;
+function autoScale(first: string, last: string): Scale {
+  const span = diff(first, last) + 1;
+  if (span <= MAX_AUTO_COLUMNS) return "day";
+  if (span / 7 <= MAX_AUTO_COLUMNS) return "week";
+  return "month";
+}
+
+function groupHeader(cols: Column[], key: (c: Column) => string) {
+  const out: { label: string; span: number }[] = [];
+  for (const c of cols) {
+    const label = key(c);
+    const last = out[out.length - 1];
+    if (last && last.label === label) last.span++;
+    else out.push({ label, span: 1 });
+  }
+  return out;
+}
+
+export function Gantt({
+  rows,
+  calendar,
+  labelHead,
+  groupHead,
+  groupLegend = true,
+  summary,
+  emptyText,
+}: {
+  rows: GanttRow[];
+  calendar?: WorkCalendar;
+  labelHead: string;
+  groupHead: string;
+  groupLegend?: boolean;
+  summary?: React.ReactNode;
+  emptyText: string;
+}) {
+  const today = todayIST();
+  const [picked, setPicked] = useState<Scale | "auto">("auto");
+  const planned = rows.filter((r) => r.start && r.end);
+
+  const { first, last, colours } = useMemo(() => {
+    const dates = planned.flatMap((r) => [r.start as string, r.end as string, ...(r.marker ? [r.marker] : [])]).sort();
+    // Joint parties (with "+" or "&") go last so single parties keep the first colours.
+    const names = Array.from(new Set(rows.map((r) => (r.group || "Unassigned").trim())));
+    names.sort((a, b) => Number(/[+&]/.test(a)) - Number(/[+&]/.test(b)));
+    return { first: dates[0], last: dates[dates.length - 1], colours: new Map(names.map((n, i) => [n, PALETTE[i % PALETTE.length]])) };
+  }, [planned, rows]);
+
+  if (!planned.length || !first || !last) return <p className="text-[13.5px] text-muted">{emptyText}</p>;
+
+  const auto = autoScale(first, last);
+  const scale: Scale = picked === "auto" ? auto : picked;
+  const cols = buildColumns(first, last, scale);
+  const W = COL[scale];
+  const chartStart = cols[0].start;
+  /** Left edge, in px, of a date inside the chart. */
+  const x = (d: string) => {
+    const i = Math.max(0, cols.findIndex((c) => d >= c.start && d <= c.end));
+    const c = cols[i];
+    return i * W + (diff(c.start, d) / c.days) * W;
+  };
+  const dayW = (d: string) => {
+    const c = cols.find((k) => d >= k.start && d <= k.end);
+    return c ? W / c.days : W;
+  };
+  const inChart = today >= chartStart && today <= cols[cols.length - 1].end;
+  const todayX = inChart ? x(today) + dayW(today) / 2 : null;
+
+  const off = new Set(calendar?.weekly_off ?? []);
+  const holidays = new Set(calendar?.holidays ?? []);
+  const isOff = (d: string) => off.has(new Date(toUTC(d)).getUTCDay()) || holidays.has(d);
+  const holidaysShown = scale === "day" && cols.some((c) => holidays.has(c.start));
+  const offNames = Array.from(off).sort().map((n) => DAY_NAMES[n]).filter(Boolean);
+
+  const top =
+    scale === "month"
+      ? groupHeader(cols, (c) => c.start.slice(0, 4))
+      : groupHeader(cols, (c) => `${MONTHS[+c.start.slice(5, 7) - 1]} ${c.start.slice(0, 4)}`);
+  const behind = rows.filter((r) => r.late).length;
+  const chartW = cols.length * W;
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[12.5px] text-subtle">
-        <span><span className="text-muted">Period</span> {days.length} days, {short(start)} to {short(lastEnd)}</span>
-        {data.route && <span><span className="text-muted">Route</span> {data.route}</span>}
-        {data.id !== "tasks" && <span><span className="text-muted">Progress</span> {doneCount} of {data.stages.length} stages</span>}
+      <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12.5px] text-subtle">
+        <span>
+          <span className="text-muted">Period</span> {diff(first, last) + 1} days, {shortY(first)} to {shortY(last)}
+        </span>
+        {summary}
         {behind > 0 && <span className="text-danger-text">{behind} behind plan</span>}
-        {showCaseLink && data.id !== "tasks" && (
-          <Link href={`/liaison/cases/${data.id}`} className="ml-auto font-medium text-primary hover:underline">
-            Open case
-          </Link>
-        )}
+        <span className="ml-auto inline-flex overflow-hidden rounded-md border border-border" role="group" aria-label="Scale">
+          {(["auto", "day", "week", "month"] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setPicked(k)}
+              aria-pressed={picked === k}
+              className={`min-h-[32px] px-2.5 text-[12px] ${picked === k ? "bg-primary text-primary-foreground" : "bg-surface text-subtle hover:bg-surface-hover"}`}
+            >
+              {k === "auto" ? `Auto (${auto === "day" ? "days" : auto === "week" ? "weeks" : "months"})` : k === "day" ? "Days" : k === "week" ? "Weeks" : "Months"}
+            </button>
+          ))}
+        </span>
       </div>
 
-      <p className="mb-1.5 text-[12px] text-muted sm:hidden">Swipe the chart sideways to see all days.</p>
-      <div className="overflow-x-auto rounded-lg border border-border">
+      <p className="mb-1.5 text-[12px] text-muted sm:hidden">Swipe the chart sideways to see all dates.</p>
+      <div className="max-h-[70vh] overflow-auto rounded-lg border border-border">
         <table className="min-w-max border-collapse text-[12.5px]">
-          <thead>
+          <thead className="sticky top-0 z-[3]">
             <tr className="bg-sunken text-left text-[12px] text-subtle">
-              <th rowSpan={3} className="sticky left-0 z-[2] w-8 border-b border-r border-border bg-sunken px-2 py-1.5 font-medium">#</th>
-              <th rowSpan={3} className="sticky left-8 z-[2] min-w-[150px] max-w-[170px] border-b border-r sm:min-w-[220px] sm:max-w-[260px] border-border bg-sunken px-2 py-1.5 font-medium">{data.id === "tasks" ? "Task" : "Activity"}</th>
-              <th rowSpan={3} className="hidden whitespace-nowrap border-b border-r border-border px-2 py-1.5 font-medium sm:table-cell">{data.id === "tasks" ? "Owner" : "Responsibility"}</th>
-              <th rowSpan={3} className="hidden whitespace-nowrap border-b border-r border-border px-2 py-1.5 font-medium sm:table-cell">Dates</th>
-              <th rowSpan={3} className="hidden border-b border-r border-border px-2 py-1.5 font-medium sm:table-cell">Days</th>
-              {months.map((m) => (
-                <th key={m.label} colSpan={m.span} className="border-b border-r border-border px-1 py-1 text-center font-semibold text-heading">
-                  {m.label}
+              <th rowSpan={scale === "day" ? 3 : 2} className="sticky left-0 z-[2] w-10 border-b border-r border-border bg-sunken px-2 py-1.5 font-medium">#</th>
+              <th rowSpan={scale === "day" ? 3 : 2} className="sticky left-10 z-[2] min-w-[150px] max-w-[170px] border-b border-r border-border bg-sunken px-2 py-1.5 font-medium sm:min-w-[220px] sm:max-w-[260px]">{labelHead}</th>
+              <th rowSpan={scale === "day" ? 3 : 2} className="hidden whitespace-nowrap border-b border-r border-border bg-sunken px-2 py-1.5 font-medium sm:table-cell">{groupHead}</th>
+              <th rowSpan={scale === "day" ? 3 : 2} className="hidden whitespace-nowrap border-b border-r border-border bg-sunken px-2 py-1.5 font-medium sm:table-cell">Dates</th>
+              <th rowSpan={scale === "day" ? 3 : 2} className="hidden border-b border-r border-border bg-sunken px-2 py-1.5 font-medium sm:table-cell">Days</th>
+              {top.map((m, i) => (
+                <th key={`${m.label}-${i}`} colSpan={m.span} className="border-b border-r border-border bg-sunken px-1 py-1 text-center font-semibold text-heading">
+                  {m.span * W >= 40 ? m.label : ""}
                 </th>
               ))}
             </tr>
             <tr className="bg-sunken text-center text-[11px] tabular-nums">
-              {days.map((d, i) => (
-                <th key={d} className={`border-b border-r border-border font-semibold ${i === todayIdx ? "bg-primary text-primary-foreground" : "text-heading"}`} style={{ width: DAY, minWidth: DAY, maxWidth: DAY }}>
-                  {+d.slice(8, 10)}
-                </th>
-              ))}
+              {cols.map((c) => {
+                const now = today >= c.start && today <= c.end;
+                return (
+                  <th
+                    key={c.start}
+                    title={c.days === 1 ? shortY(c.start) : `${shortY(c.start)} to ${shortY(c.end)}`}
+                    className={`border-b border-r border-border font-semibold ${now ? "bg-primary text-primary-foreground" : "bg-sunken text-heading"}`}
+                    style={{ width: W, minWidth: W, maxWidth: W }}
+                  >
+                    {scale === "month" ? MONTHS[+c.start.slice(5, 7) - 1] : +c.start.slice(8, 10)}
+                  </th>
+                );
+              })}
             </tr>
-            <tr className="bg-sunken text-center text-[10.5px] text-muted">
-              {days.map((d) => (
-                <th key={d} className="border-b border-r border-border font-normal" style={{ width: DAY, minWidth: DAY, maxWidth: DAY }}>{WEEKDAYS[new Date(toUTC(d)).getUTCDay()]}</th>
-              ))}
-            </tr>
+            {scale === "day" && (
+              <tr className="bg-sunken text-center text-[10.5px] text-muted">
+                {cols.map((c) => (
+                  <th key={c.start} className="border-b border-r border-border bg-sunken font-normal" style={{ width: W, minWidth: W, maxWidth: W }}>
+                    {WEEKDAYS[new Date(toUTC(c.start)).getUTCDay()]}
+                  </th>
+                ))}
+              </tr>
+            )}
           </thead>
           <tbody>
-            {data.stages.map((s) => {
-              const closed = s.status === "Done" || s.status === "Skipped";
-              const late = !closed && !!s.planned_end && s.planned_end < today;
-              const color = parties.get(partyKey(s.responsible_party)) || PALETTE[0];
-              const a = s.planned_start ? diff(start, s.planned_start) : -1;
-              const b = s.planned_end ? diff(start, s.planned_end) : -1;
-              const len = s.planned_start && s.planned_end ? diff(s.planned_start, s.planned_end) + 1 : null;
+            {rows.map((r) => {
+              const color = colours.get((r.group || "Unassigned").trim()) || PALETTE[0];
+              const len = r.start && r.end ? diff(r.start, r.end) + 1 : null;
+              const left = r.start ? x(r.start) : 0;
+              const right = r.end ? x(r.end) + dayW(r.end) : 0;
+              const name = r.href ? (
+                <Link href={r.href} className="line-clamp-2 hover:underline">{r.label}</Link>
+              ) : (
+                <span className="line-clamp-2">{r.label}</span>
+              );
               return (
-                <tr key={s.id} className={`border-b border-border last:border-0 ${s.is_milestone ? "font-semibold" : ""}`}>
-                  <td className="sticky left-0 z-[1] border-r border-border bg-surface px-2 py-1.5 text-center tabular-nums text-muted">{s.seq}</td>
-                  <td className="sticky left-8 z-[1] max-w-[170px] border-r sm:max-w-[260px] border-border bg-surface px-2 py-1.5">
-                    <span className={`flex items-center gap-1.5 ${closed ? "text-subtle" : "text-foreground"}`}>
-                      {closed && <Check className="h-3.5 w-3.5 shrink-0 text-success" aria-label="Done" />}
-                      {s.href ? (
-                        <Link href={s.href} className="line-clamp-2 hover:underline">{s.name}</Link>
-                      ) : (
-                        <span className="line-clamp-2">{s.name}</span>
-                      )}
+                <tr key={r.id} className={`border-b border-border last:border-0 ${r.milestone ? "font-semibold" : ""}`}>
+                  <td className="sticky left-0 z-[1] border-r border-border bg-surface px-2 py-1.5 text-center tabular-nums text-muted">{r.seq}</td>
+                  <td className="sticky left-10 z-[1] max-w-[170px] border-r border-border bg-surface px-2 py-1.5 sm:max-w-[260px]">
+                    <span className={`flex items-center gap-1.5 ${r.closed ? "text-subtle" : "text-foreground"}`}>
+                      {r.closed && <Check className="h-3.5 w-3.5 shrink-0 text-success" aria-label="Done" />}
+                      {name}
                     </span>
-                    <span className="mt-0.5 block text-[11.5px] font-normal text-muted sm:hidden">{range(s.planned_start, s.planned_end)}</span>
+                    <span className="mt-0.5 block text-[11.5px] font-normal text-muted sm:hidden">{range(r.start, r.end)}</span>
                   </td>
                   <td className="hidden whitespace-nowrap border-r border-border px-2 py-1.5 text-subtle sm:table-cell">
                     <span className="inline-flex items-center gap-1.5">
                       <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} aria-hidden />
-                      {s.responsible_party || "—"}
+                      {r.group || "—"}
                     </span>
                   </td>
-                  <td className="hidden whitespace-nowrap border-r border-border px-2 py-1.5 tabular-nums text-subtle sm:table-cell">
-                    {range(s.planned_start, s.planned_end)}
-                  </td>
+                  <td className="hidden whitespace-nowrap border-r border-border px-2 py-1.5 tabular-nums text-subtle sm:table-cell">{range(r.start, r.end)}</td>
                   <td className="hidden border-r border-border px-2 py-1.5 text-center tabular-nums text-subtle sm:table-cell">{len ?? "—"}</td>
-                  <td colSpan={days.length} className="relative h-10 p-0">
+                  <td colSpan={cols.length} className="relative h-10 p-0" style={{ minWidth: chartW }}>
                     <div className="absolute inset-0" aria-hidden>
-                      {days.map((d, i) => (
-                        <span
-                          key={d}
-                          className={`absolute inset-y-0 border-r border-border ${new Date(toUTC(d)).getUTCDay() === 0 ? "bg-sunken" : ""} ${i === todayIdx ? "bg-primary/5" : ""}`}
-                          style={{ left: i * DAY, width: DAY }}
-                        />
+                      {cols.map((c, i) => (
+                        <span key={c.start} className={`absolute inset-y-0 border-r border-border ${scale === "day" && isOff(c.start) ? "bg-sunken" : ""}`} style={{ left: i * W, width: W }} />
                       ))}
-                      {todayIdx >= 0 && todayIdx < days.length && <span className="absolute inset-y-0 w-px bg-primary/70" style={{ left: todayIdx * DAY + DAY / 2 }} />}
+                      {todayX !== null && <span className="absolute inset-y-0 w-px bg-primary/70" style={{ left: todayX }} />}
+                      {r.marker && <span className="absolute inset-y-1 w-0.5 rounded bg-heading/60" style={{ left: x(r.marker) + dayW(r.marker) / 2 }} title={`Target ${shortY(r.marker)}`} />}
                     </div>
-                    {a >= 0 && b >= a && (s.is_milestone && a === b ? (
-                      <span
-                        className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rotate-45"
-                        style={{ left: a * DAY + DAY / 2, background: color }}
-                        title={`${s.name}: ${short(s.planned_end)}`}
-                      />
-                    ) : (
-                      <span
-                        className={`absolute top-1/2 h-4 -translate-y-1/2 rounded ${late ? "ring-2 ring-danger ring-offset-1" : ""}`}
-                        style={{ left: a * DAY + 3, width: (b - a + 1) * DAY - 6, background: color, opacity: closed ? 0.45 : 1 }}
-                        title={`${s.name}: ${short(s.planned_start)} to ${short(s.planned_end)}`}
-                      />
-                    ))}
+                    {r.start && r.end && right > left &&
+                      (r.milestone && r.start === r.end ? (
+                        <span className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rotate-45" style={{ left: (left + right) / 2, background: color }} title={`${r.label}: ${shortY(r.end)}`} />
+                      ) : (
+                        <Bar left={left} width={right - left} color={color} late={!!r.late} closed={!!r.closed} progress={r.progress} title={`${r.label}: ${shortY(r.start)} to ${shortY(r.end)}`} href={r.href} />
+                      ))}
                   </td>
                 </tr>
               );
@@ -171,32 +282,141 @@ export function CaseTimeline({ data, showCaseLink = false }: { data: CaseTimelin
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-subtle">
-        {Array.from(parties.entries()).map(([name, color]) => (
-          <span key={name} className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-5 rounded-sm" style={{ background: color }} aria-hidden /> {name}
-          </span>
-        ))}
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rotate-45 bg-subtle" aria-hidden /> Milestone</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 border border-border bg-sunken" aria-hidden /> Sunday</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-px bg-primary" aria-hidden /> Today</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-5 rounded-sm ring-2 ring-inset ring-danger" aria-hidden /> Behind plan</span>
+        {groupLegend &&
+          Array.from(colours.entries()).map(([name, color]) => (
+            <span key={name} className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-5 rounded-sm" style={{ background: color }} aria-hidden /> {name}
+            </span>
+          ))}
+        {rows.some((r) => r.milestone) && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rotate-45 bg-subtle" aria-hidden /> Milestone</span>}
+        {rows.some((r) => r.progress != null) && <span className="inline-flex items-center gap-1.5"><span className="relative h-2.5 w-5 overflow-hidden rounded-sm bg-subtle/40" aria-hidden><span className="absolute inset-y-0 left-0 w-1/2 bg-subtle" /></span> Share of stages done</span>}
+        {rows.some((r) => r.marker) && <span className="inline-flex items-center gap-1.5"><span className="h-3 w-0.5 bg-heading/60" aria-hidden /> Target date</span>}
+        {scale === "day" && offNames.length > 0 && (
+          <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 border border-border bg-sunken" aria-hidden /> Weekly off ({offNames.join(", ")}){holidaysShown ? " and holidays" : ""}</span>
+        )}
+        {scale === "day" && !offNames.length && holidaysShown && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 border border-border bg-sunken" aria-hidden /> Holiday</span>}
+        {todayX !== null && <span className="inline-flex items-center gap-1.5"><span className="h-3 w-px bg-primary" aria-hidden /> Today</span>}
+        {behind > 0 && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-5 rounded-sm ring-2 ring-inset ring-danger" aria-hidden /> Behind plan</span>}
       </div>
     </div>
   );
 }
 
-/** Dashboard card: pick an open case and see its timeline. */
-export function CaseTimelinePanel({ timelines }: { timelines: CaseTimelineData[] }) {
-  const [id, setId] = useState(timelines[0]?.id || "");
-  const current = timelines.find((t) => t.id === id) || timelines[0];
-  if (!current) {
+function Bar({ left, width, color, late, closed, progress, title, href }: { left: number; width: number; color: string; late: boolean; closed: boolean; progress?: number | null; title: string; href?: string }) {
+  const inset = width > 8 ? 2 : 0;
+  const cls = `absolute top-1/2 block h-4 -translate-y-1/2 overflow-hidden rounded ${late ? "ring-2 ring-danger ring-offset-1" : ""}`;
+  const style: React.CSSProperties = { left: left + inset, width: Math.max(4, width - inset * 2), background: color, opacity: closed ? 0.45 : progress != null ? 0.55 : 1 };
+  const fill = progress != null && progress > 0 ? <span className="absolute inset-y-0 left-0 block" style={{ width: `${Math.min(1, progress) * 100}%`, background: color, filter: "brightness(0.7)" }} /> : null;
+  return href ? (
+    <Link href={href} className={cls} style={{ ...style, opacity: 1 }} title={title} aria-label={title}>
+      <span className="absolute inset-0 block" style={{ background: color, opacity: style.opacity as number }} />
+      {fill}
+    </Link>
+  ) : (
+    <span className={cls} style={style} title={title}>
+      {fill}
+    </span>
+  );
+}
+
+const closedStage = (s: string) => s === "Done" || s === "Skipped";
+
+/** Gantt of one case's stages: bars coloured by who is responsible, milestones as diamonds, days off shaded, today marked. */
+export function CaseTimeline({ data, calendar, showCaseLink = false }: { data: CaseTimelineData; calendar?: WorkCalendar; showCaseLink?: boolean }) {
+  const today = todayIST();
+  const isTasks = data.id === "tasks";
+  const doneCount = data.stages.filter((s) => closedStage(s.status)).length;
+  const rows: GanttRow[] = data.stages.map((s) => ({
+    id: s.id,
+    seq: s.seq,
+    label: s.name,
+    group: s.responsible_party,
+    start: s.planned_start,
+    end: s.planned_end,
+    milestone: s.is_milestone,
+    closed: closedStage(s.status),
+    late: !closedStage(s.status) && !!s.planned_end && s.planned_end < today,
+    href: s.href,
+  }));
+  return (
+    <Gantt
+      rows={rows}
+      calendar={calendar}
+      labelHead={isTasks ? "Task" : "Activity"}
+      groupHead={isTasks ? "Owner" : "Responsibility"}
+      emptyText="No planned dates on this case yet. Stages get dates when a case is opened from a process template."
+      summary={
+        <>
+          {data.route && <span><span className="text-muted">Route</span> {data.route}</span>}
+          {!isTasks && <span><span className="text-muted">Progress</span> {doneCount} of {data.stages.length} stages</span>}
+          {data.target_date && !isTasks && <span><span className="text-muted">Target</span> {shortY(data.target_date)}</span>}
+          {showCaseLink && !isTasks && (
+            <Link href={`/liaison/cases/${data.id}`} className="font-medium text-primary hover:underline">Open case</Link>
+          )}
+        </>
+      }
+    />
+  );
+}
+
+/** Every case as one bar: first planned start to last planned (or actual) end, filled by the share of stages done. */
+export function CasesOverviewTimeline({ timelines, calendar }: { timelines: CaseTimelineData[]; calendar?: WorkCalendar }) {
+  const today = todayIST();
+  const rows: GanttRow[] = timelines
+    .filter((t) => t.id !== "tasks")
+    .map((t) => {
+      const starts = t.stages.map((s) => s.planned_start).filter(Boolean) as string[];
+      const ends = t.stages.flatMap((s) => [s.planned_end, s.actual_end]).filter(Boolean) as string[];
+      const done = t.stages.filter((s) => closedStage(s.status)).length;
+      const caseClosed = !!t.status && !(t.status !== "Closed" && t.status !== "Dropped");
+      return {
+        id: t.id,
+        seq: t.case_no,
+        label: t.title,
+        group: t.project_name,
+        start: starts.sort()[0] || null,
+        end: ends.sort()[ends.length - 1] || null,
+        progress: t.stages.length ? done / t.stages.length : null,
+        marker: t.target_date,
+        closed: caseClosed,
+        late: !caseClosed && t.stages.some((s) => !closedStage(s.status) && !!s.planned_end && s.planned_end < today),
+        href: `/liaison/cases/${t.id}`,
+      };
+    })
+    .sort((a, b) => ((a.start || "9") < (b.start || "9") ? -1 : (a.start || "9") > (b.start || "9") ? 1 : String(a.seq).localeCompare(String(b.seq))));
+  const unplanned = rows.filter((r) => !r.start || !r.end).length;
+  return (
+    <Gantt
+      rows={rows}
+      calendar={calendar}
+      labelHead="Case"
+      groupHead="Project"
+      emptyText="No case has planned stage dates yet. Open a case from a process template to plan its stages."
+      summary={
+        <>
+          <span><span className="text-muted">Cases</span> {rows.length}</span>
+          {unplanned > 0 && <span>{unplanned} without planned dates</span>}
+        </>
+      }
+    />
+  );
+}
+
+const ALL = "__all__";
+
+/** Card with a picker: all cases side by side, one case's stages, or open tasks. */
+export function CaseTimelinePanel({ timelines, calendar, title = "Timeline chart", moreHref }: { timelines: CaseTimelineData[]; calendar?: WorkCalendar; title?: string; moreHref?: string }) {
+  const cases = timelines.filter((t) => t.id !== "tasks");
+  const [id, setId] = useState(cases.length > 1 ? ALL : timelines[0]?.id || "");
+  const current = id === ALL ? null : timelines.find((t) => t.id === id) || timelines[0];
+  if (!timelines.length) {
     return (
       <section className="rounded-xl border border-border bg-surface shadow-sm">
         <div className="border-b border-border px-4 py-3">
-          <h2 className="text-[15px] font-semibold text-heading">Timeline chart</h2>
+          <h2 className="text-[15px] font-semibold text-heading">{title}</h2>
         </div>
         <p className="p-4 text-[13.5px] text-muted">
-          Nothing to plot yet. Open tasks with a due date, and cases opened from a process template, appear here as bars on a day-by-day chart.
+          Nothing to plot yet. Open tasks with a due date, and cases opened from a process template, appear here as bars on a timeline.
         </p>
       </section>
     );
@@ -205,25 +425,67 @@ export function CaseTimelinePanel({ timelines }: { timelines: CaseTimelineData[]
     <section className="rounded-xl border border-border bg-surface shadow-sm">
       <div className="flex flex-col gap-2 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h2 className="text-[15px] font-semibold text-heading">Timeline chart</h2>
-          <p className="truncate text-[12.5px] text-muted">{current.id === "tasks" ? `${current.title} · ${current.project_name}` : `${current.case_no} · ${current.title} · ${current.project_name}`}</p>
+          <h2 className="text-[15px] font-semibold text-heading">{title}</h2>
+          <p className="truncate text-[12.5px] text-muted">
+            {!current ? `All ${cases.length} cases, one bar each` : current.id === "tasks" ? `${current.title} · ${current.project_name}` : `${current.case_no} · ${current.title} · ${current.project_name}`}
+          </p>
         </div>
-        {timelines.length > 1 && (
-          <select
-            aria-label="Case"
-            value={current.id}
-            onChange={(e) => setId(e.target.value)}
-            className="h-10 w-full rounded-md border border-border bg-surface px-3 text-[16px] sm:h-9 sm:w-72 sm:text-[13.5px]"
-          >
-            {timelines.map((t) => (
-              <option key={t.id} value={t.id}>{t.id === "tasks" ? t.title : `${t.case_no} · ${t.title}`}</option>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          {moreHref && <Link href={moreHref} className="text-[13px] font-medium text-primary hover:underline">Open full timeline</Link>}
+          {timelines.length > 1 && (
+            <select
+              aria-label="What to show"
+              value={current ? current.id : ALL}
+              onChange={(e) => setId(e.target.value)}
+              className="h-10 w-full rounded-md border border-border bg-surface px-3 text-[16px] sm:h-9 sm:w-72 sm:text-[13.5px]"
+            >
+              {cases.length > 1 && <option value={ALL}>All cases ({cases.length})</option>}
+              {timelines.map((t) => (
+                <option key={t.id} value={t.id}>{t.id === "tasks" ? t.title : `${t.case_no} · ${t.title}`}</option>
+              ))}
+            </select>
+          )}
+        </div>
+      </div>
+      <div className="p-4">{current ? <CaseTimeline data={current} calendar={calendar} showCaseLink /> : <CasesOverviewTimeline timelines={cases} calendar={calendar} />}</div>
+    </section>
+  );
+}
+
+/** Timeline page and Reports tab: filter by case status and project, then the panel above. */
+export function TimelineExplorer({ timelines, calendar }: { timelines: CaseTimelineData[]; calendar?: WorkCalendar }) {
+  const [caseScope, setCaseScope] = useState<"open" | "all">("open");
+  const [project, setProject] = useState("");
+  const cases = timelines.filter((t) => t.id !== "tasks");
+  const tasks = timelines.filter((t) => t.id === "tasks");
+  const projects = Array.from(new Set(cases.map((t) => t.project_name))).sort();
+  const shown = cases.filter(
+    (t) =>
+      t.stages.some((s) => s.planned_start && s.planned_end) &&
+      (caseScope === "all" || (t.status !== "Closed" && t.status !== "Dropped")) &&
+      (!project || t.project_name === project)
+  );
+  const fieldCls = "h-10 rounded-md border border-border bg-surface px-3 text-[16px] sm:h-9 sm:text-[13.5px]";
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[13px] text-muted">
+          All cases on one chart, from each case&apos;s first planned start to its last planned or actual end. Pick a case to see its stages, or your open tasks. Days off follow Settings.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <select aria-label="Cases" value={caseScope} onChange={(e) => setCaseScope(e.target.value as "open" | "all")} className={fieldCls}>
+            <option value="open">Cases in progress</option>
+            <option value="all">All cases, closed too</option>
+          </select>
+          <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className={fieldCls}>
+            <option value="">Any project</option>
+            {projects.map((p) => (
+              <option key={p} value={p}>{p}</option>
             ))}
           </select>
-        )}
+        </div>
       </div>
-      <div className="p-4">
-        <CaseTimeline data={current} showCaseLink />
-      </div>
-    </section>
+      <CaseTimelinePanel key={`${caseScope}-${project}`} timelines={[...shown, ...tasks]} calendar={calendar} title="Timeline" />
+    </div>
   );
 }
