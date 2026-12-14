@@ -58,7 +58,14 @@ export function nextRepeatDate(date: string, rule: string): string | null {
   if (rule === "Daily") d.setUTCDate(d.getUTCDate() + 1);
   else if (rule === "Weekly") d.setUTCDate(d.getUTCDate() + 7);
   else if (rule === "Every 2 weeks") d.setUTCDate(d.getUTCDate() + 14);
-  else if (rule === "Monthly") d.setUTCMonth(d.getUTCMonth() + 1);
+  else if (rule === "Monthly") {
+    // Same day next month, or that month's last day (31 Jan → 28 Feb), never spilling into the month after.
+    const day = d.getUTCDate();
+    d.setUTCDate(1);
+    d.setUTCMonth(d.getUTCMonth() + 1);
+    const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+    d.setUTCDate(Math.min(day, last));
+  }
   else return null;
   return d.toISOString().slice(0, 10);
 }
