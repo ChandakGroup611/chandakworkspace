@@ -12,7 +12,8 @@ import { hasPermission } from "@/lib/permissions";
 import { can } from "@/lib/permissions/module-access";
 import { getVisibleWorkspaces } from "@/lib/repositories/workspaces";
 import { logActivityEvent } from "@/lib/actions/tasks";
-import { toISTDateString } from "@/lib/utils/date-utils";
+import { toISTDateString, todayIST } from "@/lib/utils/date-utils";
+import { computeDateExtensionPayload } from "@/lib/utils/date-extension";
 import { LifecycleManager } from "@/lib/services/LifecycleManager";
 import { HierarchyManager } from "@/lib/services/HierarchyManager";
 import { formatHierarchicalWorkspaceName } from "@/lib/utils/workspace-naming";
@@ -678,7 +679,7 @@ export async function fetchHierarchyChildren(parentId: string, parentType: strin
 
     let subWsQuery = supabaseAdmin
       .from('workspaces')
-      .select('id, name:workspace_name, code:workspace_code, description, owner_id:workspace_owner_id, parent_workspace_id, company_id, status_id, start_date, end_date, created_at, company:company_master(name:company_name), status:status_master(name:status_name, status_color), hierarchy_task_count, hierarchy_subws_count, members:workspace_members(user_id, role), parent:workspaces!parent_workspace_id(name:workspace_name, code:workspace_code), stats:workspace_statistics(task_count, subtask_count)')
+      .select('id, name:workspace_name, code:workspace_code, description, owner_id:workspace_owner_id, parent_workspace_id, company_id, status_id, start_date, end_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by, created_at, company:company_master(name:company_name), status:status_master(name:status_name, status_color), hierarchy_task_count, hierarchy_subws_count, members:workspace_members(user_id, role), parent:workspaces!parent_workspace_id(name:workspace_name, code:workspace_code), stats:workspace_statistics(task_count, subtask_count)')
       .eq('parent_workspace_id', parentId)
       .eq('is_deleted', false)
       .order('created_at', { ascending: false });
@@ -693,7 +694,7 @@ export async function fetchHierarchyChildren(parentId: string, parentType: strin
 
     let tasksQuery = supabaseAdmin
       .from('tasks')
-      .select('id, name:subject, code:task_code, description, owner_id, assigned_to, workspace_id, parent_task_id, status_id, priority_id, start_date, end_date, created_at, created_by, status:status_master!tasks_status_id_fkey(name:status_name, status_color), priority:priority_master!tasks_priority_id_fkey(name:priority_name, priority_color), subtasks:tasks!parent_task_id(count), parent:tasks!parent_task_id(name:subject, code:task_code), assignees:task_participants(user_id, participation_role)')
+      .select('id, name:subject, code:task_code, description, owner_id, assigned_to, workspace_id, parent_task_id, status_id, priority_id, start_date, end_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by, created_at, created_by, status:status_master!tasks_status_id_fkey(name:status_name, status_color), priority:priority_master!tasks_priority_id_fkey(name:priority_name, priority_color), subtasks:tasks!parent_task_id(count), parent:tasks!parent_task_id(name:subject, code:task_code), assignees:task_participants(user_id, participation_role)')
       .eq('workspace_id', parentId)
       .is('parent_task_id', null)
       .eq('is_deleted', false)
@@ -740,7 +741,7 @@ export async function fetchHierarchyChildren(parentId: string, parentType: strin
   if (parentType === 'TASK' || parentType === 'SUB_TASK') {
     let subTasksQuery = supabaseAdmin
       .from('tasks')
-      .select('id, name:subject, code:task_code, description, owner_id, assigned_to, workspace_id, parent_task_id, status_id, priority_id, start_date, end_date, created_at, created_by, status:status_master!tasks_status_id_fkey(name:status_name, status_color), priority:priority_master!tasks_priority_id_fkey(name:priority_name, priority_color), subtasks:tasks!parent_task_id(count), parent:tasks!parent_task_id(name:subject, code:task_code), assignees:task_participants(user_id, participation_role)')
+      .select('id, name:subject, code:task_code, description, owner_id, assigned_to, workspace_id, parent_task_id, status_id, priority_id, start_date, end_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by, created_at, created_by, status:status_master!tasks_status_id_fkey(name:status_name, status_color), priority:priority_master!tasks_priority_id_fkey(name:priority_name, priority_color), subtasks:tasks!parent_task_id(count), parent:tasks!parent_task_id(name:subject, code:task_code), assignees:task_participants(user_id, participation_role)')
       .eq('parent_task_id', parentId)
       .eq('is_deleted', false)
       .order('created_at', { ascending: false })
@@ -1028,6 +1029,14 @@ export async function searchHierarchyDeep(query?: string, filters?: HierarchyFil
         priority_id,
         start_date,
         end_date,
+        original_start_date,
+        original_end_date,
+        extended_start_date,
+        extended_end_date,
+        extended_days,
+        extension_count,
+        last_extended_at,
+        last_extended_by,
         created_at,
         created_by,
         status:status_master!tasks_status_id_fkey(name:status_name, status_color),
@@ -1110,6 +1119,14 @@ export async function searchHierarchyDeep(query?: string, filters?: HierarchyFil
         status_id,
         start_date,
         end_date,
+        original_start_date,
+        original_end_date,
+        extended_start_date,
+        extended_end_date,
+        extended_days,
+        extension_count,
+        last_extended_at,
+        last_extended_by,
         created_at,
         company:company_master(name:company_name),
         status:status_master(name:status_name, status_color),
@@ -1211,6 +1228,14 @@ export async function searchHierarchyDeep(query?: string, filters?: HierarchyFil
         priority_id,
         start_date,
         end_date,
+        original_start_date,
+        original_end_date,
+        extended_start_date,
+        extended_end_date,
+        extended_days,
+        extension_count,
+        last_extended_at,
+        last_extended_by,
         created_at,
         created_by,
         status:status_master!tasks_status_id_fkey(name:status_name, status_color),
@@ -1347,6 +1372,14 @@ export async function fetchAllHierarchyBranches() {
       priority_id,
       start_date,
       end_date,
+      original_start_date,
+      original_end_date,
+      extended_start_date,
+      extended_end_date,
+      extended_days,
+      extension_count,
+      last_extended_at,
+      last_extended_by,
       created_at,
       created_by,
       status:status_master!tasks_status_id_fkey(name:status_name, status_color),
@@ -1461,7 +1494,13 @@ export async function updateWorkspace(id: string, formData: any) {
       return { error: "Unauthorized: Missing WORKSPACES_UPDATE capability or owner/manager access." };
     }
 
-    const { data: oldWs } = await supabaseAdmin.from("workspaces").select("workspace_name, parent_workspace_id").eq("id", id).single();
+    const { data: oldWs } = await supabaseAdmin
+      .from("workspaces")
+      .select(
+        "workspace_name, parent_workspace_id, start_date, end_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count"
+      )
+      .eq("id", id)
+      .single();
 
     let finalUpdateName = formData.name ? formData.name.trim() : formData.name;
     const effectiveParentId = (formData.parent_workspace_id !== undefined)
@@ -1480,7 +1519,7 @@ export async function updateWorkspace(id: string, formData: any) {
       }
     }
 
-    const updatePayload = {
+    const updatePayload: Record<string, any> = {
       workspace_name: finalUpdateName,
       description: formData.description,
       company_id: (formData.company_id && formData.company_id.trim()) ? formData.company_id : null,
@@ -1491,6 +1530,69 @@ export async function updateWorkspace(id: string, formData: any) {
         : undefined,
       ...(formData.visibility_settings !== undefined && { visibility_settings: formData.visibility_settings }),
     };
+
+    let wsDateExtAudit: {
+      oldSnapshot: Record<string, any>;
+      newSnapshot: Record<string, any>;
+    } | null = null;
+
+    if (formData.dateExtension?.enabled) {
+      const ext = computeDateExtensionPayload({
+        todayStr: todayIST(),
+        newExtendedEndDate: formData.dateExtension.extendedEndDate,
+        currentStartDate: toISTDateString(oldWs?.start_date),
+        currentEndDate: toISTDateString(oldWs?.end_date),
+        existingOriginalStart: toISTDateString(oldWs?.original_start_date),
+        existingOriginalEnd: toISTDateString(oldWs?.original_end_date),
+        existingExtensionCount: oldWs?.extension_count,
+      });
+      if ("error" in ext) {
+        return { error: ext.error };
+      }
+      const nowIso = new Date().toISOString();
+      // Keep original start date intact; update active end_date so reports/SLA reflect extended target
+      updatePayload.start_date = oldWs?.start_date ? toISTDateString(oldWs.start_date) : undefined;
+      updatePayload.end_date = ext.extended_end_date;
+      updatePayload.original_start_date = ext.original_start_date;
+      updatePayload.original_end_date = ext.original_end_date;
+      updatePayload.extended_start_date = ext.extended_start_date;
+      updatePayload.extended_end_date = ext.extended_end_date;
+      updatePayload.extended_days = ext.extended_days;
+      updatePayload.extension_count = ext.extension_count;
+      updatePayload.last_extended_at = nowIso;
+      updatePayload.last_extended_by = userId;
+
+      const { data: actorRow } = await supabaseAdmin
+        .from("user_master")
+        .select("full_name")
+        .eq("id", userId)
+        .maybeSingle();
+
+      wsDateExtAudit = {
+        oldSnapshot: {
+          start_date: toISTDateString(oldWs?.start_date),
+          end_date: toISTDateString(oldWs?.end_date),
+          original_start_date: ext.original_start_date,
+          original_end_date: ext.original_end_date,
+        },
+        newSnapshot: {
+          from_end_date: toISTDateString(oldWs?.end_date) || ext.original_end_date,
+          to_end_date: ext.extended_end_date,
+          extended_start_date: ext.extended_start_date,
+          original_start_date: ext.original_start_date,
+          original_end_date: ext.original_end_date,
+          added_days: ext.added_days,
+          extended_days: ext.extended_days,
+          extension_count: ext.extension_count,
+          changed_by_name: actorRow?.full_name || "User",
+          reason: formData.dateExtension.reason?.trim() || null,
+        },
+      };
+    } else if (Number(oldWs?.extension_count || 0) > 0) {
+      // Lock original dates once extended unless extending via Extend checkbox
+      delete updatePayload.start_date;
+      delete updatePayload.end_date;
+    }
 
     // Prevent cyclical assignments: Workspace cannot be its own parent
     if (updatePayload.parent_workspace_id === id) {
@@ -1595,6 +1697,17 @@ export async function updateWorkspace(id: string, formData: any) {
         event_type: 'TITLE',
         old_value: { title: oldWs.workspace_name },
         new_value: { title: formData.name },
+        performed_by: userId
+      });
+    }
+
+    if (wsDateExtAudit) {
+      await supabaseAdmin.from('activity_events').insert({
+        module_type: 'WORKSPACE',
+        record_id: id,
+        event_type: 'DATE_EXTENDED',
+        old_value: wsDateExtAudit.oldSnapshot,
+        new_value: wsDateExtAudit.newSnapshot,
         performed_by: userId
       });
     }
@@ -1959,7 +2072,7 @@ export async function fetchTasksByWorkspace(workspaceId: string, includeDescenda
     let query = supabase
       .from("tasks")
       .select(`
-        id, subject, task_code, created_at, updated_at, start_date, end_date, status_id, priority_id, workspace_id, created_by, assigned_to, parent_task_id, is_deleted, custom_fields,
+        id, subject, task_code, created_at, updated_at, start_date, end_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by, status_id, priority_id, workspace_id, created_by, assigned_to, parent_task_id, is_deleted, custom_fields,
         title:subject,
         status:status_master(name:status_name, code:status_code, status_color, is_closed, is_terminal),
         priority:priority_master(name:priority_name, code:priority_code, priority_color),
@@ -2004,6 +2117,7 @@ export async function fetchTasksByWorkspace(workspaceId: string, includeDescenda
       workspaceTasks.forEach((t: any) => {
         if (t.created_by) userIds.add(t.created_by);
         if (t.assigned_to) userIds.add(t.assigned_to);
+        if (t.last_extended_by) userIds.add(t.last_extended_by);
         if (t.participants) t.participants.forEach((p: any) => userIds.add(p.user_id));
       });
       let userMap: Record<string, any> = {};
@@ -2058,6 +2172,7 @@ export async function fetchTasksByWorkspace(workspaceId: string, includeDescenda
 
         t.creator = userMap[t.created_by] || null;
         t.assignee = userMap[t.assigned_to] || null;
+        t.last_extended_by_name = t.last_extended_by ? (userMap[t.last_extended_by]?.full_name || null) : null;
 
         // Map Participants
         t.executors = [];
@@ -2133,7 +2248,7 @@ export async function fetchAllTasks(timings?: Record<string, number>) {
   let query = supabase
     .from("tasks")
     .select(`
-      id, subject, task_code, created_at, updated_at, start_date, end_date, status_id, priority_id, workspace_id, created_by, assigned_to, parent_task_id, is_deleted, custom_fields,
+      id, subject, task_code, created_at, updated_at, start_date, end_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by, status_id, priority_id, workspace_id, created_by, assigned_to, parent_task_id, is_deleted, custom_fields,
       title:subject,
       status:status_master(name:status_name, code:status_code, status_color, is_closed, is_terminal),
       priority:priority_master(name:priority_name, code:priority_code, priority_color),
@@ -2171,6 +2286,7 @@ export async function fetchAllTasks(timings?: Record<string, number>) {
     allTasks.forEach((t: any) => {
       if (t.created_by) userIds.add(t.created_by);
       if (t.assigned_to) userIds.add(t.assigned_to);
+      if (t.last_extended_by) userIds.add(t.last_extended_by);
       if (t.participants) t.participants.forEach((p: any) => userIds.add(p.user_id));
     });
 
@@ -2220,6 +2336,7 @@ export async function fetchAllTasks(timings?: Record<string, number>) {
 
       t.creator = userMap[t.created_by] || null;
       t.assignee = userMap[t.assigned_to] || null;
+      t.last_extended_by_name = t.last_extended_by ? (userMap[t.last_extended_by]?.full_name || null) : null;
 
       // Map Participants
       t.executors = [];

@@ -8,7 +8,8 @@ import { dispatchNotification } from '@/lib/actions/notifications';
 import { queueBusinessEvent } from '@/lib/actions/notification-engine';
 import { cookies } from 'next/headers';
 import { createClient } from '@/utils/supabase/server';
-import { toISTDateString, toISTNoonTimestamp } from '@/lib/utils/date-utils';
+import { toISTDateString, toISTNoonTimestamp, todayIST } from '@/lib/utils/date-utils';
+import { computeDateExtensionPayload, diffDaysCalendar } from '@/lib/utils/date-extension';
 
 // The person acting is always the signed-in user. Earlier, these actions trusted a `performedBy` id sent
 // from the browser and checked *that* id's permissions, so sending someone else's id (an approver's or an
@@ -380,6 +381,7 @@ export async function fetchRequirements(workspaceId?: string | null) {
       objective, functional_scope, technical_scope, is_deleted, deleted_at, deleted_by, updated_at, custom_fields, due_date,
       source_ticket_id, requester_department_id, requirement_reason, budget_impact, estimated_effort, dependency_notes,
       start_date, expected_completion_date, actual_completion_date, requirement_type_id, business_criticality_id, business_value_id,
+      original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by,
       project_id, sprint_id, release_version, owner_id, coordinator_id, tat_status, overdue_days, remaining_days, regulatory_mapping,
       requirement_details, requester_designation_id, intake_snapshot, put_to_use_date, delete_reason, delete_batch_id, amendment_version, revised_details,
       status:status_master(name:status_name, status_color, code:status_code),
@@ -456,6 +458,7 @@ export async function fetchRequirements(workspaceId?: string | null) {
     const userIds = new Set<string>();
     filtered.forEach((d: any) => {
       if (d.creator_id) userIds.add(d.creator_id);
+      if (d.last_extended_by) userIds.add(d.last_extended_by);
     });
     (reqTaskLinks || []).forEach((link: any) => {
       if (link?.task && !link.task.is_deleted && link.task.assigned_to) {
@@ -486,6 +489,9 @@ export async function fetchRequirements(workspaceId?: string | null) {
     filtered.forEach((d: any) => {
       if (d.creator_id && userMap[d.creator_id]) {
         (d as any).creator = userMap[d.creator_id];
+      }
+      if (d.last_extended_by && userMap[d.last_extended_by]) {
+        (d as any).last_extended_by_name = userMap[d.last_extended_by].full_name;
       }
       const linkedTasks = linksByReq[d.id] || [];
       const taskAssignees = Array.from(
@@ -742,8 +748,13 @@ export async function submitRequirementAnalysis(reqId: string, payload: any, per
      return { success: true };
   }
 
-  const { data: currentReq } = await supabaseAdmin.from('requirements').select('custom_fields, code, title, approval_status').eq('id', reqId).single();
+  const { data: currentReq } = await supabaseAdmin
+    .from('requirements')
+    .select('custom_fields, code, title, approval_status, extension_count, start_date, due_date, expected_completion_date')
+    .eq('id', reqId)
+    .single();
   const existingCustomFields = currentReq?.custom_fields || {};
+  const isAlreadyExtended = Number((currentReq as any)?.extension_count || 0) > 0;
   const dueDateTs = toISTNoonTimestamp(payload.due_date || payload.expected_completion_date);
 
   const updatePayload: any = {
@@ -753,9 +764,11 @@ export async function submitRequirementAnalysis(reqId: string, payload: any, per
     functional_scope: payload.functional_scope || payload.requirement_details || null,
     technical_scope: payload.technical_scope || null,
     budget_impact: parseNumericOrNull(payload.budget_impact),
-    start_date: toISTNoonTimestamp(payload.start_date),
-    due_date: dueDateTs,
-    expected_completion_date: dueDateTs,
+    ...(isAlreadyExtended ? {} : {
+      start_date: toISTNoonTimestamp(payload.start_date),
+      due_date: dueDateTs,
+      expected_completion_date: dueDateTs,
+    }),
     business_criticality_id: payload.business_criticality_id || null,
     business_value_id: payload.business_value_id && UUID_REGEX.test(String(payload.business_value_id)) ? payload.business_value_id : null,
     estimated_effort: payload.estimated_effort || null,
@@ -1029,7 +1042,7 @@ export async function updateRequirementIntake(reqId: string, payload: any, perfo
     .select(`
       title, scope, department_id, software_system_id, priority_id,
       target_release, estimated_effort,
-      budget_impact, start_date, expected_completion_date,
+      budget_impact, start_date, expected_completion_date, due_date, extension_count,
       dependency_notes, requirement_reason,
       department:departments!requirements_department_id_fkey(name),
       priority:priority_master!requirements_priority_id_fkey(name:priority_name),
@@ -1037,6 +1050,21 @@ export async function updateRequirementIntake(reqId: string, payload: any, perfo
     `)
     .eq('id', reqId)
     .maybeSingle();
+
+  if (Number((existing as any)?.extension_count || 0) > 0) {
+    const startChanged =
+      payload.start_date !== undefined &&
+      (toISTDateString(payload.start_date) || '') !== (toISTDateString(existing?.start_date) || '');
+    const dueChanged =
+      payload.expected_completion_date !== undefined &&
+      (toISTDateString(payload.expected_completion_date) || '') !==
+        (toISTDateString(existing?.expected_completion_date || existing?.due_date) || '');
+    if (startChanged || dueChanged) {
+      return { error: 'Original dates are locked after extension. Use Extend due date to update the schedule.' };
+    }
+    delete updatePayload.start_date;
+    delete updatePayload.expected_completion_date;
+  }
 
   const { error } = await supabaseAdmin.from('requirements').update(updatePayload).eq('id', reqId);
   if (error) return { error: 'Failed to update requirement: ' + error.message };
@@ -1196,7 +1224,7 @@ export async function saveRequirementSection(
 
   const { data: existing, error: readErr } = await supabaseAdmin
     .from('requirements')
-    .select('id, code, title, custom_fields, approval_status')
+    .select('id, code, title, custom_fields, approval_status, extension_count, start_date, due_date, expected_completion_date')
     .eq('id', reqId)
     .maybeSingle();
   if (readErr || !existing) return { error: 'Requirement not found.' };
@@ -1259,10 +1287,18 @@ export async function saveRequirementSection(
     update.budget_impact = parseNumericOrNull(data.budget_impact);
     update.custom_fields = cf;
   } else if (section === 'timelines') {
-    const dueTs = toISTNoonTimestamp(data.due_date || data.expected_completion_date);
-    update.start_date = toISTNoonTimestamp(data.start_date);
-    update.due_date = dueTs;
-    update.expected_completion_date = dueTs;
+    const isAlreadyExtended = Number((existing as any).extension_count || 0) > 0;
+    if (!isAlreadyExtended) {
+      const nextStartStr = toISTDateString(data.start_date);
+      const nextDueStr = toISTDateString(data.due_date || data.expected_completion_date);
+      if (nextStartStr && nextDueStr && nextDueStr < nextStartStr) {
+        return { error: 'Due date cannot be earlier than start date.' };
+      }
+      const dueTs = toISTNoonTimestamp(data.due_date || data.expected_completion_date);
+      update.start_date = toISTNoonTimestamp(data.start_date);
+      update.due_date = dueTs;
+      update.expected_completion_date = dueTs;
+    }
     update.estimated_effort = data.estimated_effort ? String(data.estimated_effort).trim() : null;
     cf.estimated_cost = data.estimated_cost !== undefined && String(data.estimated_cost).trim() !== '' ? data.estimated_cost : null;
     cf.estimated_resources = data.estimated_resources?.trim() || null;
@@ -1372,7 +1408,8 @@ export async function fetchRequirementAnalyticsData() {
   const canManageAll = isSuperAdmin || (await hasPermission(user.id, 'REQUIREMENTS_MANAGE'));
 
   const { data, error } = await supabaseAdmin.from('requirements').select(`
-    id, code, title, scope, approval_status, current_assignee_id, created_at, updated_at, due_date, start_date, creator_id, requester_id, owner_id, department_id, custom_fields,
+    id, code, title, scope, approval_status, current_assignee_id, created_at, updated_at, due_date, start_date, expected_completion_date, creator_id, requester_id, owner_id, department_id, custom_fields,
+    original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by,
     status:status_master(name:status_name, status_color, code:status_code),
     department:departments!requirements_department_id_fkey(name),
     priority:priority_master!requirements_priority_id_fkey(name:priority_name, priority_color),
@@ -1411,6 +1448,19 @@ export async function fetchRequirementAnalyticsData() {
       if (r.department_id && managedDeptIds.has(r.department_id)) return true;
       if (r.requirement_approval_flow && r.requirement_approval_flow.some((flow: any) => flow.approver_id === user.id)) return true;
       return false;
+    });
+  }
+
+  // Resolve last_extended_by_name in bulk for analytics/reports tooltip
+  const extUserIds = Array.from(new Set(filteredData.map((r: any) => r.last_extended_by).filter(Boolean)));
+  const extUserMap: Record<string, string> = {};
+  if (extUserIds.length > 0) {
+    const { data: extUsers } = await supabaseAdmin
+      .from('user_master')
+      .select('id, full_name')
+      .in('id', extUserIds);
+    (extUsers || []).forEach((u: any) => {
+      if (u?.id && u?.full_name) extUserMap[u.id] = u.full_name;
     });
   }
 
@@ -1475,6 +1525,7 @@ export async function fetchRequirementAnalyticsData() {
       sub_module_name: d.sub_module?.name || "—",
       requester_name: d.requester?.full_name || "—",
       assignee_name: d.assignee?.full_name || "—",
+      last_extended_by_name: d.last_extended_by ? (extUserMap[d.last_extended_by] || null) : null,
     };
   });
 }
@@ -1490,9 +1541,14 @@ export async function fetchRequirement(reqId: string) {
     *, department:departments!requirements_department_id_fkey(name), status:status_master(name:status_name, status_color, code:status_code), priority:priority_master!requirements_priority_id_fkey(name:priority_name, priority_color), software_system:software_systems(name), module:software_modules(name), sub_module:software_submodules(name), category:ticket_categories(name), sub_category:ticket_subcategories(name), requester:user_master!requirements_requester_id_fkey(full_name)
   `).eq('id', reqId).single();
   if (error) return null;
-  if (data && data.creator_id) {
-    const { data: creatorData } = await supabaseAdmin.from('user_master').select('full_name').eq('id', data.creator_id).single();
-    if (creatorData) data.creator = creatorData;
+  const userIdsToResolve = [data?.creator_id, data?.last_extended_by].filter(Boolean) as string[];
+  if (userIdsToResolve.length > 0) {
+    const { data: userRows } = await supabaseAdmin.from('user_master').select('id, full_name').in('id', Array.from(new Set(userIdsToResolve)));
+    const byId = new Map((userRows || []).map((u: any) => [u.id, u]));
+    if (data.creator_id && byId.get(data.creator_id)) data.creator = byId.get(data.creator_id);
+    if (data.last_extended_by && byId.get(data.last_extended_by)) {
+      data.last_extended_by_name = byId.get(data.last_extended_by).full_name;
+    }
   }
   return data ? JSON.parse(JSON.stringify(data)) : null;
 }
@@ -2189,4 +2245,184 @@ export async function fetchRequirementPrintDetails(reqId: string) {
       combined_signature_rows: combinedSignatureRows,
     })
   );
+}
+
+/**
+ * Extends a requirement's due date while preserving its original start & due dates,
+ * setting `extended_start_date` to today (IST), recalculating TAT/overdue metrics,
+ * and writing `DATE_EXTENDED` entries to `activity_events` and `requirement_audit_logs`.
+ */
+export async function extendRequirementDueDate({
+  reqId,
+  extendedEndDate,
+  reason,
+}: {
+  reqId: string;
+  extendedEndDate: string;
+  reason?: string;
+}): Promise<{ success?: boolean; error?: string; requirement?: any }> {
+  const userId = await signedInUserId();
+  if (!userId) return { error: 'Please sign in again.' };
+
+  const { hasPermission } = await import('@/lib/permissions');
+  const isAuthorized =
+    (await hasPermission(userId, 'SUPER_ADMIN')) ||
+    (await hasPermission(userId, 'REQUIREMENTS_MANAGE')) ||
+    (await hasPermission(userId, 'REQUIREMENTS_UPDATE')) ||
+    (await canModifyRequirement(reqId, userId));
+  if (!isAuthorized) return { error: 'Unauthorized to extend due date on this requirement.' };
+
+  const { data: req, error: readErr } = await supabaseAdmin
+    .from('requirements')
+    .select(`
+      id, code, title, approval_status, start_date, due_date, expected_completion_date,
+      original_start_date, original_end_date, extended_start_date, extended_end_date,
+      extended_days, extension_count,
+      status:status_master(is_closed)
+    `)
+    .eq('id', reqId)
+    .eq('is_deleted', false)
+    .maybeSingle();
+
+  if (readErr || !req) return { error: 'Requirement not found.' };
+
+  const closedApprovalStatuses = new Set(['Closed', 'Rejected', 'Cancelled', 'Signed Off', 'Put to Use']);
+  if ((req as any).status?.is_closed || closedApprovalStatuses.has(String(req.approval_status || ''))) {
+    return { error: 'Cannot extend dates on a closed or terminated requirement.' };
+  }
+
+  const todayStr = todayIST();
+  const previousEndDateStr = toISTDateString(req.due_date || req.expected_completion_date);
+  const computed = computeDateExtensionPayload({
+    todayStr,
+    newExtendedEndDate: extendedEndDate,
+    currentStartDate: req.start_date,
+    currentEndDate: req.due_date || req.expected_completion_date,
+    existingOriginalStart: req.original_start_date,
+    existingOriginalEnd: req.original_end_date,
+    existingExtensionCount: req.extension_count,
+  });
+  if ('error' in computed && computed.error) {
+    return { error: computed.error };
+  }
+  const ext = computed as Exclude<typeof computed, { error: string }>;
+
+  const newDueTs = toISTNoonTimestamp(ext.extended_end_date);
+  const remainingDays = Math.max(0, diffDaysCalendar(todayStr, ext.extended_end_date));
+  const nowIso = new Date().toISOString();
+  const cleanReason = reason?.trim() || null;
+
+  const { data: updated, error: updErr } = await supabaseAdmin
+    .from('requirements')
+    .update({
+      due_date: newDueTs,
+      expected_completion_date: newDueTs,
+      original_start_date: ext.original_start_date,
+      original_end_date: ext.original_end_date,
+      extended_start_date: ext.extended_start_date,
+      extended_end_date: ext.extended_end_date,
+      extended_days: ext.extended_days,
+      extension_count: ext.extension_count,
+      last_extended_at: nowIso,
+      last_extended_by: userId,
+      tat_status: 'On Time',
+      overdue_days: 0,
+      remaining_days: remainingDays,
+      updated_at: nowIso,
+    })
+    .eq('id', reqId)
+    .select('*')
+    .single();
+
+  if (updErr || !updated) {
+    return { error: 'Failed to extend due date: ' + (updErr?.message || 'Unknown error') };
+  }
+
+  try {
+    await supabaseAdmin
+      .from('ticket_sla_trackers')
+      .update({
+        resolution_breached: false,
+        escalation_triggered: false,
+        updated_at: nowIso,
+      })
+      .eq('requirement_id', reqId);
+  } catch (slaErr) {
+    console.error('[extendRequirementDueDate] Non-fatal SLA tracker reset error:', slaErr);
+  }
+
+  try {
+    await supabaseAdmin.from('activity_events').insert([{
+      module_type: 'REQUIREMENT',
+      record_id: reqId,
+      event_type: 'DATE_EXTENDED',
+      old_value: {
+        field_name: 'Due Date',
+        previous_due_date: previousEndDateStr || ext.original_end_date,
+        original_start_date: ext.original_start_date,
+        original_end_date: ext.original_end_date,
+      },
+      new_value: {
+        field_name: 'Due Date',
+        extended_start_date: ext.extended_start_date,
+        extended_end_date: ext.extended_end_date,
+        extended_days: ext.extended_days,
+        added_days: ext.added_days,
+        extension_count: ext.extension_count,
+        remark: cleanReason,
+        message: `Due date extended from ${previousEndDateStr || ext.original_end_date} to ${ext.extended_end_date} (+${ext.extended_days} days vs original ${ext.original_end_date}).`,
+      },
+      performed_by: userId,
+      performed_at: nowIso,
+    }]);
+  } catch (logErr) {
+    console.error('Failed to insert requirement activity_events DATE_EXTENDED:', logErr);
+  }
+
+  try {
+    await supabaseAdmin.from('requirement_audit_logs').insert([{
+      requirement_id: reqId,
+      actor_id: userId,
+      operation: 'DATE_EXTENDED',
+      before_values: {
+        due_date: req.due_date,
+        expected_completion_date: req.expected_completion_date,
+        original_start_date: ext.original_start_date,
+        original_end_date: ext.original_end_date,
+      },
+      after_values: {
+        due_date: newDueTs,
+        expected_completion_date: newDueTs,
+        extended_start_date: ext.extended_start_date,
+        extended_end_date: ext.extended_end_date,
+        extended_days: ext.extended_days,
+        added_days: ext.added_days,
+        extension_count: ext.extension_count,
+        reason: cleanReason,
+      },
+    }]);
+  } catch (auditErr) {
+    console.error('Failed to insert requirement_audit_logs DATE_EXTENDED:', auditErr);
+  }
+
+  const { data: actor } = await supabaseAdmin
+    .from('user_master')
+    .select('full_name')
+    .eq('id', userId)
+    .maybeSingle();
+
+  revalidatePath('/requirements');
+  revalidatePath(`/requirements/${reqId}`);
+  revalidatePath('/requirements/reports');
+  revalidatePath('/sla');
+
+  return {
+    success: true,
+    requirement: JSON.parse(
+      JSON.stringify({
+        ...updated,
+        last_extended_by_name: actor?.full_name || null,
+      })
+    ),
+  };
 }

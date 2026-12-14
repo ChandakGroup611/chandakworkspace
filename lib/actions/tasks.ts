@@ -8,6 +8,7 @@ import { cookies } from 'next/headers';
 import { createClient } from '@/utils/supabase/server';
 import { fetchWorkspaceStakeholders } from '@/lib/actions/workspaces';
 import { todayIST, toISTDateString, isOverdue } from '@/lib/utils/date-utils';
+import { computeDateExtensionPayload } from '@/lib/utils/date-extension';
 import {
   addDaysToDateStr,
   computeNextDateOnOrBeforeEnd,
@@ -1067,6 +1068,12 @@ export async function getTaskDetails(taskId: string) {
         created_by,
         created_at,
         recurrence_rule_id,
+        original_start_date,
+        original_end_date,
+        extended_start_date,
+        extended_end_date,
+        extended_days,
+        extension_count,
         status:status_master(id, name:status_name, code:status_code, color:status_color, is_closed),
         priority:priority_master(id, name:priority_name, color:priority_color)
       `).eq('parent_task_id', taskId).eq('is_deleted', false).order('created_at', { ascending: true }),
@@ -1240,6 +1247,16 @@ export async function getTaskDetails(taskId: string) {
       task.recurrence_rule = recRule || null;
     }
 
+    task.last_extended_by_name = null;
+    if (task.last_extended_by) {
+      const { data: extUser } = await supabaseAdmin
+        .from('user_master')
+        .select('full_name')
+        .eq('id', task.last_extended_by)
+        .maybeSingle();
+      task.last_extended_by_name = extUser?.full_name || null;
+    }
+
     return task;
   } catch (err: any) {
     console.error("[getTaskDetails] Unhandled Exception:", err);
@@ -1349,7 +1366,7 @@ export async function updateTask(taskId: string, payload: any) {
 
   if (!userId) return { error: "Unauthenticated" };
 
-  const { data: task } = await supabaseAdmin.from('tasks').select('assigned_to, subject, description, created_by, owner_id, workspace_id, start_date, end_date, workspace:workspaces(workspace_owner_id)').eq('id', taskId).single();
+  const { data: task } = await supabaseAdmin.from('tasks').select('assigned_to, subject, description, created_by, owner_id, workspace_id, start_date, end_date, extension_count, workspace:workspaces(workspace_owner_id)').eq('id', taskId).single();
   if (!task) return { error: "Task not found" };
 
   const isTaskAssignee = task.assigned_to === userId || task.owner_id === userId || task.created_by === userId;
@@ -1435,6 +1452,19 @@ export async function updateTask(taskId: string, payload: any) {
         updatePayload[field] = payload[field];
       }
     }
+  }
+
+  if (Number((task as any).extension_count || 0) > 0) {
+    const curStart = toISTDateString(task.start_date);
+    const curEnd = toISTDateString(task.end_date);
+    if (
+      (updatePayload.start_date !== undefined && updatePayload.start_date !== curStart) ||
+      (updatePayload.end_date !== undefined && updatePayload.end_date !== curEnd)
+    ) {
+      return { error: "Original dates are locked once extended. Use 'Extend due date' to extend further." };
+    }
+    delete updatePayload.start_date;
+    delete updatePayload.end_date;
   }
 
   const finalStartDate = toISTDateString(updatePayload.start_date !== undefined ? updatePayload.start_date : task.start_date);
@@ -2488,15 +2518,26 @@ export async function executeTaskBatchOperation(payload: {
 
   let oldDatesSnapshot: { start_date: string | null; end_date: string | null } | null = null;
   if (updatePayload.start_date !== undefined || updatePayload.end_date !== undefined) {
-    const { data: taskData } = await supabaseAdmin.from('tasks').select('start_date, end_date').eq('id', taskId).single();
+    const { data: taskData } = await supabaseAdmin.from('tasks').select('start_date, end_date, extension_count').eq('id', taskId).single();
     if (taskData) {
       const oldStart = toISTDateString(taskData.start_date);
       const oldEnd = toISTDateString(taskData.end_date);
-      oldDatesSnapshot = { start_date: oldStart, end_date: oldEnd };
-      const finalStartDate = updatePayload.start_date !== undefined ? toISTDateString(updatePayload.start_date) : oldStart;
-      const finalEndDate = updatePayload.end_date !== undefined ? toISTDateString(updatePayload.end_date) : oldEnd;
-      if (finalStartDate && finalEndDate && finalStartDate > finalEndDate) {
-        return { error: "Start date cannot be later than target due date" };
+      if (Number((taskData as any).extension_count || 0) > 0) {
+        if (
+          (updatePayload.start_date !== undefined && updatePayload.start_date !== oldStart) ||
+          (updatePayload.end_date !== undefined && updatePayload.end_date !== oldEnd)
+        ) {
+          return { error: "Original dates are locked once extended. Use 'Extend due date' to extend further." };
+        }
+        delete updatePayload.start_date;
+        delete updatePayload.end_date;
+      } else {
+        oldDatesSnapshot = { start_date: oldStart, end_date: oldEnd };
+        const finalStartDate = updatePayload.start_date !== undefined ? toISTDateString(updatePayload.start_date) : oldStart;
+        const finalEndDate = updatePayload.end_date !== undefined ? toISTDateString(updatePayload.end_date) : oldEnd;
+        if (finalStartDate && finalEndDate && finalStartDate > finalEndDate) {
+          return { error: "Start date cannot be later than target due date" };
+        }
       }
     }
   }
@@ -3780,5 +3821,202 @@ export async function getTaskRecurrenceRules(): Promise<{
   } catch (err: any) {
     console.error("[getTaskRecurrenceRules] Error:", err);
     return { error: err?.message || "Failed to load recurring schedules.", rules: [] };
+  }
+}
+
+/**
+ * Extends a Task or Sub-task due date while preserving original_start_date / original_end_date,
+ * locking extended_start_date = today (IST), updating active end_date for SLA/reports, and writing
+ * detailed DATE_EXTENDED audit entries to both task_activity_logs and activity_events.
+ */
+export async function extendTaskDueDate({
+  taskId,
+  extendedEndDate,
+  reason,
+}: {
+  taskId: string;
+  extendedEndDate: string;
+  reason?: string;
+}): Promise<{ success?: boolean; error?: string; task?: any }> {
+  try {
+    if (!taskId) return { error: "Task ID is required." };
+    const cookieStore = await cookies();
+    const {
+      data: { user },
+    } = await createClient(cookieStore).auth.getUser();
+    if (!user?.id) return { error: "Unauthenticated" };
+
+    const { data: task, error: fetchErr } = await supabaseAdmin
+      .from("tasks")
+      .select(
+        `
+        id, subject, task_code, workspace_id, parent_task_id,
+        assigned_to, created_by, owner_id,
+        start_date, end_date,
+        original_start_date, original_end_date,
+        extended_start_date, extended_end_date,
+        extended_days, extension_count,
+        status:status_master!tasks_status_id_fkey(is_closed, is_terminal)
+      `
+      )
+      .eq("id", taskId)
+      .eq("is_deleted", false)
+      .maybeSingle();
+
+    if (fetchErr || !task) {
+      return { error: "Task not found." };
+    }
+
+    const statusObj = Array.isArray((task as any).status)
+      ? (task as any).status[0]
+      : (task as any).status;
+    if (statusObj?.is_closed || statusObj?.is_terminal) {
+      return { error: "Cannot extend due date on a closed task." };
+    }
+
+    const { hasPermission } = await import("@/lib/permissions");
+    const { can } = await import("@/lib/permissions/module-access");
+    const isSuperAdmin =
+      (await hasPermission(user.id, "SUPER_ADMIN")) ||
+      (await hasPermission(user.id, "TASKS_MANAGE"));
+    const isDirectParty =
+      task.assigned_to === user.id ||
+      task.created_by === user.id ||
+      task.owner_id === user.id;
+    const isWsLeader = task.workspace_id
+      ? await isUserWorkspaceOrAncestorLeader(user.id, task.workspace_id)
+      : false;
+    const hasUpdatePerm = await can(user.id, "TASK_WORKFLOW", "TASKS_UPDATE", {
+      workspace_id: task.workspace_id || undefined,
+    });
+
+    let isExecutor = false;
+    if (!isSuperAdmin && !isDirectParty && !isWsLeader && !hasUpdatePerm) {
+      const { data: part } = await supabaseAdmin
+        .from("task_participants")
+        .select("participation_role")
+        .eq("task_id", taskId)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      isExecutor = Boolean(
+        part && (part.participation_role === "EXECUTOR" || part.participation_role === "PRIMARY")
+      );
+    }
+
+    if (!isSuperAdmin && !isDirectParty && !isWsLeader && !hasUpdatePerm && !isExecutor) {
+      return { error: "You do not have permission to extend this task's due date." };
+    }
+
+    const ext = computeDateExtensionPayload({
+      todayStr: todayIST(),
+      newExtendedEndDate: extendedEndDate,
+      currentStartDate: toISTDateString(task.start_date),
+      currentEndDate: toISTDateString(task.end_date),
+      existingOriginalStart: toISTDateString((task as any).original_start_date),
+      existingOriginalEnd: toISTDateString((task as any).original_end_date),
+      existingExtensionCount: (task as any).extension_count,
+    });
+
+    if ("error" in ext) {
+      return { error: ext.error };
+    }
+
+    const nowIso = new Date().toISOString();
+    const { data: updatedTask, error: updErr } = await supabaseAdmin
+      .from("tasks")
+      .update({
+        end_date: ext.extended_end_date,
+        original_start_date: ext.original_start_date,
+        original_end_date: ext.original_end_date,
+        extended_start_date: ext.extended_start_date,
+        extended_end_date: ext.extended_end_date,
+        extended_days: ext.extended_days,
+        extension_count: ext.extension_count,
+        last_extended_at: nowIso,
+        last_extended_by: user.id,
+        updated_at: nowIso,
+      })
+      .eq("id", taskId)
+      .select()
+      .single();
+
+    if (updErr || !updatedTask) {
+      return { error: updErr?.message || "Failed to extend task due date." };
+    }
+
+    try {
+      await supabaseAdmin
+        .from("ticket_sla_trackers")
+        .update({
+          resolution_breached: false,
+          escalation_triggered: false,
+          updated_at: nowIso,
+        })
+        .eq("task_id", taskId);
+    } catch (slaErr) {
+      console.error("[extendTaskDueDate] Non-fatal SLA tracker reset error:", slaErr);
+    }
+
+    const { data: actorRow } = await supabaseAdmin
+      .from("user_master")
+      .select("full_name")
+      .eq("id", user.id)
+      .maybeSingle();
+    const actorName = actorRow?.full_name || "User";
+    const cleanReason = reason?.trim() || null;
+
+    const oldSnapshot = {
+      start_date: toISTDateString(task.start_date),
+      end_date: toISTDateString(task.end_date),
+      original_start_date: ext.original_start_date,
+      original_end_date: ext.original_end_date,
+    };
+    const newSnapshot = {
+      from_end_date: toISTDateString(task.end_date) || ext.original_end_date,
+      to_end_date: ext.extended_end_date,
+      extended_start_date: ext.extended_start_date,
+      original_start_date: ext.original_start_date,
+      original_end_date: ext.original_end_date,
+      added_days: ext.added_days,
+      extended_days: ext.extended_days,
+      extension_count: ext.extension_count,
+      changed_by_name: actorName,
+      reason: cleanReason,
+    };
+
+    await Promise.all([
+      supabaseAdmin.from("task_activity_logs").insert({
+        task_id: taskId,
+        actor_id: user.id,
+        action: "DATE_EXTENDED",
+        old_state: oldSnapshot,
+        new_state: newSnapshot,
+      }),
+      supabaseAdmin.from("activity_events").insert({
+        module_type: "TASK",
+        record_id: taskId,
+        event_type: "DATE_EXTENDED",
+        old_value: oldSnapshot,
+        new_value: newSnapshot,
+        performed_by: user.id,
+      }),
+    ]);
+
+    revalidatePath(`/tasks/${taskId}`);
+    revalidatePath("/workspaces/tasks");
+    revalidatePath("/workspaces");
+    revalidatePath("/workspaces/reports");
+    revalidatePath("/sla");
+
+    return {
+      success: true,
+      task: {
+        ...updatedTask,
+        last_extended_by_name: actorName,
+      },
+    };
+  } catch (err: any) {
+    console.error("[extendTaskDueDate] Error:", err);
+    return { error: err?.message || "Failed to extend task due date." };
   }
 }

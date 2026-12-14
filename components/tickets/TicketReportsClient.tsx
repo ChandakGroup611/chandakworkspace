@@ -39,6 +39,8 @@ import { MultiSelectFilter } from "@/components/ui/MultiSelectFilter";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/feedback/States";
 import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
 import { ResultCount } from "@/components/ui/ResultCount";
+import { DueDateCell } from "@/components/ui/data";
+import { extractDateExtension } from "@/lib/utils/date-extension";
 import { usePermissions } from "@/hooks/usePermissions";
 import { generateTicketReportData, type TicketReportRow } from "@/lib/actions/ticket_reports";
 import { cn } from "@/lib/utils";
@@ -91,6 +93,14 @@ function istDay(value: string | null | undefined): string {
 
 function cellText(col: ReportColumn, row: TicketReportRow): string {
   const v = row[col.key];
+  if (col.key === "due_date") {
+    const base = formatDate(v as string | null);
+    const ext = extractDateExtension(row);
+    if (ext?.isExtended && ext.originalEndDate) {
+      return `${base} (Extended +${ext.extendedDays}d from ${formatDate(ext.originalEndDate)})`;
+    }
+    return base;
+  }
   if (col.kind === "date") return formatDate(v as string | null);
   if (col.kind === "number") return v === null || v === undefined ? "—" : String(v);
   if (v === null || v === undefined || v === "") return "—";
@@ -1074,6 +1084,12 @@ export default function TicketReportsClient() {
                             >
                               {r.code}
                             </Link>
+                          ) : c.key === "due_date" ? (
+                            <DueDateCell
+                              value={r.due_date}
+                              done={r.is_closed}
+                              extension={extractDateExtension(r)}
+                            />
                           ) : c.kind === "badge" && r[c.key] ? (
                             <AppBadge
                               size="sm"

@@ -71,6 +71,7 @@ const TaskTimelineView = dynamic(() => import("@/components/tasks/TaskTimelineVi
 
 import { LayoutGrid, List as ListIcon, CalendarDays, ChevronDown, X } from "lucide-react";
 import { StatusBadge, PriorityIndicator, DateCell, DueDateCell, UserCell, UserStack, StatTile, StatTileRow } from "@/components/ui/data";
+import { extractDateExtension } from "@/lib/utils/date-extension";
 import { ConfirmDialog } from "@/components/ui/enterprise/ConfirmDialog";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { useSavedFilters, SavedFilter } from "@/hooks/useSavedFilters";
@@ -1465,7 +1466,13 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
       }
       case "department": return t.department?.name || "—";
       case "priority": return t.priority?.name || "—";
-      case "due_date": return t.end_date || "—";
+      case "due_date": {
+        if (!t.end_date) return "—";
+        const ext = extractDateExtension(t);
+        return ext?.isExtended && ext.originalEndDate
+          ? `${formatDate(t.end_date)} (Extended +${ext.extendedDays}d from ${formatDate(ext.originalEndDate)})`
+          : formatDate(t.end_date);
+      }
       case "status": return t.status?.name || "—";
       case "start_date": return formatDate(t.start_date);
       case "duration": {
@@ -2312,7 +2319,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                           <span className="max-w-[110px] truncate rounded bg-sunken px-1.5 text-[12px] text-subtle">{task.department.name}</span>
                         )}
                       </div>
-                      <DueDateCell value={task.end_date} done={isTaskCompleted(task)} className="shrink-0 text-right" />
+                      <DueDateCell value={task.end_date} done={isTaskCompleted(task)} extension={extractDateExtension(task)} className="shrink-0 text-right" />
                     </div>
                   </div>
                 );
@@ -2481,7 +2488,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                               </AppTableCell>
                             );
                             case "due_date": return (
-                              <AppTableCell className="whitespace-nowrap px-3"><DueDateCell value={task.end_date} done={isTaskCompleted(task)} /></AppTableCell>
+                              <AppTableCell className="whitespace-nowrap px-3"><DueDateCell value={task.end_date} done={isTaskCompleted(task)} extension={extractDateExtension(task)} /></AppTableCell>
                             );
                             case "status": return (
                               <AppTableCell className="px-3">
@@ -2837,7 +2844,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                 </div>
                 <div className="flex flex-col rounded-md border border-border bg-surface p-3">
                   <span className="mb-1 text-[12.5px] text-muted">Due</span>
-                  <DueDateCell value={selectedTask.end_date} done={isTaskCompleted(selectedTask)} />
+                  <DueDateCell value={selectedTask.end_date} done={isTaskCompleted(selectedTask)} extension={extractDateExtension(selectedTask)} />
                 </div>
               </div>
               

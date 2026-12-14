@@ -14,6 +14,8 @@ import {
   createLiaisonCase,
   deleteLiaisonStage,
   editLiaisonStage,
+  extendLiaisonCaseTargetDate,
+  extendLiaisonStagePlanEnd,
   moveLiaisonStage,
   replanLiaisonCase,
   updateLiaisonCase,
@@ -26,6 +28,8 @@ import {
 } from "@/lib/actions/liaison";
 import { CASE_STATUSES, PRIORITIES, STAGE_STATUSES } from "@/lib/liaison/constants";
 import { todayIST } from "@/lib/utils/date-utils";
+import { addDaysCalendar, diffDaysCalendar, extractDateExtension } from "@/lib/utils/date-extension";
+import { DueDateCell } from "@/components/ui/data";
 import { Field, StatusBadge, fieldClass, fmtDate, fmtDateTime } from "./bits";
 
 const opts = (list: { id: string; label: string }[], empty: string) => [<option key="" value="">{empty}</option>, ...list.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)];
@@ -146,9 +150,21 @@ export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookup
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [extending, setExtending] = useState(false);
+  const [extDate, setExtDate] = useState("");
+  const [extReason, setExtReason] = useState("");
+  const [extBusy, setExtBusy] = useState(false);
   const set = (k: keyof typeof f, v: string) => setF((p) => ({ ...p, [k]: v }));
   const people = lookups.people.map((p) => ({ id: p.id, label: p.name }));
-  const targetMoved = !!initial.target_date && f.target_date !== initial.target_date;
+  const extInfo = extractDateExtension(c);
+  const isAlreadyExtended = Boolean(extInfo?.isExtended);
+  const isClosedCase = c.status === "Closed" || c.status === "Dropped";
+  const targetMoved = !isAlreadyExtended && !!initial.target_date && f.target_date !== initial.target_date;
+  const todayStr = todayIST();
+  const curTargetStr = str(c.target_date);
+  const minExtTarget = curTargetStr && curTargetStr >= todayStr ? addDaysCalendar(curTargetStr, 1) : todayStr;
+  const origTargetCompare = extInfo?.originalEndDate || curTargetStr || todayStr;
+  const extPreviewDays = extDate ? Math.max(0, diffDaysCalendar(origTargetCompare, extDate)) : null;
 
   function save(e: React.FormEvent) {
     e.preventDefault();
@@ -164,7 +180,7 @@ export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookup
 
   return (
     <>
-      <AppButton variant="outline" onClick={() => { setF(initial); setReason(""); setError(null); setOpen(true); }} leftIcon={<Pencil className="h-4 w-4" />}>
+      <AppButton variant="outline" onClick={() => { setF(initial); setReason(""); setError(null); setExtending(false); setExtDate(""); setExtReason(""); setOpen(true); }} leftIcon={<Pencil className="h-4 w-4" />}>
         Edit
       </AppButton>
       <Dialog open={open} onOpenChange={setOpen}>
@@ -198,11 +214,24 @@ export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookup
                   {opts(people, "None")}
                 </select>
               </Field>
-              <Field label="Start date">
-                <input type="date" className={fieldClass} value={f.start_date} onChange={(e) => set("start_date", e.target.value)} />
+              <Field label={isAlreadyExtended ? "Original start date" : "Start date"}>
+                <input
+                  type="date"
+                  disabled={isAlreadyExtended}
+                  className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
+                  value={isAlreadyExtended ? (extInfo?.originalStartDate || f.start_date) : f.start_date}
+                  onChange={(e) => set("start_date", e.target.value)}
+                />
               </Field>
-              <Field label="Target date">
-                <input type="date" className={fieldClass} value={f.target_date} min={f.start_date || undefined} onChange={(e) => set("target_date", e.target.value)} />
+              <Field label={isAlreadyExtended ? "Original target date" : "Target date"}>
+                <input
+                  type="date"
+                  disabled={isAlreadyExtended}
+                  className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
+                  value={isAlreadyExtended ? (extInfo?.originalEndDate || f.target_date) : f.target_date}
+                  min={f.start_date || undefined}
+                  onChange={(e) => set("target_date", e.target.value)}
+                />
               </Field>
               <Field label="Priority">
                 <select className={fieldClass} value={f.priority} onChange={(e) => set("priority", e.target.value)}>
@@ -216,6 +245,80 @@ export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookup
                 <input className={fieldClass} value={f.route} onChange={(e) => set("route", e.target.value)} />
               </Field>
             </div>
+            {isAlreadyExtended && extInfo && (
+              <div className="rounded-lg border border-warning-border bg-warning-soft/35 p-3 text-xs space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-warning-text">Extended schedule</span>
+                  <span className="rounded border border-warning-border bg-warning-soft px-1.5 py-0.5 text-[11px] font-semibold text-warning-text tabular-nums">
+                    Extended by +{extInfo.extendedDays} {extInfo.extendedDays === 1 ? "day" : "days"}
+                  </span>
+                </div>
+                <div className="text-muted">
+                  Extended start: <strong className="text-foreground">{extInfo.extendedStartDate ? fmtDate(extInfo.extendedStartDate) : "—"}</strong> ·
+                  Extended target: <strong className="text-warning-text">{extInfo.extendedEndDate ? fmtDate(extInfo.extendedEndDate) : "—"}</strong>
+                </div>
+              </div>
+            )}
+            {!isClosedCase && (
+              <div className="space-y-2.5 border-t border-border pt-2.5">
+                <label className="inline-flex items-center gap-2 cursor-pointer select-none text-[13px] font-medium text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={extending}
+                    onChange={(e) => {
+                      const chk = e.target.checked;
+                      setExtending(chk);
+                      if (chk) setExtDate(minExtTarget);
+                      else { setExtDate(""); setExtReason(""); }
+                    }}
+                    className="h-4 w-4 rounded border-border accent-primary shrink-0"
+                  />
+                  <span>Extend target date</span>
+                </label>
+                {extending && (
+                  <div className="rounded-lg border border-warning-border bg-warning-soft/35 p-3 space-y-2.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-muted">New extended start date</span>
+                      <span className="font-medium text-foreground tabular-nums">{fmtDate(todayStr)} (Today)</span>
+                    </div>
+                    <Field label="Extended target date" required>
+                      <input type="date" className={fieldClass} min={minExtTarget} value={extDate} onChange={(e) => setExtDate(e.target.value)} />
+                    </Field>
+                    <Field label="Reason (optional)">
+                      <input className={fieldClass} value={extReason} onChange={(e) => setExtReason(e.target.value)} placeholder="Why is the target date extending?" />
+                    </Field>
+                    {extPreviewDays !== null && (
+                      <p className="text-[11.5px] font-medium text-warning-text tabular-nums">
+                        Will extend by +{extPreviewDays} {extPreviewDays === 1 ? "day" : "days"} vs original ({origTargetCompare ? fmtDate(origTargetCompare) : "today"})
+                      </p>
+                    )}
+                    <div className="flex justify-end gap-2">
+                      <AppButton type="button" size="sm" variant="ghost" disabled={extBusy} onClick={() => { setExtending(false); setExtDate(""); setExtReason(""); }}>Cancel</AppButton>
+                      <AppButton
+                        type="button"
+                        size="sm"
+                        variant="primary"
+                        disabled={!extDate || extBusy}
+                        onClick={async () => {
+                          setExtBusy(true);
+                          try {
+                            const res = await extendLiaisonCaseTargetDate(c.id, extDate, extReason);
+                            if (!res.success) return setError(res.error);
+                            toast.success("Case target date extended");
+                            setOpen(false);
+                            router.refresh();
+                          } finally {
+                            setExtBusy(false);
+                          }
+                        }}
+                      >
+                        {extBusy ? "Saving…" : "Extend date"}
+                      </AppButton>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
             {targetMoved && (
               <Field label="Why is the target date moving?" required hint="Saved in the case history">
                 <input className={fieldClass} value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -326,7 +429,19 @@ function StageDialog({ caseId, stage, lookups, canPlan, canRecord, onClose }: { 
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const planMoved = !!stage && ((!!initial.planned_start && f.planned_start !== initial.planned_start) || (!!initial.planned_end && f.planned_end !== initial.planned_end));
+  const [extending, setExtending] = useState(false);
+  const [extDate, setExtDate] = useState("");
+  const [extReason, setExtReason] = useState("");
+  const [extBusy, setExtBusy] = useState(false);
+  const stageExtInfo = stage ? extractDateExtension(stage) : null;
+  const isStageExtended = Boolean(stageExtInfo?.isExtended);
+  const isClosedStage = stage?.status === "Done" || stage?.status === "Skipped";
+  const planMoved = !isStageExtended && !!stage && ((!!initial.planned_start && f.planned_start !== initial.planned_start) || (!!initial.planned_end && f.planned_end !== initial.planned_end));
+  const todayStr = todayIST();
+  const curPlanEnd = str(stage?.planned_end);
+  const minExtPlan = curPlanEnd && curPlanEnd >= todayStr ? addDaysCalendar(curPlanEnd, 1) : todayStr;
+  const origPlanCompare = stageExtInfo?.originalEndDate || curPlanEnd || todayStr;
+  const extPreviewDays = extDate ? Math.max(0, diffDaysCalendar(origPlanCompare, extDate)) : null;
 
   function save(e: React.FormEvent) {
     e.preventDefault();
@@ -363,11 +478,24 @@ function StageDialog({ caseId, stage, lookups, canPlan, canRecord, onClose }: { 
                 {opts(lookups.authorities.map((a) => ({ id: a.id, label: a.name })), "None")}
               </select>
             </Field>
-            <Field label="Planned start">
-              <input type="date" className={fieldClass} value={f.planned_start} disabled={!canPlan} onChange={(e) => setF((p) => ({ ...p, planned_start: e.target.value }))} />
+            <Field label={isStageExtended ? "Original planned start" : "Planned start"}>
+              <input
+                type="date"
+                className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
+                value={isStageExtended ? (stageExtInfo?.originalStartDate || f.planned_start) : f.planned_start}
+                disabled={!canPlan || isStageExtended}
+                onChange={(e) => setF((p) => ({ ...p, planned_start: e.target.value }))}
+              />
             </Field>
-            <Field label="Planned end">
-              <input type="date" className={fieldClass} value={f.planned_end} min={f.planned_start || undefined} disabled={!canPlan} onChange={(e) => setF((p) => ({ ...p, planned_end: e.target.value }))} />
+            <Field label={isStageExtended ? "Original planned end" : "Planned end"}>
+              <input
+                type="date"
+                className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
+                value={isStageExtended ? (stageExtInfo?.originalEndDate || f.planned_end) : f.planned_end}
+                min={f.planned_start || undefined}
+                disabled={!canPlan || isStageExtended}
+                onChange={(e) => setF((p) => ({ ...p, planned_end: e.target.value }))}
+              />
             </Field>
             {stage && (
               <>
@@ -391,6 +519,80 @@ function StageDialog({ caseId, stage, lookups, canPlan, canRecord, onClose }: { 
               <label className="flex items-center gap-2">
                 <input type="checkbox" className="h-4 w-4" checked={f.needs_approval} onChange={(e) => setF((p) => ({ ...p, needs_approval: e.target.checked }))} /> Needs approval before done
               </label>
+            </div>
+          )}
+          {isStageExtended && stageExtInfo && (
+            <div className="rounded-lg border border-warning-border bg-warning-soft/35 p-3 text-xs space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-warning-text">Extended schedule</span>
+                <span className="rounded border border-warning-border bg-warning-soft px-1.5 py-0.5 text-[11px] font-semibold text-warning-text tabular-nums">
+                  Extended by +{stageExtInfo.extendedDays} {stageExtInfo.extendedDays === 1 ? "day" : "days"}
+                </span>
+              </div>
+              <div className="text-muted">
+                Extended start: <strong className="text-foreground">{stageExtInfo.extendedStartDate ? fmtDate(stageExtInfo.extendedStartDate) : "—"}</strong> ·
+                Extended plan end: <strong className="text-warning-text">{stageExtInfo.extendedEndDate ? fmtDate(stageExtInfo.extendedEndDate) : "—"}</strong>
+              </div>
+            </div>
+          )}
+          {canPlan && stage && !isClosedStage && (
+            <div className="space-y-2.5 border-t border-border pt-2.5">
+              <label className="inline-flex items-center gap-2 cursor-pointer select-none text-[13px] font-medium text-foreground">
+                <input
+                  type="checkbox"
+                  checked={extending}
+                  onChange={(e) => {
+                    const chk = e.target.checked;
+                    setExtending(chk);
+                    if (chk) setExtDate(minExtPlan);
+                    else { setExtDate(""); setExtReason(""); }
+                  }}
+                  className="h-4 w-4 rounded border-border accent-primary shrink-0"
+                />
+                <span>Extend plan end</span>
+              </label>
+              {extending && (
+                <div className="rounded-lg border border-warning-border bg-warning-soft/35 p-3 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-muted">New extended start date</span>
+                    <span className="font-medium text-foreground tabular-nums">{fmtDate(todayStr)} (Today)</span>
+                  </div>
+                  <Field label="Extended plan end" required>
+                    <input type="date" className={fieldClass} min={minExtPlan} value={extDate} onChange={(e) => setExtDate(e.target.value)} />
+                  </Field>
+                  <Field label="Reason (optional)">
+                    <input className={fieldClass} value={extReason} onChange={(e) => setExtReason(e.target.value)} placeholder="Why is the stage plan end extending?" />
+                  </Field>
+                  {extPreviewDays !== null && (
+                    <p className="text-[11.5px] font-medium text-warning-text tabular-nums">
+                      Will extend by +{extPreviewDays} {extPreviewDays === 1 ? "day" : "days"} vs original ({origPlanCompare ? fmtDate(origPlanCompare) : "today"})
+                    </p>
+                  )}
+                  <div className="flex justify-end gap-2">
+                    <AppButton type="button" size="sm" variant="ghost" disabled={extBusy} onClick={() => { setExtending(false); setExtDate(""); setExtReason(""); }}>Cancel</AppButton>
+                    <AppButton
+                      type="button"
+                      size="sm"
+                      variant="primary"
+                      disabled={!extDate || extBusy}
+                      onClick={async () => {
+                        setExtBusy(true);
+                        try {
+                          const res = await extendLiaisonStagePlanEnd(stage.id, extDate, extReason);
+                          if (!res.success) return setError(res.error);
+                          toast.success("Stage plan end extended");
+                          onClose();
+                          router.refresh();
+                        } finally {
+                          setExtBusy(false);
+                        }
+                      }}
+                    >
+                      {extBusy ? "Saving…" : "Extend date"}
+                    </AppButton>
+                  </div>
+                </div>
+              )}
             </div>
           )}
           {planMoved && (
@@ -492,17 +694,22 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
                       {isCurrent && <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[11.5px] font-medium text-primary">Now</span>}
                       {s.is_milestone && <span className="ml-2 text-[12px] font-normal text-accent-soft-text">Milestone</span>}
                     </p>
-                    <p className="mt-0.5 text-[12.5px] text-muted">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12.5px] text-muted">
                       {[s.responsible_party, s.authority_name].filter(Boolean).join(" · ")}
                       {(s.responsible_party || s.authority_name) && " · "}
-                      {s.actual_end
-                        ? `Done ${fmtDate(s.actual_end)}${s.planned_end ? ` (plan ${fmtDate(s.planned_end)})` : ""}`
-                        : s.planned_start
-                          ? `Plan ${fmtDate(s.planned_start)} to ${fmtDate(s.planned_end)}`
-                          : "Not scheduled"}
+                      {s.actual_end ? (
+                        `Done ${fmtDate(s.actual_end)}${s.planned_end ? ` (plan ${fmtDate(s.planned_end)})` : ""}`
+                      ) : s.planned_start ? (
+                        <>
+                          <span>Plan {fmtDate(s.planned_start)} to</span>
+                          <DueDateCell value={s.planned_end} done={closed} extension={extractDateExtension(s)} />
+                        </>
+                      ) : (
+                        "Not scheduled"
+                      )}
                       {s.actual_start && !s.actual_end ? ` · Started ${fmtDate(s.actual_start)}` : ""}
                       {late ? <span className="text-danger-text"> · Behind plan</span> : null}
-                    </p>
+                    </div>
                     {needsApproval && (
                       <p className="mt-0.5 text-[12.5px] text-warning-text">
                         {s.approved_at ? `Approved ${fmtDate(s.approved_at)}${s.approved_by_name ? ` by ${s.approved_by_name}` : ""}` : "Needs approval before it is done"}

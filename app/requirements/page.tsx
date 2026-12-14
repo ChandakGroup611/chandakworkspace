@@ -46,7 +46,8 @@ import { TicketCreationWizard } from "@/components/tickets/TicketCreationWizard"
 import { EditRequirementModal } from "@/components/requirements/EditRequirementModal";
 import { RequirementPrintModal } from "@/components/requirements/RequirementPrintModal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { formatDate, StatusBadge, statusTone, PriorityIndicator, UserCell } from "@/components/ui/data";
+import { formatDate, StatusBadge, statusTone, PriorityIndicator, UserCell, DueDateCell } from "@/components/ui/data";
+import { extractDateExtension } from "@/lib/utils/date-extension";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { MultiSelectFilter } from "@/components/ui/MultiSelectFilter";
 import { useSavedFilters, SavedFilter } from "@/hooks/useSavedFilters";
@@ -95,6 +96,14 @@ interface RequirementItem {
   remainingDays?: number;
   tatStatus?: string | null;
   requirementReason?: string | null;
+  original_start_date?: string | null;
+  original_end_date?: string | null;
+  extended_start_date?: string | null;
+  extended_end_date?: string | null;
+  extended_days?: number;
+  extension_count?: number;
+  last_extended_at?: string | null;
+  last_extended_by_name?: string | null;
 }
 
 interface ReqListFilterPayload {
@@ -544,6 +553,14 @@ function RequirementsPageContent() {
           remainingDays: d.remaining_days || 0,
           tatStatus: d.tat_status,
           requirementReason: d.requirement_reason,
+          original_start_date: d.original_start_date ?? null,
+          original_end_date: d.original_end_date ?? null,
+          extended_start_date: d.extended_start_date ?? null,
+          extended_end_date: d.extended_end_date ?? null,
+          extended_days: d.extended_days ?? 0,
+          extension_count: d.extension_count ?? 0,
+          last_extended_at: d.last_extended_at ?? null,
+          last_extended_by_name: d.last_extended_by_name ?? null,
         };
       });
       setReqs(mapped);
@@ -1487,16 +1504,22 @@ function RequirementsPageContent() {
                                 return <AppTableCell key={fieldKey}>{r.priority !== '-' ? <PriorityIndicator priority={r.priority} /> : <span className="text-muted">—</span>}</AppTableCell>;
                               case "storyPoints":
                                 return <AppTableCell key={fieldKey} className="text-right tabular text-subtle">{r.storyPoints > 0 ? r.storyPoints : '—'}</AppTableCell>;
-                              case "dueDate":
+                              case "dueDate": {
+                                const stLower = (r.approvalStatus || "").toLowerCase();
+                                const isClosedReq =
+                                  stLower.includes("closed") ||
+                                  stLower.includes("rejected") ||
+                                  stLower.includes("cancelled");
                                 return (
-                                  <AppTableCell key={fieldKey} className="whitespace-nowrap tabular text-subtle">
-                                    {r.dueDate ? (
-                                      <span className={overdue ? "font-semibold text-danger-text" : ""}>
-                                        {formatDate(r.dueDate)}
-                                      </span>
-                                    ) : '—'}
+                                  <AppTableCell key={fieldKey} className="whitespace-nowrap">
+                                    <DueDateCell
+                                      value={r.dueDate}
+                                      done={isClosedReq}
+                                      extension={extractDateExtension(r)}
+                                    />
                                   </AppTableCell>
                                 );
+                              }
                               case "department":
                                 return <AppTableCell key={fieldKey} className="text-subtle">{r.department !== '-' ? r.department : '—'}</AppTableCell>;
                               case "createdBy": {

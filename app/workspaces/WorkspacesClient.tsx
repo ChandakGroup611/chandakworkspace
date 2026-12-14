@@ -29,6 +29,8 @@ import { HierarchyStateManager } from "@/lib/services/HierarchyStateManager";
 import { usePresence } from "@/hooks/use-presence";
 import { createClient } from "@/utils/supabase/client";
 import { toISTDateString, todayIST } from "@/lib/utils/date-utils";
+import { addDaysCalendar, diffDaysCalendar, extractDateExtension, type DateExtensionInfo } from "@/lib/utils/date-extension";
+import { formatDate } from "@/components/ui/data";
 import Link from "next/link";
 import { useSavedFilters, SavedFilter } from "@/hooks/useSavedFilters";
 import { SavedFiltersDropdown } from "@/components/ui/SavedFiltersDropdown";
@@ -915,6 +917,10 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
   const [creatingTaskWorkspaceId, setCreatingTaskWorkspaceId] = useState<string | null>(null);
   const [creatingTaskParentId, setCreatingTaskParentId] = useState<string | null>(null);
   const [creatingTaskInitialName, setCreatingTaskInitialName] = useState("");
+  const [editingWsExtension, setEditingWsExtension] = useState<DateExtensionInfo | null>(null);
+  const [extendWsDate, setExtendWsDate] = useState(false);
+  const [extendWsEndDate, setExtendWsEndDate] = useState("");
+  const [extendWsReason, setExtendWsReason] = useState("");
 
   const findNodeInHierarchy = (nodes: any[], targetId: string): any => {
     for (const n of nodes) {
@@ -1007,7 +1013,14 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
         end_date: newWS.end_date || null,
         assigneeIds: newWS.assigneeIds,
         parent_workspace_id: newWS.parent_workspace_id || null,
-        visibility_settings: { public: newWS.is_public }
+        visibility_settings: { public: newWS.is_public },
+        ...(editWSId && extendWsDate && {
+          dateExtension: {
+            enabled: true,
+            extendedEndDate: extendWsEndDate,
+            reason: extendWsReason,
+          },
+        }),
       };
 
       let data: any;
@@ -1122,6 +1135,10 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
       });
       setAssigneeSearch("");
       setAssigneeDropdownOpen(false);
+      setEditingWsExtension(null);
+      setExtendWsDate(false);
+      setExtendWsEndDate("");
+      setExtendWsReason("");
     } catch (err: any) {
       console.warn("[Workspace Creation] Intercepted:", err.message || err);
       if (err.message && err.message.includes("was not found on the server")) {
@@ -1152,6 +1169,10 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
     });
     setAssigneeSearch("");
     setAssigneeDropdownOpen(false);
+    setEditingWsExtension(extractDateExtension(ws));
+    setExtendWsDate(false);
+    setExtendWsEndDate("");
+    setExtendWsReason("");
     setWsModalMode(mode);
     setLoadingEditMembers(true);
 
@@ -2309,16 +2330,113 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                     <div className="space-y-1.5">
-                      <label className={FIELD_LABEL}>Start date</label>
+                      <label className={FIELD_LABEL}>
+                        {editingWsExtension?.isExtended ? "Original start date" : "Start date"}
+                      </label>
                       {/* ui-audit-ignore-next-line html-date-input */}
-                      <AppInput type="date" min={editWSId ? undefined : todayIST()} value={newWS.start_date} onChange={e => setNewWS({ ...newWS, start_date: e.target.value })} className="h-9 text-[13.5px]" />
+                      <AppInput
+                        type="date"
+                        min={editWSId ? undefined : todayIST()}
+                        disabled={Boolean(editWSId && editingWsExtension?.isExtended)}
+                        value={editingWsExtension?.isExtended ? (editingWsExtension.originalStartDate || newWS.start_date) : newWS.start_date}
+                        onChange={e => setNewWS({ ...newWS, start_date: e.target.value })}
+                        className="h-9 text-[13.5px]"
+                      />
                     </div>
                     <div className="space-y-1.5">
-                      <label className={FIELD_LABEL}>Target end date</label>
+                      <label className={FIELD_LABEL}>
+                        {editingWsExtension?.isExtended ? "Original target end date" : "Target end date"}
+                      </label>
                       {/* ui-audit-ignore-next-line html-date-input */}
-                      <AppInput type="date" min={newWS.start_date || (editWSId ? undefined : todayIST())} value={newWS.end_date} onChange={e => setNewWS({ ...newWS, end_date: e.target.value })} className="h-9 text-[13.5px]" />
+                      <AppInput
+                        type="date"
+                        min={newWS.start_date || (editWSId ? undefined : todayIST())}
+                        disabled={Boolean(editWSId && editingWsExtension?.isExtended)}
+                        value={editingWsExtension?.isExtended ? (editingWsExtension.originalEndDate || newWS.end_date) : newWS.end_date}
+                        onChange={e => setNewWS({ ...newWS, end_date: e.target.value })}
+                        className="h-9 text-[13.5px]"
+                      />
                     </div>
                   </div>
+
+                  {editWSId && editingWsExtension?.isExtended && (
+                    <div className="rounded-lg border border-warning-border bg-warning-soft/45 px-3 py-2 text-xs space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-warning-text">Extended schedule active</span>
+                        <span className="rounded border border-warning-border bg-warning-soft px-1.5 py-0.5 text-[11px] font-semibold text-warning-text tabular-nums">
+                          Extended by +{editingWsExtension.extendedDays} {editingWsExtension.extendedDays === 1 ? "day" : "days"}
+                        </span>
+                      </div>
+                      <div className="text-muted tabular-nums">
+                        Extended: <span className="font-medium text-foreground">{formatDate(editingWsExtension.extendedStartDate)}</span> → <span className="font-semibold text-warning-text">{formatDate(editingWsExtension.extendedEndDate)}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {editWSId && (() => {
+                    const todayStr = todayIST();
+                    const curEnd = newWS.end_date;
+                    const minExtEnd = curEnd && curEnd >= todayStr ? addDaysCalendar(curEnd, 1) : todayStr;
+                    const baseOrigEnd = editingWsExtension?.originalEndDate || newWS.end_date || todayStr;
+                    const extPreviewDays = extendWsEndDate && baseOrigEnd ? Math.max(0, diffDaysCalendar(baseOrigEnd, extendWsEndDate)) : null;
+                    return (
+                      <div className="rounded-lg border border-border bg-elevated/35 p-3 space-y-2.5">
+                        <label className="flex items-center gap-2 cursor-pointer select-none text-xs font-semibold text-foreground">
+                          <input
+                            type="checkbox"
+                            checked={extendWsDate}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setExtendWsDate(checked);
+                              if (checked) {
+                                setExtendWsEndDate(minExtEnd);
+                              } else {
+                                setExtendWsEndDate("");
+                                setExtendWsReason("");
+                              }
+                            }}
+                            className="h-4 w-4 rounded border-border accent-primary shrink-0"
+                          />
+                          <span>Extend end date</span>
+                        </label>
+                        {extendWsDate && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-border/60">
+                            <div className="space-y-1">
+                              <label className={FIELD_LABEL}>New extended start date</label>
+                              <div className="flex h-9 items-center rounded-md border border-border bg-sunken px-3 text-[13px] font-medium text-foreground tabular-nums">
+                                {formatDate(todayStr)} <span className="ml-1.5 text-[11px] text-muted">(Today)</span>
+                              </div>
+                            </div>
+                            <div className="space-y-1">
+                              <label className={FIELD_LABEL}>Extended end date <span className="text-danger-text">*</span></label>
+                              {/* ui-audit-ignore-next-line html-date-input */}
+                              <AppInput
+                                type="date"
+                                min={minExtEnd}
+                                value={extendWsEndDate}
+                                onChange={e => setExtendWsEndDate(e.target.value)}
+                                className="h-9 text-[13.5px]"
+                              />
+                            </div>
+                            <div className="sm:col-span-2 space-y-1">
+                              <label className={FIELD_LABEL}>Reason (optional)</label>
+                              <AppInput
+                                placeholder="Reason for extending end date…"
+                                value={extendWsReason}
+                                onChange={e => setExtendWsReason(e.target.value)}
+                                className="h-9 text-[13px]"
+                              />
+                            </div>
+                            {extPreviewDays !== null && (
+                              <div className="sm:col-span-2 text-[11.5px] font-medium text-warning-text tabular-nums">
+                                Will extend by +{extPreviewDays} {extPreviewDays === 1 ? "day" : "days"} vs original ({formatDate(baseOrigEnd)})
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   <div className="space-y-1.5">
                     <label className={FIELD_LABEL}>Objective</label>

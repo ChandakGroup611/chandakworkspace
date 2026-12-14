@@ -10,14 +10,20 @@ export type ReportScope = "ALL" | "ASSIGNED_TO_ME" | "ENROLLED_TASKS";
 
 const APPROVED_TASK_COLUMNS = [
   "id", "task_code", "subject", "description", "custom_fields",
-  "start_date", "end_date", "created_at", "updated_at",
+  "start_date", "end_date",
+  "original_start_date", "original_end_date", "extended_start_date", "extended_end_date",
+  "extended_days", "extension_count", "last_extended_at", "last_extended_by",
+  "created_at", "updated_at",
   "created_by", "assigned_to", "owner_id", "workspace_id", "parent_task_id", 
   "is_deleted"
 ];
 
 const APPROVED_WORKSPACE_COLUMNS = [
   "id", "workspace_code", "workspace_name", "description", 
-  "start_date", "end_date", "created_at", "updated_at", 
+  "start_date", "end_date",
+  "original_start_date", "original_end_date", "extended_start_date", "extended_end_date",
+  "extended_days", "extension_count", "last_extended_at", "last_extended_by",
+  "created_at", "updated_at",
   "workspace_owner_id", "parent_workspace_id", "is_deleted"
 ];
 
@@ -101,6 +107,7 @@ export async function generateWorkspaceReportData(entityType: ReportEntityType, 
     data.forEach((item: any) => {
       if (item.created_by) userIdsToFetch.add(item.created_by);
       if (item.assigned_to) userIdsToFetch.add(item.assigned_to);
+      if (item.last_extended_by) userIdsToFetch.add(item.last_extended_by);
       if (isTask && item.assignees) {
         item.assignees.forEach((a: any) => { if (a.user_id) userIdsToFetch.add(a.user_id); });
       } else if (!isTask && item.members) {
@@ -222,6 +229,14 @@ export async function generateWorkspaceReportData(entityType: ReportEntityType, 
       start_date: item.start_date,
       end_date: item.end_date,
       due_date: item.end_date,
+      original_start_date: item.original_start_date || null,
+      original_end_date: item.original_end_date || null,
+      extended_start_date: item.extended_start_date || null,
+      extended_end_date: item.extended_end_date || null,
+      extended_days: Number(item.extended_days || 0),
+      extension_count: Number(item.extension_count || 0),
+      last_extended_at: item.last_extended_at || null,
+      last_extended_by_name: item.last_extended_by ? (usersMap[item.last_extended_by]?.full_name || null) : null,
       created_at: item.created_at,
       updated_at: item.updated_at,
       creator_name: item.creator?.full_name || "Unknown",
