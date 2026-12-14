@@ -26,6 +26,7 @@ const TaskCreationWizard = dynamic(() => import("@/components/tasks/TaskCreation
 import SafeHtml from "@/components/ui/SafeHtml";
 import { sanitizeErrorMessage, cn } from "@/lib/utils";
 import { addDaysYYYYMMDD, diffDaysInclusiveYYYYMMDD, toISTDateString, todayIST } from "@/lib/utils/date-utils";
+import { addDaysCalendar, diffDaysCalendar, extractDateExtension } from "@/lib/utils/date-extension";
 import { LazyQuill } from "@/components/ui/LazyQuill";
 import { EnterpriseUploader } from "@/components/ui/EnterpriseUploader";
 import ChandakLoader from "@/components/ui/ChandakLoader";
@@ -67,6 +68,10 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
   const [editingSection, setEditingSection] = useState<string | null>(null);
   const [savingSection, setSavingSection] = useState<string | null>(null);
   const [reopening, setReopening] = useState(false);
+  const [isExtendingDate, setIsExtendingDate] = useState(false);
+  const [extendDueDateValue, setExtendDueDateValue] = useState("");
+  const [extendReason, setExtendReason] = useState("");
+  const [extendingSubmitting, setExtendingSubmitting] = useState(false);
   const { hasPermission } = usePermissions();
   const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState(searchParams.get('tab') || "details");
@@ -569,9 +574,10 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
   const handleEffortChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
     const newFormData = { ...formData, estimated_effort: val };
-    
+    const isAlreadyExtended = Boolean(extractDateExtension(requirement)?.isExtended);
+
     const days = parseInt(val, 10);
-    if (!isNaN(days) && days > 0) {
+    if (!isAlreadyExtended && !isNaN(days) && days > 0) {
       const startStr = formData.start_date || todayIST();
       if (!formData.start_date) {
         newFormData.start_date = startStr;
@@ -2337,73 +2343,253 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                 {renderSectionControls('timelines')}
               </div>
 
-              <div className="p-5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-                  <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border justify-center min-h-[76px]">
-                    <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-accent-soft-text" /> Start date <span className="text-danger">*</span>
-                    </span>
-                    {editTimelines ? (
-                      <AppInput type="date" value={formData.start_date} onChange={(e) => handleDateChange('start_date', e.target.value)} className="w-full" />
-                    ) : (
-                      <span className="theme-data-value text-foreground truncate tabular">
-                        {formatDate(formData.start_date || requirement.start_date, 'Not set')}
-                      </span>
-                    )}
-                  </div>
+              <div className="p-5 space-y-4">
+                {(() => {
+                  const extInfo = extractDateExtension(requirement);
+                  const isAlreadyExtended = Boolean(extInfo?.isExtended);
+                  const displayStartDate = isAlreadyExtended
+                    ? (extInfo?.originalStartDate || requirement.start_date)
+                    : (formData.start_date || requirement.start_date);
+                  const displayOrigEndDate = isAlreadyExtended
+                    ? (extInfo?.originalEndDate || requirement.due_date || requirement.expected_completion_date)
+                    : (formData.due_date || requirement.due_date || requirement.expected_completion_date);
+                  const todayStr = todayIST();
+                  const currentActiveDueStr = toISTDateString(requirement.due_date || requirement.expected_completion_date);
+                  const minExtendedDue =
+                    currentActiveDueStr && currentActiveDueStr >= todayStr
+                      ? addDaysCalendar(currentActiveDueStr, 1)
+                      : todayStr;
+                  const origDueCompareStr = toISTDateString(displayOrigEndDate) || todayStr;
+                  const previewDaysAdded = extendDueDateValue
+                    ? Math.max(0, diffDaysCalendar(origDueCompareStr, extendDueDateValue))
+                    : null;
 
-                  <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border justify-center min-h-[76px]">
-                    <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-accent-soft-text" /> Due date <span className="text-danger">*</span>
-                    </span>
-                    {editTimelines ? (
-                      <AppInput type="date" min={formData.start_date || undefined} value={formData.due_date} onChange={(e) => handleDateChange('due_date', e.target.value)} className="w-full" />
-                    ) : (
-                      <span className="theme-data-value text-foreground truncate tabular">
-                        {formatDate(formData.due_date || requirement.due_date || requirement.expected_completion_date, 'Not set')}
-                      </span>
-                    )}
-                  </div>
+                  return (
+                    <>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+                        <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border justify-center min-h-[76px]">
+                          <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
+                            <Calendar className="w-3.5 h-3.5 text-accent-soft-text" />
+                            {isAlreadyExtended ? "Original start date" : "Start date"} <span className="text-danger">*</span>
+                          </span>
+                          {editTimelines && !isAlreadyExtended ? (
+                            <AppInput type="date" value={formData.start_date} onChange={(e) => handleDateChange('start_date', e.target.value)} className="w-full" />
+                          ) : (
+                            <span className="theme-data-value text-foreground truncate tabular">
+                              {formatDate(displayStartDate, 'Not set')}
+                            </span>
+                          )}
+                        </div>
 
-                  <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border justify-center min-h-[76px]">
-                    <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
-                      <Hourglass className="w-3.5 h-3.5 text-accent-soft-text" /> Estimated effort (days) <span className="text-danger">*</span>
-                    </span>
-                    {editTimelines ? (
-                      <AppInput type="number" min="1" value={formData.estimated_effort} onChange={handleEffortChange} className="w-full" placeholder="e.g. 5" />
-                    ) : (
-                      <span className="theme-data-value text-foreground truncate tabular">
-                        {formData.estimated_effort ? `${formData.estimated_effort} days` : '—'}
-                      </span>
-                    )}
-                  </div>
+                        <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border justify-center min-h-[76px]">
+                          <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
+                            <Calendar className="w-3.5 h-3.5 text-accent-soft-text" />
+                            {isAlreadyExtended ? "Original due date" : "Due date"} <span className="text-danger">*</span>
+                          </span>
+                          {editTimelines && !isAlreadyExtended ? (
+                            <AppInput type="date" min={formData.start_date || undefined} value={formData.due_date} onChange={(e) => handleDateChange('due_date', e.target.value)} className="w-full" />
+                          ) : (
+                            <span className="theme-data-value text-foreground truncate tabular">
+                              {formatDate(displayOrigEndDate, 'Not set')}
+                            </span>
+                          )}
+                        </div>
 
-                  <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border justify-center min-h-[76px]">
-                    <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
-                      <Briefcase className="w-3.5 h-3.5 text-accent-soft-text" /> Estimated cost (₹)
-                    </span>
-                    {editTimelines ? (
-                      <AppInput type="number" placeholder="e.g. 50000" value={formData.estimated_cost} onChange={(e) => handleUpdateField('estimated_cost', e.target.value)} className="w-full" />
-                    ) : (
-                      <span className="theme-data-value text-foreground truncate tabular">
-                        {formData.estimated_cost ? `₹${formData.estimated_cost}` : '—'}
-                      </span>
-                    )}
-                  </div>
+                        <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border justify-center min-h-[76px]">
+                          <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
+                            <Hourglass className="w-3.5 h-3.5 text-accent-soft-text" /> Estimated effort (days) <span className="text-danger">*</span>
+                          </span>
+                          {editTimelines ? (
+                            <AppInput type="number" min="1" value={formData.estimated_effort} onChange={handleEffortChange} className="w-full" placeholder="e.g. 5" />
+                          ) : (
+                            <span className="theme-data-value text-foreground truncate tabular">
+                              {formData.estimated_effort ? `${formData.estimated_effort} days` : '—'}
+                            </span>
+                          )}
+                        </div>
 
-                  <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border justify-center min-h-[76px]">
-                    <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
-                      <Users className="w-3.5 h-3.5 text-accent-soft-text" /> Estimated resources
-                    </span>
-                    {editTimelines ? (
-                      <AppInput placeholder="e.g. 2 Developers" value={formData.estimated_resources} onChange={(e) => handleUpdateField('estimated_resources', e.target.value)} className="w-full" />
-                    ) : (
-                      <span className="theme-data-value text-foreground truncate">
-                        {formData.estimated_resources || '—'}
-                      </span>
-                    )}
-                  </div>
-                </div>
+                        <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border justify-center min-h-[76px]">
+                          <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
+                            <Briefcase className="w-3.5 h-3.5 text-accent-soft-text" /> Estimated cost (₹)
+                          </span>
+                          {editTimelines ? (
+                            <AppInput type="number" placeholder="e.g. 50000" value={formData.estimated_cost} onChange={(e) => handleUpdateField('estimated_cost', e.target.value)} className="w-full" />
+                          ) : (
+                            <span className="theme-data-value text-foreground truncate tabular">
+                              {formData.estimated_cost ? `₹${formData.estimated_cost}` : '—'}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border justify-center min-h-[76px]">
+                          <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
+                            <Users className="w-3.5 h-3.5 text-accent-soft-text" /> Estimated resources
+                          </span>
+                          {editTimelines ? (
+                            <AppInput placeholder="e.g. 2 Developers" value={formData.estimated_resources} onChange={(e) => handleUpdateField('estimated_resources', e.target.value)} className="w-full" />
+                          ) : (
+                            <span className="theme-data-value text-foreground truncate">
+                              {formData.estimated_resources || '—'}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {isAlreadyExtended && extInfo && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning-border bg-warning-soft/35 px-4 py-3 text-xs">
+                          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+                            <span className="font-semibold text-warning-text">Extended schedule</span>
+                            <span className="text-muted">
+                              Extended start date:{" "}
+                              <strong className="font-medium text-foreground tabular-nums">
+                                {extInfo.extendedStartDate ? formatDate(extInfo.extendedStartDate) : "—"}
+                              </strong>
+                            </span>
+                            <span className="text-muted">
+                              Extended due date:{" "}
+                              <strong className="font-semibold text-warning-text tabular-nums">
+                                {extInfo.extendedEndDate ? formatDate(extInfo.extendedEndDate) : "—"}
+                              </strong>
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded border border-warning-border bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning-text tabular-nums">
+                              Extended by +{extInfo.extendedDays} {extInfo.extendedDays === 1 ? "day" : "days"}
+                            </span>
+                            {extInfo.lastExtendedByName && (
+                              <span className="text-[11px] text-muted">By {extInfo.lastExtendedByName}</span>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {canEditSections && !isClosedOrTerminal && (
+                        <div className="pt-1 space-y-3">
+                          <label className="inline-flex items-center gap-2 cursor-pointer select-none text-[13px] font-medium text-foreground">
+                            <input
+                              type="checkbox"
+                              checked={isExtendingDate}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setIsExtendingDate(checked);
+                                if (checked) {
+                                  setExtendDueDateValue(minExtendedDue);
+                                } else {
+                                  setExtendDueDateValue("");
+                                  setExtendReason("");
+                                }
+                              }}
+                              className="h-4 w-4 rounded border-border accent-primary shrink-0"
+                            />
+                            <span>Extend due date</span>
+                          </label>
+
+                          {isExtendingDate && (
+                            <div className="rounded-xl border border-warning-border bg-warning-soft/35 p-4 space-y-3">
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div className="flex flex-col justify-center rounded-lg border border-border bg-surface px-3 py-2">
+                                  <span className="text-[11.5px] font-medium text-muted">New extended start date</span>
+                                  <span className="mt-1 text-[13px] font-medium text-foreground tabular-nums">
+                                    {formatDate(todayStr)} <span className="text-[11px] text-muted">(Today)</span>
+                                  </span>
+                                </div>
+                                <div className="space-y-1">
+                                  <label className="block text-[11.5px] font-medium text-subtle">
+                                    Extended due date <span className="text-danger-text">*</span>
+                                  </label>
+                                  <AppInput
+                                    type="date"
+                                    min={minExtendedDue}
+                                    value={extendDueDateValue}
+                                    onChange={(e) => setExtendDueDateValue(e.target.value)}
+                                    className="w-full tabular-nums"
+                                  />
+                                </div>
+                                <div className="space-y-1">
+                                  <label className="block text-[11.5px] font-medium text-subtle">
+                                    Reason (optional)
+                                  </label>
+                                  <AppInput
+                                    type="text"
+                                    value={extendReason}
+                                    onChange={(e) => setExtendReason(e.target.value)}
+                                    placeholder="Reason for extending due date…"
+                                    className="w-full"
+                                  />
+                                </div>
+                              </div>
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                <span className="text-[12px] font-medium text-warning-text tabular-nums">
+                                  {previewDaysAdded !== null
+                                    ? `Will extend by +${previewDaysAdded} ${previewDaysAdded === 1 ? "day" : "days"} vs original (${displayOrigEndDate ? formatDate(displayOrigEndDate) : "today"})`
+                                    : "Select the new extended due date"}
+                                </span>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <AppButton
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    disabled={extendingSubmitting}
+                                    onClick={() => {
+                                      setIsExtendingDate(false);
+                                      setExtendDueDateValue("");
+                                      setExtendReason("");
+                                    }}
+                                  >
+                                    Cancel
+                                  </AppButton>
+                                  <AppButton
+                                    type="button"
+                                    size="sm"
+                                    variant="primary"
+                                    disabled={!extendDueDateValue || extendingSubmitting}
+                                    onClick={async () => {
+                                      setExtendingSubmitting(true);
+                                      try {
+                                        const { extendRequirementDueDate, fetchRequirementAuditLogs } = await import("@/lib/actions/requirements");
+                                        const res = await extendRequirementDueDate({
+                                          reqId: requirement.id,
+                                          extendedEndDate: extendDueDateValue,
+                                          reason: extendReason,
+                                        });
+                                        if (res?.error) {
+                                          toast.error(res.error);
+                                          return;
+                                        }
+                                        if (res?.requirement) {
+                                          setRequirement((prev: any) => ({ ...prev, ...res.requirement }));
+                                          const newDueStr = toISTDateString(res.requirement.due_date || res.requirement.extended_end_date) || "";
+                                          setFormData((prev: any) => ({
+                                            ...prev,
+                                            due_date: newDueStr,
+                                            expected_completion_date: newDueStr,
+                                          }));
+                                        }
+                                        const updatedLogs = await fetchRequirementAuditLogs(requirement.id);
+                                        if (Array.isArray(updatedLogs)) setAuditLogs(updatedLogs);
+                                        setIsExtendingDate(false);
+                                        setExtendDueDateValue("");
+                                        setExtendReason("");
+                                        toast.success("Due date extended");
+                                        router.refresh();
+                                      } catch (err: any) {
+                                        toast.error(sanitizeErrorMessage(err) || "Failed to extend due date");
+                                      } finally {
+                                        setExtendingSubmitting(false);
+                                      }
+                                    }}
+                                  >
+                                    {extendingSubmitting ? "Saving…" : "Extend date"}
+                                  </AppButton>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             </AppCard>
 
@@ -3023,7 +3209,30 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                       <div className="ml-8 text-xs text-subtle">
                         Performed by <span className="font-semibold text-foreground">{log.user?.full_name || 'System'}</span>
                       </div>
-                      {log.new_value && (
+                      {log.event_type === 'DATE_EXTENDED' && log.new_value ? (
+                        <div className="ml-8 mt-2 p-3 bg-warning-soft/35 rounded-md text-xs border border-warning-border space-y-1">
+                          <div className="flex flex-wrap items-center gap-2 text-foreground">
+                            <span>
+                              Due date changed from{' '}
+                              <span className="font-medium line-through text-muted">
+                                {formatDate(log.old_value?.previous_due_date || log.old_value?.original_end_date)}
+                              </span>{' '}
+                              to{' '}
+                              <span className="font-semibold text-warning-text">
+                                {formatDate(log.new_value?.extended_end_date)}
+                              </span>
+                            </span>
+                            {Number(log.new_value?.extended_days || 0) > 0 && (
+                              <span className="rounded border border-warning-border bg-warning-soft px-1.5 py-0.5 text-[11px] font-semibold text-warning-text tabular-nums">
+                                +{log.new_value.extended_days}d vs original ({formatDate(log.old_value?.original_end_date)})
+                              </span>
+                            )}
+                          </div>
+                          {log.new_value?.remark && (
+                            <p className="italic text-subtle">&ldquo;{String(log.new_value.remark)}&rdquo;</p>
+                          )}
+                        </div>
+                      ) : log.new_value && (
                         <div className="ml-8 mt-2 p-3 bg-surface rounded-md text-xs text-subtle border border-border font-mono">
                           {typeof log.new_value === 'string' ? (
                             <span className="whitespace-pre-wrap">{log.new_value}</span>

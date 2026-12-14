@@ -5,7 +5,7 @@ import { AppCard, AppCardContent, AppCardHeader, AppCardTitle } from '@/componen
 import { useTheme } from '@/components/theme/ThemeProvider';
 import { Activity, Clock, CheckCircle2, AlertCircle, PlayCircle, Send, ArrowRight, Tag } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
-import { formatDateTime } from "@/components/ui/data";
+import { formatDate, formatDateTime } from "@/components/ui/data";
 
 export function RequirementAuditTrail({ requirementId }: { requirementId: string }) {
   const { isLight: isLightMode } = useTheme();
@@ -41,6 +41,7 @@ export function RequirementAuditTrail({ requirementId }: { requirementId: string
 
   const getEventIcon = (type: string) => {
     if (type.includes('APPROVAL')) return <CheckCircle2 className="w-4 h-4 text-success-text" />;
+    if (type === 'DATE_EXTENDED') return <Clock className="w-4 h-4 text-warning-text" />;
     if (type.includes('ESCALATION')) return <AlertCircle className="w-4 h-4 text-danger-text" />;
     if (type.includes('INITIATED') || type.includes('CREATED')) return <PlayCircle className="w-4 h-4 text-theme-icon" />;
     if (type === 'FIELD_CHANGED') return <Tag className="w-4 h-4 text-accent-soft-text" />;
@@ -65,7 +66,8 @@ export function RequirementAuditTrail({ requirementId }: { requirementId: string
           ) : (
             <div className="relative border-l border-theme-btn-primary/20 ml-3 space-y-6 pb-4">
               {events.map((ev) => {
-                const isFieldChange = ev.event_type === 'FIELD_CHANGED' || (ev.new_value?.field_name && ev.event_type !== 'STATUS_CHANGE');
+                const isDateExtended = ev.event_type === 'DATE_EXTENDED';
+                const isFieldChange = !isDateExtended && (ev.event_type === 'FIELD_CHANGED' || (ev.new_value?.field_name && ev.event_type !== 'STATUS_CHANGE'));
                 const isStatusChange = ev.event_type === 'STATUS_CHANGE';
                 const fieldName = ev.new_value?.field_name || ev.old_value?.field_name;
                 const oldVal = ev.old_value?.old_val ?? ev.old_value?.old_status_name;
@@ -83,13 +85,20 @@ export function RequirementAuditTrail({ requirementId }: { requirementId: string
                       <div className="flex justify-between items-start gap-2">
                         <div className="flex items-center gap-2 flex-wrap">
                           <h4 className="text-sm font-bold text-foreground">
-                            {isFieldChange
+                            {isDateExtended
+                              ? 'Due date extended'
+                              : isFieldChange
                               ? `${fieldName || 'Field'} changed`
                               : isStatusChange
                               ? 'Status updated'
                               : ev.event_type.replace(/_/g, ' ')}
                           </h4>
-                          {fieldName && !isStatusChange && (
+                          {isDateExtended && Number(ev.new_value?.extended_days || 0) > 0 && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold border border-warning-border bg-warning-soft text-warning-text tabular-nums">
+                              +{ev.new_value.extended_days}d
+                            </span>
+                          )}
+                          {!isDateExtended && fieldName && !isStatusChange && (
                             <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold bg-accent-soft text-accent-soft-text">
                               {fieldName}
                             </span>
@@ -100,8 +109,22 @@ export function RequirementAuditTrail({ requirementId }: { requirementId: string
                         </span>
                       </div>
 
-                      {/* Field or status value transition */}
-                      {(isFieldChange || isStatusChange) && (oldVal !== undefined || newVal !== undefined) ? (
+                      {isDateExtended ? (
+                        <div className="text-xs text-muted flex items-center gap-1.5 flex-wrap my-0.5">
+                          <span className="line-through text-muted opacity-80">
+                            {formatDate(ev.old_value?.previous_due_date || ev.old_value?.original_end_date)}
+                          </span>
+                          <ArrowRight className="h-3 w-3 text-muted inline shrink-0" />
+                          <span className="font-semibold text-warning-text">
+                            {formatDate(ev.new_value?.extended_end_date)}
+                          </span>
+                          {ev.old_value?.original_end_date && (
+                            <span className="text-[11px] text-muted">
+                              (vs original {formatDate(ev.old_value.original_end_date)})
+                            </span>
+                          )}
+                        </div>
+                      ) : (isFieldChange || isStatusChange) && (oldVal !== undefined || newVal !== undefined) ? (
                         <div className="text-xs text-muted flex items-center gap-1.5 flex-wrap my-0.5">
                           {oldVal !== undefined && (
                             <span className="line-through text-muted opacity-80">{String(oldVal || 'None')}</span>
@@ -112,7 +135,7 @@ export function RequirementAuditTrail({ requirementId }: { requirementId: string
                       ) : null}
 
                       {/* Remarks or fallback message */}
-                      {ev.new_value?.message && !isFieldChange && (
+                      {ev.new_value?.message && !isFieldChange && !isDateExtended && (
                         <p className="text-xs text-muted">
                           {ev.new_value.message}
                         </p>

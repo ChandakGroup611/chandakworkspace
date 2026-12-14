@@ -7,6 +7,8 @@ import { X, Save, Loader2 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { sanitizeErrorMessage } from "@/lib/utils";
 import { toISTDateString } from "@/lib/utils/date-utils";
+import { extractDateExtension, DateExtensionInfo } from "@/lib/utils/date-extension";
+import { formatDate } from "@/components/ui/data";
 
 interface EditRequirementModalProps {
   reqId: string;
@@ -19,6 +21,7 @@ export function EditRequirementModal({ reqId, onClose, onSuccess }: EditRequirem
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("general");
+  const [extensionInfo, setExtensionInfo] = useState<DateExtensionInfo | null>(null);
   
   const [formData, setFormData] = useState<any>({
     title: "",
@@ -55,6 +58,7 @@ export function EditRequirementModal({ reqId, onClose, onSuccess }: EditRequirem
         ]);
 
         if (reqRes.data) {
+          setExtensionInfo(extractDateExtension(reqRes.data));
           setFormData({
             title: reqRes.data.title || "",
             priority_id: reqRes.data.priority_id || "",
@@ -276,24 +280,37 @@ export function EditRequirementModal({ reqId, onClose, onSuccess }: EditRequirem
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                      <label className="theme-label block">Start date</label>
+                      <label className="theme-label block">
+                        {extensionInfo?.isExtended ? "Original start date" : "Start date"}
+                      </label>
                       <input
                         type="date"
-                        value={formData.start_date}
+                        disabled={Boolean(extensionInfo?.isExtended)}
+                        value={extensionInfo?.isExtended ? (extensionInfo.originalStartDate || formData.start_date) : formData.start_date}
                         onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
-                        className="w-full px-3 py-2 bg-elevated border border-border rounded-lg focus:ring-1 focus:ring-theme-btn-primary focus:border-theme-btn-primary text-sm text-foreground outline-none"
+                        className="w-full px-3 py-2 bg-elevated border border-border rounded-lg focus:ring-1 focus:ring-theme-btn-primary focus:border-theme-btn-primary text-sm text-foreground outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="theme-label block">Target completion</label>
+                      <label className="theme-label block">
+                        {extensionInfo?.isExtended ? "Original due date" : "Target completion"}
+                      </label>
                       <input
                         type="date"
-                        value={formData.expected_completion_date}
+                        disabled={Boolean(extensionInfo?.isExtended)}
+                        value={extensionInfo?.isExtended ? (extensionInfo.originalEndDate || formData.expected_completion_date) : formData.expected_completion_date}
                         onChange={(e) => setFormData({ ...formData, expected_completion_date: e.target.value })}
-                        className="w-full px-3 py-2 bg-elevated border border-border rounded-lg focus:ring-1 focus:ring-theme-btn-primary focus:border-theme-btn-primary text-sm text-foreground outline-none"
+                        className="w-full px-3 py-2 bg-elevated border border-border rounded-lg focus:ring-1 focus:ring-theme-btn-primary focus:border-theme-btn-primary text-sm text-foreground outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                       />
                     </div>
                   </div>
+                  {extensionInfo?.isExtended && (
+                    <div className="rounded-lg border border-warning-border bg-warning-soft/35 px-3 py-2 text-xs text-warning-text">
+                      Extended by +{extensionInfo.extendedDays} {extensionInfo.extendedDays === 1 ? "day" : "days"} to{" "}
+                      <strong>{extensionInfo.extendedEndDate ? formatDate(extensionInfo.extendedEndDate) : "—"}</strong>.
+                      Use <strong>Extend due date</strong> on the requirement page.
+                    </div>
+                  )}
                 </div>
               )}
 

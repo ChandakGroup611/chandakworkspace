@@ -113,6 +113,15 @@ export interface LiaisonTask {
   linked_documents: string[];
   completed_at: string | null;
   next_task_id?: string | null;
+  original_start_date?: string | null;
+  original_end_date?: string | null;
+  extended_start_date?: string | null;
+  extended_end_date?: string | null;
+  extended_days?: number;
+  extension_count?: number;
+  last_extended_at?: string | null;
+  last_extended_by?: string | null;
+  last_extended_by_name?: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;

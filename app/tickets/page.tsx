@@ -41,7 +41,8 @@ import {
   AppTableRow
 } from "@/components/ui/AppTable";
 import { AppBadge } from "@/components/ui/AppBadge";
-import { StatusBadge, PriorityIndicator, DateCell, UserCell, statusTone } from "@/components/ui/data";
+import { StatusBadge, PriorityIndicator, DateCell, DueDateCell, UserCell, statusTone } from "@/components/ui/data";
+import { extractDateExtension } from "@/lib/utils/date-extension";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { MultiSelectFilter } from "@/components/ui/MultiSelectFilter";
 import { cn } from "@/lib/utils";
@@ -982,8 +983,13 @@ function TicketsPageContent() {
                           <PriorityIndicator priority={ticket.priorityObj?.name} className="text-xs" />
                           {ticket.departmentObj?.name && <span className="truncate">{ticket.departmentObj.name}</span>}
                           {ticket.due_date && (
-                            <span className={cn("ml-auto text-[11px]", overdue ? "font-bold text-danger" : "text-subtle")}>
-                              Due: {formatDate(ticket.due_date)}
+                            <span className="ml-auto inline-flex items-center gap-1">
+                              <span className="text-[11px] text-muted">Due:</span>
+                              <DueDateCell
+                                value={ticket.due_date}
+                                done={Boolean(ticket.statusObj?.is_terminal || ticket.statusObj?.code === "ST_RESOLVED" || ticket.statusObj?.code === "ST_CLOSED")}
+                                extension={extractDateExtension(ticket)}
+                              />
                             </span>
                           )}
                         </div>
@@ -1090,9 +1096,11 @@ function TicketsPageContent() {
                             </AppTableCell>
 
                             <AppTableCell className="whitespace-nowrap text-xs">
-                              <span className={cn(overdue ? "font-bold text-danger" : "text-subtle")}>
-                                {formatDate(ticket.due_date)}
-                              </span>
+                              <DueDateCell
+                                value={ticket.due_date}
+                                done={Boolean(ticket.statusObj?.is_terminal || ticket.statusObj?.code === "ST_RESOLVED" || ticket.statusObj?.code === "ST_CLOSED")}
+                                extension={extractDateExtension(ticket)}
+                              />
                             </AppTableCell>
 
                             <AppTableCell className="whitespace-nowrap text-xs">

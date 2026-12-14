@@ -4,6 +4,8 @@ import { Plus } from "lucide-react";
 import { ErrorState, EmptyState } from "@/components/ui/feedback/States";
 import { CaseEditButton, CaseHistory, CaseStatusSelect, ReplanButton, StageList } from "@/components/liaison/CaseClient";
 import { Card, DueChip, StatusBadge, fmtDate } from "@/components/liaison/bits";
+import { DueDateCell } from "@/components/ui/data";
+import { extractDateExtension } from "@/lib/utils/date-extension";
 import { Avatar, RecordHero } from "@/components/liaison/RecordHero";
 import { CaseTimeline } from "@/components/liaison/CaseTimeline";
 import { getCaseRegisters, getLiaisonCase, getLiaisonContext, getLiaisonLookups } from "@/lib/actions/liaison";
@@ -67,7 +69,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
           ["Progress", `${done} of ${d.stages.length} stages`],
           ["Open tasks", String(openTasks.length)],
           ["Started", fmtDate(c.start_date as string | null)],
-          ["Target", fmtDate(c.target_date as string | null)],
+          ["Target", c.target_date ? <DueDateCell key="t" value={c.target_date} done={c.status === "Closed" || c.status === "Dropped"} extension={extractDateExtension(c)} /> : "—"],
         ]}
       >
         {d.stages.length > 0 && (
@@ -110,7 +112,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
                       <span className="text-[13.5px] font-medium text-foreground">{t.title}</span>
                       <span className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
                         T-{t.task_no} · {t.owner_name}
-                        <DueChip due={t.due_date} done={false} />
+                        <DueChip due={t.due_date} done={false} extension={extractDateExtension(t)} />
                       </span>
                     </Link>
                   </li>

@@ -5,6 +5,7 @@ import ListFilters from "@/components/meet/lists/ListFilters";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { DueChip, PriorityBadge, StatusBadge } from "@/components/liaison/bits";
+import { extractDateExtension } from "@/lib/utils/date-extension";
 import { getLiaisonContext, getLiaisonLookups, listDeletedLiaisonTasks, listLiaisonTasks, type TaskFilters } from "@/lib/actions/liaison";
 import { TASK_STATUSES } from "@/lib/liaison/constants";
 import { todayIST } from "@/lib/utils/date-utils";
@@ -120,7 +121,7 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
                     <td className="px-3 py-2.5 text-subtle">{t.owner_name}</td>
                     <td className="px-3 py-2.5"><PriorityBadge priority={t.priority} /></td>
                     <td className="px-3 py-2.5"><StatusBadge status={t.status} /></td>
-                    <td className="px-4 py-2.5"><DueChip due={t.due_date} done={t.status === "Done"} /></td>
+                    <td className="px-4 py-2.5"><DueChip due={t.due_date} done={t.status === "Done"} extension={extractDateExtension(t)} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -134,7 +135,7 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
                   <p className="mt-0.5 text-[14px] font-medium text-foreground">{t.title}</p>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <StatusBadge status={t.status} />
-                    <DueChip due={t.due_date} done={t.status === "Done"} />
+                    <DueChip due={t.due_date} done={t.status === "Done"} extension={extractDateExtension(t)} />
                     <span className="text-[12.5px] text-subtle">{t.owner_name}</span>
                   </div>
                 </Link>

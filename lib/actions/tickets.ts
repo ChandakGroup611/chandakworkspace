@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { queueBusinessEvent } from "@/lib/actions/notification-engine";
 import { todayIST, toISTDateString, toISTNoonTimestamp, isOverdue } from "@/lib/utils/date-utils";
+import { computeDateExtensionPayload } from "@/lib/utils/date-extension";
 
 import { hasPermission } from "@/lib/permissions";
 
@@ -454,7 +455,18 @@ export async function updateTicketDetails(ticketId: string, payload: {
       }
       updateData.priority_id = cleanedPrio;
     }
-    if (payload.due_date !== undefined) updateData.due_date = payload.due_date ? toISTNoonTimestamp(payload.due_date) : null;
+    if (Number((existingTicket as any).extension_count || 0) > 0 && payload.due_date !== undefined) {
+      const nextDueStr = toISTDateString(payload.due_date) || "";
+      const curDueStr = toISTDateString(existingTicket.due_date) || "";
+      if (nextDueStr !== curDueStr) {
+        return {
+          success: false,
+          error: "Original due date is locked after extension. Use Extend due date to update the schedule.",
+        };
+      }
+    } else if (payload.due_date !== undefined) {
+      updateData.due_date = payload.due_date ? toISTNoonTimestamp(payload.due_date) : null;
+    }
     if (payload.custom_fields !== undefined) updateData.custom_fields = payload.custom_fields;
 
     let updatedTicket: any = null;
@@ -848,6 +860,22 @@ export async function fetchTicketDashboardData(filters?: { searchQuery?: string,
   const issueTypes = byScope(typeRes.data);
 
   const tickets = await ticketsPromise;
+
+  if (Array.isArray(tickets) && tickets.length > 0) {
+    const extUserIds = Array.from(new Set(tickets.map((t: any) => t?.last_extended_by).filter(Boolean)));
+    if (extUserIds.length > 0) {
+      const { data: extUsers } = await supabaseAdmin
+        .from('user_master')
+        .select('id, full_name')
+        .in('id', extUserIds);
+      const extMap = new Map((extUsers || []).map((u: any) => [u.id, u.full_name]));
+      tickets.forEach((t: any) => {
+        if (t?.last_extended_by) {
+          t.last_extended_by_name = extMap.get(t.last_extended_by) || null;
+        }
+      });
+    }
+  }
 
   return {
     tickets: tickets || [],
@@ -1564,7 +1592,230 @@ export async function fetchSingleTicketDetails(ticketId: string) {
     if (!allowed) return null;
   }
 
+  if ((data as any).last_extended_by) {
+    const { data: extActor } = await supabaseAdmin
+      .from('user_master')
+      .select('full_name')
+      .eq('id', (data as any).last_extended_by)
+      .maybeSingle();
+    if (extActor?.full_name) {
+      (data as any).last_extended_by_name = extActor.full_name;
+    }
+  }
+
   return data;
+}
+
+/**
+ * Extends a ticket's due date while preserving original_start_date / original_end_date,
+ * locking extended_start_date = today (IST), resetting active ticket_sla_trackers breach flags,
+ * and writing DATE_EXTENDED logs across ticket_activity_stream, ticket_audit_logs, and activity_events.
+ */
+export async function extendTicketDueDate({
+  ticketId,
+  extendedEndDate,
+  reason,
+}: {
+  ticketId: string;
+  extendedEndDate: string;
+  reason?: string;
+}): Promise<{ success: boolean; ticket?: any; error?: string }> {
+  try {
+    const cookieStore = await cookies();
+    const supabase = createServerClient(cookieStore);
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) {
+      return { success: false, error: "Unauthenticated. Please log in first." };
+    }
+
+    const { supabaseAdmin } = await import('@/lib/supabase/service_role');
+    const { data: existingTicket, error: fetchErr } = await supabaseAdmin
+      .from("tickets")
+      .select(`
+        id, code, title, creator_id, assignee_id, queue_owner_id,
+        created_at, due_date,
+        original_start_date, original_end_date,
+        extended_start_date, extended_end_date,
+        extended_days, extension_count,
+        status:status_master(is_closed, is_terminal, status_code)
+      `)
+      .eq("id", ticketId)
+      .eq("is_deleted", false)
+      .maybeSingle();
+
+    if (fetchErr || !existingTicket) {
+      return { success: false, error: "Ticket not found or already deleted." };
+    }
+
+    const isSuperAdmin = await hasPermission(user.id, "SUPER_ADMIN");
+    const hasUpdatePerm =
+      (await hasPermission(user.id, "TICKETS_MANAGE")) ||
+      (await hasPermission(user.id, "TICKETS_UPDATE")) ||
+      (await hasPermission(user.id, "TICKETS_EDIT"));
+    const isOwnerOrAssignee =
+      existingTicket.creator_id === user.id ||
+      existingTicket.assignee_id === user.id ||
+      existingTicket.queue_owner_id === user.id;
+
+    if (!isSuperAdmin && !hasUpdatePerm && !isOwnerOrAssignee) {
+      return { success: false, error: "You don't have permission to extend this ticket's due date." };
+    }
+
+    const stObj = Array.isArray((existingTicket as any).status)
+      ? (existingTicket as any).status[0]
+      : (existingTicket as any).status;
+    if (stObj?.is_closed || stObj?.is_terminal || stObj?.status_code === "ST_RESOLVED" || stObj?.status_code === "ST_CLOSED") {
+      return { success: false, error: "Cannot extend due date on a resolved or closed ticket." };
+    }
+
+    const todayStr = todayIST();
+    const prevDueStr = toISTDateString(existingTicket.due_date);
+    const computed = computeDateExtensionPayload({
+      todayStr,
+      newExtendedEndDate: extendedEndDate,
+      currentStartDate: existingTicket.created_at,
+      currentEndDate: existingTicket.due_date,
+      existingOriginalStart: existingTicket.original_start_date,
+      existingOriginalEnd: existingTicket.original_end_date,
+      existingExtensionCount: existingTicket.extension_count,
+    });
+    if ("error" in computed && computed.error) {
+      return { success: false, error: computed.error };
+    }
+    const ext = computed as Exclude<typeof computed, { error: string }>;
+
+    const newDueTs = toISTNoonTimestamp(ext.extended_end_date);
+    const nowIso = new Date().toISOString();
+    const cleanReason = reason?.trim() || null;
+
+    const { data: updated, error: updErr } = await supabaseAdmin
+      .from("tickets")
+      .update({
+        due_date: newDueTs,
+        original_start_date: ext.original_start_date,
+        original_end_date: ext.original_end_date,
+        extended_start_date: ext.extended_start_date,
+        extended_end_date: ext.extended_end_date,
+        extended_days: ext.extended_days,
+        extension_count: ext.extension_count,
+        last_extended_at: nowIso,
+        last_extended_by: user.id,
+        updated_at: nowIso,
+      })
+      .eq("id", ticketId)
+      .select("*")
+      .single();
+
+    if (updErr || !updated) {
+      return { success: false, error: `Failed to extend due date: ${updErr?.message || "Unknown error"}` };
+    }
+
+    try {
+      await supabaseAdmin
+        .from("ticket_sla_trackers")
+        .update({
+          resolution_breached: false,
+          escalation_triggered: false,
+          updated_at: nowIso,
+        })
+        .eq("ticket_id", ticketId);
+    } catch (slaErr) {
+      console.error("[extendTicketDueDate] Non-fatal SLA tracker reset error:", slaErr);
+    }
+
+    const { data: actorInfo } = await supabaseAdmin
+      .from("user_master")
+      .select("full_name")
+      .eq("id", user.id)
+      .maybeSingle();
+    const actorDisplayName = actorInfo?.full_name || user.email || "System User";
+
+    const fmtDisp = (d: string | null | undefined) => {
+      if (!d) return "None";
+      const parsed = new Date(d.length === 10 ? `${d}T12:00:00+05:30` : d);
+      if (Number.isNaN(parsed.getTime())) return String(d);
+      return parsed.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+    };
+
+    const prevDisp = fmtDisp(prevDueStr || ext.original_end_date);
+    const newDisp = fmtDisp(ext.extended_end_date);
+    const origDisp = fmtDisp(ext.original_end_date);
+    const diffs = [
+      {
+        field: "Due Date",
+        field_key: "due_date",
+        old_value: prevDisp,
+        new_value: `${newDisp} (+${ext.extended_days}d vs original ${origDisp})`,
+      },
+    ];
+    const actionSummary = `Due Date extended: ${prevDisp} → ${newDisp} (+${ext.extended_days} days vs original ${origDisp})`;
+    const auditBefore = {
+      diffs,
+      actor_name: actorDisplayName,
+      ticket_code: existingTicket.code,
+      previous_due_date: prevDueStr || ext.original_end_date,
+      original_start_date: ext.original_start_date,
+      original_end_date: ext.original_end_date,
+    };
+    const auditAfter = {
+      diffs,
+      actor_name: actorDisplayName,
+      ticket_code: existingTicket.code,
+      extended_start_date: ext.extended_start_date,
+      extended_end_date: ext.extended_end_date,
+      extended_days: ext.extended_days,
+      added_days: ext.added_days,
+      extension_count: ext.extension_count,
+      remark: cleanReason,
+    };
+
+    await Promise.all([
+      supabaseAdmin.from("ticket_activity_stream").insert([{
+        ticket_id: ticketId,
+        actor: user.id,
+        action: actionSummary,
+        event_type: "DATE_EXTENDED",
+        before_values: auditBefore,
+        after_values: auditAfter,
+        created_at: nowIso,
+      }]),
+      supabaseAdmin.from("ticket_audit_logs").insert([{
+        ticket_id: ticketId,
+        actor_id: user.id,
+        operation: "DATE_EXTENDED",
+        before_values: auditBefore,
+        after_values: auditAfter,
+        created_at: nowIso,
+      }]),
+      supabaseAdmin.from("activity_events").insert([{
+        module_type: "TICKET",
+        record_id: ticketId,
+        event_type: "DATE_EXTENDED",
+        old_value: auditBefore,
+        new_value: auditAfter,
+        performed_by: user.id,
+        performed_at: nowIso,
+      }]),
+    ]).catch((auditErr) => {
+      console.error("[extendTicketDueDate] Non-fatal audit write error:", auditErr);
+    });
+
+    revalidatePath("/tickets");
+    revalidatePath(`/tickets/${ticketId}`);
+    revalidatePath("/tickets/reports");
+    revalidatePath("/sla");
+
+    return {
+      success: true,
+      ticket: {
+        ...updated,
+        last_extended_by_name: actorDisplayName,
+      },
+    };
+  } catch (err: any) {
+    console.error("[extendTicketDueDate] Error:", err);
+    return { success: false, error: err?.message || "Failed to extend due date." };
+  }
 }
 
 export async function deleteTicket(ticketId: string, reason?: string) {

@@ -34,6 +34,8 @@ import { arrayMove, SortableContext, sortableKeyboardCoordinates, horizontalList
 import { CSS } from '@dnd-kit/utilities';
 import { EmptyState } from "@/components/ui/feedback/States";
 import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
+import { DueDateCell } from "@/components/ui/data";
+import { extractDateExtension } from "@/lib/utils/date-extension";
 
 const getSafeExternalUrl = (url: string | undefined | null) => {
   if (!url) return '#';
@@ -468,7 +470,13 @@ export default function ReportsClient() {
       case "workspace": return t.workspace || "—";
       case "department": return t.department || "—";
       case "priority": return t.priority !== "—" ? t.priority : "—";
-      case "due_date": return formatDate(t.end_date);
+      case "due_date": {
+        if (!t.end_date) return "—";
+        const ext = extractDateExtension(t);
+        return ext?.isExtended && ext.originalEndDate
+          ? `${formatDate(t.end_date)} (Extended +${ext.extendedDays}d from ${formatDate(ext.originalEndDate)})`
+          : formatDate(t.end_date);
+      }
       case "start_date": return formatDate(t.start_date);
       case "status": return t.status !== "—" ? t.status : "—";
       case "creator_name": return t.creator_name || "—";
@@ -824,7 +832,13 @@ export default function ReportsClient() {
                   )}
                 </div>
                 <div className="text-[11px] font-medium shrink-0">
-                  {item.end_date ? `Due: ${formatDate(item.end_date)}` : (item.created_at ? formatDate(item.created_at) : '')}
+                  {item.end_date ? (
+                    <DueDateCell
+                      value={item.end_date}
+                      done={item.status === "Closed" || item.status === "Completed"}
+                      extension={extractDateExtension(item)}
+                    />
+                  ) : (item.created_at ? formatDate(item.created_at) : '')}
                 </div>
               </div>
             </div>
@@ -900,7 +914,11 @@ export default function ReportsClient() {
                           );
                           case "due_date": return (
                             <AppTableCell key={col.field_id} className="text-subtle whitespace-nowrap">
-                              {formatDate(item.end_date)}
+                              <DueDateCell
+                                value={item.end_date}
+                                done={item.status === "Closed" || item.status === "Completed"}
+                                extension={extractDateExtension(item)}
+                              />
                             </AppTableCell>
                           );
                           case "start_date": return (

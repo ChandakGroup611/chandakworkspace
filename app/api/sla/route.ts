@@ -36,13 +36,19 @@ export async function GET(request: Request) {
           id, name, code, response_target_minutes, resolution_target_minutes, escalation_level
         ),
         ticket:tickets (
-          id, code, title, status:status_master(status_name, is_closed)
+          id, code, title, due_date,
+          original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at,
+          status:status_master(status_name, is_closed)
         ),
         task:tasks (
-          id, subject, status:status_master(status_name, is_closed)
+          id, subject, end_date,
+          original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at,
+          status:status_master(status_name, is_closed)
         ),
         requirement:requirements (
-          id, code, title, status:status_master(status_name, is_closed)
+          id, code, title, due_date,
+          original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at,
+          status:status_master(status_name, is_closed)
         )
       `);
 
@@ -94,12 +100,19 @@ export async function GET(request: Request) {
       const targetMinutes = t.policy.resolution_target_minutes || 60; // fallback 60m
       const totalPausedMinutes = t.total_paused_minutes || 0;
       
-      // Calculate due date based on SLA policy
-      // This is a naive calculation assuming 24x7. For business hours, a complex calendar engine is required.
       const msAllowed = targetMinutes * 60 * 1000;
       const msPaused = totalPausedMinutes * 60 * 1000;
-      const dueMs = createdDate.getTime() + msAllowed + msPaused;
-      const dueDate = new Date(dueMs);
+      const policyDueMs = createdDate.getTime() + msAllowed + msPaused;
+      const policyDueDate = new Date(policyDueMs);
+
+      const isExtended = Number(entity.extension_count || 0) > 0 && Boolean(entity.extended_end_date);
+      let dueDate = policyDueDate;
+      if (isExtended && entity.extended_end_date) {
+        const extDue = new Date(`${String(entity.extended_end_date).slice(0, 10)}T23:59:59+05:30`);
+        if (!Number.isNaN(extDue.getTime()) && extDue.getTime() > policyDueDate.getTime()) {
+          dueDate = extDue;
+        }
+      }
 
       const msRemaining = dueDate.getTime() - now.getTime();
       const hoursRemaining = msRemaining / (1000 * 60 * 60);
@@ -107,10 +120,11 @@ export async function GET(request: Request) {
       let status: "Healthy" | "Warning" | "Breached" = "Healthy";
       let tier = "Level 1";
 
+      const warningThresholdHours = isExtended ? 24 : (targetMinutes / 60) * 0.2;
       if (hoursRemaining < 0) {
         status = "Breached";
         tier = "Level 4";
-      } else if (hoursRemaining < (targetMinutes / 60) * 0.2) { // 20% time remaining = warning
+      } else if (hoursRemaining < warningThresholdHours) {
         status = "Warning";
         tier = "Level 2";
       }
@@ -137,7 +151,14 @@ export async function GET(request: Request) {
         escalationTier: tier,
         actionRecipient: t.policy.escalation_level,
         dueDate: dueDate.toISOString(),
-        isPaused: t.is_paused
+        isPaused: t.is_paused,
+        isExtended,
+        originalStartDate: entity.original_start_date || null,
+        originalEndDate: entity.original_end_date || null,
+        extendedStartDate: entity.extended_start_date || null,
+        extendedEndDate: entity.extended_end_date || null,
+        extendedDays: Number(entity.extended_days || 0),
+        extensionCount: Number(entity.extension_count || 0),
       });
     });
 

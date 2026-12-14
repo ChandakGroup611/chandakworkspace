@@ -6,7 +6,7 @@ import { AppCard } from "@/components/ui/AppCard";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppInput } from "@/components/ui/AppInput";
 import { useTheme } from "@/components/theme/ThemeProvider";
-import { Plus, X, Activity, Paperclip, LayoutTemplate, CalendarDays, Users, LayoutList, AlignLeft, Search, Eye, Download, ShieldCheck, Pencil, Check, Loader2 } from "lucide-react";
+import { Plus, X, Activity, Paperclip, LayoutTemplate, CalendarDays, Users, LayoutList, AlignLeft, Search, Eye, Download, ShieldCheck, Pencil, Check, Loader2, RefreshCw } from "lucide-react";
 import { fetchCustomFields, createCustomField, getDepartments, initializePendingTaskAttachmentUpload } from "@/lib/actions/tasks";
 import { validateFileSecurity } from "@/lib/security/file-guard";
 import { createClient as createBrowserClient } from "@/utils/supabase/client";
@@ -17,6 +17,14 @@ import TemplateManager from "@/components/tasks/TemplateManager";
 import { VoiceFieldBar } from "@/components/voice/VoiceFieldBar";
 import { matchMultipleOptionsByLabel, matchOptionByLabel, parseVoiceFields, type ParsedVoiceFields } from "@/lib/voice/field-parser";
 import { addDaysYYYYMMDD, diffDaysInclusiveYYYYMMDD, todayIST } from "@/lib/utils/date-utils";
+import {
+  diffDaysDateStr,
+  formatRecurrenceDateDisplay,
+  previewOccurrenceDates,
+  RECURRENCE_PERIOD_LABELS,
+  RECURRENCE_PERIOD_OPTIONS,
+  type RecurrenceFrequency,
+} from "@/lib/tasks/recurrence-dates";
 
 export default function TaskCreationWizard({ workspaceId, initialParentTaskId, initialTaskName, initialDescription, initialAttachments, onClose, onSuccess }: { workspaceId: string, initialParentTaskId?: string, initialTaskName?: string, initialDescription?: string, initialAttachments?: any[], onClose: () => void, onSuccess: (data: any) => void }) {
   const { isLight: isLightMode } = useTheme();
@@ -29,6 +37,10 @@ export default function TaskCreationWizard({ workspaceId, initialParentTaskId, i
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [dueDays, setDueDays] = useState("");
+  const [isRecurring, setIsRecurring] = useState(false);
+  const [recurrencePeriod, setRecurrencePeriod] = useState<RecurrenceFrequency>("DAILY");
+  const [recurrenceStartDate, setRecurrenceStartDate] = useState("");
+  const [recurrenceEndDate, setRecurrenceEndDate] = useState("");
 
   const handleDueDaysChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -276,19 +288,37 @@ export default function TaskCreationWizard({ workspaceId, initialParentTaskId, i
       return;
     }
 
-    if (!startDate || !endDate) {
+    const effectiveStartDate = startDate || (isRecurring ? recurrenceStartDate : "");
+    const effectiveEndDate = endDate || (isRecurring ? effectiveStartDate : "");
+
+    if (!effectiveStartDate || !effectiveEndDate) {
       toast.warning("Start date and target due date are mandatory.");
       return;
     }
 
-    if (startDate && startDate < localTodayString) {
+    if (effectiveStartDate && effectiveStartDate < localTodayString) {
       toast.error("Start Date cannot be less than the creation date (today).");
       return;
     }
 
-    if (startDate && endDate && endDate < startDate) {
+    if (effectiveStartDate && effectiveEndDate && effectiveEndDate < effectiveStartDate) {
       toast.error("Target Due Date cannot be earlier than the start date.");
       return;
+    }
+
+    if (isRecurring) {
+      if (!recurrencePeriod || !recurrenceStartDate || !recurrenceEndDate) {
+        toast.warning("Recurring period, recurrence start date, and recurrence end date are mandatory.");
+        return;
+      }
+      if (recurrenceStartDate < localTodayString) {
+        toast.error("Recurrence start date cannot be earlier than today.");
+        return;
+      }
+      if (recurrenceEndDate < recurrenceStartDate) {
+        toast.error("Recurrence end date cannot be earlier than recurrence start date.");
+        return;
+      }
     }
 
     if (!primaryAssignee && executors.length === 0) {
@@ -367,8 +397,8 @@ export default function TaskCreationWizard({ workspaceId, initialParentTaskId, i
         status_id: statusId,
         priority_id: priorityId,
         department_id: departmentId || null,
-        start_date: startDate,
-        end_date: endDate,
+        start_date: effectiveStartDate,
+        end_date: effectiveEndDate,
         due_days: dueDays ? parseInt(dueDays, 10) : null,
         parent_task_id: parentTaskId || null,
         sprint_id: sprintId || null,
@@ -376,7 +406,15 @@ export default function TaskCreationWizard({ workspaceId, initialParentTaskId, i
         participants,
         custom_fields: { ...fieldValues, tags: finalTags, link_url: linkUrl || null },
         checklist_items: finalChecklistItems,
-        attachments: uploadedAttachments
+        attachments: uploadedAttachments,
+        recurrence: isRecurring
+          ? {
+              enabled: true,
+              frequency: recurrencePeriod,
+              start_date: recurrenceStartDate,
+              end_date: recurrenceEndDate,
+            }
+          : undefined,
       });
     } catch (e: any) {
       console.error(e);
@@ -591,6 +629,144 @@ export default function TaskCreationWizard({ workspaceId, initialParentTaskId, i
                 <label className="text-xs font-semibold text-muted">External link (optional)</label>
                 <AppInput placeholder="https://..." value={linkUrl} onChange={e => setLinkUrl(e.target.value)} className={"bg-surface"} />
               </div>
+            </div>
+
+            {/* Task Recurring Configuration */}
+            <div className="rounded-xl border border-border bg-elevated/35 p-3.5 space-y-3">
+              <label className="flex min-h-10 sm:min-h-8 items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={isRecurring}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setIsRecurring(checked);
+                    if (checked) {
+                      const defaultRecStart = recurrenceStartDate || startDate || localTodayString;
+                      setRecurrenceStartDate(defaultRecStart);
+                      if (!startDate) setStartDate(defaultRecStart);
+                      if (!endDate) setEndDate(defaultRecStart);
+                    } else {
+                      setRecurrenceStartDate("");
+                      setRecurrenceEndDate("");
+                    }
+                  }}
+                  className="h-4 w-4 rounded border-border accent-primary shrink-0"
+                />
+                <RefreshCw className="h-4 w-4 text-theme-icon shrink-0" aria-hidden />
+                <span className="text-sm font-semibold text-foreground">Task recurring?</span>
+                <span className="text-xs text-muted">
+                  (Auto-create {initialParentTaskId ? "sub-tasks" : "tasks"} on schedule)
+                </span>
+              </label>
+
+              {isRecurring && (
+                <div className="space-y-3 border-t border-border/60 pt-3">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-muted">
+                      Recurring period <span className="text-danger">*</span>
+                    </label>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {RECURRENCE_PERIOD_OPTIONS.map((opt) => {
+                        const selected = recurrencePeriod === opt.value;
+                        return (
+                          <AppButton
+                            key={opt.value}
+                            type="button"
+                            size="sm"
+                            variant={selected ? "primary" : "secondary"}
+                            onClick={() => setRecurrencePeriod(opt.value)}
+                            className="min-h-10 sm:min-h-9 justify-center"
+                          >
+                            {opt.label}
+                          </AppButton>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-muted">
+                        Recurrence start date <span className="text-danger">*</span>
+                      </label>
+                      <AppInput
+                        type="date"
+                        min={localTodayString}
+                        value={recurrenceStartDate}
+                        onChange={(e) => {
+                          const nextStart = e.target.value;
+                          setRecurrenceStartDate(nextStart);
+                          if (!startDate && nextStart) setStartDate(nextStart);
+                          if (!endDate && nextStart) setEndDate(nextStart);
+                          if (recurrenceEndDate && nextStart && recurrenceEndDate < nextStart) {
+                            setRecurrenceEndDate(nextStart);
+                          }
+                        }}
+                        className="bg-surface"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-muted">
+                        Recurrence end date <span className="text-danger">*</span>
+                      </label>
+                      <AppInput
+                        type="date"
+                        min={recurrenceStartDate || localTodayString}
+                        value={recurrenceEndDate}
+                        onChange={(e) => setRecurrenceEndDate(e.target.value)}
+                        className="bg-surface"
+                      />
+                    </div>
+                  </div>
+
+                  {recurrenceStartDate && recurrenceEndDate && recurrenceEndDate >= recurrenceStartDate && (() => {
+                    const preview = previewOccurrenceDates(
+                      recurrenceStartDate,
+                      recurrenceEndDate,
+                      recurrencePeriod,
+                      4
+                    );
+                    const startsToday = recurrenceStartDate === localTodayString;
+                    const offsetDays =
+                      startDate && endDate && endDate >= startDate
+                        ? diffDaysDateStr(startDate, endDate)
+                        : 0;
+                    const offsetText =
+                      offsetDays === 0
+                        ? "Each occurrence due: same day"
+                        : `Each occurrence due: +${offsetDays} day${offsetDays > 1 ? "s" : ""} after start`;
+                    return (
+                      <div className="rounded-lg border border-info-border bg-info-soft/45 px-3 py-2 text-xs text-foreground space-y-1">
+                        <div className="font-medium">
+                          Auto-creates {RECURRENCE_PERIOD_LABELS[recurrencePeriod].toLowerCase()} from{" "}
+                          <span className="font-semibold">
+                            {formatRecurrenceDateDisplay(recurrenceStartDate)}
+                          </span>{" "}
+                          to{" "}
+                          <span className="font-semibold">
+                            {formatRecurrenceDateDisplay(recurrenceEndDate)}
+                          </span>{" "}
+                          ({preview.capped ? "1000+" : preview.totalCount}{" "}
+                          {preview.totalCount === 1 ? "occurrence" : "occurrences"}).
+                        </div>
+                        <div className="text-[11px] text-subtle">
+                          {startsToday
+                            ? "First occurrence creates immediately today; subsequent dates auto-create on schedule and stop after the end date."
+                            : `Scheduled only — 1st occurrence will auto-create on ${formatRecurrenceDateDisplay(recurrenceStartDate)}, and no tasks will be created after ${formatRecurrenceDateDisplay(recurrenceEndDate)}.`}{" "}
+                          · <span className="font-medium text-foreground">{offsetText}</span>
+                        </div>
+                        {preview.dates.length > 0 && (
+                          <div className="text-[11px] text-muted">
+                            Upcoming dates:{" "}
+                            {preview.dates.map(formatRecurrenceDateDisplay).join(" · ")}
+                            {preview.totalCount > preview.dates.length ? " · …" : ""}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
