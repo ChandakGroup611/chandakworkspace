@@ -109,15 +109,16 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
                       <span className="shrink-0 text-[12px] tabular-nums text-muted">{c.stages_done}/{c.stages_total}</span>
                     </div>
                     <div className="min-w-0">
-                      <p className="truncate text-[13.5px] font-semibold text-foreground">{c.current_stage ? `Step ${c.current_stage}` : c.stages_total ? "All steps closed" : "No steps planned"}</p>
+                      <p className="truncate text-[13.5px] font-semibold text-foreground">{closed ? `Milestone ${c.status.toLowerCase()}` : c.current_stage ? `Step ${c.current_stage}` : c.stages_total ? "All steps closed" : "No steps planned"}</p>
                       <p className="text-[12px] text-muted">{c.owner_name || "No owner"} · {c.open_tasks} open task{c.open_tasks === 1 ? "" : "s"}</p>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       {c.ball && !closed ? (
-                        <span className={`inline-flex h-6 max-w-full items-center truncate rounded-full px-2.5 text-[12px] font-semibold ${c.ball_is_authority ? "bg-warning-soft text-warning-text" : "bg-primary/10 text-primary"}`}>{c.ball}</span>
+                        <span className={`inline-flex h-6 max-w-full items-center truncate rounded-full px-2.5 text-[12px] font-semibold ${c.ball_is_authority && !c.also_with.length ? "bg-warning-soft text-warning-text" : "bg-primary/10 text-primary"}`}>{c.ball}</span>
                       ) : (
-                        <span className="text-[12px] text-muted">—</span>
+                        <span className="text-[12px] text-muted">{closed ? c.status : "—"}</span>
                       )}
+                      {c.also_with.length > 0 && <p className="mt-1 truncate text-[12px] font-medium text-warning-text">Also with {c.also_with.join(", ")}</p>}
                     </div>
                     <div>
                       {c.forecast_end || c.target_date ? (
@@ -144,15 +145,26 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
 /** Mini step tracker for a list row: a dot per step, filled up to where the milestone is, ◆ for key milestones. */
 function MiniTrack({ track }: { track: CaseRow["track"] }) {
   if (!track.length) return <span className="text-[12px] text-muted">No steps</span>;
+  // Long routes: show a window of 8 steps around the current one, with the hidden counts either side.
+  const MAX = 8;
+  const cur = Math.max(0, track.findIndex((t) => t.current));
+  const start = track.length <= MAX ? 0 : Math.min(Math.max(0, cur - 3), track.length - MAX);
+  const shown = track.slice(start, start + MAX);
+  const after = track.length - start - shown.length;
   return (
     <ol className="flex min-w-0 items-center overflow-hidden" aria-label="Steps">
-      {track.map((t, i) => {
+      {start > 0 && <li className="mr-1 text-[11px] tabular-nums text-muted">+{start}</li>}
+      {shown.map((t, i) => {
         const closed = t.kind === "done" || t.kind === "skipped";
         const dot = closed
           ? t.kind === "done" ? "bg-success text-white" : "bg-sunken"
           : t.current
             ? t.kind === "late" ? "bg-surface ring-[3px] ring-inset ring-danger" : t.kind === "waiting" || t.kind === "approval" ? "bg-surface ring-[3px] ring-inset ring-warning-border" : "bg-surface ring-[3px] ring-inset ring-primary"
-            : "bg-surface ring-2 ring-inset ring-border";
+            : t.kind === "waiting" || t.kind === "approval"
+              ? "bg-surface ring-2 ring-inset ring-warning-border"
+              : t.kind === "late"
+                ? "bg-surface ring-2 ring-inset ring-danger"
+                : "bg-surface ring-2 ring-inset ring-border";
         return (
           <li key={i} className="flex items-center" title={t.name}>
             {i > 0 && <span aria-hidden className={`h-[3px] w-4 ${closed || t.current ? "bg-success" : "bg-border"}`} />}
@@ -164,6 +176,7 @@ function MiniTrack({ track }: { track: CaseRow["track"] }) {
           </li>
         );
       })}
+      {after > 0 && <li className="ml-1 text-[11px] tabular-nums text-muted">+{after}</li>}
     </ol>
   );
 }

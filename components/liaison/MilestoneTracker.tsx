@@ -432,7 +432,13 @@ export function MilestoneTracker({
             <div className="rounded-lg border border-border bg-surface-hover/50 p-3">
               <p className="text-[11.5px] font-semibold text-muted">Key milestones</p>
               <p className="mt-1 text-[18px] font-bold tabular-nums text-heading">
-                {summary.keyDone} of {summary.keyTotal} <Diamond className="inline h-3.5 w-3.5 fill-current text-warning-text" aria-hidden />
+                {summary.keyTotal ? (
+                  <>
+                    {summary.keyDone} of {summary.keyTotal} <Diamond className="inline h-3.5 w-3.5 fill-current text-warning-text" aria-hidden />
+                  </>
+                ) : (
+                  <span className="text-[14px] font-semibold text-muted">None marked</span>
+                )}
               </p>
             </div>
             <div className="rounded-lg border border-border bg-surface-hover/50 p-3">
@@ -443,7 +449,7 @@ export function MilestoneTracker({
             </div>
             <div className="rounded-lg border border-border bg-surface-hover/50 p-3">
               <p className="text-[11.5px] font-semibold text-muted">Next key milestone</p>
-              <p className="mt-1 text-[13.5px] font-semibold leading-snug text-foreground">{nextKeyLabel || "None left"}</p>
+              <p className="mt-1 text-[13.5px] font-semibold leading-snug text-foreground">{nextKeyLabel || (summary.keyTotal ? "None left" : "—")}</p>
             </div>
             <div className="rounded-lg border border-border bg-surface-hover/50 p-3">
               <p className="text-[11.5px] font-semibold text-muted">Holding it up</p>

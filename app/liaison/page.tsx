@@ -37,8 +37,13 @@ export default async function LiaisonHomePage() {
   const kpi = (label: string) => d.kpis.find((k) => k.label === label)?.value ?? 0;
   const overdue = kpi("Overdue");
   const waiting = kpi("Waiting on authority");
+  // Milestone steps past their planned end: management and managers see these beside overdue tasks.
+  const lateSteps = d.timelines
+    .filter((t) => t.id !== "tasks")
+    .flatMap((t) => t.stages.filter((st) => st.status !== "Done" && st.status !== "Skipped" && st.planned_end && st.planned_end < d.today).map((st) => ({ t, st })));
   const headline = [
-    overdue ? `${overdue} ${overdue === 1 ? "task is" : "tasks are"} overdue` : "Nothing is overdue",
+    overdue ? `${overdue} ${overdue === 1 ? "task is" : "tasks are"} overdue` : lateSteps.length ? null : "Nothing is overdue",
+    lateSteps.length ? `${lateSteps.length} milestone ${lateSteps.length === 1 ? "step is" : "steps are"} behind plan` : null,
     waiting ? `${waiting} waiting on an authority` : null,
   ]
     .filter(Boolean)
@@ -50,7 +55,7 @@ export default async function LiaisonHomePage() {
         <div>
           <p className="text-[13px] text-muted">Hello {firstName} · {ctx.roleName}</p>
           <h1 className="text-[22px] font-bold text-heading sm:text-[24px]">{VIEW_TITLE[d.view]}</h1>
-          {headline && <p className={`mt-0.5 text-[13.5px] ${overdue ? "font-medium text-danger-text" : "text-subtle"}`}>{headline}</p>}
+          {headline && <p className={`mt-0.5 text-[13.5px] ${overdue || lateSteps.length ? "font-medium text-danger-text" : "text-subtle"}`}>{headline}</p>}
         </div>
         {canAdd && (
           <Link href="/liaison/tasks/new" className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
@@ -79,7 +84,22 @@ export default async function LiaisonHomePage() {
           </Card>
         ) : (
           <Card title="Needs attention" action={<Link href={d.links.attention} className="text-[13px] font-medium text-primary hover:underline">View all →</Link>}>
-            <TaskList rows={d.needsAttention} empty="Nothing overdue or urgent this week." />
+            {lateSteps.length > 0 && (
+              <ul className="-mx-1 mb-2 divide-y divide-border border-b border-border pb-2">
+                {lateSteps.slice(0, 6).map(({ t, st }) => (
+                  <li key={st.id}>
+                    <Link href={`/liaison/cases/${t.id}`} className="flex items-start justify-between gap-3 rounded-md px-1 py-2.5 hover:bg-surface-hover">
+                      <span className="min-w-0">
+                        <span className="block truncate text-[13.5px] font-medium text-foreground">Step {st.seq}. {st.name}</span>
+                        <span className="block truncate text-[12px] text-muted">{t.case_no} · {t.title}</span>
+                      </span>
+                      <span className="shrink-0 rounded-full bg-danger-soft px-2 py-0.5 text-[12px] font-semibold text-danger-text">Plan {fmtDate(st.planned_end)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <TaskList rows={d.needsAttention} empty={lateSteps.length ? "No overdue or urgent tasks this week." : "Nothing overdue or urgent this week."} />
           </Card>
         )}
         <Card title="Milestones in progress" action={<Link href="/liaison/milestones?status=open" className="text-[13px] font-medium text-primary hover:underline">View all →</Link>}>
@@ -176,13 +196,13 @@ export default async function LiaisonHomePage() {
                     const act = a.action.toLowerCase();
                     const field = (a.field_label || "").toLowerCase();
                     const nd = a.new_display || "";
-                    const showField = field && field !== "task" && !act.includes(field);
+                    const showField = field && field !== "task" && field !== "case" && !act.includes(field);
                     const showNew = nd && a.action !== "Created" && nd !== a.task_title && !act.startsWith(nd.toLowerCase());
                     return (
                       <>
                         <span className="font-medium">{a.actor_name || "Someone"}</span> · {act}
                         {showField ? ` ${field}` : ""} on{" "}
-                        <Link href={`/liaison/tasks/${a.task_id}`} className="font-medium hover:underline">{a.task_title}</Link>
+                        <Link href={a.href} className="font-medium hover:underline">{a.task_title}</Link>
                         {showNew ? <span className="text-subtle"> → {nd}</span> : null}
                       </>
                     );
