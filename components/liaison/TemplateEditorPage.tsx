@@ -96,6 +96,13 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
   const [open, setOpen] = useState<string | null>(() => (template ? null : d.stages[0]?.key ?? null));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Empty required fields turn red once Save has been tried.
+  const [tried, setTried] = useState(false);
+  const bad = (empty: boolean) => (tried && empty ? `${fieldClass} border-danger ring-1 ring-danger/30` : fieldClass);
+  const badDays = (v: string) => {
+    const n = Number(v);
+    return !Number.isInteger(n) || n < 1 || n > 365;
+  };
 
   const setStage = (key: string, patch: Partial<StageDraft>) => setD((p) => ({ ...p, stages: p.stages.map((x) => (x.key === key ? { ...x, ...patch } : x)) }));
   const setDoc = (key: string, patch: Partial<DocDraft>) => setD((p) => ({ ...p, documents: p.documents.map((x) => (x.key === key ? { ...x, ...patch } : x)) }));
@@ -122,7 +129,14 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
     if (!d.stages.some((x) => x.name.trim())) out.push({ section: "stages", message: "Add at least one stage." });
     d.stages.forEach((x, i) => {
       const n = Number(x.default_days);
-      if (x.name.trim() && (!Number.isInteger(n) || n < 1 || n > 365)) out.push({ section: "stages", key: x.key, message: `Stage ${i + 1}: days must be a whole number from 1 to 365.` });
+      if (!x.name.trim()) out.push({ section: "stages", key: x.key, message: `Stage ${i + 1}: add a stage name, or remove the stage.` });
+      else if (!Number.isInteger(n) || n < 1 || n > 365) out.push({ section: "stages", key: x.key, message: `Stage ${i + 1}: days must be a whole number from 1 to 365.` });
+    });
+    d.documents.forEach((x, i) => {
+      if (!x.name.trim()) out.push({ section: "documents", message: `Document ${i + 1}: add a name, or remove the row.` });
+    });
+    d.risks.forEach((x, i) => {
+      if (!x.risk.trim()) out.push({ section: "risks", message: `Risk ${i + 1}: describe the risk, or remove the row.` });
     });
     return out;
   }
@@ -130,6 +144,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
 
   async function save() {
     setError(null);
+    setTried(true);
     const first = problems()[0];
     if (first) {
       setSection(first.section);
@@ -218,6 +233,9 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
 
           <div className="space-y-4 p-4 sm:p-5">
             {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+            <p className="text-[12px] text-muted">
+              Fields marked <span className="text-danger-text">*</span> are required.
+            </p>
             {template && template.cases_using > 0 && (
               <p className="text-[12.5px] text-muted">
                 {template.cases_using} case{template.cases_using > 1 ? "s use" : " uses"} this template. Changes apply to new cases only.
@@ -227,7 +245,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
             {section === "details" && (
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Template name" required className="sm:col-span-2">
-                  <input className={fieldClass} value={d.name} onChange={(e) => setD((p) => ({ ...p, name: e.target.value }))} placeholder="NOC documents" />
+                  <input className={bad(!d.name.trim())} aria-invalid={tried && !d.name.trim()} value={d.name} onChange={(e) => setD((p) => ({ ...p, name: e.target.value }))} placeholder="NOC documents" />
                 </Field>
                 <Field label="Liaison type" hint="New cases of this type are offered this template.">
                   <select className={fieldClass} value={d.liaison_type_id} onChange={(e) => setD((p) => ({ ...p, liaison_type_id: e.target.value }))}>
@@ -259,7 +277,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
                     const deps = x.depends_on.map((k) => posOf(k)).filter((n) => n > 0 && n < i + 1).sort((a, b) => a - b);
                     const when = x.unscheduled ? "No fixed date" : x.start_offset_days !== "" ? `Starts day ${x.start_offset_days}` : deps.length ? `After stage ${deps.join(", ")}` : i === 0 ? "Starts with the case" : "After the previous stage";
                     return (
-                      <li key={x.key} className={`rounded-xl border ${isOpen ? "border-primary/40 shadow-sm" : "border-border"} bg-surface`}>
+                      <li key={x.key} className={`rounded-xl border ${tried && (!x.name.trim() || badDays(x.default_days)) ? "border-danger" : isOpen ? "border-primary/40 shadow-sm" : "border-border"} bg-surface`}>
                         <div className="flex items-center gap-3 px-3 py-2.5 sm:px-4">
                           <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold tabular-nums ${x.is_milestone ? "bg-accent-soft text-accent-soft-text" : "bg-sunken text-subtle"}`}>{i + 1}</span>
                           <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setOpen(isOpen ? null : x.key)} aria-expanded={isOpen}>
@@ -269,7 +287,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
                                 <UserRound className="h-3.5 w-3.5" aria-hidden />
                                 {owner || "No owner"}
                               </span>
-                              <span>{x.unscheduled ? "Unscheduled" : `${x.default_days || "—"} days`}</span>
+                              <span>{x.unscheduled ? "Unscheduled" : `${x.default_days || "—"} ${x.default_days === "1" ? "day" : "days"}`}</span>
                               <span>{when}</span>
                               {x.is_milestone && (
                                 <span className="inline-flex items-center gap-1 text-accent-soft-text">
@@ -300,7 +318,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
                           <div className="space-y-4 border-t border-border px-3 py-4 sm:px-4">
                             <div className="grid gap-4 sm:grid-cols-2">
                               <Field label="Stage name" required className="sm:col-span-2">
-                                <input className={fieldClass} value={x.name} onChange={(e) => setStage(x.key, { name: e.target.value })} placeholder="BMC approval" autoFocus={!x.name} />
+                                <input className={bad(!x.name.trim())} aria-invalid={tried && !x.name.trim()} value={x.name} onChange={(e) => setStage(x.key, { name: e.target.value })} placeholder="BMC approval" autoFocus={!x.name} />
                               </Field>
                               <Field label="Default owner" hint="The person who usually handles this stage.">
                                 <select className={fieldClass} value={x.default_owner_id} onChange={(e) => setStage(x.key, { default_owner_id: e.target.value })}>
@@ -327,7 +345,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
                               </Field>
                               <div className="grid grid-cols-2 gap-4">
                                 <Field label="Days" required>
-                                  <input type="number" min={1} max={365} inputMode="numeric" className={fieldClass} value={x.default_days} onChange={(e) => setStage(x.key, { default_days: e.target.value })} />
+                                  <input type="number" min={1} max={365} inputMode="numeric" className={bad(badDays(x.default_days))} aria-invalid={tried && badDays(x.default_days)} value={x.default_days} onChange={(e) => setStage(x.key, { default_days: e.target.value })} />
                                 </Field>
                                 <Field label="Start day" hint="Optional">
                                   <input type="number" min={0} inputMode="numeric" className={fieldClass} value={x.start_offset_days} disabled={x.unscheduled} onChange={(e) => setStage(x.key, { start_offset_days: e.target.value })} placeholder="Auto" />
@@ -397,7 +415,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
                   <div key={x.key} className="rounded-xl border border-border p-3 sm:p-4">
                     <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.5fr)_auto] sm:items-end">
                       <Field label={`Document ${i + 1}`} required>
-                        <input className={fieldClass} value={x.name} onChange={(e) => setDoc(x.key, { name: e.target.value })} placeholder="Society NOC" />
+                        <input className={bad(!x.name.trim())} aria-invalid={tried && !x.name.trim()} value={x.name} onChange={(e) => setDoc(x.key, { name: e.target.value })} placeholder="Society NOC" />
                       </Field>
                       <Field label="From">
                         <input className={fieldClass} value={x.party} onChange={(e) => setDoc(x.key, { party: e.target.value })} placeholder="Society" />
@@ -432,7 +450,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
                   <div key={x.key} className="rounded-xl border border-border p-3 sm:p-4">
                     <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_140px_auto] sm:items-end">
                       <Field label={`Risk ${i + 1}`} required>
-                        <input className={fieldClass} value={x.risk} onChange={(e) => setRisk(x.key, { risk: e.target.value })} placeholder="MTNL insists on a tender" />
+                        <input className={bad(!x.risk.trim())} aria-invalid={tried && !x.risk.trim()} value={x.risk} onChange={(e) => setRisk(x.key, { risk: e.target.value })} placeholder="MTNL insists on a tender" />
                       </Field>
                       <Field label="Impact">
                         <select className={fieldClass} value={x.impact} onChange={(e) => setRisk(x.key, { impact: e.target.value })}>
