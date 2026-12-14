@@ -20,6 +20,7 @@ import { addDaysYYYYMMDD, todayIST, formatTenantDate } from "@/lib/utils/date-ut
 import { computeDateExtensionPayload } from "@/lib/utils/date-extension";
 import {
   AUTHORITY_TYPES,
+  BIN_LABEL,
   CASE_STATUSES,
   DEFAULT_SETTINGS,
   EDITABLE_TASK_FIELDS,
@@ -35,6 +36,7 @@ import {
   TASK_STATUSES,
   TASK_TYPES,
   nextRepeatDate,
+  type BinKind,
   type ChecklistItem,
   type LiaisonAuditRow,
   type LiaisonSettings,
@@ -795,7 +797,10 @@ export async function getLiaisonTask(id: string): Promise<Result<TaskDetail>> {
     case_summary,
     can_edit: mayEditTask(ctx, task as LiaisonTask),
     can_delete: hasPerm(ctx, "LIAISON_TASK_DELETE"),
-    can_approve: hasPerm(ctx, "LIAISON_APPROVE") && (task.owner_id !== ctx.userId || hasPerm(ctx, "LIAISON_MANAGE")),
+    // Same rule as decideLiaisonTaskApproval: with approval mandatory, never the owner and only once a reviewer is named.
+    can_approve:
+      hasPerm(ctx, "LIAISON_APPROVE") &&
+      (settings.approval_mandatory ? task.owner_id !== ctx.userId && Boolean(task.reviewer_id) : task.owner_id !== ctx.userId || hasPerm(ctx, "LIAISON_MANAGE")),
     approval_required: needs,
     approval_mandatory: settings.approval_mandatory,
     blocked_by,
@@ -1112,7 +1117,11 @@ export async function decideLiaisonTaskApproval(id: string, decision: "Approved"
   const settings = await readSettings();
   if (!approvalRequired(task, settings)) return fail("This task does not need approval.");
   if (task.status === "Done") return fail("This task is already done.");
-  if (task.owner_id === ctx.userId && !hasPerm(ctx, "LIAISON_MANAGE")) return fail("Someone other than the owner must approve this task.");
+  if (settings.approval_mandatory) {
+    // Mandatory approval is a four-eyes rule: a named reviewer, and never the owner, whatever their role.
+    if (!task.reviewer_id) return fail("Choose who approves this task (Reviewer) in Edit first. Approval is mandatory.");
+    if (task.owner_id === ctx.userId) return fail("Approval is mandatory, so someone other than the owner must approve this task.");
+  } else if (task.owner_id === ctx.userId && !hasPerm(ctx, "LIAISON_MANAGE")) return fail("Someone other than the owner must approve this task.");
   if (decision === "Rejected" && !(reason || "").trim()) return fail("Give a reason for rejecting.");
   const { error } = await supabaseAdmin.from("liaison_tasks").update({ approval_status: decision, updated_by: ctx.userId, updated_at: new Date().toISOString() }).eq("id", id);
   if (error) return fail(error.message);
@@ -1953,6 +1962,24 @@ const MASTER_TABLE: Record<MasterKind, string> = {
   types: "liaison_types",
 };
 
+const MASTER_ENTITY: Record<MasterKind, string> = { projects: "project", sub_projects: "sub_project", authorities: "authority", contacts: "contact", types: "liaison_type" };
+const MASTER_LABEL: Record<MasterKind, string> = { projects: "Project", sub_projects: "Sub-project", authorities: "Authority", contacts: "Authority contact", types: "Liaison type" };
+
+/**
+ * Soft delete that also records who removed the row and when. Before the recycle-bin script has run the
+ * deleted_at / deleted_by columns do not exist yet, so it falls back to the plain flag.
+ */
+async function markDeleted(table: string, match: Record<string, string>, ctx: LiaisonContext, extra: Record<string, unknown> = {}) {
+  const run = async (who: Record<string, unknown>) => {
+    let q = supabaseAdmin.from(table).update({ is_deleted: true, ...who, ...extra });
+    for (const [k, v] of Object.entries(match)) q = q.eq(k, v);
+    return (await q).error;
+  };
+  const error = await run({ deleted_at: new Date().toISOString(), deleted_by: ctx.userId });
+  if (error && /deleted_(at|by)/.test(error.message)) return run({});
+  return error;
+}
+
 const MASTER_FIELDS: Record<MasterKind, string[]> = {
   projects: ["code", "name", "location", "company_name", "developer", "project_head_id", "start_date", "target_date", "status"],
   sub_projects: ["project_id", "code", "name", "scope", "in_charge_id", "target_date", "status"],
@@ -2043,12 +2070,22 @@ export async function archiveLiaisonMaster(kind: MasterKind, id: string): Promis
     types: [["liaison_cases", "liaison_type_id"]],
   };
   for (const [table, col] of usage[kind]) {
-    const { count } = await supabaseAdmin.from(table).select("id", { count: "exact", head: true }).eq(col, id).eq("is_deleted", false);
-    if ((count || 0) > 0) return fail(`This is still used by ${count} ${table.replace("liaison_", "").replace(/_/g, " ")}. Move or close those first.`);
+    // Only open work blocks archiving: done tasks and closed or dropped cases keep their link to the archived row.
+    let q = supabaseAdmin.from(table).select("id", { count: "exact", head: true }).eq(col, id).eq("is_deleted", false);
+    if (table === "liaison_tasks") q = q.neq("status", "Done");
+    if (table === "liaison_cases") q = q.not("status", "in", "(Closed,Dropped)");
+    const { count } = await q;
+    if ((count || 0) > 0) {
+      const what = table === "liaison_tasks" ? (count === 1 ? "open task" : "open tasks") : table === "liaison_cases" ? (count === 1 ? "open case" : "open cases") : table.replace("liaison_", "").replace(/_/g, " ");
+      return fail(`This is still used by ${count} ${what}. Close or move those first.`);
+    }
   }
-  const { error } = await supabaseAdmin.from(MASTER_TABLE[kind]).update({ is_deleted: true }).eq("id", id);
+  const { data: row } = await supabaseAdmin.from(MASTER_TABLE[kind]).select("*").eq("id", id).maybeSingle();
+  const error = await markDeleted(MASTER_TABLE[kind], { id }, ctx);
   if (error) return fail(error.message);
+  await writeAudit(ctx, [{ entity_type: MASTER_ENTITY[kind], entity_id: id, case_id: null, action: "Archived", field_label: MASTER_LABEL[kind], old_display: String(row?.name || row?.full_name || ""), new_display: "Archived" }]);
   revalidatePath("/liaison/masters");
+  revalidatePath("/liaison/recycle-bin");
   return ok({ id });
 }
 
@@ -2647,7 +2684,7 @@ export async function deleteCaseRegisterEntry(kind: RegisterKind, caseId: string
   const { data: cur } = await supabaseAdmin.from(def.table).select("*").eq("id", id).eq("case_id", caseId).eq("is_deleted", false).maybeSingle();
   if (!cur) return fail("This entry was not found.");
   if (!hasPerm(ctx, "LIAISON_DELETE") && !(cur.created_by === ctx.userId && hasPerm(ctx, def.perm))) return fail("Only the person who added it, or a manager, can remove this.");
-  const { error } = await supabaseAdmin.from(def.table).update({ is_deleted: true, updated_at: new Date().toISOString() }).eq("id", id).eq("case_id", caseId);
+  const error = await markDeleted(def.table, { id, case_id: caseId }, ctx, { updated_at: new Date().toISOString() });
   if (error) return fail(error.message);
   await writeAudit(ctx, [{ entity_type: kind, entity_id: id, case_id: caseId, action: `${def.label} removed`, field_label: def.label, old_display: registerSummary(kind, cur), new_display: "Removed" }]);
   revalidatePath(`/liaison/cases/${caseId}`);
@@ -2738,7 +2775,7 @@ export async function deleteLiaisonFile(id: string): Promise<Result<{ id: string
   const { data: f } = await supabaseAdmin.from("liaison_files").select("case_id, entity_type, entity_id, file_name, uploaded_by, is_deleted").eq("id", id).maybeSingle();
   if (!f || f.is_deleted || !(await caseInScope(ctx, f.case_id))) return fail("This file was not found.");
   if (!hasPerm(ctx, "LIAISON_DELETE") && !(f.uploaded_by === ctx.userId && hasPerm(ctx, "LIAISON_DOC_UPLOAD"))) return fail("Only the person who added it, or a manager, can remove this file.");
-  const { error } = await supabaseAdmin.from("liaison_files").update({ is_deleted: true }).eq("id", id);
+  const error = await markDeleted("liaison_files", { id }, ctx);
   if (error) return fail(error.message);
   await writeAudit(ctx, [{ entity_type: f.entity_type, entity_id: f.entity_id, case_id: f.case_id, action: "File removed", field_label: f.entity_type === "letters" ? "Letter" : "Document", old_display: f.file_name, new_display: "Removed" }]);
   revalidatePath(`/liaison/cases/${f.case_id}`);
@@ -2890,7 +2927,7 @@ export async function archiveLiaisonTemplate(id: string): Promise<Result<{ id: s
   if (!hasPerm(ctx, "LIAISON_MASTERS") || !hasPerm(ctx, "LIAISON_DELETE")) return fail("Your role cannot archive templates.");
   const { data: t } = await supabaseAdmin.from("liaison_process_templates").select("name").eq("id", id).maybeSingle();
   if (!t) return fail("This template was not found.");
-  const { error } = await supabaseAdmin.from("liaison_process_templates").update({ is_deleted: true, is_active: false, updated_at: new Date().toISOString() }).eq("id", id);
+  const error = await markDeleted("liaison_process_templates", { id }, ctx, { is_active: false, updated_at: new Date().toISOString() });
   if (error) return fail(error.message);
   await writeAudit(ctx, [{ entity_type: "template", entity_id: id, case_id: null, action: "Template archived", field_label: t.name, new_display: "Archived" }]);
   revalidatePath("/liaison/masters/templates");
@@ -2990,6 +3027,240 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
     followups: (followups.data || []).map((f) => ({ ...f, case_no: cn(f.case_id) })),
     risks: (risks.data || []).map((r) => ({ ...r, case_no: cn(r.case_id) })),
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* Recycle bin: every removed or archived record in one place          */
+/* ------------------------------------------------------------------ */
+
+
+export interface BinRow {
+  kind: BinKind;
+  id: string;
+  title: string;
+  /** Where it belonged: project, case, or the master list. */
+  context: string;
+  case_id: string | null;
+  deleted_at: string | null;
+  deleted_by_name: string | null;
+  reason: string | null;
+}
+
+export interface BinItem { kind: BinKind; id: string }
+export interface BinOutcome { done: number; failed: { kind: BinKind; id: string; title: string; error: string }[] }
+
+const BIN_REGISTER: Partial<Record<BinKind, RegisterKind>> = { letters: "letters", documents: "documents", payments: "payments", followups: "followups", risks: "risks" };
+
+/** Who may see and restore which kinds. Permanent delete additionally needs Manage. */
+function binKindsFor(ctx: LiaisonContext): BinKind[] {
+  const kinds: BinKind[] = [];
+  if (hasPerm(ctx, "LIAISON_TASK_DELETE")) kinds.push("tasks");
+  if (hasPerm(ctx, "LIAISON_DELETE")) kinds.push("letters", "documents", "payments", "followups", "risks", "files");
+  if (hasPerm(ctx, "LIAISON_DELETE") && hasPerm(ctx, "LIAISON_MASTERS")) kinds.push("templates", "projects", "sub_projects", "authorities", "contacts", "types");
+  return kinds;
+}
+
+function binTitle(kind: BinKind, r: Record<string, unknown>): string {
+  const t = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+  switch (kind) {
+    case "tasks": return `T-${t(r.task_no)} ${t(r.title)}`;
+    case "letters": return `${t(r.direction)} letter${r.ref_no ? ` ${t(r.ref_no)}` : ""}: ${t(r.subject)}`;
+    case "documents": return t(r.name);
+    case "payments": return `${t(r.purpose)} ₹${Number(r.amount || 0).toLocaleString("en-IN")}`;
+    case "followups": return `${t(r.kind) || "Visit"} on ${r.held_on ? formatTenantDate(t(r.held_on)) : "—"}: ${t(r.outcome).slice(0, 100)}`;
+    case "risks": return t(r.risk).slice(0, 140);
+    case "files": return t(r.file_name);
+    case "projects": return `${t(r.code)} ${t(r.name)}`.trim();
+    default: return t(r.name);
+  }
+}
+
+const BIN_TABLE: Record<BinKind, string> = {
+  tasks: "liaison_tasks",
+  letters: "liaison_letters",
+  documents: "liaison_case_documents",
+  payments: "liaison_payments",
+  followups: "liaison_followups",
+  risks: "liaison_case_risks",
+  files: "liaison_files",
+  templates: "liaison_process_templates",
+  projects: "liaison_projects",
+  sub_projects: "liaison_sub_projects",
+  authorities: "liaison_authorities",
+  contacts: "liaison_authority_contacts",
+  types: "liaison_types",
+};
+
+
+/** Everything removed or archived that this person may bring back, newest first. */
+export async function listRecycleBin(): Promise<Result<{ rows: BinRow[]; can_purge: boolean; kinds: BinKind[] }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  const kinds = binKindsFor(ctx);
+  if (!kinds.length) return fail("Your role cannot see removed records.");
+
+  const rows: BinRow[] = [];
+  const userIds = new Set<string>();
+  const caseIds = new Set<string>();
+  const raw: { kind: BinKind; r: Record<string, unknown> }[] = [];
+
+  await Promise.all(
+    kinds.map(async (kind) => {
+      const { data, error } = await supabaseAdmin.from(BIN_TABLE[kind]).select("*").eq("is_deleted", true).limit(1000);
+      if (error) return; // a table from a script that has not run yet: nothing to show for it
+      for (const r of (data || []) as Record<string, unknown>[]) raw.push({ kind, r });
+    })
+  );
+
+  for (const { r } of raw) {
+    if (r.deleted_by) userIds.add(String(r.deleted_by));
+    if (r.case_id) caseIds.add(String(r.case_id));
+  }
+  const [users, cases, projects] = await Promise.all([
+    userIds.size ? supabaseAdmin.from("user_master").select("id, full_name").in("id", Array.from(userIds)) : Promise.resolve({ data: [] as { id: string; full_name: string }[] }),
+    caseIds.size ? supabaseAdmin.from("liaison_cases").select("id, case_no, project_id").in("id", Array.from(caseIds)) : Promise.resolve({ data: [] as { id: string; case_no: string; project_id: string }[] }),
+    supabaseAdmin.from("liaison_projects").select("id, name"),
+  ]);
+  const userName = new Map((users.data || []).map((u) => [String(u.id), String(u.full_name)]));
+  const caseOf = new Map((cases.data || []).map((c) => [String(c.id), c as { id: string; case_no: string; project_id: string }]));
+  const projectName = new Map((projects.data || []).map((p) => [String(p.id), String(p.name)]));
+
+  for (const { kind, r } of raw) {
+    const kase = r.case_id ? caseOf.get(String(r.case_id)) : undefined;
+    const projectId = (r.project_id as string) || kase?.project_id || null;
+    // Project-scoped people only see what belongs to their projects. Authorities, contacts, types and templates are shared lists.
+    if (kind === "tasks" || kind === "files" || BIN_REGISTER[kind]) {
+      if (!inScope(ctx, projectId)) continue;
+    } else if (ctx.projectIds !== null && kind === "projects" && !inScope(ctx, String(r.id))) continue;
+    else if (ctx.projectIds !== null && kind === "sub_projects" && !inScope(ctx, String(r.project_id))) continue;
+    const context =
+      kind === "tasks" ? `${projectName.get(String(r.project_id)) || "—"}${kase ? ` · ${kase.case_no}` : ""}`
+      : kase ? `${kase.case_no} · ${projectName.get(kase.project_id) || "—"}`
+      : kind === "sub_projects" ? projectName.get(String(r.project_id)) || "—"
+      : "Masters";
+    rows.push({
+      kind,
+      id: String(r.id),
+      title: binTitle(kind, r),
+      context,
+      case_id: (r.case_id as string) || null,
+      deleted_at: (r.deleted_at as string) || (r.updated_at as string) || null,
+      deleted_by_name: r.deleted_by ? userName.get(String(r.deleted_by)) || null : null,
+      reason: (r.delete_reason as string) || null,
+    });
+  }
+  rows.sort((a, b) => String(b.deleted_at || "").localeCompare(String(a.deleted_at || "")));
+  return ok({ rows, can_purge: hasPerm(ctx, "LIAISON_MANAGE") && hasPerm(ctx, "LIAISON_DELETE"), kinds });
+}
+
+async function loadBinRow(ctx: LiaisonContext, item: BinItem): Promise<Record<string, unknown> | string> {
+  if (!binKindsFor(ctx).includes(item.kind)) return "Your role cannot handle this kind of record.";
+  const { data } = await supabaseAdmin.from(BIN_TABLE[item.kind]).select("*").eq("id", item.id).eq("is_deleted", true).maybeSingle();
+  if (!data) return "It is no longer in the recycle bin.";
+  const r = data as Record<string, unknown>;
+  if (item.kind === "tasks" && !inScope(ctx, r.project_id as string)) return "It is in a project you cannot see.";
+  if (r.case_id && !(await caseInScope(ctx, String(r.case_id)))) return "It is in a project you cannot see.";
+  return r;
+}
+
+/** Brings records back. Each one is checked on its own; the rest still go through if one fails. */
+export async function restoreRecycleItems(items: BinItem[]): Promise<Result<BinOutcome>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!items.length) return fail("Choose at least one record.");
+  if (items.length > 200) return fail("Restore up to 200 records at a time.");
+  const out: BinOutcome = { done: 0, failed: [] };
+  for (const item of items) {
+    const r = await loadBinRow(ctx, item);
+    if (typeof r === "string") { out.failed.push({ ...item, title: item.id, error: r }); continue; }
+    const title = binTitle(item.kind, r);
+    let error: string | null = null;
+    if (item.kind === "tasks") {
+      const res = await restoreLiaisonTask(item.id);
+      if (!res.success) error = res.error;
+    } else {
+      if (item.kind === "files") {
+        const reg = REGISTER[r.entity_type as RegisterKind];
+        const { data: parent } = reg ? await supabaseAdmin.from(reg.table).select("id").eq("id", String(r.entity_id)).eq("is_deleted", false).maybeSingle() : { data: null };
+        if (!parent) error = `Restore its ${r.entity_type === "letters" ? "letter" : "document"} first.`;
+      }
+      if (item.kind === "sub_projects" || item.kind === "contacts") {
+        const parentTable = item.kind === "sub_projects" ? "liaison_projects" : "liaison_authorities";
+        const parentId = String(item.kind === "sub_projects" ? r.project_id : r.authority_id);
+        const { data: parent } = await supabaseAdmin.from(parentTable).select("id").eq("id", parentId).eq("is_deleted", false).maybeSingle();
+        if (!parent) error = `Restore its ${item.kind === "sub_projects" ? "project" : "authority"} first.`;
+      }
+      if (!error) {
+        const patch: Record<string, unknown> = { is_deleted: false };
+        if (item.kind === "templates") patch.is_active = true;
+        let res = await supabaseAdmin.from(BIN_TABLE[item.kind]).update({ ...patch, deleted_at: null, deleted_by: null }).eq("id", item.id);
+        if (res.error && /deleted_(at|by)/.test(res.error.message)) res = await supabaseAdmin.from(BIN_TABLE[item.kind]).update(patch).eq("id", item.id);
+        if (res.error) error = res.error.code === "23505" ? "Another active record already uses this name or code. Rename one of them first." : res.error.message;
+      }
+      if (!error) {
+        await writeAudit(ctx, [{ entity_type: BIN_REGISTER[item.kind] || item.kind, entity_id: item.id, case_id: (r.case_id as string) || null, action: "Restored", field_label: BIN_LABEL[item.kind], old_display: "Removed", new_display: title }]);
+      }
+    }
+    if (error) out.failed.push({ ...item, title, error });
+    else out.done++;
+  }
+  revalidatePath("/liaison", "layout");
+  return ok(out);
+}
+
+/**
+ * Deletes records for good. Only for people with Manage and Delete. The audit trail is kept: a
+ * "Permanently deleted" line is written first, and earlier audit lines stay.
+ */
+export async function purgeRecycleItems(items: BinItem[], reason: string): Promise<Result<BinOutcome>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!(hasPerm(ctx, "LIAISON_MANAGE") && hasPerm(ctx, "LIAISON_DELETE"))) return fail("Only a Liaison admin can delete records permanently.");
+  const why = (reason || "").trim();
+  if (!why) return fail("Give a reason for deleting permanently.");
+  if (!items.length) return fail("Choose at least one record.");
+  if (items.length > 200) return fail("Delete up to 200 records at a time.");
+  const out: BinOutcome = { done: 0, failed: [] };
+  const linked = "It is still linked to other records, so it stays in the recycle bin.";
+
+  for (const item of items) {
+    const r = await loadBinRow(ctx, item);
+    if (typeof r === "string") { out.failed.push({ ...item, title: item.id, error: r }); continue; }
+    const title = binTitle(item.kind, r);
+    let error: string | null = null;
+
+    if (item.kind === "tasks") {
+      // The recycle-bin script makes comments go with the task, unlinks dependants and visits, and lets the
+      // task's audit lines outlive it. Before that script has run, the delete is refused and nothing changes.
+      const { error: e } = await supabaseAdmin.from("liaison_tasks").delete().eq("id", item.id);
+      if (e) error = e.code === "23503" ? "Run the latest Liaison database script first, so the task's audit log can outlive it." : e.message;
+      else await writeTaskAudit(ctx, item.id, Number(r.task_no) || null, [{ action: "Permanently deleted", field_label: "Task", old_display: String(r.title), new_display: "Permanently deleted", reason: why }]);
+    } else if (item.kind === "templates") {
+      const { count } = await supabaseAdmin.from("liaison_cases").select("id", { count: "exact", head: true }).eq("template_id", item.id);
+      if ((count || 0) > 0) error = `${count} ${count === 1 ? "case was" : "cases were"} opened from it, so it stays archived.`;
+    } else {
+      if (item.kind === "letters" || item.kind === "documents") {
+        // Its files go with it: stored copies first, then their rows.
+        const { data: files } = await supabaseAdmin.from("liaison_files").select("id, storage_path").eq("entity_type", item.kind).eq("entity_id", item.id);
+        const paths = (files || []).map((f) => String(f.storage_path)).filter(Boolean);
+        if (paths.length) await supabaseAdmin.storage.from(LIAISON_BUCKET).remove(paths);
+        if (files?.length) await supabaseAdmin.from("liaison_files").delete().in("id", files.map((f) => f.id));
+      }
+      if (item.kind === "files" && r.storage_path) await supabaseAdmin.storage.from(LIAISON_BUCKET).remove([String(r.storage_path)]);
+    }
+
+    if (!error && item.kind !== "tasks") {
+      const { error: e } = await supabaseAdmin.from(BIN_TABLE[item.kind]).delete().eq("id", item.id);
+      if (e) error = e.code === "23503" ? linked : e.message;
+    }
+    if (!error && item.kind !== "tasks") {
+      await writeAudit(ctx, [{ entity_type: BIN_REGISTER[item.kind] || item.kind, entity_id: item.id, case_id: (r.case_id as string) || null, action: "Permanently deleted", field_label: BIN_LABEL[item.kind], old_display: title, new_display: "Permanently deleted", reason: why }]);
+    }
+    if (error) out.failed.push({ ...item, title, error });
+    else out.done++;
+  }
+  revalidatePath("/liaison", "layout");
+  return ok(out);
 }
 
 async function logLiaisonActivityEvent(

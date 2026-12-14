@@ -97,7 +97,10 @@ export function OverlayShell({
             </header>
           )}
 
-          <div className={cn("min-h-0 flex-1 overflow-y-auto bg-surface px-5 py-5 sm:px-6", bodyClassName)}>{children}</div>
+          {/* No empty body band (with its padding) between the header and footer when there is nothing to show. */}
+          {children !== null && children !== undefined && children !== false ? (
+            <div className={cn("min-h-0 flex-1 overflow-y-auto bg-surface px-5 py-5 sm:px-6", bodyClassName)}>{children}</div>
+          ) : null}
 
           {footer && (
             <footer

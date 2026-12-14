@@ -11,7 +11,7 @@ export default async function LiaisonReportsPage() {
   const res = await getLiaisonReports();
   if (!res.success) return <ErrorState message={res.error} />;
   return (
-    <div className="space-y-4 pb-6">
+    <div className="w-full space-y-4 pb-6">
       <PageHeader title="Reports" description="Delays, letters, payments, visits and risks across the cases you can see." breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Reports" }]} />
       <ReportsClient data={res.data} />
     </div>

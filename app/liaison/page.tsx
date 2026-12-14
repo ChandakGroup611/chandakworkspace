@@ -140,10 +140,22 @@ export default async function LiaisonHomePage() {
               <li key={i} className="flex flex-col gap-0.5 text-[13px] sm:flex-row sm:items-baseline sm:gap-3">
                 <span className="shrink-0 tabular-nums text-[12px] text-muted sm:w-40">{fmtDateTime(a.created_at)}</span>
                 <span className="text-foreground">
-                  <span className="font-medium">{a.actor_name || "Someone"}</span> · {a.action.toLowerCase()}
-                  {a.field_label && a.field_label !== "Task" ? ` ${a.field_label.toLowerCase()}` : ""} on{" "}
-                  <Link href={`/liaison/tasks/${a.task_id}`} className="font-medium hover:underline">{a.task_title}</Link>
-                  {a.new_display && a.action !== "Created" ? <span className="text-subtle"> → {a.new_display}</span> : null}
+                  {(() => {
+                    // Say each thing once: "approved", not "approved approval … → Approved".
+                    const act = a.action.toLowerCase();
+                    const field = (a.field_label || "").toLowerCase();
+                    const nd = a.new_display || "";
+                    const showField = field && field !== "task" && !act.includes(field);
+                    const showNew = nd && a.action !== "Created" && nd !== a.task_title && !act.startsWith(nd.toLowerCase());
+                    return (
+                      <>
+                        <span className="font-medium">{a.actor_name || "Someone"}</span> · {act}
+                        {showField ? ` ${field}` : ""} on{" "}
+                        <Link href={`/liaison/tasks/${a.task_id}`} className="font-medium hover:underline">{a.task_title}</Link>
+                        {showNew ? <span className="text-subtle"> → {nd}</span> : null}
+                      </>
+                    );
+                  })()}
                 </span>
               </li>
             ))}

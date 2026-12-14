@@ -15,7 +15,7 @@ type Key = "stages" | "letters" | "payments" | "followups" | "risks";
 type Col<T> = { header: string; value: (r: T) => string | number; width?: number; cell?: (r: T) => React.ReactNode; num?: boolean };
 
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
-const caseLink = (id: string, no: string) => <Link href={`/liaison/cases/${id}`} className="font-medium text-primary hover:underline">{no}</Link>;
+const caseLink = (id: string, no: string) => <Link href={`/liaison/cases/${id}`} className="whitespace-nowrap font-medium text-primary hover:underline">{no}</Link>;
 
 function columns(today: string) {
   const stages: Col<LiaisonReports["stages"][number]>[] = [
@@ -141,7 +141,7 @@ export function ReportsClient({ data }: { data: LiaisonReports }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[13px] text-muted">{TITLES[tab].note}</p>
         {tab === "stages" && (
-          <label className="flex items-center gap-2 text-[13px]">
+          <label className="flex shrink-0 items-center gap-2 whitespace-nowrap text-[13px]">
             <input type="checkbox" className="h-4 w-4" checked={onlyLate} onChange={(e) => setOnlyLate(e.target.checked)} /> Only stages behind plan
           </label>
         )}

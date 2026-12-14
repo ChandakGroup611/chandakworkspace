@@ -277,8 +277,21 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
           )}
           {approvalRequired && task.approval_status === "Rejected" && detail.can_edit && !done && (
             <div className="flex flex-col gap-3 rounded-xl border border-danger-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-[13.5px] text-danger-text">The reviewer rejected this task. Fix what they asked for, then send it again.</p>
+              <p className="text-[13.5px] text-danger-text">
+                The reviewer rejected this task. Fix what they asked for, then send it again.
+                {(() => {
+                  const last = detail.audit.find((a) => a.action === "Rejected" && a.reason);
+                  return last ? <span className="mt-1 block font-medium">Reason: {last.reason}</span> : null;
+                })()}
+              </p>
               <AppButton variant="secondary" onClick={resubmit} leftIcon={<RotateCcw className="h-4 w-4" />} disabled={pending}>Send for approval again</AppButton>
+            </div>
+          )}
+          {!detail.can_approve && approvalRequired && task.approval_status === "Pending" && !done && (
+            <div className="rounded-xl border border-warning-border bg-warning-soft p-4 text-[13.5px] text-warning-text">
+              {task.reviewer_id
+                ? `Waiting for approval from ${display.reviewer_id || "the reviewer"}. It can be marked done once approved.`
+                : "This task needs approval before it can be done. Choose a reviewer in Edit."}
             </div>
           )}
           {detail.can_approve && approvalRequired && task.approval_status === "Pending" && !done && (
