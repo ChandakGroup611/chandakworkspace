@@ -11,7 +11,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const res = await listLiaisonTemplates();
   const t = res.success ? res.data.templates.find((x) => x.id === id) : null;
-  return { title: `${t ? t.name : "Template"} · Process templates · Chandak Workspace` };
+  return { title: `${t ? t.name : "Saved route"} · Saved routes · Chandak Workspace` };
 }
 
 export default async function EditLiaisonTemplatePage({ params }: { params: Promise<{ id: string }> }) {
@@ -21,11 +21,11 @@ export default async function EditLiaisonTemplatePage({ params }: { params: Prom
   if (!lookups.success) return <ErrorState message={lookups.error} />;
   const t = res.data.templates.find((x) => x.id === id);
   if (!t) return <EmptyState title="Template not found" description="It may have been archived." />;
-  if (!res.data.can_edit) return <EmptyState kind="empty" title="Your role cannot change templates" description="Ask your liaison admin to change it." />;
+  if (!res.data.can_edit) return <EmptyState kind="empty" title="Your role cannot change saved routes" description="Ask your liaison admin to change it." />;
   return (
     <div className="mx-auto max-w-6xl space-y-4">
       <BackButton fallback="/liaison/masters/templates" />
-      <PageHeader title={t.name} breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Masters", href: "/liaison/masters" }, { label: "Templates", href: "/liaison/masters/templates" }, { label: t.name }]} />
+      <PageHeader title={t.name} breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Masters", href: "/liaison/masters" }, { label: "Saved routes", href: "/liaison/masters/templates" }, { label: t.name }]} />
       <TemplateEditorPage
         template={t}
         types={lookups.data.types.map((x) => ({ id: x.id, name: x.name }))}

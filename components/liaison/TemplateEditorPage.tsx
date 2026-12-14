@@ -24,6 +24,7 @@ type StageDraft = {
   is_milestone: boolean;
   needs_approval: boolean;
   default_owner_id: string;
+  default_approver_id: string;
   depends_on: string[];
 };
 type DocDraft = { key: string; name: string; party: string; stage_key: string };
@@ -33,7 +34,7 @@ type Draft = { name: string; description: string; liaison_type_id: string; is_ac
 const s = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 let keySeed = 0;
 const newKey = () => `n${Date.now().toString(36)}${(keySeed++).toString(36)}`;
-const blankStage = (): StageDraft => ({ key: newKey(), name: "", responsible_party: "", authority_id: "", default_days: "1", start_offset_days: "", unscheduled: false, is_milestone: false, needs_approval: false, default_owner_id: "", depends_on: [] });
+const blankStage = (): StageDraft => ({ key: newKey(), name: "", responsible_party: "", authority_id: "", default_days: "1", start_offset_days: "", unscheduled: false, is_milestone: false, needs_approval: false, default_owner_id: "", default_approver_id: "", depends_on: [] });
 
 function toDraft(t: TemplateDetail | null): Draft {
   if (!t) return { name: "", description: "", liaison_type_id: "", is_active: true, stages: [blankStage()], documents: [], risks: [] };
@@ -53,6 +54,7 @@ function toDraft(t: TemplateDetail | null): Draft {
       is_milestone: Boolean(x.is_milestone),
       needs_approval: Boolean(x.needs_approval),
       default_owner_id: s(x.default_owner_id),
+      default_approver_id: s(x.default_approver_id),
       depends_on: (x.depends_on_seqs || []).map((d) => `s${d}`),
     })),
     documents: t.documents.map((x) => ({ key: newKey(), name: x.name, party: s(x.party), stage_key: x.stage_seq ? `s${x.stage_seq}` : "" })),
@@ -125,7 +127,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
 
   function problems(): { section: SectionId; message: string; key?: string }[] {
     const out: { section: SectionId; message: string; key?: string }[] = [];
-    if (!d.name.trim()) out.push({ section: "details", message: "Add a template name." });
+    if (!d.name.trim()) out.push({ section: "details", message: "Add a name for the route." });
     if (!d.stages.some((x) => x.name.trim())) out.push({ section: "stages", message: "Add at least one stage." });
     d.stages.forEach((x, i) => {
       const n = Number(x.default_days);
@@ -162,6 +164,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
           ...x,
           authority_id: x.authority_id || null,
           default_owner_id: x.default_owner_id || null,
+          default_approver_id: x.needs_approval ? x.default_approver_id || null : null,
           default_days: Number(x.default_days),
           start_offset_days: x.start_offset_days === "" ? null : Number(x.start_offset_days),
           // Positions from 1; a stage that was moved below this one no longer counts.
@@ -174,7 +177,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
     );
     setSaving(false);
     if (!res.success) return setError(res.error);
-    toast.success(template ? "Template saved" : "Template added");
+    toast.success(template ? "Saved route updated" : "Saved route added");
     router.push("/liaison/masters/templates");
     router.refresh();
   }
@@ -244,7 +247,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
 
             {section === "details" && (
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Template name" required className="sm:col-span-2">
+                <Field label="Route name" required className="sm:col-span-2">
                   <input className={bad(!d.name.trim())} aria-invalid={tried && !d.name.trim()} value={d.name} onChange={(e) => setD((p) => ({ ...p, name: e.target.value }))} placeholder="NOC documents" />
                 </Field>
                 <Field label="Liaison type" hint="New cases of this type are offered this template.">
@@ -296,7 +299,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
                               )}
                               {x.needs_approval && (
                                 <span className="inline-flex items-center gap-1 text-warning-text">
-                                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden /> Approval
+                                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden /> {x.default_approver_id ? personName.get(x.default_approver_id) || "Approval" : "Approval"}
                                 </span>
                               )}
                             </span>
@@ -377,9 +380,21 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
 
                             <div className="grid gap-2 sm:grid-cols-3">
                               <Toggle checked={x.is_milestone} onChange={(v) => setStage(x.key, { is_milestone: v })} label="Milestone" hint="A key moment management follows." />
-                              <Toggle checked={x.needs_approval} onChange={(v) => setStage(x.key, { needs_approval: v })} label="Needs approval" hint="A manager approves before done." />
+                              <Toggle checked={x.needs_approval} onChange={(v) => setStage(x.key, { needs_approval: v })} label="Needs approval" hint="The approver approves before the task is made, and signs it off." />
                               <Toggle checked={x.unscheduled} onChange={(v) => setStage(x.key, { unscheduled: v })} label="Unscheduled" hint="No fixed date, for example renewal." />
                             </div>
+                            {x.needs_approval && (
+                              <Field label="Default approver" hint="Filled in on Create milestone; it can be changed there. Their role needs “Approve milestone stages”.">
+                                <select className={fieldClass} value={x.default_approver_id} onChange={(e) => setStage(x.key, { default_approver_id: e.target.value })}>
+                                  <option value="">Choose on each milestone</option>
+                                  {people.map((p) => (
+                                    <option key={p.id} value={p.id}>
+                                      {p.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              </Field>
+                            )}
 
                             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
                               <span className="text-[12px] text-muted">{x.authority_id ? authorityName.get(x.authority_id) : ""}</span>
@@ -505,7 +520,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
                 Cancel
               </AppButton>
               <AppButton className="flex-1" onClick={save} isLoading={saving}>
-                {template ? "Save" : "Add template"}
+                {template ? "Save" : "Add saved route"}
               </AppButton>
             </div>
           </div>
@@ -517,7 +532,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
           Cancel
         </AppButton>
         <AppButton className="flex-1" onClick={save} isLoading={saving}>
-          {template ? "Save" : "Add template"}
+          {template ? "Save" : "Add saved route"}
         </AppButton>
       </div>
     </div>

@@ -197,3 +197,28 @@ export const BIN_LABEL: Record<BinKind, string> = {
   contacts: "Authority contact",
   types: "Liaison type",
 };
+
+/* ------------------------------------------------------------------ */
+/* Milestones                                                          */
+/* ------------------------------------------------------------------ */
+
+/** A stage that is not done and is due within this many days counts as at risk. */
+export const AT_RISK_DAYS = 3;
+
+export type MilestoneHealth = "On track" | "At risk" | "Late" | "Done";
+
+/**
+ * Health of one stage against its due date, on India "today":
+ * Late when the due date has passed and it is not done; At risk when it is due within
+ * AT_RISK_DAYS days and has not started, or when a stage it waits for is late.
+ */
+export function stageHealth(st: { status: string; planned_end: string | null }, today: string, waitsOnLate = false): MilestoneHealth {
+  if (st.status === "Done" || st.status === "Skipped") return "Done";
+  if (st.planned_end && st.planned_end < today) return "Late";
+  if (waitsOnLate) return "At risk";
+  if (st.planned_end && st.status === "Not started") {
+    const days = Math.round((Date.parse(`${st.planned_end}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86400000);
+    if (days <= AT_RISK_DAYS) return "At risk";
+  }
+  return "On track";
+}

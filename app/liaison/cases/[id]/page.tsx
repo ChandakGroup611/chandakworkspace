@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Flag, Plus } from "lucide-react";
 import { ErrorState, EmptyState } from "@/components/ui/feedback/States";
 import { CaseEditButton, CaseHistory, CaseStatusSelect, ReplanButton, StageList } from "@/components/liaison/CaseClient";
 import { Card, DueChip, StatusBadge, fmtDate } from "@/components/liaison/bits";
@@ -54,6 +54,11 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
         actions={
           <div className="flex flex-wrap gap-2">
             {d.can_edit_case && <CaseStatusSelect id={c.id} status={c.status} canClose={d.can_close} openStages={openStages} openTasks={openTasks.length} />}
+            {d.can_edit_case && !["Closed", "Dropped"].includes(c.status) && (
+              <Link href={`/liaison/milestones/${c.id}/edit`} className="inline-flex h-10 items-center gap-2 rounded-md border border-border bg-surface px-4 text-[14px] font-medium text-foreground hover:bg-sunken">
+                <Flag className="h-4 w-4" aria-hidden /> Edit milestone
+              </Link>
+            )}
             {d.can_edit_case && lookups.success && <CaseEditButton detail={d} lookups={lookups.data} />}
             {d.can_edit_case && d.has_template && !["Closed", "Dropped"].includes(c.status) && <ReplanButton id={c.id} />}
             {d.can_export && regs.success && <ExportCaseButton caseNo={c.case_no} stages={d.stages} tasks={d.tasks} data={regs.data} lk={lk} />}
