@@ -49,17 +49,17 @@ export default async function LiaisonHomePage() {
 
       <div className={`grid grid-cols-2 gap-3 ${d.kpis.length === 5 ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
         {d.kpis.map((k) => (
-          <div key={k.label} className="rounded-xl border border-border bg-surface p-4 shadow-sm">
-            <p className="text-[12.5px] text-subtle">{k.label}</p>
+          <Link key={k.label} href={k.href} className="group rounded-xl border border-border bg-surface p-4 shadow-sm hover:border-border-active hover:bg-surface-hover">
+            <p className="text-[12.5px] text-subtle group-hover:underline">{k.label}</p>
             <p className={`mt-1 text-[26px] font-bold tabular-nums ${TONE[k.tone]}`}>{k.value}</p>
             <p className="text-[12px] text-muted">{k.hint}</p>
-          </div>
+          </Link>
         ))}
       </div>
 
-      <CaseTimelinePanel timelines={d.timelines} />
+      <CaseTimelinePanel timelines={d.timelines} calendar={d.calendar} moreHref="/liaison/reports?tab=timeline" />
 
-      <DashboardCharts a={d.analytics} showTeam={d.view !== "user"} />
+      <DashboardCharts a={d.analytics} showTeam={d.view !== "user"} scope={d.scope} />
 
       <section className="rounded-xl border border-border bg-surface p-4 shadow-sm">
         <h2 className="flex items-center gap-2 text-[15px] font-semibold text-heading">
@@ -67,9 +67,15 @@ export default async function LiaisonHomePage() {
         </h2>
         <ul className="mt-2 space-y-1.5 text-[13.5px] text-foreground">
           {d.insights.map((i) => (
-            <li key={i} className="flex gap-2">
+            <li key={i.text} className="flex gap-2">
               <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden />
-              {i}
+              {i.href ? (
+                <Link href={i.href} className="hover:underline">
+                  {i.text} <span className="whitespace-nowrap font-medium text-primary">Show them →</span>
+                </Link>
+              ) : (
+                i.text
+              )}
             </li>
           ))}
         </ul>
@@ -78,21 +84,21 @@ export default async function LiaisonHomePage() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         {d.view === "user" ? (
-          <Card title="My open tasks" action={<Link href="/liaison/tasks?owner=me" className="text-[13px] text-accent-soft-text hover:underline">View all →</Link>}>
+          <Card title="My open tasks" action={<Link href={d.links.mine} className="text-[13px] text-accent-soft-text hover:underline">View all →</Link>}>
             <TaskList rows={d.myTasks} empty="Nothing open on your name." />
           </Card>
         ) : (
-          <Card title="Needs attention" action={<Link href="/liaison/tasks?due=overdue" className="text-[13px] text-accent-soft-text hover:underline">View all →</Link>}>
+          <Card title="Needs attention" action={<Link href={d.links.attention} className="text-[13px] text-accent-soft-text hover:underline">View all →</Link>}>
             <TaskList rows={d.needsAttention} empty="Nothing overdue or urgent this week." />
           </Card>
         )}
 
         {d.view !== "user" && d.pendingApprovals.length > 0 ? (
-          <Card title="Waiting for approval">
+          <Card title="Waiting for approval" action={<Link href={d.links.approvals} className="text-[13px] text-accent-soft-text hover:underline">View all →</Link>}>
             <TaskList rows={d.pendingApprovals} empty="" />
           </Card>
         ) : (
-          <Card title="Next 14 days" action={<Link href="/liaison/tasks?due=week" className="text-[13px] text-accent-soft-text hover:underline">View all →</Link>}>
+          <Card title="Next 14 days" action={<Link href={d.links.upcoming} className="text-[13px] text-accent-soft-text hover:underline">View all →</Link>}>
             <TaskList rows={d.upcoming} empty="Nothing due in the next two weeks." />
           </Card>
         )}
@@ -118,9 +124,15 @@ export default async function LiaisonHomePage() {
                         <td className="py-2 pr-3">
                           <Link href={`/liaison/projects/${p.id}`} className="font-medium text-foreground hover:underline">{p.name}</Link>
                         </td>
-                        <td className="py-2 pr-3 text-right tabular-nums">{p.open}</td>
-                        <td className={`py-2 pr-3 text-right tabular-nums ${p.overdue ? "font-semibold text-danger-text" : ""}`}>{p.overdue}</td>
-                        <td className="py-2 text-right tabular-nums">{p.casesClosed} of {p.cases}</td>
+                        <td className="py-2 pr-3 text-right tabular-nums">
+                          <Link href={`/liaison/tasks?${d.scope}&status=open&project=${p.id}`} className="hover:underline">{p.open}</Link>
+                        </td>
+                        <td className={`py-2 pr-3 text-right tabular-nums ${p.overdue ? "font-semibold text-danger-text" : ""}`}>
+                          <Link href={`/liaison/tasks?${d.scope}&status=open&due=overdue&project=${p.id}`} className="hover:underline">{p.overdue}</Link>
+                        </td>
+                        <td className="py-2 text-right tabular-nums">
+                          <Link href={`/liaison/cases?status=all&project=${p.id}`} className="hover:underline">{p.casesClosed} of {p.cases}</Link>
+                        </td>
                       </tr>
                     ))}
                   </tbody>

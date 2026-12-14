@@ -10,8 +10,10 @@ import { DueDateCell } from "@/components/ui/data";
 import { extractDateExtension } from "@/lib/utils/date-extension";
 import { StatusBadge, fmtDate } from "./bits";
 import { downloadWorkbook, type SheetSpec } from "./excel";
+import { CaseTimelinePanel } from "./CaseTimeline";
 
 type Key = "stages" | "letters" | "payments" | "followups" | "risks";
+type Tab = Key | "timeline";
 type Col<T> = { header: string; value: (r: T) => string | number; width?: number; cell?: (r: T) => React.ReactNode; num?: boolean };
 
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
@@ -94,8 +96,10 @@ const TITLES: Record<Key, { tab: string; note: string; file: string }> = {
   risks: { tab: "Risks", note: "Open and watched risks first.", file: "risks" },
 };
 
-export function ReportsClient({ data }: { data: LiaisonReports }) {
-  const [tab, setTab] = useState<Key>("stages");
+export function ReportsClient({ data, initialTab }: { data: LiaisonReports; initialTab?: string }) {
+  const [tab, setTab] = useState<Tab>(initialTab === "timeline" || (initialTab && initialTab in TITLES) ? (initialTab as Tab) : "stages");
+  const [caseScope, setCaseScope] = useState<"open" | "all">("open");
+  const [project, setProject] = useState("");
   const [onlyLate, setOnlyLate] = useState(true);
   const [busy, setBusy] = useState(false);
   const cols = columns(data.today);
@@ -106,8 +110,15 @@ export function ReportsClient({ data }: { data: LiaisonReports }) {
     if (k === "risks") return [...data.risks].sort((a, b) => (a.status === "Closed" ? 1 : 0) - (b.status === "Closed" ? 1 : 0));
     return data[k] as unknown as Record<string, unknown>[];
   };
-  const rows = rowsFor(tab);
-  const c = cols[tab] as unknown as Col<Record<string, unknown>>[];
+  const rows = tab === "timeline" ? [] : rowsFor(tab);
+  const c = (tab === "timeline" ? [] : cols[tab]) as unknown as Col<Record<string, unknown>>[];
+  const projects = Array.from(new Set(data.timelines.map((t) => t.project_name))).sort();
+  const timelines = data.timelines.filter(
+    (t) =>
+      t.stages.some((s) => s.planned_start && s.planned_end) &&
+      (caseScope === "all" || (t.status !== "Closed" && t.status !== "Dropped")) &&
+      (!project || t.project_name === project)
+  );
 
   async function exportAll() {
     setBusy(true);
@@ -133,11 +144,33 @@ export function ReportsClient({ data }: { data: LiaisonReports }) {
               {TITLES[k].tab} ({rowsFor(k).length})
             </button>
           ))}
+          <button type="button" role="tab" aria-selected={tab === "timeline"} onClick={() => setTab("timeline")} className={`min-h-[44px] shrink-0 rounded-full border px-4 text-[13px] sm:min-h-[36px] ${tab === "timeline" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-subtle hover:bg-surface-hover"}`}>
+            Timeline
+          </button>
         </div>
         {data.can_export && (
           <AppButton variant="secondary" onClick={exportAll} isLoading={busy} leftIcon={<Download className="h-4 w-4" />}>Export to Excel</AppButton>
         )}
       </div>
+      {tab === "timeline" ? (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[13px] text-muted">Cases on one timeline, from each case&apos;s first planned start to its last planned or actual end. Pick a case to see its stages. Days off follow Settings.</p>
+            <div className="flex flex-wrap gap-2">
+              <select aria-label="Cases" value={caseScope} onChange={(e) => setCaseScope(e.target.value as "open" | "all")} className="h-10 rounded-md border border-border bg-surface px-3 text-[16px] sm:h-9 sm:text-[13.5px]">
+                <option value="open">Cases in progress</option>
+                <option value="all">All cases, closed too</option>
+              </select>
+              <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className="h-10 rounded-md border border-border bg-surface px-3 text-[16px] sm:h-9 sm:text-[13.5px]">
+                <option value="">Any project</option>
+                {projects.map((p) => <option key={p} value={p}>{p}</option>)}
+              </select>
+            </div>
+          </div>
+          <CaseTimelinePanel key={`${caseScope}-${project}`} timelines={timelines} calendar={data.calendar} title="Case timeline" />
+        </>
+      ) : (
+      <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[13px] text-muted">{TITLES[tab].note}</p>
         {tab === "stages" && (
@@ -165,6 +198,8 @@ export function ReportsClient({ data }: { data: LiaisonReports }) {
             </tbody>
           </table>
         </div>
+      )}
+      </>
       )}
     </div>
   );

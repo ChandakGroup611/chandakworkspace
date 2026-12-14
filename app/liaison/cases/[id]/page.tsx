@@ -8,7 +8,7 @@ import { DueDateCell } from "@/components/ui/data";
 import { extractDateExtension } from "@/lib/utils/date-extension";
 import { Avatar, RecordHero } from "@/components/liaison/RecordHero";
 import { CaseTimeline } from "@/components/liaison/CaseTimeline";
-import { getCaseRegisters, getLiaisonCase, getLiaisonContext, getLiaisonLookups } from "@/lib/actions/liaison";
+import { getCaseRegisters, getLiaisonCase, getLiaisonContext, getLiaisonLookups, getLiaisonSettings } from "@/lib/actions/liaison";
 import { CaseRegisters, ExportCaseButton, type RegisterLookups } from "@/components/liaison/CaseRegisters";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +16,7 @@ export const metadata = { title: "Liaison case · Chandak Workspace" };
 
 export default async function LiaisonCasePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [ctx, res, regs, lookups] = await Promise.all([getLiaisonContext(), getLiaisonCase(id), getCaseRegisters(id), getLiaisonLookups()]);
+  const [ctx, res, regs, lookups, settings] = await Promise.all([getLiaisonContext(), getLiaisonCase(id), getCaseRegisters(id), getLiaisonLookups(), getLiaisonSettings()]);
   if (!res.success) return <ErrorState title="Couldn't open this case" message={res.error} />;
   const d = res.data;
   const c = d.case;
@@ -85,6 +85,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
       {d.stages.some((s) => s.planned_start && s.planned_end) && (
         <Card title="Timeline chart">
           <CaseTimeline
+            calendar={settings.success ? { weekly_off: settings.data.weekly_off, holidays: settings.data.holidays } : undefined}
             data={{
               id: c.id,
               case_no: c.case_no,

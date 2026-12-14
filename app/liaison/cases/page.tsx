@@ -4,20 +4,31 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { NewCaseButton } from "@/components/liaison/CaseClient";
 import { PriorityBadge, StatusBadge, fmtDate } from "@/components/liaison/bits";
+import ListFilters from "@/components/meet/lists/ListFilters";
 import { DueDateCell } from "@/components/ui/data";
 import { extractDateExtension } from "@/lib/utils/date-extension";
 import { getLiaisonContext, getLiaisonLookups, listLiaisonCases } from "@/lib/actions/liaison";
+import { CASE_STATUSES } from "@/lib/liaison/constants";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison cases · Chandak Workspace" };
 
-export default async function LiaisonCasesPage({ searchParams }: { searchParams: Promise<{ new?: string; project?: string }> }) {
+export default async function LiaisonCasesPage({ searchParams }: { searchParams: Promise<{ new?: string; project?: string; status?: string; behind?: string; q?: string }> }) {
   const sp = await searchParams;
   const [ctx, res, lookups] = await Promise.all([getLiaisonContext(), listLiaisonCases(), getLiaisonLookups()]);
   if (!ctx.success) return <ErrorState message={ctx.error} />;
   if (!res.success) return <ErrorState message={res.error} />;
   const canCreate = ctx.data.permissions.includes("LIAISON_CASE_CREATE") || ctx.data.permissions.includes("LIAISON_MANAGE");
-  const rows = res.data;
+  // Same filters the dashboard links use: status=open (not closed or dropped), a project, behind=1 (a stage past its plan).
+  const status = sp.status || "all";
+  const q = (sp.q || "").trim().toLowerCase();
+  const rows = res.data.filter(
+    (c) =>
+      (status === "all" || (status === "open" ? c.status !== "Closed" && c.status !== "Dropped" : c.status === status)) &&
+      (!sp.project || c.project_id === sp.project) &&
+      (sp.behind !== "1" || c.overdue_stages > 0) &&
+      (!q || `${c.case_no} ${c.title}`.toLowerCase().includes(q))
+  );
 
   return (
     <div className="space-y-4 pb-6">
@@ -26,8 +37,22 @@ export default async function LiaisonCasesPage({ searchParams }: { searchParams:
         description="Each approval or permission with an authority, stage by stage."
         actions={canCreate && lookups.success && lookups.data.projects.length ? <NewCaseButton lookups={lookups.data} me={ctx.data.userId} initialOpen={sp.new === "1"} initialProject={sp.project} /> : undefined}
       />
-      <p className="text-[13px] text-muted">{rows.length} case{rows.length === 1 ? "" : "s"}</p>
-      {rows.length === 0 ? (
+      <ListFilters
+        action="/liaison/cases"
+        search={sp.q}
+        searchPlaceholder="Search case number or title"
+        resultLabel={`${rows.length} case${rows.length === 1 ? "" : "s"}`}
+        fields={[
+          { name: "status", label: "Status", type: "select", value: status, defaultValue: "all", options: [{ id: "all", label: "Any status" }, { id: "open", label: "In progress (not closed)" }, ...CASE_STATUSES.map((s) => ({ id: s, label: s }))] },
+          { name: "project", label: "Project", type: "select", value: sp.project, anyLabel: "Any project", options: lookups.success ? lookups.data.projects.map((p) => ({ id: p.id, label: p.name })) : [] },
+          { name: "behind", label: "Plan", type: "select", value: sp.behind, anyLabel: "On plan or behind", options: [{ id: "1", label: "Behind plan" }] },
+        ]}
+      />
+      {rows.length === 0 && res.data.length > 0 ? (
+        <div className="rounded-xl border border-border bg-surface">
+          <EmptyState title="No cases match" description="Change the filters to see more." />
+        </div>
+      ) : rows.length === 0 ? (
         <div className="rounded-xl border border-border bg-surface">
           <EmptyState title="No cases yet" description={canCreate ? "Open a case to plan its stages from a process template." : "Cases opened by your manager will show up here."} />
         </div>

@@ -16,7 +16,7 @@ import { getSessionUser } from "@/lib/permissions/authorize";
 import { getModuleRole, isSuperAdmin } from "@/lib/permissions/module-access";
 import { getModuleScopedUsers } from "@/lib/permissions/module-users";
 import { canLiaison, type LiaisonPermission } from "@/lib/permissions/modules/liaison";
-import { addDaysYYYYMMDD, todayIST, formatTenantDate } from "@/lib/utils/date-utils";
+import { addDaysYYYYMMDD, todayIST, formatTenantDate, toISTDateString } from "@/lib/utils/date-utils";
 import { computeDateExtensionPayload } from "@/lib/utils/date-extension";
 import {
   AUTHORITY_TYPES,
@@ -644,10 +644,43 @@ function mayEditTask(ctx: LiaisonContext, task: Pick<LiaisonTask, "owner_id" | "
 export interface TaskFilters {
   project_id?: string;
   status?: string;
-  owner?: "me" | "all";
+  /** "me" (owner or co-owner), "all", or one person's id (main owner). */
+  owner?: string;
   case_id?: string;
-  due?: "overdue" | "today" | "week" | "all";
+  /** Due window. "upcoming" = due today or later (on time); "attention" = overdue, or high priority due in the next 7 days. */
+  due?: "overdue" | "upcoming" | "today" | "week" | "fortnight" | "attention" | "all";
+  /** Authority id, or "none" for tasks with no authority. */
+  authority?: string;
+  /** "pending": open tasks that need internal approval and have none yet. */
+  approval?: string;
+  priority?: string;
+  /** India date range "YYYY-MM-DD..YYYY-MM-DD" on the day the task was created. */
+  created?: string;
+  /** India date range "YYYY-MM-DD..YYYY-MM-DD" on the day the task was marked done. */
+  completed?: string;
   q?: string;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** "2026-12-07..2026-12-13" → India-midnight bounds for a timestamp column, or null when the text is not a range. */
+function parseDayRange(text: string | undefined): { from: string; to: string; gte: string; lt: string } | null {
+  if (!text) return null;
+  const [from, to = from] = text.split("..");
+  if (!DATE_RE.test(from) || !DATE_RE.test(to) || to < from) return null;
+  return { from, to, gte: `${from}T00:00:00+05:30`, lt: `${addDaysYYYYMMDD(to, 1) || to}T00:00:00+05:30` };
+}
+
+/** Reads every row of a query in pages of 1000 (the API's row cap), so counts are never cut short. */
+async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<{ data: T[]; error: string | null }> {
+  const out: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await page(from, from + 999);
+    if (error) return { data: out, error: error.message };
+    out.push(...(data || []));
+    if (!data || data.length < 1000) return { data: out, error: null };
+  }
 }
 
 export interface TaskListRow extends LiaisonTask {
@@ -664,52 +697,67 @@ export async function listLiaisonTasks(filters: TaskFilters = {}): Promise<Resul
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
 
-  let q = supabaseAdmin
-    .from("liaison_tasks")
-    .select("*, project:liaison_projects(name), owner:user_master!liaison_tasks_owner_id_fkey(full_name), authority:liaison_authorities(name), kase:liaison_cases(case_no)")
-    .eq("is_deleted", false)
-    .order("due_date", { ascending: true })
-    .limit(1000);
-  if (ctx.projectIds) q = q.in("project_id", ctx.projectIds.length ? ctx.projectIds : ["00000000-0000-0000-0000-000000000000"]);
-  if (filters.project_id) q = q.eq("project_id", filters.project_id);
-  if (filters.case_id) q = q.eq("case_id", filters.case_id);
-  if (filters.status === "open") q = q.neq("status", "Done");
-  else if (filters.status && filters.status !== "all") q = q.eq("status", filters.status);
-  if (filters.owner === "me") q = q.or(`owner_id.eq.${ctx.userId},co_owner_ids.cs.{${ctx.userId}}`);
   const today = todayIST();
-  if (filters.due === "overdue") q = q.lt("due_date", today).neq("status", "Done");
-  if (filters.due === "today") q = q.eq("due_date", today);
-  if (filters.due === "week") q = q.gte("due_date", today).lte("due_date", addDaysYYYYMMDD(today, 7) || today);
-  if (filters.q?.trim()) q = q.ilike("title", `%${filters.q.trim().replace(/[%_]/g, "")}%`);
+  const weekEnd = addDaysYYYYMMDD(today, 7) || today;
+  const created = parseDayRange(filters.created);
+  const completed = parseDayRange(filters.completed);
+  const build = () => {
+    let q = supabaseAdmin
+      .from("liaison_tasks")
+      .select("*, project:liaison_projects(name), owner:user_master!liaison_tasks_owner_id_fkey(full_name), authority:liaison_authorities(name), kase:liaison_cases(case_no)")
+      .eq("is_deleted", false)
+      .order("due_date", { ascending: true })
+      .order("id", { ascending: true });
+    if (ctx.projectIds) q = q.in("project_id", ctx.projectIds.length ? ctx.projectIds : ["00000000-0000-0000-0000-000000000000"]);
+    if (filters.project_id && UUID_RE.test(filters.project_id)) q = q.eq("project_id", filters.project_id);
+    if (filters.case_id && UUID_RE.test(filters.case_id)) q = q.eq("case_id", filters.case_id);
+    // A "done in this period" list is about done work, so the status filter does not apply to it.
+    if (completed) q = q.eq("status", "Done").gte("completed_at", completed.gte).lt("completed_at", completed.lt);
+    else if (filters.status === "open") q = q.neq("status", "Done");
+    else if (filters.status && filters.status !== "all") q = q.eq("status", filters.status);
+    if (created) q = q.gte("created_at", created.gte).lt("created_at", created.lt);
+    if (filters.owner === "me") q = q.or(`owner_id.eq.${ctx.userId},co_owner_ids.cs.{${ctx.userId}}`);
+    else if (filters.owner && UUID_RE.test(filters.owner)) q = q.eq("owner_id", filters.owner);
+    if (filters.authority === "none") q = q.is("authority_id", null);
+    else if (filters.authority && UUID_RE.test(filters.authority)) q = q.eq("authority_id", filters.authority);
+    if (filters.priority && filters.priority !== "all") q = q.eq("priority", filters.priority);
+    if (filters.due === "overdue") q = q.lt("due_date", today).neq("status", "Done");
+    if (filters.due === "upcoming") q = q.gte("due_date", today);
+    if (filters.due === "today") q = q.eq("due_date", today);
+    if (filters.due === "week") q = q.gte("due_date", today).lte("due_date", weekEnd);
+    if (filters.due === "fortnight") q = q.gte("due_date", today).lte("due_date", addDaysYYYYMMDD(today, 14) || today);
+    if (filters.due === "attention") q = q.neq("status", "Done").or(`due_date.lt.${today},and(priority.eq.High,due_date.gte.${today},due_date.lte.${weekEnd})`);
+    if (filters.q?.trim()) q = q.ilike("title", `%${filters.q.trim().replace(/[%_,()]/g, "")}%`);
+    return q;
+  };
 
-  const [{ data, error }, settings] = await Promise.all([q, readSettings()]);
-  if (error) return fail(error.message);
-  const extUserIds = Array.from(new Set((data || []).map((r: any) => r?.last_extended_by).filter(Boolean)));
+  const [{ data, error }, settings] = await Promise.all([allRows<Record<string, unknown>>((from, to) => build().range(from, to)), readSettings()]);
+  if (error) return fail(error);
+  const extUserIds = Array.from(new Set(data.map((r) => r?.last_extended_by as string | null).filter(Boolean))) as string[];
   const extUserMap = new Map<string, string>();
-  if (extUserIds.length > 0) {
-    const { data: extUsers } = await supabaseAdmin.from("user_master").select("id, full_name").in("id", extUserIds);
-    (extUsers || []).forEach((u: any) => {
+  for (let i = 0; i < extUserIds.length; i += 300) {
+    const { data: extUsers } = await supabaseAdmin.from("user_master").select("id, full_name").in("id", extUserIds.slice(i, i + 300));
+    (extUsers || []).forEach((u: { id: string; full_name: string | null }) => {
       if (u?.id && u?.full_name) extUserMap.set(String(u.id), String(u.full_name));
     });
   }
   const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
-  return ok(
-    (data || []).map((r: Record<string, unknown>) => {
-      const t = r as unknown as LiaisonTask;
-      const needs = approvalRequired(t, settings);
-      return {
-        ...t,
-        last_extended_by_name: t.last_extended_by ? (extUserMap.get(String(t.last_extended_by)) || null) : null,
-        project_name: one(r.project as { name: string } | null)?.name || "—",
-        owner_name: one(r.owner as { full_name: string } | null)?.full_name || "—",
-        authority_name: one(r.authority as { name: string } | null)?.name || null,
-        case_no: one(r.kase as { case_no: string } | null)?.case_no || null,
-        can_edit: mayEditTask(ctx, t),
-        approval_required: needs,
-        approval_status: needs ? t.approval_status || "Pending" : t.approval_status,
-      };
-    })
-  );
+  const rows: TaskListRow[] = data.map((r: Record<string, unknown>) => {
+    const t = r as unknown as LiaisonTask;
+    const needs = approvalRequired(t, settings);
+    return {
+      ...t,
+      last_extended_by_name: t.last_extended_by ? extUserMap.get(String(t.last_extended_by)) || null : null,
+      project_name: one(r.project as { name: string } | null)?.name || "—",
+      owner_name: one(r.owner as { full_name: string } | null)?.full_name || "—",
+      authority_name: one(r.authority as { name: string } | null)?.name || null,
+      case_no: one(r.kase as { case_no: string } | null)?.case_no || null,
+      can_edit: mayEditTask(ctx, t),
+      approval_required: needs,
+      approval_status: needs ? t.approval_status || "Pending" : t.approval_status,
+    };
+  });
+  return ok(filters.approval === "pending" ? rows.filter((t) => t.status !== "Done" && t.approval_required && t.approval_status === "Pending") : rows);
 }
 
 export interface TaskDetail {
@@ -2096,7 +2144,8 @@ export async function archiveLiaisonMaster(kind: MasterKind, id: string): Promis
 export interface LiaisonDashboard {
   view: LiaisonView;
   today: string;
-  kpis: { label: string; value: number; tone: "neutral" | "danger" | "warning" | "success" | "info"; hint: string }[];
+  /** Every number opens the list it counts. */
+  kpis: { label: string; value: number; tone: "neutral" | "danger" | "warning" | "success" | "info"; hint: string; href: string }[];
   myTasks: TaskListRow[];
   needsAttention: TaskListRow[];
   pendingApprovals: TaskListRow[];
@@ -2104,64 +2153,87 @@ export interface LiaisonDashboard {
   projects: { id: string; name: string; open: number; overdue: number; done: number; cases: number; casesClosed: number }[];
   upcoming: TaskListRow[];
   recentActivity: { task_id: string; task_title: string; action: string; field_label: string; new_display: string | null; actor_name: string | null; created_at: string }[];
-  insights: string[];
+  insights: { text: string; href: string | null }[];
   timelines: CaseTimelineData[];
   analytics: LiaisonAnalytics;
+  /** Working calendar from Settings, used to shade days off on the timeline. */
+  calendar: { weekly_off: number[]; holidays: string[] };
+  /** Base query for task links: "owner=me" on a personal dashboard, "owner=all" otherwise. */
+  scope: string;
+  /** Lists behind the cards: where "View all" goes. */
+  links: { mine: string; attention: string; upcoming: string; approvals: string };
 }
 
 /** Numbers behind the dashboard charts. All counts are over the tasks this person can see. */
 export interface LiaisonAnalytics {
   byStatus: { status: string; count: number }[];
-  weekly: { week: string; label: string; created: number; completed: number }[];
-  byAuthority: { name: string; onTime: number; overdue: number }[];
+  /** Weeks run Monday to Sunday, India dates; from/to are the first and last day. */
+  weekly: { week: string; to: string; label: string; created: number; completed: number }[];
+  byAuthority: { id: string; name: string; onTime: number; overdue: number }[];
   byProject: { id: string; name: string; done: number; onTime: number; overdue: number }[];
-  byOwner: { name: string; onTime: number; overdue: number }[];
+  byOwner: { id: string; name: string; onTime: number; overdue: number }[];
 }
 
-/** One case's stages, for the Gantt timeline on the dashboard and the case page. */
+/** One case's stages, for the Gantt timeline on the dashboard, the case page and Reports. */
 export interface CaseTimelineData {
   id: string;
   case_no: string;
   title: string;
   project_name: string;
+  status?: string;
   route: string | null;
   target_date: string | null;
   stages: { id: string; seq: number; name: string; responsible_party: string | null; planned_start: string | null; planned_end: string | null; actual_end: string | null; status: string; is_milestone: boolean; href?: string }[];
 }
 
+const istDay = (ts: string | null | undefined) => (ts ? toISTDateString(ts) || ts.slice(0, 10) : null);
+const qs = (o: Record<string, string>) => new URLSearchParams(o).toString();
+const isOpenCase = (status: string) => status !== "Closed" && status !== "Dropped";
+
 export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  const [tasksRes, casesRes] = await Promise.all([listLiaisonTasks({ status: "all" }), listLiaisonCases()]);
+  const [tasksRes, casesRes, settings] = await Promise.all([listLiaisonTasks({ status: "all" }), listLiaisonCases(), readSettings()]);
   if (!tasksRes.success) return fail(tasksRes.error);
   const all = tasksRes.data;
   const cases = casesRes.success ? casesRes.data : [];
   const today = todayIST();
   const weekEnd = addDaysYYYYMMDD(today, 7) || today;
-  const weekAgo = addDaysYYYYMMDD(today, -7) || today;
-  const open = all.filter((t) => t.status !== "Done");
-  const overdue = open.filter((t) => t.due_date < today);
+  // "This week" for done work = the last 7 days including today, India dates.
+  const weekAgo = addDaysYYYYMMDD(today, -6) || today;
+  const doneRange = `${weekAgo}..${today}`;
   // A viewer owns no work, so "mine" is everything open in their projects.
   const viewerOnly = !hasPerm(ctx, "LIAISON_TASK_CREATE") && !hasPerm(ctx, "LIAISON_TASK_EDIT");
-  const mine = viewerOnly ? open : open.filter((t) => t.owner_id === ctx.userId || t.co_owner_ids.includes(ctx.userId));
-  const doneThisWeek = all.filter((t) => t.status === "Done" && t.completed_at && t.completed_at.slice(0, 10) >= weekAgo);
-  const pendingApprovals = open.filter((t) => t.approval_required && t.approval_status === "Pending");
-  const waiting = open.filter((t) => t.status === "Waiting on authority");
+  const personal = ctx.view === "user" && !viewerOnly;
+  const isMine = (t: TaskListRow) => t.owner_id === ctx.userId || t.co_owner_ids.includes(ctx.userId);
+  const scopeAll = personal ? all.filter(isMine) : all;
+  const scope = personal ? "owner=me" : "owner=all";
+  const tasksHref = (o: Record<string, string> = {}) => `/liaison/tasks?${scope}${Object.keys(o).length ? `&${qs(o)}` : ""}`;
+
+  const open = all.filter((t) => t.status !== "Done");
+  const scopeOpen = scopeAll.filter((t) => t.status !== "Done");
+  const overdue = open.filter((t) => t.due_date < today);
+  const isDoneThisWeek = (t: TaskListRow) => t.status === "Done" && !!t.completed_at && (istDay(t.completed_at) as string) >= weekAgo && (istDay(t.completed_at) as string) <= today;
+  const pendingApprovals = scopeOpen.filter((t) => t.approval_required && t.approval_status === "Pending");
+  const waiting = scopeOpen.filter((t) => t.status === "Waiting on authority");
+  const openCases = cases.filter((c) => isOpenCase(c.status));
 
   const kpis: LiaisonDashboard["kpis"] =
     ctx.view === "user"
       ? [
-          { label: viewerOnly ? "Open tasks" : "My open tasks", value: mine.length, tone: "neutral", hint: viewerOnly ? "In your projects" : "Owned or co-owned by you" },
-          { label: "Overdue", value: mine.filter((t) => t.due_date < today).length, tone: "danger", hint: "Past the due date" },
-          { label: "Due this week", value: mine.filter((t) => t.due_date >= today && t.due_date <= weekEnd).length, tone: "warning", hint: "Next 7 days" },
-          { label: "Done this week", value: (viewerOnly ? doneThisWeek : doneThisWeek.filter((t) => t.owner_id === ctx.userId)).length, tone: "success", hint: "Last 7 days" },
+          { label: viewerOnly ? "Open tasks" : "My open tasks", value: scopeOpen.length, tone: "neutral", hint: viewerOnly ? "In your projects" : "Owned or co-owned by you", href: tasksHref({ status: "open" }) },
+          { label: "Overdue", value: scopeOpen.filter((t) => t.due_date < today).length, tone: "danger", hint: "Past the due date", href: tasksHref({ status: "open", due: "overdue" }) },
+          { label: "Due this week", value: scopeOpen.filter((t) => t.due_date >= today && t.due_date <= weekEnd).length, tone: "warning", hint: "Today and the next 7 days", href: tasksHref({ status: "open", due: "week" }) },
+          { label: "Done this week", value: scopeAll.filter(isDoneThisWeek).length, tone: "success", hint: "Last 7 days", href: tasksHref({ status: "all", completed: doneRange }) },
         ]
       : [
-          { label: "Open tasks", value: open.length, tone: "neutral", hint: "Across your projects" },
-          { label: "Overdue", value: overdue.length, tone: "danger", hint: "Past the due date" },
-          { label: "Waiting on authority", value: waiting.length, tone: "warning", hint: "Ball is in their court" },
-          { label: ctx.view === "management" ? "Open cases" : "Needs your approval", value: ctx.view === "management" ? cases.filter((c) => c.status !== "Closed" && c.status !== "Dropped").length : pendingApprovals.length, tone: "info", hint: ctx.view === "management" ? "Liaison files in motion" : "Tasks waiting on you" },
-          { label: "Done this week", value: doneThisWeek.length, tone: "success", hint: "Last 7 days" },
+          { label: "Open tasks", value: open.length, tone: "neutral", hint: "Across your projects", href: tasksHref({ status: "open" }) },
+          { label: "Overdue", value: overdue.length, tone: "danger", hint: "Past the due date", href: tasksHref({ status: "open", due: "overdue" }) },
+          { label: "Waiting on authority", value: waiting.length, tone: "warning", hint: "Ball is in their court", href: tasksHref({ status: "Waiting on authority" }) },
+          ctx.view === "management"
+            ? { label: "Open cases", value: openCases.length, tone: "info", hint: "Liaison files in motion", href: "/liaison/cases?status=open" }
+            : { label: "Waiting for approval", value: pendingApprovals.length, tone: "info", hint: "Need internal approval", href: tasksHref({ status: "open", approval: "pending" }) },
+          { label: "Done this week", value: all.filter(isDoneThisWeek).length, tone: "success", hint: "Last 7 days", href: tasksHref({ status: "all", completed: doneRange }) },
         ];
 
   const teamMap = new Map<string, LiaisonDashboard["team"][number]>();
@@ -2169,7 +2241,7 @@ export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
     const row = teamMap.get(t.owner_id) || { id: t.owner_id, name: t.owner_name, open: 0, overdue: 0, doneThisWeek: 0 };
     if (t.status !== "Done") row.open += 1;
     if (t.status !== "Done" && t.due_date < today) row.overdue += 1;
-    if (t.status === "Done" && t.completed_at && t.completed_at.slice(0, 10) >= weekAgo) row.doneThisWeek += 1;
+    if (isDoneThisWeek(t)) row.doneThisWeek += 1;
     teamMap.set(t.owner_id, row);
   }
 
@@ -2188,49 +2260,69 @@ export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
     projMap.set(c.project_id, row);
   }
 
+  // Latest activity on any task this person can see: ask in chunks of ids so no task is left out.
+  const take = ctx.view === "user" ? 10 : 25;
   const visibleIds = all.map((t) => t.id);
-  const { data: activity } = visibleIds.length
-    ? await supabaseAdmin
+  const chunks: string[][] = [];
+  for (let i = 0; i < visibleIds.length; i += 300) chunks.push(visibleIds.slice(i, i + 300));
+  const activityParts = await Promise.all(
+    chunks.map((ids) =>
+      supabaseAdmin
         .from("liaison_task_audit_logs")
         .select("task_id, action, field_label, new_display, actor_name, created_at")
-        .in("task_id", visibleIds.slice(0, 900))
+        .in("task_id", ids)
         .order("created_at", { ascending: false })
-        .limit(ctx.view === "user" ? 10 : 25)
-    : { data: [] as never[] };
+        .limit(take)
+    )
+  );
+  const activity = activityParts
+    .flatMap((r) => (r.data || []) as Record<string, unknown>[])
+    .sort((a, b) => (String(a.created_at) < String(b.created_at) ? 1 : -1))
+    .slice(0, take);
   const titleById = new Map(all.map((t) => [t.id, t.title]));
 
-  // Plain rule-based insights. They describe the data; nothing is guessed.
-  const insights: string[] = [];
-  const stuck = waiting.filter((t) => t.updated_at.slice(0, 10) <= (addDaysYYYYMMDD(today, -5) || today));
-  if (stuck.length) insights.push(`${stuck.length} task${stuck.length > 1 ? "s have" : " has"} waited on an authority for 5 days or more with no update. A follow-up visit or letter may move ${stuck.length > 1 ? "them" : "it"}.`);
-  const busiest = Array.from(teamMap.values()).sort((a, b) => b.overdue - a.overdue)[0];
-  if (busiest && busiest.overdue >= 3 && ctx.view !== "user") insights.push(`${busiest.name} has ${busiest.overdue} overdue tasks. Consider moving some to a co-owner.`);
-  const slipping = cases.filter((c) => c.overdue_stages > 0 && c.status !== "Closed");
-  if (slipping.length && ctx.view !== "user") insights.push(`${slipping.length} case${slipping.length > 1 ? "s are" : " is"} behind plan on at least one stage.`);
-  const noOwnerApproval = pendingApprovals.length;
-  if (noOwnerApproval && ctx.view !== "user") insights.push(`${noOwnerApproval} task${noOwnerApproval > 1 ? "s are" : " is"} waiting for internal approval.`);
-  const caseIds = cases.filter((c) => c.status !== "Closed" && c.status !== "Dropped").map((c) => c.id);
+  // Rule-based insights. Each rule comes from the data itself (due dates, plans, approvals), with no fixed thresholds.
+  const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+  const insights: LiaisonDashboard["insights"] = [];
+  const stuck = waiting.filter((t) => t.due_date < today);
+  if (stuck.length) insights.push({ text: `${stuck.length} ${plural(stuck.length, "task is", "tasks are")} waiting on an authority past the due date. A follow-up visit or letter may move ${plural(stuck.length, "it", "them")}.`, href: tasksHref({ status: "Waiting on authority", due: "overdue" }) });
+  if (ctx.view !== "user") {
+    const team = Array.from(teamMap.values()).filter((r) => r.open > 0);
+    const totalOverdue = team.reduce((n, r) => n + r.overdue, 0);
+    const average = team.length ? totalOverdue / team.length : 0;
+    const busiest = [...team].sort((a, b) => b.overdue - a.overdue)[0];
+    // Only worth saying when one person carries more overdue work than the team's average.
+    if (busiest && busiest.overdue > 0 && team.length > 1 && busiest.overdue > average)
+      insights.push({ text: `${busiest.name} has ${busiest.overdue} overdue ${plural(busiest.overdue, "task", "tasks")}, against a team average of ${average.toFixed(1)}. Consider moving some to a co-owner.`, href: `/liaison/tasks?${qs({ owner: busiest.id, status: "open", due: "overdue" })}` });
+    const slipping = openCases.filter((c) => c.overdue_stages > 0);
+    if (slipping.length) insights.push({ text: `${slipping.length} ${plural(slipping.length, "case is", "cases are")} behind plan on at least one stage.`, href: "/liaison/cases?status=open&behind=1" });
+    if (pendingApprovals.length) insights.push({ text: `${pendingApprovals.length} ${plural(pendingApprovals.length, "task is", "tasks are")} waiting for internal approval.`, href: tasksHref({ status: "open", approval: "pending" }) });
+  }
+  const caseIds = openCases.map((c) => c.id);
   if (caseIds.length) {
     const [lateLetters, dueVisits] = await Promise.all([
       supabaseAdmin.from("liaison_letters").select("id", { count: "exact", head: true }).eq("is_deleted", false).eq("status", "Open").lt("reply_due", today).in("case_id", caseIds),
-      supabaseAdmin.from("liaison_followups").select("id", { count: "exact", head: true }).eq("is_deleted", false).lte("next_date", today).gte("next_date", addDaysYYYYMMDD(today, -7) || today).in("case_id", caseIds),
+      supabaseAdmin.from("liaison_followups").select("id", { count: "exact", head: true }).eq("is_deleted", false).lte("next_date", today).gte("next_date", weekAgo).in("case_id", caseIds),
     ]);
-    if (lateLetters.count) insights.push(`${lateLetters.count} letter${lateLetters.count > 1 ? "s are" : " is"} past the reply-due date with no reply logged.`);
-    if (dueVisits.count) insights.push(`${dueVisits.count} visit or call next step${dueVisits.count > 1 ? "s were" : " was"} due in the last week. Check the case registers.`);
+    if (lateLetters.count) insights.push({ text: `${lateLetters.count} ${plural(lateLetters.count, "letter is", "letters are")} past the reply-due date with no reply logged.`, href: "/liaison/reports?tab=letters" });
+    if (dueVisits.count) insights.push({ text: `${dueVisits.count} visit or call next ${plural(dueVisits.count, "step was", "steps were")} due in the last 7 days. Check the case registers.`, href: "/liaison/reports?tab=followups" });
   }
-  if (!insights.length) insights.push(open.length ? "Nothing is stuck right now. Overdue and waiting work will show up here." : "No open work yet. Add a project in Masters, then your first task.");
+  if (!insights.length) insights.push(open.length ? { text: "Nothing is stuck right now. Overdue and waiting work will show up here.", href: null } : { text: "No open work yet. Add a project in Masters, then your first task.", href: null });
+
+  const attention = [...overdue, ...open.filter((t) => t.priority === "High" && t.due_date >= today && t.due_date <= weekEnd)];
+  const caseTimelines = (await loadTimelines(openCases.filter((c) => c.stages_total > 0))).filter((t) => t.stages.some((st) => st.planned_start && st.planned_end));
 
   return ok({
     view: ctx.view,
     today,
     kpis,
-    myTasks: mine.slice(0, 12),
-    needsAttention: [...overdue, ...open.filter((t) => t.priority === "High" && t.due_date >= today && t.due_date <= weekEnd)].slice(0, 12),
+    myTasks: scopeOpen.slice(0, 12),
+    needsAttention: attention.slice(0, 12),
     pendingApprovals: pendingApprovals.slice(0, 10),
     team: Array.from(teamMap.values()).sort((a, b) => b.open - a.open),
     projects: Array.from(projMap.values()).sort((a, b) => b.overdue - a.overdue || b.open - a.open),
-    upcoming: open.filter((t) => t.due_date >= today && t.due_date <= (addDaysYYYYMMDD(today, 14) || today)).slice(0, 15),
-    recentActivity: (activity || []).map((a: Record<string, unknown>) => ({
+    upcoming: scopeOpen.filter((t) => t.due_date >= today && t.due_date <= (addDaysYYYYMMDD(today, 14) || today)).slice(0, 15),
+    recentActivity: activity.map((a) => ({
       task_id: String(a.task_id),
       task_title: titleById.get(String(a.task_id)) || "Task",
       action: String(a.action),
@@ -2240,13 +2332,16 @@ export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
       created_at: String(a.created_at),
     })),
     insights,
-    timelines: [
-      ...(await loadTimelines(cases.filter((c) => c.status !== "Closed" && c.status !== "Dropped" && c.stages_total > 0).slice(0, 12))).filter((t) =>
-        t.stages.some((st) => st.planned_start && st.planned_end)
-      ),
-      ...taskTimeline(ctx.view === "user" ? mine : open),
-    ],
-    analytics: buildAnalytics(ctx.view === "user" && !viewerOnly ? all.filter((t) => t.owner_id === ctx.userId || t.co_owner_ids.includes(ctx.userId)) : all, today),
+    timelines: [...caseTimelines, ...taskTimeline(personal || viewerOnly ? scopeOpen : open)],
+    analytics: buildAnalytics(scopeAll, today),
+    calendar: { weekly_off: settings.weekly_off, holidays: settings.holidays },
+    scope,
+    links: {
+      mine: tasksHref({ status: "open" }),
+      attention: tasksHref({ due: "attention" }),
+      upcoming: tasksHref({ status: "open", due: "fortnight" }),
+      approvals: tasksHref({ status: "open", approval: "pending" }),
+    },
   });
 }
 
@@ -2262,26 +2357,29 @@ function buildAnalytics(tasks: TaskListRow[], today: string): LiaisonAnalytics {
   const weekly = Array.from({ length: 8 }, (_, i) => {
     const start = addDaysYYYYMMDD(thisMonday, (i - 7) * 7) || thisMonday;
     const end = addDaysYYYYMMDD(start, 6) || start;
-    const inWeek = (d: string | null | undefined) => !!d && d.slice(0, 10) >= start && d.slice(0, 10) <= end;
+    const inWeek = (d: string | null | undefined) => {
+      const day = istDay(d);
+      return !!day && day >= start && day <= end;
+    };
     return {
       week: start,
+      to: end,
       label: `${start.slice(8, 10)} ${MON[+start.slice(5, 7) - 1]}`,
       created: tasks.filter((t) => inWeek(t.created_at)).length,
       completed: tasks.filter((t) => t.status === "Done" && inWeek(t.completed_at)).length,
     };
   });
 
-  const group = <K extends string>(key: (t: TaskListRow) => K | null) => {
-    const m = new Map<string, { name: string; onTime: number; overdue: number }>();
+  const group = (key: (t: TaskListRow) => { id: string; name: string }) => {
+    const m = new Map<string, { id: string; name: string; onTime: number; overdue: number }>();
     for (const t of open) {
       const k = key(t);
-      if (!k) continue;
-      const row = m.get(k) || { name: k, onTime: 0, overdue: 0 };
+      const row = m.get(k.id) || { ...k, onTime: 0, overdue: 0 };
       if (late(t)) row.overdue += 1;
       else row.onTime += 1;
-      m.set(k, row);
+      m.set(k.id, row);
     }
-    return Array.from(m.values()).sort((a, b) => b.overdue + b.onTime - (a.overdue + a.onTime)).slice(0, 8);
+    return Array.from(m.values()).sort((a, b) => b.overdue + b.onTime - (a.overdue + a.onTime) || b.overdue - a.overdue);
   };
 
   const pm = new Map<string, LiaisonAnalytics["byProject"][number]>();
@@ -2296,15 +2394,15 @@ function buildAnalytics(tasks: TaskListRow[], today: string): LiaisonAnalytics {
   return {
     byStatus,
     weekly,
-    byAuthority: group((t) => t.authority_name || "No authority"),
-    byProject: Array.from(pm.values()).sort((a, b) => b.overdue - a.overdue || b.onTime - a.onTime).slice(0, 8),
-    byOwner: group((t) => t.owner_name),
+    byAuthority: group((t) => (t.authority_id ? { id: t.authority_id, name: t.authority_name || "—" } : { id: "none", name: "No authority" })),
+    byProject: Array.from(pm.values()).sort((a, b) => b.overdue - a.overdue || b.onTime - a.onTime || b.done - a.done),
+    byOwner: group((t) => ({ id: t.owner_id, name: t.owner_name })),
   };
 }
 
 /** Open tasks as one timeline: start (or created) date to due date, by owner. Shown even when no case has a plan. */
 function taskTimeline(tasks: TaskListRow[]): CaseTimelineData[] {
-  const rows = tasks.filter((t) => t.due_date).sort((a, b) => (a.due_date < b.due_date ? -1 : 1)).slice(0, 25);
+  const rows = tasks.filter((t) => t.due_date).sort((a, b) => (a.due_date < b.due_date ? -1 : a.due_date > b.due_date ? 1 : a.task_no - b.task_no));
   if (!rows.length) return [];
   return [
     {
@@ -2315,7 +2413,7 @@ function taskTimeline(tasks: TaskListRow[]): CaseTimelineData[] {
       route: null,
       target_date: null,
       stages: rows.map((t, i) => {
-        const begin = (t.start_date || t.created_at.slice(0, 10)) as string;
+        const begin = (t.start_date || istDay(t.created_at) || t.due_date) as string;
         return {
           id: t.id,
           seq: i + 1,
@@ -2336,24 +2434,44 @@ function taskTimeline(tasks: TaskListRow[]): CaseTimelineData[] {
 async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
   if (!cases.length) return [];
   const ids = cases.map((c) => c.id);
-  const [stages, extra] = await Promise.all([
-    supabaseAdmin
-      .from("liaison_case_stages")
-      .select("id, case_id, seq, name, responsible_party, planned_start, planned_end, actual_end, status, is_milestone")
-      .in("case_id", ids)
-      .order("seq"),
-    supabaseAdmin.from("liaison_cases").select("id, route").in("id", ids),
-  ]);
-  const routes = new Map((extra.data || []).map((r) => [r.id as string, (r.route as string) || null]));
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200));
+  const parts = await Promise.all(
+    chunks.map((part) =>
+      Promise.all([
+        allRows<Record<string, unknown>>((from, to) =>
+          supabaseAdmin
+            .from("liaison_case_stages")
+            .select("id, case_id, seq, name, responsible_party, planned_start, planned_end, actual_end, status, is_milestone")
+            .in("case_id", part)
+            .order("case_id")
+            .order("seq")
+            .range(from, to)
+        ),
+        supabaseAdmin.from("liaison_cases").select("id, route").in("id", part),
+      ])
+    )
+  );
+  const stagesByCase = new Map<string, Record<string, unknown>[]>();
+  const routes = new Map<string, string | null>();
+  for (const [st, extra] of parts) {
+    for (const r of st.data) {
+      const list = stagesByCase.get(String(r.case_id)) || [];
+      list.push(r);
+      stagesByCase.set(String(r.case_id), list);
+    }
+    for (const r of extra.data || []) routes.set(r.id as string, (r.route as string) || null);
+  }
   return cases.map((c) => ({
     id: c.id,
     case_no: c.case_no,
     title: c.title,
     project_name: c.project_name,
+    status: c.status,
     route: routes.get(c.id) || null,
     target_date: c.target_date,
-    stages: (stages.data || [])
-      .filter((st) => st.case_id === c.id)
+    stages: (stagesByCase.get(c.id) || [])
+      .sort((a, b) => Number(a.seq) - Number(b.seq))
       .map((st) => ({
         id: String(st.id),
         seq: Number(st.seq),
@@ -2364,6 +2482,7 @@ async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
         actual_end: (st.actual_end as string) || null,
         status: String(st.status),
         is_milestone: Boolean(st.is_milestone),
+        href: `/liaison/cases/${c.id}`,
       })),
   }));
 }
@@ -2944,6 +3063,9 @@ export interface LiaisonReports {
   payments: { case_id: string; case_no: string; case_title: string; planned: number; paid: number; gst: number; tds: number; refunded: number }[];
   followups: { case_id: string; case_no: string; held_on: string; kind: string; met_with: string | null; outcome: string; next_action: string | null; next_date: string | null }[];
   risks: { case_id: string; case_no: string; risk: string; impact: string; likelihood: string; status: string; mitigation: string | null }[];
+  /** Every case this person can see, with its stages, for the Timeline tab. */
+  timelines: CaseTimelineData[];
+  calendar: { weekly_off: number[]; holidays: string[] };
   can_export: boolean;
   today: string;
 }
@@ -2961,12 +3083,17 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
   const inIds = ids.length ? ids : none;
   const byId = new Map(cases.map((c) => [c.id, c]));
   const today = todayIST();
-  const [stages, letters, payments, followups, risks] = await Promise.all([
-    supabaseAdmin.from("liaison_case_stages").select("case_id, seq, name, responsible_party, status, planned_start, planned_end, actual_end, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by").in("case_id", inIds).order("seq"),
+  const [stages, letters, payments, followups, risks, timelines, settings] = await Promise.all([
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    allRows<any>((from, to) =>
+      supabaseAdmin.from("liaison_case_stages").select("case_id, seq, name, responsible_party, status, planned_start, planned_end, actual_end, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by").in("case_id", inIds).order("case_id").order("seq").range(from, to)
+    ),
     supabaseAdmin.from("liaison_letters").select("case_id, direction, ref_no, letter_date, subject, party, reply_due, status").eq("is_deleted", false).in("case_id", inIds).order("letter_date", { ascending: false }),
     supabaseAdmin.from("liaison_payments").select("case_id, amount, gst_rate, tds_rate, status").eq("is_deleted", false).in("case_id", inIds),
     supabaseAdmin.from("liaison_followups").select("case_id, held_on, kind, met_with, outcome, next_action, next_date").eq("is_deleted", false).in("case_id", inIds).order("held_on", { ascending: false }).limit(500),
     supabaseAdmin.from("liaison_case_risks").select("case_id, risk, impact, likelihood, status, mitigation").eq("is_deleted", false).in("case_id", inIds),
+    loadTimelines(cases),
+    readSettings(),
   ]);
   const cn = (id: string) => byId.get(id)?.case_no || "—";
   const pay = new Map<string, LiaisonReports["payments"][number]>();
@@ -2995,7 +3122,7 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
   return ok({
     today,
     can_export: hasPerm(ctx, "LIAISON_EXPORT"),
-    stages: (stages.data || []).map((s: any) => {
+    stages: stages.data.map((s) => {
       const c = byId.get(s.case_id);
       const end = s.actual_end || (s.status === "Done" || s.status === "Skipped" ? null : today);
       const delay = s.planned_end && end ? Math.max(0, dayDiff(end, s.planned_end)) : null;
@@ -3026,6 +3153,8 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
     payments: Array.from(pay.values()),
     followups: (followups.data || []).map((f) => ({ ...f, case_no: cn(f.case_id) })),
     risks: (risks.data || []).map((r) => ({ ...r, case_no: cn(r.case_id) })),
+    timelines,
+    calendar: { weekly_off: settings.weekly_off, holidays: settings.holidays },
   });
 }
 

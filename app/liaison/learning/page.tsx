@@ -108,7 +108,7 @@ const STEPS: Step[] = [
       "If a stage needs approval, a manager selects Approve first. The stage then shows who approved it and when.",
       "Marking a stage done while earlier stages are open asks you to confirm.",
       "Add stage, edit, move up or down, or remove a stage with a reason. Numbers close up after a removal.",
-      "The timeline chart shows every stage on a calendar, with Sundays, holidays and today marked.",
+      "The timeline chart shows every stage on a calendar, with the weekly off days and holidays from Settings and today marked. It switches between days, weeks and months to fit the plan; you can pick the scale too.",
     ],
   },
   {
@@ -167,7 +167,8 @@ const STEPS: Step[] = [
     who: "Everyone",
     links: [{ label: "Open Dashboard", href: "/liaison" }],
     how: [
-      "The dashboard shows open, overdue and waiting-on-authority tasks, open cases and work done this week.",
+      "The dashboard shows open, overdue and waiting-on-authority tasks, open cases and work done this week. Click any number, bar or chart point to open the list behind it, then click a row to open the record.",
+      "The timeline chart shows all cases side by side, one case's stages, or your open tasks. Pick from the list above the chart.",
       "What needs a look lists overdue replies and urgent tasks. Next 14 days lists what is coming up.",
       "Reminders arrive in the app (and by email if switched on) on the day you chose for each task.",
       "Recent activity shows the latest changes across your projects.",
@@ -178,9 +179,10 @@ const STEPS: Step[] = [
     title: "Report and export",
     purpose: "Share progress without copying data by hand.",
     who: "Manager and management",
-    links: [{ label: "Open Reports", href: "/liaison/reports" }],
+    links: [{ label: "Open Reports", href: "/liaison/reports" }, { label: "Open Timeline", href: "/liaison/reports?tab=timeline" }],
     how: [
       "Reports has Stage delays, Letters awaiting reply, Payments, Visits and calls, and Risks across the cases you can see.",
+      "Timeline shows every case on one chart, from its first planned start to its last end, filled by how many stages are done. Filter by project, or include closed cases, and pick a case to see its stages.",
       "Export to Excel downloads every report in one workbook.",
       "On a case, Export case downloads its stages, tasks and registers in one workbook.",
     ],
