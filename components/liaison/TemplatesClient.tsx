@@ -13,13 +13,16 @@ import { RISK_LEVELS } from "@/lib/liaison/constants";
 import { Field, fieldClass } from "./bits";
 
 type Opt = { id: string; name: string };
-type StageDraft = { name: string; responsible_party: string; authority_id: string; default_days: string; start_offset_days: string; unscheduled: boolean; is_milestone: boolean; needs_approval: boolean };
+/** key stays with a stage when it is moved, so "depends on" follows the stage, not its position. */
+type StageDraft = { key: string; name: string; responsible_party: string; authority_id: string; default_days: string; start_offset_days: string; unscheduled: boolean; is_milestone: boolean; needs_approval: boolean; default_owner_id: string; depends_on: string[] };
 type DocDraft = { name: string; party: string; stage_seq: string };
 type RiskDraft = { risk: string; mitigation: string; impact: string };
 type Draft = { name: string; description: string; liaison_type_id: string; is_active: boolean; stages: StageDraft[]; documents: DocDraft[]; risks: RiskDraft[] };
 
 const s = (v: unknown) => (v === null || v === undefined ? "" : String(v));
-const blankStage = (): StageDraft => ({ name: "", responsible_party: "", authority_id: "", default_days: "1", start_offset_days: "", unscheduled: false, is_milestone: false, needs_approval: false });
+let keySeed = 0;
+const newKey = () => `n${Date.now().toString(36)}${(keySeed++).toString(36)}`;
+const blankStage = (): StageDraft => ({ key: newKey(), name: "", responsible_party: "", authority_id: "", default_days: "1", start_offset_days: "", unscheduled: false, is_milestone: false, needs_approval: false, default_owner_id: "", depends_on: [] });
 
 function toDraft(t: TemplateDetail | null): Draft {
   if (!t) return { name: "", description: "", liaison_type_id: "", is_active: true, stages: [blankStage()], documents: [], risks: [] };
@@ -28,7 +31,19 @@ function toDraft(t: TemplateDetail | null): Draft {
     description: s(t.description),
     liaison_type_id: s(t.liaison_type_id),
     is_active: t.is_active,
-    stages: t.stages.map((x) => ({ name: x.name, responsible_party: s(x.responsible_party), authority_id: s(x.authority_id), default_days: s(x.default_days), start_offset_days: s(x.start_offset_days), unscheduled: Boolean(x.unscheduled), is_milestone: Boolean(x.is_milestone), needs_approval: Boolean(x.needs_approval) })),
+    stages: t.stages.map((x) => ({
+      key: `s${x.seq}`,
+      name: x.name,
+      responsible_party: s(x.responsible_party),
+      authority_id: s(x.authority_id),
+      default_days: s(x.default_days),
+      start_offset_days: s(x.start_offset_days),
+      unscheduled: Boolean(x.unscheduled),
+      is_milestone: Boolean(x.is_milestone),
+      needs_approval: Boolean(x.needs_approval),
+      default_owner_id: s(x.default_owner_id),
+      depends_on: (x.depends_on_seqs || []).map((d) => `s${d}`),
+    })),
     documents: t.documents.map((x) => ({ name: x.name, party: s(x.party), stage_seq: s(x.stage_seq) })),
     risks: t.risks.map((x) => ({ risk: x.risk, mitigation: s(x.mitigation), impact: s(x.impact) || "Medium" })),
   };
@@ -42,7 +57,7 @@ function move<T>(list: T[], i: number, dir: -1 | 1): T[] {
   return out;
 }
 
-function TemplateEditor({ template, types, authorities, onClose }: { template: TemplateDetail | null; types: Opt[]; authorities: Opt[]; onClose: () => void }) {
+function TemplateEditor({ template, types, authorities, people, onClose }: { template: TemplateDetail | null; types: Opt[]; authorities: Opt[]; people: Opt[]; onClose: () => void }) {
   const router = useRouter();
   const [d, setD] = useState<Draft>(() => toDraft(template));
   const [tab, setTab] = useState<"stages" | "documents" | "risks">("stages");
@@ -61,7 +76,15 @@ function TemplateEditor({ template, types, authorities, onClose }: { template: T
           description: d.description,
           liaison_type_id: d.liaison_type_id || null,
           is_active: d.is_active,
-          stages: d.stages.map((x) => ({ ...x, authority_id: x.authority_id || null, default_days: Number(x.default_days), start_offset_days: x.start_offset_days === "" ? null : Number(x.start_offset_days) })),
+          stages: d.stages.map(({ key: _key, depends_on, ...x }, i) => ({
+            ...x,
+            authority_id: x.authority_id || null,
+            default_owner_id: x.default_owner_id || null,
+            default_days: Number(x.default_days),
+            start_offset_days: x.start_offset_days === "" ? null : Number(x.start_offset_days),
+            // Positions from 1; a stage that was moved below this one no longer counts.
+            depends_on_seqs: depends_on.map((k) => d.stages.findIndex((y) => y.key === k) + 1).filter((n) => n > 0 && n < i + 1),
+          })),
           documents: d.documents.map((x) => ({ ...x, stage_seq: x.stage_seq ? Number(x.stage_seq) : null })),
           risks: d.risks,
         },
@@ -120,10 +143,10 @@ function TemplateEditor({ template, types, authorities, onClose }: { template: T
           {tab === "stages" && (
             <div className="space-y-2">
               <p className="text-[12.5px] text-muted">
-                Start day counts calendar days from the case start, so stages can run in parallel. Leave it empty to start after the previous stage. Days are working days. Unscheduled stages get no dates.
+                Start day counts calendar days from the case start, so stages can run in parallel. Leave it empty to start after the previous stage, or after the stages it depends on. Days are working days. Unscheduled stages get no dates.
               </p>
               {d.stages.map((x, i) => (
-                <div key={i} className="rounded-lg border border-border p-3">
+                <div key={x.key} className="rounded-lg border border-border p-3">
                   <div className="flex items-start gap-2">
                     <span className="mt-2 w-6 shrink-0 text-[13px] font-semibold tabular-nums text-muted">{i + 1}</span>
                     <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-6">
@@ -141,6 +164,26 @@ function TemplateEditor({ template, types, authorities, onClose }: { template: T
                         Start day
                         <input type="number" min={0} inputMode="numeric" className={`${fieldClass} w-20`} value={x.start_offset_days} disabled={x.unscheduled} onChange={(e) => setStage(i, { start_offset_days: e.target.value })} placeholder="After" />
                       </label>
+                      <select aria-label={`Stage ${i + 1} owner`} className={`${fieldClass} sm:col-span-2`} value={x.default_owner_id} onChange={(e) => setStage(i, { default_owner_id: e.target.value })}>
+                        <option value="">No default owner</option>
+                        {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </select>
+                      {i > 0 && (
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-muted sm:col-span-4">
+                          <span>Depends on</span>
+                          {d.stages.slice(0, i).map((o, k) => (
+                            <label key={o.key} className="flex items-center gap-1.5 text-foreground" title={o.name}>
+                              <input
+                                type="checkbox"
+                                className="h-4 w-4"
+                                checked={x.depends_on.includes(o.key)}
+                                onChange={(e) => setStage(i, { depends_on: e.target.checked ? [...x.depends_on, o.key] : x.depends_on.filter((y) => y !== o.key) })}
+                              />
+                              {k + 1}
+                            </label>
+                          ))}
+                        </div>
+                      )}
                       <div className="flex flex-wrap items-center gap-3 text-[12.5px] sm:col-span-2">
                         <label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={x.unscheduled} onChange={(e) => setStage(i, { unscheduled: e.target.checked })} /> Unscheduled</label>
                         <label className="flex items-center gap-1.5"><input type="checkbox" className="h-4 w-4" checked={x.is_milestone} onChange={(e) => setStage(i, { is_milestone: e.target.checked })} /> Milestone</label>
@@ -207,7 +250,7 @@ function TemplateEditor({ template, types, authorities, onClose }: { template: T
   );
 }
 
-export function TemplatesClient({ templates, canEdit, canArchive, types, authorities }: { templates: TemplateDetail[]; canEdit: boolean; canArchive: boolean; types: Opt[]; authorities: Opt[] }) {
+export function TemplatesClient({ templates, canEdit, canArchive, types, authorities, people = [] }: { templates: TemplateDetail[]; canEdit: boolean; canArchive: boolean; types: Opt[]; authorities: Opt[]; people?: Opt[] }) {
   const router = useRouter();
   const [editing, setEditing] = useState<TemplateDetail | "new" | null>(null);
   const [pending, start] = useTransition();
@@ -267,7 +310,7 @@ export function TemplatesClient({ templates, canEdit, canArchive, types, authori
           })}
         </ul>
       )}
-      {editing && <TemplateEditor template={editing === "new" ? null : editing} types={types} authorities={authorities} onClose={() => setEditing(null)} />}
+      {editing && <TemplateEditor template={editing === "new" ? null : editing} types={types} authorities={authorities} people={people} onClose={() => setEditing(null)} />}
     </div>
   );
 }

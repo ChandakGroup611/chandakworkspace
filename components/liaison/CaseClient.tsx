@@ -410,7 +410,7 @@ export function CaseStatusSelect({ id, status, canClose, openStages, openTasks }
 
 type StageRow = CaseDetail["stages"][number];
 
-function StageDialog({ caseId, stage, lookups, canPlan, canRecord, onClose }: { caseId: string; stage: StageRow | null; lookups: LiaisonLookups; canPlan: boolean; canRecord: boolean; onClose: () => void }) {
+function StageDialog({ caseId, stage, stages, lookups, canPlan, canRecord, onClose }: { caseId: string; stage: StageRow | null; stages: StageRow[]; lookups: LiaisonLookups; canPlan: boolean; canRecord: boolean; onClose: () => void }) {
   const router = useRouter();
   const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
   const initial = {
@@ -424,7 +424,11 @@ function StageDialog({ caseId, stage, lookups, canPlan, canRecord, onClose }: { 
     is_milestone: Boolean(stage?.is_milestone),
     needs_approval: Boolean(stage?.needs_approval),
     remarks: str(stage?.remarks),
+    owner_id: str(stage?.owner_id),
+    depends_on_stage_ids: stage?.depends_on_stage_ids || [],
   };
+  // Stages this one can wait on: any other stage of the case.
+  const others = stages.filter((x) => x.id !== stage?.id);
   const [f, setF] = useState(initial);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -447,12 +451,13 @@ function StageDialog({ caseId, stage, lookups, canPlan, canRecord, onClose }: { 
     e.preventDefault();
     setError(null);
     const payload: StageInput = {};
-    if (canPlan) Object.assign(payload, { name: f.name, responsible_party: f.responsible_party, authority_id: f.authority_id, planned_start: f.planned_start, planned_end: f.planned_end, is_milestone: f.is_milestone, needs_approval: f.needs_approval });
+    if (canPlan) Object.assign(payload, { name: f.name, responsible_party: f.responsible_party, authority_id: f.authority_id, planned_start: f.planned_start, planned_end: f.planned_end, is_milestone: f.is_milestone, needs_approval: f.needs_approval, owner_id: f.owner_id, depends_on_stage_ids: f.depends_on_stage_ids });
     if (canRecord && stage) Object.assign(payload, { actual_start: f.actual_start, actual_end: f.actual_end, remarks: f.remarks });
     start(async () => {
       const res = stage ? await editLiaisonStage(stage.id, payload, reason) : await addLiaisonStage(caseId, payload);
       if (!res.success) return setError(res.error);
-      toast.success(stage ? "Stage saved" : "Stage added");
+      const moved = stage && "moved" in res.data ? Number(res.data.moved) : 0;
+      toast.success(`${stage ? "Stage saved" : "Stage added"}${moved ? `. ${moved} later stage${moved === 1 ? "" : "s"} moved to start after it` : ""}`);
       onClose();
       router.refresh();
     });
@@ -469,6 +474,14 @@ function StageDialog({ caseId, stage, lookups, canPlan, canRecord, onClose }: { 
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Stage" required className="sm:col-span-2">
               <input className={fieldClass} value={f.name} disabled={!canPlan} onChange={(e) => setF((p) => ({ ...p, name: e.target.value }))} placeholder="Joint inspection and measurement" />
+            </Field>
+            <Field label="Stage owner" hint="The person answerable for this stage">
+              <select className={fieldClass} value={f.owner_id} disabled={!canPlan} onChange={(e) => setF((p) => ({ ...p, owner_id: e.target.value }))}>
+                {opts(
+                  lookups.people.map((p) => ({ id: p.id, label: p.name })),
+                  "No owner yet"
+                )}
+              </select>
             </Field>
             <Field label="Responsibility">
               <input className={fieldClass} value={f.responsible_party} disabled={!canPlan} onChange={(e) => setF((p) => ({ ...p, responsible_party: e.target.value }))} placeholder="MTNL + Applicant" />
@@ -511,6 +524,27 @@ function StageDialog({ caseId, stage, lookups, canPlan, canRecord, onClose }: { 
               </>
             )}
           </div>
+          {others.length > 0 && (
+            <fieldset className="space-y-1.5" disabled={!canPlan}>
+              <legend className="text-[13px] font-medium text-foreground">Depends on</legend>
+              <p className="text-[12.5px] text-muted">This stage can start only after the ticked stages are done. If one of them ends late, this stage moves later by the same days.</p>
+              <div className="grid gap-1.5 sm:grid-cols-2">
+                {others.map((o) => (
+                  <label key={o.id} className="flex items-center gap-2 text-[13.5px]">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4"
+                      checked={f.depends_on_stage_ids.includes(o.id)}
+                      onChange={(e) => setF((p) => ({ ...p, depends_on_stage_ids: e.target.checked ? [...p.depends_on_stage_ids, o.id] : p.depends_on_stage_ids.filter((x) => x !== o.id) }))}
+                    />
+                    <span className="min-w-0 truncate">
+                      {o.seq}. {o.name}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
           {canPlan && (
             <div className="flex flex-wrap gap-4 text-[13.5px]">
               <label className="flex items-center gap-2">
@@ -676,6 +710,8 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
           const waitingApproval = needsApproval && !s.approved_at;
           const tasks = detail.tasks.filter((t) => t.stage_id === s.id);
           const last = i === detail.stages.length - 1;
+          const deps = detail.stages.filter((x) => s.depends_on_stage_ids.includes(x.id));
+          const waitingOn = closed ? [] : deps.filter((x) => x.status !== "Done" && x.status !== "Skipped");
           return (
             <li key={s.id} className="relative flex gap-3 pb-4">
               {!last && <span aria-hidden className={`absolute left-[13px] top-7 bottom-0 w-px ${closed ? "bg-success" : "bg-border"}`} />}
@@ -696,6 +732,8 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
                       {s.is_milestone && <span className="ml-2 text-[12px] font-normal text-accent-soft-text">Milestone</span>}
                     </p>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12.5px] text-muted">
+                      {s.owner_name ? <span className="font-medium text-foreground">{s.owner_name}</span> : null}
+                      {s.owner_name && " · "}
                       {[s.responsible_party, s.authority_name].filter(Boolean).join(" · ")}
                       {(s.responsible_party || s.authority_name) && " · "}
                       {s.actual_end ? (
@@ -711,6 +749,13 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
                       {s.actual_start && !s.actual_end ? ` · Started ${fmtDate(s.actual_start)}` : ""}
                       {late ? <span className="text-danger-text"> · Behind plan</span> : null}
                     </div>
+                    {deps.length > 0 && (
+                      <p className={`mt-0.5 text-[12.5px] ${waitingOn.length ? "text-warning-text" : "text-muted"}`}>
+                        {waitingOn.length
+                          ? `Waiting on ${waitingOn.map((x) => `stage ${x.seq}. ${x.name}`).join(", ")}`
+                          : `After stage ${deps.map((x) => x.seq).join(", ")}`}
+                      </p>
+                    )}
                     {s.approved_at ? (
                       <p className="mt-0.5 text-[12.5px] text-success-text">
                         Approved {fmtDate(s.approved_at)}{s.approved_by_name ? ` by ${s.approved_by_name}` : ""}
@@ -729,8 +774,12 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
                     {canRecord ? (
                       <select aria-label={`Status of stage ${s.seq}`} className={`${fieldClass} h-9 text-[13px] sm:h-8 sm:w-40`} value={s.status} disabled={pending} onChange={(e) => setStatus(s, e.target.value)}>
                         {STAGE_STATUSES.map((x) => (
-                          <option key={x} value={x} disabled={x === "Done" && waitingApproval && s.status !== "Done"}>
-                            {x === "Done" && waitingApproval && s.status !== "Done" ? "Done (approve first)" : x}
+                          <option key={x} value={x} disabled={(x === "Done" && waitingApproval && s.status !== "Done") || (waitingOn.length > 0 && (x === "Done" || x === "In progress") && s.status !== x)}>
+                            {waitingOn.length > 0 && (x === "Done" || x === "In progress") && s.status !== x
+                              ? `${x} (waiting on stage ${waitingOn.map((w) => w.seq).join(", ")})`
+                              : x === "Done" && waitingApproval && s.status !== "Done"
+                                ? "Done (approve first)"
+                                : x}
                           </option>
                         ))}
                       </select>
@@ -788,7 +837,7 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
           Add stage
         </AppButton>
       )}
-      {editing && <StageDialog caseId={caseId} stage={editing === "new" ? null : editing} lookups={lookups} canPlan={canPlan} canRecord={canRecord} onClose={() => setEditing(null)} />}
+      {editing && <StageDialog caseId={caseId} stage={editing === "new" ? null : editing} stages={detail.stages} lookups={lookups} canPlan={canPlan} canRecord={canRecord} onClose={() => setEditing(null)} />}
     </>
   );
 }
