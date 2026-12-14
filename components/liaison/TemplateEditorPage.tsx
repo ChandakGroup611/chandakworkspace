@@ -98,7 +98,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
   const [saving, setSaving] = useState(false);
   // Empty required fields turn red once Save has been tried.
   const [tried, setTried] = useState(false);
-  const bad = (empty: boolean) => (tried && empty ? `${fieldClass} border-danger ring-1 ring-danger/30` : fieldClass);
+  const bad = (empty: boolean) => (tried && empty ? `${fieldClass.replace("border-border", "border-danger")} ring-1 ring-danger/30` : fieldClass);
   const badDays = (v: string) => {
     const n = Number(v);
     return !Number.isInteger(n) || n < 1 || n > 365;
