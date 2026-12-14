@@ -24,7 +24,6 @@ export default async function LiaisonTemplatesPage() {
         canEdit={res.data.can_edit}
         canArchive={res.data.can_edit && has("LIAISON_DELETE")}
         types={lookups.success ? lookups.data.types.map((t) => ({ id: t.id, name: t.name })) : []}
-        authorities={lookups.success ? lookups.data.authorities.map((a) => ({ id: a.id, name: a.name })) : []}
       />
     </div>
   );
