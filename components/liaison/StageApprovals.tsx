@@ -7,7 +7,7 @@ import { toast } from "react-toastify";
 import { CheckCircle2, FileText, Undo2 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { promptAction } from "@/components/ui/feedback/confirm";
-import { decideLiaisonStagePlan, type StageApprovalRow } from "@/lib/actions/liaison";
+import { decideLiaisonStagePlan, decideLiaisonTaskApproval, type StageApprovalRow } from "@/lib/actions/liaison";
 import { fmtDate } from "./bits";
 
 /** Approve or send back one stage; approving makes its task. Used on the milestones page and on a milestone. */
@@ -114,5 +114,39 @@ export function StageApprovals({ mine, sentBack }: { mine: StageApprovalRow[]; s
         </section>
       )}
     </div>
+  );
+}
+
+/** Approve or reject a task waiting for approval, from the Approvals page. */
+export function TaskDecisionButtons({ taskId, title }: { taskId: string; title: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  function approve() {
+    start(async () => {
+      const res = await decideLiaisonTaskApproval(taskId, "Approved");
+      if (!res.success) return void toast.error(res.error);
+      toast.success("Task approved");
+      router.refresh();
+    });
+  }
+  async function reject() {
+    const why = await promptAction({ title: `Reject "${title}"?`, description: "The owner sees your reason and can send it again.", label: "Reason", tone: "danger", confirmLabel: "Reject" });
+    if (!why) return;
+    start(async () => {
+      const res = await decideLiaisonTaskApproval(taskId, "Rejected", why);
+      if (!res.success) return void toast.error(res.error);
+      toast.success("Task rejected");
+      router.refresh();
+    });
+  }
+  return (
+    <span className="flex gap-2">
+      <AppButton size="sm" variant="secondary" leftIcon={<Undo2 className="h-4 w-4" />} onClick={reject} disabled={pending}>
+        Reject
+      </AppButton>
+      <AppButton size="sm" leftIcon={<CheckCircle2 className="h-4 w-4" />} onClick={approve} isLoading={pending}>
+        Approve
+      </AppButton>
+    </span>
   );
 }

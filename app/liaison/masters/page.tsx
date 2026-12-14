@@ -23,7 +23,7 @@ export default async function LiaisonMastersPage() {
 
   return (
     <div className="space-y-4 pb-6">
-      <PageHeader title="Masters" description="Projects, sub-projects, authorities, their contacts and liaison types." actions={<Link href="/liaison/masters/templates" className="text-[13.5px] font-medium text-primary hover:underline">Process templates</Link>} />
+      <PageHeader title="Masters" description="Projects, sub-projects, authorities, their contacts and liaison types." actions={<Link href="/liaison/masters/templates" className="text-[13.5px] font-medium text-primary hover:underline">Saved routes</Link>} />
       <MastersClient data={data} lookups={lookups.data} canEdit={canEdit} canArchive={canArchive} />
     </div>
   );

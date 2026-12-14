@@ -2052,10 +2052,13 @@ async function stageCaseContext(ctx: LiaisonContext, caseId: string, perm: Liais
 
 /** Keeps the case's target date at the latest planned end. */
 async function syncCaseTarget(caseId: string) {
-  const { data: caseRow } = await supabaseAdmin.from("liaison_cases").select("extension_count").eq("id", caseId).maybeSingle();
+  const { data: caseRow } = await supabaseAdmin.from("liaison_cases").select("*").eq("id", caseId).maybeSingle();
   if (Number((caseRow as any)?.extension_count || 0) > 0) return;
   const { data } = await supabaseAdmin.from("liaison_case_stages").select("planned_end").eq("case_id", caseId);
-  const target = (data || []).reduce<string | null>((m, x) => (x.planned_end && (!m || x.planned_end > m) ? x.planned_end : m), null);
+  let target = (data || []).reduce<string | null>((m, x) => (x.planned_end && (!m || x.planned_end > m) ? x.planned_end : m), null);
+  // A milestone's own end date is the floor: the target moves later than it only when stages run past it.
+  const floor = ((caseRow as any)?.end_date as string | null) || null;
+  if (floor && (!target || floor > target)) target = floor;
   if (target) await supabaseAdmin.from("liaison_cases").update({ target_date: target, updated_at: new Date().toISOString() }).eq("id", caseId);
 }
 
@@ -3153,6 +3156,8 @@ export interface TemplateStageInput {
   needs_approval?: boolean;
   /** Who usually owns this stage; copied to new cases. */
   default_owner_id?: string | null;
+  /** Who usually approves this stage, when it needs approval; filled in on Create milestone. */
+  default_approver_id?: string | null;
   /** Earlier stages (by position, from 1) that must finish first. */
   depends_on_seqs?: number[];
 }
@@ -3202,7 +3207,7 @@ export async function listLiaisonTemplates(): Promise<Result<{ templates: Templa
       is_active: t.is_active,
       stages: (stages.data || [])
         .filter((x) => x.template_id === t.id)
-        .map((x) => ({ seq: x.seq, name: x.name, responsible_party: x.responsible_party, authority_id: x.authority_id, default_days: x.default_days, start_offset_days: x.start_offset_days ?? null, unscheduled: Boolean(x.unscheduled), is_milestone: x.is_milestone, needs_approval: x.needs_approval, default_owner_id: x.default_owner_id ?? null, depends_on_seqs: Array.isArray(x.depends_on_seqs) ? x.depends_on_seqs.map(Number) : [] })),
+        .map((x) => ({ seq: x.seq, name: x.name, responsible_party: x.responsible_party, authority_id: x.authority_id, default_days: x.default_days, start_offset_days: x.start_offset_days ?? null, unscheduled: Boolean(x.unscheduled), is_milestone: x.is_milestone, needs_approval: x.needs_approval, default_owner_id: x.default_owner_id ?? null, default_approver_id: x.needs_approval ? x.default_approver_id ?? null : null, depends_on_seqs: Array.isArray(x.depends_on_seqs) ? x.depends_on_seqs.map(Number) : [] })),
       documents: (docs.data || []).filter((x) => x.template_id === t.id).map((x) => ({ seq: x.seq, name: x.name, party: x.party, stage_seq: x.stage_seq })),
       risks: (risks.data || []).filter((x) => x.template_id === t.id).map((x) => ({ seq: x.seq, risk: x.risk, mitigation: x.mitigation, impact: x.impact })),
       cases_using: (cases.data || []).filter((c) => c.template_id === t.id).length,
@@ -3228,10 +3233,14 @@ export async function saveLiaisonTemplate(
   const newSeq = new Map(named.map((st, i) => [st.inputSeq, i + 1]));
   const stages = named.map((st) => ({ ...st, depends_on_seqs: Array.from(new Set((st.depends_on_seqs || []).map((d) => newSeq.get(Number(d))).filter((d): d is number => !!d))).sort((a, b) => a - b) }));
   if (!stages.length) return fail("Add at least one stage.");
-  const people = stages.some((st) => st.default_owner_id) ? await liaisonPeople() : [];
+  for (const st of stages) if (!st.needs_approval) st.default_approver_id = null;
+  const people = stages.some((st) => st.default_owner_id || st.default_approver_id) ? await liaisonPeople() : [];
   for (const [i, st] of stages.entries()) {
     if (st.depends_on_seqs.some((d) => d >= i + 1)) return fail(`Stage ${i + 1}: it can depend only on stages above it.`);
     if (st.default_owner_id && !people.some((p) => p.id === st.default_owner_id)) return fail(`Stage ${i + 1}: choose an owner who has access to Liaison.`);
+    if (st.default_approver_id && !(people.some((p) => p.id === st.default_approver_id) && (await canLiaison(st.default_approver_id, "LIAISON_STAGE_APPROVE")))) {
+      return fail(`Stage ${i + 1}: the approver's role cannot approve stages. Choose someone else, or give their role "Approve milestone stages".`);
+    }
   }
   for (const [i, st] of stages.entries()) {
     const d = Number(st.default_days);
@@ -3262,6 +3271,8 @@ export async function saveLiaisonTemplate(
     if (error) return fail(error.message);
   }
   const useLinks = stages.some((st) => st.default_owner_id || st.depends_on_seqs.length);
+  // Sent only when a stage names an approver, so routes still save before its script has run.
+  const useApprover = stages.some((st) => st.default_approver_id);
   const ins = await supabaseAdmin.from("liaison_template_stages").insert(
     stages.map((st, i) => ({
       template_id: t,
@@ -3277,6 +3288,7 @@ export async function saveLiaisonTemplate(
       // Only sent when used, so templates still save before the stage-owner script has run. When
       // sent, every row carries both keys: a bulk insert fills a missing key with null, not the default.
       ...(useLinks ? { default_owner_id: st.default_owner_id || null, depends_on_seqs: st.depends_on_seqs } : {}),
+      ...(useApprover ? { default_approver_id: st.default_approver_id || null } : {}),
     }))
   );
   if (ins.error) return fail(ins.error.message);
@@ -3962,6 +3974,8 @@ export async function extendLiaisonProjectTargetDate(
 
 export interface MilestoneDocInput {
   id?: string | null;
+  /** Stays with the document on the form, so files chosen before saving can be added after. */
+  key?: string;
   name: string;
 }
 
@@ -3992,6 +4006,8 @@ export interface MilestoneInput {
   owner_id?: string | null;
   priority?: string;
   start_date?: string | null;
+  /** When the milestone must be achieved by. Every stage is due on or before it. */
+  end_date?: string | null;
   stages: MilestoneStageInput[];
   /** Needed when a saved stage's dates move. */
   reason?: string | null;
@@ -4011,7 +4027,7 @@ export interface MilestoneStageDetail {
   is_milestone: boolean;
   needs_approval: boolean;
   approver_id: string | null;
-  documents: { id: string; name: string; status: string }[];
+  documents: { id: string; name: string; status: string; files: { id: string; file_name: string }[] }[];
   status: string;
   /** Pending, Approved or Rejected; null when the stage does not need approval. */
   plan_status: string | null;
@@ -4034,6 +4050,7 @@ export interface MilestoneDetail {
   owner_id: string | null;
   priority: string;
   start_date: string | null;
+  end_date: string | null;
   target_date: string | null;
   status: string;
   stages: MilestoneStageDetail[];
@@ -4044,6 +4061,8 @@ export interface MilestoneSaveResult {
   case_no: string;
   tasks_made: number;
   sent_for_approval: number;
+  /** Saved document ids by the form's document key, to add files after saving. */
+  document_ids: Record<string, string>;
 }
 
 type StageRow = Record<string, any> & { id: string; case_id: string; seq: number; name: string; status: string; planned_end: string | null };
@@ -4059,6 +4078,8 @@ export async function getLiaisonMilestone(id: string): Promise<Result<MilestoneD
     supabaseAdmin.from("liaison_case_documents").select("id, stage_id, name, status").eq("case_id", id).eq("is_deleted", false).order("created_at"),
   ]);
   const rows = (stages || []) as StageRow[];
+  const docIds = (docs || []).map((d) => String(d.id));
+  const { data: files } = docIds.length ? await supabaseAdmin.from("liaison_files").select("id, entity_id, file_name").eq("entity_type", "documents").in("entity_id", docIds).eq("is_deleted", false).order("created_at") : { data: [] as { id: string; entity_id: string; file_name: string }[] };
   const taskIds = rows.map((s) => s.task_id).filter(Boolean) as string[];
   const { data: tasks } = taskIds.length ? await supabaseAdmin.from("liaison_tasks").select("id, task_no, status, is_deleted").in("id", taskIds) : { data: [] as { id: string; task_no: number; status: string; is_deleted: boolean }[] };
   const taskById = new Map((tasks || []).map((t) => [String(t.id), t]));
@@ -4073,6 +4094,7 @@ export async function getLiaisonMilestone(id: string): Promise<Result<MilestoneD
     owner_id: c.owner_id,
     priority: c.priority,
     start_date: c.start_date,
+    end_date: c.end_date || c.target_date || null,
     target_date: c.target_date,
     status: c.status,
     stages: rows.map((s) => {
@@ -4091,7 +4113,7 @@ export async function getLiaisonMilestone(id: string): Promise<Result<MilestoneD
         is_milestone: Boolean(s.is_milestone),
         needs_approval: Boolean(s.needs_approval),
         approver_id: s.approver_id ?? null,
-        documents: (docs || []).filter((d) => d.stage_id === s.id).map((d) => ({ id: String(d.id), name: String(d.name), status: String(d.status) })),
+        documents: (docs || []).filter((d) => d.stage_id === s.id).map((d) => ({ id: String(d.id), name: String(d.name), status: String(d.status), files: (files || []).filter((f) => f.entity_id === d.id).map((f) => ({ id: String(f.id), file_name: String(f.file_name) })) })),
         status: s.status,
         plan_status: s.plan_status ?? null,
         plan_note: s.plan_note ?? null,
@@ -4164,7 +4186,7 @@ async function sendStageForApproval(ctx: LiaisonContext, kase: { id: string; cas
     ctx.userId,
     `Stage approval needed: ${kase.case_no}`,
     `${ctx.name} ${again ? "sent again" : "sent"} "${name}" in ${kase.case_no} ${kase.title} for your approval. Its task is made once you approve.`,
-    `/liaison/milestones?view=approvals`,
+    `/liaison/approvals`,
     "LIAISON_APPROVAL_NEEDED"
   );
 }
@@ -4202,6 +4224,11 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
     const { data } = await supabaseAdmin.from("liaison_sub_projects").select("project_id").eq("id", input.sub_project_id).maybeSingle();
     if (!data || data.project_id !== projectId) return fail("The sub-project belongs to another project.");
   }
+  const endDate = String(input.end_date || "");
+  if (!DAY_RE.test(endDate)) return fail("Choose the milestone's end date.");
+  if (endDate < start) return fail("The end date cannot be before the start date.");
+  const savedEnd = existing ? existing.end_date || existing.target_date || null : null;
+  if (existing && savedEnd && savedEnd !== endDate && !String(input.reason || "").trim()) return fail("Give a reason for moving the milestone's end date.");
 
   // Saved stages, and the documents and tasks on them.
   const { data: savedRows } = id ? await supabaseAdmin.from("liaison_case_stages").select("*").eq("case_id", id).order("seq") : { data: [] as StageRow[] };
@@ -4221,7 +4248,7 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
     if (st.id && !saved.has(String(st.id))) return fail("A stage on the form is no longer in this milestone. Reload the page.");
   }
   const approverOk = new Map<string, boolean>();
-  type Clean = { input: MilestoneStageInput; row: StageRow | null; seq: number; name: string; owner_id: string; authority_id: string | null; task_type: string; planned_start: string | null; planned_end: string; deps: string[]; is_milestone: boolean; needs_approval: boolean; approver_id: string | null; docs: { id: string | null; name: string }[] };
+  type Clean = { input: MilestoneStageInput; row: StageRow | null; seq: number; name: string; owner_id: string; authority_id: string | null; task_type: string; planned_start: string | null; planned_end: string; deps: string[]; is_milestone: boolean; needs_approval: boolean; approver_id: string | null; docs: { id: string | null; key: string | null; name: string }[] };
   const clean: Clean[] = [];
   const endByKey = new Map<string, string>();
   const why = String(input.reason || "").trim();
@@ -4253,6 +4280,7 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
     }
     const depEnd = deps.map((k) => endByKey.get(k)).filter((x): x is string => !!x).reduce<string | null>((m, x) => (!m || x > m ? x : m), null);
     if (depEnd && end <= depEnd) return fail(`Stage ${n} is due on or before a stage it starts after. Give it a later due date.`);
+    if (end > endDate) return fail(`Stage ${n} is due after the milestone's end date. Move the stage's due date earlier, or the end date later.`);
     if (!ps) ps = depEnd ? addWorkingDays(onOrNextWorkingDay(depEnd, settings), 1, settings) : onOrNextWorkingDay(start, settings);
     if (ps > end) ps = end;
     const needs = Boolean(st.needs_approval);
@@ -4264,7 +4292,7 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
     }
     if (row && Number(row.extension_count || 0) > 0 && (row.planned_start !== ps || row.planned_end !== end)) return fail(`Stage ${n}: its dates were extended, so change them with Extend plan end on the milestone page.`);
     if (row && ((row.planned_start && row.planned_start !== ps) || (row.planned_end && row.planned_end !== end)) && !why) return fail("Give a reason for moving the dates of saved stages.");
-    const docs = (st.documents || []).map((d) => ({ id: d.id ? String(d.id) : null, name: String(d.name || "").trim() })).filter((d) => d.name);
+    const docs = (st.documents || []).map((d) => ({ id: d.id ? String(d.id) : null, key: d.key ? String(d.key) : null, name: String(d.name || "").trim() })).filter((d) => d.name);
     const authority = st.authority_id && UUID_RE.test(st.authority_id) ? st.authority_id : null;
     clean.push({ input: st, row, seq: n, name, owner_id: owner, authority_id: authority, task_type: (TASK_TYPES as readonly string[]).includes(String(st.task_type)) ? String(st.task_type) : "Other", planned_start: ps, planned_end: end, deps, is_milestone: Boolean(st.is_milestone), needs_approval: needs, approver_id: approver || null, docs });
     endByKey.set(st.key, end);
@@ -4284,14 +4312,13 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
   }
 
   // 3. The milestone itself.
-  const target = clean.reduce<string | null>((m, c) => (!m || c.planned_end > m ? c.planned_end : m), null);
+  const lastStage = clean.reduce<string | null>((m, c) => (!m || c.planned_end > m ? c.planned_end : m), null);
+  const target = lastStage && lastStage > endDate ? lastStage : endDate;
   let caseId: string;
   let caseNo: string;
   const caseAudit: AuditInput[] = [];
   if (!existing) {
-    const { data, error } = await supabaseAdmin
-      .from("liaison_cases")
-      .insert({
+    const caseRow: Record<string, unknown> = {
         title,
         description: nullIfBlank(String(input.description || "").trim()),
         project_id: projectId,
@@ -4299,15 +4326,21 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
         liaison_type_id: nullIfBlank(input.liaison_type_id),
         owner_id: ownerId || ctx.userId,
         start_date: start,
+        end_date: endDate,
         target_date: target,
         original_start_date: start,
-        original_end_date: target,
+        original_end_date: endDate,
         priority,
         created_by: ctx.userId,
-      })
-      .select("id, case_no")
-      .single();
-    if (error) return fail(error.message);
+    };
+    let ins = await supabaseAdmin.from("liaison_cases").insert(caseRow).select("id, case_no").single();
+    // Before the end-date script has run, save without it (the target still holds the date).
+    if (ins.error && /end_date/.test(ins.error.message)) {
+      delete caseRow.end_date;
+      ins = await supabaseAdmin.from("liaison_cases").insert(caseRow).select("id, case_no").single();
+    }
+    const { data, error } = ins;
+    if (error || !data) return fail(error?.message || "The milestone was not saved.");
     caseId = data.id;
     caseNo = data.case_no;
     caseAudit.push({ entity_type: "case", entity_id: caseId, case_id: caseId, action: "Milestone created", field_label: "Milestone", new_display: `${caseNo} ${title} · ${clean.length} stage${clean.length === 1 ? "" : "s"}, target ${target ? formatTenantDate(target) : "—"}` });
@@ -4323,16 +4356,23 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
       owner_id: ownerId || existing.owner_id,
       priority,
       start_date: start,
+      end_date: endDate,
     };
-    const labels: Record<string, string> = { title: "Name", description: "Description", sub_project_id: "Sub-project", liaison_type_id: "Liaison type", owner_id: "Owner", priority: "Priority", start_date: "Start date" };
-    for (const k of Object.keys(next)) if (!sameValue(next[k], existing[k])) patch[k] = next[k];
+    const labels: Record<string, string> = { title: "Name", description: "Description", sub_project_id: "Sub-project", liaison_type_id: "Liaison type", owner_id: "Owner", priority: "Priority", start_date: "Start date", end_date: "End date" };
+    for (const k of Object.keys(next)) if (!sameValue(next[k], k === "end_date" ? savedEnd : existing[k])) patch[k] = next[k];
+    if (patch.end_date && !existing.original_end_date) patch.original_end_date = savedEnd || endDate;
     if (Object.keys(patch).length) {
-      const { error } = await supabaseAdmin.from("liaison_cases").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", caseId);
+      let { error } = await supabaseAdmin.from("liaison_cases").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", caseId);
+      if (error && /end_date/.test(error.message) && "end_date" in patch) {
+        const { end_date: endOnly, ...rest } = patch;
+        ({ error } = await supabaseAdmin.from("liaison_cases").update({ ...rest, target_date: endOnly, updated_at: new Date().toISOString() }).eq("id", caseId));
+      }
       if (error) return fail(error.message);
       const resolve = await displayResolver([existing, patch].map((x) => ({ sub_project_id: x.sub_project_id, owner_id: x.owner_id })));
       for (const k of Object.keys(patch)) {
-        const show = (v: unknown) => (k === "start_date" ? (v ? formatTenantDate(String(v)) : "—") : k === "sub_project_id" || k === "owner_id" ? resolve(k, v) : v ? String(v) : "—");
-        caseAudit.push({ entity_type: "case", entity_id: caseId, case_id: caseId, action: "Milestone updated", field_label: labels[k], old_display: show(existing[k]), new_display: show(patch[k]) });
+        if (k === "original_end_date") continue;
+        const show = (v: unknown) => (k === "start_date" || k === "end_date" ? (v ? formatTenantDate(String(v)) : "—") : k === "sub_project_id" || k === "owner_id" ? resolve(k, v) : v ? String(v) : "—");
+        caseAudit.push({ entity_type: "case", entity_id: caseId, case_id: caseId, action: "Milestone updated", field_label: labels[k], old_display: show(k === "end_date" ? savedEnd : existing[k]), new_display: show(patch[k]), reason: k === "end_date" ? why || null : null });
       }
     }
   }
@@ -4398,6 +4438,7 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
 
   // 6. Dependencies, now that every stage has an id; then each stage's documents.
   const docName = new Map<string, string>();
+  const docIds: Record<string, string> = {};
   for (const c of clean) {
     const sid = idByKey.get(c.input.key)!;
     if (c.row && (c.row.status === "Done" || c.row.status === "Skipped")) continue;
@@ -4417,6 +4458,7 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
     }
     for (const d of c.docs) {
       if (d.id && haveById.has(d.id)) {
+        if (d.key) docIds[d.key] = d.id;
         if (haveById.get(d.id) !== d.name) {
           await supabaseAdmin.from("liaison_case_documents").update({ name: d.name, updated_at: new Date().toISOString() }).eq("id", d.id);
           audit.push({ entity_type: "document", entity_id: d.id, case_id: caseId, action: "Document renamed", field_label: `Stage ${c.seq} · Document`, old_display: haveById.get(d.id) || "—", new_display: d.name });
@@ -4430,6 +4472,7 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
         .single();
       if (error) return fail(error.message);
       docName.set(added.id, d.name);
+      if (d.key) docIds[d.key] = added.id;
       if (c.row) audit.push({ entity_type: "document", entity_id: added.id, case_id: caseId, action: "Document added", field_label: `Stage ${c.seq} · Document`, new_display: d.name });
     }
   }
@@ -4503,7 +4546,7 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
   await writeAudit(ctx, [...caseAudit, ...audit]);
   revalidatePath("/liaison");
   if (problems.length) return fail(`The milestone was saved, but ${problems.length === 1 ? "a task was" : "some tasks were"} not made: ${problems.join("; ")}`);
-  return ok({ id: caseId, case_no: caseNo, tasks_made: tasksMade, sent_for_approval: sent });
+  return ok({ id: caseId, case_no: caseNo, tasks_made: tasksMade, sent_for_approval: sent, document_ids: docIds });
 }
 
 /** The approver approves a stage (its task is made now) or sends it back with a reason. */

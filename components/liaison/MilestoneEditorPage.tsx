@@ -4,17 +4,17 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { ArrowDown, ArrowUp, CheckCircle2, ChevronDown, ChevronUp, Copy, Diamond, FileText, Lock, Plus, ShieldCheck, Trash2, UserRound, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CheckCircle2, ChevronDown, ChevronUp, Copy, Diamond, FileText, Lock, Paperclip, Plus, ShieldCheck, Trash2, UserRound, X } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { InlineAlert } from "@/components/ui/feedback/States";
-import { saveLiaisonMilestone, type MilestoneDetail, type TemplateDetail } from "@/lib/actions/liaison";
+import { saveLiaisonMilestone, uploadLiaisonFile, type MilestoneDetail, type TemplateDetail } from "@/lib/actions/liaison";
 import { PRIORITIES, TASK_TYPES } from "@/lib/liaison/constants";
 import { addDaysYYYYMMDD, todayIST } from "@/lib/utils/date-utils";
 import { Field, StatusBadge, fieldClass, fmtDate } from "./bits";
 
 type Opt = { id: string; name: string };
-type DocDraft = { key: string; id: string | null; name: string; status: string | null };
+type DocDraft = { key: string; id: string | null; name: string; status: string | null; files: { id: string; file_name: string }[]; pending: File[] };
 type StageDraft = {
   key: string;
   id: string | null;
@@ -38,7 +38,7 @@ type StageDraft = {
   locked: boolean;
   dates_locked: boolean;
 };
-type Draft = { title: string; description: string; project_id: string; sub_project_id: string; liaison_type_id: string; owner_id: string; priority: string; start_date: string; stages: StageDraft[] };
+type Draft = { title: string; description: string; project_id: string; sub_project_id: string; liaison_type_id: string; owner_id: string; priority: string; start_date: string; end_date: string; stages: StageDraft[] };
 
 let keySeed = 0;
 const newKey = () => `n${Date.now().toString(36)}${(keySeed++).toString(36)}`;
@@ -49,7 +49,7 @@ function blankStage(owner = ""): StageDraft {
 }
 
 function toDraft(m: MilestoneDetail | null, me: string, projects: Opt[]): Draft {
-  if (!m) return { title: "", description: "", project_id: projects.length === 1 ? projects[0].id : "", sub_project_id: "", liaison_type_id: "", owner_id: me, priority: "Medium", start_date: todayIST(), stages: [blankStage(me)] };
+  if (!m) return { title: "", description: "", project_id: projects.length === 1 ? projects[0].id : "", sub_project_id: "", liaison_type_id: "", owner_id: me, priority: "Medium", start_date: todayIST(), end_date: "", stages: [blankStage(me)] };
   return {
     title: m.title,
     description: s(m.description),
@@ -59,6 +59,7 @@ function toDraft(m: MilestoneDetail | null, me: string, projects: Opt[]): Draft 
     owner_id: s(m.owner_id),
     priority: m.priority,
     start_date: s(m.start_date),
+    end_date: s(m.end_date),
     stages: m.stages.map((x) => ({
       key: x.key,
       id: x.id,
@@ -72,7 +73,7 @@ function toDraft(m: MilestoneDetail | null, me: string, projects: Opt[]): Draft 
       is_milestone: x.is_milestone,
       needs_approval: x.needs_approval,
       approver_id: s(x.approver_id),
-      documents: x.documents.map((d) => ({ key: d.id, id: d.id, name: d.name, status: d.status })),
+      documents: x.documents.map((d) => ({ key: d.id, id: d.id, name: d.name, status: d.status, files: d.files, pending: [] })),
       docInput: "",
       status: x.status,
       plan_status: x.plan_status,
@@ -144,6 +145,7 @@ export function MilestoneEditorPage({
   const [tried, setTried] = useState(false);
   const [reason, setReason] = useState("");
   const [templateId, setTemplateId] = useState("");
+  const [section, setSection] = useState<"details" | "stages">(milestone ? "stages" : "details");
   const bad = (empty: boolean) => (tried && empty ? `${fieldClass.replace("border-border", "border-danger")} ring-1 ring-danger/30` : fieldClass);
   const personName = useMemo(() => new Map(people.map((p) => [p.id, p.name])), [people]);
   const cancelHref = milestone ? `/liaison/cases/${milestone.id}` : "/liaison/milestones";
@@ -158,8 +160,8 @@ export function MilestoneEditorPage({
     return d.stages.some((x) => {
       const o = x.id ? byId.get(x.id) : null;
       return o && !x.locked && ((o.planned_start && o.planned_start !== x.planned_start && x.planned_start) || (o.planned_end && o.planned_end !== x.planned_end));
-    });
-  }, [d.stages, milestone]);
+    }) || Boolean(milestone.end_date && milestone.end_date !== d.end_date);
+  }, [d.stages, d.end_date, milestone]);
 
   const summary = useMemo(() => {
     const live = d.stages.filter((x) => !x.locked);
@@ -180,6 +182,8 @@ export function MilestoneEditorPage({
     if (!d.title.trim()) out.push({ message: "Add a milestone name." });
     if (!d.project_id) out.push({ message: "Choose a project." });
     if (!d.start_date) out.push({ message: "Choose a start date." });
+    if (!d.end_date) out.push({ message: "Choose the end date." });
+    else if (d.start_date && d.end_date < d.start_date) out.push({ message: "The end date cannot be before the start date." });
     if (!d.stages.length) out.push({ message: "Add at least one stage." });
     d.stages.forEach((x, i) => {
       if (x.locked) return;
@@ -188,9 +192,10 @@ export function MilestoneEditorPage({
       if (!x.owner_id) out.push({ key: x.key, message: `Stage ${n}: choose who does it.` });
       if (!x.planned_end) out.push({ key: x.key, message: `Stage ${n}: choose a due date.` });
       if (x.planned_start && x.planned_end && x.planned_end < x.planned_start) out.push({ key: x.key, message: `Stage ${n}: the due date is before the start date.` });
+      if (x.planned_end && d.end_date && x.planned_end > d.end_date) out.push({ key: x.key, message: `Stage ${n}: it is due after the milestone's end date.` });
       if (x.needs_approval && !x.approver_id) out.push({ key: x.key, message: `Stage ${n}: choose whose approval it needs.` });
     });
-    if (datesMoved && !reason.trim()) out.push({ message: "Give a reason for moving the dates of saved stages." });
+    if (datesMoved && !reason.trim()) out.push({ message: "Give a reason for moving the dates." });
     return out;
   }
 
@@ -199,7 +204,10 @@ export function MilestoneEditorPage({
     setTried(true);
     const first = problems()[0];
     if (first) {
-      if (first.key) setOpen(first.key);
+      if (first.key) {
+        setOpen(first.key);
+        setSection("stages");
+      } else if (!/reason/i.test(first.message)) setSection(/stage/i.test(first.message) ? "stages" : "details");
       return setError(first.message);
     }
     setSaving(true);
@@ -213,6 +221,7 @@ export function MilestoneEditorPage({
         owner_id: d.owner_id || null,
         priority: d.priority,
         start_date: d.start_date,
+        end_date: d.end_date,
         reason,
         stages: d.stages.map((x) => ({
           id: x.id,
@@ -227,13 +236,40 @@ export function MilestoneEditorPage({
           is_milestone: x.is_milestone,
           needs_approval: x.needs_approval,
           approver_id: x.needs_approval ? x.approver_id || null : null,
-          documents: x.documents.map((doc) => ({ id: doc.id, name: doc.name })),
+          documents: x.documents.map((doc) => ({ id: doc.id, key: doc.key, name: doc.name })),
         })),
       },
       milestone?.id
     );
+    if (!res.success) {
+      setSaving(false);
+      return setError(res.error);
+    }
+    // Files chosen before saving are added now that each document has an id.
+    let uploaded = 0;
+    const failed: string[] = [];
+    for (const st of d.stages) {
+      for (const doc of st.documents) {
+        const docId = res.data.document_ids[doc.key];
+        for (const f of doc.pending) {
+          if (!docId) {
+            failed.push(f.name);
+            continue;
+          }
+          const fd = new FormData();
+          fd.set("case_id", res.data.id);
+          fd.set("entity_type", "documents");
+          fd.set("entity_id", docId);
+          fd.set("file", f);
+          const up = await uploadLiaisonFile(fd);
+          if (up.success) uploaded += 1;
+          else failed.push(`${f.name} (${up.error})`);
+        }
+      }
+    }
     setSaving(false);
-    if (!res.success) return setError(res.error);
+    if (uploaded) toast.success(`${uploaded} file${uploaded === 1 ? "" : "s"} uploaded`);
+    if (failed.length) toast.error(`Not uploaded: ${failed.join(", ")}. Add them from the milestone's Documents list.`);
     const bits = [res.data.tasks_made ? `${res.data.tasks_made} task${res.data.tasks_made === 1 ? "" : "s"} made` : "", res.data.sent_for_approval ? `${res.data.sent_for_approval} sent for approval` : ""].filter(Boolean);
     toast.success(`${milestone ? "Milestone saved" : `Milestone ${res.data.case_no} created`}${bits.length ? `. ${bits.join(", ")}.` : ""}`);
     router.push(`/liaison/cases/${res.data.id}`);
@@ -250,7 +286,7 @@ export function MilestoneEditorPage({
   function copyStage(key: string) {
     const src = d.stages.find((x) => x.key === key);
     if (!src) return;
-    const st: StageDraft = { ...src, key: newKey(), id: null, name: `${src.name} (copy)`, documents: src.documents.map((doc) => ({ ...doc, key: newKey(), id: null, status: null })), status: null, plan_status: null, plan_note: null, task: null, locked: false, dates_locked: false };
+    const st: StageDraft = { ...src, key: newKey(), id: null, name: `${src.name} (copy)`, documents: src.documents.map((doc) => ({ ...doc, key: newKey(), id: null, status: null, files: [], pending: [] })), status: null, plan_status: null, plan_note: null, task: null, locked: false, dates_locked: false };
     setD((p) => {
       const i = p.stages.findIndex((x) => x.key === key);
       const out = [...p.stages];
@@ -266,7 +302,7 @@ export function MilestoneEditorPage({
     const st = d.stages.find((x) => x.key === key);
     const name = st?.docInput.trim();
     if (!st || !name) return;
-    setStage(key, { documents: [...st.documents, { key: newKey(), id: null, name, status: null }], docInput: "" });
+    setStage(key, { documents: [...st.documents, { key: newKey(), id: null, name, status: null, files: [], pending: [] }], docInput: "" });
   }
 
   /** Fills the stages from a saved route: dates follow one after another from the start date (calendar days; adjust as needed). */
@@ -297,14 +333,15 @@ export function MilestoneEditorPage({
           planned_end: pe,
           depends_on: deps,
           is_milestone: Boolean(x.is_milestone),
-          needs_approval: false,
-          documents: t.documents.filter((doc) => doc.stage_seq === x.seq).map((doc) => ({ key: newKey(), id: null, name: doc.name, status: null })),
+          needs_approval: Boolean(x.needs_approval),
+          approver_id: x.needs_approval ? s(x.default_approver_id) : "",
+          documents: t.documents.filter((doc) => doc.stage_seq === x.seq).map((doc) => ({ key: newKey(), id: null, name: doc.name, status: null, files: [], pending: [] })),
         };
       });
     if (!stages.length) return;
     setD((p) => ({ ...p, title: p.title || t.name, liaison_type_id: p.liaison_type_id || s(t.liaison_type_id), stages }));
     setOpen(null);
-    toast.info(`${stages.length} stages copied from "${t.name}". Check each date and owner, and tick approval where needed.`);
+    toast.info(`${stages.length} stages filled from "${t.name}". Change anything you need before you save.`);
   }
 
   const subs = subProjects.filter((x) => x.project_id === d.project_id);
@@ -315,9 +352,35 @@ export function MilestoneEditorPage({
         <div className="min-w-0 space-y-4">
           {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
+          <div role="tablist" aria-label="Milestone sections" className="flex gap-1 overflow-x-auto rounded-xl border border-border bg-surface px-2 shadow-sm sm:px-3">
+            {(
+              [
+                ["details", "Milestone", null],
+                ["stages", "Stages", d.stages.length],
+              ] as const
+            ).map(([id, label, count], i) => {
+              const active = section === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setSection(id)}
+                  className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-[13.5px] font-medium ${active ? "border-primary text-foreground" : "border-transparent text-muted hover:text-foreground"}`}
+                >
+                  <span className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] tabular-nums ${active ? "bg-primary text-primary-foreground" : "bg-sunken text-subtle"}`}>{i + 1}</span>
+                  {label}
+                  {count !== null && <span className="text-[12px] tabular-nums text-muted">({count})</span>}
+                </button>
+              );
+            })}
+          </div>
+
+          {section === "details" && (
           <section className="rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-[15px] font-semibold text-heading">1. Milestone</h2>
+              <h2 className="text-[15px] font-semibold text-heading">Milestone</h2>
               <p className="text-[12px] text-muted">
                 Fields marked <span className="text-danger-text">*</span> are required.
               </p>
@@ -368,6 +431,9 @@ export function MilestoneEditorPage({
               <Field label="Start date" required>
                 <input type="date" className={bad(!d.start_date)} aria-invalid={tried && !d.start_date} value={d.start_date} onChange={(e) => setD((p) => ({ ...p, start_date: e.target.value }))} />
               </Field>
+              <Field label="End date" required hint="When it must be achieved. Every stage is due on or before it.">
+                <input type="date" min={d.start_date || undefined} className={bad(!d.end_date)} aria-invalid={tried && !d.end_date} value={d.end_date} onChange={(e) => setD((p) => ({ ...p, end_date: e.target.value }))} />
+              </Field>
               <Field label="Priority">
                 <select className={fieldClass} value={d.priority} onChange={(e) => setD((p) => ({ ...p, priority: e.target.value }))}>
                   {PRIORITIES.map((p) => (
@@ -393,9 +459,20 @@ export function MilestoneEditorPage({
             </div>
           </section>
 
+          )}
+
+          {section === "details" && (
+            <div className="flex justify-end">
+              <AppButton variant="secondary" onClick={() => setSection("stages")}>
+                Next: stages
+              </AppButton>
+            </div>
+          )}
+
+          {section === "stages" && (
           <section className="rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
             <div className="mb-3">
-              <h2 className="text-[15px] font-semibold text-heading">2. Stages</h2>
+              <h2 className="text-[15px] font-semibold text-heading">Stages</h2>
               <p className="text-[12.5px] text-muted">Each stage becomes a task for the person doing it. A stage that needs approval goes to the approver first, and its task is made once approved.</p>
             </div>
             <ol className="space-y-2.5">
@@ -494,7 +571,7 @@ export function MilestoneEditorPage({
                             <input type="date" className={fieldClass} value={x.planned_start} disabled={x.dates_locked} onChange={(e) => setStage(x.key, { planned_start: e.target.value })} />
                           </Field>
                           <Field label="Due date" required hint={x.dates_locked ? "Extended. Change it with Extend on the milestone page." : undefined}>
-                            <input type="date" className={bad(!x.planned_end)} aria-invalid={tried && !x.planned_end} value={x.planned_end} disabled={x.dates_locked} onChange={(e) => setStage(x.key, { planned_end: e.target.value })} />
+                            <input type="date" max={d.end_date || undefined} className={bad(!x.planned_end)} aria-invalid={tried && !x.planned_end} value={x.planned_end} disabled={x.dates_locked} onChange={(e) => setStage(x.key, { planned_end: e.target.value })} />
                           </Field>
                           <Field label="Authority" className="sm:col-span-2">
                             <select className={fieldClass} value={x.authority_id} onChange={(e) => setStage(x.key, { authority_id: e.target.value })}>
@@ -531,19 +608,59 @@ export function MilestoneEditorPage({
 
                         <fieldset className="space-y-2">
                           <legend className="text-[12px] font-medium text-subtle">Documents for this stage</legend>
-                          <p className="text-[12px] text-muted">They go on the milestone's document list and on the task's checklist.</p>
+                          <p className="text-[12px] text-muted">Add each paper by name, then attach its file if you have it. They go on the milestone's document list and on the task's checklist.</p>
                           {x.documents.length > 0 && (
-                            <ul className="flex flex-wrap gap-1.5">
-                              {x.documents.map((doc) => (
-                                <li key={doc.key} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface py-0.5 pl-2.5 pr-1 text-[13px]">
-                                  <FileText className="h-3.5 w-3.5 text-muted" aria-hidden />
-                                  {doc.name}
-                                  {doc.status && <span className="text-[12px] text-muted">· {doc.status.toLowerCase()}</span>}
-                                  <button type="button" className="rounded-full p-0.5 text-muted hover:bg-sunken hover:text-foreground" aria-label={`Remove ${doc.name}`} onClick={() => setStage(x.key, { documents: x.documents.filter((y) => y.key !== doc.key) })}>
-                                    <X className="h-3.5 w-3.5" />
-                                  </button>
-                                </li>
-                              ))}
+                            <ul className="space-y-1.5">
+                              {x.documents.map((doc) => {
+                                const setDoc = (patch: Partial<DocDraft>) => setStage(x.key, { documents: x.documents.map((y) => (y.key === doc.key ? { ...y, ...patch } : y)) });
+                                return (
+                                  <li key={doc.key} className="rounded-lg border border-border px-3 py-2">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <FileText className="h-4 w-4 shrink-0 text-muted" aria-hidden />
+                                      <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-foreground">
+                                        {doc.name}
+                                        {doc.status && <span className="ml-1.5 text-[12px] font-normal text-muted">· {doc.status.toLowerCase()}</span>}
+                                      </span>
+                                      <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border px-2.5 text-[12.5px] font-medium text-foreground hover:bg-sunken">
+                                        <Paperclip className="h-3.5 w-3.5" aria-hidden /> Attach file
+                                        <input
+                                          type="file"
+                                          multiple
+                                          className="sr-only"
+                                          onChange={(e) => {
+                                            const picked = Array.from(e.target.files || []);
+                                            e.target.value = "";
+                                            const big = picked.filter((f) => f.size > 25 * 1024 * 1024);
+                                            if (big.length) toast.error(`Keep each file under 25 MB: ${big.map((f) => f.name).join(", ")}`);
+                                            const okFiles = picked.filter((f) => f.size > 0 && f.size <= 25 * 1024 * 1024);
+                                            if (okFiles.length) setDoc({ pending: [...doc.pending, ...okFiles] });
+                                          }}
+                                        />
+                                      </label>
+                                      <button type="button" className="rounded-md p-1.5 text-muted hover:bg-sunken hover:text-foreground" aria-label={`Remove ${doc.name}`} onClick={() => setStage(x.key, { documents: x.documents.filter((y) => y.key !== doc.key) })}>
+                                        <X className="h-4 w-4" />
+                                      </button>
+                                    </div>
+                                    {(doc.files.length > 0 || doc.pending.length > 0) && (
+                                      <ul className="mt-1.5 flex flex-wrap gap-1.5 pl-6">
+                                        {doc.files.map((f) => (
+                                          <li key={f.id} className="inline-flex items-center gap-1 rounded-full bg-sunken px-2.5 py-0.5 text-[12px] text-subtle">
+                                            <Paperclip className="h-3 w-3" aria-hidden /> {f.file_name}
+                                          </li>
+                                        ))}
+                                        {doc.pending.map((f, k) => (
+                                          <li key={`${f.name}-${k}`} className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/[0.04] py-0.5 pl-2.5 pr-1 text-[12px] text-foreground">
+                                            <Paperclip className="h-3 w-3" aria-hidden /> {f.name} <span className="text-muted">· uploads on save</span>
+                                            <button type="button" className="rounded-full p-0.5 text-muted hover:text-foreground" aria-label={`Remove ${f.name}`} onClick={() => setDoc({ pending: doc.pending.filter((_, j) => j !== k) })}>
+                                              <X className="h-3 w-3" />
+                                            </button>
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    )}
+                                  </li>
+                                );
+                              })}
                             </ul>
                           )}
                           <div className="flex gap-2">
@@ -604,10 +721,11 @@ export function MilestoneEditorPage({
               Add stage
             </AppButton>
           </section>
+          )}
 
           {datesMoved && (
             <section className="rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
-              <Field label="Reason for moving dates" required hint="Saved stages have new dates. The reason goes in the milestone's history.">
+              <Field label="Reason for moving dates" required hint="Saved dates have changed. The reason goes in the milestone's history.">
                 <input className={bad(!reason.trim())} aria-invalid={tried && !reason.trim()} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="BMC asked for a revised drawing" />
               </Field>
             </section>
@@ -622,7 +740,8 @@ export function MilestoneEditorPage({
               {(
                 [
                   ["Stages", summary.stages],
-                  ["Target", summary.target ? fmtDate(summary.target) : "—"],
+                  ["End date", d.end_date ? fmtDate(d.end_date) : "—"],
+                  ["Last stage due", summary.target ? fmtDate(summary.target) : "—"],
                   ["Tasks made now", summary.tasksNow],
                   ["Go for approval", summary.approvals],
                   ...(summary.waiting ? ([["Still waiting", summary.waiting]] as const) : []),
