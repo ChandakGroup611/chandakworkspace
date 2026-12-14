@@ -11,7 +11,6 @@ export default async function LiaisonTemplatesPage() {
   const [ctx, res, lookups] = await Promise.all([getLiaisonContext(), listLiaisonTemplates(), getLiaisonLookups()]);
   if (!ctx.success) return <ErrorState message={ctx.error} />;
   if (!res.success) return <ErrorState message={res.error} />;
-  const has = (p: (typeof ctx.data.permissions)[number]) => ctx.data.permissions.includes(p) || ctx.data.permissions.includes("LIAISON_MANAGE");
   return (
     <div className="space-y-4 pb-6">
       <PageHeader
@@ -21,8 +20,9 @@ export default async function LiaisonTemplatesPage() {
       />
       <TemplatesClient
         templates={res.data.templates}
+        canCreate={res.data.can_create}
         canEdit={res.data.can_edit}
-        canArchive={res.data.can_edit && has("LIAISON_DELETE")}
+        canArchive={res.data.can_delete}
         types={lookups.success ? lookups.data.types.map((t) => ({ id: t.id, name: t.name })) : []}
       />
     </div>

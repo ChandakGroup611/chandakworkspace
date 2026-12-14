@@ -2,7 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { Flag, Plus } from "lucide-react";
 import { ErrorState, EmptyState } from "@/components/ui/feedback/States";
-import { CaseEditButton, CaseHistory, CaseStatusSelect, ReplanButton, StageList } from "@/components/liaison/CaseClient";
+import { CaseEditButton, CaseHistory, CaseStatusSelect, DeleteMilestoneButton, ReplanButton, StageList } from "@/components/liaison/CaseClient";
 import { Card, DueChip, StatusBadge, fmtDate } from "@/components/liaison/bits";
 import { DueDateCell } from "@/components/ui/data";
 import { extractDateExtension } from "@/lib/utils/date-extension";
@@ -114,7 +114,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {d.can_edit_case && <CaseStatusSelect id={c.id} status={c.status} canClose={d.can_close} openStages={openStages} openTasks={openTasks.length} />}
-            {(d.can_edit_case || (d.can_export && regs.success)) && (
+            {(d.can_edit_case || d.can_delete_case || (d.can_export && regs.success)) && (
               <MoreMenu label="More">
                 {d.can_edit_case && !["Closed", "Dropped"].includes(c.status) && (
                   <Link href={`/liaison/milestones/${c.id}/edit`} className="h-10 items-center gap-2 rounded-md px-3 text-[13.5px] text-foreground hover:!bg-surface-hover">
@@ -124,6 +124,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
                 {d.can_edit_case && lookups.success && <CaseEditButton detail={d} lookups={lookups.data} />}
                 {d.can_edit_case && d.has_template && !["Closed", "Dropped"].includes(c.status) && <ReplanButton id={c.id} />}
                 {d.can_export && regs.success && <ExportCaseButton caseNo={c.case_no} stages={d.stages} tasks={d.tasks} data={regs.data} lk={lk} />}
+                {d.can_delete_case && <DeleteMilestoneButton caseId={c.id} caseNo={c.case_no} title={c.title} />}
               </MoreMenu>
             )}
             {canAddTask && !["Closed", "Dropped"].includes(c.status) && (

@@ -16,7 +16,7 @@ import { Field, fieldClass, fmtDate } from "./bits";
 type Row = Record<string, unknown> & { id: string };
 type Col = { key: string; label: string; type?: "text" | "date" | "select" | "textarea" | "email"; options?: { id: string; label: string }[]; required?: boolean; list?: boolean; show?: (r: Row) => React.ReactNode };
 
-export function MastersClient({ data, lookups, canEdit, canArchive }: { data: Record<MasterKind, Row[]>; lookups: LiaisonLookups; canEdit: boolean; canArchive: boolean }) {
+export function MastersClient({ data, lookups, canCreate, canEdit, canArchive }: { data: Record<MasterKind, Row[]>; lookups: LiaisonLookups; canCreate: boolean; canEdit: boolean; canArchive: boolean }) {
   const router = useRouter();
   const [tab, setTab] = useState<MasterKind>("projects");
   const [editing, setEditing] = useState<Row | "new" | null>(null);
@@ -143,7 +143,7 @@ export function MastersClient({ data, lookups, canEdit, canArchive }: { data: Re
       <div className="rounded-xl border border-border bg-surface shadow-sm">
         <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
           <h2 className="text-[15px] font-semibold text-heading">{cfg.label}</h2>
-          {canEdit && <AppButton size="sm" onClick={() => openForm("new")} leftIcon={<Plus className="h-4 w-4" />}>Add {cfg.singular}</AppButton>}
+          {canCreate && <AppButton size="sm" onClick={() => openForm("new")} leftIcon={<Plus className="h-4 w-4" />}>Add {cfg.singular}</AppButton>}
         </div>
         {rows.length === 0 ? (
           <EmptyState compact title={`No ${cfg.label.toLowerCase()} yet`} />

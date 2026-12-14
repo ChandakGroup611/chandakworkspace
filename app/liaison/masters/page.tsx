@@ -18,13 +18,15 @@ export default async function LiaisonMastersPage() {
   if (failed && !failed.success) return <ErrorState message={failed.error} />;
   const data = Object.fromEntries(KINDS.map((k, i) => [k, lists[i].success ? lists[i].data : []])) as Record<MasterKind, (Record<string, unknown> & { id: string })[]>;
   const p = ctx.data.permissions;
-  const canEdit = p.includes("LIAISON_MASTERS") || p.includes("LIAISON_MANAGE");
-  const canArchive = canEdit && (p.includes("LIAISON_DELETE") || p.includes("LIAISON_MANAGE"));
+  const has = (perm: (typeof p)[number]) => p.includes(perm) || p.includes("LIAISON_MANAGE");
+  const canCreate = has("LIAISON_MASTERS_CREATE");
+  const canEdit = has("LIAISON_MASTERS");
+  const canArchive = has("LIAISON_MASTERS_DELETE");
 
   return (
     <div className="space-y-4 pb-6">
       <PageHeader title="Masters" breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Masters" }]} description="Projects, sub-projects, authorities, their contacts and liaison types." actions={<Link href="/liaison/masters/templates" className="text-[13.5px] font-medium text-primary hover:underline">Saved routes</Link>} />
-      <MastersClient data={data} lookups={lookups.data} canEdit={canEdit} canArchive={canArchive} />
+      <MastersClient data={data} lookups={lookups.data} canCreate={canCreate} canEdit={canEdit} canArchive={canArchive} />
     </div>
   );
 }

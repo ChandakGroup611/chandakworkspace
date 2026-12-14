@@ -12,7 +12,7 @@ import { archiveLiaisonTemplate, type TemplateDetail } from "@/lib/actions/liais
 
 type Opt = { id: string; name: string };
 
-export function TemplatesClient({ templates, canEdit, canArchive, types }: { templates: TemplateDetail[]; canEdit: boolean; canArchive: boolean; types: Opt[] }) {
+export function TemplatesClient({ templates, canCreate, canEdit, canArchive, types }: { templates: TemplateDetail[]; canCreate: boolean; canEdit: boolean; canArchive: boolean; types: Opt[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const typeName = new Map(types.map((t) => [t.id, t.name]));
@@ -30,7 +30,7 @@ export function TemplatesClient({ templates, canEdit, canArchive, types }: { tem
 
   return (
     <div className="space-y-3">
-      {canEdit && (
+      {canCreate && (
         <div className="flex justify-end">
           <Link href="/liaison/masters/templates/new" className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-medium text-primary-foreground hover:bg-primary/90">
             <Plus className="h-4 w-4" aria-hidden /> New saved route
@@ -39,7 +39,7 @@ export function TemplatesClient({ templates, canEdit, canArchive, types }: { tem
       )}
       {!templates.length ? (
         <div className="rounded-xl border border-border bg-surface">
-          <EmptyState title="No saved routes yet" description={canEdit ? "Save the stages an approval usually goes through. On Create milestone, pick it to fill the stages in one go." : "Ask your liaison admin to add one."} />
+          <EmptyState title="No saved routes yet" description={canCreate ? "Save the stages an approval usually goes through. On Create milestone, pick it to fill the stages in one go." : "Ask your liaison admin to add one."} />
         </div>
       ) : (
         <ul className="grid gap-3 md:grid-cols-2">

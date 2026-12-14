@@ -346,12 +346,12 @@ export function CaseRegisters({ caseId, data, lk, me }: { caseId: string; data: 
 
   const rowActions = (kind: RegisterKind, row: Row) => (
     <span className="flex shrink-0 items-center gap-1">
-      {data.can[kind] && (
+      {data.can[kind].edit && (
         <AppButton size="icon" variant="ghost" aria-label="Edit" onClick={() => setEditing({ kind, row })}>
           <Pencil className="h-4 w-4" />
         </AppButton>
       )}
-      {(data.can_delete || (data.can[kind] && row.created_by === me)) && (
+      {(data.can[kind].delete || (data.can[kind].create && row.created_by === me)) && (
         <AppButton size="icon" variant="ghost" aria-label="Remove" disabled={pending} onClick={() => remove(kind, row)}>
           <Trash2 className="h-4 w-4" />
         </AppButton>
@@ -394,7 +394,7 @@ export function CaseRegisters({ caseId, data, lk, me }: { caseId: string; data: 
             </button>
           ))}
         </div>
-        {data.can[tab] && data.ready && (
+        {data.can[tab].create && data.ready && (
           <AppButton size="sm" leftIcon={<Plus className="h-4 w-4" />} onClick={() => setEditing({ kind: tab, row: null })} className="hidden shrink-0 sm:inline-flex">
             {ADD[tab]}
           </AppButton>
@@ -406,7 +406,7 @@ export function CaseRegisters({ caseId, data, lk, me }: { caseId: string; data: 
           <InlineAlert tone="warning">Registers need a one-time database update before they can be used. Ask your admin to run the registers script.</InlineAlert>
         ) : (
           <>
-            {data.can[tab] && (
+            {data.can[tab].create && (
               <AppButton className="mb-3 w-full sm:hidden" leftIcon={<Plus className="h-4 w-4" />} onClick={() => setEditing({ kind: tab, row: null })}>
                 {ADD[tab]}
               </AppButton>
@@ -433,7 +433,7 @@ export function CaseRegisters({ caseId, data, lk, me }: { caseId: string; data: 
                           </p>
                           {l.remarks ? <p className="mt-1 text-[12.5px] text-muted">{String(l.remarks)}</p> : null}
                           <FileLink href={l.file_link} />
-                          <FileList files={filesOf(l.id)} canRemove={(f) => data.can_delete || (data.can_upload && f.uploaded_by === me)} onRemove={removeFile} />
+                          <FileList files={filesOf(l.id)} canRemove={(f) => data.can_delete_file.letters || (data.can_upload.letters && f.uploaded_by === me)} onRemove={removeFile} />
                         </div>
                         {rowActions("letters", l)}
                       </li>
@@ -462,7 +462,7 @@ export function CaseRegisters({ caseId, data, lk, me }: { caseId: string; data: 
                           </p>
                           {d.remarks ? <p className="mt-1 text-[12.5px] text-muted">{String(d.remarks)}</p> : null}
                           <FileLink href={d.file_link} />
-                          <FileList files={filesOf(d.id)} canRemove={(f) => data.can_delete || (data.can_upload && f.uploaded_by === me)} onRemove={removeFile} />
+                          <FileList files={filesOf(d.id)} canRemove={(f) => data.can_delete_file.documents || (data.can_upload.documents && f.uploaded_by === me)} onRemove={removeFile} />
                         </div>
                         {rowActions("documents", d)}
                       </li>
@@ -561,7 +561,17 @@ export function CaseRegisters({ caseId, data, lk, me }: { caseId: string; data: 
         )}
       </div>
 
-      {editing && <EntryDialog kind={editing.kind} caseId={caseId} lk={lk} row={editing.row} files={editing.row ? filesOf(editing.row.id) : []} canUpload={data.can_upload} onClose={() => setEditing(null)} />}
+      {editing && (
+        <EntryDialog
+          kind={editing.kind}
+          caseId={caseId}
+          lk={lk}
+          row={editing.row}
+          files={editing.row ? filesOf(editing.row.id) : []}
+          canUpload={editing.kind === "letters" ? data.can_upload.letters : data.can_upload.documents}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </section>
   );
 }
