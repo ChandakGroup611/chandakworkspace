@@ -221,7 +221,6 @@ function EntryDialog({ kind, caseId, lk, row, files, canUpload, onClose }: { kin
           <DialogTitle>{row ? `Edit ${SINGULAR[kind]}` : ADD[kind]}</DialogTitle>
         </DialogHeader>
         <form onSubmit={save} className="space-y-3" noValidate>
-          {error && <InlineAlert tone="danger">{error}</InlineAlert>}
           <div className="grid gap-3 sm:grid-cols-2">
             {fields.map((d) => (
               <Field key={d.key} label={d.label} required={d.required} className={d.wide ? "sm:col-span-2" : ""}>
@@ -284,6 +283,8 @@ function EntryDialog({ kind, caseId, lk, row, files, canUpload, onClose }: { kin
               <p className="mt-1 text-[11.5px] text-muted">PDF, images, Word, Excel or email files, up to 25 MB each.</p>
             </div>
           )}
+          {/* Next to the buttons: the form scrolls, so an error at the top was out of sight */}
+          {error && <InlineAlert tone="danger">{error}</InlineAlert>}
           <DialogFooter className="gap-2">
             <AppButton type="button" variant="secondary" onClick={onClose}>Cancel</AppButton>
             <AppButton type="submit" isLoading={pending}>{row ? "Save" : "Add"}</AppButton>
@@ -319,20 +320,23 @@ export function CaseRegisters({ caseId, data, lk, me }: { caseId: string; data: 
   const planned = data.payments.filter((p) => p.status === "Planned").reduce((n, p) => n + payMath(p).net, 0);
   const openRisks = data.risks.filter((r) => r.status !== "Closed");
   const filesOf = (id: unknown) => data.files[String(id)] || [];
-  const removeFile = (f: LiaisonFileRow) =>
+  // Ask before starting the transition: a confirm opened inside it is held back until the
+  // transition ends, so the dialog never showed and the Remove button stayed disabled.
+  const removeFile = async (f: LiaisonFileRow) => {
+    if (!(await confirmAction({ title: `Remove ${f.file_name}?`, description: "It leaves this entry. The stored copy is kept for audit.", confirmLabel: "Remove", tone: "danger" }))) return;
     start(async () => {
-      if (!(await confirmAction({ title: `Remove ${f.file_name}?`, description: "It leaves this entry. The stored copy is kept for audit.", confirmLabel: "Remove", tone: "danger" }))) return;
       const res = await deleteLiaisonFile(f.id);
       if (!res.success) return void toast.error(res.error);
       toast.success("File removed");
       router.refresh();
     });
+  };
   const docsDone = data.documents.filter((d) => d.status === "Accepted" || d.status === "Submitted").length;
   const repliesDue = data.letters.filter((l) => l.status === "Open" && l.reply_due && String(l.reply_due) < today).length;
 
-  function remove(kind: RegisterKind, row: Row) {
+  async function remove(kind: RegisterKind, row: Row) {
+    if (!(await confirmAction({ title: "Remove this entry?", description: "It is hidden from the case. Managers can still trace it.", confirmLabel: "Remove", tone: "danger" }))) return;
     start(async () => {
-      if (!(await confirmAction({ title: "Remove this entry?", description: "It is hidden from the case. Managers can still trace it.", confirmLabel: "Remove", tone: "danger" }))) return;
       const res = await deleteCaseRegisterEntry(kind, caseId, String(row.id));
       if (!res.success) return void toast.error(res.error);
       toast.success("Removed");

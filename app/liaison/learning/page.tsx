@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { LearningStepsNav } from "@/components/liaison/LearningStepsNav";
 
 export const metadata = { title: "Liaison learning guide · Chandak Workspace" };
 
@@ -245,6 +246,8 @@ const STEPS: Step[] = [
   },
 ];
 
+const NAV = STEPS.map((s) => ({ id: s.id, title: s.title }));
+
 export default function LiaisonLearningPage() {
   return (
     <div className="w-full space-y-4 pb-10">
@@ -254,35 +257,22 @@ export default function LiaisonLearningPage() {
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Learning guide" }]}
       />
 
-      {/* Steps at a glance: a row of chips on the phone, a sticky list beside the guide on a laptop */}
-      <nav aria-label="Steps" className="flex gap-2 overflow-x-auto pb-1 lg:hidden">
-        {STEPS.map((s, i) => (
-          <a key={s.id} href={`#${s.id}`} className="shrink-0 rounded-full border border-border bg-surface px-3 py-1.5 text-[13px] text-subtle hover:bg-surface-hover">
-            {i + 1}. {s.title}
-          </a>
-        ))}
-      </nav>
+      {/* Steps at a glance: a row of chips on the phone, a sticky list beside the guide on a laptop; the step being read is highlighted */}
+      <LearningStepsNav steps={NAV} variant="chips" />
 
       <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
         <aside className="hidden lg:block">
-          <nav aria-label="Steps" className="sticky top-20 rounded-xl border border-border bg-surface p-3 shadow-sm">
-            <p className="px-2 pb-2 text-[13px] font-semibold text-heading">Steps</p>
-            <ol className="space-y-0.5">
-              {STEPS.map((s, i) => (
-                <li key={s.id}>
-                  <a href={`#${s.id}`} className="flex gap-2 rounded-md px-2 py-1.5 text-[13px] text-subtle hover:bg-surface-hover hover:text-foreground">
-                    <span className="w-5 shrink-0 tabular-nums text-muted">{i + 1}.</span>
-                    <span>{s.title}</span>
-                  </a>
-                </li>
-              ))}
-            </ol>
-          </nav>
+          <LearningStepsNav steps={NAV} variant="list" />
         </aside>
 
         <ol className="space-y-4">
           {STEPS.map((s, i) => (
-            <li key={s.id} id={s.id} className="scroll-mt-20 rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
+            <li
+              key={s.id}
+              id={s.id}
+              data-learning-step
+              className="scroll-mt-20 rounded-xl border border-border bg-surface p-4 shadow-sm transition-[border-color,box-shadow] sm:p-5 data-[active=true]:border-primary data-[active=true]:ring-1 data-[active=true]:ring-primary/25"
+            >
               <div className="flex gap-3">
                 <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-[13px] font-semibold text-primary-foreground tabular-nums">
                   {i + 1}
@@ -311,7 +301,7 @@ export default function LiaisonLearningPage() {
                       </Link>
                     ))}
                     {i < STEPS.length - 1 ? (
-                      <a href={`#${STEPS[i + 1].id}`} className="inline-flex h-10 items-center px-2 text-[13.5px] text-subtle hover:text-foreground sm:h-9">
+                      <a href={`#${STEPS[i + 1].id}`} data-step-link={STEPS[i + 1].id} className="inline-flex h-10 items-center px-2 text-[13.5px] text-subtle hover:text-foreground sm:h-9">
                         Next: {STEPS[i + 1].title}
                       </a>
                     ) : null}

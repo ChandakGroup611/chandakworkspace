@@ -580,6 +580,11 @@ function isItemActive(item: NavItem, pathname: string, searchParams: URLSearchPa
     case "/": return pathname === "/";
     case "/audit": return pathname === "/audit";
     case "/liaison": return pathname === "/liaison";
+    // Masters and Settings have their own sub-pages in the sidebar (Saved routes, Access & roles): light only the closest one
+    case "/liaison/masters": return pathname === "/liaison/masters" || (pathname.startsWith("/liaison/masters/") && !pathname.startsWith("/liaison/masters/templates"));
+    case "/liaison/settings": return pathname === "/liaison/settings" || (pathname.startsWith("/liaison/settings/") && !pathname.startsWith("/liaison/settings/rbac"));
+    // A milestone opens on its case page; a project page belongs with Cases
+    case "/liaison/cases": return pathname.startsWith("/liaison/cases") || pathname.startsWith("/liaison/projects/");
     case "/meet": return pathname === "/meet";
     // "All dashboards" is the list only; "All deliverables" (/dashboards/details) and each dashboard are other pages
     case "/dashboards": return pathname === "/dashboards";

@@ -213,7 +213,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
     <div className="pb-24 lg:pb-0">
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
-          <div role="tablist" aria-label="Template sections" className="flex gap-1 overflow-x-auto border-b border-border px-2 sm:px-3">
+          <div role="tablist" aria-label="Saved route sections" className="flex gap-1 overflow-x-auto border-b border-border px-2 sm:px-3">
             {SECTIONS.map((sec, i) => {
               const active = sec.id === section;
               const bad = problemSections.has(sec.id) && error;

@@ -190,7 +190,7 @@ export const BIN_LABEL: Record<BinKind, string> = {
   followups: "Visit or call",
   risks: "Risk",
   files: "File",
-  templates: "Process template",
+  templates: "Saved route",
   projects: "Project",
   sub_projects: "Sub-project",
   authorities: "Authority",

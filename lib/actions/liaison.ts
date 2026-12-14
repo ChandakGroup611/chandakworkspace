@@ -2852,6 +2852,13 @@ const REGISTER: Record<RegisterKind, { table: string; perm: LiaisonPermission; l
   },
 };
 
+/** Date rules for a register entry, checked on add and on edit. Returns the message to show, or null. */
+function registerDateRule(kind: RegisterKind, r: Record<string, unknown>): string | null {
+  if (kind === "payments" && r.status === "Paid" && !r.paid_on) return "Add the date it was paid.";
+  if (kind === "letters" && r.reply_due && r.letter_date && String(r.reply_due) < String(r.letter_date)) return "Reply due cannot be before the letter date.";
+  return null;
+}
+
 /** Short line naming an entry in the case history. */
 function registerSummary(kind: RegisterKind, r: Record<string, unknown>): string {
   const t = (v: unknown) => (v === null || v === undefined ? "" : String(v));
@@ -3015,7 +3022,8 @@ export async function saveCaseRegisterEntry(kind: RegisterKind, caseId: string, 
     const { data: cur } = await supabaseAdmin.from(def.table).select("*").eq("id", id).eq("case_id", caseId).eq("is_deleted", false).maybeSingle();
     if (!cur) return fail("This entry was not found on this case.");
     const merged = { ...cur, ...row };
-    if (kind === "payments" && merged.status === "Paid" && !merged.paid_on) return fail("Add the date it was paid.");
+    const rule = registerDateRule(kind, merged);
+    if (rule) return fail(rule);
     const changed = Object.keys(row).filter((k) => !sameValue(row[k], cur[k]) && !(typeof cur[k] === "string" && row[k] !== null && Number(cur[k]) === row[k]));
     if (!changed.length) return ok({ id });
     const { data: upd, error } = await supabaseAdmin.from(def.table).update({ ...row, updated_at: new Date().toISOString() }).eq("id", id).eq("case_id", caseId).select("id");
@@ -3036,7 +3044,8 @@ export async function saveCaseRegisterEntry(kind: RegisterKind, caseId: string, 
     revalidatePath(`/liaison/cases/${caseId}`);
     return ok({ id });
   }
-  if (kind === "payments" && row.status === "Paid" && !row.paid_on) return fail("Add the date it was paid.");
+  const rule = registerDateRule(kind, row);
+  if (rule) return fail(rule);
   const { data, error } = await supabaseAdmin.from(def.table).insert({ ...row, case_id: caseId, created_by: ctx.userId }).select("id").single();
   if (error) return fail(/does not exist|schema cache/i.test(error.message) ? "Registers are not set up yet. Run the Liaison database scripts first." : error.message);
   await writeAudit(ctx, [{ entity_type: kind, entity_id: data.id as string, case_id: caseId, action: `${def.label} added`, field_label: def.label, new_display: registerSummary(kind, row) }]);

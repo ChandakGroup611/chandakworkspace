@@ -23,7 +23,7 @@ export function TemplatesClient({ templates, canEdit, canArchive, types }: { tem
     start(async () => {
       const res = await archiveLiaisonTemplate(t.id);
       if (!res.success) return void toast.error(res.error);
-      toast.success("Template archived");
+      toast.success("Saved route archived");
       router.refresh();
     });
   }

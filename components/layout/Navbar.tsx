@@ -15,6 +15,7 @@
  * - Menu icon for the mobile hamburger (was the Layers icon).
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { hasInAppHistory } from "@/components/navigation/InAppHistory";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import * as Popover from "@radix-ui/react-popover";
@@ -155,7 +156,7 @@ export default function Navbar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => 
         {onRecord && (
           <button
             type="button"
-            onClick={() => (window.history.length > 1 ? router.back() : router.push(segs[1] === "tasks" ? "/workspaces/tasks" : `/${segs[1]}`))}
+            onClick={() => (hasInAppHistory() ? router.back() : router.push(segs[1] === "tasks" ? "/workspaces/tasks" : `/${segs[1]}`))}
             aria-label="Back"
             className="-ml-1 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-accent-soft-text hover:bg-surface-hover sm:hidden"
           >

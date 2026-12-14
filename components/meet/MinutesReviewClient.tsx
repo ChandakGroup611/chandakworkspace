@@ -181,10 +181,11 @@ export default function MinutesReviewClient({ review }: { review: MinutesReview 
       toast.success("Summary saved.");
     });
 
-  const approve = () =>
+  // Confirm before the transition starts; a dialog opened inside it never appears
+  const approve = async () => {
+    if (!m) return;
+    if (remaining.length > 0 && !(await confirmAction({ title: "Send the minutes anyway?", description: `${remaining.length} suggestion(s) are not reviewed yet.`, confirmLabel: "Send anyway" }))) return;
     start(async () => {
-      if (!m) return;
-      if (remaining.length > 0 && !(await confirmAction({ title: "Send the minutes anyway?", description: `${remaining.length} suggestion(s) are not reviewed yet.`, confirmLabel: "Send anyway" }))) return;
       const res = await approveAndSendMoM(review.session.id, m.id, overview);
       if (!res.success) {
         toast.error(res.error || "Couldn't send the minutes.");
@@ -193,6 +194,7 @@ export default function MinutesReviewClient({ review }: { review: MinutesReview 
       toast.success(`Minutes approved and sent to ${res.sentCount} ${res.sentCount === 1 ? "person" : "people"}.`);
       router.refresh();
     });
+  };
 
   const onDone = (id: string) => (msg: string) => {
     toast.success(msg);

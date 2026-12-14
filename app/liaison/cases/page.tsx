@@ -54,7 +54,7 @@ export default async function LiaisonCasesPage({ searchParams }: { searchParams:
         </div>
       ) : rows.length === 0 ? (
         <div className="rounded-xl border border-border bg-surface">
-          <EmptyState title="No cases yet" description={canCreate ? "Open a case to plan its stages from a process template." : "Cases opened by your manager will show up here."} />
+          <EmptyState title="No cases yet" description={canCreate ? "Create a milestone to plan its stages." : "Cases opened by your manager will show up here."} />
         </div>
       ) : (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">

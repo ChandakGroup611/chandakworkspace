@@ -344,7 +344,7 @@ export function CaseTimeline({ data, calendar, showCaseLink = false }: { data: C
       calendar={calendar}
       labelHead={isTasks ? "Task" : "Activity"}
       groupHead={isTasks ? "Owner" : "Responsibility"}
-      emptyText="No planned dates on this case yet. Stages get dates when a case is opened from a process template."
+      emptyText="No planned dates on this case yet. Give each stage a due date with Edit milestone."
       summary={
         <>
           {data.route && <span><span className="text-muted">Route</span> {data.route}</span>}
@@ -391,7 +391,7 @@ export function CasesOverviewTimeline({ timelines, calendar }: { timelines: Case
       calendar={calendar}
       labelHead="Case"
       groupHead="Project"
-      emptyText="No case has planned stage dates yet. Open a case from a process template to plan its stages."
+      emptyText="No case has planned stage dates yet. Create a milestone to plan its stages."
       summary={
         <>
           <span><span className="text-muted">Cases</span> {rows.length}</span>
@@ -416,7 +416,7 @@ export function CaseTimelinePanel({ timelines, calendar, title = "Timeline chart
           <h2 className="text-[15px] font-semibold text-heading">{title}</h2>
         </div>
         <p className="p-4 text-[13.5px] text-muted">
-          Nothing to plot yet. Open tasks with a due date, and cases opened from a process template, appear here as bars on a timeline.
+          Nothing to plot yet. Open tasks with a due date, and milestones with planned stages, appear here as bars on a timeline.
         </p>
       </section>
     );
