@@ -2345,6 +2345,19 @@ export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
   });
 }
 
+/** Everything for the Timeline page: every case this person can see with its stages, their open tasks, and the working calendar. */
+export async function getLiaisonTimeline(): Promise<Result<{ timelines: CaseTimelineData[]; calendar: { weekly_off: number[]; holidays: string[] } }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  const viewerOnly = !hasPerm(ctx, "LIAISON_TASK_CREATE") && !hasPerm(ctx, "LIAISON_TASK_EDIT");
+  const personal = ctx.view === "user" && !viewerOnly;
+  const [casesRes, tasksRes, settings] = await Promise.all([listLiaisonCases(), listLiaisonTasks({ status: "open", owner: personal ? "me" : "all" }), readSettings()]);
+  if (!casesRes.success) return fail(casesRes.error);
+  if (!tasksRes.success) return fail(tasksRes.error);
+  const cases = await loadTimelines(casesRes.data);
+  return ok({ timelines: [...cases, ...taskTimeline(tasksRes.data)], calendar: { weekly_off: settings.weekly_off, holidays: settings.holidays } });
+}
+
 function buildAnalytics(tasks: TaskListRow[], today: string): LiaisonAnalytics {
   const open = tasks.filter((t) => t.status !== "Done");
   const late = (t: TaskListRow) => t.due_date < today;

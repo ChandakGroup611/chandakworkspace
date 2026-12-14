@@ -179,10 +179,10 @@ const STEPS: Step[] = [
     title: "Report and export",
     purpose: "Share progress without copying data by hand.",
     who: "Manager and management",
-    links: [{ label: "Open Reports", href: "/liaison/reports" }, { label: "Open Timeline", href: "/liaison/reports?tab=timeline" }],
+    links: [{ label: "Open Reports", href: "/liaison/reports" }, { label: "Open Timeline", href: "/liaison/timeline" }],
     how: [
       "Reports has Stage delays, Letters awaiting reply, Payments, Visits and calls, and Risks across the cases you can see.",
-      "Timeline shows every case on one chart, from its first planned start to its last end, filled by how many stages are done. Filter by project, or include closed cases, and pick a case to see its stages.",
+      "Timeline (in the sidebar, and as a tab in Reports) shows every case on one chart, from its first planned start to its last end, filled by how many stages are done. Filter by project, or include closed cases, and pick a case to see its stages.",
       "Export to Excel downloads every report in one workbook.",
       "On a case, Export case downloads its stages, tasks and registers in one workbook.",
     ],

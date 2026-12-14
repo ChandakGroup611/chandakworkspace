@@ -1371,7 +1371,7 @@ export const learningModules: LearningModule[] = [
     rippleImpactSummary: "Changing working days or holidays changes how new and re-planned cases are dated. Turning Approval mandatory on makes every open task and stage need approval before it is done. Removing a stage renumbers the later stages and moves the case target date.",
     startInfo: {
       overview: "Work happens in this order: give access, set the rules, set up masters, build a process template, open a case, run its stages, keep the registers, plan and finish tasks, approve, follow up on the dashboard, report, close the case, and fix mistakes from the recycle bin. The Learning guide inside the module walks through each step with a link to the screen.",
-      navigation: "Liaison Tracker > Learning guide (/liaison/learning). Work: Dashboard (/liaison), Tasks (/liaison/tasks), Cases (/liaison/cases), Reports (/liaison/reports). Setup: Masters (/liaison/masters), Process templates (/liaison/masters/templates), Recycle bin (/liaison/recycle-bin), Settings (/liaison/settings), Access & roles (/liaison/settings/rbac).",
+      navigation: "Liaison Tracker > Learning guide (/liaison/learning). Work: Dashboard (/liaison), Tasks (/liaison/tasks), Cases (/liaison/cases), Timeline (/liaison/timeline), Reports (/liaison/reports). Setup: Masters (/liaison/masters), Process templates (/liaison/masters/templates), Recycle bin (/liaison/recycle-bin), Settings (/liaison/settings), Access & roles (/liaison/settings/rbac).",
       prerequisites: [
         "A Liaison role given in Access & roles, with the projects you work on.",
         "Projects, authorities and liaison types set up in Masters.",
