@@ -69,6 +69,9 @@ const mastersCacheByScope = new Map<string, { data: Record<string, any[]>; times
  */
 export async function fetchMastersByScope(scopeId: string) {
   if (!scopeId) return {};
+  const { getCachedUser } = await import("@/lib/auth/cached-user");
+  const { user: authUser } = await getCachedUser();
+  if (!authUser) return {};
 
   const now = Date.now();
   const cached = mastersCacheByScope.get(scopeId);
@@ -147,13 +150,20 @@ export async function fetchMastersByScope(scopeId: string) {
     if (item) results[item.key] = item.data;
   });
 
-  // Include active departments and users so requirement origin fields are immediately populated
-  const [deptsRes, usersRes] = await Promise.all([
+  // Include active departments and strictly TASK_WORKFLOW module-scoped users for origin pickers
+  const [{ getModuleScopedUsers }] = await Promise.all([
+    import("@/lib/permissions/module-users"),
+  ]);
+  const [deptsRes, scopedUsers] = await Promise.all([
     supabaseAdmin.from("departments").select("id, name").eq("is_deleted", false).order("name"),
-    supabaseAdmin.from("user_master").select("id, full_name, department_id").eq("is_active", true).eq("is_deleted", false).order("full_name"),
+    getModuleScopedUsers("TASK_WORKFLOW"),
   ]);
   results.departments = deptsRes.data || [];
-  results.users = usersRes.data || [];
+  results.users = (scopedUsers || []).map((u) => ({
+    id: u.id,
+    full_name: u.full_name,
+    department_id: u.department_id,
+  }));
 
   mastersCacheByScope.set(scopeId, { data: results, timestamp: now });
   return results;

@@ -237,12 +237,9 @@ export async function saveDelegationAction(input: {
     if (!re.test(input.startDate) || !re.test(input.endDate)) throw new Error("Enter both dates.");
     if (input.endDate < input.startDate) throw new Error("The end date is before the start date.");
 
-    const [{ data: delegateUser }, { data: overlapping }] = await Promise.all([
-      supabaseAdmin
-        .from("user_master")
-        .select("id, is_active, is_deleted")
-        .eq("id", input.delegateId)
-        .maybeSingle(),
+    const { assertUsersHaveModuleAccess } = await import("@/lib/permissions/module-users");
+    const [delegateAccessCheck, { data: overlapping }] = await Promise.all([
+      assertUsersHaveModuleAccess("DESIGN_TRACKING", [input.delegateId], { label: "Delegate user" }),
       supabaseAdmin
         .from("dmac_approval_delegations")
         .select("id, start_date, end_date")
@@ -252,8 +249,8 @@ export async function saveDelegationAction(input: {
         .gte("end_date", input.startDate)
         .limit(1),
     ]);
-    if (!delegateUser || delegateUser.is_deleted === true || delegateUser.is_active === false) {
-      throw new Error("Selected delegate user is inactive or removed.");
+    if (!delegateAccessCheck.ok) {
+      throw new Error(delegateAccessCheck.error);
     }
     if (overlapping && overlapping.length > 0) {
       throw new Error("An active delegation already overlaps this date range.");

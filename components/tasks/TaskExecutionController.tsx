@@ -387,10 +387,11 @@ export default function TaskExecutionController({
     setStakeholderSearch("");
     setIsAssigneeModalOpen(true);
 
-    if (task?.workspace_id) {
+    if (task?.parent_task_id || task?.workspace_id) {
       try {
-        const { fetchWorkspaceStakeholders } = await import("@/lib/actions/workspaces");
-        const res = await fetchWorkspaceStakeholders(task.workspace_id);
+        const res = task?.parent_task_id
+          ? await (await import("@/lib/actions/tasks")).fetchParentTaskParticipants(task.parent_task_id)
+          : await (await import("@/lib/actions/workspaces")).fetchWorkspaceStakeholders(task.workspace_id);
         const activeById = new Map<string, any>((res || []).map((u: any) => [u.id, { ...u, is_active: true }]));
 
         // Include all active workspace members plus any inactive users already assigned to this task (Primary, Executors, Watchers)

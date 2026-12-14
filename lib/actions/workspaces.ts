@@ -348,12 +348,41 @@ export async function createWorkspace(formData: any) {
     let finalWorkspaceName = formData.name.trim();
     const parentWorkspaceId = (formData.parent_workspace_id && formData.parent_workspace_id.trim()) ? formData.parent_workspace_id : null;
 
+    // Validate target assignees have active TASK_WORKFLOW access & strictly belong to parent workspace (if Sub-workspace)
+    const candidateAssigneeIds = Array.from(new Set((formData.assigneeIds || []).filter(Boolean))) as string[];
+    if (candidateAssigneeIds.length > 0) {
+      const { assertUsersHaveModuleAccess } = await import("@/lib/permissions/module-users");
+      const modCheck = await assertUsersHaveModuleAccess("TASK_WORKFLOW", candidateAssigneeIds, {
+        includeSuperAdmins: true,
+        label: "Selected workspace member(s)",
+      });
+      if (!modCheck.ok) {
+        return { error: modCheck.error };
+      }
+    }
+
+    let parentMemberSet: Set<string> | null = null;
     if (parentWorkspaceId) {
-      const { data: parentWs } = await supabaseAdmin
-        .from("workspaces")
-        .select("workspace_name")
-        .eq("id", parentWorkspaceId)
-        .maybeSingle();
+      const [{ data: parentWs }, { data: parentMembers }] = await Promise.all([
+        supabaseAdmin
+          .from("workspaces")
+          .select("workspace_name, workspace_owner_id")
+          .eq("id", parentWorkspaceId)
+          .maybeSingle(),
+        supabaseAdmin
+          .from("workspace_members")
+          .select("user_id")
+          .eq("workspace_id", parentWorkspaceId)
+          .eq("is_deleted", false),
+      ]);
+
+      parentMemberSet = new Set<string>(
+        [parentWs?.workspace_owner_id, ...(parentMembers || []).map((m: any) => m.user_id)].filter(Boolean)
+      );
+      const outOfParent = candidateAssigneeIds.filter((uid) => !parentMemberSet!.has(uid));
+      if (outOfParent.length > 0) {
+        return { error: "Sub-workspace members must already belong to the parent workspace." };
+      }
 
       if (parentWs?.workspace_name) {
         finalWorkspaceName = formatHierarchicalWorkspaceName(finalWorkspaceName, parentWs.workspace_name);
@@ -382,8 +411,11 @@ export async function createWorkspace(formData: any) {
       throw new Error(error.message);
     }
 
-    // Insert assignees
-    const assigneesArray = Array.from(new Set([userId, ...(formData.assigneeIds || [])])).filter(Boolean) as string[];
+    // Insert assignees (on sub-workspaces, only include creator if already in parent workspace)
+    const includeCreatorInMembers = !parentWorkspaceId || !parentMemberSet || parentMemberSet.has(userId);
+    const assigneesArray = Array.from(
+      new Set([...(includeCreatorInMembers ? [userId] : []), ...candidateAssigneeIds])
+    ).filter(Boolean) as string[];
 
     if (assigneesArray.length > 0) {
       await supabaseAdmin.from("workspace_members").insert(
@@ -1666,6 +1698,46 @@ export async function updateWorkspace(id: string, formData: any) {
         assigneesArray.push(ownerIdForUpdate);
       }
 
+      const activeExistingUserIds = new Set(
+        existingMembersForUpdate.filter(m => !m.is_deleted).map(m => m.user_id)
+      );
+      const preservedIds = new Set([
+        ...activeExistingUserIds,
+        ...(ownerIdForUpdate ? [ownerIdForUpdate] : []),
+      ]);
+      const newlyAddedUserIds = assigneesArray.filter(uid => !preservedIds.has(uid));
+      if (newlyAddedUserIds.length > 0) {
+        const { assertUsersHaveModuleAccess } = await import("@/lib/permissions/module-users");
+        const modCheck = await assertUsersHaveModuleAccess("TASK_WORKFLOW", newlyAddedUserIds, {
+          includeSuperAdmins: true,
+          label: "Added workspace member(s)",
+        });
+        if (!modCheck.ok) {
+          return { error: modCheck.error };
+        }
+        if (effectiveParentId) {
+          const [{ data: parentWs }, { data: parentMembers }] = await Promise.all([
+            supabaseAdmin
+              .from("workspaces")
+              .select("workspace_owner_id")
+              .eq("id", effectiveParentId)
+              .maybeSingle(),
+            supabaseAdmin
+              .from("workspace_members")
+              .select("user_id")
+              .eq("workspace_id", effectiveParentId)
+              .eq("is_deleted", false),
+          ]);
+          const parentAllowedSet = new Set<string>(
+            [parentWs?.workspace_owner_id, ...(parentMembers || []).map((m: any) => m.user_id)].filter(Boolean)
+          );
+          const outsideParent = newlyAddedUserIds.filter((uid) => !parentAllowedSet.has(uid));
+          if (outsideParent.length > 0) {
+            return { error: "Sub-workspace members must already be members of the parent workspace." };
+          }
+        }
+      }
+
       removedUserIds = existingMembersForUpdate
         .filter(m => !m.is_deleted && !assigneesArray.includes(m.user_id))
         .map(m => m.user_id);
@@ -1746,6 +1818,15 @@ export async function updateWorkspace(id: string, formData: any) {
             }
           } catch (hErr) {
             console.warn("[updateWorkspace] Hierarchy resolution fallback:", hErr);
+          }
+
+          const descendantWsIds = targetWorkspaceIds.filter((wid) => wid !== id);
+          if (descendantWsIds.length > 0) {
+            await supabaseAdmin
+              .from("workspace_members")
+              .delete()
+              .in("workspace_id", descendantWsIds)
+              .in("user_id", removedUserIds);
           }
 
           const { data: wsTasks } = await supabaseAdmin
@@ -1925,7 +2006,7 @@ export async function fetchWorkspaceDirectMembers(workspaceId: string): Promise<
     throw new Error("Forbidden: You do not have access to this workspace.");
   }
 
-  const [{ data: ws }, { data: members, error }] = await Promise.all([
+  const [{ data: ws }, { data: members, error }, taskModuleUsers] = await Promise.all([
     supabaseAdmin
       .from("workspaces")
       .select("workspace_owner_id")
@@ -1935,18 +2016,23 @@ export async function fetchWorkspaceDirectMembers(workspaceId: string): Promise<
       .from("workspace_members")
       .select("user_id, role")
       .eq("workspace_id", workspaceId)
-      .eq("is_deleted", false)
+      .eq("is_deleted", false),
+    import("@/lib/permissions/module-users").then((m) =>
+      m.getModuleScopedUsers("TASK_WORKFLOW", { includeSuperAdmins: true })
+    ),
   ]);
 
   if (error) console.error("[Workspaces] Error fetching direct members:", error);
 
+  const taskModuleSet = new Set(taskModuleUsers.map((u) => u.id));
   const userIdsSet = new Set<string>();
   const roleMap = new Map<string, string>();
   (members || []).forEach(m => {
+    if (!taskModuleSet.has(m.user_id)) return;
     userIdsSet.add(m.user_id);
     roleMap.set(m.user_id, m.role || 'MEMBER');
   });
-  if (ws?.workspace_owner_id) {
+  if (ws?.workspace_owner_id && taskModuleSet.has(ws.workspace_owner_id)) {
     userIdsSet.add(ws.workspace_owner_id);
     if (!roleMap.has(ws.workspace_owner_id)) {
       roleMap.set(ws.workspace_owner_id, 'owner');
@@ -1958,102 +2044,32 @@ export async function fetchWorkspaceDirectMembers(workspaceId: string): Promise<
 
   const { data: users } = await supabaseAdmin
     .from("user_master")
-    .select("id, full_name, user_code, email, is_active")
+    .select("id, full_name, user_code, email, is_active, department:departments(name)")
     .in("id", userIds)
     .eq("is_deleted", false)
-    .eq("is_active", true);
+    .eq("is_active", true)
+    .order("full_name", { ascending: true });
 
-  return (users || []).map(u => ({
-    ...u,
-    workspace_role: roleMap.get(u.id) || 'MEMBER'
-  }));
-}
-
-export async function fetchWorkspaceStakeholders(workspaceId: string): Promise<any[]> {
-  if (!workspaceId) return [];
-  const callerId = await requireUserId();
-  const { canAccessWorkspace } = await import("@/lib/permissions");
-  if (!(await canAccessWorkspace(callerId, workspaceId))) {
-    throw new Error("Forbidden: You do not have access to this workspace.");
-  }
-  return loadWorkspaceStakeholders(workspaceId);
-}
-
-async function loadWorkspaceStakeholders(workspaceId: string, visited = new Set<string>()): Promise<any[]> {
-  if (!workspaceId || visited.has(workspaceId)) return [];
-  visited.add(workspaceId);
-
-  // 1. Fetch workspace info to get parent_workspace_id and workspace_owner_id
-  const { data: ws } = await supabaseAdmin
-    .from("workspaces")
-    .select("parent_workspace_id, workspace_owner_id")
-    .eq("id", workspaceId)
-    .maybeSingle();
-
-  // 2. Fetch workspace members
-  const { data: members, error } = await supabaseAdmin
-    .from("workspace_members")
-    .select("user_id, role")
-    .eq("workspace_id", workspaceId)
-    .eq("is_deleted", false);
-
-  if (error) console.error("[Workspaces] Error fetching stakeholders:", error);
-
-  const memberList = members || [];
-
-  // Fetch parent workspace stakeholders so parent-tagged active users remain available in sub-workspaces
-  const parentStakeholders = ws?.parent_workspace_id
-    ? await loadWorkspaceStakeholders(ws.parent_workspace_id, visited)
-    : [];
-
-  // 3. Collect all user IDs (members + workspace owner)
-  const userIdsSet = new Set<string>();
-  const roleMap = new Map<string, string>();
-
-  memberList.forEach(m => {
-    userIdsSet.add(m.user_id);
-    roleMap.set(m.user_id, m.role || 'MEMBER');
+  return (users || []).map((u: any) => {
+    const deptObj = Array.isArray(u.department) ? u.department[0] : u.department;
+    return {
+      id: u.id,
+      full_name: u.full_name,
+      user_code: u.user_code,
+      email: u.email,
+      is_active: u.is_active,
+      department: deptObj?.name || null,
+      workspace_role: roleMap.get(u.id) || 'MEMBER',
+    };
   });
+}
 
-  if (ws?.workspace_owner_id) {
-    userIdsSet.add(ws.workspace_owner_id);
-    if (!roleMap.has(ws.workspace_owner_id)) {
-      roleMap.set(ws.workspace_owner_id, 'owner');
-    }
-  }
-
-  const userIds = Array.from(userIdsSet);
-  const directUsers: any[] = [];
-  if (userIds.length > 0) {
-    // 4. Fetch active user details for those members
-    const { data: users, error: userError } = await supabaseAdmin
-      .from("user_master")
-      .select(`id, full_name, user_code, email, is_active`)
-      .in("id", userIds)
-      .eq("is_deleted", false)
-      .eq("is_active", true);
-
-    if (userError || !users) {
-      console.error("[Workspaces] Error fetching users for stakeholders:", userError);
-    } else {
-      for (const user of users) {
-        directUsers.push({
-          ...user,
-          workspace_role: roleMap.get(user.id) || 'MEMBER'
-        });
-      }
-    }
-  }
-
-  // 5. Merge direct + parent active stakeholders (direct workspace role takes precedence)
-  const merged = new Map<string, any>();
-  for (const ps of parentStakeholders) {
-    if (ps?.id) merged.set(ps.id, ps);
-  }
-  for (const du of directUsers) {
-    if (du?.id) merged.set(du.id, du);
-  }
-  return Array.from(merged.values());
+/**
+ * Returns ONLY the direct active TASK_WORKFLOW members of `workspaceId` (including its owner).
+ * Strict top-down hierarchy: NEVER unions parent or ancestor workspace members upward.
+ */
+export async function fetchWorkspaceStakeholders(workspaceId: string): Promise<any[]> {
+  return fetchWorkspaceDirectMembers(workspaceId);
 }
 
 export async function fetchTasksByWorkspace(workspaceId: string, includeDescendants: boolean = false) {

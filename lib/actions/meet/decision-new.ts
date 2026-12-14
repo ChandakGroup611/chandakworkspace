@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
-import { requireMeet } from "@/lib/permissions/meet";
+import { requireMeet, assertMeetUsers } from "@/lib/permissions/meet";
 import { getModuleScopedUsers } from "@/lib/permissions/module-users";
 import { recordDecision } from "@/lib/actions/meet/decisions";
 import { createTask } from "@/lib/actions/meet/tasks";
@@ -82,6 +82,11 @@ export async function createDecisionFull(input: {
   if (!input.sessionId) return { success: false, error: "Pick the meeting it was taken in." };
   if (input.appliesTo === "departments" && !(input.departmentIds || []).length) return { success: false, error: "Pick at least one department." };
   if (input.appliesTo === "people" && !(input.userIds || []).length) return { success: false, error: "Pick at least one person." };
+  const meetUserCheck = await assertMeetUsers(
+    [...(input.appliesTo === "people" ? input.userIds || [] : []), ...(input.responsibleIds || [])],
+    "Decision participant(s)"
+  );
+  if (!meetUserCheck.ok) return { success: false, error: meetUserCheck.error };
   const ok = (d?: string) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : undefined);
 
   const r: any = await recordDecision({

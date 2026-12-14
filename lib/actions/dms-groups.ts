@@ -305,17 +305,12 @@ export async function fetchDmsGroupsAction(): Promise<{
 async function validateActiveUserIds(userIds: string[]): Promise<string[]> {
   const unique = Array.from(new Set((userIds || []).filter((id) => isUuid(id))));
   if (!unique.length) return [];
-  const { data, error } = await supabaseAdmin
-    .from("user_master")
-    .select("id, is_active")
-    .in("id", unique);
-  if (error) throw error;
-  const activeSet = new Set(
-    (data || []).filter((u: any) => u.is_active !== false).map((u: any) => u.id as string)
-  );
-  const invalid = unique.filter((id) => !activeSet.has(id));
-  if (invalid.length > 0) {
-    throw new Error("Only active users can be added to a DMS group.");
+  const { assertUsersHaveModuleAccess } = await import("@/lib/permissions/module-users");
+  const check = await assertUsersHaveModuleAccess("DESIGN_TRACKING", unique, {
+    label: "DMS group member(s)",
+  });
+  if (!check.ok) {
+    throw new Error(check.error);
   }
   return unique;
 }

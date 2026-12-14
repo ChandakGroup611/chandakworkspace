@@ -34,6 +34,7 @@ import { BACK_BUTTON_CLASS, getSafeReturnTo, markReturningBack } from "@/lib/nav
 import { RequirementPrintModal } from "@/components/requirements/RequirementPrintModal";
 import { IntakeRecordForm, requirementToFormData, scopeCodeOf } from "@/components/tickets/TicketRecordForm";
 import { buildWorkspaceTreeIndex } from "@/lib/utils/workspace-tree";
+import { fetchModuleScopedUsersAction } from "@/lib/actions/module-users";
 
 const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: string }> }) => {
   const [reqId, setReqId] = useState<string>("");
@@ -352,19 +353,28 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
         issueQuery = issueQuery.or(`scope_id.eq.${scopeIdToUse},scope_id.is.null`);
       }
 
-      const [deptRes, issueRes, priRes, userRes, bvRes] = await Promise.all([
+      const [deptRes, issueRes, priRes, scopedUsersRes, bvRes] = await Promise.all([
         supabase.from('departments').select('id, name').eq('is_deleted', false),
         issueQuery,
         priQuery,
-        supabase.from('user_master').select('id, full_name, department_id, email, designation_id, designation:designations!fk_user_master_designation(name)').eq('is_active', true).eq('is_deleted', false),
+        fetchModuleScopedUsersAction("TASK_WORKFLOW"),
         supabase.from('business_values').select('id, name').eq('is_deleted', false).order('name')
       ]);
+
+      const scopedUsersList = (scopedUsersRes?.users || []).map((u) => ({
+        id: u.id,
+        full_name: u.full_name,
+        department_id: u.department_id,
+        email: u.email,
+        designation_id: u.designation_id,
+        designation: null,
+      }));
 
       setMasters({
         departments: deptRes.data || [],
         issue_types: issueRes.data || [],
         priority_master: priRes.data || [],
-        users: userRes.data || [],
+        users: scopedUsersList,
         business_values: bvRes.data || []
       });
       setError(null);

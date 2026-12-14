@@ -1876,29 +1876,13 @@ export async function fetchDmsQaReviewersAction(): Promise<
 > {
   try {
     await dmsActor();
-    const [{ data: umaUsers }, { data: duaUsers }] = await Promise.all([
-      supabaseAdmin.from("user_module_access").select("user_id").eq("module_code", "DESIGN_TRACKING"),
-      supabaseAdmin.from("design_user_access").select("user_id, design_role").neq("design_role", "NONE"),
-    ]);
-    const idSet = new Set<string>();
-    (umaUsers || []).forEach((r: any) => r.user_id && idSet.add(r.user_id));
-    (duaUsers || []).forEach((r: any) => r.user_id && idSet.add(r.user_id));
-    if (idSet.size === 0) return { success: true, reviewers: [] };
-
-    const { data: users, error } = await supabaseAdmin
-      .from("user_master")
-      .select("id, full_name, email")
-      .in("id", Array.from(idSet))
-      .eq("is_active", true)
-      .eq("is_deleted", false)
-      .order("full_name", { ascending: true });
-    if (error) throw error;
+    const designUsers = await getDesignModuleUsers({ includeInactive: false });
     return {
       success: true,
-      reviewers: (users || []).map((u: any) => ({
+      reviewers: designUsers.map((u) => ({
         id: u.id,
-        fullName: u.full_name || u.email || "User",
-        email: u.email || "",
+        fullName: u.fullName,
+        email: u.email,
       })),
     };
   } catch (err: any) {

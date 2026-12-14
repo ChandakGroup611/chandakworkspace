@@ -67,6 +67,7 @@ export async function fetchFleetWorkspaceUsersAction(): Promise<{
       supabaseAdmin
         .from("user_master")
         .select("id, full_name, email, user_code, profile_photo, is_active, role_id, department_id, designation_id") // user_master has no platform_role column
+        .eq("is_active", true)
         .eq("is_deleted", false)
         .order("full_name", { ascending: true }),
       supabaseAdmin.from("departments").select("id, code, name").eq("is_deleted", false),
@@ -176,6 +177,14 @@ export async function saveFleetUserAccessAction(record: FleetUserAccessRecord): 
 }> {
   try {
     const { user } = await verifyAdminOrFleetLead();
+    const { data: targetUser } = await supabaseAdmin
+      .from("user_master")
+      .select("id, is_active, is_deleted")
+      .eq("id", record.userId)
+      .maybeSingle();
+    if (!targetUser || targetUser.is_deleted || !targetUser.is_active) {
+      return { success: false, error: "Selected user is inactive or removed." };
+    }
 
     const payload = {
       user_id: record.userId,
@@ -300,6 +309,16 @@ export async function toggleUserFleetModuleAccessAction(userId: string, enable: 
 }> {
   try {
     const { user } = await verifyAdminOrFleetLead();
+    if (enable) {
+      const { data: targetUser } = await supabaseAdmin
+        .from("user_master")
+        .select("id, is_active, is_deleted")
+        .eq("id", userId)
+        .maybeSingle();
+      if (!targetUser || targetUser.is_deleted || !targetUser.is_active) {
+        return { success: false, error: "Selected user is inactive or removed." };
+      }
+    }
 
     const { data: moduleData } = await supabaseAdmin
       .from("modules_master")

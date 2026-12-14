@@ -495,6 +495,7 @@ export async function getUniversalModuleRbacAction(
       supabaseAdmin
         .from("user_master")
         .select("id, full_name, email, is_active")
+        .eq("is_active", true)
         .eq("is_deleted", false)
         .order("full_name"),
       supabaseAdmin
@@ -508,7 +509,9 @@ export async function getUniversalModuleRbacAction(
           ? supabaseAdmin.from("audit_projects").select("id, name, code").order("name").limit(300)
           : moduleCode === "LIAISON"
           ? supabaseAdmin.from("liaison_projects").select("id, name, code").eq("is_deleted", false).order("name").limit(300)
-          : supabaseAdmin.from("design_projects").select("id, name, code").order("name").limit(300)
+          : moduleCode === "ORG_BUDGET"
+          ? supabaseAdmin.from("budget_projects").select("id, name, code").order("name").limit(300)
+          : supabaseAdmin.from("dmac_projects").select("id, name, code").is("deleted_at", null).order("name").limit(300)
         : Promise.resolve({ data: [] as any[] }),
       supported.has("departments") || supported.has("departments_projects")
         ? supabaseAdmin.from("departments").select("id, name").eq("is_deleted", false).order("name").limit(300)
@@ -517,7 +520,7 @@ export async function getUniversalModuleRbacAction(
         ? supabaseAdmin.from("vehicles").select("id, registration_number, model").order("registration_number").limit(300)
         : Promise.resolve({ data: [] as any[] }),
       supported.has("workspaces")
-        ? supabaseAdmin.from("workspaces").select("id, name").eq("is_deleted", false).order("name").limit(300)
+        ? supabaseAdmin.from("workspaces").select("id, workspace_name").eq("is_deleted", false).order("workspace_name").limit(300)
         : Promise.resolve({ data: [] as any[] }),
       supported.has("companies")
         ? supabaseAdmin.from("companies").select("id, name").eq("is_deleted", false).order("name").limit(100)
@@ -593,7 +596,7 @@ export async function getUniversalModuleRbacAction(
       })),
       ...(workspacesRes.data || []).map((w: any) => ({
         id: String(w.id),
-        label: String(w.name || w.id),
+        label: String(w.workspace_name || w.name || w.id),
         kind: "workspace",
       })),
       ...(companiesRes.data || []).map((c: any) => ({

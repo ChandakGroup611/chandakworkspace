@@ -444,6 +444,11 @@ import { unstable_noStore as noStore } from 'next/cache';
 export async function fetchAssignees() {
   noStore();
   try {
+    const cookieStore = await cookies();
+    const supabase = createServerClient(cookieStore);
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return [];
+
     const { getModuleScopedUsers } = await import("@/lib/permissions/module-users");
     const scoped = await getModuleScopedUsers("TASK_WORKFLOW");
     return scoped.map((u) => ({

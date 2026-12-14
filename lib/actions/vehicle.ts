@@ -4175,6 +4175,9 @@ export async function createTripPlanAction(formData: {
     if (!formData.vehicle_id || !formData.driver_id || !formData.traveler_name || !formData.purpose) {
       return { success: false, error: "Vehicle, driver, traveler name, and purpose are required" };
     }
+    if (!(await isVehicleInUserScope(user.id, formData.vehicle_id))) {
+      return { success: false, error: "Access Denied: Selected vehicle is outside your Vehicle Desk scope." };
+    }
 
     const newTrip = {
       id: `trip-${Date.now().toString(36)}`,

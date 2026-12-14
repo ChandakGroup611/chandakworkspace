@@ -74,18 +74,23 @@ export async function resolveUserDesignDepartmentId(userId: string): Promise<str
 }
 
 /**
- * Fetches users explicitly granted access to DESIGN_TRACKING via user_module_access,
- * optionally including extra user IDs (e.g. historical assignees already saved on rows).
+ * Fetches users explicitly granted active access to DESIGN_TRACKING via user_module_access
+ * (canonical source of truth via getModuleScopedUsers), optionally narrowed by projectId
+ * and optionally including historical IDs already saved on existing records.
+ * NEVER resurrects revoked users from legacy design_user_access rows.
  */
 export async function getDesignModuleUsers(opts?: {
   includeUserIds?: string[];
   includeInactive?: boolean;
+  projectId?: string | null;
 }): Promise<DesignScopedUserRow[]> {
-  const [{ data: umaRows }, { data: duaRows }, { data: deptRows }, { data: coreDeptRows }] = await Promise.all([
-    supabaseAdmin
-      .from("user_module_access")
-      .select("user_id, role_code")
-      .eq("module_code", "DESIGN_TRACKING"),
+  const { getModuleScopedUsers } = await import("@/lib/permissions/module-users");
+  const [scopedUsers, { data: duaRows }, { data: deptRows }, { data: coreDeptRows }] = await Promise.all([
+    getModuleScopedUsers("DESIGN_TRACKING", {
+      includeSuperAdmins: false,
+      entityScope: opts?.projectId ? { projectId: opts.projectId } : undefined,
+      limit: 2000,
+    }),
     supabaseAdmin
       .from("design_user_access")
       .select("user_id, design_role, design_department_id"),
@@ -98,27 +103,26 @@ export async function getDesignModuleUsers(opts?: {
       .select("id, code, name"),
   ]);
 
-  const idSet = new Set<string>();
-  const umaRoleByUser = new Map<string, string>();
-  for (const row of umaRows || []) {
-    if (row.user_id) {
-      idSet.add(row.user_id);
-      umaRoleByUser.set(row.user_id, String(row.role_code || "VIEWER"));
-    }
+  const roleByUser = new Map<string, string>();
+  const activeScopedIds = new Set<string>();
+  for (const su of scopedUsers) {
+    activeScopedIds.add(su.id);
+    roleByUser.set(su.id, String(su.role_code || "VIEWER"));
   }
+
+  // design_user_access is metadata ONLY (design_department_id), NEVER grants access on its own.
   const duaByUser = new Map<string, { role: string; designDepartmentId: string | null }>();
   for (const row of duaRows || []) {
     if (row.user_id) {
-      idSet.add(row.user_id);
       duaByUser.set(row.user_id, {
         role: String(row.design_role || "VIEWER"),
         designDepartmentId: row.design_department_id || null,
       });
     }
   }
-  for (const extraId of opts?.includeUserIds || []) {
-    if (extraId && UUID_RE.test(extraId)) idSet.add(extraId);
-  }
+
+  const extraIds = (opts?.includeUserIds || []).filter((id) => Boolean(id) && UUID_RE.test(id));
+  const idSet = new Set<string>([...activeScopedIds, ...extraIds]);
 
   if (idSet.size === 0) return [];
 
@@ -164,7 +168,7 @@ export async function getDesignModuleUsers(opts?: {
       fullName: u.full_name || u.email || "User",
       email: u.email || "",
       isActive: u.is_active !== false,
-      roleCode: umaRoleByUser.get(u.id) || dua?.role || "VIEWER",
+      roleCode: roleByUser.get(u.id) || dua?.role || "VIEWER",
       designDepartmentId: deptId,
       designDepartmentCode: dept?.code || null,
       designDepartmentName: dept?.name || null,

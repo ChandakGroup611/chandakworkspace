@@ -243,6 +243,13 @@ export async function recallVersion(versionId: number): Promise<Result> {
 export async function saveSignoffLevel(l: { id?: number; project_id: number | null; sort: number; title: string; approver_ids: string[] }): Promise<Result> {
   if (!l.title.trim()) return fail("Give the level a title, for example Checked by");
   if (!l.approver_ids.length) return fail("Choose at least one approver for the level");
+  const { assertUsersHaveModuleAccess } = await import("@/lib/permissions/module-users");
+  const approverCheck = await assertUsersHaveModuleAccess("ORG_BUDGET", l.approver_ids, {
+    includeSuperAdmins: true,
+    entityScope: l.project_id != null ? { projectId: String(l.project_id) } : undefined,
+    label: "Sign-off approver(s)",
+  });
+  if (!approverCheck.ok) return fail(approverCheck.error);
   const { sb } = await getEffectiveClient();
   const row = { project_id: l.project_id, sort: l.sort, title: l.title.trim(), approver_ids: l.approver_ids };
   const res = l.id ? await sb.from("budget_signoff_levels").update(row).eq("id", l.id).select("id") : await sb.from("budget_signoff_levels").insert(row).select("id");
@@ -717,6 +724,14 @@ export async function saveMember(
   m: { user_id: string; role_id: number; project_ids: number[] | null; department_ids: number[] | null; active: boolean },
   isNew: boolean
 ): Promise<Result> {
+  const { data: targetUser } = await supabaseAdmin
+    .from("user_master")
+    .select("id, is_active, is_deleted")
+    .eq("id", m.user_id)
+    .maybeSingle();
+  if (!targetUser || targetUser.is_deleted || !targetUser.is_active) {
+    return fail("Selected user is inactive or removed and cannot be granted Budget access.");
+  }
   const { sb, user } = await getEffectiveClient();
   const row = {
     ...m,

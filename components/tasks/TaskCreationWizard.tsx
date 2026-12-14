@@ -164,13 +164,16 @@ export default function TaskCreationWizard({ workspaceId, initialParentTaskId, i
       setInitLoading(true);
       try {
       const m = await import("@/lib/actions/workspaces");
-      const { getDepartments } = await import("@/lib/actions/tasks");
+      const { getDepartments, fetchParentTaskParticipants } = await import("@/lib/actions/tasks");
+      const effectiveParentId = parentTaskId || initialParentTaskId;
       const [fields, priorityList, existingTasks, statusList, workspaceStakeholders, sprintList, templateList, deptList] = await Promise.all([
         fetchCustomFields(workspaceId),
         fetchPriorities(workspaceId),
         fetchTasksByWorkspace(workspaceId),
         fetchStatusesByScope('TASK', workspaceId),
-        m.fetchWorkspaceStakeholders(workspaceId),
+        effectiveParentId
+          ? fetchParentTaskParticipants(effectiveParentId)
+          : m.fetchWorkspaceStakeholders(workspaceId),
         m.fetchSprints(workspaceId),
         m.fetchTaskTemplates(workspaceId),
         getDepartments()
@@ -255,6 +258,36 @@ export default function TaskCreationWizard({ workspaceId, initialParentTaskId, i
     }
     initData();
   }, [workspaceId]);
+
+  // Narrow eligible people strictly to parent Task participants when creating a Sub-task,
+  // or back to direct workspace members when clearing Parent Task selection.
+  useEffect(() => {
+    let active = true;
+    async function syncParentTaskScope() {
+      try {
+        let nextStakeholders: any[] = [];
+        if (parentTaskId) {
+          const { fetchParentTaskParticipants } = await import("@/lib/actions/tasks");
+          nextStakeholders = (await fetchParentTaskParticipants(parentTaskId)) || [];
+        } else if (workspaceId) {
+          const { fetchWorkspaceStakeholders } = await import("@/lib/actions/workspaces");
+          nextStakeholders = (await fetchWorkspaceStakeholders(workspaceId)) || [];
+        }
+        if (!active) return;
+        setStakeholders(nextStakeholders);
+        const allowed = new Set(nextStakeholders.map((s: any) => s.id));
+        setPrimaryAssignee((prev) => (prev && !allowed.has(prev) ? "" : prev));
+        setExecutors((prev) => prev.filter((id) => allowed.has(id)));
+        setWatchers((prev) => prev.filter((id) => allowed.has(id)));
+      } catch (err) {
+        console.warn("[TaskCreationWizard] Parent scope sync warning:", err);
+      }
+    }
+    syncParentTaskScope();
+    return () => {
+      active = false;
+    };
+  }, [parentTaskId, workspaceId]);
 
   const handleAddField = async () => {
     if (!newFieldName) return;

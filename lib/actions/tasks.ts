@@ -29,6 +29,147 @@ export async function getDepartments() {
   }
   return data;
 }
+/**
+ * Strict top-down hierarchy validator for Task Workflow:
+ * - Every newly assigned user MUST be active and granted TASK_WORKFLOW access.
+ * - For a Sub-task (parentTaskId set), newly assigned users MUST already be participants of that parent task.
+ * - For a top-level Task (workspaceId set), newly assigned users MUST already be direct members/owner of that exact workspace/sub-workspace.
+ * NEVER auto-enrolls out-of-scope users into workspaces.
+ */
+async function validateTaskUserScope(
+  workspaceId: string | null | undefined,
+  parentTaskId: string | null | undefined,
+  candidateUserIds: (string | null | undefined)[],
+  existingAllowedIds?: Set<string>
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const uniqueIds = Array.from(
+    new Set(
+      (candidateUserIds || [])
+        .map((id) => (typeof id === "string" ? id.trim() : ""))
+        .filter((id) => Boolean(id) && (!existingAllowedIds || !existingAllowedIds.has(id)))
+    )
+  );
+  if (uniqueIds.length === 0) return { ok: true };
+
+  const { assertUsersHaveModuleAccess } = await import("@/lib/permissions/module-users");
+  const modCheck = await assertUsersHaveModuleAccess("TASK_WORKFLOW", uniqueIds, {
+    includeSuperAdmins: true,
+    label: "Selected user(s)",
+  });
+  if (!modCheck.ok) {
+    return { ok: false, error: modCheck.error };
+  }
+
+  if (parentTaskId) {
+    const [{ data: pt }, { data: ptPart }, { data: ptWatch }] = await Promise.all([
+      supabaseAdmin.from("tasks").select("assigned_to").eq("id", parentTaskId).maybeSingle(),
+      supabaseAdmin.from("task_participants").select("user_id").eq("task_id", parentTaskId),
+      supabaseAdmin.from("task_watchers").select("user_id").eq("task_id", parentTaskId),
+    ]);
+    const allowedParentUsers = new Set<string>(
+      [
+        pt?.assigned_to,
+        ...(ptPart || []).map((r: any) => r.user_id),
+        ...(ptWatch || []).map((r: any) => r.user_id),
+      ].filter(Boolean)
+    );
+    const outOfParent = uniqueIds.filter((uid) => !allowedParentUsers.has(uid));
+    if (outOfParent.length > 0) {
+      return { ok: false, error: "Sub-task assignees and watchers must already be participants of the parent task." };
+    }
+    return { ok: true };
+  }
+
+  if (workspaceId) {
+    const [{ data: ws }, { data: wsMembers }] = await Promise.all([
+      supabaseAdmin.from("workspaces").select("workspace_owner_id").eq("id", workspaceId).maybeSingle(),
+      supabaseAdmin
+        .from("workspace_members")
+        .select("user_id")
+        .eq("workspace_id", workspaceId)
+        .eq("is_deleted", false),
+    ]);
+    const allowedWsUsers = new Set<string>(
+      [ws?.workspace_owner_id, ...(wsMembers || []).map((m: any) => m.user_id)].filter(Boolean)
+    );
+    const outOfWs = uniqueIds.filter((uid) => !allowedWsUsers.has(uid));
+    if (outOfWs.length > 0) {
+      return { ok: false, error: "Task assignees and watchers must already be direct members of this workspace/sub-workspace." };
+    }
+  }
+
+  return { ok: true };
+}
+
+/**
+ * Returns active TASK_WORKFLOW participants of a parent task so Sub-task pickers
+ * strictly narrow to the parent task's Primary Assignee, Executors, and Watchers.
+ */
+export async function fetchParentTaskParticipants(parentTaskId: string): Promise<any[]> {
+  if (!parentTaskId) return [];
+  const cookieStore = await cookies();
+  const { data: { user } } = await createClient(cookieStore).auth.getUser();
+  if (!user) return [];
+
+  const { data: pt } = await supabaseAdmin
+    .from("tasks")
+    .select("id, workspace_id, assigned_to")
+    .eq("id", parentTaskId)
+    .maybeSingle();
+  if (!pt) return [];
+
+  const [{ data: ptPart }, { data: ptWatch }, moduleUsers] = await Promise.all([
+    supabaseAdmin.from("task_participants").select("user_id, participation_role").eq("task_id", parentTaskId),
+    supabaseAdmin.from("task_watchers").select("user_id").eq("task_id", parentTaskId),
+    import("@/lib/permissions/module-users").then((m) =>
+      m.getModuleScopedUsers("TASK_WORKFLOW", { includeSuperAdmins: true })
+    ),
+  ]);
+
+  const moduleSet = new Set(moduleUsers.map((u) => u.id));
+  const participantIds = Array.from(
+    new Set(
+      [
+        pt.assigned_to,
+        ...(ptPart || []).map((p: any) => p.user_id),
+        ...(ptWatch || []).map((w: any) => w.user_id),
+      ].filter((id): id is string => Boolean(id) && moduleSet.has(id))
+    )
+  );
+  if (participantIds.length === 0) return [];
+
+  const roleByUser = new Map<string, string>();
+  if (pt.assigned_to) roleByUser.set(pt.assigned_to, "Primary");
+  for (const p of ptPart || []) {
+    if (!roleByUser.has(p.user_id)) roleByUser.set(p.user_id, p.participation_role || "Participant");
+  }
+  for (const w of ptWatch || []) {
+    if (!roleByUser.has(w.user_id)) roleByUser.set(w.user_id, "Watcher");
+  }
+
+  const { data: users } = await supabaseAdmin
+    .from("user_master")
+    .select("id, full_name, user_code, email, profile_photo, is_active, department:departments(name)")
+    .in("id", participantIds)
+    .eq("is_active", true)
+    .eq("is_deleted", false)
+    .order("full_name", { ascending: true });
+
+  return (users || []).map((u: any) => {
+    const deptObj = Array.isArray(u.department) ? u.department[0] : u.department;
+    return {
+      id: u.id,
+      full_name: u.full_name,
+      user_code: u.user_code,
+      email: u.email,
+      profile_photo: u.profile_photo || null,
+      is_active: true,
+      department: deptObj?.name || null,
+      workspace_role: roleByUser.get(u.id) || "Participant",
+    };
+  });
+}
+
 export async function createTask(payload: {
   workspace_id: string;
   sub_workspace_id?: string;
@@ -199,6 +340,16 @@ export async function createTask(payload: {
           }
         }
       }
+    }
+
+    // 3. Enforce strict top-down hierarchy for assigned users (Sub-task <= Parent Task <= Sub-workspace <= Workspace)
+    const initialTargetUserIds = [
+      cleanUUID(payload.assigned_to),
+      ...(payload.participants || []).map((p: any) => cleanUUID(p.user_id)),
+    ].filter(Boolean);
+    const scopeCheck = await validateTaskUserScope(finalWorkspaceId, parentTaskId, initialTargetUserIds);
+    if (!scopeCheck.ok) {
+      return { error: scopeCheck.error };
     }
 
     // Prevent duplicate rapid-fire task creation (Item 4.5: Idempotency within 60 seconds)
@@ -486,24 +637,7 @@ export async function createTask(payload: {
       }
     }
 
-    // Ensure all assigned users and participants are members of the workspace
-    if (finalWorkspaceId) {
-      const allTaskMemberIds = Array.from(new Set([
-        creatorId,
-        ...(payload.assigned_to ? [payload.assigned_to] : []),
-        ...(payload.participants?.map((p: any) => p.user_id) || [])
-      ])).filter(Boolean);
-
-      if (allTaskMemberIds.length > 0) {
-        const memberRows = allTaskMemberIds.map((uid: string) => ({
-          workspace_id: finalWorkspaceId,
-          user_id: uid,
-          role: uid === creatorId ? 'manager' : 'member',
-          is_deleted: false
-        }));
-        await supabaseAdmin.from('workspace_members').upsert(memberRows, { onConflict: 'workspace_id,user_id' });
-      }
-    }
+    // Strict hierarchy already validated above — never auto-enroll out-of-scope users into workspace_members.
 
     // Insert Checklist Items
     if (payload.checklist_items && payload.checklist_items.length > 0) {
@@ -2771,44 +2905,6 @@ async function isUserWorkspaceOrAncestorLeader(userId: string, workspaceId: stri
   return false;
 }
 
-/**
- * Ensures `userIds` exist in `workspace_members` as active members without overwriting
- * existing active member roles (e.g. preserving 'manager' / 'owner').
- */
-async function ensureUsersInWorkspacePreservingRole(workspaceId: string, userIds: string[]): Promise<void> {
-  const uniqueIds = Array.from(new Set(userIds.filter(Boolean)));
-  if (!workspaceId || uniqueIds.length === 0) return;
-
-  const { data: existing } = await supabaseAdmin
-    .from('workspace_members')
-    .select('user_id, role, is_deleted')
-    .eq('workspace_id', workspaceId)
-    .in('user_id', uniqueIds);
-
-  const existingByUser = new Map<string, { role: string | null; is_deleted: boolean | null }>(
-    (existing || []).map((row: any) => [row.user_id, { role: row.role, is_deleted: row.is_deleted }])
-  );
-
-  const rowsToUpsert: { workspace_id: string; user_id: string; role: string; is_deleted: boolean }[] = [];
-  for (const uid of uniqueIds) {
-    const cur = existingByUser.get(uid);
-    if (!cur || cur.is_deleted === true) {
-      rowsToUpsert.push({
-        workspace_id: workspaceId,
-        user_id: uid,
-        role: cur?.role || 'member',
-        is_deleted: false,
-      });
-    }
-  }
-
-  if (rowsToUpsert.length > 0) {
-    await supabaseAdmin
-      .from('workspace_members')
-      .upsert(rowsToUpsert, { onConflict: 'workspace_id,user_id' });
-  }
-}
-
 export async function updateTaskAssignees(taskId: string, workspaceId: string, assignees: string[], primaryAssigneeId?: string) {
   const cookieStore = await cookies();
   const { data: { user } } = await createClient(cookieStore).auth.getUser();
@@ -2816,7 +2912,7 @@ export async function updateTaskAssignees(taskId: string, workspaceId: string, a
   if (!userId) return { error: "Unauthenticated" };
 
   // Fetch the task
-  const { data: task } = await supabaseAdmin.from('tasks').select('assigned_to, created_by, owner_id, workspace_id').eq('id', taskId).single();
+  const { data: task } = await supabaseAdmin.from('tasks').select('assigned_to, created_by, owner_id, workspace_id, parent_task_id').eq('id', taskId).single();
   if (!task) return { error: "Task not found" };
 
   // Check if current user is Super Admin or has TASKS_ASSIGN
@@ -2853,6 +2949,27 @@ export async function updateTaskAssignees(taskId: string, workspaceId: string, a
     return { error: "At least one assignee or primary assignee must be selected." };
   }
 
+  // Fetch existing executors + watchers to distinguish newly added users from preserved historical assignees
+  const { data: existingAllParts } = await supabaseAdmin
+    .from('task_participants')
+    .select('user_id, participation_role')
+    .eq('task_id', taskId);
+  const existingTaskMemberIds = new Set<string>(
+    [task.assigned_to, ...(existingAllParts || []).map((p: any) => p.user_id)].filter(Boolean)
+  );
+  const existingExecutorRows = (existingAllParts || []).filter((p: any) => p.participation_role === 'EXECUTOR');
+
+  const candidateAllIds = Array.from(new Set([...assignees, ...(finalPrimaryId ? [finalPrimaryId] : [])])).filter(Boolean);
+  const assignScopeCheck = await validateTaskUserScope(
+    effectiveWsId,
+    (task as any).parent_task_id,
+    candidateAllIds,
+    existingTaskMemberIds
+  );
+  if (!assignScopeCheck.ok) {
+    return { error: assignScopeCheck.error };
+  }
+
   // Fetch user names directly for audit log & notifications (avoids workspace access error for task creators/assignees)
   const lookupUserIds = Array.from(new Set([...assignees, primaryAssigneeId, userId].filter(Boolean) as string[]));
   const { data: lookupUsers } = lookupUserIds.length > 0
@@ -2865,15 +2982,9 @@ export async function updateTaskAssignees(taskId: string, workspaceId: string, a
   const participants: any[] = [];
   uniqueAssigneeIds.forEach(id => participants.push({ task_id: taskId, user_id: id, participation_role: 'EXECUTOR' }));
 
-  // Fetch existing executors to identify who is newly added vs already assigned
-  const { data: existingExecutorsData } = await supabaseAdmin
-    .from('task_participants')
-    .select('user_id')
-    .eq('task_id', taskId)
-    .eq('participation_role', 'EXECUTOR');
-  const existingExecutorIds = new Set((existingExecutorsData || []).map(p => p.user_id));
+  const existingExecutorIds = new Set(existingExecutorRows.map((p: any) => p.user_id));
   const newlyAddedExecutorIds = uniqueAssigneeIds.filter(id => !existingExecutorIds.has(id));
-  const executorsRemoved = (existingExecutorsData || []).some(p => !uniqueAssigneeIds.includes(p.user_id));
+  const executorsRemoved = existingExecutorRows.some((p: any) => !uniqueAssigneeIds.includes(p.user_id));
   const executorsActuallyChanged = newlyAddedExecutorIds.length > 0 || executorsRemoved;
 
   // Perform the swap transactionally
@@ -2889,12 +3000,6 @@ export async function updateTaskAssignees(taskId: string, workspaceId: string, a
   if (finalPrimaryId !== undefined) {
     const { error: updateError } = await supabaseAdmin.from('tasks').update({ assigned_to: finalPrimaryId }).eq('id', taskId);
     if (updateError) return { error: updateError.message };
-  }
-
-  // Ensure all assignees and primary assignee are enrolled as workspace members (preserving manager/owner roles)
-  if (effectiveWsId) {
-    const allAssignedIds = Array.from(new Set([...uniqueAssigneeIds, ...(finalPrimaryId ? [finalPrimaryId] : [])])).filter(Boolean);
-    await ensureUsersInWorkspacePreservingRole(effectiveWsId, allAssignedIds);
   }
 
   await supabaseAdmin.from('tasks').update({ updated_at: new Date().toISOString() }).eq('id', taskId);
@@ -3004,7 +3109,7 @@ export async function updateTaskWatchers(taskId: string, workspaceId: string, wa
   if (!userId) return { error: "Unauthenticated" };
 
   // Fetch the task
-  const { data: task } = await supabaseAdmin.from('tasks').select('assigned_to, created_by, owner_id, workspace_id, subject').eq('id', taskId).single();
+  const { data: task } = await supabaseAdmin.from('tasks').select('assigned_to, created_by, owner_id, workspace_id, parent_task_id, subject').eq('id', taskId).single();
   if (!task) return { error: "Task not found" };
 
   // Check permissions: Super Admin, TASKS_ASSIGN, Primary Assignee, Creator, or Workspace Leader
@@ -3038,19 +3143,21 @@ export async function updateTaskWatchers(taskId: string, workspaceId: string, wa
     .eq('participation_role', 'WATCHER');
   const existingWatcherIds = new Set((existingWatchersData || []).map(p => p.user_id));
 
-  // Block disabled/inactive users from being newly added as watchers, while preserving existing ones
+  // Block out-of-scope / inactive users from being newly added as watchers, while preserving existing ones
   const requestedIds = Array.from(new Set(watchers));
   const candidateNewIds = requestedIds.filter(id => !existingWatcherIds.has(id));
-  let activeNewSet = new Set<string>();
   if (candidateNewIds.length > 0) {
-    const { data: activeNewUsers } = await supabaseAdmin
-      .from('user_master')
-      .select('id')
-      .in('id', candidateNewIds)
-      .eq('is_active', true)
-      .eq('is_deleted', false);
-    activeNewSet = new Set((activeNewUsers || []).map((u: any) => u.id));
+    const watcherScopeCheck = await validateTaskUserScope(
+      effectiveWsId,
+      (task as any).parent_task_id,
+      candidateNewIds,
+      existingWatcherIds
+    );
+    if (!watcherScopeCheck.ok) {
+      return { error: watcherScopeCheck.error };
+    }
   }
+  const activeNewSet = new Set<string>(candidateNewIds);
 
   const uniqueWatcherIds = requestedIds.filter(id => existingWatcherIds.has(id) || activeNewSet.has(id));
   const newlyAddedWatcherIds = uniqueWatcherIds.filter(id => !existingWatcherIds.has(id));
@@ -3070,11 +3177,6 @@ export async function updateTaskWatchers(taskId: string, workspaceId: string, wa
       .from('task_participants')
       .upsert(participants, { onConflict: 'task_id, user_id' });
     if (insertError) return { error: insertError.message };
-
-    // Ensure all watchers are also enrolled in workspace members (preserving manager/owner roles)
-    if (effectiveWsId && uniqueWatcherIds.length > 0) {
-      await ensureUsersInWorkspacePreservingRole(effectiveWsId, uniqueWatcherIds);
-    }
   }
 
   await supabaseAdmin.from('tasks').update({ updated_at: new Date().toISOString() }).eq('id', taskId);
@@ -3342,6 +3444,17 @@ export async function transferTask(payload: {
 
     // Update tasks
     const finalWorkspaceId = targetSubworkspaceId || targetWorkspaceId;
+    if (newAssigneeId || (newExecutors && newExecutors.length > 0)) {
+      const transferScopeCheck = await validateTaskUserScope(
+        finalWorkspaceId,
+        null,
+        [newAssigneeId, ...(newExecutors || [])]
+      );
+      if (!transferScopeCheck.ok) {
+        return { error: transferScopeCheck.error };
+      }
+    }
+
     const updatePayload: any = {
       workspace_id: finalWorkspaceId,
       sub_workspace_id: null // Explicitly clear deprecated column

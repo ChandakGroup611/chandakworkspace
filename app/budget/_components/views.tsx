@@ -428,15 +428,19 @@ async function SignoffPanel({ c }: { c: Ctx & { version: Version } }) {
 
 async function SignoffSetup({ c }: { c: Ctx }) {
   const { sb, me, project, names } = c;
-  const levels = await D.getSignoffLevels(sb);
+  const [levels, projectScopedNames] = await Promise.all([
+    D.getSignoffLevels(sb),
+    D.getMemberNames(sb, project.id),
+  ]);
   const own = levels.filter((l) => l.project_id === project.id), all = levels.filter((l) => l.project_id == null);
+  const projectMembers = Object.entries(projectScopedNames).sort((a, b) => a[1].localeCompare(b[1]));
   const members = Object.entries(names).sort((a, b) => a[1].localeCompare(b[1]));
   return (
     <section className="panel"><div className="panel-head"><h2>Sign-off chain</h2>
       <span className="sub">{own.length ? `${project.name} uses its own levels below.` : all.length ? `${project.name} uses the levels for every project.` : "No levels: the preparer approves a version directly."}</span></div>
       <h3>Levels for {project.name}</h3>
       <p className="note">When a project has its own levels they replace the levels for every project. Order decides who signs first.</p>
-      <F.SignoffLevelsEditor projectId={project.id} levels={own} members={members} editable={D.can(me, "project.setup", project.id)} />
+      <F.SignoffLevelsEditor projectId={project.id} levels={own} members={projectMembers} editable={D.can(me, "project.setup", project.id)} />
       <h3>Levels for every project</h3>
       <F.SignoffLevelsEditor projectId={null} levels={all} members={members} editable={D.can(me, "access.manage")} />
     </section>

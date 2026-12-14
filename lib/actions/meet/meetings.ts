@@ -5,7 +5,7 @@ import { sendMeetEmail } from "@/lib/utils/meet-email";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { getCachedUser } from "@/lib/auth/cached-user";
 import { revalidatePath } from "next/cache";
-import { requireMeet } from "@/lib/permissions/meet";
+import { requireMeet, assertMeetUsers } from "@/lib/permissions/meet";
 import { readMeetProjects, readMeetingProjectMap, setMeetingProject } from "@/lib/utils/meet-projects";
 import { generateICS } from "@/lib/utils/ics";
 import { bookRoomForSession } from "@/lib/actions/meet/rooms";
@@ -197,6 +197,19 @@ export async function getMeetingById(id: string): Promise<MeetingSeries | null> 
 export async function createMeeting(input: CreateMeetingInput) {
   try {
     const { userId } = await requireMeet("MEET_CREATE");
+
+    const meetUserCheck = await assertMeetUsers(
+      [
+        input.organizer_id,
+        input.chair_id,
+        input.default_minute_taker_id,
+        ...(input.members || []).map((m) => m.user_id),
+      ],
+      "Meeting participant(s)"
+    );
+    if (!meetUserCheck.ok) {
+      return { success: false, error: meetUserCheck.error };
+    }
 
     // Collect attendee emails for Microsoft Teams call/meeting link
     let attendeeEmails: string[] = [];
@@ -600,6 +613,14 @@ export async function updateMeeting(input: {
   try {
     const { userId } = await requireMeet("MEET_UPDATE", { meetingId: input.meetingId, requireOrganizerOrChair: true });
 
+    const meetUserCheck = await assertMeetUsers(
+      [input.organizerId, input.chairId, input.minuteTakerId, ...(input.attendeeUserIds || [])],
+      "Meeting participant(s)"
+    );
+    if (!meetUserCheck.ok) {
+      return { success: false, error: meetUserCheck.error };
+    }
+
     const updatePayload: any = {
       updated_at: new Date().toISOString(),
     };
@@ -687,6 +708,10 @@ export async function addMeetingMember(input: {
 }) {
   try {
     await requireMeet("MEET_UPDATE", { meetingId: input.meetingId, requireOrganizerOrChair: true });
+    if (input.userId) {
+      const meetUserCheck = await assertMeetUsers([input.userId], "Meeting member");
+      if (!meetUserCheck.ok) return { success: false, error: meetUserCheck.error };
+    }
 
     const { data: member, error } = await supabaseAdmin
       .from("meet_meeting_members")

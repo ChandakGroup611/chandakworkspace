@@ -79,6 +79,8 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
   const [priorities, setPriorities] = useState<any[]>(initialData?.priorities || []);
   const [taskStatuses, setTaskStatuses] = useState<any[]>(initialData?.taskStatuses || []);
   const [allUsers, setAllUsers] = useState<any[]>(initialData?.allUsers || []);
+  const [parentDirectMembers, setParentDirectMembers] = useState<any[]>([]);
+  const [loadingParentMembers, setLoadingParentMembers] = useState(false);
   const [activeWorkspace, setActiveWorkspace] = useState<any>(initialData?.workspaces?.find((w: any) => w.id === initialData?.prefetchWorkspaceId) || null);
   const [tasks, setTasks] = useState<any[]>(initialData?.prefetchTasks || []);
   const [stakeholders, setStakeholders] = useState<any[]>(initialData?.prefetchStakeholders || []);
@@ -934,23 +936,49 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
     return null;
   };
 
-  const parentWorkspace = newWS.parent_workspace_id
-    ? (workspaces.find(w => w.id === newWS.parent_workspace_id) || findNodeInHierarchy(masterHierarchy, newWS.parent_workspace_id))
-    : null;
+  useEffect(() => {
+    const parentId = newWS.parent_workspace_id;
+    if (!parentId) {
+      setParentDirectMembers([]);
+      setLoadingParentMembers(false);
+      return;
+    }
+    let active = true;
+    setLoadingParentMembers(true);
+    fetchWorkspaceDirectMembers(parentId)
+      .then((members) => {
+        if (!active) return;
+        const list = members || [];
+        setParentDirectMembers(list);
+        // Prune newly selected assignees that are not direct members of the selected parent workspace
+        if (!editWSId) {
+          const allowed = new Set(list.map((m: any) => m.id));
+          setNewWS((prev) => ({
+            ...prev,
+            assigneeIds: prev.assigneeIds.filter((id) => allowed.has(id)),
+          }));
+        }
+      })
+      .catch((err) => {
+        console.warn("[WorkspacesClient] Failed to fetch parent workspace direct members:", err);
+        if (active) setParentDirectMembers([]);
+      })
+      .finally(() => {
+        if (active) setLoadingParentMembers(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [newWS.parent_workspace_id, editWSId]);
 
   const availableUsers = useMemo(() => {
-    if (isSuperAdmin || hasPermission('WORKSPACES_MANAGE') || !parentWorkspace) {
-      return allUsers;
+    // Sub-workspace MUST strictly narrow to immediate parent Workspace direct active members.
+    // Zero Super Admin bypass and zero fallback to allUsers.
+    if (newWS.parent_workspace_id) {
+      return parentDirectMembers;
     }
-    const membersList = parentWorkspace.members || parentWorkspace.assignees || [];
-    if (!membersList || membersList.length === 0) {
-      return allUsers;
-    }
-    const filtered = allUsers.filter(u => {
-      return membersList.some((m: any) => (m.user_id === u.id || m.id === u.id)) || u.id === currentUser?.id;
-    });
-    return filtered.length > 0 ? filtered : allUsers;
-  }, [isSuperAdmin, hasPermission, parentWorkspace, allUsers, currentUser?.id]);
+    return allUsers;
+  }, [newWS.parent_workspace_id, parentDirectMembers, allUsers]);
 
   // Fetch users immediately if missing (e.g. on hot reload or missing initialData)
   useEffect(() => {
@@ -2469,7 +2497,7 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <label className={FIELD_LABEL}>Members</label>
-                    {loadingEditMembers && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted" />}
+                    {(loadingEditMembers || loadingParentMembers) && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted" />}
                   </div>
                   <AppButton
                     variant="ghost"
@@ -2558,7 +2586,11 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
                         </label>
                       );
                     })}
-                  {availableUsers.length === 0 && <p className="p-4 text-center text-[13px] text-muted">No people available.</p>}
+                  {availableUsers.length === 0 && (
+                    <p className="p-4 text-center text-[13px] text-muted">
+                      {loadingParentMembers ? "Loading parent workspace members…" : "No people available."}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -2589,8 +2621,8 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
 
           <div className="flex justify-end gap-2 border-t border-border px-6 py-3">
             <AppButton variant="ghost" onClick={() => { setWsModalMode(null); setEditWSId(null); setEditingWsSavedDates({ start: "", end: "" }); }} disabled={isSubmitting}>Cancel</AppButton>
-            <AppButton variant="primary" onClick={handleCreateWorkspace} disabled={isSubmitting || loadingEditMembers} isLoading={isSubmitting}>
-              {isSubmitting ? "Saving…" : (loadingEditMembers ? "Loading members…" : (wsModalMode === 'SHARE' ? "Save changes" : (editWSId ? "Save changes" : (wsModalMode === 'SUB' ? "Create sub-workspace" : "Create workspace"))))}
+            <AppButton variant="primary" onClick={handleCreateWorkspace} disabled={isSubmitting || loadingEditMembers || loadingParentMembers} isLoading={isSubmitting}>
+              {isSubmitting ? "Saving…" : (loadingEditMembers || loadingParentMembers ? "Loading members…" : (wsModalMode === 'SHARE' ? "Save changes" : (editWSId ? "Save changes" : (wsModalMode === 'SUB' ? "Create sub-workspace" : "Create workspace"))))}
             </AppButton>
           </div>
         </div>

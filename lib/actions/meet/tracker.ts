@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
-import { requireMeet } from "@/lib/permissions/meet";
+import { requireMeet, assertMeetUsers } from "@/lib/permissions/meet";
 import { sendMeetEmail } from "@/lib/utils/meet-email";
 import { todayIST } from "@/lib/utils/date-utils";
 import {
@@ -658,6 +658,15 @@ export async function updateTrackerWorkflowAction(params: {
           : null
         : prev.secondary_owner_id;
 
+    const ownerCheck = await assertMeetUsers(
+      [
+        nextOwnerId && nextOwnerId !== prev.owner_id ? nextOwnerId : null,
+        nextSecondaryOwnerId && nextSecondaryOwnerId !== prev.secondary_owner_id ? nextSecondaryOwnerId : null,
+      ],
+      "Tracker owner(s)"
+    );
+    if (!ownerCheck.ok) return { success: false, error: ownerCheck.error };
+
     const pTeam = nextPrimaryTeamId ? teamMap.get(nextPrimaryTeamId) : null;
     const sTeam = nextSecondaryTeamId ? teamMap.get(nextSecondaryTeamId) : null;
     const derivedActionLabel =
@@ -905,6 +914,8 @@ export async function saveTrackerItemAction(params: {
     if (!UUID_RE.test(params.siteId)) return { success: false, error: "Select a site or track." };
     const title = String(params.title || "").trim();
     if (!title) return { success: false, error: "Issue description / title is required." };
+    const trackerOwnerCheck = await assertMeetUsers([params.ownerId, params.secondaryOwnerId], "Tracker owner(s)");
+    if (!trackerOwnerCheck.ok) return { success: false, error: trackerOwnerCheck.error };
 
     const today = todayIST();
     const [{ data: site }, { data: teams }, { data: impactRow }, { data: statusRow }] = await Promise.all([
@@ -1225,6 +1236,8 @@ export async function saveTrackerSubItemAction(params: {
     if (!UUID_RE.test(params.itemId)) return { success: false, error: "Invalid parent item." };
     const title = String(params.title || "").trim();
     if (!title) return { success: false, error: "Deliverable title is required." };
+    const subOwnerCheck = await assertMeetUsers([params.ownerId], "Sub-item owner");
+    if (!subOwnerCheck.ok) return { success: false, error: subOwnerCheck.error };
 
     const today = todayIST();
     const target = params.currentTargetDate ? String(params.currentTargetDate).trim() || null : null;
@@ -1377,6 +1390,8 @@ export async function saveTrackerSiteAction(params: {
     const name = String(params.name || "").trim();
     const code = String(params.code || name).trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_");
     if (!name || !code) return { success: false, error: "Site code and name are required." };
+    const siteUserCheck = await assertMeetUsers([params.siteHeadId, params.coordinatorId], "Site head/coordinator");
+    if (!siteUserCheck.ok) return { success: false, error: siteUserCheck.error };
 
     const row = {
       code,
@@ -1420,6 +1435,8 @@ export async function saveTrackerTeamAction(params: {
     const name = String(params.name || "").trim();
     const code = String(params.code || name).trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_");
     if (!name || !code) return { success: false, error: "Team code and name are required." };
+    const teamUserCheck = await assertMeetUsers([params.leadUserId, params.escalationUserId], "Team lead/escalation user");
+    if (!teamUserCheck.ok) return { success: false, error: teamUserCheck.error };
     const row = {
       code,
       name,

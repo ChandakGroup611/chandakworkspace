@@ -71,6 +71,15 @@ NEVER deploy a change without first checking its global impact.
 - **Strict Matrix Mirroring**: Every UI mutation trigger (Edit buttons, status dropdowns, date pickers, delete actions, modals) MUST strictly mirror the exact server-side authorization check (e.g. only Primary Assignee or Super Admin can edit Primary Assignee/Executors).
 - **No Reliance on Backend-Only Rejection**: If a user does not have permission to execute an action on the backend, the corresponding UI trigger / button MUST be hidden or disabled. Spectators, reviewers, and standard users (`ROLE_AGENT`) must NEVER see edit triggers for entities they do not own.
 
+## Universal User Scope & Zero Cross-Scope Visibility (Core Heart of the Application)
+
+> **Binding standard:** [.agents/rules/user-scope-governance.md](file:///d:/adios/.agents/rules/user-scope-governance.md) (mandatory on ALL existing features, new features, and every new main module).
+
+- **Zero Cross-Scope Visibility:** Never query `user_master` globally for operational pickers; every module dropdown, approver selector, owner field, and `@mention` list MUST read strictly from `user_module_access` (`scope.type !== "none"`, active non-deleted users) narrowed by entity/project/department scope. Revoked users and legacy table leftovers must never appear.
+- **Zero Upward Union in Workspaces:** `TASK_WORKFLOW -> Workspace -> Sub-workspace -> Task -> Sub-task` MUST narrow top-down only. Never merge parent workspace members upward into child sub-workspaces/tasks, and never bypass parent scoping for Super Admin or fall back to `allUsers`.
+- **Zero Silent Auto-Enrollment:** Server actions MUST validate every target user reference (`assertUsersHaveModuleAccess` + parent hierarchy check) and reject out-of-scope IDs — never silently upsert them into workspaces, meetings, or projects.
+- **Mandatory New Feature & New Main Module Scope Gate:** Every new feature or new main module MUST pass the 10-point Pre-Merge Scope Checklist in `.agents/rules/user-scope-governance.md` and register permanent checks in `scripts/ci-rbac-checks.mjs` before deployment.
+
 ## Automated Vulnerability & Security Verification
 
 - As part of mandatory self-verification, always verify dependency security health by running `npm audit`.

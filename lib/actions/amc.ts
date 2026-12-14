@@ -42,6 +42,20 @@ export async function saveAMCEntity(tableName: string, payload: any, editId?: st
     return { success: false, error: "Unauthorized: Missing AMC mutation capability." };
   }
 
+  const targetUserIds = [payload?.assigned_to, payload?.user_id].filter(
+    (v) => typeof v === "string" && v.trim().length > 0
+  );
+  if (targetUserIds.length > 0) {
+    const { assertUsersHaveModuleAccess } = await import("@/lib/permissions/module-users");
+    const check = await assertUsersHaveModuleAccess("AMC", targetUserIds, {
+      includeSuperAdmins: true,
+      label: "AMC assignee/user",
+    });
+    if (!check.ok) {
+      return { success: false, error: check.error };
+    }
+  }
+
   // Prevent setting updated_at on tables that don't have this column
   const tablesWithoutUpdatedAt = [
     "amc_invoices",
@@ -64,9 +78,13 @@ export async function saveAMCEntity(tableName: string, payload: any, editId?: st
       .select()
       .single();
   } else {
+    const insertPayload = {
+      ...payload,
+      ...(tableName === "amc_license_allocations" ? { allocated_by: user.id } : {}),
+    };
     res = await supabase
       .from(tableName)
-      .insert([payload])
+      .insert([insertPayload])
       .select()
       .single();
   }

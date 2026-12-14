@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
-import { requireMeet } from "@/lib/permissions/meet";
+import { requireMeet, assertMeetUsers } from "@/lib/permissions/meet";
 import { sendMeetEmail } from "@/lib/utils/meet-email";
 import { addPeopleToMeeting } from "@/lib/utils/meet-people";
 
@@ -119,6 +119,8 @@ export async function reassignTask(input: { taskId: string; ownerId: string; add
   const allowed = auth.isSuperAdmin || auth.isMeetAdmin || m?.organizer_id === auth.userId || m?.chair_id === auth.userId || t.owner_id === auth.userId;
   if (!allowed) return { success: false, error: "Only the organiser, chair, an admin or the current owner can reassign." };
   if (t.owner_id === input.ownerId) return { success: false, error: "They already own this task." };
+  const ownerCheck = await assertMeetUsers([input.ownerId], "Task owner");
+  if (!ownerCheck.ok) return { success: false, error: ownerCheck.error };
   const { data: u } = await supabaseAdmin.from("user_master").select("id, full_name").eq("id", input.ownerId).eq("is_deleted", false).maybeSingle();
   if (!u) return { success: false, error: "Pick a person." };
 
@@ -159,6 +161,10 @@ export async function bulkUpdateTasks(input: { taskIds: string[]; status?: strin
   if (input.dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(input.dueDate)) return { success: false, error: "Pick a valid date." };
   if (input.dueDate && String(input.reason || "").trim().length < 3) return { success: false, error: "Give a reason for the new due date." };
   if (!input.status && !input.ownerId && !input.dueDate) return { success: false, error: "Choose what to change." };
+  if (input.ownerId) {
+    const ownerCheck = await assertMeetUsers([input.ownerId], "Task owner");
+    if (!ownerCheck.ok) return { success: false, error: ownerCheck.error };
+  }
 
   const { data: rows } = await supabaseAdmin
     .from("meet_tasks")

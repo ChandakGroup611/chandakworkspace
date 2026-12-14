@@ -391,6 +391,48 @@ for (const relRoute of apiRoutes) {
   }
 }
 
+// 10. Universal User Scope & Zero Cross-Scope Visibility Guards
+assertPresent(
+  "lib/permissions/module-users.ts",
+  /export async function assertUsersHaveModuleAccess/,
+  "module-users must export authoritative assertUsersHaveModuleAccess write validator"
+);
+assertAbsent(
+  "lib/actions/workspaces.ts",
+  /loadWorkspaceStakeholders\s*\(/,
+  "fetchWorkspaceStakeholders must never union parent/ancestor workspace members upward"
+);
+assertAbsent(
+  "lib/actions/tasks.ts",
+  /ensureUsersInWorkspacePreservingRole/,
+  "task assignee/watcher mutations must never silently auto-enroll out-of-scope users into workspaces"
+);
+assertAbsent(
+  "app/workspaces/WorkspacesClient.tsx",
+  /isSuperAdmin\s*\|\|\s*hasPermission\(['"]WORKSPACES_MANAGE['"]\)\s*\|\|\s*!parentWorkspace/,
+  "Sub-workspace user picker must never bypass parent workspace filtering for Super Admin or fall back to allUsers"
+);
+assertAbsent(
+  "app/requirements/[id]/page.tsx",
+  /\.from\(['"]user_master['"]\)[^\n]*is_active/,
+  "Requirement detail must use TASK_WORKFLOW scoped users instead of global user_master queries"
+);
+assertAbsent(
+  "components/tickets/TicketRealtimeChat.tsx",
+  /\.from\(['"]user_master['"]\)[^\n]*(department_id|role_id)/,
+  "Ticket chat @mentions must use TASK_WORKFLOW scoped users instead of raw user_master queries"
+);
+assertAbsent(
+  "lib/actions/masters.ts",
+  /\.from\(["']user_master["']\)/,
+  "fetchMastersByScope must use TASK_WORKFLOW scoped users instead of global user_master queries"
+);
+assertAbsent(
+  "lib/actions/module-rbac.ts",
+  /\.from\(["']workspaces["']\)\.select\(["']id,\s*name["']\)/,
+  "module-rbac scope target lookup must select workspaces.workspace_name (workspaces.name does not exist)"
+);
+
 if (failures > 0) {
   console.error(`\n[RBAC CI Check] FAILED with ${failures} violation(s).`);
   process.exit(1);

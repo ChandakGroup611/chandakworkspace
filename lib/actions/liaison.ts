@@ -343,6 +343,7 @@ export interface LiaisonPerson {
   email: string | null;
   department: string | null;
   roleCode: string | null;
+  projectIds?: string[] | null;
 }
 
 export interface LiaisonLookups {
@@ -357,16 +358,27 @@ export interface LiaisonLookups {
   people: LiaisonPerson[];
 }
 
-/** Users with LIAISON access, which is how people granted access appear here automatically. */
-async function liaisonPeople(): Promise<LiaisonPerson[]> {
-  const users = await getModuleScopedUsers("LIAISON", { includeSuperAdmins: true });
-  return users.map((u) => ({
-    id: u.id,
-    name: u.full_name,
-    email: u.email,
-    department: u.department_name,
-    roleCode: u.role_code,
-  }));
+/** Users with LIAISON access (optionally narrowed by project scope). */
+async function liaisonPeople(projectId?: string): Promise<LiaisonPerson[]> {
+  const users = await getModuleScopedUsers("LIAISON", {
+    includeSuperAdmins: true,
+    entityScope: projectId ? { projectId } : undefined,
+  });
+  return users.map((u) => {
+    const scopeType = String(u.scope?.type || "all").toLowerCase();
+    const projectIds =
+      scopeType === "projects" && Array.isArray(u.scope?.project_ids)
+        ? u.scope.project_ids.map(String)
+        : null;
+    return {
+      id: u.id,
+      name: u.full_name,
+      email: u.email,
+      department: u.department_name,
+      roleCode: u.role_code,
+      projectIds,
+    };
+  });
 }
 
 export async function getLiaisonLookups(): Promise<Result<LiaisonLookups>> {
@@ -642,8 +654,8 @@ async function validateLinks(v: Record<string, unknown>, projectId: string, self
   }
   const people = [v.owner_id, v.reviewer_id, ...((v.co_owner_ids as string[]) || []), ...((v.watcher_ids as string[]) || [])].filter(Boolean).map(String);
   if (people.length) {
-    const allowed = new Set((await liaisonPeople()).map((p) => p.id));
-    if (people.some((id) => !allowed.has(id))) return "Owners, reviewers and watchers must have Liaison Tracker access.";
+    const allowed = new Set((await liaisonPeople(projectId)).map((p) => p.id));
+    if (people.some((id) => !allowed.has(id))) return "Owners, reviewers and watchers must have Liaison Tracker access for this project.";
   }
   return null;
 }
@@ -1421,6 +1433,17 @@ export async function createLiaisonCase(input: CaseInput): Promise<Result<{ id: 
 
   const settings = await readSettings();
   const templateStages = input.template_id ? await readTemplateStages(input.template_id) : [];
+  const caseUserIds = [
+    nullIfBlank(input.owner_id),
+    nullIfBlank(input.manager_id),
+    ...templateStages.map((s) => s.default_owner_id),
+  ].filter(Boolean) as string[];
+  if (caseUserIds.length) {
+    const allowed = new Set((await liaisonPeople(input.project_id)).map((p) => p.id));
+    if (caseUserIds.some((uid) => !allowed.has(uid))) {
+      return fail("Owner, manager, and stage owners must have Liaison Tracker access for this project.");
+    }
+  }
   const planned = planTemplateStages(start, templateStages, settings);
   const lastEnd = planned.reduce<string | null>((m, st) => (st.planned_end && (!m || st.planned_end > m) ? st.planned_end : m), null);
 
@@ -1579,10 +1602,13 @@ export async function updateLiaisonCase(id: string, patch: CaseEditInput, reason
     const { data: sp } = await supabaseAdmin.from("liaison_sub_projects").select("project_id").eq("id", v.sub_project_id).maybeSingle();
     if (!sp || sp.project_id !== c.project_id) return fail("The sub-project belongs to another project.");
   }
-  const people = [v.owner_id, v.manager_id].filter(Boolean).map(String);
+  const people = [
+    v.owner_id && v.owner_id !== c.owner_id ? v.owner_id : null,
+    v.manager_id && v.manager_id !== c.manager_id ? v.manager_id : null,
+  ].filter(Boolean).map(String);
   if (people.length) {
-    const allowed = new Set((await liaisonPeople()).map((p) => p.id));
-    if (people.some((pid) => !allowed.has(pid))) return fail("Owner and manager must have Liaison Tracker access.");
+    const allowed = new Set((await liaisonPeople(c.project_id)).map((p) => p.id));
+    if (people.some((pid) => !allowed.has(pid))) return fail("Owner and manager must have Liaison Tracker access for this project.");
   }
   const changed = Object.keys(v).filter((k) => !sameValue(v[k], c[k]));
   if (!changed.length) return ok({ changed: 0 });
@@ -1969,8 +1995,9 @@ async function rescheduleDependents(ctx: LiaisonContext, caseId: string): Promis
  */
 async function checkStageLinks(caseId: string, stageId: string | null, v: Record<string, unknown>): Promise<string | null> {
   if (v.owner_id) {
-    const people = await liaisonPeople();
-    if (!people.some((p) => p.id === v.owner_id)) return "Choose a stage owner who has access to Liaison.";
+    const { data: caseRow } = await supabaseAdmin.from("liaison_cases").select("project_id").eq("id", caseId).maybeSingle();
+    const people = await liaisonPeople(caseRow?.project_id ? String(caseRow.project_id) : undefined);
+    if (!people.some((p) => p.id === v.owner_id)) return "Choose a stage owner who has Liaison access for this project.";
   }
   if (!("depends_on_stage_ids" in v)) return null;
   const deps = (v.depends_on_stage_ids as string[]) || [];
@@ -2317,11 +2344,17 @@ export async function saveLiaisonMaster(kind: MasterKind, payload: Record<string
     if (kind === "projects") {
       const { data: curProj } = await supabaseAdmin
         .from("liaison_projects")
-        .select("extension_count, start_date, target_date")
+        .select("extension_count, start_date, target_date, project_head_id")
         .eq("id", id)
         .eq("is_deleted", false)
         .maybeSingle();
       if (curProj) {
+        if (v.project_head_id && v.project_head_id !== curProj.project_head_id) {
+          const allowed = new Set((await liaisonPeople(id)).map((p) => p.id));
+          if (!allowed.has(String(v.project_head_id))) {
+            return fail("Project head must have Liaison Tracker access for this project.");
+          }
+        }
         const isExt = Number((curProj as any)?.extension_count || 0) > 0;
         const startMoved = "start_date" in v && !sameValue(v.start_date, curProj.start_date);
         const targetMoved = "target_date" in v && !sameValue(v.target_date, curProj.target_date);
@@ -2335,7 +2368,15 @@ export async function saveLiaisonMaster(kind: MasterKind, payload: Record<string
     revalidatePath("/liaison/masters");
     return ok({ id });
   }
-  if (kind === "projects" || kind === "sub_projects") v.created_by = ctx.userId;
+  if (kind === "projects" || kind === "sub_projects") {
+    if (kind === "projects" && v.project_head_id) {
+      const allowed = new Set((await liaisonPeople()).map((p) => p.id));
+      if (!allowed.has(String(v.project_head_id))) {
+        return fail("Project head must have Liaison Tracker access.");
+      }
+    }
+    v.created_by = ctx.userId;
+  }
   const { data, error } = await supabaseAdmin.from(table).insert(v).select("id").single();
   if (error) return fail(error.code === "23505" ? "That name or code is already used." : error.message);
   revalidatePath("/liaison/masters");
@@ -2975,6 +3016,7 @@ export async function saveCaseRegisterEntry(kind: RegisterKind, caseId: string, 
   if (!def) return fail("Unknown register.");
   if (!hasPerm(ctx, def.perm)) return fail(`You cannot add or change ${def.label.toLowerCase()}s.`);
   if (!(await caseInScope(ctx, caseId))) return fail("This case was not found, or it is in a project you cannot see.");
+  const { data: regCase } = await supabaseAdmin.from("liaison_cases").select("project_id").eq("id", caseId).maybeSingle();
 
   const row: Record<string, unknown> = {};
   for (const f of def.fields) {
@@ -3014,6 +3056,12 @@ export async function saveCaseRegisterEntry(kind: RegisterKind, caseId: string, 
   if (id) {
     const { data: cur } = await supabaseAdmin.from(def.table).select("*").eq("id", id).eq("case_id", caseId).eq("is_deleted", false).maybeSingle();
     if (!cur) return fail("This entry was not found on this case.");
+    if (row.owner_id && row.owner_id !== cur.owner_id) {
+      const allowed = new Set((await liaisonPeople(regCase?.project_id ? String(regCase.project_id) : undefined)).map((p) => p.id));
+      if (!allowed.has(String(row.owner_id))) {
+        return fail("Owner must have Liaison Tracker access for this project.");
+      }
+    }
     const merged = { ...cur, ...row };
     if (kind === "payments" && merged.status === "Paid" && !merged.paid_on) return fail("Add the date it was paid.");
     const changed = Object.keys(row).filter((k) => !sameValue(row[k], cur[k]) && !(typeof cur[k] === "string" && row[k] !== null && Number(cur[k]) === row[k]));
@@ -3035,6 +3083,12 @@ export async function saveCaseRegisterEntry(kind: RegisterKind, caseId: string, 
     );
     revalidatePath(`/liaison/cases/${caseId}`);
     return ok({ id });
+  }
+  if (row.owner_id) {
+    const allowed = new Set((await liaisonPeople(regCase?.project_id ? String(regCase.project_id) : undefined)).map((p) => p.id));
+    if (!allowed.has(String(row.owner_id))) {
+      return fail("Owner must have Liaison Tracker access for this project.");
+    }
   }
   if (kind === "payments" && row.status === "Paid" && !row.paid_on) return fail("Add the date it was paid.");
   const { data, error } = await supabaseAdmin.from(def.table).insert({ ...row, case_id: caseId, created_by: ctx.userId }).select("id").single();
@@ -4246,7 +4300,7 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
 
   // 1. Check every stage before anything is written.
   const settings = await readSettings();
-  const people = new Set((await liaisonPeople()).map((p) => p.id));
+  const people = new Set((await liaisonPeople(projectId)).map((p) => p.id));
   const ownerId = nullIfBlank(input.owner_id) as string | null;
   if (ownerId && !people.has(ownerId)) return fail("Choose a milestone owner who has access to Liaison.");
   const list = Array.isArray(input.stages) ? input.stages : [];

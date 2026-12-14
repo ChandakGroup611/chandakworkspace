@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getCachedUser } from "@/lib/auth/cached-user";
 import { hasPermission, invalidateAllAuthorizationCaches } from "@/lib/permissions";
-import type { ModuleCode } from "@/lib/permissions/module-access";
+import { hasModuleAccess, isSuperAdmin, type ModuleCode } from "@/lib/permissions/module-access";
 import { getModuleScopedUsers, type ModuleScopedUser } from "@/lib/permissions/module-users";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 
@@ -74,6 +74,15 @@ export async function fetchModuleScopedUsersAction(moduleCode: ModuleCode): Prom
   try {
     const { user } = await getCachedUser();
     if (!user) return { success: false, users: [], error: "Please sign in." };
+    const allowed =
+      (await isSuperAdmin(user.id)) ||
+      (await hasModuleAccess(user.id, moduleCode)) ||
+      (await hasPermission(user.id, "USERS_VIEW")) ||
+      (await hasPermission(user.id, "IAM_VIEW")) ||
+      (await hasPermission(user.id, "MASTERS_VIEW"));
+    if (!allowed) {
+      return { success: false, users: [], error: "Forbidden: You do not have access to this module." };
+    }
     const users = await getModuleScopedUsers(moduleCode);
     return { success: true, users };
   } catch (err: any) {

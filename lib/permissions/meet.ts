@@ -1,6 +1,7 @@
 import { getCachedUser } from "@/lib/auth/cached-user";
 import { hasPermission } from "@/lib/permissions";
 import { can } from "@/lib/permissions/module-access";
+import { assertUsersHaveModuleAccess } from "@/lib/permissions/module-users";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 
 export type CanonicalMeetPermissionCode =
@@ -249,4 +250,16 @@ async function logSecurityAudit(userId: string, action: string, details: any) {
   } catch (e) {
     console.error("Failed to write security audit log:", e);
   }
+}
+
+/** Ensures all target user IDs have active CHANDAK_MEET module access before Meet writes. */
+export async function assertMeetUsers(
+  userIds: (string | null | undefined)[],
+  label = "Selected person(s)"
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const res = await assertUsersHaveModuleAccess("CHANDAK_MEET", userIds, {
+    includeSuperAdmins: true,
+    label,
+  });
+  return res.ok ? { ok: true } : { ok: false, error: res.error };
 }

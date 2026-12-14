@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
-import { requireMeet } from "@/lib/permissions/meet";
+import { requireMeet, assertMeetUsers } from "@/lib/permissions/meet";
 import { sendMeetEmail } from "@/lib/utils/meet-email";
 import { notifyMeetInApp } from "@/lib/utils/meet-inapp";
 
@@ -68,6 +68,10 @@ export async function replyToInvite(input: { sessionId: string; reply: RsvpReply
   const reason = String(input.reason || "").trim().slice(0, 500);
   if (!["accepted", "tentative", "declined"].includes(input.reply)) return { success: false, error: "Pick a reply." };
   if (input.reply === "declined" && reason.length < 3) return { success: false, error: "Please give a reason for not attending." };
+  if (input.reply === "declined" && input.standInId) {
+    const delegateCheck = await assertMeetUsers([input.standInId], "Stand-in delegate");
+    if (!delegateCheck.ok) return { success: false, error: delegateCheck.error };
+  }
 
   const { data: s } = await supabaseAdmin
     .from("meet_sessions")

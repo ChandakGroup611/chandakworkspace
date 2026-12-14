@@ -193,9 +193,14 @@ export async function getTotals(sb: Db, projectId?: number) {
   if (projectId != null) q = q.eq("project_id", projectId);
   return must(await q.order("number")) as Totals[];
 }
-export async function getMemberNames(sb: Db) {
-  const rows = must(await sb.rpc("budget_member_names")) as { user_id: string; name: string }[];
-  return Object.fromEntries(rows.map((r) => [r.user_id, r.name])) as Record<string, string>;
+export async function getMemberNames(_sb: Db, projectId?: number | null) {
+  const { getModuleScopedUsers } = await import("@/lib/permissions/module-users");
+  const scoped = await getModuleScopedUsers("ORG_BUDGET", {
+    includeSuperAdmins: true,
+    entityScope: projectId != null ? { projectId: String(projectId) } : undefined,
+    limit: 1000,
+  });
+  return Object.fromEntries(scoped.map((u) => [u.id, u.full_name])) as Record<string, string>;
 }
 export async function getLineFigures(sb: Db, versionId: number) {
   return must(await sb.from("budget_line_figures").select("*").eq("version_id", versionId)

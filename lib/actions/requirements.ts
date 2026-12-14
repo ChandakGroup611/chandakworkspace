@@ -25,6 +25,54 @@ async function signedInUserId(): Promise<string | null> {
   }
 }
 
+async function validateRequirementTargetUsers(
+  ids: (string | null | undefined)[],
+  label: string,
+  existingAllowedIds?: Iterable<string>
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const cleanIds = ids
+    .map((v) => (typeof v === 'string' ? v.trim() : ''))
+    .filter((v) => v.length > 0);
+  if (cleanIds.length === 0) return { ok: true };
+  const { assertUsersHaveModuleAccess } = await import('@/lib/permissions/module-users');
+  const check = await assertUsersHaveModuleAccess('TASK_WORKFLOW', cleanIds, {
+    includeSuperAdmins: true,
+    existingAllowedIds,
+    label,
+  });
+  return check.ok ? { ok: true } : { ok: false, error: check.error };
+}
+
+function collectApprovalUserIds(
+  departmentApprovers?: Record<string, any> | null,
+  signoffApproverId?: string | null,
+  customSeq?: any[] | null
+): string[] {
+  const out: string[] = [];
+  if (departmentApprovers && typeof departmentApprovers === 'object') {
+    for (const val of Object.values(departmentApprovers)) {
+      if (Array.isArray(val)) {
+        for (const id of val) if (typeof id === 'string') out.push(id);
+      } else if (typeof val === 'string') {
+        out.push(val);
+      }
+    }
+  }
+  if (typeof signoffApproverId === 'string' && signoffApproverId.trim()) {
+    out.push(signoffApproverId);
+  }
+  if (Array.isArray(customSeq)) {
+    for (const item of customSeq) {
+      if (typeof item === 'string') out.push(item);
+      else if (item && typeof item === 'object') {
+        if (typeof item.approver_id === 'string') out.push(item.approver_id);
+        if (typeof item.user_id === 'string') out.push(item.user_id);
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * Item 3.4: Single-function status transition pattern for requirements matching changeTaskStatus
  */
@@ -577,6 +625,10 @@ export async function createRequirement(payload: {
   if (!payload.title || !payload.title.trim()) return { error: "Validation Error: Requirement title is required." };
   if (!payload.objective || !payload.objective.trim()) return { error: "Validation Error: Requirement objective is required." };
   if (!payload.priority_id || !payload.priority_id.trim()) return { error: "Validation Error: Requirement priority is mandatory." };
+  if (payload.requester_id && UUID_REGEX.test(String(payload.requester_id))) {
+    const reqUserCheck = await validateRequirementTargetUsers([payload.requester_id], 'Requested by user');
+    if (!reqUserCheck.ok) return { error: reqUserCheck.error };
+  }
 
   let statusId = payload.status_id;
   if (!statusId) {
@@ -750,10 +802,33 @@ export async function submitRequirementAnalysis(reqId: string, payload: any, per
 
   const { data: currentReq } = await supabaseAdmin
     .from('requirements')
-    .select('custom_fields, code, title, approval_status, extension_count, start_date, due_date, expected_completion_date')
+    .select('custom_fields, code, title, approval_status, requester_id, extension_count, start_date, due_date, expected_completion_date')
     .eq('id', reqId)
     .single();
   const existingCustomFields = currentReq?.custom_fields || {};
+  const existingAnalysisIds = [
+    ...(currentReq?.requester_id ? [String(currentReq.requester_id)] : []),
+    ...(existingCustomFields.requester_id ? [String(existingCustomFields.requester_id)] : []),
+    ...collectApprovalUserIds(
+      existingCustomFields.department_approvers,
+      existingCustomFields.signoff_approver_id,
+      existingCustomFields.custom_approval_sequence
+    ),
+  ];
+  const analysisTargetIds = [
+    ...(payload.requester_id && UUID_REGEX.test(String(payload.requester_id)) ? [String(payload.requester_id)] : []),
+    ...collectApprovalUserIds(
+      payload.department_approvers,
+      payload.signoff_approver_id,
+      Array.isArray(payload.custom_approval_sequence) ? payload.custom_approval_sequence : undefined
+    ),
+  ];
+  const analysisUserCheck = await validateRequirementTargetUsers(
+    analysisTargetIds,
+    'Selected requester/approver(s)',
+    existingAnalysisIds
+  );
+  if (!analysisUserCheck.ok) return { error: analysisUserCheck.error };
   const isAlreadyExtended = Number((currentReq as any)?.extension_count || 0) > 0;
   const hasSavedStart = Boolean(toISTDateString(currentReq?.start_date));
   const hasSavedDue = Boolean(toISTDateString(currentReq?.due_date || currentReq?.expected_completion_date));
@@ -1147,7 +1222,7 @@ export async function updateRequirementIntakeForm(reqId: string, form: Record<st
 
   const { data: existing, error: readErr } = await supabaseAdmin
     .from('requirements')
-    .select('id, title, priority_id, custom_fields')
+    .select('id, title, priority_id, requester_id, custom_fields')
     .eq('id', reqId)
     .maybeSingle();
   if (readErr || !existing) return { error: 'Requirement not found.' };
@@ -1164,6 +1239,11 @@ export async function updateRequirementIntakeForm(reqId: string, form: Record<st
   if (form.departmentId !== undefined) customFields.department_id = clean(form.departmentId);
   if (form.requesterId !== undefined) {
     const reqUuid = form.requesterId && UUID_REGEX.test(String(form.requesterId)) ? String(form.requesterId).trim() : null;
+    if (reqUuid) {
+      const existingReqIds = [(existing as any).requester_id, customFields.requester_id].filter(Boolean).map(String);
+      const reqCheck = await validateRequirementTargetUsers([reqUuid], 'Requested by user', existingReqIds);
+      if (!reqCheck.ok) return { error: reqCheck.error };
+    }
     customFields.requester_id = reqUuid;
   }
   if (form.requesterName !== undefined) customFields.requested_by_name = clean(form.requesterName);
@@ -1228,7 +1308,7 @@ export async function saveRequirementSection(
 
   const { data: existing, error: readErr } = await supabaseAdmin
     .from('requirements')
-    .select('id, code, title, custom_fields, approval_status, extension_count, start_date, due_date, expected_completion_date')
+    .select('id, code, title, requester_id, custom_fields, approval_status, extension_count, start_date, due_date, expected_completion_date')
     .eq('id', reqId)
     .maybeSingle();
   if (readErr || !existing) return { error: 'Requirement not found.' };
@@ -1244,6 +1324,11 @@ export async function saveRequirementSection(
     if (data.requester_id !== undefined) {
       const reqUser =
         data.requester_id && UUID_REGEX.test(String(data.requester_id)) ? data.requester_id : null;
+      if (reqUser) {
+        const existingReqIds = [(existing as any).requester_id, cf.requester_id].filter(Boolean).map(String);
+        const reqCheck = await validateRequirementTargetUsers([reqUser], 'Requested by user', existingReqIds);
+        if (!reqCheck.ok) return { error: reqCheck.error };
+      }
       update.requester_id = reqUser;
       cf.requester_id = reqUser;
     }
@@ -1322,6 +1407,18 @@ export async function saveRequirementSection(
     cf.estimated_resources = data.estimated_resources?.trim() || null;
     update.custom_fields = cf;
   } else if (section === 'approval') {
+    const appTargetIds = collectApprovalUserIds(
+      data.department_approvers,
+      data.signoff_approver_id,
+      Array.isArray(data.custom_approval_sequence) ? data.custom_approval_sequence : undefined
+    );
+    const existingAppIds = collectApprovalUserIds(
+      cf.department_approvers,
+      cf.signoff_approver_id,
+      cf.custom_approval_sequence
+    );
+    const appCheck = await validateRequirementTargetUsers(appTargetIds, 'Selected approver(s)', existingAppIds);
+    if (!appCheck.ok) return { error: appCheck.error };
     cf.impacted_departments = Array.isArray(data.impacted_departments) ? data.impacted_departments : [];
     cf.department_approvers = data.department_approvers || {};
     cf.signoff_approver_id = data.signoff_approver_id || null;
@@ -1330,6 +1427,10 @@ export async function saveRequirementSection(
     }
     update.custom_fields = cf;
   } else if (section === 'custom_sequence') {
+    const seqIds = collectApprovalUserIds(null, null, Array.isArray(data.custom_approval_sequence) ? data.custom_approval_sequence : []);
+    const existingSeqIds = collectApprovalUserIds(null, null, cf.custom_approval_sequence);
+    const seqCheck = await validateRequirementTargetUsers(seqIds, 'Selected approval sequence user(s)', existingSeqIds);
+    if (!seqCheck.ok) return { error: seqCheck.error };
     cf.custom_approval_sequence = Array.isArray(data.custom_approval_sequence) ? data.custom_approval_sequence : [];
     update.custom_fields = cf;
   }

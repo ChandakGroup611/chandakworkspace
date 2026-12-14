@@ -46,6 +46,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: `Forbidden: Missing ${requiredPerm} permission.` }, { status: 403 });
     }
 
+    const targetUserIds = [payload?.assigned_to, payload?.user_id].filter(
+      (v) => typeof v === "string" && v.trim().length > 0
+    );
+    if (targetUserIds.length > 0) {
+      const { assertUsersHaveModuleAccess } = await import("@/lib/permissions/module-users");
+      const check = await assertUsersHaveModuleAccess("AMC", targetUserIds, {
+        includeSuperAdmins: true,
+        label: "AMC assignee/user",
+      });
+      if (!check.ok) {
+        return NextResponse.json({ success: false, error: check.error }, { status: 400 });
+      }
+    }
+
     const tablesWithoutUpdatedAt = [
       "amc_invoices",
       "amc_transactions",
@@ -69,9 +83,13 @@ export async function POST(request: Request) {
         .select()
         .single();
     } else {
+      const insertPayload = {
+        ...payload,
+        ...(tableName === "amc_license_allocations" ? { allocated_by: user.id } : {}),
+      };
       res = await supabaseAdmin
         .from(tableName)
-        .insert([payload])
+        .insert([insertPayload])
         .select()
         .single();
     }

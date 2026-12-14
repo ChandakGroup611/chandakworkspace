@@ -6,7 +6,7 @@ import { isMeetingHost, NOT_HOST } from "@/lib/utils/meet-host";
 import { getCachedUser } from "@/lib/auth/cached-user";
 import { revalidatePath } from "next/cache";
 import type { MeetingPoint, PointPriority, PointType, PointStatus } from "@/types/meet";
-import { requireMeet } from "@/lib/permissions/meet";
+import { requireMeet, assertMeetUsers } from "@/lib/permissions/meet";
 import { addPeopleToMeeting } from "@/lib/utils/meet-people";
 
 export interface CreatePointInput {
@@ -34,6 +34,11 @@ export async function createPoint(input: CreatePointInput) {
     });
     if (!auth.allowed) {
       return { success: false, error: auth.error || "Permission denied" };
+    }
+
+    if (input.owner_id) {
+      const check = await assertMeetUsers([input.owner_id], "Point owner");
+      if (!check.ok) return { success: false, error: check.error };
     }
 
     const { user } = await getCachedUser();
@@ -309,6 +314,11 @@ export async function updatePoint(input: {
       return { success: false, error: auth.error || "Permission denied" };
     }
 
+    if (input.ownerId) {
+      const check = await assertMeetUsers([input.ownerId], "Point owner");
+      if (!check.ok) return { success: false, error: check.error };
+    }
+
     const { user } = await getCachedUser();
     const updatePayload: any = {
       updated_at: new Date().toISOString(),
@@ -369,6 +379,10 @@ export async function reassignPointOwner(input: {
     const auth = await requireMeet("MEET_POINT_MANAGE", { sessionId: input.sessionId });
     if (!auth.allowed) {
       return { success: false, error: auth.error || "Permission denied" };
+    }
+    const ownerCheck = await assertMeetUsers([input.newOwnerId], "New point owner");
+    if (!ownerCheck.ok) {
+      return { success: false, error: ownerCheck.error };
     }
 
     const { user } = await getCachedUser();

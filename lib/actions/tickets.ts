@@ -438,7 +438,20 @@ export async function updateTicketDetails(ticketId: string, payload: {
     const updateData: any = {};
     if (payload.title !== undefined) updateData.title = payload.title;
     if (payload.description !== undefined) updateData.description = payload.description;
-    if (payload.assignee_id !== undefined) updateData.assignee_id = cleanField(payload.assignee_id);
+    if (payload.assignee_id !== undefined) {
+      const nextAssignee = cleanField(payload.assignee_id);
+      if (nextAssignee && nextAssignee !== existingTicket.assignee_id) {
+        const { assertUsersHaveModuleAccess } = await import("@/lib/permissions/module-users");
+        const check = await assertUsersHaveModuleAccess("TASK_WORKFLOW", [nextAssignee], {
+          includeSuperAdmins: true,
+          label: "Ticket assignee",
+        });
+        if (!check.ok) {
+          return { success: false, error: check.error };
+        }
+      }
+      updateData.assignee_id = nextAssignee;
+    }
     if (payload.department_id !== undefined) updateData.department_id = cleanField(payload.department_id);
     if (payload.category_id !== undefined) updateData.category_id = cleanField(payload.category_id);
     if (payload.sub_category_id !== undefined) updateData.sub_category_id = cleanField(payload.sub_category_id);
@@ -1057,6 +1070,16 @@ export async function createEnterpriseTicket(payload: any) {
 
   // Smart Routing / Auto-Assignment
   let finalAssigneeId = assignee_id;
+  if (finalAssigneeId) {
+    const { assertUsersHaveModuleAccess } = await import("@/lib/permissions/module-users");
+    const check = await assertUsersHaveModuleAccess("TASK_WORKFLOW", [finalAssigneeId], {
+      includeSuperAdmins: true,
+      label: "Ticket assignee",
+    });
+    if (!check.ok) {
+      throw new Error(check.error);
+    }
+  }
   if (!finalAssigneeId && finalDeptId && !isRequirement) {
     const { getModuleScopedUsers } = await import("@/lib/permissions/module-users");
     const taskModuleUsers = await getModuleScopedUsers("TASK_WORKFLOW");

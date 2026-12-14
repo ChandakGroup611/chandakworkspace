@@ -5,7 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { getCachedUser } from "@/lib/auth/cached-user";
 import { revalidatePath } from "next/cache";
 import type { MeetingTask, TaskStatus, PointPriority } from "@/types/meet";
-import { requireMeet } from "@/lib/permissions/meet";
+import { requireMeet, assertMeetUsers } from "@/lib/permissions/meet";
 import { addPeopleToMeeting } from "@/lib/utils/meet-people";
 import { getHiddenConfidentialMeetingIds } from "@/lib/utils/meet-scope";
 
@@ -129,6 +129,11 @@ export async function createTask(input: CreateTaskInput) {
     const auth = await requireMeet("MEET_TASK_MANAGE", { sessionId: input.session_id });
     if (!auth.allowed) {
       return { success: false, error: auth.error || "Permission denied" };
+    }
+
+    if (input.owner_id) {
+      const check = await assertMeetUsers([input.owner_id], "Task owner");
+      if (!check.ok) return { success: false, error: check.error };
     }
 
     const { user } = await getCachedUser();

@@ -63,26 +63,26 @@ export default function TicketRealtimeChat({ ticketId }: { ticketId: string }) {
         setCurrentUserId(userData.user.id);
       }
 
-      // Fetch department stakeholders for mentions
+      // Fetch strictly TASK_WORKFLOW-scoped department & admin stakeholders for @mentions
       const { data: ticketData } = await supabase.from('tickets').select('id, department_id, creator_id, assignee_id').eq('id', ticketId).single();
       if (ticketData && isMounted) {
-        let memberUids: string[] = [ticketData.creator_id, ticketData.assignee_id].filter(Boolean) as string[];
-
-        if (ticketData.department_id) {
-          const { data: deptUsers } = await supabase.from('user_master').select('id').eq('department_id', ticketData.department_id).eq('is_active', true);
-          if (deptUsers) memberUids.push(...deptUsers.map(u => u.id));
-        }
-        
-        // Also fetch SUPER_ADMIN users so they can be mentioned globally
-        const { data: superAdminRole } = await supabase.from('roles').select('id').eq('code', 'SUPER_ADMIN').maybeSingle();
-        const { data: superAdmins } = superAdminRole ? await supabase.from('user_master').select('id').eq('role_id', superAdminRole.id) : { data: [] };
-
-        const adminUids = superAdmins ? superAdmins.map(a => a.id) : [];
-        const uids = Array.from(new Set([...memberUids, ...adminUids]));
-
-        if (uids.length > 0) {
-          const { data: users } = await supabase.from('user_master').select('id, full_name, profile_photo').in('id', uids);
-          if (isMounted) setStakeholders(users || []);
+        const directUids = new Set([ticketData.creator_id, ticketData.assignee_id].filter(Boolean) as string[]);
+        const { fetchModuleScopedUsersAction } = await import("@/lib/actions/module-users");
+        const scopedRes = await fetchModuleScopedUsersAction("TASK_WORKFLOW");
+        const scopedList = (scopedRes?.users || []).filter((u) => {
+          if (directUids.has(u.id)) return true;
+          if (ticketData.department_id && u.department_id === ticketData.department_id) return true;
+          if (String(u.role_code || "").toUpperCase().includes("ADMIN")) return true;
+          return false;
+        });
+        if (isMounted) {
+          setStakeholders(
+            scopedList.map((u) => ({
+              id: u.id,
+              full_name: u.full_name,
+              profile_photo: u.profile_photo || null,
+            }))
+          );
         }
 
         // Fetch Macros
