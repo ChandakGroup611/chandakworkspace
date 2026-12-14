@@ -1333,9 +1333,9 @@ export const learningModules: LearningModule[] = [
     code: "LIAISON",
     title: "Liaison Tracker",
     category: "CORE_OPS",
-    description: "Approvals and permissions pursued with authorities (MTNL, MHADA, MCGM, Fire, Police, utilities), project by project: cases built from process templates, planned stages, letters, documents, payments, visits, risks, tasks, approvals and a recycle bin.",
+    description: "Approvals and permissions pursued with authorities (MTNL, MHADA, MCGM, Fire, Police, utilities), project by project: milestones planned as stages (optionally copied from saved routes), letters, documents, payments, visits, risks, tasks, approvals and a recycle bin.",
     icon: Landmark,
-    businessPurpose: "Gives management one view of every approval in motion: which stage each case is at, what is late, which letters wait for a reply, what has been paid, and who owes the next step. Standard process templates plan every case the same way, approvals stop work being closed without sign-off, and every change is kept in an audit log.",
+    businessPurpose: "Gives management one view of every approval in motion: which stage each milestone is at, what is late, which letters wait for a reply, what has been paid, and who owes the next step. Saved routes fill the usual stages in one go, stage and task approvals stop work being closed without sign-off, and every change is kept in an audit log.",
     databaseTables: [
       "liaison_settings",
       "liaison_projects",
@@ -1366,29 +1366,29 @@ export const learningModules: LearningModule[] = [
     ],
     outflowToModules: [
       "Notifications (assignments, approvals, reminders, in the app and optionally by email)",
-      "Executive Dashboards (open cases, overdue tasks, stage delays)"
+      "Executive Dashboards (open milestones, overdue tasks, stage delays)"
     ],
-    rippleImpactSummary: "Changing working days or holidays changes how new and re-planned cases are dated. Turning Approval mandatory on makes every open task and stage need approval before it is done. Removing a stage renumbers the later stages and moves the case target date.",
+    rippleImpactSummary: "Changing working days or holidays changes how new and re-planned milestones are dated. Turning Approval mandatory on makes every open task and stage need approval before it is done. Removing a stage renumbers the later stages and moves the milestone target date.",
     startInfo: {
-      overview: "Work happens in this order: give access, set the rules, set up masters, build a process template, open a case, run its stages, keep the registers, plan and finish tasks, approve, follow up on the dashboard, report, close the case, and fix mistakes from the recycle bin. The Learning guide inside the module walks through each step with a link to the screen.",
-      navigation: "Liaison Tracker > Learning guide (/liaison/learning). Work: Dashboard (/liaison), Tasks (/liaison/tasks), Cases (/liaison/cases), Timeline (/liaison/timeline), Reports (/liaison/reports). Setup: Masters (/liaison/masters), Process templates (/liaison/masters/templates), Recycle bin (/liaison/recycle-bin), Settings (/liaison/settings), Access & roles (/liaison/settings/rbac).",
+      overview: "Work happens in this order: give access, set the rules, set up masters, save a route (optional), create a milestone, approve its stages, run them, keep the registers, plan and finish tasks, approve, follow up on the dashboard, report, close the milestone, and fix mistakes from the recycle bin. The Learning guide inside the module walks through each step with a link to the screen.",
+      navigation: "Liaison Tracker > Learning guide (/liaison/learning). Work: Dashboard (/liaison), Tasks (/liaison/tasks), Milestones (/liaison/milestones), Approvals (/liaison/approvals), Timeline (/liaison/timeline), Reports (/liaison/reports). Setup: Masters (/liaison/masters), Saved routes (/liaison/masters/templates), Recycle bin (/liaison/recycle-bin), Settings (/liaison/settings), Access & roles (/liaison/settings/rbac).",
       prerequisites: [
         "A Liaison role given in Access & roles, with the projects you work on.",
         "Projects, authorities and liaison types set up in Masters.",
-        "At least one process template for the kind of approval you are pursuing."
+        "Optional: a saved route for the kind of approval you pursue often."
       ]
     },
     crudOperations: [
       {
         operation: "CREATE",
         code: "C",
-        title: "Open cases, add tasks and register entries",
-        overview: "Open a case from a template (stages planned on working days), add tasks to stages, and record letters with files, documents, payments, visits and risks.",
-        navigationPath: "Cases > New case, or Project > Open a case; Case > Add task to this stage; Case > Letters / Documents / Payments / Visits and calls / Risks > Add",
-        whoCanPerform: ["Liaison manager (cases)", "Liaison executive (tasks, registers)", "Management", "Liaison admin"],
-        requiredInputs: ["Case: project, title, start date, template", "Task: title, type, priority, owner, due date; reviewer when approval is needed", "Letter: direction, date, subject", "Payment: purpose and amount; paid date when paid"],
+        title: "Create milestones, add tasks and register entries",
+        overview: "Create a milestone with its stages (or copy them from a saved route); each stage becomes a task, after approval where it needs one. Add tasks to stages, and record letters with files, documents, payments, visits and risks.",
+        navigationPath: "Milestones > Create milestone; Approvals > Approve; Milestone > Add task to this stage; Milestone > Letters / Documents / Payments / Visits and calls / Risks > Add",
+        whoCanPerform: ["Liaison manager (milestones)", "Liaison executive (tasks, registers)", "Management", "Liaison admin"],
+        requiredInputs: ["Milestone: name, project, owner, start and end date, stages with owner and due date", "Task: title, type, priority, owner, due date; reviewer when approval is needed", "Letter: direction, date, subject", "Payment: purpose and amount; paid date when paid"],
         systemMutations: [
-          "Inserts liaison_cases and its planned liaison_case_stages; copies template documents and risks.",
+          "Inserts liaison_cases (milestones) and their liaison_case_stages; makes a task per stage, or sends the stage for approval first.",
           "Inserts liaison_tasks with a task audit line and notifies the owner.",
           "Inserts register rows and liaison_files (stored in the private liaison-files bucket)."
         ],
@@ -1397,24 +1397,24 @@ export const learningModules: LearningModule[] = [
       {
         operation: "READ",
         code: "R",
-        title: "Dashboard, case page, task views and reports",
-        overview: "See the dashboard, a case with its timeline and registers, tasks as a list, board or calendar, and reports across cases.",
-        navigationPath: "Dashboard / Tasks / Cases / Reports",
+        title: "Dashboard, milestone page, task views and reports",
+        overview: "See the dashboard, a milestone with its timeline and registers, tasks as a list, board or calendar, and reports across milestones.",
+        navigationPath: "Dashboard / Tasks / Milestones / Reports",
         whoCanPerform: ["Everyone with a Liaison role, within their projects"],
         requiredInputs: ["Filters: whose, status, project, due"],
-        systemMutations: ["None. Files open through a short-lived secure link after the case is checked."],
+        systemMutations: ["None. Files open through a short-lived secure link after the milestone is checked."],
         safetyAndCascadeRules: "Project-scoped people only see their projects. Export needs the Export permission."
       },
       {
         operation: "UPDATE",
         code: "U",
         title: "Move stages and tasks, approve, re-plan, close",
-        overview: "Change stage and task status, approve or reject, send for approval again, edit and re-plan a case, and close it.",
-        navigationPath: "Case > stage status / Approve / Re-plan dates / Edit / status; Task > status buttons / Approve / Reject",
+        overview: "Change stage and task status, approve or reject, send for approval again, edit and re-plan a milestone, and close it.",
+        navigationPath: "Milestone > stage status / Approve / Re-plan dates / Edit / status; Task > status buttons / Approve / Reject",
         whoCanPerform: ["Owner and co-owners (their tasks)", "Liaison manager", "Reviewer (approvals)"],
         requiredInputs: ["Reason when rejecting, reopening, re-planning, closing or dropping"],
         systemMutations: [
-          "Updates status and actual dates; writes a line to the task or case audit log.",
+          "Updates status and actual dates; writes a line to the task or milestone audit log.",
           "A done repeating task creates the next one; the last task on a stage offers to mark the stage done."
         ],
         safetyAndCascadeRules: "A task waiting for approval or for a task it depends on cannot be done. With Approval mandatory, the owner never approves their own task."
@@ -1424,7 +1424,7 @@ export const learningModules: LearningModule[] = [
         code: "D",
         title: "Delete, restore and delete permanently",
         overview: "Delete tasks with a reason, remove register entries and files, archive masters and templates; restore them from the recycle bin, or delete permanently as an admin.",
-        navigationPath: "Task > Delete; Case > register entry > Remove; Masters > Archive; Recycle bin > Restore / Delete permanently",
+        navigationPath: "Task > Delete; Milestone > register entry > Remove; Masters > Archive; Recycle bin > Restore / Delete permanently",
         whoCanPerform: ["Liaison manager (delete tasks, restore)", "Liaison admin (archive masters, delete permanently)"],
         requiredInputs: ["Reason for deleting a task", "Reason for deleting permanently"],
         systemMutations: [
@@ -1451,19 +1451,19 @@ export const learningModules: LearningModule[] = [
       { title: "Step 1: Give access", instruction: "In Access & roles, give each person a Liaison role and the projects they work on." },
       { title: "Step 2: Set the rules", instruction: "In Settings, choose Approval mandatory, email alerts, weekly off days and holidays." },
       { title: "Step 3: Set up masters", instruction: "Add projects, sub-projects, authorities, contacts and liaison types." },
-      { title: "Step 4: Build a process template", instruction: "Add stages with days, parallel starts, milestones and approvals, plus documents and risks." },
-      { title: "Step 5: Open a case", instruction: "Pick the project, template and start date; the stages are planned on working days." },
+      { title: "Step 4: Save a route (optional)", instruction: "Save the usual stages with days, owners, dependencies and approvals, plus documents and risks." },
+      { title: "Step 5: Create a milestone", instruction: "Give the project, owner and dates, add stages (or copy them from a saved route); stages that need approval go to the Approvals page." },
       { title: "Step 6: Run the stages", instruction: "Move each stage through its statuses, approve where needed, and add, move or remove stages with a reason." },
       { title: "Step 7: Keep the registers", instruction: "Record letters with files, documents, payments with GST and TDS, visits and risks." },
       { title: "Step 8: Plan and finish tasks", instruction: "Add tasks to stages with reminders, repeats and dependencies; post updates and mark them done." },
       { title: "Step 9: Approve or reject", instruction: "Reviewers approve, or reject with a reason; owners fix and send again." },
       { title: "Step 10: Follow up", instruction: "Use the dashboard, reminders and recent activity every day." },
-      { title: "Step 11: Report and export", instruction: "Use Reports and Export to Excel, or Export case for one case." },
-      { title: "Step 12: Close the case", instruction: "Set the case to Closed (or Dropped) with a reason." },
+      { title: "Step 11: Report and export", instruction: "Use Reports and Export to Excel, or Export on one milestone." },
+      { title: "Step 12: Close the milestone", instruction: "Set the milestone to Closed (or Dropped) with a reason." },
       { title: "Step 13: Fix mistakes", instruction: "Restore removed records from the recycle bin; an admin can delete permanently with a reason." }
     ],
     results: [
-      { action: "Case opened", outcome: "Stages planned with a target date; documents and risks copied.", technicalDetail: "liaison_cases, liaison_case_stages, liaison_case_documents, liaison_case_risks; audit line 'Case opened'." },
+      { action: "Milestone created", outcome: "Each stage gets its task, or goes for approval first; documents listed.", technicalDetail: "liaison_cases, liaison_case_stages, liaison_case_documents, liaison_tasks; audit line 'milestone created'." },
       { action: "Task done", outcome: "Owner and watchers see it done; next repeat created; stage can be closed.", technicalDetail: "liaison_tasks.status = Done, completed_at; next_task_id set for repeats." },
       { action: "Approval decided", outcome: "Owner is told; the task can be done, or fixed and sent again.", technicalDetail: "liaison_tasks.approval_status; task audit line with the reason." },
       { action: "Record restored", outcome: "Back where it was with its history.", technicalDetail: "is_deleted = false; audit line 'Restored'." }

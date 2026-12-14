@@ -158,7 +158,11 @@ export function MastersClient({ data, lookups, canEdit, canArchive }: { data: Re
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.id} className="border-b border-border last:border-0">
+                  <tr
+                    key={r.id}
+                    className={`border-b border-border last:border-0 ${canEdit ? "cursor-pointer hover:bg-surface-hover" : ""}`}
+                    onClick={canEdit ? (e) => { if (!(e.target as Element).closest("button,a")) openForm(r); } : undefined}
+                  >
                     {listCols.map((c) => <td key={c.key} className="px-4 py-2.5 text-foreground">{c.show ? c.show(r) || "—" : String(r[c.key] ?? "") || "—"}</td>)}
                     {(canEdit || canArchive) && (
                       <td className="whitespace-nowrap px-4 py-2.5 text-right">

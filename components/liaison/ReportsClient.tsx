@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { RowLink } from "./RowLink";
 import { toast } from "react-toastify";
 import { Download } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
@@ -17,6 +18,11 @@ type Tab = Key | "timeline";
 type Col<T> = { header: string; value: (r: T) => string | number; width?: number; cell?: (r: T) => React.ReactNode; num?: boolean };
 
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
+/** Every report row opens what it is about: its task, else its milestone (round 2 rule 1). */
+const rowHref = (r: object): string => {
+  const x = r as { task_id?: string | null; case_id?: string | null };
+  return x.task_id ? `/liaison/tasks/${x.task_id}` : x.case_id ? `/liaison/cases/${x.case_id}` : "/liaison/milestones";
+};
 const caseLink = (id: string, no: string) => <Link href={`/liaison/cases/${id}`} className="whitespace-nowrap font-medium text-primary hover:underline">{no}</Link>;
 
 function columns(today: string) {
@@ -167,9 +173,9 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
             </thead>
             <tbody>
               {rows.map((r, i) => (
-                <tr key={i} className="border-b border-border align-top last:border-0">
+                <RowLink key={i} href={rowHref(r)} className="border-b border-border align-top last:border-0">
                   {c.map((x) => <td key={x.header} className={`px-3 py-2 ${x.num ? "text-right tabular-nums" : ""}`}>{x.cell ? x.cell(r) : x.value(r) || "—"}</td>)}
-                </tr>
+                </RowLink>
               ))}
             </tbody>
           </table>

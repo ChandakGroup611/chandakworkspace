@@ -4,7 +4,7 @@ import React, { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, CalendarClock, Check, CheckCircle2, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarClock, Check, CheckCircle2, ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AppButton } from "@/components/ui/AppButton";
 import { InlineAlert } from "@/components/ui/feedback/States";
@@ -32,6 +32,7 @@ import { addDaysCalendar, diffDaysCalendar, extractDateExtension } from "@/lib/u
 import { DueDateCell } from "@/components/ui/data";
 import { Field, StatusBadge, fieldClass, fmtDate, fmtDateTime } from "./bits";
 import { StageDecisionButtons } from "./StageApprovals";
+import { MenuItem, MoreMenu } from "./MoreMenu";
 
 const opts = (list: { id: string; label: string }[], empty: string) => [<option key="" value="">{empty}</option>, ...list.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)];
 
@@ -803,22 +804,24 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
                       <StatusBadge status={s.status} />
                     )}
                     {(canPlan || canRecord) && (
-                      <AppButton size="icon" variant="ghost" aria-label={`Edit stage ${s.seq}`} onClick={() => setEditing(s)}>
-                        <Pencil className="h-4 w-4" />
-                      </AppButton>
-                    )}
-                    {canPlan && !closed && (
-                      <>
-                        <AppButton size="icon" variant="ghost" aria-label={`Move stage ${s.seq} up`} disabled={pending || i === 0} onClick={() => move(s, "up")}>
-                          <ArrowUp className="h-4 w-4" />
-                        </AppButton>
-                        <AppButton size="icon" variant="ghost" aria-label={`Move stage ${s.seq} down`} disabled={pending || last} onClick={() => move(s, "down")}>
-                          <ArrowDown className="h-4 w-4" />
-                        </AppButton>
-                        <AppButton size="icon" variant="ghost" aria-label={`Remove stage ${s.seq}`} disabled={pending} onClick={() => remove(s)}>
-                          <Trash2 className="h-4 w-4" />
-                        </AppButton>
-                      </>
+                      <MoreMenu>
+                        <MenuItem onClick={() => setEditing(s)}>
+                          <Pencil className="h-4 w-4" aria-hidden /> Edit stage
+                        </MenuItem>
+                        {canPlan && !closed && (
+                          <>
+                            <MenuItem disabled={pending || i === 0} onClick={() => move(s, "up")}>
+                              <ArrowUp className="h-4 w-4" aria-hidden /> Move up
+                            </MenuItem>
+                            <MenuItem disabled={pending || last} onClick={() => move(s, "down")}>
+                              <ArrowDown className="h-4 w-4" aria-hidden /> Move down
+                            </MenuItem>
+                            <MenuItem danger disabled={pending} onClick={() => remove(s)}>
+                              <Trash2 className="h-4 w-4" aria-hidden /> Remove stage
+                            </MenuItem>
+                          </>
+                        )}
+                      </MoreMenu>
                     )}
                   </div>
                 </div>
@@ -826,13 +829,14 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
                 {(tasks.length > 0 || (canAddTask && !closed)) && (
                   <div className="mt-2.5 space-y-1.5 border-t border-border pt-2.5">
                     {tasks.map((t) => (
-                      <Link key={t.id} href={`/liaison/tasks/${t.id}`} className="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-[13px] hover:bg-surface-hover">
+                      <Link key={t.id} href={`/liaison/tasks/${t.id}`} className="flex min-h-10 items-center justify-between gap-2 rounded-md border border-border px-2.5 py-1.5 text-[13px] hover:border-border-active hover:bg-surface-hover">
                         <span className="min-w-0 truncate">
                           <span className="text-muted">T-{t.task_no}</span> <span className="text-foreground">{t.title}</span>
                         </span>
                         <span className="flex shrink-0 items-center gap-2">
                           <span className="hidden text-[12px] text-muted sm:inline">{t.owner_name}</span>
                           <StatusBadge status={t.status} />
+                          <ChevronRight className="h-4 w-4 text-muted" aria-hidden />
                         </span>
                       </Link>
                     ))}

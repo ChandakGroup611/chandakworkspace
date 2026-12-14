@@ -4,7 +4,7 @@ import React, { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { ChevronLeft, ChevronRight, Download, List, Columns3, CalendarDays } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, List, Columns3, CalendarDays, GanttChart } from "lucide-react";
 import { DndContext, PointerSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { AppButton } from "@/components/ui/AppButton";
 import { confirmAction, promptAction } from "@/components/ui/feedback/confirm";
@@ -30,20 +30,56 @@ export function ViewSwitch({ current, query }: { current: string; query: string 
     ["board", "Board", <Columns3 key="b" className="h-4 w-4" />],
     ["calendar", "Calendar", <CalendarDays key="c" className="h-4 w-4" />],
   ];
+  const tab = "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium";
   return (
-    <div role="tablist" aria-label="View" className="inline-flex rounded-lg border border-border bg-surface p-0.5">
+    <div role="tablist" aria-label="View" className="inline-flex max-w-full overflow-x-auto rounded-lg border border-border bg-surface p-0.5">
       {items.map(([v, label, icon]) => (
         <Link
           key={v}
           role="tab"
           aria-selected={current === v}
           href={href(v)}
-          className={`inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium ${current === v ? "bg-primary text-primary-foreground" : "text-subtle hover:bg-surface-hover"}`}
+          className={`${tab} ${current === v ? "bg-primary text-primary-foreground" : "text-subtle hover:bg-surface-hover"}`}
         >
           {icon}
           {label}
         </Link>
       ))}
+      <Link href="/liaison/timeline" className={`${tab} text-subtle hover:bg-surface-hover`}>
+        <GanttChart className="h-4 w-4" aria-hidden />
+        Timeline
+      </Link>
+    </div>
+  );
+}
+
+/**
+ * One-tap filters above the task list: each sets the URL like the Filters panel does, so Back
+ * and shared links keep working. The active one is highlighted; tapping it again clears it.
+ */
+export function QuickFilters({ query, items, path = "/liaison/tasks" }: { query: string; items: { label: string; set: Record<string, string>; count?: number }[]; path?: string }) {
+  const cur = new URLSearchParams(query);
+  return (
+    <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5" aria-label="Quick filters">
+      {items.map((it) => {
+        const on = Object.entries(it.set).every(([k, v]) => cur.get(k) === v);
+        const q = new URLSearchParams(query);
+        for (const [k, v] of Object.entries(it.set)) {
+          if (on) q.delete(k);
+          else q.set(k, v);
+        }
+        return (
+          <Link
+            key={it.label}
+            href={`${path}?${q.toString()}`}
+            aria-pressed={on}
+            className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[13px] sm:h-9 ${on ? "border-primary bg-primary/10 font-semibold text-primary" : "border-border bg-surface text-subtle hover:bg-surface-hover"}`}
+          >
+            {it.label}
+            {typeof it.count === "number" && <span className="tabular-nums text-muted">{it.count}</span>}
+          </Link>
+        );
+      })}
     </div>
   );
 }
@@ -291,7 +327,7 @@ export function TaskCalendar({ rows, month, query }: { rows: TaskListRow[]; mont
                             <Link
                               href={`/liaison/tasks/${t.id}`}
                               title={`${t.title} · ${t.owner_name} · ${t.status}`}
-                              className={`block truncate rounded px-1.5 py-0.5 text-[12px] ${t.status === "Done" ? "bg-success-soft text-success-text line-through" : late ? "bg-danger-soft text-danger-text" : "bg-accent-soft text-accent-soft-text"}`}
+                              className={`block truncate rounded px-1.5 py-0.5 text-[12px] ${t.status === "Done" ? "bg-success-soft text-success-text line-through" : late ? "bg-danger-soft text-danger-text" : "bg-primary/10 text-primary"}`}
                             >
                               {t.title}
                             </Link>
@@ -328,7 +364,7 @@ export function TaskCalendar({ rows, month, query }: { rows: TaskListRow[]; mont
         )}
       </ul>
       <p className="flex flex-wrap gap-x-4 gap-y-1 border-t border-border px-4 py-2 text-[12px] text-subtle">
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-accent-soft ring-1 ring-border" /> Open</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-primary/10 ring-1 ring-border" /> Open</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-danger-soft ring-1 ring-border" /> Overdue</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-success-soft ring-1 ring-border" /> Done</span>
       </p>

@@ -30,6 +30,7 @@ export default function ListFilters({
   searchPlaceholder = "Search",
   hidden = {},
   resultLabel,
+  compact = false,
 }: {
   action: string;
   fields: FilterField[];
@@ -37,6 +38,8 @@ export default function ListFilters({
   searchPlaceholder?: string;
   hidden?: Record<string, string>;
   resultLabel?: string;
+  /** Laptop too: search + a Filters button that opens the dropdowns in a panel, with chips for filters in use (Liaison round 2, 14 Dec 2026). */
+  compact?: boolean;
 }) {
   // a filter is "in use" when it differs from the page's default (the empty "Any" option, or the first option when there is none)
   const isInUse = (f: FilterField) => !!f.value && (f.anyLabel !== undefined || f.value !== (f.defaultValue ?? f.options?.[0]?.id));
@@ -70,15 +73,16 @@ export default function ListFilters({
       {fields.length > 0 && (
         <button
           type="button"
-          onClick={() => setSheetOpen(true)}
-          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13.5px] font-semibold text-foreground sm:hidden"
+          onClick={() => setSheetOpen((o) => (compact ? !o : true))}
+          aria-expanded={sheetOpen}
+          className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md border px-3 text-[13.5px] font-semibold ${inUse.length ? "border-primary bg-primary/10 text-primary" : "border-border bg-surface text-foreground"} ${compact ? "sm:self-end" : "sm:hidden"}`}
         >
           <SlidersHorizontal className="h-4 w-4" aria-hidden />
           Filters{inUse.length ? ` · ${inUse.length}` : ""}
         </button>
       )}
       {inUse.length > 0 && (
-        <div className="-mx-1 flex basis-full gap-1.5 overflow-x-auto px-1 pb-0.5 sm:hidden">
+        <div className={`-mx-1 flex basis-full gap-1.5 overflow-x-auto px-1 pb-0.5 ${compact ? "" : "sm:hidden"}`}>
           {inUse.map((f) => (
             <Link
               key={f.name}
@@ -102,7 +106,7 @@ export default function ListFilters({
         role={sheetOpen ? "dialog" : undefined}
         aria-modal={sheetOpen ? true : undefined}
         aria-label={sheetOpen ? "Filters" : undefined}
-        className={`${sheetOpen ? "fixed inset-x-0 bottom-0 z-[61] flex max-h-[85dvh] flex-col gap-3 overflow-y-auto rounded-t-[22px] bg-elevated px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-2 shadow-2xl" : "hidden"} sm:contents`}
+        className={`${sheetOpen ? `fixed inset-x-0 bottom-0 z-[61] flex max-h-[85dvh] flex-col gap-3 overflow-y-auto rounded-t-[22px] bg-elevated px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-2 shadow-2xl${compact ? " sm:static sm:z-auto sm:max-h-none sm:basis-full sm:flex-row sm:flex-wrap sm:items-end sm:overflow-visible sm:rounded-lg sm:border sm:border-border sm:bg-sunken/40 sm:p-3 sm:shadow-none" : ""}` : "hidden"} ${compact ? "" : "sm:contents"}`}
         style={sheetOpen ? { animation: "app-sheet-up 280ms cubic-bezier(0.2, 0.8, 0.2, 1)" } : undefined}
       >
         {sheetOpen && (
@@ -145,8 +149,8 @@ export default function ListFilters({
         )}
       </div>
 
-      <div className="hidden items-center gap-2 sm:flex">
-        <button type="submit" className="h-9 rounded-md border border-border bg-surface px-3 text-[13.5px] font-semibold text-foreground hover:bg-surface-hover">Apply</button>
+      <div className={`hidden items-center gap-2 ${compact && !sheetOpen && !active ? "" : "sm:flex"}`}>
+        {(!compact || sheetOpen) && <button type="submit" className="h-9 rounded-md border border-border bg-surface px-3 text-[13.5px] font-semibold text-foreground hover:bg-surface-hover">Apply</button>}
         {active && (
           <Link href={action + (hidden.tab ? `?tab=${hidden.tab}` : "")} className="inline-flex h-9 items-center gap-1 px-2 text-[13px] font-medium text-muted hover:text-danger">
             <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Reset filters
