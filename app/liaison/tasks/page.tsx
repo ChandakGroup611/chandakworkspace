@@ -9,7 +9,7 @@ import { extractDateExtension } from "@/lib/utils/date-extension";
 import { getLiaisonContext, getLiaisonLookups, listDeletedLiaisonTasks, listLiaisonTasks, type TaskFilters } from "@/lib/actions/liaison";
 import { PRIORITIES, TASK_STATUSES } from "@/lib/liaison/constants";
 import { todayIST } from "@/lib/utils/date-utils";
-import { DeletedTasks, ExportButton, TaskBoard, TaskCalendar, ViewSwitch } from "@/components/liaison/TaskViews";
+import { DeletedTasks, ExportButton, QuickFilters, TaskBoard, TaskCalendar, ViewSwitch } from "@/components/liaison/TaskViews";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison tasks · Chandak Workspace" };
@@ -85,7 +85,19 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
         }
       />
 
-      <ViewSwitch current={view} query={query} />
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <ViewSwitch current={view} query={query} />
+        <QuickFilters
+          query={query}
+          items={[
+            ...(viewOnly ? [] : [{ label: "Mine", set: { owner: "me" } }]),
+            { label: "Overdue", set: { status: "open", due: "overdue" } },
+            { label: "Due this week", set: { status: "open", due: "week" } },
+            { label: "Waiting on authority", set: { status: "Waiting on authority" } },
+            { label: "High priority", set: { priority: "High" } },
+          ]}
+        />
+      </div>
 
       <ListFilters
         action="/liaison/tasks"

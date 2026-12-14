@@ -6,13 +6,17 @@ import { CaseEditButton, CaseHistory, CaseStatusSelect, ReplanButton, StageList 
 import { Card, DueChip, StatusBadge, fmtDate } from "@/components/liaison/bits";
 import { DueDateCell } from "@/components/ui/data";
 import { extractDateExtension } from "@/lib/utils/date-extension";
-import { Avatar, RecordHero } from "@/components/liaison/RecordHero";
+import { Avatar, RecordHero, StageStepper } from "@/components/liaison/RecordHero";
+import { todayIST } from "@/lib/utils/date-utils";
 import { CaseTimeline } from "@/components/liaison/CaseTimeline";
 import { getCaseRegisters, getLiaisonCase, getLiaisonContext, getLiaisonLookups, getLiaisonSettings } from "@/lib/actions/liaison";
 import { CaseRegisters, ExportCaseButton, type RegisterLookups } from "@/components/liaison/CaseRegisters";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison case · Chandak Workspace" };
+
+/** "09 Dec" for the stage tracker; the year is in the facts and the chart. */
+const fmtShort = (d: string) => fmtDate(d).replace(/ \d{4}$/, "");
 
 export default async function LiaisonCasePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -22,7 +26,6 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
   const c = d.case;
   const canAddTask = ctx.success && (ctx.data.permissions.includes("LIAISON_TASK_CREATE") || ctx.data.permissions.includes("LIAISON_MANAGE"));
   const done = d.stages.filter((s) => s.status === "Done" || s.status === "Skipped").length;
-  const pct = d.stages.length ? Math.round((done / d.stages.length) * 100) : 0;
   const unstaged = d.tasks.filter((t) => !t.stage_id || !d.stages.some((s) => s.id === t.stage_id));
   const openTasks = d.tasks.filter((t) => t.status !== "Done");
   const openStages = d.stages.filter((s) => s.status !== "Done" && s.status !== "Skipped").length;
@@ -77,12 +80,14 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
           ["Target", c.target_date ? <DueDateCell key="t" value={c.target_date} done={c.status === "Closed" || c.status === "Dropped"} extension={extractDateExtension(c)} /> : "—"],
         ]}
       >
-        {d.stages.length > 0 && (
-          <div className="mt-4">
-            <div className="h-2 overflow-hidden rounded-full bg-sunken" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Stages done">
-              <div className="h-full rounded-full bg-success" style={{ width: `${pct}%` }} />
-            </div>
-            {c.route ? <p className="mt-2 text-[12.5px] text-subtle">Route: {String(c.route)}</p> : null}
+        {(c.route || d.stages.length > 0) && (
+          <div className="mt-4 space-y-3 border-t border-border pt-4">
+            {c.route ? (
+              <p className="text-[13px] text-subtle">
+                Route: <span className="font-semibold text-foreground">{String(c.route)}</span>
+              </p>
+            ) : null}
+            <StageStepper stages={d.stages} today={todayIST()} fmt={fmtShort} />
           </div>
         )}
       </RecordHero>
