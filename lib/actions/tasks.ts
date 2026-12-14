@@ -2485,6 +2485,86 @@ export async function executeTaskBatchOperation(payload: {
   };
 }
 
+const WS_LEADER_ROLES = new Set(['manager', 'owner', 'WORKSPACE_MANAGER', 'WORKSPACE_OWNER']);
+
+/**
+ * Checks whether `userId` is the owner or manager/leader of `workspaceId`
+ * or any of its non-deleted ancestor workspaces.
+ */
+async function isUserWorkspaceOrAncestorLeader(userId: string, workspaceId: string): Promise<boolean> {
+  if (!userId || !workspaceId) return false;
+  let cursor: string | null = workspaceId;
+  const visited = new Set<string>();
+
+  while (cursor && !visited.has(cursor) && visited.size < 50) {
+    visited.add(cursor);
+    const { data: wsData } = await supabaseAdmin
+      .from('workspaces')
+      .select('workspace_owner_id, parent_workspace_id')
+      .eq('id', cursor)
+      .eq('is_deleted', false)
+      .maybeSingle();
+
+    const ws = wsData as { workspace_owner_id: string | null; parent_workspace_id: string | null } | null;
+    if (!ws) break;
+    if (ws.workspace_owner_id === userId) return true;
+
+    const { data: member } = await supabaseAdmin
+      .from('workspace_members')
+      .select('role')
+      .eq('workspace_id', cursor)
+      .eq('user_id', userId)
+      .eq('is_deleted', false)
+      .maybeSingle();
+
+    if (member?.role && WS_LEADER_ROLES.has(member.role)) {
+      return true;
+    }
+
+    cursor = ws.parent_workspace_id || null;
+  }
+
+  return false;
+}
+
+/**
+ * Ensures `userIds` exist in `workspace_members` as active members without overwriting
+ * existing active member roles (e.g. preserving 'manager' / 'owner').
+ */
+async function ensureUsersInWorkspacePreservingRole(workspaceId: string, userIds: string[]): Promise<void> {
+  const uniqueIds = Array.from(new Set(userIds.filter(Boolean)));
+  if (!workspaceId || uniqueIds.length === 0) return;
+
+  const { data: existing } = await supabaseAdmin
+    .from('workspace_members')
+    .select('user_id, role, is_deleted')
+    .eq('workspace_id', workspaceId)
+    .in('user_id', uniqueIds);
+
+  const existingByUser = new Map<string, { role: string | null; is_deleted: boolean | null }>(
+    (existing || []).map((row: any) => [row.user_id, { role: row.role, is_deleted: row.is_deleted }])
+  );
+
+  const rowsToUpsert: { workspace_id: string; user_id: string; role: string; is_deleted: boolean }[] = [];
+  for (const uid of uniqueIds) {
+    const cur = existingByUser.get(uid);
+    if (!cur || cur.is_deleted === true) {
+      rowsToUpsert.push({
+        workspace_id: workspaceId,
+        user_id: uid,
+        role: cur?.role || 'member',
+        is_deleted: false,
+      });
+    }
+  }
+
+  if (rowsToUpsert.length > 0) {
+    await supabaseAdmin
+      .from('workspace_members')
+      .upsert(rowsToUpsert, { onConflict: 'workspace_id,user_id' });
+  }
+}
+
 export async function updateTaskAssignees(taskId: string, workspaceId: string, assignees: string[], primaryAssigneeId?: string) {
   const cookieStore = await cookies();
   const { data: { user } } = await createClient(cookieStore).auth.getUser();
@@ -2502,18 +2582,9 @@ export async function updateTaskAssignees(taskId: string, workspaceId: string, a
   const isSuperAdmin = await hasPermission(userId, "SUPER_ADMIN") || await hasPermission(userId, "TASKS_MANAGE");
   const canAssignPerm = isSuperAdmin || (await can(userId, "TASK_WORKFLOW", "TASKS_ASSIGN", { workspace_id: effectiveWsId || undefined }));
 
-  let isWorkspaceLeader = false;
-  if (effectiveWsId) {
-    const { data: ws } = await supabaseAdmin.from('workspaces').select('workspace_owner_id').eq('id', effectiveWsId).maybeSingle();
-    if (ws?.workspace_owner_id === userId) {
-      isWorkspaceLeader = true;
-    } else {
-      const { data: member } = await supabaseAdmin.from('workspace_members').select('role').eq('workspace_id', effectiveWsId).eq('user_id', userId).eq('is_deleted', false).maybeSingle();
-      if (member && (member.role === 'manager' || member.role === 'owner' || member.role === 'WORKSPACE_MANAGER' || member.role === 'WORKSPACE_OWNER')) {
-        isWorkspaceLeader = true;
-      }
-    }
-  }
+  const isWorkspaceLeader = effectiveWsId
+    ? await isUserWorkspaceOrAncestorLeader(userId, effectiveWsId)
+    : false;
 
   const isTaskOwnerOrCreator = task.assigned_to === userId || task.created_by === userId || task.owner_id === userId;
 
@@ -2576,18 +2647,10 @@ export async function updateTaskAssignees(taskId: string, workspaceId: string, a
     if (updateError) return { error: updateError.message };
   }
 
-  // Ensure all assignees and primary assignee are enrolled as workspace members
+  // Ensure all assignees and primary assignee are enrolled as workspace members (preserving manager/owner roles)
   if (effectiveWsId) {
     const allAssignedIds = Array.from(new Set([...uniqueAssigneeIds, ...(finalPrimaryId ? [finalPrimaryId] : [])])).filter(Boolean);
-    if (allAssignedIds.length > 0) {
-      const memberRows = allAssignedIds.map((uid: string) => ({
-        workspace_id: effectiveWsId,
-        user_id: uid,
-        role: 'member',
-        is_deleted: false
-      }));
-      await supabaseAdmin.from('workspace_members').upsert(memberRows, { onConflict: 'workspace_id,user_id' });
-    }
+    await ensureUsersInWorkspacePreservingRole(effectiveWsId, allAssignedIds);
   }
 
   await supabaseAdmin.from('tasks').update({ updated_at: new Date().toISOString() }).eq('id', taskId);
@@ -2707,18 +2770,9 @@ export async function updateTaskWatchers(taskId: string, workspaceId: string, wa
   const effectiveWsId = workspaceId || task.workspace_id;
   const canAssignPerm = isSuperAdmin || (await can(userId, "TASK_WORKFLOW", "TASKS_ASSIGN", { workspace_id: effectiveWsId || undefined }));
 
-  let isWorkspaceLeader = false;
-  if (effectiveWsId) {
-    const { data: ws } = await supabaseAdmin.from('workspaces').select('workspace_owner_id').eq('id', effectiveWsId).maybeSingle();
-    if (ws?.workspace_owner_id === userId) {
-      isWorkspaceLeader = true;
-    } else {
-      const { data: member } = await supabaseAdmin.from('workspace_members').select('role').eq('workspace_id', effectiveWsId).eq('user_id', userId).eq('is_deleted', false).maybeSingle();
-      if (member && (member.role === 'manager' || member.role === 'owner' || member.role === 'WORKSPACE_MANAGER' || member.role === 'WORKSPACE_OWNER')) {
-        isWorkspaceLeader = true;
-      }
-    }
-  }
+  const isWorkspaceLeader = effectiveWsId
+    ? await isUserWorkspaceOrAncestorLeader(userId, effectiveWsId)
+    : false;
 
   const isTaskOwnerOrCreator = task.assigned_to === userId || task.created_by === userId || task.owner_id === userId;
 
@@ -2773,15 +2827,9 @@ export async function updateTaskWatchers(taskId: string, workspaceId: string, wa
       .upsert(participants, { onConflict: 'task_id, user_id' });
     if (insertError) return { error: insertError.message };
 
-    // Ensure all watchers are also enrolled in workspace members
+    // Ensure all watchers are also enrolled in workspace members (preserving manager/owner roles)
     if (effectiveWsId && uniqueWatcherIds.length > 0) {
-      const memberRows = uniqueWatcherIds.map((uid: string) => ({
-        workspace_id: effectiveWsId,
-        user_id: uid,
-        role: 'member',
-        is_deleted: false
-      }));
-      await supabaseAdmin.from('workspace_members').upsert(memberRows, { onConflict: 'workspace_id,user_id' });
+      await ensureUsersInWorkspacePreservingRole(effectiveWsId, uniqueWatcherIds);
     }
   }
 
