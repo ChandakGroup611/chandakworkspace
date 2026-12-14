@@ -392,7 +392,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
             {section === "documents" && (
               <div className="space-y-2.5">
                 <p className="text-[12.5px] text-muted">Each new case gets this checklist, needed by the start of the stage you pick.</p>
-                {!d.documents.length && <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-[13.5px] text-muted">No documents yet.</p>}
+                {!d.documents.length && <p className="rounded-lg bg-sunken px-4 py-6 text-center text-[13.5px] text-muted">No documents yet.</p>}
                 {d.documents.map((x, i) => (
                   <div key={x.key} className="rounded-xl border border-border p-3 sm:p-4">
                     <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.5fr)_auto] sm:items-end">
@@ -427,7 +427,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
             {section === "risks" && (
               <div className="space-y-2.5">
                 <p className="text-[12.5px] text-muted">Each new case starts its risk log with these.</p>
-                {!d.risks.length && <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-[13.5px] text-muted">No risks yet.</p>}
+                {!d.risks.length && <p className="rounded-lg bg-sunken px-4 py-6 text-center text-[13.5px] text-muted">No risks yet.</p>}
                 {d.risks.map((x, i) => (
                   <div key={x.key} className="rounded-xl border border-border p-3 sm:p-4">
                     <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_140px_auto] sm:items-end">
