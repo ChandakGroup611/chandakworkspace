@@ -255,7 +255,7 @@ export function TemplatesClient({ templates, canEdit, canArchive, types, authori
                 </div>
                 {t.description ? <p className="text-[13px] text-subtle">{t.description}</p> : null}
                 <p className="text-[13px] text-foreground">
-                  {t.stages.length} stages · {t.documents.length} documents · {t.risks.length} risks · about {days} working days of stage work
+                  {t.stages.length} {t.stages.length === 1 ? "stage" : "stages"} · {t.documents.length} {t.documents.length === 1 ? "document" : "documents"} · {t.risks.length} {t.risks.length === 1 ? "risk" : "risks"} · about {days} working days of stage work
                 </p>
                 <ol className="list-decimal space-y-0.5 pl-5 text-[12.5px] text-subtle">
                   {t.stages.slice(0, 5).map((x) => <li key={x.seq}>{x.name}</li>)}

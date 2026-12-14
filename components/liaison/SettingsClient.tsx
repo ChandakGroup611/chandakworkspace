@@ -12,7 +12,7 @@ import { Card, Field, fieldClass, fmtDate, fmtDateTime } from "./bits";
 
 function YesNo({ value, onChange, disabled, label }: { value: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex overflow-hidden rounded-md border border-border">
+    <div role="radiogroup" aria-label={label} className="inline-flex shrink-0 self-start overflow-hidden rounded-md border border-border sm:self-center">
       {[true, false].map((v) => (
         <button
           key={String(v)}
