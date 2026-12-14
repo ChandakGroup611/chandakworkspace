@@ -135,7 +135,8 @@ export function Gantt({
 
   if (!planned.length || !first || !last) return <p className="text-[13.5px] text-muted">{emptyText}</p>;
 
-  const scale: Scale = picked === "auto" ? autoScale(first, last) : picked;
+  const auto = autoScale(first, last);
+  const scale: Scale = picked === "auto" ? auto : picked;
   const cols = buildColumns(first, last, scale);
   const W = COL[scale];
   const chartStart = cols[0].start;
@@ -182,7 +183,7 @@ export function Gantt({
               aria-pressed={picked === k}
               className={`min-h-[32px] px-2.5 text-[12px] ${picked === k ? "bg-primary text-primary-foreground" : "bg-surface text-subtle hover:bg-surface-hover"}`}
             >
-              {k === "auto" ? `Auto (${scale === "day" ? "days" : scale === "week" ? "weeks" : "months"})` : k === "day" ? "Days" : k === "week" ? "Weeks" : "Months"}
+              {k === "auto" ? `Auto (${auto === "day" ? "days" : auto === "week" ? "weeks" : "months"})` : k === "day" ? "Days" : k === "week" ? "Weeks" : "Months"}
             </button>
           ))}
         </span>
