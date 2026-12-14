@@ -21,7 +21,7 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
   if (!res.success) return <ErrorState message={res.error} />;
   const canCreate = ctx.data.permissions.includes("LIAISON_CASE_CREATE") || ctx.data.permissions.includes("LIAISON_MANAGE");
   // One way to start one: the full planner (saved route, stages, approvers). Old "?new=1" links go there.
-  if (sp.new === "1" && canCreate) redirect(`/liaison/milestones/new${sp.project ? `?project=${encodeURIComponent(sp.project)}` : ""}`);
+  if (sp.new === "1" && canCreate) redirect("/liaison/milestones/new" + (sp.project ? `?project=${encodeURIComponent(sp.project)}` : ""));
   // Same filters the dashboard links use: status=open (not closed or dropped), a project, behind=1 (a stage past its plan).
   const status = sp.status || "all";
   const q = (sp.q || "").trim().toLowerCase();

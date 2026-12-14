@@ -7,5 +7,5 @@ import { redirect } from "next/navigation";
 export default async function LiaisonCasesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const q = new URLSearchParams(Object.entries(sp).filter(([, v]) => typeof v === "string" && v) as [string, string][]).toString();
-  redirect(`/liaison/milestones${q ? `?${q}` : ""}`);
+  redirect("/liaison/milestones" + (q ? `?${q}` : ""));
 }
