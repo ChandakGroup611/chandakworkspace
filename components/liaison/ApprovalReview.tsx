@@ -276,7 +276,7 @@ function stageView(s: StageReview): View {
     meta: `${s.case_no} · Stage ${s.seq} · ${s.project_name}`,
     title: s.name,
     openHref: `/liaison/cases/${s.case_id}`,
-    openLabel: "Open the case",
+    openLabel: "Open the milestone",
     facts: [
       ["Stage owner", s.owner_name],
       ["Planned", s.planned_start || s.planned_end ? `${fmtDate(s.planned_start)} to ${fmtDate(s.planned_end)}` : null],

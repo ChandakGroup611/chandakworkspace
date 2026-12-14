@@ -90,7 +90,7 @@ export function Avatar({ name, size = 28 }: { name: string; size?: number }) {
 export function StageDots({ stages }: { stages: { seq: number; name: string; status: string; is_current?: boolean; is_linked?: boolean }[] }) {
   if (!stages.length) return null;
   return (
-    <ol className="flex items-center gap-1" aria-label="Case stages">
+    <ol className="flex items-center gap-1" aria-label="Milestone stages">
       {stages.map((s) => {
         const done = s.status === "Done" || s.status === "Skipped";
         const cls = done ? "bg-success" : s.is_current ? "bg-primary ring-2 ring-primary/30" : "bg-sunken border border-border";

@@ -250,7 +250,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
                 <Field label="Route name" required className="sm:col-span-2">
                   <input className={bad(!d.name.trim())} aria-invalid={tried && !d.name.trim()} value={d.name} onChange={(e) => setD((p) => ({ ...p, name: e.target.value }))} placeholder="NOC documents" />
                 </Field>
-                <Field label="Liaison type" hint="New cases of this type are offered this template.">
+                <Field label="Liaison type" hint="New milestones of this type are offered this route.">
                   <select className={fieldClass} value={d.liaison_type_id} onChange={(e) => setD((p) => ({ ...p, liaison_type_id: e.target.value }))}>
                     <option value="">Any type</option>
                     {types.map((t) => (
@@ -262,7 +262,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
                 </Field>
                 <div className="flex flex-col gap-1">
                   <span className="text-[12px] font-medium text-subtle">Availability</span>
-                  <Toggle checked={d.is_active} onChange={(v) => setD((p) => ({ ...p, is_active: v }))} label="Offer on new cases" hint="Untick to stop offering it without archiving it." />
+                  <Toggle checked={d.is_active} onChange={(v) => setD((p) => ({ ...p, is_active: v }))} label="Offer on new milestones" hint="Untick to stop offering it without archiving it." />
                 </div>
                 <Field label="Description" className="sm:col-span-2">
                   <textarea className={`${fieldClass} h-24 resize-none py-2`} value={d.description} onChange={(e) => setD((p) => ({ ...p, description: e.target.value }))} placeholder="What this approval covers and the route it takes" />
@@ -278,7 +278,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
                     const isOpen = open === x.key;
                     const owner = x.default_owner_id ? personName.get(x.default_owner_id) : null;
                     const deps = x.depends_on.map((k) => posOf(k)).filter((n) => n > 0 && n < i + 1).sort((a, b) => a - b);
-                    const when = x.unscheduled ? "No fixed date" : x.start_offset_days !== "" ? `Starts day ${x.start_offset_days}` : deps.length ? `After stage ${deps.join(", ")}` : i === 0 ? "Starts with the case" : "After the previous stage";
+                    const when = x.unscheduled ? "No fixed date" : x.start_offset_days !== "" ? `Starts day ${x.start_offset_days}` : deps.length ? `After stage ${deps.join(", ")}` : i === 0 ? "Starts with the milestone" : "After the previous stage";
                     return (
                       <li key={x.key} className={`rounded-xl border ${tried && (!x.name.trim() || badDays(x.default_days)) ? "border-danger" : isOpen ? "border-primary/40 shadow-sm" : "border-border"} bg-surface`}>
                         <div className="flex items-center gap-3 px-3 py-2.5 sm:px-4">
@@ -424,7 +424,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
 
             {section === "documents" && (
               <div className="space-y-2.5">
-                <p className="text-[12.5px] text-muted">Each new case gets this checklist, needed by the start of the stage you pick.</p>
+                <p className="text-[12.5px] text-muted">Each new milestone gets this checklist, needed by the start of the stage you pick.</p>
                 {!d.documents.length && <p className="rounded-lg bg-sunken px-4 py-6 text-center text-[13.5px] text-muted">No documents yet.</p>}
                 {d.documents.map((x, i) => (
                   <div key={x.key} className="rounded-xl border border-border p-3 sm:p-4">
@@ -437,7 +437,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
                       </Field>
                       <Field label="Needed for">
                         <select className={fieldClass} value={x.stage_key} onChange={(e) => setDoc(x.key, { stage_key: e.target.value })}>
-                          <option value="">Whole case</option>
+                          <option value="">Whole milestone</option>
                           {d.stages.map((st, k) => (
                             <option key={st.key} value={st.key}>
                               {k + 1}. {st.name || "Unnamed stage"}
@@ -459,7 +459,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
 
             {section === "risks" && (
               <div className="space-y-2.5">
-                <p className="text-[12.5px] text-muted">Each new case starts its risk log with these.</p>
+                <p className="text-[12.5px] text-muted">Each new milestone starts its risk log with these.</p>
                 {!d.risks.length && <p className="rounded-lg bg-sunken px-4 py-6 text-center text-[13.5px] text-muted">No risks yet.</p>}
                 {d.risks.map((x, i) => (
                   <div key={x.key} className="rounded-xl border border-border p-3 sm:p-4">

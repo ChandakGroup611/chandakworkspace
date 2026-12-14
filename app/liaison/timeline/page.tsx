@@ -12,7 +12,7 @@ export default async function LiaisonTimelinePage() {
   if (!res.success) return <ErrorState message={res.error} />;
   return (
     <div className="w-full space-y-4 pb-6">
-      <PageHeader title="Timeline" description="Every case and its stages on a calendar, plus your open tasks." breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Timeline" }]} />
+      <PageHeader title="Timeline" description="Every milestone and its stages on a calendar, plus your open tasks." breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Timeline" }]} />
       <TimelineExplorer timelines={res.data.timelines} calendar={res.data.calendar} />
     </div>
   );

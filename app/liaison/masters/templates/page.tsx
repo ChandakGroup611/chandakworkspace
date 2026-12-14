@@ -16,7 +16,7 @@ export default async function LiaisonTemplatesPage() {
     <div className="space-y-4 pb-6">
       <PageHeader
         title="Saved routes"
-        description="The stages, documents and risks a new case starts with."
+        description="The stages, documents and risks a new milestone starts with."
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Masters", href: "/liaison/masters" }, { label: "Saved routes" }]}
       />
       <TemplatesClient

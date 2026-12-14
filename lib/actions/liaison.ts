@@ -1451,9 +1451,9 @@ export async function createLiaisonCase(input: CaseInput): Promise<Result<{ id: 
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const title = (input.title || "").trim();
-  if (!title) return fail("Add a case title.");
+  if (!title) return fail("Add a milestone title.");
   if (!input.project_id || !inScope(ctx, input.project_id)) return fail("Choose a project you can work in.");
-  if (!(await canLiaison(ctx.userId, "LIAISON_CASE_CREATE", { project_id: input.project_id }))) return fail("Your role cannot open cases.");
+  if (!(await canLiaison(ctx.userId, "LIAISON_CASE_CREATE", { project_id: input.project_id }))) return fail("Your role cannot open milestones.");
   const priority = (PRIORITIES as readonly string[]).includes(String(input.priority)) ? input.priority : "Medium";
   const start = input.start_date || todayIST();
 
@@ -1611,15 +1611,15 @@ export async function updateLiaisonCase(id: string, patch: CaseEditInput, reason
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const { data: c } = await supabaseAdmin.from("liaison_cases").select("*").eq("id", id).eq("is_deleted", false).maybeSingle();
-  if (!c || !inScope(ctx, c.project_id)) return fail("This case was not found.");
-  if (!(await canLiaison(ctx.userId, "LIAISON_CASE_EDIT", { project_id: c.project_id }))) return fail("Your role cannot edit cases.");
+  if (!c || !inScope(ctx, c.project_id)) return fail("This milestone was not found.");
+  if (!(await canLiaison(ctx.userId, "LIAISON_CASE_EDIT", { project_id: c.project_id }))) return fail("Your role cannot edit milestones.");
   const v: Record<string, unknown> = {};
   for (const k of Object.keys(CASE_FIELD_LABELS) as (keyof CaseEditInput)[]) {
     if (!(k in patch)) continue;
     const raw = patch[k];
     v[k] = typeof raw === "string" ? raw.trim() || null : raw ?? null;
   }
-  if ("title" in v && !v.title) return fail("Add a case title.");
+  if ("title" in v && !v.title) return fail("Add a milestone title.");
   if ("priority" in v && !(PRIORITIES as readonly string[]).includes(String(v.priority))) return fail("Choose a priority.");
   for (const k of ["start_date", "target_date"]) if (v[k] && !/^\d{4}-\d{2}-\d{2}$/.test(String(v[k]))) return fail("Enter dates as dates.");
   const start = (v.start_date ?? c.start_date) as string | null;
@@ -1682,9 +1682,9 @@ export async function replanLiaisonCase(id: string, reason: string): Promise<Res
   const why = (reason || "").trim();
   if (!why) return fail("Give a reason for planning the dates again.");
   const { data: c } = await supabaseAdmin.from("liaison_cases").select("id, project_id, template_id, start_date, target_date").eq("id", id).eq("is_deleted", false).maybeSingle();
-  if (!c || !inScope(ctx, c.project_id)) return fail("This case was not found.");
-  if (!(await canLiaison(ctx.userId, "LIAISON_CASE_EDIT", { project_id: c.project_id }))) return fail("Your role cannot edit cases.");
-  if (!c.template_id) return fail("This case was not opened from a template. Change stage dates one by one instead.");
+  if (!c || !inScope(ctx, c.project_id)) return fail("This milestone was not found.");
+  if (!(await canLiaison(ctx.userId, "LIAISON_CASE_EDIT", { project_id: c.project_id }))) return fail("Your role cannot edit milestones.");
+  if (!c.template_id) return fail("This milestone was not opened from a template. Change stage dates one by one instead.");
   const [tpl, settings, { data: stages }] = await Promise.all([
     readTemplateStages(c.template_id),
     readSettings(),
@@ -1714,13 +1714,13 @@ export async function updateLiaisonCaseStatus(id: string, status: string, reason
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   if (!(CASE_STATUSES as readonly string[]).includes(status)) return fail("Choose a status.");
   const { data: c } = await supabaseAdmin.from("liaison_cases").select("project_id, status").eq("id", id).eq("is_deleted", false).maybeSingle();
-  if (!c || !inScope(ctx, c.project_id)) return fail("This case was not found.");
-  if (!(await canLiaison(ctx.userId, "LIAISON_CASE_EDIT", { project_id: c.project_id }))) return fail("Your role cannot change cases.");
+  if (!c || !inScope(ctx, c.project_id)) return fail("This milestone was not found.");
+  if (!(await canLiaison(ctx.userId, "LIAISON_CASE_EDIT", { project_id: c.project_id }))) return fail("Your role cannot change milestones.");
   const closing = status === "Closed" || status === "Dropped";
-  if (closing && !(await canLiaison(ctx.userId, "LIAISON_APPROVE", { project_id: c.project_id }))) return fail("Only someone who can approve may close or drop a case.");
+  if (closing && !(await canLiaison(ctx.userId, "LIAISON_APPROVE", { project_id: c.project_id }))) return fail("Only someone who can approve may close or drop a milestone.");
   if (c.status === status) return ok({ id });
   const why = (reason || "").trim();
-  if (closing && !why) return fail(`Give a reason for marking the case ${status.toLowerCase()}.`);
+  if (closing && !why) return fail(`Give a reason for marking the milestone ${status.toLowerCase()}.`);
   const { error } = await supabaseAdmin
     .from("liaison_cases")
     .update({ status, closed_at: status === "Closed" ? new Date().toISOString() : null, updated_at: new Date().toISOString() })
@@ -1810,7 +1810,7 @@ export async function getLiaisonCase(id: string): Promise<Result<CaseDetail>> {
     .eq("is_deleted", false)
     .maybeSingle();
   if (error) return fail(error.message);
-  if (!c || !inScope(ctx, c.project_id)) return fail("This case was not found, or it is in a project you cannot see.");
+  if (!c || !inScope(ctx, c.project_id)) return fail("This milestone was not found, or it is in a project you cannot see.");
   const [stages, tasks, history, settings] = await Promise.all([
     supabaseAdmin.from("liaison_case_stages").select("*, authority:liaison_authorities(name), approver:user_master!liaison_case_stages_approved_by_fkey(full_name)").eq("case_id", id).order("seq"),
     listLiaisonTasks({ case_id: id, status: "all" }),
@@ -2105,7 +2105,7 @@ function cleanStageInput(input: StageInput): { v: Record<string, unknown>; error
 
 async function stageCaseContext(ctx: LiaisonContext, caseId: string, perm: LiaisonPermission): Promise<{ project_id: string } | string> {
   const { data: c } = await supabaseAdmin.from("liaison_cases").select("project_id").eq("id", caseId).eq("is_deleted", false).maybeSingle();
-  if (!c || !inScope(ctx, c.project_id)) return "This case was not found.";
+  if (!c || !inScope(ctx, c.project_id)) return "This milestone was not found.";
   if (!(await canLiaison(ctx.userId, perm, { project_id: c.project_id }))) return perm === "LIAISON_CASE_EDIT" ? "Your role cannot change a case's stages." : "Your role cannot update stages.";
   return c;
 }
@@ -2987,7 +2987,7 @@ async function caseInScope(ctx: LiaisonContext, caseId: string): Promise<boolean
 export async function getCaseRegisters(caseId: string): Promise<Result<CaseRegisters>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!(await caseInScope(ctx, caseId))) return fail("This case was not found, or it is in a project you cannot see.");
+  if (!(await caseInScope(ctx, caseId))) return fail("This milestone was not found, or it is in a project you cannot see.");
   const q = (table: string, order: string) => supabaseAdmin.from(table).select("*").eq("case_id", caseId).eq("is_deleted", false).order(order, { ascending: false });
   const [letters, documents, payments, followups, risks, files] = await Promise.all([
     q("liaison_letters", "letter_date"),
@@ -3049,7 +3049,7 @@ export async function saveCaseRegisterEntry(kind: RegisterKind, caseId: string, 
   const def = REGISTER[kind];
   if (!def) return fail("Unknown register.");
   if (!hasPerm(ctx, def.perm)) return fail(`You cannot add or change ${def.label.toLowerCase()}s.`);
-  if (!(await caseInScope(ctx, caseId))) return fail("This case was not found, or it is in a project you cannot see.");
+  if (!(await caseInScope(ctx, caseId))) return fail("This milestone was not found, or it is in a project you cannot see.");
   const { data: regCase } = await supabaseAdmin.from("liaison_cases").select("project_id").eq("id", caseId).maybeSingle();
 
   const row: Record<string, unknown> = {};
@@ -3080,16 +3080,16 @@ export async function saveCaseRegisterEntry(kind: RegisterKind, caseId: string, 
   }
   if (row.stage_id) {
     const { data: st } = await supabaseAdmin.from("liaison_case_stages").select("case_id").eq("id", row.stage_id as string).maybeSingle();
-    if (!st || st.case_id !== caseId) return fail("That stage is not on this case.");
+    if (!st || st.case_id !== caseId) return fail("That stage is not on this milestone.");
   }
   if (row.task_id) {
     const { data: tk } = await supabaseAdmin.from("liaison_tasks").select("case_id").eq("id", row.task_id as string).eq("is_deleted", false).maybeSingle();
-    if (!tk || tk.case_id !== caseId) return fail("That task is not on this case.");
+    if (!tk || tk.case_id !== caseId) return fail("That task is not on this milestone.");
   }
 
   if (id) {
     const { data: cur } = await supabaseAdmin.from(def.table).select("*").eq("id", id).eq("case_id", caseId).eq("is_deleted", false).maybeSingle();
-    if (!cur) return fail("This entry was not found on this case.");
+    if (!cur) return fail("This entry was not found on this milestone.");
     if (row.owner_id && row.owner_id !== cur.owner_id) {
       const allowed = new Set((await liaisonPeople(regCase?.project_id ? String(regCase.project_id) : undefined)).map((p) => p.id));
       if (!allowed.has(String(row.owner_id))) {
@@ -3103,7 +3103,7 @@ export async function saveCaseRegisterEntry(kind: RegisterKind, caseId: string, 
     if (!changed.length) return ok({ id });
     const { data: upd, error } = await supabaseAdmin.from(def.table).update({ ...row, updated_at: new Date().toISOString() }).eq("id", id).eq("case_id", caseId).select("id");
     if (error) return fail(error.message);
-    if (!upd?.length) return fail("This entry was not found on this case.");
+    if (!upd?.length) return fail("This entry was not found on this milestone.");
     await writeAudit(
       ctx,
       changed.map((k) => ({
@@ -3139,7 +3139,7 @@ export async function deleteCaseRegisterEntry(kind: RegisterKind, caseId: string
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const def = REGISTER[kind];
   if (!def) return fail("Unknown register.");
-  if (!(await caseInScope(ctx, caseId))) return fail("This case was not found, or it is in a project you cannot see.");
+  if (!(await caseInScope(ctx, caseId))) return fail("This milestone was not found, or it is in a project you cannot see.");
   const { data: cur } = await supabaseAdmin.from(def.table).select("*").eq("id", id).eq("case_id", caseId).eq("is_deleted", false).maybeSingle();
   if (!cur) return fail("This entry was not found.");
   if (!hasPerm(ctx, "LIAISON_DELETE") && !(cur.created_by === ctx.userId && hasPerm(ctx, def.perm))) return fail("Only the person who added it, or a manager, can remove this.");
@@ -3191,7 +3191,7 @@ export async function uploadLiaisonFile(form: FormData): Promise<Result<LiaisonF
   if (entityType !== "letters" && entityType !== "documents") return fail("Files can be added to letters and documents.");
   if (!(file instanceof File) || !file.size) return fail("Choose a file to upload.");
   if (file.size > MAX_FILE_BYTES) return fail("Keep each file under 25 MB.");
-  if (!(await caseInScope(ctx, caseId))) return fail("This case was not found, or it is in a project you cannot see.");
+  if (!(await caseInScope(ctx, caseId))) return fail("This milestone was not found, or it is in a project you cannot see.");
   const table = REGISTER[entityType].table;
   const { data: entry } = await supabaseAdmin.from(table).select("id").eq("id", entityId).eq("case_id", caseId).eq("is_deleted", false).maybeSingle();
   if (!entry) return fail("Save the entry first, then add files to it.");
@@ -3869,9 +3869,9 @@ export async function extendLiaisonCaseTargetDate(
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const { data: c } = await supabaseAdmin.from("liaison_cases").select("*").eq("id", id).eq("is_deleted", false).maybeSingle();
-  if (!c || !inScope(ctx, c.project_id)) return fail("This case was not found.");
-  if (!(await canLiaison(ctx.userId, "LIAISON_CASE_EDIT", { project_id: c.project_id }))) return fail("Your role cannot edit cases.");
-  if (c.status === "Closed" || c.status === "Dropped") return fail("Cannot extend target date on a closed or dropped case.");
+  if (!c || !inScope(ctx, c.project_id)) return fail("This milestone was not found.");
+  if (!(await canLiaison(ctx.userId, "LIAISON_CASE_EDIT", { project_id: c.project_id }))) return fail("Your role cannot edit milestones.");
+  if (c.status === "Closed" || c.status === "Dropped") return fail("Cannot extend target date on a closed or dropped milestone.");
 
   const computed = computeDateExtensionPayload({
     todayStr: todayIST(),

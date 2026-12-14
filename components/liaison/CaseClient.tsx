@@ -188,7 +188,7 @@ export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookup
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>Edit case</DialogTitle>
+            <DialogTitle>Edit milestone</DialogTitle>
           </DialogHeader>
           <form onSubmit={save} className="space-y-3" noValidate>
             {error && <InlineAlert tone="danger">{error}</InlineAlert>}
@@ -322,7 +322,7 @@ export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookup
               </div>
             )}
             {targetMoved && (
-              <Field label="Why is the target date moving?" required hint="Saved in the case history">
+              <Field label="Why is the target date moving?" required hint="Saved in the milestone history">
                 <input className={fieldClass} value={reason} onChange={(e) => setReason(e.target.value)} />
               </Field>
             )}
@@ -352,7 +352,7 @@ export function ReplanButton({ id }: { id: string }) {
       onClick={async () => {
         const why = await promptAction({
           title: "Plan the stage dates again?",
-          description: "Planned dates are worked out again from the template, the case start date and the working days in Settings. Status, actual dates and approvals stay.",
+          description: "Planned dates are worked out again from the template, the milestone start date and the working days in Settings. Status, actual dates and approvals stay.",
           label: "Reason",
           placeholder: "MHADA letter went out a week late",
           confirmLabel: "Re-plan dates",
@@ -376,7 +376,7 @@ export function CaseStatusSelect({ id, status, canClose, openStages, openTasks }
   const [pending, start] = useTransition();
   return (
     <select
-      aria-label="Case status"
+      aria-label="Milestone status"
       className={`${fieldClass.replace("w-full", "")} w-44`}
       value={status}
       disabled={pending}
@@ -386,10 +386,10 @@ export function CaseStatusSelect({ id, status, canClose, openStages, openTasks }
         if (v === "Closed" || v === "Dropped") {
           const open = [openStages ? `${openStages} stage${openStages > 1 ? "s are" : " is"} not done` : null, openTasks ? `${openTasks} task${openTasks > 1 ? "s are" : " is"} still open` : null].filter(Boolean).join(" and ");
           const r = await promptAction({
-            title: `Mark this case ${v.toLowerCase()}?`,
+            title: `Mark this milestone ${v.toLowerCase()}?`,
             description: open ? `${open[0].toUpperCase()}${open.slice(1)}. They stay as they are.` : "Every stage and task is finished.",
             label: "Reason",
-            confirmLabel: v === "Closed" ? "Close case" : "Drop case",
+            confirmLabel: v === "Closed" ? "Close milestone" : "Drop milestone",
             tone: v === "Dropped" || open ? "danger" : "default",
           });
           if (!r) return;
@@ -632,7 +632,7 @@ function StageDialog({ caseId, stage, stages, lookups, canPlan, canRecord, onClo
             </div>
           )}
           {planMoved && (
-            <Field label="Why are the planned dates moving?" required hint="Saved in the case history">
+            <Field label="Why are the planned dates moving?" required hint="Saved in the milestone history">
               <input className={fieldClass} value={reason} onChange={(e) => setReason(e.target.value)} />
             </Field>
           )}
@@ -690,7 +690,7 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
   }
 
   async function remove(s: StageRow) {
-    const why = await promptAction({ title: `Remove stage ${s.seq}?`, description: `"${s.name}" leaves the plan. This is kept in the case history.`, label: "Reason", tone: "danger", confirmLabel: "Remove stage" });
+    const why = await promptAction({ title: `Remove stage ${s.seq}?`, description: `"${s.name}" leaves the plan. This is kept in the milestone history.`, label: "Reason", tone: "danger", confirmLabel: "Remove stage" });
     if (!why) return;
     start(async () => {
       const res = await deleteLiaisonStage(s.id, why);
@@ -862,7 +862,7 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
   );
 }
 
-const ENTITY_LABEL: Record<string, string> = { case: "Case", stage: "Stage", letters: "Letter", documents: "Document", payments: "Payment", followups: "Visit", risks: "Risk" };
+const ENTITY_LABEL: Record<string, string> = { case: "Milestone", stage: "Stage", letters: "Letter", documents: "Document", payments: "Payment", followups: "Visit", risks: "Risk" };
 
 /** Who changed what on the case, its stages and registers, newest first. */
 export function CaseHistory({ rows }: { rows: CaseHistoryRow[] }) {

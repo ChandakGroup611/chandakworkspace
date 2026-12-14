@@ -47,7 +47,7 @@ export function SettingsClient({ settings, canEdit }: { settings: LiaisonSetting
     if (v === settings.approval_mandatory) return;
     const ok = await confirmAction(
       v
-        ? { title: "Make approval mandatory?", description: "Every task and every case stage will need approval before it can be marked done. Open tasks without a reviewer will need one before they can be approved.", confirmLabel: "Make mandatory" }
+        ? { title: "Make approval mandatory?", description: "Every task and every milestone stage will need approval before it can be marked done. Open tasks without a reviewer will need one before they can be approved.", confirmLabel: "Make mandatory" }
         : { title: "Make approval optional?", description: "Only tasks and stages marked “needs approval” will need it. Approvals already given stay.", confirmLabel: "Make optional" },
     );
     if (ok) save({ approval_mandatory: v }, v ? "Approval is now mandatory" : "Approval is now optional");
@@ -66,7 +66,7 @@ export function SettingsClient({ settings, canEdit }: { settings: LiaisonSetting
             <p className="text-[14px] font-medium text-foreground">Approval mandatory</p>
             <p className="mt-0.5 text-[13px] text-muted">
               {settings.approval_mandatory
-                ? "Yes: every task and every case stage needs approval before it is done. A task must have a reviewer, and the owner cannot approve their own task."
+                ? "Yes: every task and every milestone stage needs approval before it is done. A task must have a reviewer, and the owner cannot approve their own task."
                 : "No: only tasks and stages marked “needs approval” go through approval."}
             </p>
           </div>
@@ -85,7 +85,7 @@ export function SettingsClient({ settings, canEdit }: { settings: LiaisonSetting
       </Card>
 
       <Card title="Working days">
-        <p className="mb-3 text-[13px] text-muted">Used to plan stage dates when a case is opened or re-planned. A stage never starts or ends on an off day or holiday.</p>
+        <p className="mb-3 text-[13px] text-muted">Used to plan stage dates when a milestone is created or re-planned. A stage never starts or ends on an off day or holiday.</p>
         <p className="mb-2 text-[13px] font-medium text-foreground">Weekly off</p>
         <div className="flex flex-wrap gap-2">
           {WEEKDAYS.map((d, i) => {

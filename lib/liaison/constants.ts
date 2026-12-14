@@ -150,7 +150,7 @@ export const TASK_FIELD_LABELS: Record<string, string> = {
   status: "Status",
   project_id: "Project",
   sub_project_id: "Sub-project",
-  case_id: "Linked case",
+  case_id: "Linked milestone",
   stage_id: "Linked stage",
   authority_id: "Authority",
   contact_id: "Authority contact",
