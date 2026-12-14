@@ -6,12 +6,24 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { DueChip, PriorityBadge, StatusBadge } from "@/components/liaison/bits";
 import { getLiaisonContext, getLiaisonLookups, listDeletedLiaisonTasks, listLiaisonTasks, type TaskFilters } from "@/lib/actions/liaison";
-import { TASK_STATUSES } from "@/lib/liaison/constants";
+import { PRIORITIES, TASK_STATUSES } from "@/lib/liaison/constants";
 import { todayIST } from "@/lib/utils/date-utils";
 import { DeletedTasks, ExportButton, TaskBoard, TaskCalendar, ViewSwitch } from "@/components/liaison/TaskViews";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison tasks · Chandak Workspace" };
+
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const day = (d: string) => `${d.slice(8, 10)} ${MON[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
+function rangeLabel(what: string, text?: string) {
+  if (!text) return null;
+  const [a, b = a] = text.split("..");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(a) || !/^\d{4}-\d{2}-\d{2}$/.test(b)) return null;
+  return a === b ? `${what} on ${day(a)}` : `${what} ${day(a)} to ${day(b)}`;
+}
+function lookupsPeople(res: Awaited<ReturnType<typeof getLiaisonLookups>>) {
+  return res.success ? res.data.people.map((p) => ({ id: p.id, label: p.name })) : [];
+}
 
 export default async function LiaisonTasksPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -26,18 +38,29 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
   const canExport = has("LIAISON_EXPORT");
   const showDeleted = canDelete && sp.status === "deleted";
   const view = sp.view === "board" || sp.view === "calendar" ? sp.view : "list";
-  const defaultStatus = view === "list" ? "open" : "all";
+  const defaultStatus = view === "list" && !sp.completed ? "open" : "all";
   const month = /^\d{4}-\d{2}$/.test(sp.month || "") ? (sp.month as string) : todayIST().slice(0, 7);
   const filters: TaskFilters = {
-    owner: (sp.owner as TaskFilters["owner"]) || defaultOwner,
+    owner: sp.owner || defaultOwner,
     status: sp.status || defaultStatus,
     project_id: sp.project,
     due: (sp.due as TaskFilters["due"]) || undefined,
+    authority: sp.authority,
+    approval: sp.approval,
+    priority: sp.priority,
+    created: sp.created,
+    completed: sp.completed,
     q: sp.q,
   };
+  const lookupsRes = await getLiaisonLookups();
+  const people = lookupsPeople(lookupsRes);
+  // A person picked from a chart may not be in the "Whose" list (left the module): keep them selectable.
+  const ownerOptions = [{ id: "me", label: "Mine" }, { id: "all", label: "Everyone's" }, ...people];
+  if (filters.owner && !ownerOptions.some((o) => o.id === filters.owner)) ownerOptions.push({ id: filters.owner, label: "Selected person" });
+  const rangeNote = rangeLabel("Created", sp.created) || rangeLabel("Done", sp.completed);
   const [res, lookups, deleted] = await Promise.all([
     showDeleted ? listLiaisonTasks({ ...filters, status: "all" }) : listLiaisonTasks(filters),
-    getLiaisonLookups(),
+    Promise.resolve(lookupsRes),
     showDeleted ? listDeletedLiaisonTasks() : Promise.resolve(null),
   ]);
   const canAdd = ctx.permissions.includes("LIAISON_TASK_CREATE") || ctx.permissions.includes("LIAISON_MANAGE");
@@ -65,17 +88,27 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
 
       <ListFilters
         action="/liaison/tasks"
-        hidden={{ view: view === "list" ? "" : view, month: view === "calendar" ? month : "" }}
+        hidden={{ view: view === "list" ? "" : view, month: view === "calendar" ? month : "", created: sp.created || "", completed: sp.completed || "" }}
         search={sp.q}
         searchPlaceholder="Search task titles"
         resultLabel={showDeleted ? `${deleted?.success ? deleted.data.length : 0} deleted` : `${rows.length} task${rows.length === 1 ? "" : "s"}`}
         fields={[
-          { name: "owner", label: "Whose", type: "select", value: filters.owner, defaultValue: defaultOwner, options: [{ id: "me", label: "Mine" }, { id: "all", label: "Everyone's" }] },
+          { name: "owner", label: "Whose", type: "select", value: filters.owner, defaultValue: defaultOwner, options: ownerOptions },
           { name: "status", label: "Status", type: "select", value: filters.status, defaultValue: defaultStatus, options: [{ id: "open", label: "All open" }, ...TASK_STATUSES.map((s) => ({ id: s, label: s })), { id: "all", label: "Any status" }, ...(canDelete ? [{ id: "deleted", label: "Deleted" }] : [])] },
           { name: "project", label: "Project", type: "select", value: sp.project, anyLabel: "Any project", options: lookups.success ? lookups.data.projects.map((p) => ({ id: p.id, label: p.name })) : [] },
-          { name: "due", label: "Due", type: "select", value: sp.due, anyLabel: "Any time", options: [{ id: "overdue", label: "Overdue" }, { id: "today", label: "Due today" }, { id: "week", label: "Next 7 days" }] },
+          { name: "due", label: "Due", type: "select", value: sp.due, anyLabel: "Any time", options: [{ id: "overdue", label: "Overdue" }, { id: "upcoming", label: "Not yet due" }, { id: "today", label: "Due today" }, { id: "week", label: "Next 7 days" }, { id: "fortnight", label: "Next 14 days" }, { id: "attention", label: "Needs attention" }] },
+          { name: "authority", label: "Authority", type: "select", value: sp.authority, anyLabel: "Any authority", options: [{ id: "none", label: "No authority" }, ...(lookups.success ? lookups.data.authorities.map((a) => ({ id: a.id, label: a.name })) : [])] },
+          { name: "priority", label: "Priority", type: "select", value: sp.priority, anyLabel: "Any priority", options: PRIORITIES.map((p) => ({ id: p, label: p })) },
+          { name: "approval", label: "Approval", type: "select", value: sp.approval, anyLabel: "Any", options: [{ id: "pending", label: "Waiting for approval" }] },
         ]}
       />
+
+      {rangeNote && (
+        <p className="flex flex-wrap items-center gap-2 text-[13px] text-subtle">
+          <span className="rounded-full border border-border bg-surface px-3 py-1">{rangeNote}</span>
+          <Link href={`/liaison/tasks?${new URLSearchParams(Object.entries(sp).filter(([k, v]) => k !== "created" && k !== "completed" && typeof v === "string" && v) as [string, string][]).toString()}`} className="text-primary hover:underline">Clear date range</Link>
+        </p>
+      )}
 
       {showDeleted ? (
         deleted && !deleted.success ? <ErrorState message={deleted.error} /> : <DeletedTasks rows={deleted?.success ? deleted.data : []} />

@@ -42,7 +42,10 @@ function Legend({ items }: { items: [string, string][] }) {
   );
 }
 
-function SimpleTable({ head, rows }: { head: string[]; rows: (string | number)[][] }) {
+type CellV = string | number | { v: string | number; href: string };
+const cellNode = (c: CellV) => (typeof c === "object" ? <Link href={c.href} className="hover:underline">{c.v}</Link> : c);
+
+function SimpleTable({ head, rows }: { head: string[]; rows: CellV[][] }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-[13px]">
@@ -57,7 +60,7 @@ function SimpleTable({ head, rows }: { head: string[]; rows: (string | number)[]
           {rows.map((r, i) => (
             <tr key={i} className="border-b border-border last:border-0">
               {r.map((c, j) => (
-                <td key={j} className={`py-2 pr-3 ${j ? "text-right tabular-nums" : "text-foreground"}`}>{c}</td>
+                <td key={j} className={`py-2 pr-3 ${j ? "text-right tabular-nums" : "text-foreground"}`}>{cellNode(c)}</td>
               ))}
             </tr>
           ))}
@@ -69,8 +72,8 @@ function SimpleTable({ head, rows }: { head: string[]; rows: (string | number)[]
 
 const empty = (msg: string) => <p className="py-8 text-center text-[13px] text-muted">{msg}</p>;
 
-/** Horizontal stacked bars (HTML): one row per item, segments with a 2px surface gap, hover shows the numbers. */
-function StackedBars({ data, keys }: { data: Record<string, string | number>[]; keys: [string, string, string][] }) {
+/** Horizontal stacked bars (HTML): one row per item, segments with a 2px surface gap, hover shows the numbers. Each row and segment opens its list. */
+function StackedBars({ data, keys, href }: { data: Record<string, string | number>[]; keys: [string, string, string][]; href: (row: Record<string, string | number>, key?: string) => string }) {
   const max = Math.max(1, ...data.map((r) => keys.reduce((n, [k]) => n + Number(r[k] || 0), 0)));
   return (
     <ul className="space-y-2.5">
@@ -78,14 +81,16 @@ function StackedBars({ data, keys }: { data: Record<string, string | number>[]; 
         const total = keys.reduce((n, [k]) => n + Number(r[k] || 0), 0);
         const tip = `${r.name}: ` + keys.map(([k, label]) => `${label} ${r[k]}`).join(", ");
         return (
-          <li key={String(r.name)} className="group grid grid-cols-[minmax(0,9rem)_1fr_2.5rem] items-center gap-3 text-[13px]" title={tip}>
-            <span className="truncate text-foreground">{String(r.name)}</span>
+          <li key={String(r.id ?? r.name)} className="group grid grid-cols-[minmax(0,9rem)_1fr_2.5rem] items-center gap-3 text-[13px]" title={tip}>
+            <Link href={href(r)} className="truncate text-foreground hover:underline">{String(r.name)}</Link>
             <span className="flex h-3.5 gap-[2px] overflow-hidden rounded" style={{ width: `${(total / max) * 100}%`, minWidth: total ? 6 : 0 }}>
               {keys.map(([k, label, color]) =>
-                Number(r[k]) > 0 ? <span key={k} aria-label={`${label} ${r[k]}`} className="h-full first:rounded-l last:rounded-r group-hover:opacity-90" style={{ flex: Number(r[k]), background: color }} /> : null
+                Number(r[k]) > 0 ? (
+                  <Link key={k} href={href(r, k)} aria-label={`${r.name}: ${label} ${r[k]}`} className="h-full first:rounded-l last:rounded-r hover:opacity-80" style={{ flex: Number(r[k]), background: color }} />
+                ) : null
               )}
             </span>
-            <span className="text-right tabular-nums text-subtle">{total}</span>
+            <Link href={href(r)} className="text-right tabular-nums text-subtle hover:underline">{total}</Link>
           </li>
         );
       })}
@@ -94,8 +99,9 @@ function StackedBars({ data, keys }: { data: Record<string, string | number>[]; 
 }
 
 /** Two-series weekly line chart in plain SVG, with a hover readout per week. */
-function TrendChart({ data }: { data: { label: string; created: number; completed: number }[] }) {
+function TrendChart({ data, link }: { data: { week: string; to: string; label: string; created: number; completed: number }[]; link: (kind: "created" | "completed", w: { week: string; to: string }) => string }) {
   const [hover, setHover] = useState<number | null>(null);
+  const [pinned, setPinned] = useState<number | null>(null);
   const W = 560, H = 190, L = 28, R = 24, T = 10, B = 24;
   const max = Math.max(1, ...data.flatMap((d) => [d.created, d.completed]));
   const top = Math.ceil(max / 2) * 2;
@@ -106,7 +112,7 @@ function TrendChart({ data }: { data: { label: string; created: number; complete
   const h = hover !== null ? data[hover] : null;
   return (
     <div className="relative">
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Tasks created and completed per week" onMouseLeave={() => setHover(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full cursor-pointer" role="img" aria-label="Tasks created and completed per week. Click a week to open its tasks." onMouseLeave={() => setHover(null)}>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="var(--border-subtle)" />
@@ -123,22 +129,35 @@ function TrendChart({ data }: { data: { label: string; created: number; complete
           <g key={i}>
             <circle cx={x(i)} cy={y(d.created)} r={4} fill={BLUE} stroke="var(--bg-surface)" strokeWidth={2} />
             <circle cx={x(i)} cy={y(d.completed)} r={4} fill={AMBER} stroke="var(--bg-surface)" strokeWidth={2} />
-            <rect x={x(i) - (W - L - R) / data.length / 2} y={T} width={(W - L - R) / data.length} height={H - T - B} fill="transparent" onMouseEnter={() => setHover(i)} />
+            <rect x={x(i) - (W - L - R) / data.length / 2} y={T} width={(W - L - R) / data.length} height={H - T - B} fill="transparent" onMouseEnter={() => setHover(i)} onClick={() => setPinned((p) => (p === i ? null : i))} />
           </g>
         ))}
       </svg>
-      {h && (
+      {h && pinned === null && (
         <div className="pointer-events-none absolute top-0 rounded-md border border-border bg-surface px-2.5 py-1.5 text-[12px] shadow-md" style={{ left: `${(x(hover!) / W) * 100}%`, transform: "translateX(-50%)" }}>
           <p className="font-semibold text-heading">Week of {h.label}</p>
           <p className="text-subtle">Created {h.created} · Completed {h.completed}</p>
+          <p className="text-muted">Click to open the tasks</p>
+        </div>
+      )}
+      {pinned !== null && data[pinned] && (
+        <div className="absolute top-0 z-10 rounded-md border border-border bg-surface px-3 py-2 text-[12.5px] shadow-md" style={{ left: `${(x(pinned) / W) * 100}%`, transform: "translateX(-50%)" }}>
+          <p className="font-semibold text-heading">Week of {data[pinned].label}</p>
+          <Link href={link("created", data[pinned])} className="block text-primary hover:underline">Created: {data[pinned].created} →</Link>
+          <Link href={link("completed", data[pinned])} className="block text-primary hover:underline">Completed: {data[pinned].completed} →</Link>
+          <button type="button" onClick={() => setPinned(null)} className="mt-1 text-muted hover:underline">Close</button>
         </div>
       )}
     </div>
   );
 }
 
-export function DashboardCharts({ a, showTeam }: { a: LiaisonAnalytics; showTeam: boolean }) {
+export function DashboardCharts({ a, showTeam, scope }: { a: LiaisonAnalytics; showTeam: boolean; scope: string }) {
   const openTotal = a.byStatus.reduce((n, s) => n + s.count, 0);
+  const T = (o: Record<string, string>) => `/liaison/tasks?${scope}&${new URLSearchParams(o).toString()}`;
+  const week = (kind: "created" | "completed", w: { week: string; to: string }) => T({ status: "all", [kind]: `${w.week}..${w.to}` });
+  // Segment keys → the list filter that matches them.
+  const seg = (k?: string): Record<string, string> => (k === "done" ? { status: "Done" } : k === "overdue" ? { status: "open", due: "overdue" } : k === "onTime" ? { status: "open", due: "upcoming" } : { status: "open" });
   const hasTrend = a.weekly.some((w) => w.created || w.completed);
 
   return (
@@ -146,12 +165,12 @@ export function DashboardCharts({ a, showTeam }: { a: LiaisonAnalytics; showTeam
       <Panel
         title="Work in and out"
         sub="Tasks created and completed per week, last 8 weeks"
-        table={<SimpleTable head={["Week of", "Created", "Completed"]} rows={a.weekly.map((w) => [w.label, w.created, w.completed])} />}
+        table={<SimpleTable head={["Week of", "Created", "Completed"]} rows={a.weekly.map((w) => [w.label, { v: w.created, href: week("created", w) }, { v: w.completed, href: week("completed", w) }])} />}
       >
         {hasTrend ? (
           <>
             <Legend items={[["Created", BLUE], ["Completed", AMBER]]} />
-            <TrendChart data={a.weekly} />
+            <TrendChart data={a.weekly} link={week} />
           </>
         ) : (
           empty("No tasks created or completed in the last 8 weeks.")
@@ -161,13 +180,13 @@ export function DashboardCharts({ a, showTeam }: { a: LiaisonAnalytics; showTeam
       <Panel
         title="Open tasks by status"
         sub={`${openTotal} open`}
-        table={<SimpleTable head={["Status", "Tasks"]} rows={a.byStatus.map((s) => [s.status, s.count])} />}
+        table={<SimpleTable head={["Status", "Tasks"]} rows={a.byStatus.map((s) => [s.status, { v: s.count, href: T({ status: s.status }) }])} />}
       >
         {openTotal ? (
           <ul className="space-y-3 py-1">
             {a.byStatus.map((s) => (
               <li key={s.status}>
-                <Link href={`/liaison/tasks?status=${encodeURIComponent(s.status)}`} className="group block">
+                <Link href={T({ status: s.status })} className="group block">
                   <span className="flex justify-between text-[13px]">
                     <span className="text-foreground group-hover:underline">{s.status}</span>
                     <span className="tabular-nums text-subtle">{s.count}</span>
@@ -187,12 +206,12 @@ export function DashboardCharts({ a, showTeam }: { a: LiaisonAnalytics; showTeam
       <Panel
         title="Open tasks by authority"
         sub="Where work is waiting, and how much of it is late"
-        table={<SimpleTable head={["Authority", "On time", "Overdue"]} rows={a.byAuthority.map((r) => [r.name, r.onTime, r.overdue])} />}
+        table={<SimpleTable head={["Authority", "On time", "Overdue"]} rows={a.byAuthority.map((r) => [r.name, { v: r.onTime, href: T({ authority: r.id, ...seg("onTime") }) }, { v: r.overdue, href: T({ authority: r.id, ...seg("overdue") }) }])} />}
       >
         {a.byAuthority.length ? (
           <>
             <Legend items={[["On time", BLUE], ["Overdue", LATE]]} />
-            <StackedBars data={a.byAuthority} keys={[["onTime", "On time", BLUE], ["overdue", "Overdue", LATE]]} />
+            <StackedBars data={a.byAuthority} keys={[["onTime", "On time", BLUE], ["overdue", "Overdue", LATE]]} href={(r, k) => T({ authority: String(r.id), ...seg(k) })} />
           </>
         ) : (
           empty("Nothing open.")
@@ -202,12 +221,12 @@ export function DashboardCharts({ a, showTeam }: { a: LiaisonAnalytics; showTeam
       <Panel
         title="Project health"
         sub="Every task in each project: done, open on time, overdue"
-        table={<SimpleTable head={["Project", "Done", "On time", "Overdue"]} rows={a.byProject.map((r) => [r.name, r.done, r.onTime, r.overdue])} />}
+        table={<SimpleTable head={["Project", "Done", "On time", "Overdue"]} rows={a.byProject.map((r) => [r.name, { v: r.done, href: T({ project: r.id, ...seg("done") }) }, { v: r.onTime, href: T({ project: r.id, ...seg("onTime") }) }, { v: r.overdue, href: T({ project: r.id, ...seg("overdue") }) }])} />}
       >
         {a.byProject.length ? (
           <>
             <Legend items={[["Done", DONE], ["On time", BLUE], ["Overdue", LATE]]} />
-            <StackedBars data={a.byProject} keys={[["done", "Done", DONE], ["onTime", "On time", BLUE], ["overdue", "Overdue", LATE]]} />
+            <StackedBars data={a.byProject} keys={[["done", "Done", DONE], ["onTime", "On time", BLUE], ["overdue", "Overdue", LATE]]} href={(r, k) => T({ project: String(r.id), ...(k ? seg(k) : { status: "all" }) })} />
           </>
         ) : (
           empty("No tasks yet.")
@@ -218,12 +237,12 @@ export function DashboardCharts({ a, showTeam }: { a: LiaisonAnalytics; showTeam
         <Panel
           title="Team workload"
           sub="Open tasks per owner"
-          table={<SimpleTable head={["Owner", "On time", "Overdue"]} rows={a.byOwner.map((r) => [r.name, r.onTime, r.overdue])} />}
+          table={<SimpleTable head={["Owner", "On time", "Overdue"]} rows={a.byOwner.map((r) => [r.name, { v: r.onTime, href: `/liaison/tasks?${new URLSearchParams({ owner: r.id, ...seg("onTime") })}` }, { v: r.overdue, href: `/liaison/tasks?${new URLSearchParams({ owner: r.id, ...seg("overdue") })}` }])} />}
         >
           {a.byOwner.length ? (
             <>
               <Legend items={[["On time", BLUE], ["Overdue", LATE]]} />
-              <StackedBars data={a.byOwner} keys={[["onTime", "On time", BLUE], ["overdue", "Overdue", LATE]]} />
+              <StackedBars data={a.byOwner} keys={[["onTime", "On time", BLUE], ["overdue", "Overdue", LATE]]} href={(r, k) => `/liaison/tasks?${new URLSearchParams({ owner: String(r.id), ...seg(k) })}`} />
             </>
           ) : (
             empty("Nothing open.")
