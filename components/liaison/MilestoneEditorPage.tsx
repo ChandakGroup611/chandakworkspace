@@ -1,0 +1,666 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "react-toastify";
+import { ArrowDown, ArrowUp, CheckCircle2, ChevronDown, ChevronUp, Copy, Diamond, FileText, Lock, Plus, ShieldCheck, Trash2, UserRound, X } from "lucide-react";
+import { AppButton } from "@/components/ui/AppButton";
+import { AppBadge } from "@/components/ui/AppBadge";
+import { InlineAlert } from "@/components/ui/feedback/States";
+import { saveLiaisonMilestone, type MilestoneDetail, type TemplateDetail } from "@/lib/actions/liaison";
+import { PRIORITIES, TASK_TYPES } from "@/lib/liaison/constants";
+import { addDaysYYYYMMDD, todayIST } from "@/lib/utils/date-utils";
+import { Field, StatusBadge, fieldClass, fmtDate } from "./bits";
+
+type Opt = { id: string; name: string };
+type DocDraft = { key: string; id: string | null; name: string; status: string | null };
+type StageDraft = {
+  key: string;
+  id: string | null;
+  name: string;
+  owner_id: string;
+  authority_id: string;
+  task_type: string;
+  planned_start: string;
+  planned_end: string;
+  depends_on: string[];
+  is_milestone: boolean;
+  needs_approval: boolean;
+  approver_id: string;
+  documents: DocDraft[];
+  docInput: string;
+  // Read-only facts about a saved stage.
+  status: string | null;
+  plan_status: string | null;
+  plan_note: string | null;
+  task: { id: string; task_no: number; status: string } | null;
+  locked: boolean;
+  dates_locked: boolean;
+};
+type Draft = { title: string; description: string; project_id: string; sub_project_id: string; liaison_type_id: string; owner_id: string; priority: string; start_date: string; stages: StageDraft[] };
+
+let keySeed = 0;
+const newKey = () => `n${Date.now().toString(36)}${(keySeed++).toString(36)}`;
+const s = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+
+function blankStage(owner = ""): StageDraft {
+  return { key: newKey(), id: null, name: "", owner_id: owner, authority_id: "", task_type: "Other", planned_start: "", planned_end: "", depends_on: [], is_milestone: false, needs_approval: false, approver_id: "", documents: [], docInput: "", status: null, plan_status: null, plan_note: null, task: null, locked: false, dates_locked: false };
+}
+
+function toDraft(m: MilestoneDetail | null, me: string, projects: Opt[]): Draft {
+  if (!m) return { title: "", description: "", project_id: projects.length === 1 ? projects[0].id : "", sub_project_id: "", liaison_type_id: "", owner_id: me, priority: "Medium", start_date: todayIST(), stages: [blankStage(me)] };
+  return {
+    title: m.title,
+    description: s(m.description),
+    project_id: m.project_id,
+    sub_project_id: s(m.sub_project_id),
+    liaison_type_id: s(m.liaison_type_id),
+    owner_id: s(m.owner_id),
+    priority: m.priority,
+    start_date: s(m.start_date),
+    stages: m.stages.map((x) => ({
+      key: x.key,
+      id: x.id,
+      name: x.name,
+      owner_id: s(x.owner_id),
+      authority_id: s(x.authority_id),
+      task_type: x.task_type || "Other",
+      planned_start: s(x.planned_start),
+      planned_end: s(x.planned_end),
+      depends_on: x.depends_on_keys,
+      is_milestone: x.is_milestone,
+      needs_approval: x.needs_approval,
+      approver_id: s(x.approver_id),
+      documents: x.documents.map((d) => ({ key: d.id, id: d.id, name: d.name, status: d.status })),
+      docInput: "",
+      status: x.status,
+      plan_status: x.plan_status,
+      plan_note: x.plan_note,
+      task: x.task,
+      locked: x.locked,
+      dates_locked: x.dates_locked,
+    })),
+  };
+}
+
+function move<T>(list: T[], i: number, dir: -1 | 1): T[] {
+  const j = i + dir;
+  if (j < 0 || j >= list.length) return list;
+  const out = [...list];
+  [out[i], out[j]] = [out[j], out[i]];
+  return out;
+}
+
+function Toggle({ checked, onChange, label, hint, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string; disabled?: boolean }) {
+  return (
+    <label className={`flex items-start gap-2.5 rounded-lg border px-3 py-2.5 ${disabled ? "opacity-60" : "cursor-pointer"} ${checked ? "border-primary/40 bg-primary/[0.04]" : "border-border"}`}>
+      <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span className="min-w-0">
+        <span className="block text-[13.5px] font-medium text-foreground">{label}</span>
+        {hint && <span className="block text-[12px] text-muted">{hint}</span>}
+      </span>
+    </label>
+  );
+}
+
+/** What happens to a stage when the milestone is saved, in plain words. */
+function stageOutcome(x: StageDraft, approverName: string | undefined): { text: string; tone: "success" | "warning" | "danger" | "info" | "neutral" } {
+  if (x.locked) return { text: `Stage ${s(x.status).toLowerCase()}`, tone: "neutral" };
+  if (x.task) return { text: `Task T-${x.task.task_no}`, tone: "info" };
+  if (x.needs_approval) {
+    if (x.plan_status === "Pending") return { text: `Waiting for ${approverName || "approval"}`, tone: "warning" };
+    if (x.plan_status === "Rejected") return { text: "Sent back", tone: "danger" };
+    return { text: "Goes for approval", tone: "warning" };
+  }
+  return { text: "Task made on save", tone: "success" };
+}
+
+/** Create or change a milestone: its details, then its stages, each with who does it, dates, documents and approval. */
+export function MilestoneEditorPage({
+  milestone,
+  me,
+  projects,
+  subProjects,
+  types,
+  authorities,
+  people,
+  templates,
+}: {
+  milestone: MilestoneDetail | null;
+  me: string;
+  projects: Opt[];
+  subProjects: { id: string; project_id: string; name: string }[];
+  types: Opt[];
+  authorities: Opt[];
+  people: Opt[];
+  templates: TemplateDetail[];
+}) {
+  const router = useRouter();
+  const [d, setD] = useState<Draft>(() => toDraft(milestone, me, projects));
+  const [open, setOpen] = useState<string | null>(() => (milestone ? null : d.stages[0]?.key ?? null));
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [tried, setTried] = useState(false);
+  const [reason, setReason] = useState("");
+  const [templateId, setTemplateId] = useState("");
+  const bad = (empty: boolean) => (tried && empty ? `${fieldClass.replace("border-border", "border-danger")} ring-1 ring-danger/30` : fieldClass);
+  const personName = useMemo(() => new Map(people.map((p) => [p.id, p.name])), [people]);
+  const cancelHref = milestone ? `/liaison/cases/${milestone.id}` : "/liaison/milestones";
+
+  const setStage = (key: string, patch: Partial<StageDraft>) => setD((p) => ({ ...p, stages: p.stages.map((x) => (x.key === key ? { ...x, ...patch } : x)) }));
+  const posOf = (key: string) => d.stages.findIndex((x) => x.key === key) + 1;
+
+  // A saved stage whose dates moved needs a reason, as everywhere else in Liaison.
+  const datesMoved = useMemo(() => {
+    if (!milestone) return false;
+    const byId = new Map(milestone.stages.map((x) => [x.id, x]));
+    return d.stages.some((x) => {
+      const o = x.id ? byId.get(x.id) : null;
+      return o && !x.locked && ((o.planned_start && o.planned_start !== x.planned_start && x.planned_start) || (o.planned_end && o.planned_end !== x.planned_end));
+    });
+  }, [d.stages, milestone]);
+
+  const summary = useMemo(() => {
+    const live = d.stages.filter((x) => !x.locked);
+    const target = d.stages.reduce((m, x) => (x.planned_end && x.planned_end > m ? x.planned_end : m), "");
+    return {
+      stages: d.stages.length,
+      tasksNow: live.filter((x) => !x.task && !x.needs_approval).length,
+      approvals: live.filter((x) => !x.task && x.needs_approval && x.plan_status !== "Pending").length,
+      waiting: live.filter((x) => !x.task && x.needs_approval && x.plan_status === "Pending").length,
+      documents: d.stages.reduce((n, x) => n + x.documents.length, 0),
+      keyMilestones: d.stages.filter((x) => x.is_milestone).length,
+      target,
+    };
+  }, [d.stages]);
+
+  function problems(): { message: string; key?: string }[] {
+    const out: { message: string; key?: string }[] = [];
+    if (!d.title.trim()) out.push({ message: "Add a milestone name." });
+    if (!d.project_id) out.push({ message: "Choose a project." });
+    if (!d.start_date) out.push({ message: "Choose a start date." });
+    if (!d.stages.length) out.push({ message: "Add at least one stage." });
+    d.stages.forEach((x, i) => {
+      if (x.locked) return;
+      const n = i + 1;
+      if (!x.name.trim()) out.push({ key: x.key, message: `Stage ${n}: add a stage name.` });
+      if (!x.owner_id) out.push({ key: x.key, message: `Stage ${n}: choose who does it.` });
+      if (!x.planned_end) out.push({ key: x.key, message: `Stage ${n}: choose a due date.` });
+      if (x.planned_start && x.planned_end && x.planned_end < x.planned_start) out.push({ key: x.key, message: `Stage ${n}: the due date is before the start date.` });
+      if (x.needs_approval && !x.approver_id) out.push({ key: x.key, message: `Stage ${n}: choose whose approval it needs.` });
+    });
+    if (datesMoved && !reason.trim()) out.push({ message: "Give a reason for moving the dates of saved stages." });
+    return out;
+  }
+
+  async function save() {
+    setError(null);
+    setTried(true);
+    const first = problems()[0];
+    if (first) {
+      if (first.key) setOpen(first.key);
+      return setError(first.message);
+    }
+    setSaving(true);
+    const res = await saveLiaisonMilestone(
+      {
+        title: d.title,
+        description: d.description,
+        project_id: d.project_id,
+        sub_project_id: d.sub_project_id || null,
+        liaison_type_id: d.liaison_type_id || null,
+        owner_id: d.owner_id || null,
+        priority: d.priority,
+        start_date: d.start_date,
+        reason,
+        stages: d.stages.map((x) => ({
+          id: x.id,
+          key: x.key,
+          name: x.name,
+          owner_id: x.owner_id || null,
+          authority_id: x.authority_id || null,
+          task_type: x.task_type,
+          planned_start: x.planned_start || null,
+          planned_end: x.planned_end || null,
+          depends_on_keys: x.depends_on.filter((k) => posOf(k) > 0 && posOf(k) < posOf(x.key)),
+          is_milestone: x.is_milestone,
+          needs_approval: x.needs_approval,
+          approver_id: x.needs_approval ? x.approver_id || null : null,
+          documents: x.documents.map((doc) => ({ id: doc.id, name: doc.name })),
+        })),
+      },
+      milestone?.id
+    );
+    setSaving(false);
+    if (!res.success) return setError(res.error);
+    const bits = [res.data.tasks_made ? `${res.data.tasks_made} task${res.data.tasks_made === 1 ? "" : "s"} made` : "", res.data.sent_for_approval ? `${res.data.sent_for_approval} sent for approval` : ""].filter(Boolean);
+    toast.success(`${milestone ? "Milestone saved" : `Milestone ${res.data.case_no} created`}${bits.length ? `. ${bits.join(", ")}.` : ""}`);
+    router.push(`/liaison/cases/${res.data.id}`);
+    router.refresh();
+  }
+
+  function addStage() {
+    const prev = d.stages[d.stages.length - 1];
+    const st = blankStage(prev?.owner_id || d.owner_id);
+    if (prev && !prev.locked) st.depends_on = [prev.key];
+    setD((p) => ({ ...p, stages: [...p.stages, st] }));
+    setOpen(st.key);
+  }
+  function copyStage(key: string) {
+    const src = d.stages.find((x) => x.key === key);
+    if (!src) return;
+    const st: StageDraft = { ...src, key: newKey(), id: null, name: `${src.name} (copy)`, documents: src.documents.map((doc) => ({ ...doc, key: newKey(), id: null, status: null })), status: null, plan_status: null, plan_note: null, task: null, locked: false, dates_locked: false };
+    setD((p) => {
+      const i = p.stages.findIndex((x) => x.key === key);
+      const out = [...p.stages];
+      out.splice(i + 1, 0, st);
+      return { ...p, stages: out };
+    });
+    setOpen(st.key);
+  }
+  function removeStage(key: string) {
+    setD((p) => ({ ...p, stages: p.stages.filter((x) => x.key !== key).map((x) => ({ ...x, depends_on: x.depends_on.filter((k) => k !== key) })) }));
+  }
+  function addDoc(key: string) {
+    const st = d.stages.find((x) => x.key === key);
+    const name = st?.docInput.trim();
+    if (!st || !name) return;
+    setStage(key, { documents: [...st.documents, { key: newKey(), id: null, name, status: null }], docInput: "" });
+  }
+
+  /** Fills the stages from a saved route: dates follow one after another from the start date (calendar days; adjust as needed). */
+  function copyFromTemplate(id: string) {
+    setTemplateId(id);
+    const t = templates.find((x) => x.id === id);
+    if (!t) return;
+    const start = d.start_date || todayIST();
+    const keyBySeq = new Map<number, string>();
+    const endByKey = new Map<string, string>();
+    let last = "";
+    const stages: StageDraft[] = t.stages
+      .filter((x) => !x.unscheduled)
+      .map((x) => {
+        const st = blankStage(s(x.default_owner_id) || d.owner_id);
+        keyBySeq.set(x.seq, st.key);
+        const deps = (x.depends_on_seqs || []).map((q) => keyBySeq.get(q)).filter((k): k is string => !!k);
+        const after = deps.length ? deps.map((k) => endByKey.get(k) || "").reduce((m, v) => (v > m ? v : m), "") : last;
+        const ps = x.start_offset_days !== null && x.start_offset_days !== undefined ? addDaysYYYYMMDD(start, Number(x.start_offset_days)) || start : after ? addDaysYYYYMMDD(after, 1) || after : start;
+        const pe = addDaysYYYYMMDD(ps, Math.max(1, Number(x.default_days) || 1) - 1) || ps;
+        endByKey.set(st.key, pe);
+        if (!last || pe > last) last = pe;
+        return {
+          ...st,
+          name: x.name,
+          authority_id: s(x.authority_id),
+          planned_start: ps,
+          planned_end: pe,
+          depends_on: deps,
+          is_milestone: Boolean(x.is_milestone),
+          needs_approval: false,
+          documents: t.documents.filter((doc) => doc.stage_seq === x.seq).map((doc) => ({ key: newKey(), id: null, name: doc.name, status: null })),
+        };
+      });
+    if (!stages.length) return;
+    setD((p) => ({ ...p, title: p.title || t.name, liaison_type_id: p.liaison_type_id || s(t.liaison_type_id), stages }));
+    setOpen(null);
+    toast.info(`${stages.length} stages copied from "${t.name}". Check each date and owner, and tick approval where needed.`);
+  }
+
+  const subs = subProjects.filter((x) => x.project_id === d.project_id);
+
+  return (
+    <div className="pb-24 lg:pb-0">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0 space-y-4">
+          {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+
+          <section className="rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-[15px] font-semibold text-heading">1. Milestone</h2>
+              <p className="text-[12px] text-muted">
+                Fields marked <span className="text-danger-text">*</span> are required.
+              </p>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Milestone name" required className="sm:col-span-2">
+                <input className={bad(!d.title.trim())} aria-invalid={tried && !d.title.trim()} value={d.title} onChange={(e) => setD((p) => ({ ...p, title: e.target.value }))} placeholder="NOC from BMC for Tower A" />
+              </Field>
+              <Field label="Project" required>
+                <select className={bad(!d.project_id)} aria-invalid={tried && !d.project_id} value={d.project_id} disabled={Boolean(milestone)} onChange={(e) => setD((p) => ({ ...p, project_id: e.target.value, sub_project_id: "" }))}>
+                  <option value="">Choose a project</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Sub-project">
+                <select className={fieldClass} value={d.sub_project_id} disabled={!subs.length} onChange={(e) => setD((p) => ({ ...p, sub_project_id: e.target.value }))}>
+                  <option value="">{subs.length ? "Whole project" : "No sub-projects"}</option>
+                  {subs.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Milestone owner" hint="Answers for the whole milestone.">
+                <select className={fieldClass} value={d.owner_id} onChange={(e) => setD((p) => ({ ...p, owner_id: e.target.value }))}>
+                  {people.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Liaison type">
+                <select className={fieldClass} value={d.liaison_type_id} onChange={(e) => setD((p) => ({ ...p, liaison_type_id: e.target.value }))}>
+                  <option value="">No type</option>
+                  {types.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Start date" required>
+                <input type="date" className={bad(!d.start_date)} aria-invalid={tried && !d.start_date} value={d.start_date} onChange={(e) => setD((p) => ({ ...p, start_date: e.target.value }))} />
+              </Field>
+              <Field label="Priority">
+                <select className={fieldClass} value={d.priority} onChange={(e) => setD((p) => ({ ...p, priority: e.target.value }))}>
+                  {PRIORITIES.map((p) => (
+                    <option key={p}>{p}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="What it delivers" className="sm:col-span-2">
+                <textarea className={`${fieldClass} h-20 resize-none py-2`} value={d.description} onChange={(e) => setD((p) => ({ ...p, description: e.target.value }))} placeholder="Signed NOC from BMC, needed before the plinth inspection" />
+              </Field>
+              {!milestone && templates.length > 0 && (
+                <Field label="Copy stages from a saved route" hint="Optional. Fills the stages below; you can change everything." className="sm:col-span-2">
+                  <select className={fieldClass} value={templateId} onChange={(e) => copyFromTemplate(e.target.value)}>
+                    <option value="">Start from blank</option>
+                    {templates.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} ({t.stages.length} stages)
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
+            <div className="mb-3">
+              <h2 className="text-[15px] font-semibold text-heading">2. Stages</h2>
+              <p className="text-[12.5px] text-muted">Each stage becomes a task for the person doing it. A stage that needs approval goes to the approver first, and its task is made once approved.</p>
+            </div>
+            <ol className="space-y-2.5">
+              {d.stages.map((x, i) => {
+                const isOpen = open === x.key;
+                const deps = x.depends_on.map((k) => posOf(k)).filter((n) => n > 0 && n < i + 1).sort((a, b) => a - b);
+                const outcome = stageOutcome(x, x.approver_id ? personName.get(x.approver_id) : undefined);
+                const invalid = tried && !x.locked && (!x.name.trim() || !x.owner_id || !x.planned_end || (x.needs_approval && !x.approver_id));
+                return (
+                  <li key={x.key} className={`rounded-xl border ${invalid ? "border-danger" : isOpen ? "border-primary/40 shadow-sm" : "border-border"} bg-surface`}>
+                    <div className="flex items-center gap-3 px-3 py-2.5 sm:px-4">
+                      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold tabular-nums ${x.is_milestone ? "bg-accent-soft text-accent-soft-text" : "bg-sunken text-subtle"}`}>{i + 1}</span>
+                      <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setOpen(isOpen ? null : x.key)} aria-expanded={isOpen}>
+                        <span className="flex items-center gap-2">
+                          <span className="truncate text-[14px] font-semibold text-foreground">{x.name || <span className="font-normal text-muted">Unnamed stage</span>}</span>
+                          <AppBadge variant={outcome.tone}>{outcome.text}</AppBadge>
+                        </span>
+                        <span className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12.5px] text-muted">
+                          <span className="inline-flex items-center gap-1">
+                            <UserRound className="h-3.5 w-3.5" aria-hidden />
+                            {x.owner_id ? personName.get(x.owner_id) || "—" : "No one yet"}
+                          </span>
+                          <span className="tabular-nums">{x.planned_end ? `Due ${fmtDate(x.planned_end)}` : "No due date"}</span>
+                          {deps.length > 0 && <span>After stage {deps.join(", ")}</span>}
+                          {x.documents.length > 0 && (
+                            <span className="inline-flex items-center gap-1">
+                              <FileText className="h-3.5 w-3.5" aria-hidden />
+                              {x.documents.length} document{x.documents.length === 1 ? "" : "s"}
+                            </span>
+                          )}
+                          {x.is_milestone && (
+                            <span className="inline-flex items-center gap-1 text-accent-soft-text">
+                              <Diamond className="h-3.5 w-3.5" aria-hidden /> Key milestone
+                            </span>
+                          )}
+                          {x.needs_approval && (
+                            <span className="inline-flex items-center gap-1 text-warning-text">
+                              <ShieldCheck className="h-3.5 w-3.5" aria-hidden /> {x.approver_id ? personName.get(x.approver_id) : "Approval"}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                      <span className="flex shrink-0 items-center gap-0.5">
+                        <AppButton size="icon" variant="ghost" aria-label={`Move stage ${i + 1} up`} disabled={i === 0} onClick={() => setD((p) => ({ ...p, stages: move(p.stages, i, -1) }))}>
+                          <ArrowUp className="h-4 w-4" />
+                        </AppButton>
+                        <AppButton size="icon" variant="ghost" aria-label={`Move stage ${i + 1} down`} disabled={i === d.stages.length - 1} onClick={() => setD((p) => ({ ...p, stages: move(p.stages, i, 1) }))}>
+                          <ArrowDown className="h-4 w-4" />
+                        </AppButton>
+                        <AppButton size="icon" variant="ghost" aria-label={isOpen ? `Close stage ${i + 1}` : `Edit stage ${i + 1}`} onClick={() => setOpen(isOpen ? null : x.key)}>
+                          {isOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                        </AppButton>
+                      </span>
+                    </div>
+
+                    {isOpen && x.locked && (
+                      <div className="flex items-center gap-2 border-t border-border px-4 py-3 text-[13px] text-muted">
+                        <Lock className="h-4 w-4" aria-hidden /> This stage is {s(x.status).toLowerCase()}, so it stays as it is. You can still move it up or down.
+                      </div>
+                    )}
+
+                    {isOpen && !x.locked && (
+                      <div className="space-y-4 border-t border-border px-3 py-4 sm:px-4">
+                        {x.plan_status === "Rejected" && x.plan_note && <InlineAlert tone="danger">Sent back: {x.plan_note}. Saving sends it for approval again.</InlineAlert>}
+                        {x.task && (
+                          <p className="text-[12.5px] text-muted">
+                            Its task is{" "}
+                            <Link href={`/liaison/tasks/${x.task.id}`} className="font-medium text-primary hover:underline">
+                              T-{x.task.task_no}
+                            </Link>{" "}
+                            ({x.task.status.toLowerCase()}). Changes here are passed on to the task.
+                          </p>
+                        )}
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <Field label="Stage name" required className="sm:col-span-2">
+                            <input className={bad(!x.name.trim())} aria-invalid={tried && !x.name.trim()} value={x.name} onChange={(e) => setStage(x.key, { name: e.target.value })} placeholder="Submit NOC application to BMC" autoFocus={!x.name} />
+                          </Field>
+                          <Field label="Who does it" required hint="Their task is made from this stage.">
+                            <select className={bad(!x.owner_id)} aria-invalid={tried && !x.owner_id} value={x.owner_id} onChange={(e) => setStage(x.key, { owner_id: e.target.value })}>
+                              <option value="">Choose a person</option>
+                              {people.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.name}
+                                </option>
+                              ))}
+                            </select>
+                          </Field>
+                          <Field label="Task type">
+                            <select className={fieldClass} value={x.task_type} onChange={(e) => setStage(x.key, { task_type: e.target.value })}>
+                              {TASK_TYPES.map((t) => (
+                                <option key={t}>{t}</option>
+                              ))}
+                            </select>
+                          </Field>
+                          <Field label="Start date" hint="Leave blank to start after the stages it waits for.">
+                            <input type="date" className={fieldClass} value={x.planned_start} disabled={x.dates_locked} onChange={(e) => setStage(x.key, { planned_start: e.target.value })} />
+                          </Field>
+                          <Field label="Due date" required hint={x.dates_locked ? "Extended. Change it with Extend on the milestone page." : undefined}>
+                            <input type="date" className={bad(!x.planned_end)} aria-invalid={tried && !x.planned_end} value={x.planned_end} disabled={x.dates_locked} onChange={(e) => setStage(x.key, { planned_end: e.target.value })} />
+                          </Field>
+                          <Field label="Authority" className="sm:col-span-2">
+                            <select className={fieldClass} value={x.authority_id} onChange={(e) => setStage(x.key, { authority_id: e.target.value })}>
+                              <option value="">No authority</option>
+                              {authorities.map((a) => (
+                                <option key={a.id} value={a.id}>
+                                  {a.name}
+                                </option>
+                              ))}
+                            </select>
+                          </Field>
+                        </div>
+
+                        {i > 0 && (
+                          <fieldset className="space-y-2">
+                            <legend className="text-[12px] font-medium text-subtle">Starts after</legend>
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              {d.stages.slice(0, i).map((o, k) => (
+                                <label key={o.key} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[13.5px] ${x.depends_on.includes(o.key) ? "border-primary/40 bg-primary/[0.04]" : "border-border"}`}>
+                                  <input
+                                    type="checkbox"
+                                    className="h-4 w-4 accent-primary"
+                                    checked={x.depends_on.includes(o.key)}
+                                    onChange={(e) => setStage(x.key, { depends_on: e.target.checked ? [...x.depends_on, o.key] : x.depends_on.filter((y) => y !== o.key) })}
+                                  />
+                                  <span className="min-w-0 truncate">
+                                    <span className="tabular-nums text-muted">{k + 1}.</span> {o.name || "Unnamed stage"}
+                                  </span>
+                                </label>
+                              ))}
+                            </div>
+                          </fieldset>
+                        )}
+
+                        <fieldset className="space-y-2">
+                          <legend className="text-[12px] font-medium text-subtle">Documents for this stage</legend>
+                          <p className="text-[12px] text-muted">They go on the milestone's document list and on the task's checklist.</p>
+                          {x.documents.length > 0 && (
+                            <ul className="flex flex-wrap gap-1.5">
+                              {x.documents.map((doc) => (
+                                <li key={doc.key} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface py-0.5 pl-2.5 pr-1 text-[13px]">
+                                  <FileText className="h-3.5 w-3.5 text-muted" aria-hidden />
+                                  {doc.name}
+                                  {doc.status && <span className="text-[12px] text-muted">· {doc.status.toLowerCase()}</span>}
+                                  <button type="button" className="rounded-full p-0.5 text-muted hover:bg-sunken hover:text-foreground" aria-label={`Remove ${doc.name}`} onClick={() => setStage(x.key, { documents: x.documents.filter((y) => y.key !== doc.key) })}>
+                                    <X className="h-3.5 w-3.5" />
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          <div className="flex gap-2">
+                            <input
+                              className={fieldClass}
+                              aria-label="Document name"
+                              value={x.docInput}
+                              onChange={(e) => setStage(x.key, { docInput: e.target.value })}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  addDoc(x.key);
+                                }
+                              }}
+                              placeholder="Society NOC"
+                            />
+                            <AppButton variant="outline" leftIcon={<Plus className="h-4 w-4" />} onClick={() => addDoc(x.key)} disabled={!x.docInput.trim()}>
+                              Add
+                            </AppButton>
+                          </div>
+                        </fieldset>
+
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <Toggle checked={x.is_milestone} onChange={(v) => setStage(x.key, { is_milestone: v })} label="Key milestone" hint="A moment management follows on the dashboard." />
+                          <Toggle checked={x.needs_approval} onChange={(v) => setStage(x.key, { needs_approval: v })} label="Needs approval" hint="The approver approves before the task is made, and signs it off when done." />
+                        </div>
+                        {x.needs_approval && (
+                          <Field label="Whose approval" required hint="Their role needs “Approve milestone stages”.">
+                            <select className={bad(!x.approver_id)} aria-invalid={tried && !x.approver_id} value={x.approver_id} onChange={(e) => setStage(x.key, { approver_id: e.target.value })}>
+                              <option value="">Choose the approver</option>
+                              {people.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.name}
+                                </option>
+                              ))}
+                            </select>
+                          </Field>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
+                          <AppButton size="sm" variant="ghost" leftIcon={<Copy className="h-4 w-4" />} onClick={() => copyStage(x.key)}>
+                            Copy stage
+                          </AppButton>
+                          <AppButton size="sm" variant="ghost" leftIcon={<Trash2 className="h-4 w-4" />} disabled={d.stages.length === 1 || Boolean(x.task)} onClick={() => removeStage(x.key)}>
+                            Remove stage
+                          </AppButton>
+                          <AppButton size="sm" variant="secondary" leftIcon={<CheckCircle2 className="h-4 w-4" />} onClick={() => setOpen(null)}>
+                            Done
+                          </AppButton>
+                        </div>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+            <AppButton className="mt-3" variant="outline" leftIcon={<Plus className="h-4 w-4" />} onClick={addStage}>
+              Add stage
+            </AppButton>
+          </section>
+
+          {datesMoved && (
+            <section className="rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
+              <Field label="Reason for moving dates" required hint="Saved stages have new dates. The reason goes in the milestone's history.">
+                <input className={bad(!reason.trim())} aria-invalid={tried && !reason.trim()} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="BMC asked for a revised drawing" />
+              </Field>
+            </section>
+          )}
+        </div>
+
+        <aside className="space-y-3">
+          <div className="space-y-3 rounded-xl border border-border bg-surface p-4 shadow-sm lg:sticky lg:top-4">
+            <h2 className="text-[15px] font-semibold text-heading">On save</h2>
+            <p className="truncate text-[13.5px] font-medium text-foreground">{d.title || <span className="text-muted">No name yet</span>}</p>
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-2.5 text-[13px]">
+              {(
+                [
+                  ["Stages", summary.stages],
+                  ["Target", summary.target ? fmtDate(summary.target) : "—"],
+                  ["Tasks made now", summary.tasksNow],
+                  ["Go for approval", summary.approvals],
+                  ...(summary.waiting ? ([["Still waiting", summary.waiting]] as const) : []),
+                  ["Documents", summary.documents],
+                  ["Key milestones", summary.keyMilestones],
+                ] as const
+              ).map(([k, v]) => (
+                <div key={k}>
+                  <dt className="text-[12px] text-muted">{k}</dt>
+                  <dd className="font-semibold tabular-nums text-foreground">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            {milestone && (
+              <div className="flex items-center gap-2 text-[12.5px] text-muted">
+                Status <StatusBadge status={milestone.status} />
+              </div>
+            )}
+            <div className="hidden gap-2 lg:flex">
+              <AppButton variant="secondary" className="flex-1" onClick={() => router.push(cancelHref)}>
+                Cancel
+              </AppButton>
+              <AppButton className="flex-1" onClick={save} isLoading={saving}>
+                {milestone ? "Save" : "Create milestone"}
+              </AppButton>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <div className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur lg:hidden" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}>
+        <AppButton variant="secondary" className="flex-1" onClick={() => router.push(cancelHref)}>
+          Cancel
+        </AppButton>
+        <AppButton className="flex-1" onClick={save} isLoading={saving}>
+          {milestone ? "Save" : "Create milestone"}
+        </AppButton>
+      </div>
+    </div>
+  );
+}

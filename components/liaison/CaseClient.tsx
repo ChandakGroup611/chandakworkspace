@@ -31,6 +31,7 @@ import { todayIST } from "@/lib/utils/date-utils";
 import { addDaysCalendar, diffDaysCalendar, extractDateExtension } from "@/lib/utils/date-extension";
 import { DueDateCell } from "@/components/ui/data";
 import { Field, StatusBadge, fieldClass, fmtDate, fmtDateTime } from "./bits";
+import { StageDecisionButtons } from "./StageApprovals";
 
 const opts = (list: { id: string; label: string }[], empty: string) => [<option key="" value="">{empty}</option>, ...list.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)];
 
@@ -760,13 +761,28 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
                       <p className="mt-0.5 text-[12.5px] text-success-text">
                         Approved {fmtDate(s.approved_at)}{s.approved_by_name ? ` by ${s.approved_by_name}` : ""}
                       </p>
-                    ) : needsApproval && !closed ? (
+                    ) : needsApproval && !closed && s.task_id ? (
+                      <p className="mt-0.5 text-[12.5px] text-muted">{s.approver_name ? `${s.approver_name} signs it off` : "Signed off"} when its task is approved and done</p>
+                    ) : needsApproval && !closed && !s.plan_status ? (
                       <p className="mt-0.5 text-[12.5px] text-warning-text">Needs approval before it is done</p>
                     ) : null}
+                    {s.plan_status === "Pending" && !closed && (
+                      <p className="mt-0.5 text-[12.5px] text-warning-text">Waiting for {s.approver_name || "approval"} to approve. Its task is made once approved.</p>
+                    )}
+                    {s.plan_status === "Rejected" && !closed && (
+                      <p className="mt-0.5 text-[12.5px] text-danger-text">
+                        Sent back by {s.approver_name || "the approver"}: {s.plan_note || "no reason given"}
+                      </p>
+                    )}
                     {s.remarks ? <p className="mt-1 text-[12.5px] text-subtle">{s.remarks}</p> : null}
+                    {s.plan_status === "Pending" && !closed && detail.can_stage_approve && s.approver_id === detail.me && (
+                      <div className="mt-2">
+                        <StageDecisionButtons stageId={s.id} name={s.name} compact />
+                      </div>
+                    )}
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                    {detail.can_approve && waitingApproval && !closed && (
+                    {detail.can_approve && waitingApproval && !closed && !s.task_id && !s.plan_status && (
                       <AppButton size="sm" variant="secondary" disabled={pending} leftIcon={<CheckCircle2 className="h-4 w-4" />} onClick={async () => { if (await confirmAction({ title: `Approve stage ${s.seq}?`, description: `"${s.name}" can then be marked done.`, confirmLabel: "Approve" })) act(s.id, { approve: true }, `Stage ${s.seq} approved`); }}>
                         Approve
                       </AppButton>
