@@ -6,7 +6,9 @@ import { CaseEditButton, CaseHistory, CaseStatusSelect, ReplanButton, StageList 
 import { Card, DueChip, StatusBadge, fmtDate } from "@/components/liaison/bits";
 import { DueDateCell } from "@/components/ui/data";
 import { extractDateExtension } from "@/lib/utils/date-extension";
-import { Avatar, RecordHero, StageStepper } from "@/components/liaison/RecordHero";
+import { Avatar, RecordHero } from "@/components/liaison/RecordHero";
+import { MilestoneTracker, type StepCheck, type StepPanel } from "@/components/liaison/MilestoneTracker";
+import { addDays, buildTracker } from "@/lib/liaison/tracker";
 import { MoreMenu } from "@/components/liaison/MoreMenu";
 import { todayIST } from "@/lib/utils/date-utils";
 import { CaseTimeline } from "@/components/liaison/CaseTimeline";
@@ -38,6 +40,59 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
     people: lookups.success ? lookups.data.people.map((p) => ({ id: p.id, label: p.name })) : [],
     tasks: d.tasks.map((t) => ({ id: t.id, label: `T-${t.task_no} · ${t.title}` })),
   };
+
+  // Step tracker: when each waiting step went to its authority (latest audit entry per stage).
+  const today = todayIST();
+  const waitingSince: Record<string, string> = {};
+  for (const h of d.history) {
+    if (h.entity_type !== "stage" || h.new_display !== "Waiting on authority") continue;
+    const seq = Number(/^Stage (\d+)\b/.exec(h.field_label || "")?.[1]);
+    const st = d.stages.find((x) => x.seq === seq);
+    if (st && !waitingSince[st.id]) waitingSince[st.id] = h.created_at.slice(0, 10);
+  }
+  const tracker = buildTracker(d.stages, today, waitingSince);
+  const str = (v: unknown) => (v === null || v === undefined || v === "" ? null : String(v));
+  const checksFor = (stageId: string): StepCheck[] => {
+    if (!regs.success) return [];
+    const r = regs.data;
+    const mine = (rows: Record<string, unknown>[]) => rows.filter((x) => x.stage_id === stageId);
+    return [
+      ...mine(r.documents).map((x) => ({ label: `${str(x.name) || "Document"}${str(x.status) ? ` · ${x.status}` : ""}`, kind: "Document", ok: ["Collected", "Submitted", "Accepted"].includes(String(x.status)) })),
+      ...mine(r.letters).map((x) => ({ label: `${x.direction === "In" || x.direction === "Inward" ? "Letter received" : "Letter sent"}: ${str(x.subject) || str(x.ref_no) || "untitled"}`, kind: "Letter", ok: true })),
+      ...mine(r.payments).map((x) => ({ label: `${str(x.purpose) || "Payment"}${x.amount ? ` ₹${Number(x.amount).toLocaleString("en-IN")}` : ""}`, kind: "Payment", ok: x.status === "Paid" })),
+      ...mine(r.followups).map((x) => ({ label: `${str(x.kind) || "Visit"}${x.held_on ? ` on ${fmtDate(String(x.held_on))}` : ""}${str(x.outcome) ? `: ${x.outcome}` : ""}`, kind: "Follow-up", ok: true })),
+    ];
+  };
+  const panels: Record<string, StepPanel> = {};
+  for (const s of d.stages) {
+    const t = tracker.steps.find((x) => x.id === s.id)!;
+    const closed = s.status === "Done" || s.status === "Skipped";
+    const plan = s.planned_start && s.planned_end ? `${fmtShort(s.planned_start)} – ${fmtDate(s.planned_end)}` : s.planned_end ? `By ${fmtDate(s.planned_end)}` : "Not planned";
+    let actual = "On plan";
+    let actualLate = false;
+    if (s.status === "Skipped") actual = "Skipped";
+    else if (closed) {
+      actual = s.actual_end ? `Done ${fmtDate(s.actual_end)}` : "Done";
+      actualLate = t.lateDays > 0;
+    } else if (t.isCurrent && t.lateDays > 0) {
+      actual = `${t.lateDays} day${t.lateDays === 1 ? "" : "s"} past plan`;
+      actualLate = true;
+    } else if (!t.isCurrent && s.planned_end && tracker.slipDays > 0) {
+      actual = `Forecast ${fmtDate(addDays(s.planned_end, tracker.slipDays))}`;
+      actualLate = true;
+    } else if (!s.planned_end) actual = "No date yet";
+    panels[s.id] = {
+      authority: s.plan_status === "Pending" ? (s.approver_name ? `Approver ${s.approver_name}` : "Needs approval") : s.authority_name,
+      owner: s.owner_name || s.responsible_party,
+      plan,
+      actual,
+      actualLate,
+      since: t.since ? fmtDate(t.since) : null,
+      checks: checksFor(s.id),
+      taskHref: s.task_id ? `/liaison/tasks/${s.task_id}` : null,
+      reviewHref: s.plan_status === "Pending" && d.can_stage_approve && s.approver_id === d.me ? `/liaison/approvals?review=stage:${s.id}` : null,
+    };
+  }
 
   return (
     <div className="space-y-4 pb-6">
@@ -85,17 +140,23 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
           ["Target", c.target_date ? <DueDateCell key="t" value={c.target_date} done={c.status === "Closed" || c.status === "Dropped"} extension={extractDateExtension(c)} /> : "—"],
         ]}
       >
-        {(c.route || d.stages.length > 0) && (
-          <div className="mt-4 space-y-3 border-t border-border pt-4">
-            {c.route ? (
-              <p className="text-[13px] text-subtle">
-                Route: <span className="font-semibold text-foreground">{String(c.route)}</span>
-              </p>
-            ) : null}
-            <StageStepper stages={d.stages} today={todayIST()} fmt={fmtShort} />
-          </div>
-        )}
+        {c.route ? (
+          <p className="mt-4 border-t border-border pt-4 text-[13px] text-subtle">
+            Route: <span className="font-semibold text-foreground">{String(c.route)}</span>
+          </p>
+        ) : null}
       </RecordHero>
+
+      {d.stages.length > 0 && (
+        <MilestoneTracker
+          summary={tracker}
+          panels={panels}
+          startLabel={c.start_date ? fmtDate(c.start_date as string) : d.stages[0].planned_start ? fmtDate(d.stages[0].planned_start) : null}
+          plannedEndLabel={tracker.plannedEnd ? fmtDate(tracker.plannedEnd) : null}
+          forecastLabel={tracker.forecastEnd ? fmtDate(tracker.forecastEnd) : null}
+          nextKeyLabel={tracker.nextKey ? `${tracker.nextKey.name}${d.stages.find((x) => x.id === tracker.nextKey!.id)?.planned_end ? ` · ${fmtShort(d.stages.find((x) => x.id === tracker.nextKey!.id)!.planned_end!)}` : ""}` : null}
+        />
+      )}
 
       {d.stages.some((s) => s.planned_start && s.planned_end) && (
         <Card title="Timeline chart">

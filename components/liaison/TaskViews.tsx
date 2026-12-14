@@ -57,7 +57,7 @@ export function ViewSwitch({ current, query }: { current: string; query: string 
  * One-tap filters above the task list: each sets the URL like the Filters panel does, so Back
  * and shared links keep working. The active one is highlighted; tapping it again clears it.
  */
-export function QuickFilters({ query, items }: { query: string; items: { label: string; set: Record<string, string>; count?: number }[] }) {
+export function QuickFilters({ query, items, path = "/liaison/tasks" }: { query: string; items: { label: string; set: Record<string, string>; count?: number }[]; path?: string }) {
   const cur = new URLSearchParams(query);
   return (
     <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5" aria-label="Quick filters">
@@ -71,7 +71,7 @@ export function QuickFilters({ query, items }: { query: string; items: { label: 
         return (
           <Link
             key={it.label}
-            href={`/liaison/tasks?${q.toString()}`}
+            href={`${path}?${q.toString()}`}
             aria-pressed={on}
             className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[13px] sm:h-9 ${on ? "border-primary bg-primary/10 font-semibold text-primary" : "border-border bg-surface text-subtle hover:bg-surface-hover"}`}
           >

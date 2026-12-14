@@ -18,6 +18,7 @@ import { getModuleScopedUsers } from "@/lib/permissions/module-users";
 import { canLiaison, type LiaisonPermission } from "@/lib/permissions/modules/liaison";
 import { addDaysYYYYMMDD, todayIST, formatTenantDate, toISTDateString } from "@/lib/utils/date-utils";
 import { computeDateExtensionPayload } from "@/lib/utils/date-extension";
+import { buildTracker, type StepKind } from "@/lib/liaison/tracker";
 import {
   AUTHORITY_TYPES,
   BIN_LABEL,
@@ -1331,6 +1332,15 @@ export interface CaseRow {
   current_stage: string | null;
   open_tasks: number;
   overdue_stages: number;
+  /** Mini step tracker for the list: one entry per stage, in order. */
+  track: { kind: StepKind; key: boolean; current: boolean; name: string }[];
+  /** Whose move it is on the current step, and whether that is an authority. */
+  ball: string | null;
+  ball_is_authority: boolean;
+  /** Days the current step is past its plan. */
+  slip_days: number;
+  planned_end: string | null;
+  forecast_end: string | null;
 }
 
 export async function listLiaisonCases(): Promise<Result<CaseRow[]>> {
@@ -1355,7 +1365,7 @@ export async function listLiaisonCases(): Promise<Result<CaseRow[]>> {
   const ids = (data || []).map((c) => c.id);
   const none = ["00000000-0000-0000-0000-000000000000"];
   const [stages, tasks] = await Promise.all([
-    supabaseAdmin.from("liaison_case_stages").select("case_id, seq, name, status, planned_end").in("case_id", ids.length ? ids : none).order("seq"),
+    supabaseAdmin.from("liaison_case_stages").select("id, case_id, seq, name, status, planned_start, planned_end, actual_start, actual_end, is_milestone, plan_status, responsible_party, authority:liaison_authorities(name)").in("case_id", ids.length ? ids : none).order("seq"),
     supabaseAdmin.from("liaison_tasks").select("case_id, status").eq("is_deleted", false).in("case_id", ids.length ? ids : none),
   ]);
   const today = todayIST();
@@ -1365,6 +1375,16 @@ export async function listLiaisonCases(): Promise<Result<CaseRow[]>> {
       const st = (stages.data || []).filter((s) => s.case_id === c.id);
       const done = st.filter((s) => s.status === "Done" || s.status === "Skipped");
       const current = st.find((s) => s.status !== "Done" && s.status !== "Skipped");
+      const tr = buildTracker(
+        st.map((s) => ({
+          id: String(s.id), seq: Number(s.seq), name: String(s.name), status: String(s.status), is_milestone: Boolean(s.is_milestone),
+          planned_start: s.planned_start || null, planned_end: s.planned_end || null, actual_start: s.actual_start || null, actual_end: s.actual_end || null,
+          owner_name: null, responsible_party: s.responsible_party || null, authority_name: one(s.authority as { name: string } | { name: string }[] | null)?.name || null,
+          approver_name: null, plan_status: s.plan_status || null, depends_on_stage_ids: [],
+        })),
+        today
+      );
+      const cur = tr.currentIndex >= 0 ? tr.steps[tr.currentIndex] : null;
       return {
         id: String(c.id),
         case_no: String(c.case_no),
@@ -1389,6 +1409,12 @@ export async function listLiaisonCases(): Promise<Result<CaseRow[]>> {
         current_stage: current ? `${current.seq}. ${current.name}` : null,
         open_tasks: (tasks.data || []).filter((t) => t.case_id === c.id && t.status !== "Done").length,
         overdue_stages: st.filter((s) => s.status !== "Done" && s.status !== "Skipped" && s.planned_end && s.planned_end < today).length,
+        track: tr.steps.map((x) => ({ kind: x.kind, key: x.isKey, current: x.isCurrent, name: `${x.seq}. ${x.name} · ${x.state}` })),
+        ball: cur ? (cur.ball === "Owner not set" ? null : cur.ball) : null,
+        ball_is_authority: !!cur?.ballIsAuthority,
+        slip_days: tr.slipDays,
+        planned_end: tr.plannedEnd,
+        forecast_end: tr.forecastEnd,
       };
     })
   );
