@@ -7,13 +7,14 @@ import { Card, DueChip, StatusBadge, fmtDate } from "@/components/liaison/bits";
 import { DueDateCell } from "@/components/ui/data";
 import { extractDateExtension } from "@/lib/utils/date-extension";
 import { Avatar, RecordHero, StageStepper } from "@/components/liaison/RecordHero";
+import { MoreMenu } from "@/components/liaison/MoreMenu";
 import { todayIST } from "@/lib/utils/date-utils";
 import { CaseTimeline } from "@/components/liaison/CaseTimeline";
 import { getCaseRegisters, getLiaisonCase, getLiaisonContext, getLiaisonLookups, getLiaisonSettings } from "@/lib/actions/liaison";
 import { CaseRegisters, ExportCaseButton, type RegisterLookups } from "@/components/liaison/CaseRegisters";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Liaison case · Chandak Workspace" };
+export const metadata = { title: "Milestone · Liaison · Chandak Workspace" };
 
 /** "09 Dec" for the stage tracker; the year is in the facts and the chart. */
 const fmtShort = (d: string) => fmtDate(d).replace(/ \d{4}$/, "");
@@ -44,7 +45,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
         crumbs={[
           { label: "Liaison", href: "/liaison" },
           { label: d.project_name, href: `/liaison/projects/${c.project_id}` },
-          { label: "Cases", href: "/liaison/cases" },
+          { label: "Milestones", href: "/liaison/milestones" },
           { label: c.case_no },
         ]}
         title={c.title}
@@ -55,16 +56,20 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
           </>
         }
         actions={
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {d.can_edit_case && <CaseStatusSelect id={c.id} status={c.status} canClose={d.can_close} openStages={openStages} openTasks={openTasks.length} />}
-            {d.can_edit_case && !["Closed", "Dropped"].includes(c.status) && (
-              <Link href={`/liaison/milestones/${c.id}/edit`} className="inline-flex h-10 items-center gap-2 rounded-md border border-border bg-surface px-4 text-[14px] font-medium text-foreground hover:bg-sunken">
-                <Flag className="h-4 w-4" aria-hidden /> Edit milestone
-              </Link>
+            {(d.can_edit_case || (d.can_export && regs.success)) && (
+              <MoreMenu label="More">
+                {d.can_edit_case && !["Closed", "Dropped"].includes(c.status) && (
+                  <Link href={`/liaison/milestones/${c.id}/edit`} className="h-10 items-center gap-2 rounded-md px-3 text-[13.5px] text-foreground hover:!bg-surface-hover">
+                    <Flag className="h-4 w-4" aria-hidden /> Edit stages and plan
+                  </Link>
+                )}
+                {d.can_edit_case && lookups.success && <CaseEditButton detail={d} lookups={lookups.data} />}
+                {d.can_edit_case && d.has_template && !["Closed", "Dropped"].includes(c.status) && <ReplanButton id={c.id} />}
+                {d.can_export && regs.success && <ExportCaseButton caseNo={c.case_no} stages={d.stages} tasks={d.tasks} data={regs.data} lk={lk} />}
+              </MoreMenu>
             )}
-            {d.can_edit_case && lookups.success && <CaseEditButton detail={d} lookups={lookups.data} />}
-            {d.can_edit_case && d.has_template && !["Closed", "Dropped"].includes(c.status) && <ReplanButton id={c.id} />}
-            {d.can_export && regs.success && <ExportCaseButton caseNo={c.case_no} stages={d.stages} tasks={d.tasks} data={regs.data} lk={lk} />}
             {canAddTask && !["Closed", "Dropped"].includes(c.status) && (
               <Link href={`/liaison/tasks/new?project=${c.project_id}&case=${c.id}`} className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
                 <Plus className="h-4 w-4" /> Add task

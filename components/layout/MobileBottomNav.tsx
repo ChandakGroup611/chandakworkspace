@@ -58,7 +58,7 @@ const TABS: Record<string, Tab[]> = {
   liaison: [
     { label: "Dashboard", href: "/liaison", icon: LayoutDashboard, match: (p) => p === "/liaison", permission: "LIAISON_VIEW" },
     { label: "Tasks", href: "/liaison/tasks", icon: CheckCircle2, match: (p) => p.startsWith("/liaison/tasks"), permission: "LIAISON_VIEW" },
-    { label: "Cases", href: "/liaison/cases", icon: FolderKanban, match: (p) => p.startsWith("/liaison/cases"), permission: "LIAISON_VIEW" },
+    { label: "Milestones", href: "/liaison/milestones", icon: FolderKanban, match: (p) => p.startsWith("/liaison/milestones") || p.startsWith("/liaison/cases"), permission: "LIAISON_VIEW" },
     // Timeline replaced Masters here (14 Dec 2026, approved redesign); Masters and Settings stay in More.
     { label: "Timeline", href: "/liaison/timeline", icon: GanttChart, match: (p) => p.startsWith("/liaison/timeline"), permission: "LIAISON_VIEW" },
   ],

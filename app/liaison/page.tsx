@@ -82,7 +82,7 @@ export default async function LiaisonHomePage() {
             <TaskList rows={d.needsAttention} empty="Nothing overdue or urgent this week." />
           </Card>
         )}
-        <Card title="Cases in progress" action={<Link href="/liaison/cases?status=open" className="text-[13px] font-medium text-primary hover:underline">View all →</Link>}>
+        <Card title="Milestones in progress" action={<Link href="/liaison/milestones?status=open" className="text-[13px] font-medium text-primary hover:underline">View all →</Link>}>
           <CaseProgress cases={d.timelines.filter((t) => t.id !== "tasks" && t.stages.length > 0).slice(0, 5)} />
         </Card>
       </div>
@@ -227,7 +227,7 @@ function TaskList({ rows, empty }: { rows: TaskListRow[]; empty: string }) {
 
 /** One row per open case: its stages as a segmented bar (done, current, next) and where it is now. */
 function CaseProgress({ cases }: { cases: CaseTimelineData[] }) {
-  if (!cases.length) return <EmptyState compact title="No cases in progress" />;
+  if (!cases.length) return <EmptyState compact title="No milestones in progress" />;
   const today = todayIST();
   return (
     <ul className="divide-y divide-border">
