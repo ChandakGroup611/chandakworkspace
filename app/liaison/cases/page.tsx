@@ -9,7 +9,8 @@ import { getLiaisonContext, getLiaisonLookups, listLiaisonCases } from "@/lib/ac
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison cases · Chandak Workspace" };
 
-export default async function LiaisonCasesPage() {
+export default async function LiaisonCasesPage({ searchParams }: { searchParams: Promise<{ new?: string; project?: string }> }) {
+  const sp = await searchParams;
   const [ctx, res, lookups] = await Promise.all([getLiaisonContext(), listLiaisonCases(), getLiaisonLookups()]);
   if (!ctx.success) return <ErrorState message={ctx.error} />;
   if (!res.success) return <ErrorState message={res.error} />;
@@ -21,7 +22,7 @@ export default async function LiaisonCasesPage() {
       <PageHeader
         title="Cases"
         description="Each approval or permission with an authority, stage by stage."
-        actions={canCreate && lookups.success && lookups.data.projects.length ? <NewCaseButton lookups={lookups.data} me={ctx.data.userId} /> : undefined}
+        actions={canCreate && lookups.success && lookups.data.projects.length ? <NewCaseButton lookups={lookups.data} me={ctx.data.userId} initialOpen={sp.new === "1"} initialProject={sp.project} /> : undefined}
       />
       <p className="text-[13px] text-muted">{rows.length} case{rows.length === 1 ? "" : "s"}</p>
       {rows.length === 0 ? (

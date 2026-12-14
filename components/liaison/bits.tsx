@@ -32,6 +32,10 @@ const STATUS_TONE: Record<string, "success" | "warning" | "danger" | "info" | "n
   Planned: "neutral",
   Paid: "success",
   Refunded: "neutral",
+  Watching: "warning",
+  Pending: "warning",
+  Approved: "success",
+  Rejected: "danger",
 };
 
 export function StatusBadge({ status }: { status: string }) {

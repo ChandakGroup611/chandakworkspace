@@ -3,14 +3,14 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { BackButton } from "@/components/liaison/BackButton";
 import { ErrorState, EmptyState } from "@/components/ui/feedback/States";
 import { TaskForm } from "@/components/liaison/TaskForm";
-import { getLiaisonContext, getLiaisonLookups, listLiaisonTasks } from "@/lib/actions/liaison";
+import { getLiaisonContext, getLiaisonLookups, listLiaisonTasks, getLiaisonSettings } from "@/lib/actions/liaison";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "New liaison task · Chandak Workspace" };
 
 export default async function NewLiaisonTaskPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const [ctx, lookups, tasks] = await Promise.all([getLiaisonContext(), getLiaisonLookups(), listLiaisonTasks({ status: "open" })]);
+  const [settings, ctx, lookups, tasks] = await Promise.all([getLiaisonSettings(), getLiaisonContext(), getLiaisonLookups(), listLiaisonTasks({ status: "open" })]);
   if (!ctx.success) return <ErrorState message={ctx.error} />;
   if (!lookups.success) return <ErrorState message={lookups.error} />;
   if (!ctx.data.permissions.includes("LIAISON_TASK_CREATE") && !ctx.data.permissions.includes("LIAISON_MANAGE")) {
@@ -27,6 +27,7 @@ export default async function NewLiaisonTaskPage({ searchParams }: { searchParam
         lookups={lookups.data}
         task={null}
         me={ctx.data.userId}
+        approvalMandatory={settings.success && settings.data.approval_mandatory}
         defaults={{ project_id: sp.project, case_id: sp.case, stage_id: sp.stage }}
         dependencyOptions={(tasks.success ? tasks.data : []).map((t) => ({ id: t.id, label: `T-${t.task_no} ${t.title}`, project_id: t.project_id }))}
       />

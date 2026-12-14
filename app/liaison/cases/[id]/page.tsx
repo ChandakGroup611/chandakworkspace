@@ -2,12 +2,12 @@ import React from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { ErrorState, EmptyState } from "@/components/ui/feedback/States";
-import { CaseStatusSelect, StageList } from "@/components/liaison/CaseClient";
+import { CaseEditButton, CaseHistory, CaseStatusSelect, ReplanButton, StageList } from "@/components/liaison/CaseClient";
 import { Card, DueChip, StatusBadge, fmtDate } from "@/components/liaison/bits";
 import { Avatar, RecordHero } from "@/components/liaison/RecordHero";
 import { CaseTimeline } from "@/components/liaison/CaseTimeline";
 import { getCaseRegisters, getLiaisonCase, getLiaisonContext, getLiaisonLookups } from "@/lib/actions/liaison";
-import { CaseRegisters } from "@/components/liaison/CaseRegisters";
+import { CaseRegisters, ExportCaseButton, type RegisterLookups } from "@/components/liaison/CaseRegisters";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison case · Chandak Workspace" };
@@ -23,6 +23,15 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
   const pct = d.stages.length ? Math.round((done / d.stages.length) * 100) : 0;
   const unstaged = d.tasks.filter((t) => !t.stage_id || !d.stages.some((s) => s.id === t.stage_id));
   const openTasks = d.tasks.filter((t) => t.status !== "Done");
+  const openStages = d.stages.filter((s) => s.status !== "Done" && s.status !== "Skipped").length;
+  const me = ctx.success ? ctx.data.userId : "";
+  const lk: RegisterLookups = {
+    stages: d.stages.map((s) => ({ id: s.id, seq: s.seq, name: s.name })),
+    authorities: lookups.success ? lookups.data.authorities.map((a) => ({ id: a.id, label: a.name })) : [],
+    contacts: lookups.success ? lookups.data.contacts.map((x) => ({ id: x.id, label: x.designation ? `${x.name} (${x.designation})` : x.name })) : [],
+    people: lookups.success ? lookups.data.people.map((p) => ({ id: p.id, label: p.name })) : [],
+    tasks: d.tasks.map((t) => ({ id: t.id, label: `T-${t.task_no} · ${t.title}` })),
+  };
 
   return (
     <div className="space-y-4 pb-6">
@@ -42,7 +51,10 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
         }
         actions={
           <div className="flex flex-wrap gap-2">
-            {d.can_edit_case && <CaseStatusSelect id={c.id} status={c.status} />}
+            {d.can_edit_case && <CaseStatusSelect id={c.id} status={c.status} canClose={d.can_close} openStages={openStages} openTasks={openTasks.length} />}
+            {d.can_edit_case && lookups.success && <CaseEditButton detail={d} lookups={lookups.data} />}
+            {d.can_edit_case && d.has_template && <ReplanButton id={c.id} />}
+            {d.can_export && regs.success && <ExportCaseButton caseNo={c.case_no} stages={d.stages} tasks={d.tasks} data={regs.data} lk={lk} />}
             {canAddTask && (
               <Link href={`/liaison/tasks/new?project=${c.project_id}&case=${c.id}`} className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
                 <Plus className="h-4 w-4" /> Add task
@@ -86,7 +98,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card title={`Stages and their tasks`}>
-          <StageList detail={d} canAddTask={canAddTask} />
+          {lookups.success ? <StageList detail={d} canAddTask={canAddTask} lookups={lookups.data} /> : <ErrorState title="Couldn't load the stage lists" message={lookups.error} />}
         </Card>
         <aside className="space-y-4">
           <Card title={`Open tasks (${openTasks.length})`}>
@@ -129,15 +141,14 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
         <CaseRegisters
           caseId={c.id}
           data={regs.data}
-          lk={{
-            stages: d.stages.map((s) => ({ id: s.id, seq: s.seq, name: s.name })),
-            authorities: lookups.success ? lookups.data.authorities.map((a) => ({ id: a.id, label: a.name })) : [],
-            contacts: lookups.success ? lookups.data.contacts.map((x) => ({ id: x.id, label: x.designation ? `${x.name} (${x.designation})` : x.name })) : [],
-            people: lookups.success ? lookups.data.people.map((p) => ({ id: p.id, label: p.name })) : [],
-            tasks: d.tasks.map((t) => ({ id: t.id, label: `T-${t.task_no} · ${t.title}` })),
-          }}
+          lk={lk}
+          me={me}
         />
       )}
+
+      <Card title="History">
+        <CaseHistory rows={d.history} />
+      </Card>
     </div>
   );
 }

@@ -77,12 +77,18 @@ export function TaskForm({
   me,
   defaults = {},
   dependencyOptions,
+  approvalMandatory = false,
+  canRemoveApproval = true,
 }: {
   lookups: LiaisonLookups;
   task: LiaisonTask | null;
   me: string;
   defaults?: Partial<TaskInput>;
   dependencyOptions: { id: string; label: string; project_id: string }[];
+  /** Settings say every task needs approval before it is done. */
+  approvalMandatory?: boolean;
+  /** False when this person may not take the approval step off (only approvers can). */
+  canRemoveApproval?: boolean;
 }) {
   const router = useRouter();
   const [f, setF] = useState<FormState>(() => fromTask(task, defaults, me));
@@ -105,6 +111,10 @@ export function TaskForm({
 
   const dueMoved = !!task && task.due_date !== f.due_date;
   const reopening = !!task && task.status === "Done" && f.status !== "Done";
+  const approvalOn = approvalMandatory || f.needs_approval;
+  // Done needs an approved task when approval applies; the server checks this too.
+  const doneLocked = approvalOn && task?.status !== "Done" && task?.approval_status !== "Approved";
+  const statusOpts = TASK_STATUSES.filter((x) => x !== "Done" || !doneLocked);
 
   const toggleIn = (k: "co_owner_ids" | "watcher_ids", id: string) =>
     set(k, f[k].includes(id) ? f[k].filter((x) => x !== id) : [...f[k], id]);
@@ -114,6 +124,7 @@ export function TaskForm({
     if (!f.title.trim()) out.push({ section: "basic", message: "Add a title." });
     if (!f.project_id) out.push({ section: "where", message: "Choose a project." });
     if (!f.owner_id) out.push({ section: "people", message: "Choose an owner." });
+    if (approvalOn && !f.reviewer_id) out.push({ section: "people", message: "Choose a reviewer. This task needs approval before it is done." });
     if (!f.due_date) out.push({ section: "schedule", message: "Choose a due date." });
     if (f.start_date && f.due_date && f.due_date < f.start_date) out.push({ section: "schedule", message: "The due date cannot be before the start date." });
     if ((dueMoved || reopening) && !reason.trim()) out.push({ section: "schedule", message: dueMoved ? "Give a reason for changing the due date." : "Give a reason for reopening this task." });
@@ -134,6 +145,7 @@ export function TaskForm({
 
     const payload: TaskInput = {
       ...f,
+      needs_approval: approvalOn,
       estimated_hours: f.estimated_hours === "" ? null : Number(f.estimated_hours),
       expected_cost: f.expected_cost === "" ? null : Number(f.expected_cost),
     };
@@ -210,7 +222,7 @@ export function TaskForm({
           </Field>
           {task && (
             <Field label="Status">
-              {select(f.status, (v) => set("status", v), plain(TASK_STATUSES))}
+              {select(f.status, (v) => set("status", v), plain(statusOpts))}
             </Field>
           )}
           <Field label="Description" className="sm:col-span-2">
@@ -257,7 +269,7 @@ export function TaskForm({
           <Field label="Owner" required hint="Only people with Liaison Tracker access are listed">
             {select(f.owner_id, (v) => set("owner_id", v), personOpts, "Choose an owner")}
           </Field>
-          <Field label="Reviewer">
+          <Field label="Reviewer" required={approvalOn} hint={approvalOn ? "Approves the task before it can be done" : undefined}>
             {select(f.reviewer_id || "", (v) => set("reviewer_id", v), personOpts.filter((p) => p.id !== f.owner_id), "None")}
           </Field>
           <PeoplePicker label="Co-owners" ids={f.co_owner_ids} people={people.filter((p) => p.id !== f.owner_id)} onToggle={(id) => toggleIn("co_owner_ids", id)} />
@@ -291,9 +303,10 @@ export function TaskForm({
           </Field>
         </div>
         <label className="mt-3 flex items-center gap-2 text-[13.5px] text-foreground">
-          <input type="checkbox" className="h-4 w-4" checked={f.needs_approval} onChange={(e) => set("needs_approval", e.target.checked)} />
+          <input type="checkbox" className="h-4 w-4" checked={approvalOn} disabled={approvalMandatory || (!!task?.needs_approval && !canRemoveApproval)} onChange={(e) => set("needs_approval", e.target.checked)} />
           Needs internal approval before it is done
         </label>
+        {approvalMandatory && <p className="mt-1 text-[12.5px] text-muted">Approval is required for every task in Liaison settings.</p>}
         {(dueMoved || reopening) && (
           <div className="mt-4 rounded-lg border border-warning-border bg-warning-soft p-3">
             <Field label={dueMoved ? "Why is the due date moving?" : "Why is this task reopening?"} required hint="Saved in this task's audit log">
