@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { LearningStepsNav } from "@/components/liaison/LearningStepsNav";
 
 export const metadata = { title: "Liaison learning guide · Chandak Workspace" };
 
@@ -33,7 +34,7 @@ const STEPS: Step[] = [
       "Choose the projects they work on, or all projects.",
       "Save. The person sees the Liaison Tracker the next time they open the app.",
     ],
-    tip: "Executives add and update their own tasks. Managers also open cases, approve and delete. Admins also manage masters, settings and the recycle bin.",
+    tip: "Executives add and update their own tasks. Managers also create milestones, approve and delete. Admins also manage masters, settings and the recycle bin.",
   },
   {
     id: "rules",
@@ -73,7 +74,7 @@ const STEPS: Step[] = [
     how: [
       "Select New saved route and give it a name and liaison type. A saved route only fills in Create milestone for you; it never makes tasks or changes existing milestones.",
       "Stages: add each step with who is responsible, the authority and the working days it takes.",
-      "Start offset: leave it empty to start after the previous stage, or give days from the case start to run stages side by side.",
+      "Start offset: leave it empty to start after the previous stage, or give days from the milestone start to run stages side by side.",
       "Tick Unscheduled for steps with no fixed date (for example renewal), Milestone for key moments, and Needs approval where a manager must sign off.",
       "Default owner: the person who usually handles the stage, for example Avinash for BMC. Every new milestone starts with that owner on the stage.",
       "Needs approval and Default approver: the approval and the approver are filled in on Create milestone, and can be changed there.",
@@ -86,7 +87,7 @@ const STEPS: Step[] = [
     id: "milestone",
     title: "Create a milestone",
     purpose: "A milestone is something to achieve, such as the NOC from BMC, planned as stages. Each stage becomes a task, after approval where it needs one.",
-    who: "Anyone whose role has Create milestones and cases",
+    who: "Anyone whose role has Create milestones",
     links: [
       { label: "Open Milestones", href: "/liaison/milestones" },
       { label: "Create milestone", href: "/liaison/milestones/new" },
@@ -107,36 +108,19 @@ const STEPS: Step[] = [
     tip: "On each task, the Milestone card shows the stage, its due date against the first plan, what it waits for and whether it is on track, at risk or late.",
   },
   {
-    id: "case",
-    title: "Open a case",
-    purpose: "A case is one approval being pursued, for example the MTNL lease for the site office.",
-    who: "Liaison manager",
-    links: [
-      { label: "Open Cases", href: "/liaison/cases" },
-      { label: "Open a new case", href: "/liaison/cases?new=1" },
-    ],
-    how: [
-      "Select New case, or Open a case from a project page so the project is already chosen.",
-      "Pick the project, liaison type, owner and manager, and the template.",
-      "Set the start date. Every stage gets planned dates from the template, skipping weekly off days and holidays.",
-      "Save. The template's documents and risks are copied into the case, and the target date is the last planned stage.",
-    ],
-    tip: "Edit changes title, owner, dates or priority later. Re-plan dates works the plan out again from the template, for example after moving the start date. Done stages keep their actual dates.",
-  },
-  {
     id: "stages",
     title: "Run the stages",
-    purpose: "The stage list and timeline show where the case is and what is late.",
+    purpose: "The stage list and timeline show where the milestone is and what is late.",
     who: "Executive and manager",
-    links: [{ label: "Open Cases", href: "/liaison/cases" }],
+    links: [{ label: "Open Milestones", href: "/liaison/milestones" }],
     how: [
-      "Open the case. The current stage is marked Now; late stages are marked Behind plan.",
+      "Open the milestone. The current stage is marked Now; late stages are marked Behind plan.",
       "Change a stage's status as work moves: Not started, In progress, Waiting on authority, Done or Skipped. Done records today as the actual date.",
       "If a stage needs approval, a manager selects Approve first. The stage then shows who approved it and when.",
       "Marking a stage done while earlier stages are open asks you to confirm.",
       "Each stage can have a stage owner, the person answerable for it. The owner's name shows on the stage, and the daily reminder tells them when it is behind plan.",
       "Depends on: in Edit, tick the stages that must be done first. The stage shows After stage 1, or Waiting on stage 1 while that is open, and cannot be started or marked done until then (Skipped also counts as finished).",
-      "If a stage it depends on ends late, or its plan end is extended, this stage moves later by the same days. The first plan is kept as the baseline, and the move is written in the case history.",
+      "If a stage it depends on ends late, or its plan end is extended, this stage moves later by the same days. The first plan is kept as the baseline, and the move is written in the milestone history.",
       "Add stage, edit, move up or down, or remove a stage with a reason. Numbers close up after a removal.",
       "The timeline chart shows every stage on a calendar, with the weekly off days and holidays from Settings and today marked. It switches between days, weeks and months to fit the plan; you can pick the scale too.",
     ],
@@ -144,9 +128,9 @@ const STEPS: Step[] = [
   {
     id: "registers",
     title: "Keep the registers",
-    purpose: "Letters, documents, payments, visits and risks for the case, all in one place.",
+    purpose: "Letters, documents, payments, visits and risks for the milestone, all in one place.",
     who: "Executive",
-    links: [{ label: "Open Cases", href: "/liaison/cases" }],
+    links: [{ label: "Open Milestones", href: "/liaison/milestones" }],
     how: [
       "Letters: record each inward or outward letter with its number, date, stage and reply due date. Attach the scan with Attach files (PDF, images, Word, Excel or email, up to 25 MB each). View and Download open a secure link.",
       "Documents: move each one from Needed to Collected, Submitted, Accepted or Returned, and name who is getting it.",
@@ -166,8 +150,8 @@ const STEPS: Step[] = [
       { label: "Add a task", href: "/liaison/tasks/new" },
     ],
     how: [
-      "Select Add task to this stage on the case, or New task on the Tasks page.",
-      "Basic information: title, type and priority. Where it belongs: project, case, stage and authority. People: owner, reviewer, co-owners and watchers.",
+      "Select Add task to this stage on the milestone, or New task on the Tasks page.",
+      "Basic information: title, type and priority. Where it belongs: project, milestone, stage and authority. People: owner, reviewer, co-owners and watchers.",
       "Schedule: start, due date, reminder, repeat (daily, weekly, every 2 weeks or monthly) and Depends on another task.",
       "Checklist and documents: add the items to tick off.",
       "On the task, use Start work, Waiting on authority, On hold and Done. Post an update after each visit or call.",
@@ -197,8 +181,8 @@ const STEPS: Step[] = [
     who: "Everyone",
     links: [{ label: "Open Dashboard", href: "/liaison" }],
     how: [
-      "The dashboard shows open, overdue and waiting-on-authority tasks, open cases and work done this week. Click any number, bar or chart point to open the list behind it, then click a row to open the record.",
-      "The timeline chart shows all cases side by side, one case's stages, or your open tasks. Pick from the list above the chart.",
+      "The dashboard shows open, overdue and waiting-on-authority tasks, open milestones and work done this week. Click any number, bar or chart point to open the list behind it, then click a row to open the record.",
+      "The timeline chart shows all milestones side by side, one milestone's stages, or your open tasks. Pick from the list above the chart.",
       "What needs a look lists overdue replies and urgent tasks. Next 14 days lists what is coming up.",
       "Reminders arrive in the app (and by email if switched on) on the day you chose for each task.",
       "Recent activity shows the latest changes across your projects.",
@@ -211,23 +195,23 @@ const STEPS: Step[] = [
     who: "Manager and management",
     links: [{ label: "Open Reports", href: "/liaison/reports" }, { label: "Open Timeline", href: "/liaison/timeline" }],
     how: [
-      "Reports has Stage delays, Letters awaiting reply, Payments, Visits and calls, and Risks across the cases you can see.",
-      "Timeline (in the sidebar, and as a tab in Reports) shows every case on one chart, from its first planned start to its last end, filled by how many stages are done. Filter by project, or include closed cases, and pick a case to see its stages.",
+      "Reports has Stage delays, Letters awaiting reply, Payments, Visits and calls, and Risks across the milestones you can see.",
+      "Timeline (in the sidebar, and as a tab in Reports) shows every milestone on one chart, from its first planned start to its last end, filled by how many stages are done. Filter by project, or include closed milestones, and pick one to see its stages.",
       "Export to Excel downloads every report in one workbook.",
-      "On a case, Export case downloads its stages, tasks and registers in one workbook.",
+      "On a milestone, Export downloads its stages, tasks and registers in one workbook.",
     ],
   },
   {
     id: "close",
-    title: "Close the case",
-    purpose: "A closed case leaves the open lists but keeps its full history.",
+    title: "Close the milestone",
+    purpose: "A closed milestone leaves the open lists but keeps its full history.",
     who: "Manager",
-    links: [{ label: "Open Cases", href: "/liaison/cases" }],
+    links: [{ label: "Open Milestones", href: "/liaison/milestones" }],
     how: [
-      "When the approval is received, set the case status to Closed and give a reason.",
+      "When it is achieved, set the milestone status to Closed and give a reason.",
       "If stages or tasks are still open you are told how many. They stay as they are.",
-      "Use Dropped if the case will not go ahead.",
-      "The History card on the case lists every change with who made it and when.",
+      "Use Dropped if it will not go ahead.",
+      "The History card on the milestone lists every change with who made it and when.",
     ],
   },
   {
@@ -245,6 +229,8 @@ const STEPS: Step[] = [
   },
 ];
 
+const NAV = STEPS.map((s) => ({ id: s.id, title: s.title }));
+
 export default function LiaisonLearningPage() {
   return (
     <div className="w-full space-y-4 pb-10">
@@ -254,35 +240,22 @@ export default function LiaisonLearningPage() {
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Learning guide" }]}
       />
 
-      {/* Steps at a glance: a row of chips on the phone, a sticky list beside the guide on a laptop */}
-      <nav aria-label="Steps" className="flex gap-2 overflow-x-auto pb-1 lg:hidden">
-        {STEPS.map((s, i) => (
-          <a key={s.id} href={`#${s.id}`} className="shrink-0 rounded-full border border-border bg-surface px-3 py-1.5 text-[13px] text-subtle hover:bg-surface-hover">
-            {i + 1}. {s.title}
-          </a>
-        ))}
-      </nav>
+      {/* Steps at a glance: a row of chips on the phone, a sticky list beside the guide on a laptop; the step being read is highlighted */}
+      <LearningStepsNav steps={NAV} variant="chips" />
 
       <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
         <aside className="hidden lg:block">
-          <nav aria-label="Steps" className="sticky top-20 rounded-xl border border-border bg-surface p-3 shadow-sm">
-            <p className="px-2 pb-2 text-[13px] font-semibold text-heading">Steps</p>
-            <ol className="space-y-0.5">
-              {STEPS.map((s, i) => (
-                <li key={s.id}>
-                  <a href={`#${s.id}`} className="flex gap-2 rounded-md px-2 py-1.5 text-[13px] text-subtle hover:bg-surface-hover hover:text-foreground">
-                    <span className="w-5 shrink-0 tabular-nums text-muted">{i + 1}.</span>
-                    <span>{s.title}</span>
-                  </a>
-                </li>
-              ))}
-            </ol>
-          </nav>
+          <LearningStepsNav steps={NAV} variant="list" />
         </aside>
 
         <ol className="space-y-4">
           {STEPS.map((s, i) => (
-            <li key={s.id} id={s.id} className="scroll-mt-20 rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
+            <li
+              key={s.id}
+              id={s.id}
+              data-learning-step
+              className="scroll-mt-20 rounded-xl border border-border bg-surface p-4 shadow-sm transition-[border-color,box-shadow] sm:p-5 data-[active=true]:border-primary data-[active=true]:ring-1 data-[active=true]:ring-primary/25"
+            >
               <div className="flex gap-3">
                 <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-[13px] font-semibold text-primary-foreground tabular-nums">
                   {i + 1}
@@ -311,7 +284,7 @@ export default function LiaisonLearningPage() {
                       </Link>
                     ))}
                     {i < STEPS.length - 1 ? (
-                      <a href={`#${STEPS[i + 1].id}`} className="inline-flex h-10 items-center px-2 text-[13.5px] text-subtle hover:text-foreground sm:h-9">
+                      <a href={`#${STEPS[i + 1].id}`} data-step-link={STEPS[i + 1].id} className="inline-flex h-10 items-center px-2 text-[13.5px] text-subtle hover:text-foreground sm:h-9">
                         Next: {STEPS[i + 1].title}
                       </a>
                     ) : null}

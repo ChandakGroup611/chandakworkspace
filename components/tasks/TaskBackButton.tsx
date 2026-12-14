@@ -4,6 +4,7 @@ import React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { BACK_BUTTON_CLASS, getSafeReturnTo, markReturningBack } from "@/lib/navigation/list-state";
+import { hasInAppHistory } from "@/components/navigation/InAppHistory";
 
 interface TaskBackButtonProps {
   fallbackHref: string;
@@ -24,7 +25,7 @@ export function TaskBackButton({ fallbackHref, label = "Back", icon, className }
       router.push(returnTo);
       return;
     }
-    if (window.history.length > 2 && document.referrer.includes(window.location.host)) {
+    if (hasInAppHistory()) {
       markReturningBack("*");
       router.back();
     } else {

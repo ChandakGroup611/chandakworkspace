@@ -58,6 +58,7 @@ import { BootSplash, BootSplashScript } from '@/components/layout/BootSplash';
 
 import { ClientHttpErrorReporter } from "@/components/errors/ClientHttpErrorReporter";
 import { DeploymentVersionBanner } from "@/components/errors/DeploymentVersionBanner";
+import { InAppHistoryTracker } from "@/components/navigation/InAppHistory";
 
 // Every page in this app depends on the signed-in user, so never serve a page pre-built at build time.
 // Pre-built pages from older builds were being served after deploys (Tickets, Requirements, AMC, Trash,
@@ -94,6 +95,7 @@ export default function RootLayout({
               <ClientSessionManager />
               <AppScreensaver />
               <GlobalAutoRefresh />
+              <InAppHistoryTracker />
               <WorkspaceShell>{children}</WorkspaceShell>
               <ToastContainer position="top-center" theme="light" hideProgressBar newestOnTop closeOnClick pauseOnFocusLoss={false} autoClose={4000} />
             </ThemeProvider>

@@ -177,6 +177,11 @@ export function MilestoneEditorPage({
     };
   }, [d.stages]);
 
+  // A server refusal stays until the form changes; a form problem follows the fields live.
+  const [errorAt, setErrorAt] = useState<{ d: Draft; reason: string } | null>(null);
+  const serverError = error && errorAt && errorAt.d === d && errorAt.reason === reason ? error : null;
+  const shownError = serverError ?? (tried ? (problems()[0]?.message ?? null) : null);
+
   function problems(): { message: string; key?: string }[] {
     const out: { message: string; key?: string }[] = [];
     if (!d.title.trim()) out.push({ message: "Add a milestone name." });
@@ -208,7 +213,7 @@ export function MilestoneEditorPage({
         setOpen(first.key);
         setSection("stages");
       } else if (!/reason/i.test(first.message)) setSection(/stage/i.test(first.message) ? "stages" : "details");
-      return setError(first.message);
+      return; // shown from problems() below, so it clears as soon as the field is filled
     }
     setSaving(true);
     const res = await saveLiaisonMilestone(
@@ -243,6 +248,7 @@ export function MilestoneEditorPage({
     );
     if (!res.success) {
       setSaving(false);
+      setErrorAt({ d, reason });
       return setError(res.error);
     }
     // Files chosen before saving are added now that each document has an id.
@@ -350,7 +356,7 @@ export function MilestoneEditorPage({
     <div className="pb-24 lg:pb-0">
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 space-y-4">
-          {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+          {shownError && <InlineAlert tone="danger">{shownError}</InlineAlert>}
 
           <div role="tablist" aria-label="Milestone sections" className="flex gap-1 overflow-x-auto rounded-xl border border-border bg-surface px-2 shadow-sm sm:px-3">
             {(
