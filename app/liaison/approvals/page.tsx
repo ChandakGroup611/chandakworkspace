@@ -17,7 +17,7 @@ export default async function LiaisonApprovalsPage({ searchParams }: { searchPar
   const me = ctx.data.userId;
   const perms = ctx.data.permissions;
   const admin = perms.includes("LIAISON_MANAGE");
-  const canApproveTasks = admin || perms.includes("LIAISON_APPROVE");
+  const canApproveTasks = admin || perms.includes("LIAISON_TASK_APPROVE");
   const myTasks = tasks.success && canApproveTasks ? tasks.data.filter((t) => t.reviewer_id === me || (admin && t.owner_id !== me)) : [];
   const mine = stages.success ? stages.data.mine : [];
   const sentBack = stages.success ? stages.data.sent_back : [];

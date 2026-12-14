@@ -52,20 +52,42 @@ const fail = (error: string): Result<never> => ({ success: false, error });
 
 const ALL_PERMISSIONS: LiaisonPermission[] = [
   "LIAISON_VIEW",
+  "LIAISON_CASE_CREATE",
+  "LIAISON_CASE_EDIT",
+  "LIAISON_CASE_DELETE",
+  "LIAISON_APPROVE",
+  "LIAISON_STAGE_CREATE",
+  "LIAISON_STAGE_UPDATE",
+  "LIAISON_STAGE_DELETE",
+  "LIAISON_STAGE_APPROVE",
   "LIAISON_TASK_CREATE",
   "LIAISON_TASK_EDIT",
   "LIAISON_TASK_DELETE",
-  "LIAISON_CASE_CREATE",
-  "LIAISON_CASE_EDIT",
-  "LIAISON_STAGE_UPDATE",
+  "LIAISON_TASK_APPROVE",
+  "LIAISON_LETTER_CREATE",
+  "LIAISON_LETTER_EDIT",
+  "LIAISON_LETTER_DELETE",
   "LIAISON_DOC_UPLOAD",
-  "LIAISON_FOLLOWUP",
+  "LIAISON_DOC_EDIT",
+  "LIAISON_DOC_DELETE",
   "LIAISON_PAYMENT_RECORD",
-  "LIAISON_APPROVE",
-  "LIAISON_STAGE_APPROVE",
+  "LIAISON_PAYMENT_EDIT",
+  "LIAISON_PAYMENT_DELETE",
+  "LIAISON_FOLLOWUP",
+  "LIAISON_FOLLOWUP_EDIT",
+  "LIAISON_FOLLOWUP_DELETE",
+  "LIAISON_RISK_CREATE",
+  "LIAISON_RISK_EDIT",
+  "LIAISON_RISK_DELETE",
   "LIAISON_EXPORT",
   "LIAISON_DELETE",
+  "LIAISON_PURGE",
+  "LIAISON_TEMPLATE_CREATE",
+  "LIAISON_TEMPLATE_EDIT",
+  "LIAISON_TEMPLATE_DELETE",
+  "LIAISON_MASTERS_CREATE",
   "LIAISON_MASTERS",
+  "LIAISON_MASTERS_DELETE",
   "LIAISON_MANAGE",
 ];
 
@@ -650,8 +672,19 @@ async function validateLinks(v: Record<string, unknown>, projectId: string, self
   }
   if (v.depends_on_task_id) {
     if (selfId && v.depends_on_task_id === selfId) return "A task cannot depend on itself.";
-    const { data } = await supabaseAdmin.from("liaison_tasks").select("project_id, is_deleted").eq("id", v.depends_on_task_id).maybeSingle();
-    if (!data || data.is_deleted || data.project_id !== projectId) return "The task it depends on is not in this project.";
+    const { data: projectTasks } = await supabaseAdmin.from("liaison_tasks").select("id, project_id, depends_on_task_id, is_deleted").eq("project_id", projectId).eq("is_deleted", false);
+    const byId = new Map((projectTasks || []).map((t) => [String(t.id), t.depends_on_task_id ? String(t.depends_on_task_id) : null]));
+    if (!byId.has(String(v.depends_on_task_id))) return "The task it depends on is not in this project.";
+    if (selfId) {
+      let cur: string | null = String(v.depends_on_task_id);
+      const seen = new Set<string>();
+      while (cur) {
+        if (cur === selfId) return "That would make a dependency loop between tasks.";
+        if (seen.has(cur)) break;
+        seen.add(cur);
+        cur = byId.get(cur) || null;
+      }
+    }
   }
   const people = [v.owner_id, v.reviewer_id, ...((v.co_owner_ids as string[]) || []), ...((v.watcher_ids as string[]) || [])].filter(Boolean).map(String);
   if (people.length) {
@@ -876,7 +909,7 @@ export async function getLiaisonTask(id: string): Promise<Result<TaskDetail>> {
     can_delete: hasPerm(ctx, "LIAISON_TASK_DELETE"),
     // Same rule as decideLiaisonTaskApproval: with approval mandatory, never the owner and only once a reviewer is named.
     can_approve:
-      hasPerm(ctx, "LIAISON_APPROVE") &&
+      hasPerm(ctx, "LIAISON_TASK_APPROVE") &&
       (settings.approval_mandatory ? task.owner_id !== ctx.userId && Boolean(task.reviewer_id) : task.owner_id !== ctx.userId || hasPerm(ctx, "LIAISON_MANAGE")),
     approval_required: needs,
     approval_mandatory: settings.approval_mandatory,
@@ -1011,7 +1044,7 @@ export async function updateLiaisonTask(id: string, patch: Partial<TaskInput>, r
   if (changed.includes("status") && current.status === "Done" && !trimmedReason) return fail("Give a reason for reopening a done task.");
 
   const needs = approvalRequired(merged, settings);
-  const mayApprove = hasPerm(ctx, "LIAISON_APPROVE") && (current.owner_id !== ctx.userId || hasPerm(ctx, "LIAISON_MANAGE"));
+  const mayApprove = hasPerm(ctx, "LIAISON_TASK_APPROVE") && (current.owner_id !== ctx.userId || hasPerm(ctx, "LIAISON_MANAGE"));
   if (approvalRequired(current, settings) && !needs && !mayApprove) return fail("Only an approver can remove the approval step from this task.");
   const turningDone = changed.includes("status") && values.status === "Done";
   if (needs && changed.includes("needs_approval") && !merged.reviewer_id) return fail("Choose who approves this task (Reviewer).");
@@ -1022,6 +1055,13 @@ export async function updateLiaisonTask(id: string, patch: Partial<TaskInput>, r
   if (turningDone && merged.depends_on_task_id) {
     const { data: dep } = await supabaseAdmin.from("liaison_tasks").select("task_no, title, status, is_deleted").eq("id", merged.depends_on_task_id).maybeSingle();
     if (dep && !dep.is_deleted && dep.status !== "Done") return fail(`Finish T-${dep.task_no} "${dep.title}" first. This task depends on it.`);
+  }
+  if (turningDone && merged.stage_id) {
+    const { data: st } = await supabaseAdmin.from("liaison_case_stages").select("depends_on_stage_ids").eq("id", merged.stage_id).maybeSingle();
+    const waitingStages = await openDependencies(st?.depends_on_stage_ids);
+    if (waitingStages.length) {
+      return fail(`Finish prerequisite stage${waitingStages.length === 1 ? "" : "s"} (${waitingStages.map((w) => `${w.seq}. ${w.name}`).join(", ")}) first.`);
+    }
   }
 
   const update: Record<string, unknown> = { updated_by: ctx.userId, updated_at: new Date().toISOString() };
@@ -1200,7 +1240,7 @@ export async function decideLiaisonTaskApproval(id: string, decision: "Approved"
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const { data: task } = await supabaseAdmin.from("liaison_tasks").select("*").eq("id", id).eq("is_deleted", false).maybeSingle();
   if (!task || !inScope(ctx, task.project_id)) return fail("This task was not found.");
-  if (!(await canLiaison(ctx.userId, "LIAISON_APPROVE", { project_id: task.project_id }))) return fail("Your role cannot approve tasks.");
+  if (!(await canLiaison(ctx.userId, "LIAISON_TASK_APPROVE", { project_id: task.project_id }))) return fail("Your role cannot approve tasks.");
   const settings = await readSettings();
   if (!approvalRequired(task, settings)) return fail("This task does not need approval.");
   if (task.status === "Done") return fail("This task is already done.");
@@ -1287,32 +1327,41 @@ export async function listDeletedLiaisonTasks(): Promise<Result<DeletedTaskRow[]
 export async function restoreLiaisonTask(id: string): Promise<Result<{ id: string }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  const { data: task } = await supabaseAdmin.from("liaison_tasks").select("id, task_no, title, project_id, is_deleted").eq("id", id).maybeSingle();
+  const { data: task } = await supabaseAdmin.from("liaison_tasks").select("id, task_no, title, project_id, stage_id, is_deleted").eq("id", id).maybeSingle();
   if (!task || !task.is_deleted || !inScope(ctx, task.project_id)) return fail("This deleted task was not found.");
   if (!(await canLiaison(ctx.userId, "LIAISON_TASK_DELETE", { project_id: task.project_id }))) return fail("Your role cannot restore tasks.");
   const { error } = await supabaseAdmin.from("liaison_tasks").update({ is_deleted: false, deleted_at: null, deleted_by: null, delete_reason: null, updated_by: ctx.userId, updated_at: new Date().toISOString() }).eq("id", id);
   if (error) return fail(error.message);
+  if (task.stage_id) {
+    await supabaseAdmin.from("liaison_case_stages").update({ task_id: id }).eq("id", task.stage_id).is("task_id", null);
+  }
   await writeTaskAudit(ctx, id, task.task_no, [{ action: "Restored", field_label: "Task", old_display: "Deleted", new_display: task.title }]);
   revalidatePath("/liaison");
   return ok({ id });
 }
 
-/** Soft delete with a mandatory reason. The task and its audit history stay in the database. */
+/** Soft delete with a mandatory reason. Blocks deleting if active tasks depend on it; clears stage.task_id cleanly. */
 export async function deleteLiaisonTask(id: string, reason: string): Promise<Result<{ id: string }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const why = (reason || "").trim();
   if (!why) return fail("Give a reason for deleting this task.");
-  const { data: task } = await supabaseAdmin.from("liaison_tasks").select("id, task_no, title, project_id").eq("id", id).eq("is_deleted", false).maybeSingle();
+  const { data: task } = await supabaseAdmin.from("liaison_tasks").select("id, task_no, title, project_id, case_id").eq("id", id).eq("is_deleted", false).maybeSingle();
   if (!task || !inScope(ctx, task.project_id)) return fail("This task was not found.");
   if (!(await canLiaison(ctx.userId, "LIAISON_TASK_DELETE", { project_id: task.project_id }))) return fail("Your role cannot delete tasks.");
+  const { data: dependents } = await supabaseAdmin.from("liaison_tasks").select("task_no").eq("depends_on_task_id", id).eq("is_deleted", false).order("task_no");
+  if (dependents?.length) {
+    return fail(`T-${dependents.map((d) => d.task_no).join(", T-")} depend${dependents.length === 1 ? "s" : ""} on this task. Delete or unlink dependent task${dependents.length === 1 ? "" : "s"} first.`);
+  }
   const { error } = await supabaseAdmin
     .from("liaison_tasks")
     .update({ is_deleted: true, deleted_at: new Date().toISOString(), deleted_by: ctx.userId, delete_reason: why })
     .eq("id", id);
   if (error) return fail(error.message);
+  await supabaseAdmin.from("liaison_case_stages").update({ task_id: null, updated_at: new Date().toISOString() }).eq("task_id", id);
   await writeTaskAudit(ctx, id, task.task_no, [{ action: "Deleted", field_label: "Task", old_display: task.title, new_display: "Deleted", reason: why }]);
   revalidatePath("/liaison");
+  if (task.case_id) revalidatePath(`/liaison/cases/${task.case_id}`);
   return ok({ id });
 }
 
@@ -1798,7 +1847,10 @@ export interface CaseDetail {
   can_stage_approve: boolean;
   tasks: TaskListRow[];
   history: CaseHistoryRow[];
+  can_add_stage: boolean;
   can_update_stage: boolean;
+  can_delete_stage: boolean;
+  can_delete_case: boolean;
   can_approve: boolean;
   can_edit_case: boolean;
   can_close: boolean;
@@ -1893,7 +1945,10 @@ export async function getLiaisonCase(id: string): Promise<Result<CaseDetail>> {
     can_stage_approve: hasPerm(ctx, "LIAISON_STAGE_APPROVE"),
     tasks: tasks.success ? tasks.data : [],
     history: (history.data || []) as CaseHistoryRow[],
+    can_add_stage: hasPerm(ctx, "LIAISON_STAGE_CREATE"),
     can_update_stage: hasPerm(ctx, "LIAISON_STAGE_UPDATE"),
+    can_delete_stage: hasPerm(ctx, "LIAISON_STAGE_DELETE"),
+    can_delete_case: hasPerm(ctx, "LIAISON_CASE_DELETE"),
     can_approve: hasPerm(ctx, "LIAISON_APPROVE"),
     can_edit_case: hasPerm(ctx, "LIAISON_CASE_EDIT"),
     can_close: hasPerm(ctx, "LIAISON_CASE_EDIT") && hasPerm(ctx, "LIAISON_APPROVE"),
@@ -1922,7 +1977,9 @@ export async function updateLiaisonStage(stageId: string, patch: { status?: stri
   const label = `Stage ${s.seq}: ${s.name}`;
 
   if (patch.approve) {
-    if (!(await canLiaison(ctx.userId, "LIAISON_APPROVE", { project_id: kase.project_id }))) return fail("Your role cannot approve stages.");
+    if (!(await canLiaison(ctx.userId, "LIAISON_STAGE_APPROVE", { project_id: kase.project_id })) && !(await canLiaison(ctx.userId, "LIAISON_APPROVE", { project_id: kase.project_id }))) {
+      return fail("Your role cannot approve stages.");
+    }
     if (s.approved_at) return fail("This stage is already approved.");
     update.approved_by = ctx.userId;
     update.approved_at = new Date().toISOString();
@@ -1935,6 +1992,19 @@ export async function updateLiaisonStage(stageId: string, patch: { status?: stri
     if (patch.status === "In progress" || patch.status === "Done") {
       const waiting = await openDependencies(s.depends_on_stage_ids);
       if (waiting.length) return fail(`Waiting on ${waiting.map((w) => `stage ${w.seq}. ${w.name}`).join(", ")}. Finish ${waiting.length === 1 ? "it" : "them"} first, or mark ${waiting.length === 1 ? "it" : "them"} skipped.`);
+    }
+    const reopening = (s.status === "Done" || s.status === "Skipped") && patch.status !== "Done" && patch.status !== "Skipped";
+    if (reopening) {
+      const { data: dependents } = await supabaseAdmin
+        .from("liaison_case_stages")
+        .select("seq, name, status")
+        .eq("case_id", s.case_id)
+        .contains("depends_on_stage_ids", [stageId])
+        .order("seq");
+      const activeDeps = (dependents || []).filter((d) => d.status === "In progress" || d.status === "Waiting on authority" || d.status === "Done");
+      if (activeDeps.length) {
+        return fail(`Stage${activeDeps.length === 1 ? "" : "s"} ${activeDeps.map((d) => `${d.seq}. ${d.name}`).join(", ")} depend${activeDeps.length === 1 ? "s" : ""} on this stage and ${activeDeps.length === 1 ? "is" : "are"} already started or done. Reset ${activeDeps.length === 1 ? "that stage" : "those stages"} first.`);
+      }
     }
     update.status = patch.status;
     if (patch.status === "In progress" && !s.actual_start) update.actual_start = todayIST();
@@ -1976,7 +2046,7 @@ async function openDependencies(ids: unknown): Promise<{ id: string; seq: number
 async function rescheduleDependents(ctx: LiaisonContext, caseId: string): Promise<number> {
   const { data, error } = await supabaseAdmin
     .from("liaison_case_stages")
-    .select("id, seq, name, status, planned_start, planned_end, actual_end, depends_on_stage_ids, original_start_date, original_end_date, extension_count")
+    .select("id, seq, name, status, task_id, planned_start, planned_end, actual_end, depends_on_stage_ids, original_start_date, original_end_date, extension_count")
     .eq("case_id", caseId)
     .order("seq");
   if (error || !data?.length) return 0;
@@ -2009,6 +2079,7 @@ async function rescheduleDependents(ctx: LiaisonContext, caseId: string): Promis
       const { error: upErr } = await supabaseAdmin.from("liaison_case_stages").update(update).eq("id", r.id);
       if (upErr) continue;
       const waitedOn = r.depends_on_stage_ids.map((id) => byId.get(String(id))).filter(Boolean).map((d) => d!.seq).sort((a, b) => a - b);
+      const depReason = `Stage ${waitedOn.join(", ")} ends ${formatTenantDate(latest)}`;
       audit.push({
         entity_type: "stage",
         entity_id: String(r.id),
@@ -2017,8 +2088,35 @@ async function rescheduleDependents(ctx: LiaisonContext, caseId: string): Promis
         field_label: `Stage ${r.seq} · Planned dates`,
         old_display: `${formatTenantDate(r.planned_start)} to ${r.planned_end ? formatTenantDate(r.planned_end) : "—"}`,
         new_display: `${formatTenantDate(earliest)} to ${newEnd ? formatTenantDate(newEnd) : "—"}`,
-        reason: `Stage ${waitedOn.join(", ")} ends ${formatTenantDate(latest)}`,
+        reason: depReason,
       });
+      // Cascade shifted stage dates onto the linked open task unless its dates were manually extended.
+      if (r.task_id && newEnd) {
+        const { data: linkedTask } = await supabaseAdmin
+          .from("liaison_tasks")
+          .select("id, task_no, status, start_date, due_date, extension_count, is_deleted")
+          .eq("id", r.task_id)
+          .maybeSingle();
+        if (linkedTask && !linkedTask.is_deleted && linkedTask.status !== "Done" && Number(linkedTask.extension_count || 0) === 0) {
+          const nextStart = earliest <= newEnd ? earliest : null;
+          if (linkedTask.due_date !== newEnd || linkedTask.start_date !== nextStart) {
+            await supabaseAdmin
+              .from("liaison_tasks")
+              .update({ start_date: nextStart, due_date: newEnd, updated_by: ctx.userId, updated_at: new Date().toISOString() })
+              .eq("id", linkedTask.id);
+            await writeTaskAudit(ctx, linkedTask.id, linkedTask.task_no, [
+              {
+                action: "Due date changed",
+                field_name: "due_date",
+                field_label: "Due date",
+                old_display: formatTenantDate(linkedTask.due_date),
+                new_display: formatTenantDate(newEnd),
+                reason: depReason,
+              },
+            ]);
+          }
+        }
+      }
       r.planned_start = earliest;
       r.planned_end = newEnd;
       moved += 1;
@@ -2029,6 +2127,44 @@ async function rescheduleDependents(ctx: LiaisonContext, caseId: string): Promis
   if (audit.length) await writeAudit(ctx, audit);
   if (moved) await syncCaseTarget(caseId);
   return moved;
+}
+
+/** Keeps each stage task's depends_on_task_id in sync with its stage's depends_on_stage_ids. */
+async function syncStageTaskDependencies(caseId: string) {
+  const { data: stages } = await supabaseAdmin
+    .from("liaison_case_stages")
+    .select("id, seq, task_id, depends_on_stage_ids")
+    .eq("case_id", caseId)
+    .order("seq");
+  if (!stages?.length) return;
+  const stageIds = stages.map((s) => String(s.id));
+  const byStage = new Map(stages.map((s) => [String(s.id), s]));
+  const taskIds = stages.map((s) => s.task_id).filter(Boolean).map(String);
+  if (!taskIds.length) return;
+  const { data: taskRows } = await supabaseAdmin
+    .from("liaison_tasks")
+    .select("id, stage_id, status, depends_on_task_id, is_deleted")
+    .in("id", taskIds);
+  const activeTask = new Map((taskRows || []).filter((t) => !t.is_deleted).map((t) => [String(t.id), t]));
+  const stageTaskIdSet = new Set((taskRows || []).map((t) => String(t.id)));
+  void stageIds;
+  for (const s of stages) {
+    if (!s.task_id) continue;
+    const t = activeTask.get(String(s.task_id));
+    if (!t || t.status === "Done") continue;
+    const parentTasks = (Array.isArray(s.depends_on_stage_ids) ? (s.depends_on_stage_ids as string[]) : [])
+      .map((did) => byStage.get(String(did)))
+      .filter((p) => p && p.task_id && p.task_id !== s.task_id && activeTask.has(String(p.task_id)))
+      .sort((a, b) => Number(b!.seq) - Number(a!.seq));
+    const expectedDepTaskId = parentTasks[0]?.task_id ? String(parentTasks[0].task_id) : null;
+    if (expectedDepTaskId) {
+      if (t.depends_on_task_id !== expectedDepTaskId) {
+        await supabaseAdmin.from("liaison_tasks").update({ depends_on_task_id: expectedDepTaskId, updated_at: new Date().toISOString() }).eq("id", t.id);
+      }
+    } else if (t.depends_on_task_id && stageTaskIdSet.has(String(t.depends_on_task_id))) {
+      await supabaseAdmin.from("liaison_tasks").update({ depends_on_task_id: null, updated_at: new Date().toISOString() }).eq("id", t.id);
+    }
+  }
 }
 
 /**
@@ -2121,7 +2257,12 @@ function cleanStageInput(input: StageInput): { v: Record<string, unknown>; error
 async function stageCaseContext(ctx: LiaisonContext, caseId: string, perm: LiaisonPermission): Promise<{ project_id: string } | string> {
   const { data: c } = await supabaseAdmin.from("liaison_cases").select("project_id").eq("id", caseId).eq("is_deleted", false).maybeSingle();
   if (!c || !inScope(ctx, c.project_id)) return "This milestone was not found.";
-  if (!(await canLiaison(ctx.userId, perm, { project_id: c.project_id }))) return perm === "LIAISON_CASE_EDIT" ? "Your role cannot change a case's stages." : "Your role cannot update stages.";
+  if (!(await canLiaison(ctx.userId, perm, { project_id: c.project_id }))) {
+    if (perm === "LIAISON_STAGE_CREATE") return "Your role cannot add stages.";
+    if (perm === "LIAISON_STAGE_DELETE") return "Your role cannot remove stages.";
+    if (perm === "LIAISON_CASE_EDIT") return "Your role cannot change a case's stages.";
+    return "Your role cannot update stages.";
+  }
   return c;
 }
 
@@ -2141,7 +2282,7 @@ async function syncCaseTarget(caseId: string) {
 export async function addLiaisonStage(caseId: string, input: StageInput): Promise<Result<{ id: string }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  const c = await stageCaseContext(ctx, caseId, "LIAISON_CASE_EDIT");
+  const c = await stageCaseContext(ctx, caseId, "LIAISON_STAGE_CREATE");
   if (typeof c === "string") return fail(c);
   const { v, error: err } = cleanStageInput(input);
   if (err) return fail(err);
@@ -2156,13 +2297,13 @@ export async function addLiaisonStage(caseId: string, input: StageInput): Promis
   await syncCaseTarget(caseId);
   await writeAudit(ctx, [{ entity_type: "stage", entity_id: data.id, case_id: caseId, action: "Stage added", field_label: `Stage ${seq}`, new_display: String(v.name) }]);
   await rescheduleDependents(ctx, caseId);
+  await syncStageTaskDependencies(caseId);
   revalidatePath(`/liaison/cases/${caseId}`);
   return ok({ id: data.id });
 }
 
 /**
- * Edits a stage. Plan fields (name, party, authority, planned dates, milestone, approval) need
- * "Edit cases"; actual dates and remarks need "Update stages". Moving a planned date that was
+ * Edits a stage. Plan and status fields use LIAISON_STAGE_UPDATE. Moving a planned date that was
  * already set needs a reason.
  */
 export async function editLiaisonStage(stageId: string, input: StageInput, reason?: string): Promise<Result<{ changed: number; moved: number }>> {
@@ -2181,8 +2322,7 @@ export async function editLiaisonStage(stageId: string, input: StageInput, reaso
   ) {
     return fail("Existing planned dates are locked. Tick 'Extend plan end' to extend the schedule.");
   }
-  const planChange = changed.some((k) => STAGE_PLAN_FIELDS.includes(k));
-  const c = await stageCaseContext(ctx, s.case_id, planChange ? "LIAISON_CASE_EDIT" : "LIAISON_STAGE_UPDATE");
+  const c = await stageCaseContext(ctx, s.case_id, "LIAISON_STAGE_UPDATE");
   if (typeof c === "string") return fail(c);
   const merged = { ...s, ...v };
   if (merged.planned_start && merged.planned_end && merged.planned_end < merged.planned_start) return fail("The planned end cannot be before the planned start.");
@@ -2228,22 +2368,31 @@ export async function editLiaisonStage(stageId: string, input: StageInput, reaso
     ctx,
     changed.map((k) => ({ entity_type: "stage", entity_id: stageId, case_id: s.case_id, action: "Stage updated", field_label: `Stage ${s.seq} · ${STAGE_FIELD_LABELS[k as keyof StageInput]}`, old_display: show(k, current(k)), new_display: show(k, v[k]), reason: why || null }))
   );
+  if (changed.includes("depends_on_stage_ids")) await syncStageTaskDependencies(s.case_id);
   const moved = changed.some((k) => ["planned_start", "planned_end", "actual_end", "depends_on_stage_ids"].includes(k)) ? await rescheduleDependents(ctx, s.case_id) : 0;
   revalidatePath(`/liaison/cases/${s.case_id}`);
   return ok({ changed: changed.length, moved });
 }
 
-/** Moves a stage one place up or down. */
+/** Moves a stage one place up or down, respecting dependency order. */
 export async function moveLiaisonStage(stageId: string, direction: "up" | "down"): Promise<Result<{ id: string }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  const { data: s } = await supabaseAdmin.from("liaison_case_stages").select("id, case_id, seq, name").eq("id", stageId).maybeSingle();
+  const { data: s } = await supabaseAdmin.from("liaison_case_stages").select("id, case_id, seq, name, depends_on_stage_ids").eq("id", stageId).maybeSingle();
   if (!s) return fail("This stage was not found.");
-  const c = await stageCaseContext(ctx, s.case_id, "LIAISON_CASE_EDIT");
+  const c = await stageCaseContext(ctx, s.case_id, "LIAISON_STAGE_UPDATE");
   if (typeof c === "string") return fail(c);
-  const q = supabaseAdmin.from("liaison_case_stages").select("id, seq").eq("case_id", s.case_id);
+  const q = supabaseAdmin.from("liaison_case_stages").select("id, seq, name, depends_on_stage_ids").eq("case_id", s.case_id);
   const { data: other } = await (direction === "up" ? q.lt("seq", s.seq).order("seq", { ascending: false }) : q.gt("seq", s.seq).order("seq", { ascending: true })).limit(1).maybeSingle();
   if (!other) return fail(direction === "up" ? "This is already the first stage." : "This is already the last stage.");
+  const sDeps = Array.isArray(s.depends_on_stage_ids) ? (s.depends_on_stage_ids as string[]).map(String) : [];
+  const otherDeps = Array.isArray(other.depends_on_stage_ids) ? (other.depends_on_stage_ids as string[]).map(String) : [];
+  if (direction === "up" && sDeps.includes(String(other.id))) {
+    return fail(`Stage ${s.seq} depends on stage ${other.seq} (${other.name}), so it cannot move above it.`);
+  }
+  if (direction === "down" && otherDeps.includes(String(s.id))) {
+    return fail(`Stage ${other.seq} (${other.name}) depends on stage ${s.seq}, so stage ${s.seq} cannot move below it.`);
+  }
   const tmp = -1 * (Number(s.seq) + 100000);
   const steps = [
     supabaseAdmin.from("liaison_case_stages").update({ seq: tmp }).eq("id", s.id),
@@ -2259,17 +2408,28 @@ export async function moveLiaisonStage(stageId: string, direction: "up" | "down"
   return ok({ id: s.id });
 }
 
-/** Removes a stage that has no work recorded against it. */
-export async function deleteLiaisonStage(stageId: string, reason: string): Promise<Result<{ id: string }>> {
+/** Removes a stage that has no active work recorded against it. */
+export async function deleteLiaisonStage(stageId: string, reason: string, options?: { allowDone?: boolean }): Promise<Result<{ id: string }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const why = (reason || "").trim();
   if (!why) return fail("Give a reason for removing this stage.");
   const { data: s } = await supabaseAdmin.from("liaison_case_stages").select("id, case_id, seq, name, status").eq("id", stageId).maybeSingle();
   if (!s) return fail("This stage was not found.");
-  const c = await stageCaseContext(ctx, s.case_id, "LIAISON_CASE_EDIT");
+  const c = await stageCaseContext(ctx, s.case_id, "LIAISON_STAGE_DELETE");
   if (typeof c === "string") return fail(c);
-  if (s.status === "Done") return fail("A done stage cannot be removed. Mark it skipped instead.");
+  if (s.status === "Done" && !options?.allowDone) return fail("A done stage cannot be removed. Mark it skipped instead, or use Delete milestone.");
+  if (options?.allowDone) {
+    const { data: blocking } = await supabaseAdmin
+      .from("liaison_case_stages")
+      .select("seq, name")
+      .eq("case_id", s.case_id)
+      .contains("depends_on_stage_ids", [stageId])
+      .order("seq");
+    if (blocking?.length) {
+      return fail(`Stage${blocking.length === 1 ? "" : "s"} ${blocking.map((b) => `${b.seq}. ${b.name}`).join(", ")} depend${blocking.length === 1 ? "s" : ""} on this stage. Remove ${blocking.length === 1 ? "it" : "them"} first.`);
+    }
+  }
   const uses = await Promise.all(
     ["liaison_tasks", "liaison_letters", "liaison_case_documents", "liaison_payments", "liaison_followups", "liaison_case_risks"].map(async (t) => {
       const { count } = await supabaseAdmin.from(t).select("id", { count: "exact", head: true }).eq("stage_id", stageId).eq("is_deleted", false);
@@ -2277,7 +2437,7 @@ export async function deleteLiaisonStage(stageId: string, reason: string): Promi
     })
   );
   const used = uses.reduce((a, b) => a + b, 0);
-  if (used) return fail(`${used} task${used === 1 ? "" : "s"} or register entr${used === 1 ? "y is" : "ies are"} linked to this stage. Move them to another stage first, or mark the stage skipped.`);
+  if (used) return fail(`${used} task${used === 1 ? "" : "s"} or register entr${used === 1 ? "y is" : "ies are"} linked to this stage. Move or delete them first.`);
   // Rows already deleted (hidden) may still point at the stage; unlink them so it can go.
   for (const t of ["liaison_tasks", "liaison_letters", "liaison_case_documents", "liaison_payments", "liaison_followups", "liaison_case_risks"]) {
     await supabaseAdmin.from(t).update({ stage_id: null }).eq("stage_id", stageId).eq("is_deleted", true);
@@ -2296,9 +2456,222 @@ export async function deleteLiaisonStage(stageId: string, reason: string): Promi
     if (seqErr) return fail(seqErr.message);
   }
   await syncCaseTarget(s.case_id);
+  await syncStageTaskDependencies(s.case_id);
   await writeAudit(ctx, [{ entity_type: "stage", entity_id: s.id, case_id: s.case_id, action: "Stage removed", field_label: `Stage ${s.seq}`, old_display: s.name, new_display: "Removed", reason: why }]);
   revalidatePath(`/liaison/cases/${s.case_id}`);
   return ok({ id: s.id });
+}
+
+export interface CaseDeletePlan {
+  caseId: string;
+  caseNo: string;
+  caseTitle: string;
+  files: { id: string; entityType: "letters" | "documents"; title: string; parentTitle: string; canDelete: boolean }[];
+  registers: { id: string; kind: RegisterKind; kindLabel: string; title: string; stageLabel: string | null; canDelete: boolean }[];
+  tasks: { id: string; taskNo: number; title: string; status: string; dependsOnTaskNo: number | null; canDelete: boolean }[];
+  stages: { id: string; seq: number; name: string; status: string; dependsOnSeqs: number[]; canDelete: boolean }[];
+  canDeleteCase: boolean;
+}
+
+/**
+ * Inspects every active record referencing a milestone so the user can delete them in strict
+ * bottom-up sequence: Files -> Registers (visits -> payments -> letters -> documents -> risks)
+ * -> Tasks (dependents first) -> Stages (dependents first) -> Milestone.
+ */
+export async function getLiaisonCaseDeletePlan(caseId: string): Promise<Result<CaseDeletePlan>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  const { data: kase } = await supabaseAdmin.from("liaison_cases").select("id, case_no, title, project_id").eq("id", caseId).eq("is_deleted", false).maybeSingle();
+  if (!kase || !inScope(ctx, kase.project_id)) return fail("This milestone was not found.");
+  const projectId = String(kase.project_id);
+
+  const [filesRes, followupsRes, paymentsRes, lettersRes, docsRes, risksRes, tasksRes, stagesRes] = await Promise.all([
+    supabaseAdmin.from("liaison_files").select("id, entity_type, entity_id, file_name, uploaded_by").eq("case_id", caseId).eq("is_deleted", false).order("created_at"),
+    supabaseAdmin.from("liaison_followups").select("id, stage_id, kind, held_on, outcome, created_by").eq("case_id", caseId).eq("is_deleted", false).order("created_at", { ascending: false }),
+    supabaseAdmin.from("liaison_payments").select("id, stage_id, purpose, amount, status, created_by").eq("case_id", caseId).eq("is_deleted", false).order("created_at", { ascending: false }),
+    supabaseAdmin.from("liaison_letters").select("id, stage_id, direction, ref_no, subject, created_by").eq("case_id", caseId).eq("is_deleted", false).order("created_at", { ascending: false }),
+    supabaseAdmin.from("liaison_case_documents").select("id, stage_id, name, status, created_by").eq("case_id", caseId).eq("is_deleted", false).order("created_at", { ascending: false }),
+    supabaseAdmin.from("liaison_case_risks").select("id, stage_id, risk, impact, status, created_by").eq("case_id", caseId).eq("is_deleted", false).order("created_at", { ascending: false }),
+    supabaseAdmin.from("liaison_tasks").select("id, task_no, title, status, depends_on_task_id").eq("case_id", caseId).eq("is_deleted", false).order("task_no", { ascending: false }),
+    supabaseAdmin.from("liaison_case_stages").select("id, seq, name, status, depends_on_stage_ids").eq("case_id", caseId).order("seq", { ascending: false }),
+  ]);
+
+  const stageRows = (stagesRes.data || []) as { id: string; seq: number; name: string; status: string; depends_on_stage_ids: unknown }[];
+  const stageById = new Map(stageRows.map((s) => [String(s.id), s]));
+  const stageLabelOf = (sid: unknown) => {
+    const s = sid ? stageById.get(String(sid)) : undefined;
+    return s ? `Stage ${s.seq}: ${s.name}` : null;
+  };
+
+  const parentTitleById = new Map<string, string>();
+  for (const l of lettersRes.data || []) parentTitleById.set(String(l.id), String(l.subject || l.ref_no || "Letter"));
+  for (const d of docsRes.data || []) parentTitleById.set(String(d.id), String(d.name || "Document"));
+
+  const [canDelLetterFile, canDelDocFile, canUpLetter, canUpDoc, canDelTask, canDelStage, canDelCase] = await Promise.all([
+    canLiaison(ctx.userId, "LIAISON_LETTER_DELETE", { project_id: projectId }),
+    canLiaison(ctx.userId, "LIAISON_DOC_DELETE", { project_id: projectId }),
+    canLiaison(ctx.userId, "LIAISON_LETTER_CREATE", { project_id: projectId }),
+    canLiaison(ctx.userId, "LIAISON_DOC_UPLOAD", { project_id: projectId }),
+    canLiaison(ctx.userId, "LIAISON_TASK_DELETE", { project_id: projectId }),
+    canLiaison(ctx.userId, "LIAISON_STAGE_DELETE", { project_id: projectId }),
+    canLiaison(ctx.userId, "LIAISON_CASE_DELETE", { project_id: projectId }),
+  ]);
+
+  const files = (filesRes.data || []).map((f) => {
+    const et = f.entity_type === "letters" ? "letters" : "documents";
+    const canDel = et === "letters" ? canDelLetterFile || (f.uploaded_by === ctx.userId && canUpLetter) : canDelDocFile || (f.uploaded_by === ctx.userId && canUpDoc);
+    return {
+      id: String(f.id),
+      entityType: et as "letters" | "documents",
+      title: String(f.file_name),
+      parentTitle: parentTitleById.get(String(f.entity_id)) || (et === "letters" ? "Letter" : "Document"),
+      canDelete: canDel,
+    };
+  });
+
+  const regPerms: Record<RegisterKind, boolean> = {
+    followups: await canLiaison(ctx.userId, "LIAISON_FOLLOWUP_DELETE", { project_id: projectId }),
+    payments: await canLiaison(ctx.userId, "LIAISON_PAYMENT_DELETE", { project_id: projectId }),
+    letters: canDelLetterFile,
+    documents: canDelDocFile,
+    risks: await canLiaison(ctx.userId, "LIAISON_RISK_DELETE", { project_id: projectId }),
+  };
+  const regCreatePerms: Record<RegisterKind, boolean> = {
+    followups: await canLiaison(ctx.userId, "LIAISON_FOLLOWUP", { project_id: projectId }),
+    payments: await canLiaison(ctx.userId, "LIAISON_PAYMENT_RECORD", { project_id: projectId }),
+    letters: canUpLetter,
+    documents: canUpDoc,
+    risks: await canLiaison(ctx.userId, "LIAISON_RISK_CREATE", { project_id: projectId }),
+  };
+  const mapReg = (kind: RegisterKind, kindLabel: string, rows: Record<string, unknown>[]) =>
+    rows.map((r) => ({
+      id: String(r.id),
+      kind,
+      kindLabel,
+      title: registerSummary(kind, r),
+      stageLabel: stageLabelOf(r.stage_id),
+      canDelete: regPerms[kind] || (r.created_by === ctx.userId && regCreatePerms[kind]),
+    }));
+
+  // Order registers safely: Visits (link to tasks) -> Payments -> Letters -> Documents -> Risks.
+  const registers = [
+    ...mapReg("followups", "Visit / follow-up", (followupsRes.data || []) as Record<string, unknown>[]),
+    ...mapReg("payments", "Payment", (paymentsRes.data || []) as Record<string, unknown>[]),
+    ...mapReg("letters", "Letter", (lettersRes.data || []) as Record<string, unknown>[]),
+    ...mapReg("documents", "Document", (docsRes.data || []) as Record<string, unknown>[]),
+    ...mapReg("risks", "Risk", (risksRes.data || []) as Record<string, unknown>[]),
+  ];
+
+  // Reverse topological order for tasks: leaves (no other task depends on them) come first.
+  const taskList = (tasksRes.data || []).map((t) => ({
+    id: String(t.id),
+    taskNo: Number(t.task_no),
+    title: String(t.title),
+    status: String(t.status),
+    dependsOnTaskId: t.depends_on_task_id ? String(t.depends_on_task_id) : null,
+  }));
+  const taskById = new Map(taskList.map((t) => [t.id, t]));
+  const orderedTasks: CaseDeletePlan["tasks"] = [];
+  const remainingTasks = new Set(taskList.map((t) => t.id));
+  while (remainingTasks.size > 0) {
+    const referenced = new Set<string>();
+    for (const id of remainingTasks) {
+      const dep = taskById.get(id)?.dependsOnTaskId;
+      if (dep && remainingTasks.has(dep)) referenced.add(dep);
+    }
+    const leaves = Array.from(remainingTasks).filter((id) => !referenced.has(id));
+    const pick = leaves.length ? leaves[0] : Array.from(remainingTasks)[0];
+    remainingTasks.delete(pick);
+    const t = taskById.get(pick)!;
+    orderedTasks.push({
+      id: t.id,
+      taskNo: t.taskNo,
+      title: t.title,
+      status: t.status,
+      dependsOnTaskNo: t.dependsOnTaskId ? taskById.get(t.dependsOnTaskId)?.taskNo ?? null : null,
+      canDelete: canDelTask,
+    });
+  }
+
+  // Reverse topological order for stages: stages nobody else waits on come first, then reverse seq.
+  const orderedStages: CaseDeletePlan["stages"] = [];
+  const remainingStages = new Set(stageRows.map((s) => String(s.id)));
+  while (remainingStages.size > 0) {
+    const referenced = new Set<string>();
+    for (const id of remainingStages) {
+      const deps = Array.isArray(stageById.get(id)?.depends_on_stage_ids) ? (stageById.get(id)!.depends_on_stage_ids as string[]) : [];
+      for (const d of deps) if (remainingStages.has(String(d))) referenced.add(String(d));
+    }
+    const leaves = Array.from(remainingStages).filter((id) => !referenced.has(id));
+    const pick = leaves.length ? leaves[0] : Array.from(remainingStages)[0];
+    remainingStages.delete(pick);
+    const s = stageById.get(pick)!;
+    const deps = Array.isArray(s.depends_on_stage_ids) ? (s.depends_on_stage_ids as string[]) : [];
+    orderedStages.push({
+      id: String(s.id),
+      seq: Number(s.seq),
+      name: String(s.name),
+      status: String(s.status),
+      dependsOnSeqs: deps.map((d) => stageById.get(String(d))?.seq).filter((x): x is number => typeof x === "number").sort((a, b) => a - b),
+      canDelete: canDelStage,
+    });
+  }
+
+  return ok({
+    caseId: String(kase.id),
+    caseNo: String(kase.case_no),
+    caseTitle: String(kase.title),
+    files,
+    registers,
+    tasks: orderedTasks,
+    stages: orderedStages,
+    canDeleteCase: canDelCase,
+  });
+}
+
+/**
+ * Soft-deletes a milestone into Recycle Bin once zero active child files, registers, tasks, or stages remain.
+ */
+export async function deleteLiaisonCase(caseId: string, reason: string): Promise<Result<{ id: string }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  const why = (reason || "").trim();
+  if (!why) return fail("Give a reason for deleting this milestone.");
+  const { data: c } = await supabaseAdmin.from("liaison_cases").select("id, case_no, title, project_id").eq("id", caseId).eq("is_deleted", false).maybeSingle();
+  if (!c || !inScope(ctx, c.project_id)) return fail("This milestone was not found.");
+  if (!(await canLiaison(ctx.userId, "LIAISON_CASE_DELETE", { project_id: c.project_id }))) return fail("Your role cannot delete milestones.");
+
+  const checks: [string, string, boolean][] = [
+    ["liaison_files", "attached file", true],
+    ["liaison_followups", "visit / follow-up", true],
+    ["liaison_payments", "payment", true],
+    ["liaison_letters", "letter", true],
+    ["liaison_case_documents", "document", true],
+    ["liaison_case_risks", "risk", true],
+    ["liaison_tasks", "task", true],
+    ["liaison_case_stages", "stage", false],
+  ];
+  for (const [table, label, softFlag] of checks) {
+    let q = supabaseAdmin.from(table).select("id", { count: "exact", head: true }).eq("case_id", caseId);
+    if (softFlag) q = q.eq("is_deleted", false);
+    const { count } = await q;
+    if ((count || 0) > 0) {
+      return fail(`Delete all ${label}${count === 1 ? "" : "s"} (${count} remaining) first in sequence before deleting the milestone.`);
+    }
+  }
+
+  const now = new Date().toISOString();
+  let error = (await supabaseAdmin.from("liaison_cases").update({ is_deleted: true, deleted_at: now, deleted_by: ctx.userId, delete_reason: why, updated_at: now }).eq("id", caseId)).error;
+  if (error && /deleted_(at|by)|delete_reason/.test(error.message)) {
+    error = (await supabaseAdmin.from("liaison_cases").update({ is_deleted: true, updated_at: now }).eq("id", caseId)).error;
+  }
+  if (error) return fail(error.message);
+
+  await writeAudit(ctx, [{ entity_type: "case", entity_id: caseId, case_id: caseId, action: "Milestone deleted", field_label: "Milestone", old_display: `${c.case_no} ${c.title}`, new_display: "Deleted", reason: why }]);
+  revalidatePath("/liaison");
+  revalidatePath("/liaison/milestones");
+  revalidatePath("/liaison/recycle-bin");
+  return ok({ id: caseId });
 }
 
 /* ------------------------------------------------------------------ */
@@ -2371,7 +2744,7 @@ function validateMaster(kind: MasterKind, v: Record<string, unknown>): string | 
 export async function saveLiaisonMaster(kind: MasterKind, payload: Record<string, unknown>, id?: string): Promise<Result<{ id: string }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!hasPerm(ctx, "LIAISON_MASTERS")) return fail("Your role cannot change masters.");
+  if (!hasPerm(ctx, id ? "LIAISON_MASTERS" : "LIAISON_MASTERS_CREATE")) return fail("Your role cannot change masters.");
   const table = MASTER_TABLE[kind];
   if (!table) return fail("Unknown master.");
   const v: Record<string, unknown> = {};
@@ -2429,13 +2802,13 @@ export async function saveLiaisonMaster(kind: MasterKind, payload: Record<string
 export async function archiveLiaisonMaster(kind: MasterKind, id: string): Promise<Result<{ id: string }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!hasPerm(ctx, "LIAISON_MASTERS") || !hasPerm(ctx, "LIAISON_DELETE")) return fail("Your role cannot archive masters.");
+  if (!hasPerm(ctx, "LIAISON_MASTERS_DELETE")) return fail("Your role cannot archive masters.");
   const usage: Record<MasterKind, [string, string][]> = {
     projects: [["liaison_tasks", "project_id"], ["liaison_cases", "project_id"], ["liaison_sub_projects", "project_id"]],
     sub_projects: [["liaison_tasks", "sub_project_id"], ["liaison_cases", "sub_project_id"]],
-    authorities: [["liaison_tasks", "authority_id"], ["liaison_authority_contacts", "authority_id"]],
-    contacts: [["liaison_tasks", "contact_id"]],
-    types: [["liaison_cases", "liaison_type_id"]],
+    authorities: [["liaison_tasks", "authority_id"], ["liaison_authority_contacts", "authority_id"], ["liaison_letters", "authority_id"]],
+    contacts: [["liaison_tasks", "contact_id"], ["liaison_followups", "contact_id"]],
+    types: [["liaison_cases", "liaison_type_id"], ["liaison_process_templates", "liaison_type_id"]],
   };
   for (const [table, col] of usage[kind]) {
     // Only open work blocks archiving: done tasks and closed or dropped cases keep their link to the archived row.
@@ -2447,6 +2820,14 @@ export async function archiveLiaisonMaster(kind: MasterKind, id: string): Promis
       const what = table === "liaison_tasks" ? (count === 1 ? "open task" : "open tasks") : table === "liaison_cases" ? (count === 1 ? "open case" : "open cases") : table.replace("liaison_", "").replace(/_/g, " ");
       return fail(`This is still used by ${count} ${what}. Close or move those first.`);
     }
+  }
+  if (kind === "authorities") {
+    const [{ data: stageRefs }, { data: tplRefs }] = await Promise.all([
+      supabaseAdmin.from("liaison_case_stages").select("id, kase:liaison_cases!inner(status, is_deleted)").eq("authority_id", id).not("status", "in", "(Done,Skipped)").eq("liaison_cases.is_deleted", false).not("liaison_cases.status", "in", "(Closed,Dropped)"),
+      supabaseAdmin.from("liaison_template_stages").select("id, tpl:liaison_process_templates!inner(is_deleted)").eq("authority_id", id).eq("liaison_process_templates.is_deleted", false),
+    ]);
+    if ((stageRefs?.length || 0) > 0) return fail(`This is still used by ${stageRefs!.length} open stage${stageRefs!.length === 1 ? "" : "s"}. Close or move those first.`);
+    if ((tplRefs?.length || 0) > 0) return fail(`This is still used by ${tplRefs!.length} saved route stage${tplRefs!.length === 1 ? "" : "s"}. Update or archive those routes first.`);
   }
   const { data: row } = await supabaseAdmin.from(MASTER_TABLE[kind]).select("*").eq("id", id).maybeSingle();
   const error = await markDeleted(MASTER_TABLE[kind], { id }, ctx);
@@ -2931,38 +3312,48 @@ export async function getLiaisonProject(id: string): Promise<Result<ProjectDetai
 
 export type RegisterKind = "letters" | "documents" | "payments" | "followups" | "risks";
 
-const REGISTER: Record<RegisterKind, { table: string; perm: LiaisonPermission; label: string; fields: string[]; required: string[] }> = {
+const REGISTER: Record<RegisterKind, { table: string; createPerm: LiaisonPermission; editPerm: LiaisonPermission; deletePerm: LiaisonPermission; label: string; fields: string[]; required: string[] }> = {
   letters: {
     table: "liaison_letters",
-    perm: "LIAISON_DOC_UPLOAD",
+    createPerm: "LIAISON_LETTER_CREATE",
+    editPerm: "LIAISON_LETTER_EDIT",
+    deletePerm: "LIAISON_LETTER_DELETE",
     label: "Letter",
     fields: ["stage_id", "direction", "ref_no", "letter_date", "subject", "party", "authority_id", "mode", "reply_due", "status", "file_link", "remarks"],
     required: ["direction", "letter_date", "subject"],
   },
   documents: {
     table: "liaison_case_documents",
-    perm: "LIAISON_DOC_UPLOAD",
+    createPerm: "LIAISON_DOC_UPLOAD",
+    editPerm: "LIAISON_DOC_EDIT",
+    deletePerm: "LIAISON_DOC_DELETE",
     label: "Document",
     fields: ["stage_id", "name", "status", "needed_by", "owner_id", "file_link", "remarks"],
     required: ["name"],
   },
   payments: {
     table: "liaison_payments",
-    perm: "LIAISON_PAYMENT_RECORD",
+    createPerm: "LIAISON_PAYMENT_RECORD",
+    editPerm: "LIAISON_PAYMENT_EDIT",
+    deletePerm: "LIAISON_PAYMENT_DELETE",
     label: "Payment",
     fields: ["stage_id", "purpose", "payee", "amount", "gst_rate", "tds_rate", "status", "due_date", "paid_on", "mode", "reference_no", "receipt_no", "remarks"],
     required: ["purpose", "amount"],
   },
   followups: {
     table: "liaison_followups",
-    perm: "LIAISON_FOLLOWUP",
+    createPerm: "LIAISON_FOLLOWUP",
+    editPerm: "LIAISON_FOLLOWUP_EDIT",
+    deletePerm: "LIAISON_FOLLOWUP_DELETE",
     label: "Visit",
     fields: ["stage_id", "task_id", "kind", "held_on", "met_with", "contact_id", "outcome", "next_action", "next_date"],
     required: ["held_on", "outcome"],
   },
   risks: {
     table: "liaison_case_risks",
-    perm: "LIAISON_CASE_EDIT",
+    createPerm: "LIAISON_RISK_CREATE",
+    editPerm: "LIAISON_RISK_EDIT",
+    deletePerm: "LIAISON_RISK_DELETE",
     label: "Risk",
     fields: ["stage_id", "risk", "impact", "likelihood", "mitigation", "owner_id", "status"],
     required: ["risk"],
@@ -3021,9 +3412,9 @@ export interface CaseRegisters {
   risks: Record<string, unknown>[];
   /** Files attached to letters and documents, by entry id. */
   files: Record<string, LiaisonFileRow[]>;
-  can: Record<RegisterKind, boolean>;
-  can_upload: boolean;
-  can_delete: boolean;
+  can: Record<RegisterKind, { create: boolean; edit: boolean; delete: boolean }>;
+  can_upload: { letters: boolean; documents: boolean };
+  can_delete_file: { letters: boolean; documents: boolean };
   /** False until the registers migration has been run. */
   ready: boolean;
 }
@@ -3080,14 +3471,20 @@ export async function getCaseRegisters(caseId: string): Promise<Result<CaseRegis
       return m;
     }, {}),
     can: {
-      letters: hasPerm(ctx, "LIAISON_DOC_UPLOAD"),
-      documents: hasPerm(ctx, "LIAISON_DOC_UPLOAD"),
-      payments: hasPerm(ctx, "LIAISON_PAYMENT_RECORD"),
-      followups: hasPerm(ctx, "LIAISON_FOLLOWUP"),
-      risks: hasPerm(ctx, "LIAISON_CASE_EDIT"),
+      letters: { create: hasPerm(ctx, "LIAISON_LETTER_CREATE"), edit: hasPerm(ctx, "LIAISON_LETTER_EDIT"), delete: hasPerm(ctx, "LIAISON_LETTER_DELETE") },
+      documents: { create: hasPerm(ctx, "LIAISON_DOC_UPLOAD"), edit: hasPerm(ctx, "LIAISON_DOC_EDIT"), delete: hasPerm(ctx, "LIAISON_DOC_DELETE") },
+      payments: { create: hasPerm(ctx, "LIAISON_PAYMENT_RECORD"), edit: hasPerm(ctx, "LIAISON_PAYMENT_EDIT"), delete: hasPerm(ctx, "LIAISON_PAYMENT_DELETE") },
+      followups: { create: hasPerm(ctx, "LIAISON_FOLLOWUP"), edit: hasPerm(ctx, "LIAISON_FOLLOWUP_EDIT"), delete: hasPerm(ctx, "LIAISON_FOLLOWUP_DELETE") },
+      risks: { create: hasPerm(ctx, "LIAISON_RISK_CREATE"), edit: hasPerm(ctx, "LIAISON_RISK_EDIT"), delete: hasPerm(ctx, "LIAISON_RISK_DELETE") },
     },
-    can_upload: hasPerm(ctx, "LIAISON_DOC_UPLOAD"),
-    can_delete: hasPerm(ctx, "LIAISON_DELETE"),
+    can_upload: {
+      letters: hasPerm(ctx, "LIAISON_LETTER_CREATE") || hasPerm(ctx, "LIAISON_LETTER_EDIT"),
+      documents: hasPerm(ctx, "LIAISON_DOC_UPLOAD") || hasPerm(ctx, "LIAISON_DOC_EDIT"),
+    },
+    can_delete_file: {
+      letters: hasPerm(ctx, "LIAISON_LETTER_DELETE"),
+      documents: hasPerm(ctx, "LIAISON_DOC_DELETE"),
+    },
     ready: !missing,
   });
 }
@@ -3097,7 +3494,8 @@ export async function saveCaseRegisterEntry(kind: RegisterKind, caseId: string, 
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const def = REGISTER[kind];
   if (!def) return fail("Unknown register.");
-  if (!hasPerm(ctx, def.perm)) return fail(`You cannot add or change ${def.label.toLowerCase()}s.`);
+  const reqPerm = id ? def.editPerm : def.createPerm;
+  if (!hasPerm(ctx, reqPerm)) return fail(`Your role cannot ${id ? "edit" : "add"} ${def.label.toLowerCase()}s.`);
   if (!(await caseInScope(ctx, caseId))) return fail("This milestone was not found, or it is in a project you cannot see.");
   const { data: regCase } = await supabaseAdmin.from("liaison_cases").select("project_id").eq("id", caseId).maybeSingle();
 
@@ -3191,7 +3589,7 @@ export async function deleteCaseRegisterEntry(kind: RegisterKind, caseId: string
   if (!(await caseInScope(ctx, caseId))) return fail("This milestone was not found, or it is in a project you cannot see.");
   const { data: cur } = await supabaseAdmin.from(def.table).select("*").eq("id", id).eq("case_id", caseId).eq("is_deleted", false).maybeSingle();
   if (!cur) return fail("This entry was not found.");
-  if (!hasPerm(ctx, "LIAISON_DELETE") && !(cur.created_by === ctx.userId && hasPerm(ctx, def.perm))) return fail("Only the person who added it, or a manager, can remove this.");
+  if (!hasPerm(ctx, def.deletePerm) && !(cur.created_by === ctx.userId && hasPerm(ctx, def.createPerm))) return fail("Only the person who added it, or a user with delete access, can remove this.");
   const error = await markDeleted(def.table, { id, case_id: caseId }, ctx, { updated_at: new Date().toISOString() });
   if (error) return fail(error.message);
   await writeAudit(ctx, [{ entity_type: kind, entity_id: id, case_id: caseId, action: `${def.label} removed`, field_label: def.label, old_display: registerSummary(kind, cur), new_display: "Removed" }]);
@@ -3232,12 +3630,16 @@ function fileMime(name: string, given?: string | null): string {
 export async function uploadLiaisonFile(form: FormData): Promise<Result<LiaisonFileRow>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!hasPerm(ctx, "LIAISON_DOC_UPLOAD")) return fail("Your role cannot upload files.");
   const caseId = String(form.get("case_id") || "");
   const entityType = String(form.get("entity_type") || "");
   const entityId = String(form.get("entity_id") || "");
   const file = form.get("file");
   if (entityType !== "letters" && entityType !== "documents") return fail("Files can be added to letters and documents.");
+  const canUpload =
+    entityType === "letters"
+      ? hasPerm(ctx, "LIAISON_LETTER_CREATE") || hasPerm(ctx, "LIAISON_LETTER_EDIT")
+      : hasPerm(ctx, "LIAISON_DOC_UPLOAD") || hasPerm(ctx, "LIAISON_DOC_EDIT");
+  if (!canUpload) return fail("Your role cannot upload files.");
   if (!(file instanceof File) || !file.size) return fail("Choose a file to upload.");
   if (file.size > MAX_FILE_BYTES) return fail("Keep each file under 25 MB.");
   if (!(await caseInScope(ctx, caseId))) return fail("This milestone was not found, or it is in a project you cannot see.");
@@ -3282,7 +3684,9 @@ export async function deleteLiaisonFile(id: string): Promise<Result<{ id: string
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const { data: f } = await supabaseAdmin.from("liaison_files").select("case_id, entity_type, entity_id, file_name, uploaded_by, is_deleted").eq("id", id).maybeSingle();
   if (!f || f.is_deleted || !(await caseInScope(ctx, f.case_id))) return fail("This file was not found.");
-  if (!hasPerm(ctx, "LIAISON_DELETE") && !(f.uploaded_by === ctx.userId && hasPerm(ctx, "LIAISON_DOC_UPLOAD"))) return fail("Only the person who added it, or a manager, can remove this file.");
+  const delPerm = f.entity_type === "letters" ? "LIAISON_LETTER_DELETE" : "LIAISON_DOC_DELETE";
+  const upPerm = f.entity_type === "letters" ? "LIAISON_LETTER_CREATE" : "LIAISON_DOC_UPLOAD";
+  if (!hasPerm(ctx, delPerm) && !(f.uploaded_by === ctx.userId && hasPerm(ctx, upPerm))) return fail("Only the person who added it, or a user with delete access, can remove this file.");
   const error = await markDeleted("liaison_files", { id }, ctx);
   if (error) return fail(error.message);
   await writeAudit(ctx, [{ entity_type: f.entity_type, entity_id: f.entity_id, case_id: f.case_id, action: "File removed", field_label: f.entity_type === "letters" ? "Letter" : "Document", old_display: f.file_name, new_display: "Removed" }]);
@@ -3332,7 +3736,7 @@ export interface TemplateDetail {
   cases_using: number;
 }
 
-export async function listLiaisonTemplates(): Promise<Result<{ templates: TemplateDetail[]; can_edit: boolean }>> {
+export async function listLiaisonTemplates(): Promise<Result<{ templates: TemplateDetail[]; can_edit: boolean; can_create: boolean; can_delete: boolean }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const { data: tpls, error } = await supabaseAdmin.from("liaison_process_templates").select("id, name, description, liaison_type_id, is_active, is_deleted").order("name");
@@ -3347,7 +3751,9 @@ export async function listLiaisonTemplates(): Promise<Result<{ templates: Templa
     supabaseAdmin.from("liaison_cases").select("template_id").eq("is_deleted", false).in("template_id", ids.length ? ids : none),
   ]);
   return ok({
-    can_edit: hasPerm(ctx, "LIAISON_MASTERS"),
+    can_edit: hasPerm(ctx, "LIAISON_TEMPLATE_EDIT"),
+    can_create: hasPerm(ctx, "LIAISON_TEMPLATE_CREATE"),
+    can_delete: hasPerm(ctx, "LIAISON_TEMPLATE_DELETE"),
     templates: live.map((t) => ({
       id: t.id,
       name: t.name,
@@ -3374,7 +3780,7 @@ export async function saveLiaisonTemplate(
 ): Promise<Result<{ id: string }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!hasPerm(ctx, "LIAISON_MASTERS")) return fail("Your role cannot change templates.");
+  if (!hasPerm(ctx, id ? "LIAISON_TEMPLATE_EDIT" : "LIAISON_TEMPLATE_CREATE")) return fail("Your role cannot change saved routes.");
   const name = (input.name || "").trim();
   if (!name) return fail("Add a template name.");
   // Stages left without a name are dropped, so positions used by "depends on" are renumbered to match.
@@ -3457,7 +3863,7 @@ export async function saveLiaisonTemplate(
 export async function archiveLiaisonTemplate(id: string): Promise<Result<{ id: string }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!hasPerm(ctx, "LIAISON_MASTERS") || !hasPerm(ctx, "LIAISON_DELETE")) return fail("Your role cannot archive templates.");
+  if (!hasPerm(ctx, "LIAISON_TEMPLATE_DELETE")) return fail("Your role cannot archive saved routes.");
   const { data: t } = await supabaseAdmin.from("liaison_process_templates").select("name").eq("id", id).maybeSingle();
   if (!t) return fail("This template was not found.");
   const error = await markDeleted("liaison_process_templates", { id }, ctx, { is_active: false, updated_at: new Date().toISOString() });
@@ -3594,18 +4000,27 @@ export interface BinOutcome { done: number; failed: { kind: BinKind; id: string;
 
 const BIN_REGISTER: Partial<Record<BinKind, RegisterKind>> = { letters: "letters", documents: "documents", payments: "payments", followups: "followups", risks: "risks" };
 
-/** Who may see and restore which kinds. Permanent delete additionally needs Manage. */
+/** Who may see and restore which kinds. Permanent delete additionally needs LIAISON_PURGE. */
 function binKindsFor(ctx: LiaisonContext): BinKind[] {
   const kinds: BinKind[] = [];
-  if (hasPerm(ctx, "LIAISON_TASK_DELETE")) kinds.push("tasks");
-  if (hasPerm(ctx, "LIAISON_DELETE")) kinds.push("letters", "documents", "payments", "followups", "risks", "files");
-  if (hasPerm(ctx, "LIAISON_DELETE") && hasPerm(ctx, "LIAISON_MASTERS")) kinds.push("templates", "projects", "sub_projects", "authorities", "contacts", "types");
+  if (hasPerm(ctx, "LIAISON_CASE_DELETE") || hasPerm(ctx, "LIAISON_DELETE")) kinds.push("cases");
+  if (hasPerm(ctx, "LIAISON_TASK_DELETE") || hasPerm(ctx, "LIAISON_DELETE")) kinds.push("tasks");
+  if (hasPerm(ctx, "LIAISON_LETTER_DELETE") || hasPerm(ctx, "LIAISON_DELETE")) kinds.push("letters");
+  if (hasPerm(ctx, "LIAISON_DOC_DELETE") || hasPerm(ctx, "LIAISON_DELETE")) kinds.push("documents", "files");
+  if (hasPerm(ctx, "LIAISON_PAYMENT_DELETE") || hasPerm(ctx, "LIAISON_DELETE")) kinds.push("payments");
+  if (hasPerm(ctx, "LIAISON_FOLLOWUP_DELETE") || hasPerm(ctx, "LIAISON_DELETE")) kinds.push("followups");
+  if (hasPerm(ctx, "LIAISON_RISK_DELETE") || hasPerm(ctx, "LIAISON_DELETE")) kinds.push("risks");
+  if (hasPerm(ctx, "LIAISON_TEMPLATE_DELETE") || (hasPerm(ctx, "LIAISON_DELETE") && hasPerm(ctx, "LIAISON_MASTERS"))) kinds.push("templates");
+  if (hasPerm(ctx, "LIAISON_MASTERS_DELETE") || (hasPerm(ctx, "LIAISON_DELETE") && hasPerm(ctx, "LIAISON_MASTERS"))) {
+    kinds.push("projects", "sub_projects", "authorities", "contacts", "types");
+  }
   return kinds;
 }
 
 function binTitle(kind: BinKind, r: Record<string, unknown>): string {
   const t = (v: unknown) => (v === null || v === undefined ? "" : String(v));
   switch (kind) {
+    case "cases": return `${t(r.case_no)} ${t(r.title)}`.trim();
     case "tasks": return `T-${t(r.task_no)} ${t(r.title)}`;
     case "letters": return `${t(r.direction)} letter${r.ref_no ? ` ${t(r.ref_no)}` : ""}: ${t(r.subject)}`;
     case "documents": return t(r.name);
@@ -3619,6 +4034,7 @@ function binTitle(kind: BinKind, r: Record<string, unknown>): string {
 }
 
 const BIN_TABLE: Record<BinKind, string> = {
+  cases: "liaison_cases",
   tasks: "liaison_tasks",
   letters: "liaison_letters",
   documents: "liaison_case_documents",
@@ -3672,12 +4088,13 @@ export async function listRecycleBin(): Promise<Result<{ rows: BinRow[]; can_pur
     const kase = r.case_id ? caseOf.get(String(r.case_id)) : undefined;
     const projectId = (r.project_id as string) || kase?.project_id || null;
     // Project-scoped people only see what belongs to their projects. Authorities, contacts, types and templates are shared lists.
-    if (kind === "tasks" || kind === "files" || BIN_REGISTER[kind]) {
+    if (kind === "cases" || kind === "tasks" || kind === "files" || BIN_REGISTER[kind]) {
       if (!inScope(ctx, projectId)) continue;
     } else if (ctx.projectIds !== null && kind === "projects" && !inScope(ctx, String(r.id))) continue;
     else if (ctx.projectIds !== null && kind === "sub_projects" && !inScope(ctx, String(r.project_id))) continue;
     const context =
-      kind === "tasks" ? `${projectName.get(String(r.project_id)) || "—"}${kase ? ` · ${kase.case_no}` : ""}`
+      kind === "cases" ? projectName.get(String(r.project_id)) || "—"
+      : kind === "tasks" ? `${projectName.get(String(r.project_id)) || "—"}${kase ? ` · ${kase.case_no}` : ""}`
       : kase ? `${kase.case_no} · ${projectName.get(kase.project_id) || "—"}`
       : kind === "sub_projects" ? projectName.get(String(r.project_id)) || "—"
       : "Masters";
@@ -3686,14 +4103,14 @@ export async function listRecycleBin(): Promise<Result<{ rows: BinRow[]; can_pur
       id: String(r.id),
       title: binTitle(kind, r),
       context,
-      case_id: (r.case_id as string) || null,
+      case_id: kind === "cases" ? String(r.id) : (r.case_id as string) || null,
       deleted_at: (r.deleted_at as string) || (r.updated_at as string) || null,
       deleted_by_name: r.deleted_by ? userName.get(String(r.deleted_by)) || null : null,
       reason: (r.delete_reason as string) || null,
     });
   }
   rows.sort((a, b) => String(b.deleted_at || "").localeCompare(String(a.deleted_at || "")));
-  return ok({ rows, can_purge: hasPerm(ctx, "LIAISON_MANAGE") && hasPerm(ctx, "LIAISON_DELETE"), kinds });
+  return ok({ rows, can_purge: hasPerm(ctx, "LIAISON_PURGE"), kinds });
 }
 
 async function loadBinRow(ctx: LiaisonContext, item: BinItem): Promise<Record<string, unknown> | string> {
@@ -3701,7 +4118,7 @@ async function loadBinRow(ctx: LiaisonContext, item: BinItem): Promise<Record<st
   const { data } = await supabaseAdmin.from(BIN_TABLE[item.kind]).select("*").eq("id", item.id).eq("is_deleted", true).maybeSingle();
   if (!data) return "It is no longer in the recycle bin.";
   const r = data as Record<string, unknown>;
-  if (item.kind === "tasks" && !inScope(ctx, r.project_id as string)) return "It is in a project you cannot see.";
+  if ((item.kind === "cases" || item.kind === "tasks") && !inScope(ctx, r.project_id as string)) return "It is in a project you cannot see.";
   if (r.case_id && !(await caseInScope(ctx, String(r.case_id)))) return "It is in a project you cannot see.";
   return r;
 }
@@ -3736,12 +4153,17 @@ export async function restoreRecycleItems(items: BinItem[]): Promise<Result<BinO
       if (!error) {
         const patch: Record<string, unknown> = { is_deleted: false };
         if (item.kind === "templates") patch.is_active = true;
+        if (item.kind === "cases") patch.delete_reason = null;
         let res = await supabaseAdmin.from(BIN_TABLE[item.kind]).update({ ...patch, deleted_at: null, deleted_by: null }).eq("id", item.id);
-        if (res.error && /deleted_(at|by)/.test(res.error.message)) res = await supabaseAdmin.from(BIN_TABLE[item.kind]).update(patch).eq("id", item.id);
+        if (res.error && /deleted_(at|by)|delete_reason/.test(res.error.message)) {
+          delete patch.delete_reason;
+          res = await supabaseAdmin.from(BIN_TABLE[item.kind]).update(patch).eq("id", item.id);
+        }
         if (res.error) error = res.error.code === "23505" ? "Another active record already uses this name or code. Rename one of them first." : res.error.message;
       }
       if (!error) {
-        await writeAudit(ctx, [{ entity_type: BIN_REGISTER[item.kind] || item.kind, entity_id: item.id, case_id: (r.case_id as string) || null, action: "Restored", field_label: BIN_LABEL[item.kind], old_display: "Removed", new_display: title }]);
+        const auditCaseId = item.kind === "cases" ? item.id : (r.case_id as string) || null;
+        await writeAudit(ctx, [{ entity_type: item.kind === "cases" ? "case" : BIN_REGISTER[item.kind] || item.kind, entity_id: item.id, case_id: auditCaseId, action: "Restored", field_label: BIN_LABEL[item.kind], old_display: "Removed", new_display: title }]);
       }
     }
     if (error) out.failed.push({ ...item, title, error });
@@ -3758,7 +4180,7 @@ export async function restoreRecycleItems(items: BinItem[]): Promise<Result<BinO
 export async function purgeRecycleItems(items: BinItem[], reason: string): Promise<Result<BinOutcome>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!(hasPerm(ctx, "LIAISON_MANAGE") && hasPerm(ctx, "LIAISON_DELETE"))) return fail("Only a Liaison admin can delete records permanently.");
+  if (!hasPerm(ctx, "LIAISON_PURGE")) return fail("Only a user with permanent purge permission can delete records permanently.");
   const why = (reason || "").trim();
   if (!why) return fail("Give a reason for deleting permanently.");
   if (!items.length) return fail("Choose at least one record.");
@@ -3778,6 +4200,16 @@ export async function purgeRecycleItems(items: BinItem[], reason: string): Promi
       const { error: e } = await supabaseAdmin.from("liaison_tasks").delete().eq("id", item.id);
       if (e) error = e.code === "23503" ? "Run the latest Liaison database script first, so the task's audit log can outlive it." : e.message;
       else await writeTaskAudit(ctx, item.id, Number(r.task_no) || null, [{ action: "Permanently deleted", field_label: "Task", old_display: String(r.title), new_display: "Permanently deleted", reason: why }]);
+    } else if (item.kind === "cases") {
+      // Ensure any soft-deleted tasks/registers/files belonging to this case are purged first.
+      const softTables = ["liaison_tasks", "liaison_letters", "liaison_case_documents", "liaison_payments", "liaison_followups", "liaison_case_risks", "liaison_files"];
+      for (const tbl of softTables) {
+        const { count } = await supabaseAdmin.from(tbl).select("id", { count: "exact", head: true }).eq("case_id", item.id);
+        if ((count || 0) > 0) {
+          error = "Purge its removed tasks, files, or registers from the recycle bin first.";
+          break;
+        }
+      }
     } else if (item.kind === "templates") {
       const { count } = await supabaseAdmin.from("liaison_cases").select("id", { count: "exact", head: true }).eq("template_id", item.id);
       if ((count || 0) > 0) error = `${count} ${count === 1 ? "case was" : "cases were"} opened from it, so it stays archived.`;
@@ -4459,6 +4891,11 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
       const { count } = await supabaseAdmin.from(table).select("id", { count: "exact", head: true }).eq("stage_id", r.id).eq("is_deleted", false);
       if (count) return fail(`Stage ${r.seq} "${r.name}" has letters, payments, visits or risks linked to it. Move them to another stage first, or keep the stage.`);
     }
+    const { data: docRows } = await supabaseAdmin.from("liaison_case_documents").select("id").eq("stage_id", r.id).eq("is_deleted", false);
+    if (docRows?.length) {
+      const { count: fileCount } = await supabaseAdmin.from("liaison_files").select("id", { count: "exact", head: true }).eq("entity_type", "documents").in("entity_id", docRows.map((d) => String(d.id))).eq("is_deleted", false);
+      if (fileCount) return fail(`Stage ${r.seq} "${r.name}" has uploaded files on its documents. Remove those files first, or keep the stage.`);
+    }
   }
 
   // 3. The milestone itself.
@@ -4537,6 +4974,10 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
     }
     const { error } = await supabaseAdmin.from("liaison_case_stages").delete().eq("id", r.id);
     if (error) return fail(error.message);
+    const { data: waiting } = await supabaseAdmin.from("liaison_case_stages").select("id, depends_on_stage_ids").eq("case_id", caseId).contains("depends_on_stage_ids", [r.id]);
+    for (const w of waiting || []) {
+      await supabaseAdmin.from("liaison_case_stages").update({ depends_on_stage_ids: ((w.depends_on_stage_ids as string[]) || []).filter((x) => x !== r.id) }).eq("id", w.id);
+    }
     audit.push({ entity_type: "stage", entity_id: r.id, case_id: caseId, action: "Stage removed", field_label: `Stage ${r.seq}`, old_display: r.name, new_display: "Removed", reason: why || null });
   }
 
@@ -4692,6 +5133,7 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
   }
 
   await rescheduleDependents(ctx, caseId);
+  await syncStageTaskDependencies(caseId);
   await syncCaseTarget(caseId);
   await writeAudit(ctx, [...caseAudit, ...audit]);
   revalidatePath("/liaison");
@@ -4726,6 +5168,7 @@ export async function decideLiaisonStagePlan(stageId: string, approve: boolean, 
     const made = await createStageTask(ctx, c, { ...st, plan_status: "Approved" } as StageRow, await readSettings());
     if (typeof made === "string") return fail(`Approved, but the task was not made: ${made}`);
     taskNo = made.task_no;
+    await syncStageTaskDependencies(c.id);
     await writeAudit(ctx, [{ entity_type: "stage", entity_id: stageId, case_id: c.id, action: "Task made", field_label: label, new_display: `T-${made.task_no}` }]);
   }
   await notifyLiaison(

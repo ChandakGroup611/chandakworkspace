@@ -15,6 +15,7 @@ const key = (r: { kind: string; id: string }) => `${r.kind}:${r.id}`;
 
 /** Where the restored record lives, so the person can go and check it. */
 function hrefFor(r: BinRow): string | null {
+  if (r.kind === "cases") return `/liaison/cases/${r.id}`;
   if (r.kind === "tasks") return `/liaison/tasks/${r.id}`;
   if (r.case_id) return `/liaison/cases/${r.case_id}`;
   if (r.kind === "templates") return "/liaison/masters/templates";

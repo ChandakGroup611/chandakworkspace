@@ -4,7 +4,7 @@ import React, { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, CalendarClock, Check, CheckCircle2, ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarClock, Check, CheckCircle2, ChevronRight, Lock, Pencil, Plus, Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AppButton } from "@/components/ui/AppButton";
 import { InlineAlert } from "@/components/ui/feedback/States";
@@ -12,15 +12,21 @@ import { confirmAction, promptAction } from "@/components/ui/feedback/confirm";
 import {
   addLiaisonStage,
   createLiaisonCase,
+  deleteCaseRegisterEntry,
+  deleteLiaisonCase,
+  deleteLiaisonFile,
   deleteLiaisonStage,
+  deleteLiaisonTask,
   editLiaisonStage,
   extendLiaisonCaseTargetDate,
   extendLiaisonStagePlanEnd,
+  getLiaisonCaseDeletePlan,
   moveLiaisonStage,
   replanLiaisonCase,
   updateLiaisonCase,
   updateLiaisonCaseStatus,
   updateLiaisonStage,
+  type CaseDeletePlan,
   type CaseDetail,
   type CaseHistoryRow,
   type LiaisonLookups,
@@ -334,6 +340,266 @@ export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookup
               <AppButton type="submit" isLoading={pending}>Save</AppButton>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/**
+ * Guided bottom-up milestone delete: clears child references one by one in strict sequence
+ * (attached files -> registers -> dependent tasks -> dependent stages -> milestone).
+ */
+export function DeleteMilestoneButton({ caseId, caseNo, title }: { caseId: string; caseNo: string; title: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [plan, setPlan] = useState<CaseDeletePlan | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [itemReason, setItemReason] = useState("Milestone deleted");
+  const [caseReason, setCaseReason] = useState("");
+
+  async function refreshPlan() {
+    setLoading(true);
+    setError(null);
+    const res = await getLiaisonCaseDeletePlan(caseId);
+    setLoading(false);
+    if (!res.success) return setError(res.error);
+    setPlan(res.data);
+  }
+
+  async function handleOpen() {
+    setOpen(true);
+    await refreshPlan();
+  }
+
+  async function runStep(key: string, fn: () => Promise<{ success: boolean; error?: string }>, okMsg: string) {
+    setBusyKey(key);
+    setError(null);
+    try {
+      const res = await fn();
+      if (!res.success) return setError(res.error || "Could not delete item.");
+      toast.success(okMsg);
+      await refreshPlan();
+      router.refresh();
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  const activeStep = !plan
+    ? 0
+    : plan.files.length > 0
+      ? 1
+      : plan.registers.length > 0
+        ? 2
+        : plan.tasks.length > 0
+          ? 3
+          : plan.stages.length > 0
+            ? 4
+            : 5;
+
+  const stepBadge = (stepNum: number, count: number) => {
+    if (count === 0 && stepNum < 5) {
+      return <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success-text"><Check className="h-3 w-3" /> Cleared</span>;
+    }
+    if (activeStep === stepNum) {
+      return <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">{stepNum === 5 ? "Ready" : `${count} left`}</span>;
+    }
+    return <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-0.5 text-[11px] font-medium text-muted"><Lock className="h-3 w-3" /> Locked</span>;
+  };
+
+  return (
+    <>
+      <MenuItem danger onClick={handleOpen}>
+        <Trash2 className="h-4 w-4" aria-hidden /> Delete milestone
+      </MenuItem>
+      <Dialog open={open} onOpenChange={(o) => !o && !busyKey && setOpen(false)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Delete milestone · {caseNo}</DialogTitle>
+          </DialogHeader>
+          <p className="text-[13px] text-subtle">
+            Remove referenced transactions one by one in sequence before deleting <strong className="text-foreground">{title}</strong>. Every deleted item stays recoverable in Recycle bin.
+          </p>
+          {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+          {loading && !plan ? (
+            <p className="py-6 text-center text-[13.5px] text-muted">Checking linked records…</p>
+          ) : plan ? (
+            <div className="space-y-3">
+              {/* Step 1: Attached files */}
+              <div className={`rounded-lg border p-3 ${activeStep === 1 ? "border-primary/40 bg-primary/[0.03]" : "border-border bg-surface"}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[13.5px] font-semibold text-heading">1. Attached files ({plan.files.length})</p>
+                  {stepBadge(1, plan.files.length)}
+                </div>
+                {activeStep === 1 && (
+                  <ul className="mt-2 divide-y divide-border rounded-md border border-border bg-surface">
+                    {plan.files.map((f) => (
+                      <li key={f.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[13px]">
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-foreground">{f.title}</p>
+                          <p className="truncate text-[11.5px] text-muted">{f.entityType === "letters" ? "Letter" : "Document"}: {f.parentTitle}</p>
+                        </div>
+                        {f.canDelete ? (
+                          <AppButton size="sm" variant="destructive" isLoading={busyKey === `file:${f.id}`} disabled={Boolean(busyKey)} onClick={() => runStep(`file:${f.id}`, () => deleteLiaisonFile(f.id), `File "${f.title}" removed`)}>
+                            Delete
+                          </AppButton>
+                        ) : (
+                          <span className="shrink-0 text-[11.5px] font-medium text-danger-text">No delete permission</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              {/* Step 2: Case registers */}
+              <div className={`rounded-lg border p-3 ${activeStep === 2 ? "border-primary/40 bg-primary/[0.03]" : "border-border bg-surface"}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[13.5px] font-semibold text-heading">2. Case registers — visits, payments, letters, documents, risks ({plan.registers.length})</p>
+                  {stepBadge(2, plan.registers.length)}
+                </div>
+                {activeStep === 2 && (
+                  <ul className="mt-2 divide-y divide-border rounded-md border border-border bg-surface">
+                    {plan.registers.map((r) => (
+                      <li key={`${r.kind}:${r.id}`} className="flex items-center justify-between gap-2 px-3 py-2 text-[13px]">
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-foreground">{r.kindLabel}: {r.title}</p>
+                          {r.stageLabel && <p className="truncate text-[11.5px] text-muted">{r.stageLabel}</p>}
+                        </div>
+                        {r.canDelete ? (
+                          <AppButton size="sm" variant="destructive" isLoading={busyKey === `reg:${r.id}`} disabled={Boolean(busyKey)} onClick={() => runStep(`reg:${r.id}`, () => deleteCaseRegisterEntry(r.kind, caseId, r.id), `${r.kindLabel} removed`)}>
+                            Delete
+                          </AppButton>
+                        ) : (
+                          <span className="shrink-0 text-[11.5px] font-medium text-danger-text">No delete permission</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              {/* Step 3: Linked tasks (reverse dependency order) */}
+              <div className={`rounded-lg border p-3 ${activeStep === 3 ? "border-primary/40 bg-primary/[0.03]" : "border-border bg-surface"}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[13.5px] font-semibold text-heading">3. Linked tasks — dependent tasks first ({plan.tasks.length})</p>
+                  {stepBadge(3, plan.tasks.length)}
+                </div>
+                {activeStep === 3 && (
+                  <div className="mt-2 space-y-2">
+                    <Field label="Reason for removing tasks">
+                      <input className={fieldClass} value={itemReason} onChange={(e) => setItemReason(e.target.value)} placeholder="Milestone cancelled or superseded" />
+                    </Field>
+                    <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+                      {plan.tasks.map((t, idx) => (
+                        <li key={t.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[13px]">
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-foreground">T-{t.taskNo} · {t.title}</p>
+                            <p className="truncate text-[11.5px] text-muted">
+                              {t.status}{t.dependsOnTaskNo ? ` · waits on T-${t.dependsOnTaskNo}` : ""}
+                            </p>
+                          </div>
+                          {!t.canDelete ? (
+                            <span className="shrink-0 text-[11.5px] font-medium text-danger-text">No task delete permission</span>
+                          ) : idx > 0 ? (
+                            <span className="shrink-0 text-[11.5px] text-muted">Delete T-{plan.tasks[0].taskNo} first</span>
+                          ) : (
+                            <AppButton size="sm" variant="destructive" isLoading={busyKey === `task:${t.id}`} disabled={Boolean(busyKey) || !itemReason.trim()} onClick={() => runStep(`task:${t.id}`, () => deleteLiaisonTask(t.id, itemReason.trim()), `T-${t.taskNo} deleted`)}>
+                              Delete next
+                            </AppButton>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+
+              {/* Step 4: Milestone stages (reverse dependency & sequence order) */}
+              <div className={`rounded-lg border p-3 ${activeStep === 4 ? "border-primary/40 bg-primary/[0.03]" : "border-border bg-surface"}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[13.5px] font-semibold text-heading">4. Milestone stages — downstream first ({plan.stages.length})</p>
+                  {stepBadge(4, plan.stages.length)}
+                </div>
+                {activeStep === 4 && (
+                  <div className="mt-2 space-y-2">
+                    <Field label="Reason for removing stages">
+                      <input className={fieldClass} value={itemReason} onChange={(e) => setItemReason(e.target.value)} placeholder="Milestone deleted" />
+                    </Field>
+                    <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+                      {plan.stages.map((s, idx) => (
+                        <li key={s.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[13px]">
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-foreground">Stage {s.seq} · {s.name}</p>
+                            <p className="truncate text-[11.5px] text-muted">
+                              {s.status}{s.dependsOnSeqs.length ? ` · depends on stage ${s.dependsOnSeqs.join(", ")}` : ""}
+                            </p>
+                          </div>
+                          {!s.canDelete ? (
+                            <span className="shrink-0 text-[11.5px] font-medium text-danger-text">No stage delete permission</span>
+                          ) : idx > 0 ? (
+                            <span className="shrink-0 text-[11.5px] text-muted">Delete stage {plan.stages[0].seq} first</span>
+                          ) : (
+                            <AppButton size="sm" variant="destructive" isLoading={busyKey === `stage:${s.id}`} disabled={Boolean(busyKey) || !itemReason.trim()} onClick={() => runStep(`stage:${s.id}`, () => deleteLiaisonStage(s.id, itemReason.trim(), { allowDone: true }), `Stage ${s.seq} removed`)}>
+                              Delete next
+                            </AppButton>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+
+              {/* Step 5: Delete milestone */}
+              <div className={`rounded-lg border p-3 ${activeStep === 5 ? "border-danger-border bg-danger-soft/30" : "border-border bg-surface"}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[13.5px] font-semibold text-heading">5. Delete milestone ({caseNo})</p>
+                  {stepBadge(5, 1)}
+                </div>
+                {activeStep === 5 && (
+                  <div className="mt-2 space-y-2.5">
+                    <Field label="Reason for deleting milestone" required>
+                      <input className={fieldClass} value={caseReason} onChange={(e) => setCaseReason(e.target.value)} placeholder="Duplicate or dropped before submission" />
+                    </Field>
+                    {!plan.canDeleteCase ? (
+                      <p className="text-[12.5px] font-medium text-danger-text">Your role does not have permission to delete milestones.</p>
+                    ) : (
+                      <div className="flex justify-end">
+                        <AppButton
+                          variant="destructive"
+                          isLoading={busyKey === "case"}
+                          disabled={Boolean(busyKey) || !caseReason.trim()}
+                          onClick={async () => {
+                            setBusyKey("case");
+                            setError(null);
+                            try {
+                              const res = await deleteLiaisonCase(caseId, caseReason.trim());
+                              if (!res.success) return setError(res.error);
+                              toast.success(`Milestone ${caseNo} moved to recycle bin`);
+                              setOpen(false);
+                              router.push("/liaison/milestones");
+                              router.refresh();
+                            } finally {
+                              setBusyKey(null);
+                            }
+                          }}
+                        >
+                          Delete milestone permanently to bin
+                        </AppButton>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : null}
+          <DialogFooter>
+            <AppButton type="button" variant="secondary" disabled={Boolean(busyKey)} onClick={() => setOpen(false)}>Close</AppButton>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </>
@@ -654,8 +920,10 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
   const caseId = detail.case.id;
   const projectId = detail.case.project_id;
   const currentId = detail.stages.find((s) => s.status !== "Done" && s.status !== "Skipped")?.id;
-  const canPlan = detail.can_edit_case;
+  const canPlan = detail.can_update_stage;
   const canRecord = detail.can_update_stage;
+  const canAddStage = detail.can_add_stage;
+  const canDeleteStage = detail.can_delete_stage;
 
   const act = (id: string, patch: { status?: string; approve?: boolean }, msg: string) =>
     start(async () => {
@@ -783,7 +1051,7 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
                     )}
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                    {detail.can_approve && waitingApproval && !closed && !s.task_id && !s.plan_status && (
+                    {(detail.can_stage_approve || detail.can_approve) && waitingApproval && !closed && !s.task_id && !s.plan_status && (
                       <AppButton size="sm" variant="secondary" disabled={pending} leftIcon={<CheckCircle2 className="h-4 w-4" />} onClick={async () => { if (await confirmAction({ title: `Approve stage ${s.seq}?`, description: `"${s.name}" can then be marked done.`, confirmLabel: "Approve" })) act(s.id, { approve: true }, `Stage ${s.seq} approved`); }}>
                         Approve
                       </AppButton>
@@ -803,23 +1071,29 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
                     ) : (
                       <StatusBadge status={s.status} />
                     )}
-                    {(canPlan || canRecord) && (
+                    {(canPlan || canRecord || canDeleteStage) && (
                       <MoreMenu>
-                        <MenuItem onClick={() => setEditing(s)}>
-                          <Pencil className="h-4 w-4" aria-hidden /> Edit stage
-                        </MenuItem>
-                        {canPlan && !closed && (
+                        {(canPlan || canRecord) && (
                           <>
-                            <MenuItem disabled={pending || i === 0} onClick={() => move(s, "up")}>
-                              <ArrowUp className="h-4 w-4" aria-hidden /> Move up
+                            <MenuItem onClick={() => setEditing(s)}>
+                              <Pencil className="h-4 w-4" aria-hidden /> Edit stage
                             </MenuItem>
-                            <MenuItem disabled={pending || last} onClick={() => move(s, "down")}>
-                              <ArrowDown className="h-4 w-4" aria-hidden /> Move down
-                            </MenuItem>
-                            <MenuItem danger disabled={pending} onClick={() => remove(s)}>
-                              <Trash2 className="h-4 w-4" aria-hidden /> Remove stage
-                            </MenuItem>
+                            {!closed && (
+                              <>
+                                <MenuItem disabled={pending || i === 0} onClick={() => move(s, "up")}>
+                                  <ArrowUp className="h-4 w-4" aria-hidden /> Move up
+                                </MenuItem>
+                                <MenuItem disabled={pending || last} onClick={() => move(s, "down")}>
+                                  <ArrowDown className="h-4 w-4" aria-hidden /> Move down
+                                </MenuItem>
+                              </>
+                            )}
                           </>
+                        )}
+                        {canDeleteStage && !closed && (
+                          <MenuItem danger disabled={pending} onClick={() => remove(s)}>
+                            <Trash2 className="h-4 w-4" aria-hidden /> Remove stage
+                          </MenuItem>
                         )}
                       </MoreMenu>
                     )}
@@ -852,12 +1126,12 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
           );
         })}
       </ol>
-      {canPlan && (
+      {canAddStage && (
         <AppButton variant="outline" leftIcon={<Plus className="h-4 w-4" />} onClick={() => setEditing("new")}>
           Add stage
         </AppButton>
       )}
-      {editing && <StageDialog caseId={caseId} stage={editing === "new" ? null : editing} stages={detail.stages} lookups={lookups} canPlan={canPlan} canRecord={canRecord} onClose={() => setEditing(null)} />}
+      {editing && <StageDialog caseId={caseId} stage={editing === "new" ? null : editing} stages={detail.stages} lookups={lookups} canPlan={editing === "new" ? canAddStage : canPlan} canRecord={canRecord} onClose={() => setEditing(null)} />}
     </>
   );
 }

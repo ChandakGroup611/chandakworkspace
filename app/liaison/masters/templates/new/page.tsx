@@ -12,7 +12,7 @@ export default async function NewLiaisonTemplatePage() {
   const [ctx, lookups] = await Promise.all([getLiaisonContext(), getLiaisonLookups()]);
   if (!ctx.success) return <ErrorState message={ctx.error} />;
   if (!lookups.success) return <ErrorState message={lookups.error} />;
-  const can = ctx.data.permissions.includes("LIAISON_MASTERS") || ctx.data.permissions.includes("LIAISON_MANAGE");
+  const can = ctx.data.permissions.includes("LIAISON_TEMPLATE_CREATE") || ctx.data.permissions.includes("LIAISON_MANAGE");
   if (!can) return <EmptyState kind="empty" title="Your role cannot change saved routes" description="Ask your liaison admin to add it." />;
   return (
     <div className="mx-auto max-w-6xl space-y-4">
