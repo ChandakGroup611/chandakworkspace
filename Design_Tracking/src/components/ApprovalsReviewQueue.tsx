@@ -6,6 +6,7 @@ import { DrawingItem } from "../types";
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowRight,
   Building,
   Building2,
   CheckCircle2,
@@ -32,6 +33,11 @@ import {
 import { toast } from "react-toastify";
 import { DesignTrashConfirmModal } from "./DesignTrashConfirmModal";
 import { DesignMultiSelectDropdown, DropdownOption } from "./DesignMultiSelectDropdown";
+import {
+  DepartmentTeamSelector,
+  resolveCandidateDeptKey,
+  type TeamCandidateItem,
+} from "./DepartmentTeamSelector";
 import { DesignMasterStore } from "../services/designMasterStore";
 import { designDate } from "../utils/designDate";
 import { statusLabel } from "../utils/coordinationStatus";
@@ -65,7 +71,7 @@ interface ApprovalsReviewQueueProps {
   canDelete?: boolean;
 }
 
-type CenterTab = "PREVIEW" | "REVISIONS" | "AUDIT";
+type CenterTab = "REVIEW" | "DECISION" | "REVISIONS" | "AUDIT";
 type Severity = "LOW" | "MEDIUM" | "HIGH" | "BLOCKER";
 type Category = "DESIGN" | "COORDINATION" | "COMPLIANCE" | "DRAFTING";
 
@@ -152,7 +158,7 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
   const [detail, setDetail] = useState<any>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [fieldAuditLogs, setFieldAuditLogs] = useState<UnifiedDesignAuditItem[]>([]);
-  const [centerTab, setCenterTab] = useState<CenterTab>("PREVIEW");
+  const [centerTab, setCenterTab] = useState<CenterTab>("REVIEW");
 
   // Filters & pagination
   const [searchQuery, setSearchQuery] = useState("");
@@ -170,7 +176,8 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
   const [code, setCode] = useState<ReviewCode | null>(null);
   const [remarks, setRemarks] = useState("");
   const [newComments, setNewComments] = useState<{ text: string; severity: Severity; category: Category }[]>([]);
-  const [receivingDeptId, setReceivingDeptId] = useState("");
+  const [selectedSendingDeptIds, setSelectedSendingDeptIds] = useState<string[]>([]);
+  const [selectedReceivingDeptIds, setSelectedReceivingDeptIds] = useState<string[]>([]);
   const [senderTeamIds, setSenderTeamIds] = useState<string[]>([]);
   const [receiverTeamIds, setReceiverTeamIds] = useState<string[]>([]);
   const [transferScopeNote, setTransferScopeNote] = useState("");
@@ -210,7 +217,7 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
 
   const loadDetailForRow = useCallback(async (row: DesignApprovalQueueRow, pushUrl = true) => {
     setSelected(row);
-    setCenterTab("PREVIEW");
+    setCenterTab("REVIEW");
     setCode(null);
     setRemarks("");
     setNewComments([]);
@@ -238,16 +245,49 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
       setDetail(detRes.data);
       const tr = (detRes.data as any).tracker;
       const depts = ((detRes.data as any).departments || []) as { id: string; code: string; name: string }[];
-      setReceivingDeptId(tr?.receiving_department_id || depts[0]?.id || "");
-      setTransferScopeNote(tr?.transfer_scope_note || "");
-      setSenderTeamIds(
+      const candidates = ((detRes.data as any).teamCandidates || []) as TeamCandidateItem[];
+
+      const initialRecvIds: string[] = Array.isArray(tr?.receiver_team_ids) ? tr.receiver_team_ids : [];
+      const initialRecvSet = new Set(initialRecvIds);
+      const rawSenderIds: string[] =
         Array.isArray(tr?.sender_team_ids) && tr.sender_team_ids.length > 0
           ? tr.sender_team_ids
           : detRes.data.drawing?.design_owner_id
           ? [detRes.data.drawing.design_owner_id]
-          : []
+          : [];
+      const initialSendIds = rawSenderIds.filter((id) => !initialRecvSet.has(id));
+
+      const matchedDisciplineDept = depts.find(
+        (dp) =>
+          dp.name.trim().toLowerCase() === (row.disciplineName || "").trim().toLowerCase() ||
+          dp.code.trim().toLowerCase() === (row.disciplineName || "").trim().toLowerCase()
       );
-      setReceiverTeamIds(Array.isArray(tr?.receiver_team_ids) ? tr.receiver_team_ids : []);
+      const sendDeptSet = new Set<string>();
+      if (tr?.sender_department_id) {
+        sendDeptSet.add(tr.sender_department_id);
+      } else if (matchedDisciplineDept) {
+        sendDeptSet.add(matchedDisciplineDept.id);
+      }
+      for (const uid of initialSendIds) {
+        const cand = candidates.find((c) => c.id === uid);
+        if (cand) sendDeptSet.add(resolveCandidateDeptKey(cand));
+      }
+      if (sendDeptSet.size === 0 && depts[0]?.id) {
+        sendDeptSet.add(depts[0].id);
+      }
+
+      const recvDeptSet = new Set<string>();
+      if (tr?.receiving_department_id) recvDeptSet.add(tr.receiving_department_id);
+      for (const uid of initialRecvIds) {
+        const cand = candidates.find((c) => c.id === uid);
+        if (cand) recvDeptSet.add(resolveCandidateDeptKey(cand));
+      }
+
+      setSelectedSendingDeptIds(Array.from(sendDeptSet));
+      setSelectedReceivingDeptIds(Array.from(recvDeptSet));
+      setTransferScopeNote(tr?.transfer_scope_note || "");
+      setSenderTeamIds(initialSendIds);
+      setReceiverTeamIds(initialRecvIds);
       setReapprovalRequired(Boolean(tr?.reapproval_required_on_revision));
 
       if (tr && (tr.coordination_status_code === "AWAITING_DRAWING_RECEIPT" || tr.coordination_status_code === "AWAITING_RE_RECEIPT")) {
@@ -520,9 +560,18 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
     if ((code === "C" || code === "D") && filledComments.length === 0 && openOnCurrent.length === 0) {
       return toast.info("Add at least one comment so the designer knows what to revise.");
     }
-    if ((code === "A" || code === "B") && (detail?.departments || []).length > 0 && !receivingDeptId) {
-      return toast.info("Select the Receiving Department to generate the Design Task upon approval.");
+    if ((code === "A" || code === "B") && (detail?.departments || []).length > 0 && selectedReceivingDeptIds.length === 0) {
+      return toast.info("Select at least one Receiving department to generate the Design task upon approval.");
     }
+    if (code === "A" || code === "B") {
+      const sSet = new Set(senderTeamIds);
+      if (receiverTeamIds.some((id) => sSet.has(id))) {
+        return toast.error("The same person cannot be in both Sender team and Receiver team.");
+      }
+    }
+
+    const primarySenderDeptId = selectedSendingDeptIds.find((id) => !id.startsWith("__")) || null;
+    const primaryReceivingDeptId = selectedReceivingDeptIds.find((id) => !id.startsWith("__")) || null;
 
     setSubmitting(true);
     const res = await reviewDrawingRevisionAction({
@@ -530,7 +579,8 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
       revisionId: currentRev?.id,
       decisionCode: code,
       remarks,
-      receivingDepartmentId: code === "A" || code === "B" ? receivingDeptId || null : null,
+      senderDepartmentId: code === "A" || code === "B" ? primarySenderDeptId : null,
+      receivingDepartmentId: code === "A" || code === "B" ? primaryReceivingDeptId : null,
       senderTeamIds: code === "A" || code === "B" ? senderTeamIds : undefined,
       receiverTeamIds: code === "A" || code === "B" ? receiverTeamIds : undefined,
       receiverLeadUserId: code === "A" || code === "B" ? receiverTeamIds[0] || null : null,
@@ -611,8 +661,8 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
       <AppButton
         size="sm"
         onClick={() => {
-          setCenterTab("PREVIEW");
-          attachSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+          setCenterTab("REVIEW");
+          setTimeout(() => attachSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
         }}
       >
         <Upload className="h-3.5 w-3.5 mr-1" />
@@ -621,7 +671,10 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
     ) : selected.currentStatus === "UNDER_REVIEW" ? (
       <AppButton
         size="sm"
-        onClick={() => decisionSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+        onClick={() => {
+          setCenterTab("DECISION");
+          setTimeout(() => decisionSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+        }}
       >
         <ShieldCheck className="h-3.5 w-3.5 mr-1" />
         Approve / review
@@ -636,7 +689,7 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
         size="sm"
         onClick={() => {
           setCenterTab("REVISIONS");
-          attachSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+          setTimeout(() => attachSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
         }}
       >
         <Upload className="h-3.5 w-3.5 mr-1" />
@@ -648,14 +701,27 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
         className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90"
       >
         <FileCheck2 className="h-3.5 w-3.5" />
-        <span>Open Design Task ({selected.taskCode})</span>
+        <span>Open Design task ({selected.taskCode})</span>
       </Link>
     ) : null;
+
+    const deptLabelMap = new Map<string, string>();
+    for (const dp of (detail?.departments || []) as { id: string; name: string }[]) {
+      deptLabelMap.set(dp.id, dp.name);
+    }
+    for (const cand of (detail?.teamCandidates || []) as TeamCandidateItem[]) {
+      const k = resolveCandidateDeptKey(cand);
+      if (!deptLabelMap.has(k)) {
+        deptLabelMap.set(k, cand.coreDepartmentName || "Unassigned");
+      }
+    }
+    const sendDeptLabels = selectedSendingDeptIds.map((id) => deptLabelMap.get(id) || id).join(", ") || "None";
+    const recvDeptLabels = selectedReceivingDeptIds.map((id) => deptLabelMap.get(id) || id).join(", ") || "None";
 
     return (
       <div className="space-y-4 text-[13.5px] pb-16 lg:pb-0">
         <span data-design-record hidden />
-        {/* Top Record Header Card (matches Design Tasks workspace pattern) */}
+        {/* Top Record Header Card + 5-Column Fact Strip */}
         <div className="bg-surface border border-border rounded-xl overflow-hidden shadow-xs">
           <div className="h-1 w-full bg-gradient-to-r from-primary via-info to-success" />
           <div className="p-4 sm:px-5 flex flex-wrap items-start justify-between gap-3">
@@ -698,15 +764,10 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
                     {selected.taskCode} · {statusLabel(selected.taskCoordinationStatus || "", "Task created")}
                   </Link>
                 )}
-                <span className="text-[12.5px] text-muted-foreground">
-                  {[selected.projectName, selected.buildingName, selected.disciplineName, selected.consultantName]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
               {selected.hasAttachment && onOpenMarkupStudio && (
                 <AppButton
                   variant="outline"
@@ -731,6 +792,47 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
               )}
             </div>
           </div>
+
+          {/* 5-Column Fact Strip */}
+          <div className="grid grid-cols-2 lg:grid-cols-5 border-t border-border bg-sunken/30 text-xs">
+            <div className="px-4 py-2.5 border-b lg:border-b-0 border-r border-border">
+              <span className="text-muted-foreground block">Project &amp; building</span>
+              <span className="font-semibold text-foreground">
+                {[selected.projectName, selected.buildingName].filter(Boolean).join(" · ") || "—"}
+              </span>
+            </div>
+            <div className="px-4 py-2.5 border-b lg:border-b-0 lg:border-r border-border">
+              <span className="text-muted-foreground block">Discipline &amp; consultant</span>
+              <span className="font-semibold text-foreground">
+                {[selected.disciplineName, selected.consultantName].filter(Boolean).join(" · ") || "—"}
+              </span>
+            </div>
+            <div className="px-4 py-2.5 border-b lg:border-b-0 border-r border-border">
+              <span className="text-muted-foreground block">Track start date</span>
+              <span className="font-mono font-semibold text-foreground">
+                {selected.plannedSubmissionDate ? designDate(selected.plannedSubmissionDate) : "—"}
+              </span>
+            </div>
+            <div className="px-4 py-2.5 border-b lg:border-b-0 lg:border-r border-border">
+              <span className="text-muted-foreground block">Approval SLA target</span>
+              <span className="font-mono font-semibold text-foreground">
+                {selected.plannedApprovalDate ? designDate(selected.plannedApprovalDate) : "—"}
+              </span>
+            </div>
+            <div className="px-4 py-2.5 col-span-2 lg:col-span-1">
+              <span className="text-muted-foreground block">Owner &amp; floors</span>
+              <span className="font-semibold text-foreground">
+                {[
+                  dInfo.design_owner_name || "Unassigned",
+                  Array.isArray(dInfo.floors) && dInfo.floors.length > 0
+                    ? dInfo.floors.map((fl: any) => fl.code).join(", ")
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            </div>
+          </div>
         </div>
 
         {loadingDetail ? (
@@ -739,185 +841,535 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
             <span>Loading approval workspace…</span>
           </div>
         ) : (
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-            {/* Center Panel: Drawing Preview / Missing Upload / Revisions / Audit */}
-            <div className="xl:col-span-7 bg-surface border border-border rounded-xl overflow-hidden shadow-xs">
-              <div className="flex flex-wrap items-center gap-1 border-b border-border px-3 py-2 bg-sunken/30">
-                {[
-                  { id: "PREVIEW" as const, label: selected.hasAttachment ? "View Drawing & Preview" : "Drawing is Missing", icon: Eye },
-                  { id: "REVISIONS" as const, label: `Revisions & Notes (${revisions.length})`, icon: Layers },
-                  { id: "AUDIT" as const, label: `Audit History (${fieldAuditLogs.length})`, icon: History },
-                ].map((tb) => {
-                  const Icon = tb.icon;
-                  const active = centerTab === tb.id;
-                  return (
-                    <button
-                      key={tb.id}
-                      type="button"
-                      onClick={() => setCenterTab(tb.id)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                        active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-sunken hover:text-foreground"
-                      }`}
-                    >
-                      <Icon className="h-3.5 w-3.5" />
-                      <span>{tb.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+          <div className="bg-surface border border-border rounded-xl shadow-xs">
+            {/* Section Tabs (Review first, then Approve) */}
+            <div className="flex items-center gap-1 overflow-x-auto border-b border-border px-3 py-2 bg-sunken/30 rounded-t-xl">
+              {[
+                {
+                  id: "REVIEW" as const,
+                  label: selected.hasAttachment
+                    ? "1. Drawing preview & specifications"
+                    : "1. Attach sheet & specifications",
+                  icon: Eye,
+                  dot: false,
+                },
+                {
+                  id: "DECISION" as const,
+                  label: "2. Approval decision & handover",
+                  icon: ShieldCheck,
+                  dot: selected.hasAttachment && selected.currentStatus === "UNDER_REVIEW",
+                },
+                {
+                  id: "REVISIONS" as const,
+                  label: `3. Revisions & notes (${revisions.length})`,
+                  icon: Layers,
+                  dot: false,
+                },
+                {
+                  id: "AUDIT" as const,
+                  label: `4. Audit history (${fieldAuditLogs.length})`,
+                  icon: History,
+                  dot: false,
+                },
+              ].map((tb) => {
+                const Icon = tb.icon;
+                const active = centerTab === tb.id;
+                return (
+                  <button
+                    key={tb.id}
+                    type="button"
+                    onClick={() => setCenterTab(tb.id)}
+                    className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-sunken hover:text-foreground"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{tb.label}</span>
+                    {tb.dot && (
+                      <span
+                        className={`h-2 w-2 rounded-full ${active ? "bg-primary-foreground" : "bg-warning"}`}
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
 
-              <div className="p-4">
-                {centerTab === "PREVIEW" && (
-                  <div className="space-y-4">
-                    {!selected.hasAttachment || !currentRev ? (
-                      <div
-                        ref={attachSectionRef}
-                        className="rounded-xl border border-danger-border bg-danger-soft/20 p-6 space-y-4"
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="flex items-start gap-3">
-                            <div className="h-10 w-10 rounded-lg bg-danger-soft text-danger-text border border-danger-border flex items-center justify-center shrink-0">
-                              <AlertCircle className="h-5 w-5" />
-                            </div>
-                            <div>
-                              <h3 className="text-sm font-bold text-danger-text">Drawing is Missing</h3>
-                              <p className="text-xs text-muted-foreground mt-0.5">
-                                No sheet has been uploaded for this scheduled approval
-                                {selected.plannedSubmissionDate ? ` (Track date: ${designDate(selected.plannedSubmissionDate)})` : ""}.
-                                Attach the PDF / drawing sheet below to activate Approval Review.
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                          <label className="block space-y-1 text-xs">
-                            <span className="font-semibold text-foreground">Drawing sheet (PDF / Image / DWG) *</span>
-                            <input
-                              type="file"
-                              accept=".pdf,.dwg,.dxf,.zip,.png,.jpg,.jpeg,.tif,.tiff"
-                              onChange={(e) => setAttachFile(e.target.files?.[0] || null)}
-                              className="w-full rounded-lg border border-border bg-surface p-2 text-xs"
-                            />
-                          </label>
-                          <label className="block space-y-1 text-xs">
-                            <span className="font-semibold text-foreground">Companion CAD (.DWG / .DXF · optional)</span>
-                            <input
-                              type="file"
-                              accept=".dwg,.dxf,.zip"
-                              onChange={(e) => setAttachCadFile(e.target.files?.[0] || null)}
-                              className="w-full rounded-lg border border-border bg-surface p-2 text-xs"
-                            />
-                          </label>
-                        </div>
-                        <div className="space-y-1 text-xs">
-                          <label className="font-semibold text-foreground">Submission notes (optional)</label>
-                          <input
-                            type="text"
-                            value={attachSummary}
-                            onChange={(e) => setAttachSummary(e.target.value)}
-                            placeholder="First issue / revision note"
-                            className="w-full h-9 rounded-lg border border-border bg-surface px-3 text-xs"
-                          />
-                        </div>
-                        <div className="flex justify-end">
-                          <AppButton
-                            size="sm"
-                            isLoading={submitting}
-                            disabled={!attachFile}
-                            onClick={() => void handleAttachOrResubmit()}
-                          >
-                            <Upload className="h-3.5 w-3.5 mr-1" />
-                            Attach Drawing &amp; Start Approval
-                          </AppButton>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        {previewableFile ? (
-                          <div className="space-y-2">
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                              <span className="font-semibold text-foreground flex items-center gap-1.5 truncate">
-                                <FileText className="h-4 w-4 text-primary shrink-0" />
-                                <span className="truncate">{previewableFile.file_name}</span>
-                              </span>
-                              <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenFileView(selected, previewableFile.id)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-border bg-surface hover:bg-sunken font-semibold text-foreground cursor-pointer"
-                                >
-                                  <ExternalLink className="h-3 w-3 text-primary" />
-                                  <span>View Drawing</span>
-                                </button>
-                                <a
-                                  href={`/api/proxy-attachment/${previewableFile.id}?download=1`}
-                                  download={previewableFile.file_name}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-border bg-surface hover:bg-sunken font-semibold text-foreground"
-                                >
-                                  <Download className="h-3 w-3" />
-                                  <span>Download</span>
-                                </a>
+            <div className="p-4 sm:p-5">
+              {/* TAB 1 (DEFAULT): DRAWING PREVIEW & SPECIFICATIONS */}
+              {centerTab === "REVIEW" && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+                    {/* Left 8 Cols: Drawing Preview / Missing Upload */}
+                    <div className="xl:col-span-8 space-y-4">
+                      {!selected.hasAttachment || !currentRev ? (
+                        <div
+                          ref={attachSectionRef}
+                          className="rounded-xl border border-danger-border bg-danger-soft/20 p-6 space-y-4"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="flex items-start gap-3">
+                              <div className="h-10 w-10 rounded-lg bg-danger-soft text-danger-text border border-danger-border flex items-center justify-center shrink-0">
+                                <AlertCircle className="h-5 w-5" />
+                              </div>
+                              <div>
+                                <h3 className="text-sm font-bold text-danger-text">Drawing is Missing</h3>
+                                <p className="text-xs text-muted-foreground mt-0.5">
+                                  No sheet has been uploaded for this scheduled approval
+                                  {selected.plannedSubmissionDate ? ` (Track date: ${designDate(selected.plannedSubmissionDate)})` : ""}.
+                                  Attach the PDF / drawing sheet below to activate Approval Review.
+                                </p>
                               </div>
                             </div>
-                            <div className="border border-border rounded-lg overflow-hidden bg-sunken/30 h-[440px] xl:h-[560px] flex items-center justify-center">
-                              {isImagePreview ? (
-                                <img
-                                  src={`/api/proxy-attachment/${previewableFile.id}`}
-                                  alt={previewableFile.file_name}
-                                  className="w-full h-full object-contain"
-                                />
-                              ) : (
-                                <iframe
-                                  src={`/api/proxy-attachment/${previewableFile.id}`}
-                                  title={previewableFile.file_name}
-                                  className="w-full h-full border-0"
-                                />
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                            <label className="block space-y-1 text-xs">
+                              <span className="font-semibold text-foreground">Drawing sheet (PDF / Image / DWG) *</span>
+                              <input
+                                type="file"
+                                accept=".pdf,.dwg,.dxf,.zip,.png,.jpg,.jpeg,.tif,.tiff"
+                                onChange={(e) => setAttachFile(e.target.files?.[0] || null)}
+                                className="w-full rounded-lg border border-border bg-surface p-2 text-xs"
+                              />
+                            </label>
+                            <label className="block space-y-1 text-xs">
+                              <span className="font-semibold text-foreground">Companion CAD (.DWG / .DXF · optional)</span>
+                              <input
+                                type="file"
+                                accept=".dwg,.dxf,.zip"
+                                onChange={(e) => setAttachCadFile(e.target.files?.[0] || null)}
+                                className="w-full rounded-lg border border-border bg-surface p-2 text-xs"
+                              />
+                            </label>
+                          </div>
+                          <div className="space-y-1 text-xs">
+                            <label className="font-semibold text-foreground">Submission notes (optional)</label>
+                            <input
+                              type="text"
+                              value={attachSummary}
+                              onChange={(e) => setAttachSummary(e.target.value)}
+                              placeholder="First issue / revision note"
+                              className="w-full h-9 rounded-lg border border-border bg-surface px-3 text-xs"
+                            />
+                          </div>
+                          <div className="flex justify-end">
+                            <AppButton
+                              size="sm"
+                              isLoading={submitting}
+                              disabled={!attachFile}
+                              onClick={() => void handleAttachOrResubmit()}
+                            >
+                              <Upload className="h-3.5 w-3.5 mr-1" />
+                              Attach Drawing &amp; Start Approval
+                            </AppButton>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          {previewableFile ? (
+                            <div className="space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <span className="font-semibold text-foreground flex items-center gap-1.5 truncate">
+                                  <FileText className="h-4 w-4 text-primary shrink-0" />
+                                  <span className="truncate">{previewableFile.file_name}</span>
+                                </span>
+                                <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenFileView(selected, previewableFile.id)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-border bg-surface hover:bg-sunken font-semibold text-foreground cursor-pointer"
+                                  >
+                                    <ExternalLink className="h-3 w-3 text-primary" />
+                                    <span>View Drawing</span>
+                                  </button>
+                                  <a
+                                    href={`/api/proxy-attachment/${previewableFile.id}?download=1`}
+                                    download={previewableFile.file_name}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-border bg-surface hover:bg-sunken font-semibold text-foreground"
+                                  >
+                                    <Download className="h-3 w-3" />
+                                    <span>Download</span>
+                                  </a>
+                                </div>
+                              </div>
+                              <div className="border border-border rounded-lg overflow-hidden bg-sunken/30 h-[420px] xl:h-[520px] flex items-center justify-center">
+                                {isImagePreview ? (
+                                  <img
+                                    src={`/api/proxy-attachment/${previewableFile.id}`}
+                                    alt={previewableFile.file_name}
+                                    className="w-full h-full object-contain"
+                                  />
+                                ) : (
+                                  <iframe
+                                    src={`/api/proxy-attachment/${previewableFile.id}`}
+                                    title={previewableFile.file_name}
+                                    className="w-full h-full border-0"
+                                  />
+                                )}
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="p-6 rounded-lg border border-border bg-sunken/40 text-center space-y-2 text-xs">
+                              <p className="font-semibold text-foreground">CAD / Binary Attachment ({revFiles[0]?.file_name})</p>
+                              {revFiles[0]?.id && (
+                                <a
+                                  href={`/api/proxy-attachment/${revFiles[0].id}?download=1`}
+                                  download={revFiles[0].file_name}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground font-semibold"
+                                >
+                                  <Download className="h-3.5 w-3.5" /> Download file
+                                </a>
                               )}
                             </div>
-                          </div>
-                        ) : (
-                          <div className="p-6 rounded-lg border border-border bg-sunken/40 text-center space-y-2 text-xs">
-                            <p className="font-semibold text-foreground">CAD / Binary Attachment ({revFiles[0]?.file_name})</p>
-                            {revFiles[0]?.id && (
-                              <a
-                                href={`/api/proxy-attachment/${revFiles[0].id}?download=1`}
-                                download={revFiles[0].file_name}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground font-semibold"
-                              >
-                                <Download className="h-3.5 w-3.5" /> Download file
-                              </a>
-                            )}
-                          </div>
-                        )}
+                          )}
 
-                        {revFiles.length > 0 && (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
-                            {revFiles.map((f: any) => (
-                              <div key={f.id} className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-border bg-background text-xs">
-                                <div className="min-w-0 flex items-center gap-2">
-                                  <span className="px-1.5 py-0.5 rounded bg-accent-soft text-primary font-semibold shrink-0">
-                                    {f.file_role === "CAD_DWG" ? "CAD" : "Sheet"}
-                                  </span>
-                                  <span className="truncate font-medium text-foreground">{f.file_name}</span>
+                          {revFiles.length > 0 && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                              {revFiles.map((f: any) => (
+                                <div key={f.id} className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-border bg-background text-xs">
+                                  <div className="min-w-0 flex items-center gap-2">
+                                    <span className="px-1.5 py-0.5 rounded bg-accent-soft text-primary font-semibold shrink-0">
+                                      {f.file_role === "CAD_DWG" ? "CAD" : "Sheet"}
+                                    </span>
+                                    <span className="truncate font-medium text-foreground">{f.file_name}</span>
+                                  </div>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenFileView(selected, f.id)}
+                                      className="text-primary hover:underline font-semibold cursor-pointer"
+                                    >
+                                      View
+                                    </button>
+                                    <a
+                                      href={`/api/proxy-attachment/${f.id}?download=1`}
+                                      download={f.file_name}
+                                      className="text-primary hover:underline font-semibold"
+                                    >
+                                      Download
+                                    </a>
+                                  </div>
                                 </div>
-                                <a
-                                  href={`/api/proxy-attachment/${f.id}?download=1`}
-                                  download={f.file_name}
-                                  className="text-primary hover:underline font-semibold shrink-0"
-                                >
-                                  Download
-                                </a>
-                              </div>
+                              ))}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+
+                    {/* Right 4 Cols: Drawing Specifications & Track Dates + GFC Status */}
+                    <div className="xl:col-span-4 space-y-4">
+                      <div className="bg-sunken/30 border border-border rounded-xl p-4 space-y-2.5 text-xs">
+                        <h3 className="text-sm font-semibold text-foreground">Drawing specifications &amp; track dates</h3>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div>
+                            <span className="text-muted-foreground block">Project</span>
+                            <span className="font-semibold text-foreground">{selected.projectName}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block">Building / discipline</span>
+                            <span className="font-semibold text-foreground">
+                              {[selected.buildingName, selected.disciplineName].filter(Boolean).join(" · ") || "—"}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block">Track start date</span>
+                            <span className="font-mono font-semibold text-foreground">
+                              {selected.plannedSubmissionDate ? designDate(selected.plannedSubmissionDate) : "—"}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block">Approval SLA target</span>
+                            <span className="font-mono font-semibold text-foreground">
+                              {selected.plannedApprovalDate ? designDate(selected.plannedApprovalDate) : "—"}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block">Consultant</span>
+                            <span className="font-semibold text-foreground">{selected.consultantName || "—"}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block">Reference no.</span>
+                            <span className="font-mono font-semibold text-foreground">{selected.referenceNumber || "—"}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block">Design owner</span>
+                            <span className="font-semibold text-foreground">{dInfo.design_owner_name || "—"}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block">Submitted</span>
+                            <span className="font-semibold text-foreground">{selected.submittedAt ? designDate(selected.submittedAt) : "Not uploaded"}</span>
+                          </div>
+                        </div>
+                        {Array.isArray(dInfo.floors) && dInfo.floors.length > 0 && (
+                          <div className="pt-2 border-t border-border flex flex-wrap items-center gap-1">
+                            <span className="text-muted-foreground mr-1">Floors:</span>
+                            {dInfo.floors.map((fl: any) => (
+                              <span key={fl.id} className="px-1.5 py-0.5 rounded bg-surface border border-border font-mono font-semibold">
+                                {fl.code}
+                              </span>
                             ))}
                           </div>
                         )}
-                      </>
-                    )}
-                  </div>
-                )}
+                      </div>
 
-                {centerTab === "REVISIONS" && (
+                      <div className="bg-sunken/30 border border-border rounded-xl p-4 space-y-3 text-xs">
+                        <h3 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+                          <FileCheck2 className="h-4 w-4 text-success-text" />
+                          <span>GFC &amp; Design task status</span>
+                        </h3>
+                        {tracker ? (
+                          <div className="p-3 rounded-lg bg-info-soft/40 border border-info-border space-y-1">
+                            <div className="font-semibold text-foreground">
+                              Design task: {tracker.task_code || selected.taskCode || "Created"}
+                            </div>
+                            <div className="text-muted-foreground">
+                              Status:{" "}
+                              <strong className="text-foreground">
+                                {statusLabel(tracker.coordination_status_code, tracker.coordination_status_code)}
+                              </strong>
+                            </div>
+                            <Link
+                              href={`/design/tasks?drawing=${encodeURIComponent(selected.drawingId)}`}
+                              className="inline-flex items-center gap-1 text-primary font-semibold hover:underline pt-1"
+                            >
+                              <span>Open in Design tasks</span>
+                              <ExternalLink className="h-3 w-3" />
+                            </Link>
+                          </div>
+                        ) : (
+                          <div className="text-muted-foreground">
+                            Design task will be created automatically once {selected.displayRev} is approved (Code A or Code B).
+                          </div>
+                        )}
+
+                        {selected.currentStatus === "APPROVED" && (
+                          <AppButton className="w-full" isLoading={submitting} onClick={() => void handleReleaseGfc()}>
+                            Finalize GFC release
+                          </AppButton>
+                        )}
+                        {selected.currentStatus === "GFC" && currentRev?.qr_code_token && (
+                          <Link
+                            href={`/design/verify/${currentRev.qr_code_token}`}
+                            target="_blank"
+                            className="w-full inline-flex items-center justify-center gap-1.5 h-9 rounded-lg border border-success-border bg-success-soft text-success-text font-semibold"
+                          >
+                            <QrCode className="h-4 w-4" />
+                            <span>Open GFC verification certificate</span>
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Review-First Proceed Footer */}
+                  {selected.hasAttachment && selected.currentStatus === "UNDER_REVIEW" && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border text-xs">
+                      <span className="text-muted-foreground">
+                        Review checklist: Sheet attached · Track dates &amp; specifications verified
+                      </span>
+                      <AppButton size="sm" onClick={() => setCenterTab("DECISION")}>
+                        <span>Proceed to Approval decision</span>
+                        <ArrowRight className="h-3.5 w-3.5 ml-1" />
+                      </AppButton>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 2: APPROVAL DECISION & HANDOVER (FULL WIDTH) */}
+              {centerTab === "DECISION" && (
+                <div ref={decisionSectionRef} className="space-y-4">
+                  {!selected.hasAttachment ? (
+                    <div className="p-4 rounded-xl bg-danger-soft/30 border border-danger-border flex flex-wrap items-center justify-between gap-3 text-xs">
+                      <span className="font-semibold text-danger-text">
+                        Drawing is Missing — attach the sheet first before recording an approval decision.
+                      </span>
+                      <AppButton size="sm" variant="outline" onClick={() => setCenterTab("REVIEW")}>
+                        <ArrowLeft className="h-3.5 w-3.5 mr-1" />
+                        Go to Drawing preview to attach sheet
+                      </AppButton>
+                    </div>
+                  ) : selected.currentStatus === "UNDER_REVIEW" ? (
+                    <>
+                      {/* 4-Col Horizontal Decision Selector */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                        {APPROVAL_CODES.map((c) => {
+                          const active = code === c.id;
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => setCode(c.id)}
+                              className={`p-3 rounded-lg border text-left transition-all cursor-pointer ${
+                                active
+                                  ? `${c.tone} ring-2 ring-primary font-semibold`
+                                  : "border-border bg-background text-muted-foreground hover:bg-sunken hover:text-foreground"
+                              }`}
+                            >
+                              <div className="text-xs font-semibold">{c.label}</div>
+                              <div className="text-[11px] opacity-85 mt-0.5 font-normal">{c.desc}</div>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* 2-Col Split: Remarks & Flags (5 cols) + Multi-Select Handover (7 cols) */}
+                      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
+                        <div className={`${code === "A" || code === "B" ? "xl:col-span-5" : "xl:col-span-12"} rounded-lg border border-border bg-sunken/30 p-4 space-y-4 text-xs`}>
+                          <div className="space-y-1">
+                            <label className="font-semibold text-foreground">
+                              Remarks {code && code !== "A" ? <span className="text-danger-text">*</span> : null}
+                            </label>
+                            <textarea
+                              rows={3}
+                              value={remarks}
+                              onChange={(e) => setRemarks(e.target.value)}
+                              placeholder="Review decision summary…"
+                              className="w-full rounded-lg border border-border bg-surface p-2.5 text-xs resize-none"
+                            />
+                          </div>
+
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="font-semibold text-foreground flex items-center gap-1">
+                                <MessageSquare className="h-3.5 w-3.5" />
+                                Review comments {openOnCurrent.length > 0 ? `(${openOnCurrent.length} open)` : ""}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setNewComments((l) => [...l, { text: "", severity: "MEDIUM", category: "DESIGN" }])}
+                                className="text-primary font-semibold inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <Plus className="h-3 w-3" /> Add comment
+                              </button>
+                            </div>
+                            {newComments.map((c, i) => (
+                              <div key={i} className="flex flex-wrap sm:flex-nowrap gap-1.5">
+                                <input
+                                  value={c.text}
+                                  onChange={(e) => setNewComments((l) => l.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))}
+                                  placeholder="Comment…"
+                                  className="flex-1 min-w-[160px] rounded border border-border bg-surface px-2.5 py-1.5 text-xs"
+                                />
+                                <select
+                                  value={c.severity}
+                                  onChange={(e) => setNewComments((l) => l.map((x, j) => (j === i ? { ...x, severity: e.target.value as Severity } : x)))}
+                                  className="rounded border border-border bg-surface px-2 py-1.5 text-xs"
+                                >
+                                  <option value="LOW">Low</option>
+                                  <option value="MEDIUM">Med</option>
+                                  <option value="HIGH">High</option>
+                                  <option value="BLOCKER">Blocker</option>
+                                </select>
+                                <button
+                                  type="button"
+                                  aria-label="Remove review comment"
+                                  onClick={() => setNewComments((l) => l.filter((_, j) => j !== i))}
+                                  className="px-2 py-1.5 rounded border border-danger-border text-danger-text hover:bg-danger-soft text-xs font-medium cursor-pointer"
+                                >
+                                  Remove
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+
+                          {(code === "A" || code === "B") && (
+                            <div className="space-y-2 pt-3 border-t border-border">
+                              <label className="flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" checked={reapprovalRequired} onChange={(e) => setReapprovalRequired(e.target.checked)} />
+                                <span>Require re-approval on future revisions</span>
+                              </label>
+                              <label className="flex items-center gap-2 font-semibold text-success-text cursor-pointer">
+                                <input type="checkbox" checked={finalizeGfcOnApprove} onChange={(e) => setFinalizeGfcOnApprove(e.target.checked)} />
+                                <span>Also finalize GFC release immediately</span>
+                              </label>
+                            </div>
+                          )}
+                        </div>
+
+                        {(code === "A" || code === "B") && (
+                          <div className="xl:col-span-7">
+                            <DepartmentTeamSelector
+                              departments={(detail?.departments || []) as { id: string; code: string; name: string }[]}
+                              teamCandidates={(detail?.teamCandidates || []) as TeamCandidateItem[]}
+                              selectedSendingDeptIds={selectedSendingDeptIds}
+                              onChangeSendingDeptIds={setSelectedSendingDeptIds}
+                              selectedReceivingDeptIds={selectedReceivingDeptIds}
+                              onChangeReceivingDeptIds={setSelectedReceivingDeptIds}
+                              senderTeamIds={senderTeamIds}
+                              onChangeSenderTeamIds={setSenderTeamIds}
+                              receiverTeamIds={receiverTeamIds}
+                              onChangeReceiverTeamIds={setReceiverTeamIds}
+                              transferScopeNote={transferScopeNote}
+                              onChangeTransferScopeNote={setTransferScopeNote}
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Submit Footer */}
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border text-xs">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <AppButton variant="outline" size="sm" onClick={() => setCenterTab("REVIEW")}>
+                            <ArrowLeft className="h-3.5 w-3.5 mr-1" />
+                            Back to Drawing preview &amp; specs
+                          </AppButton>
+                          {(code === "A" || code === "B") && (
+                            <span className="text-muted-foreground">
+                              Handover: <strong className="text-foreground">{sendDeptLabels}</strong> ({senderTeamIds.length}) →{" "}
+                              <strong className="text-foreground">{recvDeptLabels}</strong> ({receiverTeamIds.length})
+                            </span>
+                          )}
+                        </div>
+                        <AppButton isLoading={submitting} onClick={() => void handleRecordDecision()}>
+                          Submit decision
+                        </AppButton>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="rounded-xl border border-border bg-sunken/30 p-5 space-y-3 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="font-semibold text-sm text-foreground">
+                            Current status: {approvalStatusLabel(selected)}
+                          </div>
+                          <div className="text-muted-foreground mt-0.5">
+                            {selected.currentStatus === "RETURNED"
+                              ? "Returned for next revision. Upload the corrected sheet in Revisions & notes."
+                              : tracker
+                              ? `Handed over to Design task ${tracker.task_code || selected.taskCode || ""}.`
+                              : "Review cycle recorded for the current revision."}
+                          </div>
+                        </div>
+                        {selected.currentStatus === "APPROVED" ? (
+                          <AppButton size="sm" isLoading={submitting} onClick={() => void handleReleaseGfc()}>
+                            Finalize GFC release
+                          </AppButton>
+                        ) : selected.currentStatus === "RETURNED" ? (
+                          <AppButton size="sm" onClick={() => setCenterTab("REVISIONS")}>
+                            <Upload className="h-3.5 w-3.5 mr-1" />
+                            Go to Revisions &amp; notes
+                          </AppButton>
+                        ) : selected.taskCode ? (
+                          <Link
+                            href={`/design/tasks?drawing=${encodeURIComponent(selected.drawingId)}`}
+                            className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90"
+                          >
+                            <FileCheck2 className="h-3.5 w-3.5" />
+                            <span>Open Design task ({selected.taskCode})</span>
+                          </Link>
+                        ) : null}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 3: REVISIONS & NOTES */}
+              {centerTab === "REVISIONS" && (
                   <div className="space-y-4">
                     {(selected.currentStatus === "RETURNED" || (selected.currentStatus === "GFC" && showPostGfcRevise)) && (
                       <div ref={attachSectionRef} className="p-4 rounded-xl border border-warning-border bg-warning-soft/20 space-y-3 text-xs">
@@ -1039,282 +1491,6 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
                   </div>
                 )}
               </div>
-            </div>
-
-            {/* Right Sidebar: Approval Decision Panel + GFC/Task Status + Details */}
-            <div className="xl:col-span-5 space-y-4">
-              {selected.currentStatus === "UNDER_REVIEW" && (
-                <div ref={decisionSectionRef} className="bg-surface border border-border rounded-xl p-4 space-y-4 shadow-xs">
-                  <div className="flex items-center justify-between border-b border-border pb-2.5">
-                    <h3 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-                      <ShieldCheck className="h-4 w-4 text-primary" />
-                      <span>Approval decision ({selected.displayRev})</span>
-                    </h3>
-                  </div>
-
-                  {!selected.hasAttachment ? (
-                    <div className="p-3 rounded-lg bg-danger-soft border border-danger-border text-danger-text text-xs font-semibold">
-                      Drawing is Missing — attach a sheet on the left before approving.
-                    </div>
-                  ) : (
-                    <>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {APPROVAL_CODES.map((c) => {
-                          const active = code === c.id;
-                          return (
-                            <button
-                              key={c.id}
-                              type="button"
-                              onClick={() => setCode(c.id)}
-                              className={`p-3 rounded-lg border text-left transition-all cursor-pointer ${
-                                active
-                                  ? `${c.tone} ring-2 ring-primary font-semibold`
-                                  : "border-border bg-background text-muted-foreground hover:bg-sunken hover:text-foreground"
-                              }`}
-                            >
-                              <div className="text-xs font-semibold">{c.label}</div>
-                              <div className="text-[11px] opacity-85 mt-0.5 font-normal">{c.desc}</div>
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      <div className="space-y-1 text-xs">
-                        <label className="font-semibold text-foreground">
-                          Remarks {code && code !== "A" ? <span className="text-danger-text">*</span> : null}
-                        </label>
-                        <textarea
-                          rows={2}
-                          value={remarks}
-                          onChange={(e) => setRemarks(e.target.value)}
-                          placeholder="Review decision summary…"
-                          className="w-full rounded-lg border border-border bg-background p-2.5 text-xs resize-none"
-                        />
-                      </div>
-
-                      {(code === "A" || code === "B") && (
-                        <div className="space-y-3 rounded-lg border border-border bg-sunken/40 p-3 text-xs">
-                          <div className="font-semibold text-foreground">Design Task Handover on Approval</div>
-                          <label className="block space-y-1">
-                            <span className="font-medium text-muted-foreground">Receiving department *</span>
-                            <select
-                              value={receivingDeptId}
-                              onChange={(e) => {
-                                setReceivingDeptId(e.target.value);
-                                setReceiverTeamIds([]);
-                              }}
-                              className="w-full h-9 rounded-lg border border-border bg-surface px-2.5 text-xs"
-                            >
-                              <option value="">Select department…</option>
-                              {((detail?.departments || []) as { id: string; name: string }[]).map((dp) => (
-                                <option key={dp.id} value={dp.id}>{dp.name}</option>
-                              ))}
-                            </select>
-                          </label>
-                          <label className="block space-y-1">
-                            <span className="font-medium text-muted-foreground">Handoff scope note</span>
-                            <input
-                              type="text"
-                              value={transferScopeNote}
-                              onChange={(e) => setTransferScopeNote(e.target.value)}
-                              placeholder="Optional instructions for Design Task…"
-                              className="w-full h-9 rounded-lg border border-border bg-surface px-2.5 text-xs"
-                            />
-                          </label>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            <div className="space-y-1">
-                              <span className="font-medium text-muted-foreground block">Sender team ({senderTeamIds.length})</span>
-                              <div className="max-h-24 overflow-y-auto rounded border border-border bg-surface p-1.5 space-y-1">
-                                {((detail?.teamCandidates || []) as any[]).map((u) => (
-                                  <label key={u.id} className="flex items-center gap-1.5 text-[11px] cursor-pointer">
-                                    <input
-                                      type="checkbox"
-                                      checked={senderTeamIds.includes(u.id)}
-                                      onChange={(e) =>
-                                        setSenderTeamIds((prev) => (e.target.checked ? [...prev, u.id] : prev.filter((x) => x !== u.id)))
-                                      }
-                                    />
-                                    <span className="truncate">{u.fullName}</span>
-                                  </label>
-                                ))}
-                              </div>
-                            </div>
-                            <div className="space-y-1">
-                              <span className="font-medium text-muted-foreground block">Receiver team ({receiverTeamIds.length})</span>
-                              <div className="max-h-24 overflow-y-auto rounded border border-border bg-surface p-1.5 space-y-1">
-                                {((detail?.teamCandidates || []) as any[])
-                                  .filter((u) => !receivingDeptId || !u.designDepartmentId || u.designDepartmentId === receivingDeptId)
-                                  .map((u) => (
-                                    <label key={u.id} className="flex items-center gap-1.5 text-[11px] cursor-pointer">
-                                      <input
-                                        type="checkbox"
-                                        checked={receiverTeamIds.includes(u.id)}
-                                        onChange={(e) =>
-                                          setReceiverTeamIds((prev) => (e.target.checked ? [...prev, u.id] : prev.filter((x) => x !== u.id)))
-                                        }
-                                      />
-                                      <span className="truncate">{u.fullName}</span>
-                                    </label>
-                                  ))}
-                              </div>
-                            </div>
-                          </div>
-                          <label className="flex items-center gap-2 cursor-pointer">
-                            <input type="checkbox" checked={reapprovalRequired} onChange={(e) => setReapprovalRequired(e.target.checked)} />
-                            <span>Require re-approval on future revisions</span>
-                          </label>
-                          <label className="flex items-center gap-2 font-semibold text-success-text cursor-pointer">
-                            <input type="checkbox" checked={finalizeGfcOnApprove} onChange={(e) => setFinalizeGfcOnApprove(e.target.checked)} />
-                            <span>Also finalize GFC release immediately</span>
-                          </label>
-                        </div>
-                      )}
-
-                      <div className="space-y-2 text-xs">
-                        <div className="flex items-center justify-between">
-                          <span className="font-semibold text-foreground flex items-center gap-1">
-                            <MessageSquare className="h-3.5 w-3.5" />
-                            Review comments {openOnCurrent.length > 0 ? `(${openOnCurrent.length} open)` : ""}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setNewComments((l) => [...l, { text: "", severity: "MEDIUM", category: "DESIGN" }])}
-                            className="text-primary font-semibold inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <Plus className="h-3 w-3" /> Add comment
-                          </button>
-                        </div>
-                        {newComments.map((c, i) => (
-                          <div key={i} className="flex gap-1.5">
-                            <input
-                              value={c.text}
-                              onChange={(e) => setNewComments((l) => l.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))}
-                              placeholder="Comment…"
-                              className="flex-1 rounded border border-border bg-background px-2.5 py-1.5 text-xs"
-                            />
-                            <select
-                              value={c.severity}
-                              onChange={(e) => setNewComments((l) => l.map((x, j) => (j === i ? { ...x, severity: e.target.value as Severity } : x)))}
-                              className="rounded border border-border bg-background px-1.5 py-1.5 text-xs"
-                            >
-                              <option value="LOW">Low</option>
-                              <option value="MEDIUM">Med</option>
-                              <option value="HIGH">High</option>
-                              <option value="BLOCKER">Blocker</option>
-                            </select>
-                          </div>
-                        ))}
-                      </div>
-
-                      <AppButton className="w-full" isLoading={submitting} onClick={() => void handleRecordDecision()}>
-                        Submit decision
-                      </AppButton>
-                    </>
-                  )}
-                </div>
-              )}
-
-              {(selected.currentStatus === "APPROVED" || selected.currentStatus === "GFC") && (
-                <div className="bg-surface border border-border rounded-xl p-4 space-y-3 shadow-xs text-xs">
-                  <h3 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-                    <FileCheck2 className="h-4 w-4 text-success-text" />
-                    <span>GFC &amp; Design Task Status</span>
-                  </h3>
-                  {tracker ? (
-                    <div className="p-3 rounded-lg bg-info-soft/40 border border-info-border space-y-1">
-                      <div className="font-semibold text-foreground">
-                        Design Task: {tracker.task_code || selected.taskCode || "Created"}
-                      </div>
-                      <div className="text-muted-foreground">
-                        Status:{" "}
-                        <strong className="text-foreground">
-                          {statusLabel(tracker.coordination_status_code, tracker.coordination_status_code)}
-                        </strong>
-                      </div>
-                      <Link
-                        href={`/design/tasks?drawing=${encodeURIComponent(selected.drawingId)}`}
-                        className="inline-flex items-center gap-1 text-primary font-semibold hover:underline pt-1"
-                      >
-                        <span>Open in Design Tasks</span>
-                        <ExternalLink className="h-3 w-3" />
-                      </Link>
-                    </div>
-                  ) : (
-                    <div className="text-muted-foreground">Design Task synced on approval.</div>
-                  )}
-
-                  {selected.currentStatus === "APPROVED" ? (
-                    <AppButton className="w-full" isLoading={submitting} onClick={() => void handleReleaseGfc()}>
-                      Finalize GFC Release
-                    </AppButton>
-                  ) : currentRev?.qr_code_token ? (
-                    <Link
-                      href={`/design/verify/${currentRev.qr_code_token}`}
-                      target="_blank"
-                      className="w-full inline-flex items-center justify-center gap-1.5 h-9 rounded-lg border border-success-border bg-success-soft text-success-text font-semibold"
-                    >
-                      <QrCode className="h-4 w-4" />
-                      <span>Open GFC Verification Certificate</span>
-                    </Link>
-                  ) : null}
-                </div>
-              )}
-
-              {/* Drawing Specifications Card */}
-              <div className="bg-surface border border-border rounded-xl p-4 space-y-2.5 shadow-xs text-xs">
-                <h3 className="text-sm font-semibold text-foreground">Drawing Specifications &amp; Track Dates</h3>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <span className="text-muted-foreground block">Project</span>
-                    <span className="font-semibold text-foreground">{selected.projectName}</span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block">Building / Discipline</span>
-                    <span className="font-semibold text-foreground">
-                      {[selected.buildingName, selected.disciplineName].filter(Boolean).join(" · ") || "—"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block">Track Start Date</span>
-                    <span className="font-mono font-semibold text-foreground">
-                      {selected.plannedSubmissionDate ? designDate(selected.plannedSubmissionDate) : "—"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block">Approval SLA Target</span>
-                    <span className="font-mono font-semibold text-foreground">
-                      {selected.plannedApprovalDate ? designDate(selected.plannedApprovalDate) : "—"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block">Consultant</span>
-                    <span className="font-semibold text-foreground">{selected.consultantName || "—"}</span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block">Reference No.</span>
-                    <span className="font-mono font-semibold text-foreground">{selected.referenceNumber || "—"}</span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block">Design Owner</span>
-                    <span className="font-semibold text-foreground">{dInfo.design_owner_name || "—"}</span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block">Submitted</span>
-                    <span className="font-semibold text-foreground">{selected.submittedAt ? designDate(selected.submittedAt) : "Not uploaded"}</span>
-                  </div>
-                </div>
-                {Array.isArray(dInfo.floors) && dInfo.floors.length > 0 && (
-                  <div className="pt-2 border-t border-border flex flex-wrap items-center gap-1">
-                    <span className="text-muted-foreground mr-1">Floors:</span>
-                    {dInfo.floors.map((fl: any) => (
-                      <span key={fl.id} className="px-1.5 py-0.5 rounded bg-sunken border border-border font-mono font-semibold">
-                        {fl.code}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
           </div>
         )}
 

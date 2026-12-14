@@ -27,6 +27,7 @@ import {
 import { UniversalFilterBar } from "@/components/ui/UniversalFilterBar";
 import { MetricStrip, type MetricItem } from "@/components/ui/MetricStrip";
 import { AppButton } from "@/components/ui/AppButton";
+import { formatCandidateWithDepartment } from "./DepartmentTeamSelector";
 import { toast } from "react-toastify";
 import {
   assignCoordinationTeamsAction,
@@ -129,7 +130,15 @@ export const DrawingCoordinationTracker: React.FC = () => {
   const [trackers, setTrackers] = useState<DrawingTrackerRow[]>([]);
   const [departments, setDepartments] = useState<{ id: string; code: string; name: string }[]>([]);
   const [teamCandidates, setTeamCandidates] = useState<
-    { id: string; fullName: string; email: string; designDepartmentId: string | null; designDepartmentName: string | null }[]
+    {
+      id: string;
+      fullName: string;
+      email: string;
+      designDepartmentId: string | null;
+      designDepartmentName: string | null;
+      coreDepartmentName?: string | null;
+      displayDepartmentName?: string;
+    }[]
   >([]);
   const [currentUser, setCurrentUser] = useState<{
     id: string;
@@ -565,11 +574,16 @@ export const DrawingCoordinationTracker: React.FC = () => {
       Boolean(activePreviewFile) &&
       (/\.(png|jpe?g|webp|gif)$/i.test(activePreviewFile!.fileName) || activePreviewFile!.mimeType.startsWith("image/"));
 
+    const senderIdSet = new Set(selected.senderTeamIds || []);
+    const receiverIdSet = new Set(selected.receiverTeamIds || []);
+    const deptUsersForSender = teamCandidates.filter(
+      (u) => (!selected.senderDepartmentId || u.designDepartmentId === selected.senderDepartmentId || senderIdSet.has(u.id)) && !receiverIdSet.has(u.id)
+    );
     const deptUsersForReceiver = teamCandidates.filter(
-      (u) => !selected.receivingDepartmentId || !u.designDepartmentId || u.designDepartmentId === selected.receivingDepartmentId
+      (u) => (!selected.receivingDepartmentId || u.designDepartmentId === selected.receivingDepartmentId || receiverIdSet.has(u.id)) && !senderIdSet.has(u.id)
     );
     const transferTargetUsers = teamCandidates.filter(
-      (u) => !receivingDeptId || !u.designDepartmentId || u.designDepartmentId === receivingDeptId
+      (u) => (!receivingDeptId || u.designDepartmentId === receivingDeptId) && !senderIdSet.has(u.id)
     );
 
     // The one next step for this task (shared standard §6): shown in the hero on laptops and in a
@@ -1320,7 +1334,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                 {editingTeams === "SENDER" && (
                   <div className="p-2.5 rounded-lg border border-border bg-sunken/40 space-y-2 mt-1">
                     <div className="max-h-28 overflow-y-auto space-y-1">
-                      {teamCandidates.map((u) => (
+                      {deptUsersForSender.map((u) => (
                         <label key={u.id} className="flex items-center gap-2 text-xs cursor-pointer">
                           <input
                             type="checkbox"
@@ -1332,7 +1346,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                             }
                             className="h-3.5 w-3.5 rounded"
                           />
-                          <span className="truncate">{u.fullName}</span>
+                          <span className="truncate">{formatCandidateWithDepartment(u)}</span>
                         </label>
                       ))}
                     </div>
@@ -1402,7 +1416,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                         <option value="">Select lead…</option>
                         {deptUsersForReceiver.map((u) => (
                           <option key={u.id} value={u.id}>
-                            {u.fullName}
+                            {formatCandidateWithDepartment(u)}
                           </option>
                         ))}
                       </select>
@@ -1420,7 +1434,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                             }
                             className="h-3.5 w-3.5 rounded"
                           />
-                          <span className="truncate">{u.fullName}</span>
+                          <span className="truncate">{formatCandidateWithDepartment(u)}</span>
                         </label>
                       ))}
                     </div>
@@ -1570,7 +1584,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                             }
                             className="h-3.5 w-3.5 rounded"
                           />
-                          <span className="truncate">{u.fullName}</span>
+                          <span className="truncate">{formatCandidateWithDepartment(u)}</span>
                         </label>
                       ))}
                     </div>

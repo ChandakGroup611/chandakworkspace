@@ -447,6 +447,13 @@ export async function assignCoordinationTeamsAction(params: {
       }
     }
 
+    const finalSenderCheck: string[] = updates.sender_team_ids ?? existingSenderTeam;
+    const finalReceiverCheck: string[] = updates.receiver_team_ids ?? existingReceiverTeam;
+    const finalSenderSet = new Set(finalSenderCheck);
+    if (finalReceiverCheck.some((id) => finalSenderSet.has(id))) {
+      throw new Error("A user cannot be in both Sender team and Receiver team on the same Design Task.");
+    }
+
     const { error } = await supabaseAdmin.from("drawing_coordination_tracker").update(updates).eq("id", t.id);
     if (error) throw error;
 
@@ -1188,7 +1195,15 @@ export async function fetchDrawingCoordinationTrackersAction(): Promise<{
   success: boolean;
   trackers?: DrawingTrackerRow[];
   departments?: { id: string; code: string; name: string }[];
-  teamCandidates?: { id: string; fullName: string; email: string; designDepartmentId: string | null; designDepartmentName: string | null }[];
+  teamCandidates?: {
+    id: string;
+    fullName: string;
+    email: string;
+    designDepartmentId: string | null;
+    designDepartmentName: string | null;
+    coreDepartmentName?: string | null;
+    displayDepartmentName?: string;
+  }[];
   currentUser?: {
     id: string;
     fullName: string;
@@ -1263,6 +1278,8 @@ export async function fetchDrawingCoordinationTrackersAction(): Promise<{
           email: u.email,
           designDepartmentId: u.designDepartmentId || null,
           designDepartmentName: u.designDepartmentName || null,
+          coreDepartmentName: u.coreDepartmentName || null,
+          displayDepartmentName: u.displayDepartmentName || u.designDepartmentName || u.coreDepartmentName || "Unassigned",
         })),
       currentUser: {
         id: viewer.id,

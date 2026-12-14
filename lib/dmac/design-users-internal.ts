@@ -9,6 +9,9 @@ export interface DesignScopedUserRow {
   designDepartmentId: string | null;
   designDepartmentCode: string | null;
   designDepartmentName: string | null;
+  coreDepartmentId: string | null;
+  coreDepartmentName: string | null;
+  displayDepartmentName: string;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -78,7 +81,7 @@ export async function getDesignModuleUsers(opts?: {
   includeUserIds?: string[];
   includeInactive?: boolean;
 }): Promise<DesignScopedUserRow[]> {
-  const [{ data: umaRows }, { data: duaRows }, { data: deptRows }] = await Promise.all([
+  const [{ data: umaRows }, { data: duaRows }, { data: deptRows }, { data: coreDeptRows }] = await Promise.all([
     supabaseAdmin
       .from("user_module_access")
       .select("user_id, role_code")
@@ -90,6 +93,9 @@ export async function getDesignModuleUsers(opts?: {
       .from("design_departments")
       .select("id, code, name")
       .eq("is_deleted", false),
+    supabaseAdmin
+      .from("departments")
+      .select("id, code, name"),
   ]);
 
   const idSet = new Set<string>();
@@ -118,7 +124,7 @@ export async function getDesignModuleUsers(opts?: {
 
   let userQuery = supabaseAdmin
     .from("user_master")
-    .select("id, full_name, email, is_active, is_deleted")
+    .select("id, full_name, email, is_active, is_deleted, department_id")
     .in("id", Array.from(idSet))
     .order("full_name", { ascending: true });
 
@@ -127,14 +133,32 @@ export async function getDesignModuleUsers(opts?: {
   }
 
   const { data: users } = await userQuery;
-  const deptMap = new Map<string, { code: string; name: string }>(
-    (deptRows || []).map((d: any) => [String(d.id), { code: String(d.code || ""), name: String(d.name || "") }])
+  const deptMap = new Map<string, { id: string; code: string; name: string }>(
+    (deptRows || []).map((d: any) => [String(d.id), { id: String(d.id), code: String(d.code || ""), name: String(d.name || "") }])
+  );
+  const designDeptsList = Array.from(deptMap.values());
+  const coreDeptMap = new Map<string, { id: string; code: string; name: string }>(
+    (coreDeptRows || []).map((cd: any) => [String(cd.id), { id: String(cd.id), code: String(cd.code || ""), name: String(cd.name || "") }])
   );
 
   return (users || []).map((u: any) => {
     const dua = duaByUser.get(u.id);
-    const deptId = dua?.designDepartmentId || null;
+    const coreDeptId = u.department_id ? String(u.department_id) : null;
+    const coreDept = coreDeptId ? coreDeptMap.get(coreDeptId) : undefined;
+
+    let deptId: string | null = dua?.designDepartmentId && deptMap.has(dua.designDepartmentId) ? dua.designDepartmentId : null;
+    if (!deptId && coreDept) {
+      const coreCode = coreDept.code.trim().toUpperCase();
+      const coreName = coreDept.name.trim().toUpperCase();
+      const normalizedCode = coreCode === "INTERNAL AUDIT" ? "AUDIT" : coreCode;
+      const matched = designDeptsList.find(
+        (dd) => dd.code.trim().toUpperCase() === normalizedCode || dd.name.trim().toUpperCase() === coreName
+      );
+      if (matched) deptId = matched.id;
+    }
+
     const dept = deptId ? deptMap.get(deptId) : undefined;
+    const displayDepartmentName = dept?.name || coreDept?.name || "Unassigned";
     return {
       id: u.id,
       fullName: u.full_name || u.email || "User",
@@ -144,6 +168,9 @@ export async function getDesignModuleUsers(opts?: {
       designDepartmentId: deptId,
       designDepartmentCode: dept?.code || null,
       designDepartmentName: dept?.name || null,
+      coreDepartmentId: coreDeptId,
+      coreDepartmentName: coreDept?.name || null,
+      displayDepartmentName,
     };
   });
 }

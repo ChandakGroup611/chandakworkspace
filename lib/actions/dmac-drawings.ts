@@ -723,6 +723,8 @@ export async function fetchDrawingDetailAction(drawingRef: string) {
           email: u.email,
           designDepartmentId: u.designDepartmentId || null,
           designDepartmentName: u.designDepartmentName || null,
+          coreDepartmentName: u.coreDepartmentName || null,
+          displayDepartmentName: u.displayDepartmentName || u.designDepartmentName || u.coreDepartmentName || "Unassigned",
         })),
       },
     };
@@ -1194,6 +1196,12 @@ export async function reviewDrawingRevisionAction(params: {
         .eq("revision_id", revisionId);
       if (!fileCount || fileCount === 0) {
         throw new Error("Drawing is Missing — attach a drawing sheet before approving.");
+      }
+
+      const senderSet = new Set((params.senderTeamIds || []).filter((id) => UUID_RE.test(id)));
+      const overlap = (params.receiverTeamIds || []).filter((id) => UUID_RE.test(id) && senderSet.has(id));
+      if (overlap.length > 0) {
+        throw new Error("A user cannot be in both Sender team and Receiver team on the same handover.");
       }
     }
 

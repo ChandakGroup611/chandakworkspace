@@ -15,8 +15,11 @@ import {
   Paperclip,
   CheckCircle2,
   AlertCircle,
-  Pencil
+  Pencil,
+  ChevronLeft,
+  ChevronRight
 } from "lucide-react";
+import { AppButton } from "@/components/ui/AppButton";
 import { RecordModeProvider, RecordFieldset, type RecordMode } from "@/components/ui/record";
 import { TransactionFormLayout } from "./DesignTransactionLayout";
 import { AppCard, AppCardContent, AppCardHeader, AppCardTitle } from "@/components/ui/AppCard";
@@ -164,6 +167,11 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
   const [uploadTargetMode, setUploadTargetMode] = useState<"NEW_DRAWING" | "EXISTING_SCHEDULED">("NEW_DRAWING");
   const [pendingDrawings, setPendingDrawings] = useState<PendingScheduledDrawingItem[]>([]);
   const [selectedPendingDrawingId, setSelectedPendingDrawingId] = useState<string>("");
+  const [activeSection, setActiveSection] = useState<1 | 2 | 3>(1);
+
+  useEffect(() => {
+    if (isOpen) setActiveSection(1);
+  }, [isOpen, d?.id]);
 
   // Sync defaults when projects finish hydrating or when launched with prefill
   useEffect(() => {
@@ -718,7 +726,11 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (recordMode === "view") { onEdit?.(); return; }
-    if (!title.trim() || (!isCreate && !code.trim())) return;
+    if (!title.trim() || (!isCreate && !code.trim())) {
+      setActiveSection(2);
+      setUploadError(!title.trim() ? "Drawing title is required." : "Drawing number is required.");
+      return;
+    }
 
     // Edit: details only. The sheet code, revision and file change through Review / a new revision.
     if (recordMode === "edit" && d) {
@@ -758,6 +770,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
       (seriesScheduleRows.some((r) => Boolean(perFloorFiles[r.id]?.file)) || Boolean(selectedFile));
 
     if (uploadTargetMode === "NEW_DRAWING" && !selectedFile && !hasAnyPerDesignFile) {
+      setActiveSection(3);
       setUploadError(
         creationMode === "RECURRING_FLOORS" && attachmentMode === "FIRST_ONLY"
           ? "Attach at least the 1st drawing sheet (R0), or choose individual attachments."
@@ -765,11 +778,12 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
       );
       return;
     }
-    if (!departmentId || !buildingId) { setUploadError("Pick the building and discipline."); return; }
+    if (!departmentId || !buildingId) { setActiveSection(1); setUploadError("Pick the building and discipline."); return; }
 
     if (uploadTargetMode === "EXISTING_SCHEDULED") {
-      if (!selectedFile) { setUploadError("Attach the drawing sheet for R0."); return; }
+      if (!selectedFile) { setActiveSection(3); setUploadError("Attach the drawing sheet for R0."); return; }
       if (!selectedPendingDrawingId) {
+        setActiveSection(1);
         setUploadError("Select an auto-scheduled drawing to upload.");
         return;
       }
@@ -794,8 +808,9 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
       }
       return;
     }
-    if (referenceNumber.trim().length > 100) { setUploadError("Reference number cannot exceed 100 characters."); return; }
+    if (referenceNumber.trim().length > 100) { setActiveSection(2); setUploadError("Reference number cannot exceed 100 characters."); return; }
     if (referenceNumber.trim() && !/^[a-zA-Z0-9\-_/. ]+$/.test(referenceNumber.trim())) {
+      setActiveSection(2);
       setUploadError("Reference number can only contain letters, numbers, spaces, and - _ / .");
       return;
     }
@@ -1035,7 +1050,8 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
 
   return (
     <RecordModeProvider mode={recordMode}>
-    <TransactionFormLayout
+      <span data-design-record hidden />
+      <TransactionFormLayout
       title={isCreate ? "Upload drawing sheet" : recordMode === "edit" ? `Edit drawing · ${d?.code ?? ""}` : `${d?.code ?? "Drawing"} · ${d?.title ?? ""}`}
       badge={isCreate ? "Drawing Register Transaction" : recordMode === "edit" ? "Editing" : d?.status ?? "Viewing"}
       category="Design Tracking"
@@ -1077,7 +1093,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
           : !code.trim() || !title.trim()
       }
     >
-      <RecordFieldset className="space-y-6 max-w-4xl mx-auto w-full">
+      <RecordFieldset className="space-y-4 w-full">
         {uploadError && (
           <div className="p-3.5 rounded-lg border border-danger-border bg-danger-soft text-danger-text text-xs font-semibold flex items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0" />
@@ -1085,45 +1101,66 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
           </div>
         )}
 
-        {/* Upload Target Mode Switcher (New Drawing vs Existing Auto-Scheduled Floor Task) */}
-        {isCreate && (
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface/60 p-2">
-            <button
-              type="button"
-              onClick={() => setUploadTargetMode("NEW_DRAWING")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                uploadTargetMode === "NEW_DRAWING"
-                  ? "bg-primary text-primary-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground hover:bg-surface"
-              }`}
-            >
-              Register new drawing
-            </button>
-            <button
-              type="button"
-              onClick={() => setUploadTargetMode("EXISTING_SCHEDULED")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                uploadTargetMode === "EXISTING_SCHEDULED"
-                  ? "bg-primary text-primary-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground hover:bg-surface"
-              }`}
-            >
-              Upload design to auto-scheduled floor / task
-            </button>
-          </div>
-        )}
-
-        {/* Section 1: Project & Discipline Specs */}
+        {/* Section-Divided Form Card (full workspace width, no long receipt-slip scroll) */}
         <AppCard className="border-border shadow-xs">
-          <AppCardHeader className="bg-surface/50 border-b border-border pb-3">
-            <AppCardTitle className="text-sm font-semibold flex items-center gap-2">
-              <Building2 className="h-4 w-4 text-success-text" />
-              <span>Project & discipline classification</span>
-            </AppCardTitle>
-          </AppCardHeader>
+          <div className="flex items-center gap-1.5 overflow-x-auto border-b border-border px-3 py-2 bg-sunken/30">
+            {[
+              { id: 1 as const, label: "1. Project & classification", icon: Building2 },
+              { id: 2 as const, label: "2. Sheet identification", icon: Tag },
+              { id: 3 as const, label: "3. Attachment & summary", icon: FileText },
+            ].map((sec) => {
+              const Icon = sec.icon;
+              const active = activeSection === sec.id;
+              return (
+                <button
+                  key={sec.id}
+                  type="button"
+                  onClick={() => setActiveSection(sec.id)}
+                  className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    active
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:bg-sunken hover:text-foreground"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{sec.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {activeSection === 1 && (
           <AppCardContent className="p-5 space-y-4">
-            {/* Row 1: Project -> Building / Tower (Sub-project) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Upload Target Mode Switcher (New Drawing vs Existing Auto-Scheduled Floor Task) */}
+            {isCreate && (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-sunken/40 p-1.5">
+                <button
+                  type="button"
+                  onClick={() => setUploadTargetMode("NEW_DRAWING")}
+                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                    uploadTargetMode === "NEW_DRAWING"
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground hover:bg-surface"
+                  }`}
+                >
+                  Register new drawing
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUploadTargetMode("EXISTING_SCHEDULED")}
+                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                    uploadTargetMode === "EXISTING_SCHEDULED"
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground hover:bg-surface"
+                  }`}
+                >
+                  Upload design to auto-scheduled floor / task
+                </button>
+              </div>
+            )}
+
+            {/* Row 1: Project -> Building / Tower -> Package / Discipline */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-foreground">Target project *</label>
                 <select
@@ -1177,6 +1214,55 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                   </select>
                 </div>
               )}
+
+              {(setup || !isCreate) && (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground">Package / Engineering discipline *</label>
+                  {isCreate ? (
+                    <select
+                      value={departmentId}
+                      onChange={(e) => {
+                        setDepartmentId(e.target.value);
+                        setSubPackage("");
+                        setConsultant("");
+                      }}
+                      className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary font-semibold cursor-pointer"
+                    >
+                      {mappedDepartments.length > 0 && (
+                        <optgroup label="Mapped to Project / Sub-project">
+                          {mappedDepartments.map((dep) => (
+                            <option key={dep.id} value={dep.id}>{dep.name} ({dep.code})</option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {otherDepartments.length > 0 && (
+                        <optgroup label={mappedDepartments.length > 0 ? "Other Master Packages" : "Package Masters"}>
+                          {otherDepartments.map((dep) => (
+                            <option key={dep.id} value={dep.id}>{dep.name} ({dep.code})</option>
+                          ))}
+                        </optgroup>
+                      )}
+                    </select>
+                  ) : (
+                    <select
+                      value={discipline}
+                      onChange={(e) => {
+                        setDiscipline(e.target.value as DesignDiscipline);
+                        setSubPackage("");
+                        setConsultant("");
+                      }}
+                      className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary font-semibold cursor-pointer"
+                    >
+                      {(setup?.departments || []).map((dep) => (
+                        <option key={dep.id} value={dep.name}>{dep.name} ({dep.code})</option>
+                      ))}
+                      {!(setup?.departments || []).some((dep) => normalizeCategoryKey(dep.name) === normalizeCategoryKey(discipline)) && (
+                        <option value={discipline}>{discipline}</option>
+                      )}
+                    </select>
+                  )}
+                </div>
+              )}
             </div>
 
             {isCreate && setupError && (
@@ -1190,136 +1276,84 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
               </div>
             )}
 
-            {/* Row 2: Package / Engineering discipline (Category) -> Sub-package -> Consultant / firm author */}
+            {/* Row 2: Sub-package & Consultant / firm author */}
             {(setup || !isCreate) && (
-              <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-foreground">Package / Engineering discipline *</label>
-                    {isCreate ? (
-                      <select
-                        value={departmentId}
-                        onChange={(e) => {
-                          setDepartmentId(e.target.value);
-                          setSubPackage("");
-                          setConsultant("");
-                        }}
-                        className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary font-semibold cursor-pointer"
-                      >
-                        {mappedDepartments.length > 0 && (
-                          <optgroup label="Mapped to Project / Sub-project">
-                            {mappedDepartments.map((dep) => (
-                              <option key={dep.id} value={dep.id}>{dep.name} ({dep.code})</option>
-                            ))}
-                          </optgroup>
-                        )}
-                        {otherDepartments.length > 0 && (
-                          <optgroup label={mappedDepartments.length > 0 ? "Other Master Packages" : "Package Masters"}>
-                            {otherDepartments.map((dep) => (
-                              <option key={dep.id} value={dep.id}>{dep.name} ({dep.code})</option>
-                            ))}
-                          </optgroup>
-                        )}
-                      </select>
-                    ) : (
-                      <select
-                        value={discipline}
-                        onChange={(e) => {
-                          setDiscipline(e.target.value as DesignDiscipline);
-                          setSubPackage("");
-                          setConsultant("");
-                        }}
-                        className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary font-semibold cursor-pointer"
-                      >
-                        {(setup?.departments || []).map((dep) => (
-                          <option key={dep.id} value={dep.name}>{dep.name} ({dep.code})</option>
-                        ))}
-                        {!(setup?.departments || []).some((dep) => normalizeCategoryKey(dep.name) === normalizeCategoryKey(discipline)) && (
-                          <option value={discipline}>{discipline}</option>
-                        )}
-                      </select>
-                    )}
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-foreground">Sub-package</label>
-                    <select
-                      value={subPackage}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setSubPackage(val);
-                        const matchedPkg = subPackageOptions.find((p) => (p.subPackageName || p.packageName) === val);
-                        if (matchedPkg?.defaultConsultant && !consultant.trim()) {
-                          const defNorm = matchedPkg.defaultConsultant.trim().toLowerCase();
-                          const matchedCons = [...scopedConsultants, ...fallbackConsultants].find(
-                            (c) => c.name.toLowerCase() === defNorm
-                          );
-                          if (matchedCons) setConsultant(matchedCons.name);
-                        }
-                      }}
-                      className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
-                    >
-                      <option value="">
-                        {subPackageOptions.length > 0
-                          ? "Select sub-package (optional)"
-                          : "No master sub-packages for this package"}
-                      </option>
-                      {subPackageOptions.map((p) => {
-                        const label = p.subPackageName || p.packageName;
-                        return (
-                          <option key={p.id} value={label}>
-                            {label} {p.subPackageCode ? `(${p.subPackageCode})` : ""}
-                          </option>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground">Sub-package</label>
+                  <select
+                    value={subPackage}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSubPackage(val);
+                      const matchedPkg = subPackageOptions.find((p) => (p.subPackageName || p.packageName) === val);
+                      if (matchedPkg?.defaultConsultant && !consultant.trim()) {
+                        const defNorm = matchedPkg.defaultConsultant.trim().toLowerCase();
+                        const matchedCons = [...scopedConsultants, ...fallbackConsultants].find(
+                          (c) => c.name.toLowerCase() === defNorm
                         );
-                      })}
-                      {subPackage &&
-                        !subPackageOptions.some((p) => (p.subPackageName || p.packageName) === subPackage) && (
-                          <option value={subPackage}>{subPackage}</option>
-                        )}
-                    </select>
-                  </div>
+                        if (matchedCons) setConsultant(matchedCons.name);
+                      }
+                    }}
+                    className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
+                  >
+                    <option value="">
+                      {subPackageOptions.length > 0
+                        ? "Select sub-package (optional)"
+                        : "No master sub-packages for this package"}
+                    </option>
+                    {subPackageOptions.map((p) => {
+                      const label = p.subPackageName || p.packageName;
+                      return (
+                        <option key={p.id} value={label}>
+                          {label} {p.subPackageCode ? `(${p.subPackageCode})` : ""}
+                        </option>
+                      );
+                    })}
+                    {subPackage &&
+                      !subPackageOptions.some((p) => (p.subPackageName || p.packageName) === subPackage) && (
+                        <option value={subPackage}>{subPackage}</option>
+                      )}
+                  </select>
                 </div>
 
-                {/* Row 2b: Consultant / firm author (master-driven after Package & Sub-package) */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-foreground">Consultant / firm author</label>
-                    <select
-                      value={consultant}
-                      onChange={(e) => setConsultant(e.target.value)}
-                      className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
-                    >
-                      <option value="">
-                        {scopedConsultants.length > 0 || fallbackConsultants.length > 0
-                          ? "Select consultant (optional)"
-                          : "No consultants configured in Design → Masters"}
-                      </option>
-                      {scopedConsultants.length > 0 && (
-                        <optgroup label="Matching Package / Project Consultants">
-                          {scopedConsultants.map((c) => (
-                            <option key={c.id} value={c.name}>
-                              {c.name}{c.category ? ` (${c.category})` : ""}
-                            </option>
-                          ))}
-                        </optgroup>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground">Consultant / firm author</label>
+                  <select
+                    value={consultant}
+                    onChange={(e) => setConsultant(e.target.value)}
+                    className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary cursor-pointer"
+                  >
+                    <option value="">
+                      {scopedConsultants.length > 0 || fallbackConsultants.length > 0
+                        ? "Select consultant (optional)"
+                        : "No consultants configured in Design → Masters"}
+                    </option>
+                    {scopedConsultants.length > 0 && (
+                      <optgroup label="Matching Package / Project Consultants">
+                        {scopedConsultants.map((c) => (
+                          <option key={c.id} value={c.name}>
+                            {c.name}{c.category ? ` (${c.category})` : ""}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {fallbackConsultants.length > 0 && (
+                      <optgroup label={scopedConsultants.length > 0 ? "Other Master Consultants" : "Master Consultants"}>
+                        {fallbackConsultants.map((c) => (
+                          <option key={c.id} value={c.name}>
+                            {c.name}{c.category ? ` (${c.category})` : ""}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {consultant &&
+                      ![...scopedConsultants, ...fallbackConsultants].some((c) => c.name === consultant) && (
+                        <option value={consultant}>{consultant}</option>
                       )}
-                      {fallbackConsultants.length > 0 && (
-                        <optgroup label={scopedConsultants.length > 0 ? "Other Master Consultants" : "Master Consultants"}>
-                          {fallbackConsultants.map((c) => (
-                            <option key={c.id} value={c.name}>
-                              {c.name}{c.category ? ` (${c.category})` : ""}
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-                      {consultant &&
-                        ![...scopedConsultants, ...fallbackConsultants].some((c) => c.name === consultant) && (
-                          <option value={consultant}>{consultant}</option>
-                        )}
-                    </select>
-                  </div>
+                  </select>
                 </div>
-              </>
+              </div>
             )}
 
             {isCreate && setup && (
@@ -1621,16 +1655,10 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
               </>
             )}
           </AppCardContent>
-        </AppCard>
+          )}
 
-        {/* Section 2: Drawing Identity & Revision Details */}
-        <AppCard className="border-border shadow-xs">
-          <AppCardHeader className="bg-surface/50 border-b border-border pb-3">
-            <AppCardTitle className="text-sm font-semibold flex items-center gap-2">
-              <Tag className="h-4 w-4 text-success-text" />
-              <span>Drawing sheet identification</span>
-            </AppCardTitle>
-          </AppCardHeader>
+          {/* Section 2: Drawing Identity & Revision Details */}
+          {activeSection === 2 && (
           <AppCardContent className="p-5 space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1.5">
@@ -1680,19 +1708,19 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
               </p>
             )}
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground">Drawing title *</label>
-              <input
-                type="text"
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Tower 1 - typical floor architectural general arrangement plan"
-                className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
-              />
-            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">Drawing title *</label>
+                <input
+                  type="text"
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g. Tower 1 - typical floor architectural general arrangement plan"
+                  className="w-full h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
+                />
+              </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-foreground">Drawing type</label>
                 <select
@@ -1745,22 +1773,22 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
               />
             </div>
           </AppCardContent>
-        </AppCard>
+          )}
 
-        {/* Section 3: Interactive File Attachment Dropzone with Zero Blind Uploads */}
-        <AppCard className="border-border shadow-xs">
-          <AppCardHeader className="bg-surface/50 border-b border-border pb-3">
-            <AppCardTitle className="text-sm font-semibold flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <FileText className="h-4 w-4 text-success-text" />
-                <span>Digital CAD / PDF file attachment</span>
-              </div>
-              <span className="text-xs font-normal text-muted-foreground">
-                Supported: PDF, DWG, DXF, ZIP, PNG, JPG, TIFF (up to 28 MB)
-              </span>
-            </AppCardTitle>
-          </AppCardHeader>
+          {/* Section 3: Interactive File Attachment & Record Summary */}
+          {activeSection === 3 && (
           <AppCardContent className="p-5">
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+              <div className="xl:col-span-7 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-foreground flex items-center gap-1.5">
+                    <FileText className="h-4 w-4 text-success-text" />
+                    <span>Digital CAD / PDF file attachment</span>
+                  </span>
+                  <span className="text-muted-foreground">
+                    PDF, DWG, DXF, ZIP, PNG, JPG, TIFF (up to 28 MB)
+                  </span>
+                </div>
             <input
               ref={fileInputRef}
               type="file"
@@ -1788,15 +1816,27 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                     </div>
                   </div>
                 </div>
-                {d?.fileUrl && onOpenFile && (
-                  <a
-                    href="#"
-                    onClick={(e) => { e.preventDefault(); onOpenFile(d); }}
-                    className="h-8 px-2.5 rounded-lg border border-border bg-background hover:bg-surface-hover text-foreground text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    <Eye className="h-3.5 w-3.5" />
-                    <span>Open file</span>
-                  </a>
+                {d?.fileUrl && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    {onOpenFile && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenFile(d)}
+                        className="h-8 px-2.5 rounded-lg border border-border bg-background hover:bg-surface-hover text-foreground text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        <span>View</span>
+                      </button>
+                    )}
+                    <a
+                      href={d.fileUrl.includes("?") ? `${d.fileUrl}&download=1` : `${d.fileUrl}?download=1`}
+                      download={d.fileName || code || "drawing"}
+                      className="h-8 px-2.5 rounded-lg border border-border bg-background hover:bg-surface-hover text-foreground text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>Download</span>
+                    </a>
+                  </div>
                 )}
               </div>
             ) : !selectedFile ? (
@@ -1932,7 +1972,95 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                 )}
               </div>
             )}
+              </div>
+
+              <div className="xl:col-span-5 rounded-lg border border-border bg-sunken/30 p-4 space-y-3 text-xs">
+                <div className="font-semibold text-sm text-foreground">Record summary</div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <span className="text-muted-foreground block">Status</span>
+                    <span className="font-semibold text-foreground">{isCreate ? "Draft registration" : d?.status || "—"}</span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block">Revision</span>
+                    <span className="font-mono font-semibold text-foreground">{isCreate ? "R0" : revision || "—"}</span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block">Project</span>
+                    <span className="font-semibold text-foreground">{project || "—"}</span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block">Discipline</span>
+                    <span className="font-semibold text-foreground">
+                      {isCreate ? activeDept?.name || "—" : discipline || "—"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block">Track start date</span>
+                    <span className="font-mono font-semibold text-foreground">
+                      {plannedSubmission
+                        ? designDate(plannedSubmission)
+                        : d?.plannedSubmissionDate
+                        ? designDate(d.plannedSubmissionDate)
+                        : "—"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block">Approval SLA</span>
+                    <span className="font-mono font-semibold text-foreground">
+                      {plannedApproval
+                        ? designDate(plannedApproval)
+                        : d?.plannedApprovalDate
+                        ? designDate(d.plannedApprovalDate)
+                        : "—"}
+                    </span>
+                  </div>
+                </div>
+                <div className="pt-2 border-t border-border flex items-center justify-between text-muted-foreground">
+                  <span>Attachment status</span>
+                  <span className="font-semibold text-foreground">
+                    {isCreate
+                      ? selectedFile
+                        ? `Staged (${fileSize})`
+                        : "Not attached yet"
+                      : d?.fileUrl
+                      ? `Attached (${d?.fileSize || "—"})`
+                      : "Drawing is Missing"}
+                  </span>
+                </div>
+              </div>
+            </div>
           </AppCardContent>
+          )}
+
+          {/* Section Navigation Footer */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 bg-sunken/30">
+            <AppButton
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={activeSection === 1}
+              onClick={() => setActiveSection((prev) => (prev > 1 ? ((prev - 1) as 1 | 2 | 3) : 1))}
+            >
+              <ChevronLeft className="h-3.5 w-3.5 mr-1" />
+              Previous section
+            </AppButton>
+            <span className="text-xs font-medium text-muted-foreground tabular-nums">
+              Section {activeSection} of 3
+            </span>
+            {activeSection < 3 ? (
+              <AppButton
+                type="button"
+                size="sm"
+                onClick={() => setActiveSection((prev) => (prev < 3 ? ((prev + 1) as 1 | 2 | 3) : 3))}
+              >
+                Next section
+                <ChevronRight className="h-3.5 w-3.5 ml-1" />
+              </AppButton>
+            ) : (
+              <span className="text-xs font-semibold text-success-text">Ready on final section</span>
+            )}
+          </div>
         </AppCard>
       </RecordFieldset>
     </TransactionFormLayout>
