@@ -51,7 +51,7 @@ const FALLBACK_NAMES: Record<string, string> = {
 const FALLBACK_ROUTES: Record<string, string> = {
   TASK_WORKFLOW: "/",
   VEHICLE_DESK: "/vehicle",
-  DESIGN_TRACKING: "/design/matrix",
+  DESIGN_TRACKING: "/design/cockpit",
   DASHBOARDS: "/dashboards",
   CHANDAK_MEET: "/meet",
   ORG_BUDGET: "/budget",

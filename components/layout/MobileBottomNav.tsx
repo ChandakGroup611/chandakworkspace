@@ -38,10 +38,10 @@ const TABS: Record<string, Tab[]> = {
     { label: "Service", href: "/vehicle/maintenance", icon: Wrench, match: (p) => p.startsWith("/vehicle/maintenance"), permission: "FLEET_MAINTENANCE_VIEW" },
   ],
   design: [
-    { label: "Matrix", href: "/design/matrix", icon: Layers, match: (p) => p === "/design" || p.startsWith("/design/matrix"), permission: ["DESIGN_PROJECTS_VIEW", "MATRIX_EDIT"] },
+    { label: "Cockpit", href: "/design/cockpit", icon: Layers, match: (p) => p === "/design" || p.startsWith("/design/cockpit") || p.startsWith("/design/matrix") || p.startsWith("/design/building-matrix") || p.startsWith("/design/expected"), permission: "DESIGN_PROJECTS_VIEW" },
     { label: "Drawings", href: "/design/drawings", icon: FileText, match: (p) => p.startsWith("/design/drawings"), permission: ["DRAWINGS_VIEW", "DRAWINGS_UPLOAD"] },
-    { label: "Approvals", href: "/design/approvals", icon: CheckCircle2, match: (p) => p.startsWith("/design/approvals"), permission: ["DRAWINGS_APPROVE_GFC", "DRAWINGS_VIEW"] },
-    { label: "Reports", href: "/design/reports", icon: LineChart, match: (p) => p.startsWith("/design/reports"), permission: "DESIGN_PROJECTS_VIEW" },
+    { label: "Approvals", href: "/design/approvals", icon: CheckCircle2, match: (p) => p.startsWith("/design/approvals") || p.startsWith("/design/dms-approvals"), permission: ["DRAWINGS_APPROVE_GFC", "DRAWINGS_VIEW"] },
+    { label: "Reports", href: "/design/reports", icon: LineChart, match: (p) => p.startsWith("/design/reports") || p.startsWith("/design/intelligence") || p.startsWith("/design/consultant-performance"), permission: "DESIGN_PROJECTS_VIEW" },
   ],
   dashboards: [
     { label: "All", href: "/dashboards", icon: LayoutDashboard, match: (p) => p === "/dashboards", permission: ["DASH_IT_VIEW", "DASH_MKT_VIEW", "DASH_ADM_VIEW", "DASH_ENGG_VIEW", "DASH_SFDC_VIEW", "DASH_CWS_VIEW"] },

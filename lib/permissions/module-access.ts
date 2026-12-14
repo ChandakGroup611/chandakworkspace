@@ -103,8 +103,13 @@ const DASHBOARD_LEGACY_PERM_MAP: Record<string, string> = {
   ADMIN: "DASH_ADMIN",
 };
 
+const DESIGN_RETIRED_PERMISSIONS = new Set(["RFIS_VIEW", "RFIS_RAISE", "RFIS_RESPOND"]);
+
 export function normalizeModulePermissionList(moduleCode: string, perms: unknown): string[] {
   const list = Array.isArray(perms) ? perms.map((p) => String(p)) : [];
+  if (moduleCode === "DESIGN_TRACKING") {
+    return list.filter((p) => !DESIGN_RETIRED_PERMISSIONS.has(p.toUpperCase()));
+  }
   if (moduleCode !== "DASHBOARDS") return list;
   return Array.from(new Set(list.map((p) => DASHBOARD_LEGACY_PERM_MAP[p.toUpperCase()] || p)));
 }
@@ -166,7 +171,6 @@ const PREFIX_MODULE_OWNERS: Array<[string, ModuleCode[]]> = [
   ["DRAWINGS_", ["DESIGN_TRACKING"]],
   ["MATRIX_", ["DESIGN_TRACKING"]],
   ["TRANSMITTALS_", ["DESIGN_TRACKING"]],
-  ["RFIS_", ["DESIGN_TRACKING"]],
   ["DMS_", ["DESIGN_TRACKING"]],
   ["MEETINGS_", ["CHANDAK_MEET"]],
   ["SESSIONS_", ["CHANDAK_MEET"]],

@@ -6,7 +6,7 @@ import { type ActiveTabType, DESIGN_ROUTE_TABS, SCREEN_TITLE } from "./designScr
 
 // Pages where uploading a drawing is the main job; elsewhere the button stays but is not the purple
 // main button, so each page has one main action (shared standard §6, 7 Dec 2026).
-const UPLOAD_IS_MAIN_ACTION = new Set<ActiveTabType>(["MATRIX", "DRAWINGS", "TRACKER"]);
+const UPLOAD_IS_MAIN_ACTION = new Set<ActiveTabType>(["COCKPIT", "DRAWINGS", "TRACKER"]);
 import { usePathname, useRouter } from "next/navigation";
 import { 
   Compass, 
@@ -26,7 +26,6 @@ import {
   TrendingUp, 
   FileSpreadsheet, 
   Activity, 
-  Plus, 
   Settings2, 
   Database,
   RotateCcw,
@@ -76,11 +75,11 @@ const DesignCockpitView = dynamic(() => import("../../Design_Tracking/src/compon
   ssr: false,
   loading: () => <AppTableSkeleton rows={8} />
 });
-const TenderDesignMatrix = dynamic(() => import("../../Design_Tracking/src/components/TenderDesignMatrix").then(m => m.TenderDesignMatrix), {
+const DesignReportsHub = dynamic(() => import("../../Design_Tracking/src/components/DesignReportsHub").then(m => m.DesignReportsHub), {
   ssr: false,
   loading: () => <AppTableSkeleton rows={8} />
 });
-const LiaisoningTracker = dynamic(() => import("../../Design_Tracking/src/components/LiaisoningTracker").then(m => m.LiaisoningTracker), {
+const DesignWorkflowSettingsView = dynamic(() => import("../../Design_Tracking/src/components/DesignWorkflowSettingsView").then(m => m.DesignWorkflowSettingsView), {
   ssr: false,
   loading: () => <AppTableSkeleton rows={8} />
 });
@@ -92,48 +91,9 @@ const ApprovalsReviewQueue = dynamic(() => import("../../Design_Tracking/src/com
   ssr: false,
   loading: () => <AppTableSkeleton rows={8} />
 });
-const RevisionHistoryLogs = dynamic(() => import("../../Design_Tracking/src/components/RevisionHistoryLogs").then(m => m.RevisionHistoryLogs), {
-  ssr: false,
-  loading: () => <AppTableSkeleton rows={8} />
-});
-const GfcHandoverView = dynamic(() => import("../../Design_Tracking/src/components/GfcHandoverView").then(m => m.GfcHandoverView), {
-  ssr: false,
-  loading: () => <AppTableSkeleton rows={8} />
-});
 const LiveTransmittalHandoverView = dynamic(() => import("../../Design_Tracking/src/components/LiveTransmittalHandoverView").then(m => m.LiveTransmittalHandoverView), {
   ssr: false,
   loading: () => <AppTableSkeleton rows={8} />
-});
-const ApprovalChainsView = dynamic(() => import("../../Design_Tracking/src/components/ApprovalChainsView").then(m => m.ApprovalChainsView), {
-  ssr: false,
-});
-const SlaCalendarDashboardView = dynamic(() => import("../../Design_Tracking/src/components/SlaCalendarDashboardView").then(m => m.SlaCalendarDashboardView), {
-  ssr: false,
-  loading: () => <AppTableSkeleton rows={8} />
-});
-const DesignNotificationCenterView = dynamic(() => import("../../Design_Tracking/src/components/DesignNotificationCenterView").then(m => m.DesignNotificationCenterView), {
-  ssr: false,
-  loading: () => <AppTableSkeleton rows={8} />
-});
-const ConsultantPerformanceView = dynamic(() => import("../../Design_Tracking/src/components/ConsultantPerformanceView").then(m => m.ConsultantPerformanceView), {
-  ssr: false,
-  loading: () => <AppTableSkeleton rows={8} />
-});
-const DesignIntelligenceView = dynamic(() => import("../../Design_Tracking/src/components/DesignIntelligenceView").then(m => m.DesignIntelligenceView), {
-  ssr: false,
-  loading: () => <AppTableSkeleton rows={8} />
-});
-const DesignRfiTracker = dynamic(() => import("../../Design_Tracking/src/components/DesignRfiTracker").then(m => m.DesignRfiTracker), {
-  ssr: false,
-  loading: () => <AppTableSkeleton rows={8} />
-});
-const ConsultantMasterView = dynamic(() => import("../../Design_Tracking/src/components/masters/ConsultantMasterView").then(m => m.ConsultantMasterView), {
-  ssr: false,
-  loading: () => <AppTableSkeleton rows={8} />
-});
-const DesignReportsAnalytics = dynamic(() => import("../../Design_Tracking/src/components/DesignReportsAnalytics").then(m => m.DesignReportsAnalytics), {
-  ssr: false,
-  loading: () => <AppTableSkeleton rows={6} />
 });
 const UploadDrawingModal = dynamic(() => import("../../Design_Tracking/src/components/UploadDrawingModal").then(m => m.UploadDrawingModal), {
   ssr: false
@@ -155,13 +115,6 @@ const DesignRbacGovernance = dynamic(() => import("../../Design_Tracking/src/com
 const DesignTrashView = dynamic(() => import("../../Design_Tracking/src/components/DesignTrashView").then(m => m.DesignTrashView), {
   ssr: false,
   loading: () => <AppTableSkeleton rows={8} />
-});
-const DmsIndexGroupsMasterView = dynamic(() => import("../../Design_Tracking/src/components/DmsIndexGroupsMasterView").then(m => m.DmsIndexGroupsMasterView), {
-  ssr: false,
-  loading: () => <AppTableSkeleton rows={6} />
-});
-const DataEntryFormsModal = dynamic(() => import("../../Design_Tracking/src/components/DataEntryFormsModal").then(m => m.DataEntryFormsModal), {
-  ssr: false
 });
 const DesignLearningGuide = dynamic(() => import("./DesignLearningGuide"), {
   ssr: false,
@@ -254,7 +207,7 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
     const segs = fromPath[0] === "design" ? fromPath.slice(1) : (initialSlug || []).map((x) => x.toLowerCase());
     const first = segs[0] || "";
     if (first === "settings" && segs[1] === "rbac") return "RBAC";
-    return DESIGN_ROUTE_TABS[first] || "MATRIX";
+    return DESIGN_ROUTE_TABS[first] || "COCKPIT";
   }, [pathname, initialSlug]);
 
   const screenTitle = SCREEN_TITLE[activeTab] ?? "Design and Drawing";
@@ -267,36 +220,30 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
 
   const handleTabChange = (tab: ActiveTabType) => {
     const routeMap: Record<ActiveTabType, string> = {
-      MATRIX: "/design/matrix",
       BUILDING_MATRIX: "/design/building-matrix",
       DMS: "/design/dms",
       DMS_TRANSFER: "/design/dms-transfer",
       DMS_REPORTS: "/design/dms-reports",
       DMS_APPROVALS: "/design/dms-approvals",
-      TRACKER: "/design/tracker",
+      TRACKER: "/design/tasks",
       EXPECTED: "/design/expected",
       COCKPIT: "/design/cockpit",
       INTELLIGENCE: "/design/intelligence",
       SLA_CALENDAR: "/design/sla-calendar",
       APPROVAL_CHAINS: "/design/approval-chains",
-      NOTIFICATIONS: "/design/notifications",
       CONSULTANT_PERFORMANCE: "/design/consultant-performance",
-      LIAISONING: "/design/liaisoning",
       DRAWINGS: "/design/drawings",
       APPROVALS: "/design/approvals",
       REVISIONS: "/design/revisions",
       GFC_HANDOVER: "/design/handover",
       TRANSMITTALS: "/design/transmittals",
-      RFIS: "/design/rfis",
       CONSULTANTS: "/design/consultants",
       PACKAGES: "/design/packages",
       SUB_PACKAGES: "/design/sub-packages",
       CATEGORIES: "/design/packages",
       SUB_PROJECTS: "/design/sub-projects",
       PROJECTS: "/design/projects",
-      AUTHORITIES: "/design/authorities",
       INDEX_GROUPS: "/design/index-groups",
-      TEMPLATES: "/design/templates",
       REPORTS: "/design/reports",
       RBAC: "/design/rbac",
       MASTERS: "/design/masters",
@@ -308,7 +255,6 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
 
   // Dynamic Master Store State
   const [storeState, setStoreState] = useState(() => DesignMasterStore.getState());
-  const [isDataEntryOpen, setIsDataEntryOpen] = useState(false);
 
   // Subscribe to DesignMasterStore for real-time live synchronization
   useEffect(() => {
@@ -487,17 +433,10 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
     void DesignMasterStore.refreshDrawings();
   };
 
-  const isAnyHostTransactionOpen = isDataEntryOpen || isUploadOpen || Boolean(selectedDrawingForReview);
+  const isAnyHostTransactionOpen = isUploadOpen || Boolean(selectedDrawingForReview);
 
   return (
     <div className="design-desk w-full flex-1 flex flex-col space-y-5 min-w-0">
-      {/* Quick Data Entry Transaction Canvas */}
-      {isDataEntryOpen && (
-        <DataEntryFormsModal
-          isOpen={isDataEntryOpen}
-          onClose={() => setIsDataEntryOpen(false)}
-        />
-      )}
 
       {/* Upload Drawing Transaction Canvas */}
       {isUploadOpen && (
@@ -592,17 +531,6 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
 
               <button
                 type="button"
-                onClick={() => setIsDataEntryOpen(true)}
-                className="flex items-center gap-1.5 h-10 sm:h-9 px-3 rounded-[var(--radius-button)] border border-border-active bg-surface hover:bg-surface-hover text-foreground text-[13px] font-medium transition-colors cursor-pointer"
-                title="Open quick data entry form"
-                aria-label="Quick entry"
-              >
-                <Plus className="h-3.5 w-3.5 text-accent-soft-text" />
-                <span className="hidden sm:inline">Quick entry</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={() => setIsUploadOpen(true)}
                 className={`flex items-center gap-1.5 h-10 sm:h-9 px-3.5 rounded-[var(--radius-button)] text-[13px] font-semibold transition-colors cursor-pointer ${
                   UPLOAD_IS_MAIN_ACTION.has(activeTab)
@@ -667,38 +595,9 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
             <DesignCockpitView />
           )}
 
-          {/* Design Intelligence (Release 4) */}
-          {activeTab === "INTELLIGENCE" && (
-            <DesignIntelligenceView />
-          )}
-
-          {/* SLA & Holiday Calendar (Release 3) */}
-          {activeTab === "SLA_CALENDAR" && (
-            <SlaCalendarDashboardView />
-          )}
-
-          {activeTab === "APPROVAL_CHAINS" && (
-            <ApprovalChainsView />
-          )}
-
-          {/* Design Notifications (Release 3) */}
-          {activeTab === "NOTIFICATIONS" && (
-            <DesignNotificationCenterView />
-          )}
-
-          {/* Consultant Performance Scorecard (Release 3) */}
-          {activeTab === "CONSULTANT_PERFORMANCE" && (
-            <ConsultantPerformanceView />
-          )}
-
-          {/* Tab 1: Master Tender Design Matrix */}
-          {activeTab === "MATRIX" && (
-            <TenderDesignMatrix />
-          )}
-
-          {/* Tab 3: Liaisoning Tracker */}
-          {activeTab === "LIAISONING" && (
-            <LiaisoningTracker />
+          {/* Consolidated Workflow Settings (Approval Chains + SLA Calendar & Sweep) */}
+          {(activeTab === "SLA_CALENDAR" || activeTab === "APPROVAL_CHAINS") && (
+            <DesignWorkflowSettingsView initialTab={activeTab === "SLA_CALENDAR" ? "SLA" : "CHAINS"} />
           )}
 
           {/* Tab 5: Drawing Sheet Register */}
@@ -724,32 +623,17 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
             />
           )}
 
-          {/* Tab 7: Revision History Logs */}
-          {activeTab === "REVISIONS" && (
-            <RevisionHistoryLogs 
-              drawings={accessibleDrawings}
-              onOpenMarkupStudio={(drawing) => void handleOpenMarkupStudio(drawing)}
+          {/* Consolidated Transmittals & GFC Handover Hub */}
+          {(activeTab === "GFC_HANDOVER" || activeTab === "TRANSMITTALS") && (
+            <LiveTransmittalHandoverView
+              initialTab={activeTab === "GFC_HANDOVER" ? "GFC" : "TRANSMITTALS"}
+              gfcReleases={gfcReleases}
             />
-          )}
-
-          {/* Tab 8: Site Handover & GFC View */}
-          {activeTab === "GFC_HANDOVER" && (
-            <GfcHandoverView releases={gfcReleases} />
-          )}
-
-          {/* Tab 9: Live Drawing Transmittals */}
-          {activeTab === "TRANSMITTALS" && (
-            <LiveTransmittalHandoverView />
-          )}
-
-          {/* Tab 10: RFI & Site Query Tracker */}
-          {activeTab === "RFIS" && (
-            <DesignRfiTracker />
           )}
 
           {/* Tab 11: Consultant Directory / Dictionary */}
           {activeTab === "CONSULTANTS" && (
-            <ConsultantMasterView />
+            <MastersSetupView initialSubTab="CONSULTANTS" />
           )}
 
           {/* Tab 12: Package Master Direct View */}
@@ -772,25 +656,21 @@ export default function DesignTrackingHost({ initialSlug, currentUser }: DesignT
             <MastersSetupView initialSubTab="SUB_PROJECTS" />
           )}
 
-          {/* Direct Statutory Authorities View */}
-          {activeTab === "AUTHORITIES" && (
-            <MastersSetupView initialSubTab="AUTHORITIES" />
-          )}
-
           {activeTab === "INDEX_GROUPS" && (
-            <DmsIndexGroupsMasterView />
+            <MastersSetupView initialSubTab="INDEX_GROUPS" />
           )}
 
-          {/* Direct Backup & Templates View */}
-          {activeTab === "TEMPLATES" && (
-            <MastersSetupView initialSubTab="TEMPLATES" />
-          )}
-
-          {/* Tab 13: Design Reports & Analytics */}
-          {activeTab === "REPORTS" && (
-            <DesignReportsAnalytics 
+          {/* Consolidated Reports & Analytics Hub */}
+          {(activeTab === "REPORTS" || activeTab === "INTELLIGENCE" || activeTab === "CONSULTANT_PERFORMANCE" || activeTab === "REVISIONS") && (
+            <DesignReportsHub
               drawings={accessibleDrawings}
               consultants={storeState.consultants}
+              onOpenMarkupStudio={(drawing) => void handleOpenMarkupStudio(drawing as DrawingItem)}
+              initialTab={
+                activeTab === "INTELLIGENCE" ? "INTELLIGENCE" :
+                activeTab === "CONSULTANT_PERFORMANCE" ? "CONSULTANTS" :
+                activeTab === "REVISIONS" ? "REVISIONS" : "OVERVIEW"
+              }
             />
           )}
 

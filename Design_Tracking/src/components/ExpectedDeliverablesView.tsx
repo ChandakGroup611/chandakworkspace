@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Check, Edit2, ExternalLink, Link2, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
 import type { UploadDrawingPrefill } from "./UploadDrawingModal";
+import { LiveTenderMatrixView } from "./LiveTenderMatrixView";
 import { toast } from "react-toastify";
 import {
   deleteExpectedDeliverableAction,
@@ -41,7 +42,7 @@ export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> =
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
-  const [tab, setTab] = useState<"EXPECTED" | "UNMATCHED">("EXPECTED");
+  const [tab, setTab] = useState<"EXPECTED" | "UNMATCHED" | "TENDER_MATRIX">("EXPECTED");
 
   // Add/Edit form
   const [formOpen, setFormOpen] = useState(false);
@@ -175,7 +176,7 @@ export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> =
           </div>
         }
         filters={
-          <div className="flex items-center gap-1 bg-sunken p-1 rounded-lg border border-border">
+          <div className="flex flex-wrap items-center gap-1 bg-sunken p-1 rounded-lg border border-border">
             <button
               type="button"
               onClick={() => setTab("EXPECTED")}
@@ -189,6 +190,13 @@ export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> =
               className={`px-3 py-1 rounded-md font-semibold cursor-pointer ${tab === "UNMATCHED" ? "bg-surface text-primary shadow-xs border border-border" : "text-muted-foreground"}`}
             >
               Unmatched Drawings ({unmatched.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("TENDER_MATRIX")}
+              className={`px-3 py-1 rounded-md font-semibold cursor-pointer ${tab === "TENDER_MATRIX" ? "bg-surface text-primary shadow-xs border border-border" : "text-muted-foreground"}`}
+            >
+              Live tender matrix
             </button>
           </div>
         }
@@ -298,7 +306,9 @@ export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> =
         </form>
       )}
 
-      {tab === "EXPECTED" ? (
+      {tab === "TENDER_MATRIX" ? (
+        <LiveTenderMatrixView />
+      ) : tab === "EXPECTED" ? (
         <div className="bg-surface border border-border rounded-xl overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead className="bg-sunken border-b border-border text-xs text-muted-foreground theme-label">

@@ -15,6 +15,7 @@ import {
   fetchSlaCalendarDashboardAction,
   pauseTrackerSlaAction,
   resumeTrackerSlaAction,
+  runSlaAndTaskSweepAction,
   saveHolidayAction,
   deleteHolidayAction,
   type SlaTrackerItem,
@@ -49,6 +50,7 @@ export function SlaCalendarDashboardView() {
   const [pauseTarget, setPauseTarget] = useState<SlaTrackerItem | null>(null);
   const [pauseReason, setPauseReason] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
+  const [sweepMsg, setSweepMsg] = useState<string | null>(null);
 
   // Add holiday form
   const [holidayDate, setHolidayDate] = useState("");
@@ -132,6 +134,20 @@ export function SlaCalendarDashboardView() {
     await loadData();
   };
 
+  const handleRunSweep = async () => {
+    setActionBusy(true);
+    setSweepMsg(null);
+    setError(null);
+    const res = await runSlaAndTaskSweepAction();
+    setActionBusy(false);
+    if (!res.success) {
+      setError(res.error || "SLA sweep failed");
+      return;
+    }
+    setSweepMsg(`Sweep complete: ${res.slaUpdated} SLA status(es) updated, ${res.tasksGenerated} scheduled task(s) generated.`);
+    await loadData();
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -158,15 +174,32 @@ export function SlaCalendarDashboardView() {
           </select>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void loadData()}
-          className="inline-flex items-center gap-1.5 px-3 py-2 min-h-11 rounded-md border border-border bg-surface text-sm hover:bg-elevated"
-        >
-          <RefreshCw className="w-4 h-4" />
-          Refresh
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={actionBusy}
+            onClick={() => void handleRunSweep()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 min-h-11 rounded-md border border-border bg-surface text-sm font-medium hover:bg-elevated disabled:opacity-50"
+          >
+            <PlayCircle className="w-4 h-4 text-primary" />
+            Run SLA sweep
+          </button>
+          <button
+            type="button"
+            onClick={() => void loadData()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 min-h-11 rounded-md border border-border bg-surface text-sm hover:bg-elevated"
+          >
+            <RefreshCw className="w-4 h-4" />
+            Refresh
+          </button>
+        </div>
       </div>
+
+      {sweepMsg && (
+        <div className="rounded-md border border-success-border bg-success-soft px-3 py-2 text-sm text-success-text">
+          {sweepMsg}
+        </div>
+      )}
 
       {error && (
         <div className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger-text">

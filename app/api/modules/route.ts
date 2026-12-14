@@ -38,7 +38,7 @@ const DEFAULT_MODULES = [
     name: "Design & Drawing Tracking",
     description: "Architecture, Drawing Registers & Approvals",
     icon: "Compass",
-    route_path: "/design/matrix",
+    route_path: "/design/cockpit",
     display_order: 3,
     is_active: true,
     is_default: false,
@@ -203,7 +203,7 @@ export async function GET(request: NextRequest) {
         let route = m.route_path;
         if (m.code === "TASK_WORKFLOW" && (!route || route === "/workspaces/tasks")) route = "/";
         if (m.code === "VEHICLE_DESK" && (!route || route === "/vehicle/dashboard")) route = "/vehicle";
-        if (m.code === "DESIGN_TRACKING" && (!route || route === "/design/dashboard")) route = "/design/matrix";
+        if (m.code === "DESIGN_TRACKING" && (!route || route === "/design/dashboard" || route === "/design/matrix")) route = "/design/cockpit";
         if (m.code === "DASHBOARDS" && !route) route = "/dashboards";
         if (m.code === "CHANDAK_MEET" && !route) route = "/meet";
         if (m.code === "ORG_BUDGET" && !route) route = "/budget";
@@ -266,7 +266,7 @@ export async function GET(request: NextRequest) {
 const MODULE_ROUTE_MAP: Record<string, string> = {
   TASK_WORKFLOW: "/",
   VEHICLE_DESK: "/vehicle",
-  DESIGN_TRACKING: "/design/matrix",
+  DESIGN_TRACKING: "/design/cockpit",
   DASHBOARDS: "/dashboards",
   CHANDAK_MEET: "/meet",
   ORG_BUDGET: "/budget",

@@ -24,7 +24,7 @@ import {
   ChevronsLeft, ShieldCheck, ChevronsRight, Workflow, UserCheck, Users, ChevronDown, BookOpen, LineChart,
   Trash2, LifeBuoy, Car, Wrench, Package, Calendar, Layers, PlusCircle, Clock, Settings2,
   FileText, CheckCircle2, RotateCcw, Building2, Send, HelpCircle, Key, FolderTree, X, Tag,
-  Video, StickyNote, Wallet, DoorOpen, Zap, Search, Bell, Award, PauseCircle, ChevronRight, Flag, Landmark,
+  Video, StickyNote, Wallet, DoorOpen, Zap, Search, PauseCircle, ChevronRight, Flag, Landmark,
   BarChart3,
   GanttChart,
   ListChecks,
@@ -225,70 +225,49 @@ const dashboardsNavGroups: NavGroup[] = [
 
 const designNavGroups: NavGroup[] = [
   {
-    label: "Tender and pre-construction",
+    label: "Overview and planning",
     items: [
-      { label: "Management cockpit", href: "/design/cockpit", icon: LineChart, permission: "DESIGN_PROJECTS_VIEW" },
-      { label: "Design intelligence", href: "/design/intelligence", icon: Zap, permission: "DESIGN_PROJECTS_VIEW" },
-      { label: "Expected deliverables", href: "/design/expected", icon: Calendar, permission: "DESIGN_PROJECTS_VIEW" },
+      { label: "Management cockpit", href: "/design/cockpit", icon: LayoutDashboard, permission: "DESIGN_PROJECTS_VIEW" },
       { label: "Building section matrix", href: "/design/building-matrix", icon: Building2, permission: ["DESIGN_PROJECTS_VIEW", "MATRIX_EDIT"] },
-      { label: "Tender design matrix", href: "/design/matrix", icon: Layers, permission: ["DESIGN_PROJECTS_VIEW", "MATRIX_EDIT"] },
-      { label: "Statutory liaisoning", href: "/design/liaisoning", icon: ShieldCheck, permission: "DESIGN_PROJECTS_VIEW" },
-    ]
+      { label: "Expected deliverables", href: "/design/expected", icon: Calendar, permission: "DESIGN_PROJECTS_VIEW" },
+    ],
   },
   {
-    label: "Drawings and site execution",
+    label: "Drawings and execution",
+    items: [
+      { label: "Drawing register", href: "/design/drawings", icon: FileText, permission: ["DRAWINGS_VIEW", "DRAWINGS_UPLOAD"] },
+      { label: "Design approvals", href: "/design/approvals", icon: CheckCircle2, permission: ["DRAWINGS_APPROVE_GFC", "DRAWINGS_VIEW"] },
+      { label: "Design tasks", href: "/design/tasks", icon: FileCheck2, permission: ["DESIGN_TASKS_VIEW", "DRAWINGS_VIEW", "DRAWINGS_UPLOAD"] },
+      { label: "Transmittals & GFC handover", href: "/design/transmittals", icon: Send, permission: ["TRANSMITTALS_CREATE", "DRAWINGS_VIEW", "DRAWINGS_APPROVE_GFC"] },
+    ],
+  },
+  {
+    label: "Enterprise DMS",
     items: [
       {
         label: "DMS folders",
         href: "/design/dms",
         icon: FolderTree,
-        permission: ["DMS_VIEW", "DMS_UPLOAD"],
+        permission: ["DMS_VIEW", "DMS_UPLOAD", "DMS_QC_APPROVE"],
         subItems: [
           { label: "Folders & documents", href: "/design/dms", permission: ["DMS_VIEW", "DMS_UPLOAD"] },
+          { label: "DMS approvals", href: "/design/dms-approvals", permission: ["DMS_QC_APPROVE", "DRAWINGS_APPROVE_GFC"] },
           { label: "Transfer folders & docs", href: "/design/dms-transfer", permission: ["DMS_UPLOAD", "DMS_MASTERS_MANAGE", "DMS_SETTINGS"] },
           { label: "Folder & doc reports", href: "/design/dms-reports", permission: ["DMS_VIEW"] },
         ],
       },
-      { label: "DMS approval", href: "/design/dms-approvals", icon: CheckCircle2, permission: ["DMS_QC_APPROVE", "DRAWINGS_APPROVE_GFC"] },
-      { label: "Drawing register", href: "/design/drawings", icon: FileText, permission: ["DRAWINGS_VIEW", "DRAWINGS_UPLOAD"] },
-      { label: "Design tasks", href: "/design/tasks", icon: FileCheck2, permission: ["DESIGN_TASKS_VIEW", "DRAWINGS_VIEW", "DRAWINGS_UPLOAD"] },
-      { label: "SLA & holiday calendar", href: "/design/sla-calendar", icon: PauseCircle, permission: "DRAWINGS_VIEW" },
-      { label: "Approval chains", href: "/design/approval-chains", icon: Workflow, permission: ["DRAWINGS_VIEW", "DRAWINGS_APPROVE_GFC"] },
-      { label: "Design notifications", href: "/design/notifications", icon: Bell, permission: ["DESIGN_PROJECTS_VIEW", "DRAWINGS_VIEW"] },
-      { label: "Design approvals", href: "/design/approvals", icon: CheckCircle2, permission: ["DRAWINGS_APPROVE_GFC", "DRAWINGS_VIEW"] },
-      { label: "Revision history", href: "/design/revisions", icon: RotateCcw, permission: "DRAWINGS_VIEW" },
-      { label: "GFC site handover", href: "/design/handover", icon: Building2, permission: ["DRAWINGS_VIEW", "DRAWINGS_APPROVE_GFC"] },
-      { label: "Transmittals and slips", href: "/design/transmittals", icon: Send, permission: ["TRANSMITTALS_CREATE", "DRAWINGS_VIEW"] },
-      { label: "RFIs and site queries", href: "/design/rfis", icon: HelpCircle, permission: ["RFIS_VIEW", "RFIS_RAISE", "RFIS_RESPOND"] },
-    ]
+    ],
   },
   {
-    label: "Directory and governance",
+    label: "Reports and governance",
     items: [
-      { label: "Learning and lifecycle guide", href: "/design/learning", icon: BookOpen, permission: "DESIGN_PROJECTS_VIEW" },
-      { label: "Consultant directory", href: "/design/consultants", icon: Users, permission: "DESIGN_PROJECTS_VIEW" },
-      { label: "Consultant scorecard", href: "/design/consultant-performance", icon: Award, permission: "DESIGN_PROJECTS_VIEW" },
-      { label: "Design analytics", href: "/design/reports", icon: LineChart, permission: "DESIGN_PROJECTS_VIEW" },
-      { label: "Drawing trash", href: "/design/trash", icon: Trash2, permission: "SUPER_ADMIN" },
+      { label: "Reports & analytics", href: "/design/reports", icon: LineChart, permission: "DESIGN_PROJECTS_VIEW" },
+      { label: "Workflow settings", href: "/design/approval-chains", icon: Workflow, permission: ["DRAWINGS_VIEW", "DRAWINGS_APPROVE_GFC"] },
+      { label: "Masters setup", href: "/design/masters", icon: Settings2, permission: ["DESIGN_MASTERS_MANAGE", "DMS_MASTERS_MANAGE", "DMS_INDEX_GROUPS_MANAGE", "DESIGN_PROJECTS_MANAGE"] },
       { label: "Users and access", href: "/design/rbac", icon: Key, permission: ["DESIGN_SETTINGS", "USERS_VIEW"] },
-      { 
-        label: "Masters setup", 
-        href: "/design/masters", 
-        icon: Settings2, 
-        permission: ["DESIGN_MASTERS_MANAGE", "DMS_MASTERS_MANAGE", "DMS_INDEX_GROUPS_MANAGE", "DESIGN_PROJECTS_MANAGE"],
-        subItems: [
-          { label: "Projects", href: "/design/projects", permission: ["DESIGN_PROJECTS_MANAGE", "DESIGN_MASTERS_MANAGE"] },
-          { label: "Sub-projects", href: "/design/sub-projects", permission: ["DESIGN_PROJECTS_MANAGE", "DESIGN_MASTERS_MANAGE"] },
-          { label: "Consultants", href: "/design/consultants", permission: "DESIGN_MASTERS_MANAGE" },
-          { label: "Packages", href: "/design/packages", permission: "DESIGN_MASTERS_MANAGE" },
-          { label: "Sub-packages", href: "/design/sub-packages", permission: "DESIGN_MASTERS_MANAGE" },
-          { label: "Statutory authorities", href: "/design/authorities", permission: "DESIGN_MASTERS_MANAGE" },
-          { label: "DMS index groups", href: "/design/index-groups", permission: ["DMS_INDEX_GROUPS_MANAGE", "DMS_MASTERS_MANAGE", "DESIGN_MASTERS_MANAGE"] },
-          { label: "Backup and templates", href: "/design/templates", permission: ["DESIGN_MASTERS_MANAGE", "DMS_MASTERS_MANAGE"] }
-        ]
-      },
-    ]
-  }
+      { label: "Drawing trash", href: "/design/trash", icon: Trash2, permission: "SUPER_ADMIN" },
+    ],
+  },
 ];
 
 const meetNavGroups: NavGroup[] = [
@@ -602,10 +581,17 @@ function isItemActive(item: NavItem, pathname: string, searchParams: URLSearchPa
     case "/meet": return pathname === "/meet";
     // "All dashboards" is the list only; "All deliverables" (/dashboards/details) and each dashboard are other pages
     case "/dashboards": return pathname === "/dashboards";
-    case "/design/matrix": return ["/design", "/design/matrix", "/design/dashboard"].includes(pathname);
+    case "/design/cockpit":
+      return ["/design", "/design/cockpit", "/design/matrix", "/design/dashboard", "/design/liaisoning"].includes(pathname);
+    case "/design/transmittals":
+      return ["/design/transmittals", "/design/handover", "/design/gfc"].includes(pathname);
+    case "/design/reports":
+      return ["/design/reports", "/design/intelligence", "/design/consultant-performance", "/design/revisions"].includes(pathname);
+    case "/design/approval-chains":
+      return ["/design/approval-chains", "/design/sla-calendar", "/design/notifications"].includes(pathname);
     case "/vehicle": return pathname === "/vehicle" || pathname === "/vehicle/dashboard";
     case "/design/masters":
-      return ["/design/masters", "/design/projects", "/design/sub-projects", "/design/categories", "/design/packages", "/design/sub-packages", "/design/authorities", "/design/templates"].includes(pathname);
+      return ["/design/masters", "/design/projects", "/design/sub-projects", "/design/categories", "/design/packages", "/design/sub-packages", "/design/consultants", "/design/index-groups", "/design/authorities", "/design/templates"].includes(pathname);
     case "/amc":
       return pathname.startsWith("/amc");
     default:

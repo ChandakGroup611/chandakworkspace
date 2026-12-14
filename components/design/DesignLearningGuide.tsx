@@ -101,7 +101,7 @@ export default function DesignLearningGuide({ onNavigateTab }: DesignLearningGui
       color: "text-warning-text",
       bgColor: "bg-warning-soft",
       borderColor: "border-warning-border",
-      route: "/design/matrix",
+      route: "/design/expected",
       summary: "Generating the multi-tower package matrix grid, 30/60-day look-ahead deliverables, and milestone roadmaps.",
       whyFirst: "Establishes the procurement and site delivery schedule before releasing tenders or mobilizing contractors on site.",
       steps: [
@@ -171,7 +171,7 @@ export default function DesignLearningGuide({ onNavigateTab }: DesignLearningGui
       color: "text-success-text",
       bgColor: "bg-success-soft",
       borderColor: "border-success-border",
-      route: "/design/handover",
+      route: "/design/transmittals",
       summary: "Digital Good-for-Construction (GFC) stamping, physical/digital transmittal slips, and contractor handover.",
       whyFirst: "Contractors are strictly prohibited from building without certified GFC drawings. Transmittals provide legal proof of delivery.",
       steps: [

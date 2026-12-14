@@ -72,7 +72,7 @@ const DEFAULT_FALLBACK_MODULES: ModuleInfo[] = [
     name: "Design & Drawing Tracking",
     description: "Architecture, Drawing Registers & Approvals",
     icon: "Compass",
-    route_path: "/design/matrix",
+    route_path: "/design/cockpit",
     display_order: 3,
     is_active: true,
     is_default: false
@@ -239,7 +239,7 @@ export async function getUserAllowedModules(targetUserId?: string): Promise<User
         let route = m.route_path;
         if (m.code === "TASK_WORKFLOW" && (!route || route === "/workspaces/tasks")) route = "/";
         if (m.code === "VEHICLE_DESK" && (!route || route === "/vehicle/dashboard")) route = "/vehicle";
-        if (m.code === "DESIGN_TRACKING" && (!route || route === "/design/dashboard")) route = "/design/matrix";
+        if (m.code === "DESIGN_TRACKING" && (!route || route === "/design/dashboard" || route === "/design/matrix")) route = "/design/cockpit";
         if (m.code === "DASHBOARDS" && !route) route = "/dashboards";
         if (m.code === "CHANDAK_MEET" && !route) route = "/meet";
         if (m.code === "ORG_BUDGET" && !route) route = "/budget";

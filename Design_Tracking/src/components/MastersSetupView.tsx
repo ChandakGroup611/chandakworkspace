@@ -9,7 +9,6 @@ import {
 } from "../services/designMasterStore";
 import { 
   WorkPackageMaster, 
-  StatutoryAuthorityMaster,
   EntityDependencyReport
 } from "../types/masterTypes";
 import { 
@@ -17,25 +16,18 @@ import {
   Layers, 
   Users,
   Tag,
-  ShieldCheck, 
   Plus, 
   Trash2, 
-  RotateCcw, 
-  Download, 
   Upload, 
-  Sparkles, 
-  CheckCircle2, 
-  Check,
-  X,
-  SlidersHorizontal,
-  Settings,
-  AlertTriangle,
   Edit2,
   Search,
   FolderTree,
   FileSpreadsheet,
-  Activity
+  SlidersHorizontal,
+  Activity,
+  X
 } from "lucide-react";
+import { DmsIndexGroupsMasterView } from "./DmsIndexGroupsMasterView";
 import { DesignDepartmentAndUsersMasterView } from "./masters/DesignDepartmentAndUsersMasterView";
 import { DesignStatusMasterView } from "./masters/DesignStatusMasterView";
 import { fetchDesignDepartmentsAction, type DesignDepartmentMasterRow } from "@/lib/actions/design-masters";
@@ -58,7 +50,6 @@ import {
 } from "@/lib/actions/dms-core";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { DrawingCoordinationMastersView } from "./DrawingCoordinationMastersView";
-import { todayIST } from "@/lib/utils/date-utils";
 
 export type MasterSubTab = 
   | "PROJECTS" 
@@ -69,9 +60,8 @@ export type MasterSubTab =
   | "PACKAGES" 
   | "SUB_PACKAGES" 
   | "CATEGORIES" 
-  | "AUTHORITIES" 
+  | "INDEX_GROUPS"
   | "RBAC" 
-  | "TEMPLATES"
   | "DOC_TYPES"
   | "COORDINATION";
 
@@ -139,12 +129,6 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
   const [newPackageDescription, setNewPackageDescription] = useState("");
   const [packageSearchQuery, setPackageSearchQuery] = useState("");
   const [selectedDisciplineFilter, setSelectedDisciplineFilter] = useState("ALL");
-
-  // Form states: New Authority
-  const [isNewAuthorityModalOpen, setIsNewAuthorityModalOpen] = useState(false);
-  const [newAuthorityName, setNewAuthorityName] = useState("");
-  const [newAuthorityScope, setNewAuthorityScope] = useState("");
-  const [newAuthorityCategory, setNewAuthorityCategory] = useState("Municipal");
 
   // Document Type Master State (Doc Sets)
   const [docTypes, setDocTypes] = useState<DmsDocTypeItem[]>([]);
@@ -306,29 +290,9 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
     setEditingPackage(null);
   };
 
-  const handleCreateAuthority = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newAuthorityName.trim()) {
-      toast.error("Authority / body name is required.");
-      return;
-    }
-
-    DesignMasterStore.addAuthority({
-      authorityName: newAuthorityName.trim(),
-      scope: newAuthorityScope.trim() || "Statutory clearance",
-      category: newAuthorityCategory.trim() || "Municipal"
-    });
-
-    toast.success(`Statutory Authority "${newAuthorityName.trim()}" registered successfully!`);
-    setNewAuthorityName("");
-    setNewAuthorityScope("");
-    setNewAuthorityCategory("Municipal");
-    setIsNewAuthorityModalOpen(false);
-  };
-
   return (
     <div className="space-y-5 animate-in fade-in duration-150">
-      {!isNewPackageModalOpen && !(isEditPackageModalOpen && editingPackage) && !isNewAuthorityModalOpen && (
+      {!isNewPackageModalOpen && !(isEditPackageModalOpen && editingPackage) && (
         <>
           {/* Top Master Sub-Tab Navigation Bar & Excel Import Action */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-2 rounded-lg bg-surface border border-border shadow-xs">
@@ -341,10 +305,9 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
                 { id: "STATUSES" as MasterSubTab, label: "Statuses", icon: Activity, color: "text-warning-text" },
                 { id: "PACKAGES" as MasterSubTab, label: "Package master", icon: Tag, count: categories.length, color: "text-accent-soft-text" },
                 { id: "SUB_PACKAGES" as MasterSubTab, label: "Sub-Packages", icon: Layers, count: storeState.packages.length, color: "text-info-text" },
-                { id: "AUTHORITIES" as MasterSubTab, label: "Authorities", icon: ShieldCheck, count: storeState.authorities.length, color: "text-warning-text" },
+                { id: "INDEX_GROUPS" as MasterSubTab, label: "DMS index groups", icon: FolderTree, color: "text-primary" },
                 { id: "DOC_TYPES" as MasterSubTab, label: "Document types", icon: Tag, count: docTypes.length, color: "text-accent-soft-text" },
-                { id: "COORDINATION" as MasterSubTab, label: "Coordination masters", icon: SlidersHorizontal, color: "text-primary" },
-                { id: "TEMPLATES" as MasterSubTab, label: "Templates & backup", icon: FileSpreadsheet, color: "text-subtle" }
+                { id: "COORDINATION" as MasterSubTab, label: "Coordination masters", icon: SlidersHorizontal, color: "text-primary" }
               ].map(tab => {
                 const Icon = tab.icon;
                 const isSelected = activeSubTab === tab.id || (activeSubTab === "CATEGORIES" && tab.id === "PACKAGES");
@@ -377,7 +340,7 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
               <button
                 type="button"
                 onClick={() => {
-                  const target = activeSubTab === "TEMPLATES" || activeSubTab === "RBAC" 
+                  const target = activeSubTab === "RBAC" || activeSubTab === "INDEX_GROUPS"
                     ? "ALL" 
                     : activeSubTab === "CATEGORIES" 
                     ? "PACKAGES" 
@@ -570,64 +533,9 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
         );
       })()}
 
-      {/* Sub-tab 6: Statutory Authorities Master */}
-      {activeSubTab === "AUTHORITIES" && (
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h4 className="text-sm font-semibold text-foreground">Statutory authorities & NOC clearance bodies</h4>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setBulkImportTarget("AUTHORITIES");
-                  setIsBulkImportOpen(true);
-                }}
-                className="px-3.5 py-1.5 rounded-lg border border-border bg-surface hover:bg-sunken text-foreground text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs cursor-pointer transition-all shrink-0 whitespace-nowrap"
-              >
-                <Upload className="h-3.5 w-3.5 text-accent-soft-text" />
-                <span>Import authorities (Excel)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsNewAuthorityModalOpen(true)}
-                className="px-3.5 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs cursor-pointer transition-all shrink-0 whitespace-nowrap"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Add authority</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3.5 w-full">
-            {storeState.authorities.map(auth => (
-              <div
-                key={auth.id}
-                className="p-3.5 rounded-lg border border-border bg-surface hover:border-border-active shadow-xs transition-all flex items-start justify-between gap-3"
-              >
-                <div className="space-y-1 min-w-0">
-                  <span className="text-xs font-semibold px-1.5 py-0.2 rounded bg-surface text-foreground dark:text-muted-foreground border border-border">
-                    {auth.category}
-                  </span>
-                  <h5 className="text-xs font-semibold text-foreground truncate">{auth.authorityName}</h5>
-                  <p className="text-xs text-muted-foreground line-clamp-1">{auth.scope}</p>
-                </div>
-
-                <button aria-label="Delete"
-                  type="button"
-                  onClick={() => handleTriggerDelete("AUTHORITY", auth.id, (reason) => {
-                    DesignMasterStore.deleteAuthority(auth.id, reason, "Design Lead");
-                    toast.success(`Statutory Authority "${auth.authorityName}" deleted successfully.`);
-                  })}
-                  className="h-6 w-6 rounded hover:bg-danger-soft text-muted-foreground hover:text-danger-text flex items-center justify-center cursor-pointer shrink-0"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
+      {/* Sub-tab: DMS Index Groups */}
+      {activeSubTab === "INDEX_GROUPS" && (
+        <DmsIndexGroupsMasterView />
       )}
 
       {/* Sub-tab: Coordination Masters */}
@@ -746,46 +654,6 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
       {/* Sub-tab 7: RBAC Governance */}
       {activeSubTab === "RBAC" && (
         <DesignRbacGovernance />
-      )}
-
-      {/* Sub-tab 8: Backup & Templates */}
-      {activeSubTab === "TEMPLATES" && (
-        <div className="space-y-4 max-w-2xl">
-          <div className="p-4 rounded-lg border border-border bg-surface space-y-3">
-            <h4 className="text-sm font-semibold text-foreground">Workspace state management</h4>
-            
-            <div className="flex flex-wrap gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setBulkImportTarget("ALL");
-                  setIsBulkImportOpen(true);
-                }}
-                className="px-3.5 py-1.5 rounded-lg bg-surface border border-border-active hover:bg-surface-hover text-foreground text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm cursor-pointer transition-all"
-              >
-                <Upload className="h-3.5 w-3.5" />
-                <span>Bulk import & template center</span>
-              </button>
-                            <button
-                type="button"
-                onClick={() => {
-                  const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(DesignMasterStore.exportToJson());
-                  const downloadAnchor = document.createElement("a");
-                  downloadAnchor.setAttribute("href", dataStr);
-                  downloadAnchor.setAttribute("download", `chandak_design_masters_${todayIST()}.json`);
-                  document.body.appendChild(downloadAnchor);
-                  downloadAnchor.click();
-                  downloadAnchor.remove();
-                  toast.success("Design masters JSON backup exported successfully!");
-                }}
-                className="px-3.5 py-1.5 rounded-lg border border-border bg-background hover:bg-surface-hover text-foreground text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>Export JSON backup</span>
-              </button>
-            </div>
-          </div>
-        </div>
       )}
 
         </>
@@ -942,75 +810,6 @@ export const MastersSetupView: React.FC<MastersSetupViewProps> = ({ initialSubTa
                     onChange={e => setNewPackageDescription(e.target.value)}
                     className="w-full p-3 rounded-lg border border-border bg-background text-foreground focus:outline-hidden focus:ring-1 focus:ring-info-border"
                   />
-                </div>
-              </AppCardContent>
-            </AppCard>
-          </div>
-        </TransactionFormLayout>
-      )}
-
-      {/* Add Statutory Authority Transaction Layout */}
-      {isNewAuthorityModalOpen && (
-        <TransactionFormLayout
-          title="Add statutory authority"
-          category="Statutory Authority Directory"
-          icon={ShieldCheck}
-          iconBg="bg-surface text-accent-soft-text dark:text-muted-foreground"
-          description="Register civic, municipal, or regulatory authority for compliance and NOC tracking."
-          breadcrumbs={[
-            { label: "Design Desk" },
-            { label: "Masters Setup", onClick: () => setIsNewAuthorityModalOpen(false) },
-            { label: "New authority" }
-          ]}
-          onBack={() => setIsNewAuthorityModalOpen(false)}
-          backLabel="Back to Masters Setup"
-          onReset={() => {
-            setNewAuthorityName("");
-            setNewAuthorityScope("");
-            setNewAuthorityCategory("Municipal");
-          }}
-          onSave={handleCreateAuthority}
-          saveLabel="Save Statutory Authority"
-        >
-          <div className="max-w-3xl space-y-6">
-            <AppCard>
-              <AppCardHeader>
-                <AppCardTitle className="text-sm font-semibold text-foreground">Authority scope details</AppCardTitle>
-              </AppCardHeader>
-              <AppCardContent className="space-y-4 text-xs">
-                <div className="space-y-1.5">
-                  <label className="font-semibold text-foreground block">Authority / regulatory body name <span className="text-danger-text">*</span></label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Chief fire officer (CFO) / tree authority / MahaRERA"
-                    value={newAuthorityName}
-                    onChange={e => setNewAuthorityName(e.target.value)}
-                    className="w-full h-10 px-3 rounded-lg border border-border bg-background text-foreground focus:outline-hidden focus:ring-1 focus:ring-ring font-semibold"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <label className="font-semibold text-foreground block">Category</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Municipal, Environmental, Aviation, Utility"
-                      value={newAuthorityCategory}
-                      onChange={e => setNewAuthorityCategory(e.target.value)}
-                      className="w-full h-10 px-3 rounded-lg border border-border bg-background text-foreground focus:outline-hidden focus:ring-1 focus:ring-ring"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="font-semibold text-foreground block">Scope / category description</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Fire fighting & life safety NOC / environmental clearance"
-                      value={newAuthorityScope}
-                      onChange={e => setNewAuthorityScope(e.target.value)}
-                      className="w-full h-10 px-3 rounded-lg border border-border bg-background text-foreground focus:outline-hidden focus:ring-1 focus:ring-ring"
-                    />
-                  </div>
                 </div>
               </AppCardContent>
             </AppCard>

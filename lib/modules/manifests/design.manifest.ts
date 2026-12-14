@@ -3,9 +3,9 @@ import type { ModuleManifest } from "../types";
 const designManifest: ModuleManifest = {
   code: "DESIGN_TRACKING",
   name: "Design & Drawing Tracking",
-  description: "Drawing register, revisions, GFC authorization, RFIs, transmittals, and Enterprise DMS",
+  description: "Drawing register, revisions, approvals, GFC handover, transmittals, and Enterprise DMS",
   icon: "Compass",
-  routePath: "/design/matrix",
+  routePath: "/design/cockpit",
   displayOrder: 3,
   status: "ACTIVE",
   rbacAdminRoute: "/design/rbac",
@@ -18,19 +18,19 @@ const designManifest: ModuleManifest = {
     {
       code: "STANDARD",
       name: "Design Contributor",
-      description: "Standard design team member who uploads drawings, views registers, and raises RFIs.",
+      description: "Standard design team member who uploads drawings, tracks design tasks, and views registers.",
       isSystem: true,
     },
     {
       code: "DESIGN_LEAD",
       name: "Design Lead / Architect",
-      description: "Reviews drawings, manages RFIs, and drafts transmittals.",
+      description: "Reviews drawings, coordinates department handoffs, and drafts transmittals.",
       isSystem: false,
     },
     {
       code: "DESIGN_ADMIN",
       name: "Design Administrator",
-      description: "Full control over drawing matrix, GFC authorization, DMS, and project configurations.",
+      description: "Full control over building matrix, expected deliverables, GFC authorization, DMS, and project configurations.",
       isSystem: false,
     },
     {
@@ -61,9 +61,9 @@ const designManifest: ModuleManifest = {
     },
     {
       code: "MATRIX_EDIT",
-      name: "Edit Drawing Matrix",
+      name: "Edit Building & Deliverable Matrix",
       category: "EDIT",
-      description: "Edit drawing requirement rows, codes, and deliverables",
+      description: "Edit building section matrix, expected deliverables, and requirement rows",
     },
     {
       code: "DRAWINGS_VIEW",
@@ -108,24 +108,6 @@ const designManifest: ModuleManifest = {
       name: "Create Transmittals",
       category: "CREATE",
       description: "Draft, issue, and distribute drawing transmittals",
-    },
-    {
-      code: "RFIS_VIEW",
-      name: "View RFIs",
-      category: "VIEW",
-      description: "View Requests For Information (RFIs)",
-    },
-    {
-      code: "RFIS_RAISE",
-      name: "Raise RFIs",
-      category: "CREATE",
-      description: "Submit new design RFIs and technical queries",
-    },
-    {
-      code: "RFIS_RESPOND",
-      name: "Respond to RFIs",
-      category: "EDIT",
-      description: "Provide architect/engineer responses and resolutions",
     },
     {
       code: "DMS_VIEW",
@@ -183,12 +165,12 @@ const designManifest: ModuleManifest = {
   submodules: [
     {
       code: "DESIGN_PRECON",
-      name: "Pre-Construction & Matrix",
-      routePrefix: "/design/matrix",
+      name: "Overview & Planning",
+      routePrefix: "/design/cockpit",
       transactions: [
         {
           code: "DESIGN_PROJECTS",
-          name: "Cockpit, Projects, Matrices & Liaisoning",
+          name: "Cockpit, Building Matrix & Expected Deliverables",
           actions: {
             view: ["DESIGN_PROJECTS_VIEW"],
             edit: ["DESIGN_PROJECTS_MANAGE", "MATRIX_EDIT"],
@@ -198,12 +180,12 @@ const designManifest: ModuleManifest = {
     },
     {
       code: "DESIGN_DRAWINGS",
-      name: "Drawings, Approvals, GFC & RFIs",
+      name: "Drawings, Approvals & Handover",
       routePrefix: "/design/drawings",
       transactions: [
         {
           code: "DRAWINGS_REGISTER",
-          name: "Drawing Register, Approvals & Transmittals",
+          name: "Drawing Register, Approvals & GFC Handover",
           isSensitive: true,
           actions: {
             view: ["DRAWINGS_VIEW"],
@@ -219,15 +201,6 @@ const designManifest: ModuleManifest = {
             view: ["DESIGN_TASKS_VIEW"],
             edit: ["DESIGN_DEPT_TRANSFER"],
             approve: ["DESIGN_ACCEPT"],
-          },
-        },
-        {
-          code: "DESIGN_RFIS",
-          name: "Requests For Information (RFIs)",
-          actions: {
-            view: ["RFIS_VIEW"],
-            create: ["RFIS_RAISE"],
-            edit: ["RFIS_RESPOND"],
           },
         },
       ],
@@ -268,12 +241,12 @@ const designManifest: ModuleManifest = {
     },
     {
       code: "DESIGN_GOV",
-      name: "Design Masters & RBAC Settings",
+      name: "Reports, Masters & Governance",
       routePrefix: "/design/settings",
       transactions: [
         {
           code: "DESIGN_MASTERS_RBAC",
-          name: "Design Masters & RBAC Settings",
+          name: "Reports, Masters Setup & RBAC Settings",
           isSensitive: true,
           actions: {
             view: ["DESIGN_PROJECTS_VIEW"],
@@ -289,11 +262,9 @@ const designManifest: ModuleManifest = {
       "DRAWINGS_VIEW",
       "DRAWINGS_UPLOAD",
       "DESIGN_TASKS_VIEW",
-      "RFIS_VIEW",
-      "RFIS_RAISE",
       "DMS_VIEW",
     ],
-    VIEWER: ["DESIGN_PROJECTS_VIEW", "DRAWINGS_VIEW", "DESIGN_TASKS_VIEW", "RFIS_VIEW", "DMS_VIEW"],
+    VIEWER: ["DESIGN_PROJECTS_VIEW", "DRAWINGS_VIEW", "DESIGN_TASKS_VIEW", "DMS_VIEW"],
     DESIGN_LEAD: [
       "DESIGN_PROJECTS_VIEW",
       "MATRIX_EDIT",
@@ -302,9 +273,6 @@ const designManifest: ModuleManifest = {
       "DESIGN_TASKS_VIEW",
       "DESIGN_DEPT_TRANSFER",
       "TRANSMITTALS_CREATE",
-      "RFIS_VIEW",
-      "RFIS_RAISE",
-      "RFIS_RESPOND",
       "DMS_VIEW",
       "DMS_UPLOAD",
     ],
@@ -320,9 +288,6 @@ const designManifest: ModuleManifest = {
       "DESIGN_DEPT_TRANSFER",
       "DESIGN_ACCEPT",
       "TRANSMITTALS_CREATE",
-      "RFIS_VIEW",
-      "RFIS_RAISE",
-      "RFIS_RESPOND",
       "DMS_VIEW",
       "DMS_UPLOAD",
       "DMS_QC_APPROVE",

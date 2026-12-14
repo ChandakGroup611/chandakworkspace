@@ -19,7 +19,7 @@ export const MODULE_CHOSEN_COOKIE = "module_chosen";
 export const MODULE_HOME: Record<string, string> = {
   TASK_WORKFLOW: "/",
   VEHICLE_DESK: "/vehicle",
-  DESIGN_TRACKING: "/design/matrix",
+  DESIGN_TRACKING: "/design/cockpit",
   DASHBOARDS: "/dashboards",
   CHANDAK_MEET: "/meet",
   ORG_BUDGET: "/budget",

@@ -1,7 +1,6 @@
 // Design & Drawing screens: route segments and names (shared by the page metadata and the host), 1 Dec 2026
 
-export type ActiveTabType = 
-  | "MATRIX" 
+export type ActiveTabType =
   | "BUILDING_MATRIX"
   | "DMS"
   | "DMS_TRANSFER"
@@ -13,25 +12,20 @@ export type ActiveTabType =
   | "INTELLIGENCE"
   | "SLA_CALENDAR"
   | "APPROVAL_CHAINS"
-  | "NOTIFICATIONS"
   | "CONSULTANT_PERFORMANCE"
-  | "LIAISONING"
-  | "DRAWINGS" 
-  | "APPROVALS" 
-  | "REVISIONS" 
-  | "GFC_HANDOVER" 
+  | "DRAWINGS"
+  | "APPROVALS"
+  | "REVISIONS"
+  | "GFC_HANDOVER"
   | "TRANSMITTALS"
-  | "RFIS"
-  | "CONSULTANTS" 
+  | "CONSULTANTS"
   | "PACKAGES"
   | "SUB_PACKAGES"
   | "CATEGORIES"
   | "SUB_PROJECTS"
   | "PROJECTS"
-  | "AUTHORITIES"
   | "INDEX_GROUPS"
-  | "TEMPLATES"
-  | "REPORTS" 
+  | "REPORTS"
   | "RBAC"
   | "MASTERS"
   | "TRASH"
@@ -39,7 +33,7 @@ export type ActiveTabType =
 
 // First path segment after /design → screen. Older link spellings are kept as aliases.
 export const DESIGN_ROUTE_TABS: Record<string, ActiveTabType> = {
-  matrix: "MATRIX", dashboard: "MATRIX",
+  matrix: "COCKPIT", dashboard: "COCKPIT",
   learning: "LEARNING", guide: "LEARNING", lifecycle: "LEARNING", flowchart: "LEARNING", playbook: "LEARNING", sop: "LEARNING",
   "dms-approvals": "DMS_APPROVALS",
   tasks: "TRACKER", "design-tasks": "TRACKER", tracker: "TRACKER", "drawing-tracker": "TRACKER",
@@ -53,19 +47,19 @@ export const DESIGN_ROUTE_TABS: Record<string, ActiveTabType> = {
   packages: "PACKAGES", categories: "PACKAGES", disciplines: "PACKAGES", "work-packages": "PACKAGES",
   "sub-projects": "SUB_PROJECTS", subprojects: "SUB_PROJECTS", wings: "SUB_PROJECTS",
   projects: "PROJECTS", "project-master": "PROJECTS", "projects-master": "PROJECTS",
-  authorities: "AUTHORITIES",
+  authorities: "MASTERS",
   "index-groups": "INDEX_GROUPS", "dms-index-groups": "INDEX_GROUPS", "index-grouping": "INDEX_GROUPS",
-  templates: "TEMPLATES", backup: "TEMPLATES",
+  templates: "MASTERS", backup: "MASTERS",
   rbac: "RBAC", access: "RBAC", governance: "RBAC",
   masters: "MASTERS", settings: "MASTERS",
   "sla-calendar": "SLA_CALENDAR",
   "approval-chains": "APPROVAL_CHAINS", delegation: "APPROVAL_CHAINS",
-  notifications: "NOTIFICATIONS",
+  notifications: "SLA_CALENDAR",
   "consultant-performance": "CONSULTANT_PERFORMANCE", scorecard: "CONSULTANT_PERFORMANCE",
   intelligence: "INTELLIGENCE",
   transmittals: "TRANSMITTALS", dispatch: "TRANSMITTALS",
-  rfis: "RFIS", queries: "RFIS",
-  liaisoning: "LIAISONING", clearances: "LIAISONING",
+  rfis: "TRACKER", queries: "TRACKER",
+  liaisoning: "COCKPIT", clearances: "COCKPIT",
   approvals: "APPROVALS", reviews: "APPROVALS",
   revisions: "REVISIONS", history: "REVISIONS",
   drawings: "DRAWINGS", register: "DRAWINGS",
@@ -75,9 +69,8 @@ export const DESIGN_ROUTE_TABS: Record<string, ActiveTabType> = {
   trash: "TRASH", "drawing-trash": "TRASH", bin: "TRASH",
 };
 
-// Page heading = the screen's name, worded as in the side menu (was "Design & engineering tracking" on every screen)
+// Page heading = the screen's name, worded as in the side menu
 export const SCREEN_TITLE: Record<ActiveTabType, string> = {
-  MATRIX: "Tender design matrix",
   BUILDING_MATRIX: "Building section matrix",
   DMS: "DMS folders",
   DMS_TRANSFER: "Transfer folders & documents",
@@ -85,38 +78,33 @@ export const SCREEN_TITLE: Record<ActiveTabType, string> = {
   DMS_APPROVALS: "DMS and drawing approval",
   TRACKER: "Design tasks & drawing tracker",
   EXPECTED: "Expected drawing deliverables",
-  COCKPIT: "Design management cockpit",
-  INTELLIGENCE: "Design intelligence",
-  SLA_CALENDAR: "SLA & holiday calendar",
-  APPROVAL_CHAINS: "Approval chains and delegation",
-  NOTIFICATIONS: "Design notifications",
-  CONSULTANT_PERFORMANCE: "Consultant scorecard",
-  LIAISONING: "Statutory liaisoning",
+  COCKPIT: "Management cockpit",
+  INTELLIGENCE: "Reports & analytics",
+  SLA_CALENDAR: "Workflow settings",
+  APPROVAL_CHAINS: "Workflow settings",
+  CONSULTANT_PERFORMANCE: "Reports & analytics",
   DRAWINGS: "Drawing register",
   APPROVALS: "Design approvals",
-  REVISIONS: "Revision history",
-  GFC_HANDOVER: "GFC site handover",
-  TRANSMITTALS: "Transmittals and slips",
-  RFIS: "RFIs and site queries",
+  REVISIONS: "Reports & analytics",
+  GFC_HANDOVER: "Transmittals & GFC handover",
+  TRANSMITTALS: "Transmittals & GFC handover",
   LEARNING: "Learning and lifecycle guide",
-  CONSULTANTS: "Consultant directory",
-  REPORTS: "Design analytics",
+  CONSULTANTS: "Masters setup",
+  REPORTS: "Reports & analytics",
   RBAC: "Users and access",
   MASTERS: "Masters setup",
   TRASH: "Drawing trash",
-  PROJECTS: "Projects",
-  SUB_PROJECTS: "Sub-projects",
-  PACKAGES: "Packages",
-  SUB_PACKAGES: "Sub-packages",
-  CATEGORIES: "Categories",
-  AUTHORITIES: "Authorities",
-  INDEX_GROUPS: "DMS index groups",
-  TEMPLATES: "Templates",
+  PROJECTS: "Masters setup",
+  SUB_PROJECTS: "Masters setup",
+  PACKAGES: "Masters setup",
+  SUB_PACKAGES: "Masters setup",
+  CATEGORIES: "Masters setup",
+  INDEX_GROUPS: "Masters setup",
 };
 
 /** Screen for a /design/... path (segments after /design) */
 export function designTabFor(segs: string[]): ActiveTabType {
   const first = (segs[0] || "").toLowerCase();
   if (first === "settings" && (segs[1] || "").toLowerCase() === "rbac") return "RBAC";
-  return DESIGN_ROUTE_TABS[first] || "MATRIX";
+  return DESIGN_ROUTE_TABS[first] || "COCKPIT";
 }

@@ -11,7 +11,10 @@ import {
   FileText,
   X,
   RefreshCw,
+  Building2,
 } from "lucide-react";
+import type { GfcRelease } from "../types";
+import { GfcHandoverView } from "./GfcHandoverView";
 import {
   fetchLiveTransmittalsAction,
   createLiveTransmittalAction,
@@ -33,7 +36,19 @@ const PURPOSE_LABELS: Record<string, string> = {
   AS_BUILT: "As-Built Record",
 };
 
-export function LiveTransmittalHandoverView() {
+interface LiveTransmittalHandoverViewProps {
+  initialTab?: "TRANSMITTALS" | "GFC";
+  gfcReleases?: GfcRelease[];
+}
+
+export function LiveTransmittalHandoverView({
+  initialTab = "TRANSMITTALS",
+  gfcReleases = [],
+}: LiveTransmittalHandoverViewProps = {}) {
+  const [viewTab, setViewTab] = useState<"TRANSMITTALS" | "GFC">(initialTab);
+  useEffect(() => {
+    setViewTab(initialTab);
+  }, [initialTab]);
   const [loading, setLoading] = useState(true);
   const [transmittals, setTransmittals] = useState<LiveTransmittalRow[]>([]);
   const [drawingOptions, setDrawingOptions] = useState<TransmittalDrawingOption[]>([]);
@@ -166,6 +181,37 @@ export function LiveTransmittalHandoverView() {
 
   return (
     <div className="space-y-4">
+      <div className="flex items-center gap-1.5 overflow-x-auto rounded-xl border border-border bg-surface p-1.5 shadow-xs">
+        <button
+          type="button"
+          onClick={() => setViewTab("TRANSMITTALS")}
+          className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+            viewTab === "TRANSMITTALS"
+              ? "bg-primary text-primary-foreground"
+              : "text-muted-foreground hover:bg-sunken hover:text-foreground"
+          }`}
+        >
+          <Send className="h-3.5 w-3.5" />
+          <span>Transmittals and slips</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewTab("GFC")}
+          className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+            viewTab === "GFC"
+              ? "bg-primary text-primary-foreground"
+              : "text-muted-foreground hover:bg-sunken hover:text-foreground"
+          }`}
+        >
+          <Building2 className="h-3.5 w-3.5" />
+          <span>GFC site handover</span>
+        </button>
+      </div>
+
+      {viewTab === "GFC" ? (
+        <GfcHandoverView releases={gfcReleases} />
+      ) : (
+      <>
       <UniversalFilterBar
         searchValue={search}
         onSearchChange={setSearch}
@@ -648,6 +694,8 @@ export function LiveTransmittalHandoverView() {
             )}
           </div>
         </div>
+      )}
+      </>
       )}
     </div>
   );

@@ -20,7 +20,6 @@ import {
   Check,
   AlertTriangle,
   Info,
-  ShieldCheck,
   Sparkles
 } from "lucide-react";
 import { DesignMasterStore } from "../../services/designMasterStore";
@@ -147,7 +146,6 @@ export const MasterBulkImportModal: React.FC<MasterBulkImportModalProps> = ({
     { id: "PROJECTS", label: "Project master", icon: Building2, color: "text-info-text bg-info-soft border-info-border" },
     { id: "SUB_PROJECTS", label: "Sub-project / wings", icon: FolderTree, color: "text-accent-soft-text bg-surface border-border" },
     { id: "CONSULTANTS", label: "Consultant master", icon: Users, color: "text-success-text bg-success-soft border-success-border" },
-    { id: "AUTHORITIES", label: "Statutory authorities", icon: ShieldCheck, color: "text-warning-text bg-warning-soft border-warning-border" },
     { id: "ALL", label: "All masters (consolidated)", icon: FileSpreadsheet, color: "text-info-text bg-info-soft border-border" }
   ];
 

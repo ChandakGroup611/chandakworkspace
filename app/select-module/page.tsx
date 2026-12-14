@@ -70,7 +70,7 @@ const SHORTCUTS: Record<string, { label: string; href: string; icon: React.Eleme
     { label: "Maintenance", href: "/vehicle/maintenance", icon: Wrench },
   ],
   DESIGN_TRACKING: [
-    { label: "Drawing matrix", href: "/design/matrix", icon: Grid3x3 },
+    { label: "Management cockpit", href: "/design/cockpit", icon: Grid3x3 },
     { label: "Drawings", href: "/design/drawings", icon: FileStack },
     { label: "Approvals", href: "/design/approvals", icon: BadgeCheck },
     { label: "Documents", href: "/design/dms", icon: FolderOpen },
@@ -251,7 +251,7 @@ export default function SelectModulePage() {
         const fallbackRoutes: Record<string, string> = {
           TASK_WORKFLOW: "/",
           VEHICLE_DESK: "/vehicle",
-          DESIGN_TRACKING: "/design/matrix",
+          DESIGN_TRACKING: "/design/cockpit",
           DASHBOARDS: "/dashboards",
           CHANDAK_MEET: "/meet",
           ORG_BUDGET: "/budget",
@@ -291,7 +291,7 @@ export default function SelectModulePage() {
       const fallbackRoutes: Record<string, string> = {
         TASK_WORKFLOW: "/",
         VEHICLE_DESK: "/vehicle",
-        DESIGN_TRACKING: "/design/matrix",
+        DESIGN_TRACKING: "/design/cockpit",
         DASHBOARDS: "/dashboards",
         CHANDAK_MEET: "/meet",
         ORG_BUDGET: "/budget",
