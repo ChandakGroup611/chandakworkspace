@@ -57,7 +57,7 @@ export default async function LiaisonHomePage() {
         ))}
       </div>
 
-      <CaseTimelinePanel timelines={d.timelines} calendar={d.calendar} moreHref="/liaison/reports?tab=timeline" />
+      <CaseTimelinePanel timelines={d.timelines} calendar={d.calendar} moreHref="/liaison/timeline" />
 
       <DashboardCharts a={d.analytics} showTeam={d.view !== "user"} scope={d.scope} />
 

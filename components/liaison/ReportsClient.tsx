@@ -10,7 +10,7 @@ import { DueDateCell } from "@/components/ui/data";
 import { extractDateExtension } from "@/lib/utils/date-extension";
 import { StatusBadge, fmtDate } from "./bits";
 import { downloadWorkbook, type SheetSpec } from "./excel";
-import { CaseTimelinePanel } from "./CaseTimeline";
+import { TimelineExplorer } from "./CaseTimeline";
 
 type Key = "stages" | "letters" | "payments" | "followups" | "risks";
 type Tab = Key | "timeline";
@@ -98,8 +98,6 @@ const TITLES: Record<Key, { tab: string; note: string; file: string }> = {
 
 export function ReportsClient({ data, initialTab }: { data: LiaisonReports; initialTab?: string }) {
   const [tab, setTab] = useState<Tab>(initialTab === "timeline" || (initialTab && initialTab in TITLES) ? (initialTab as Tab) : "stages");
-  const [caseScope, setCaseScope] = useState<"open" | "all">("open");
-  const [project, setProject] = useState("");
   const [onlyLate, setOnlyLate] = useState(true);
   const [busy, setBusy] = useState(false);
   const cols = columns(data.today);
@@ -112,13 +110,6 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
   };
   const rows = tab === "timeline" ? [] : rowsFor(tab);
   const c = (tab === "timeline" ? [] : cols[tab]) as unknown as Col<Record<string, unknown>>[];
-  const projects = Array.from(new Set(data.timelines.map((t) => t.project_name))).sort();
-  const timelines = data.timelines.filter(
-    (t) =>
-      t.stages.some((s) => s.planned_start && s.planned_end) &&
-      (caseScope === "all" || (t.status !== "Closed" && t.status !== "Dropped")) &&
-      (!project || t.project_name === project)
-  );
 
   async function exportAll() {
     setBusy(true);
@@ -153,22 +144,7 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
         )}
       </div>
       {tab === "timeline" ? (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[13px] text-muted">Cases on one timeline, from each case&apos;s first planned start to its last planned or actual end. Pick a case to see its stages. Days off follow Settings.</p>
-            <div className="flex flex-wrap gap-2">
-              <select aria-label="Cases" value={caseScope} onChange={(e) => setCaseScope(e.target.value as "open" | "all")} className="h-10 rounded-md border border-border bg-surface px-3 text-[16px] sm:h-9 sm:text-[13.5px]">
-                <option value="open">Cases in progress</option>
-                <option value="all">All cases, closed too</option>
-              </select>
-              <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className="h-10 rounded-md border border-border bg-surface px-3 text-[16px] sm:h-9 sm:text-[13.5px]">
-                <option value="">Any project</option>
-                {projects.map((p) => <option key={p} value={p}>{p}</option>)}
-              </select>
-            </div>
-          </div>
-          <CaseTimelinePanel key={`${caseScope}-${project}`} timelines={timelines} calendar={data.calendar} title="Case timeline" />
-        </>
+        <TimelineExplorer timelines={data.timelines} calendar={data.calendar} />
       ) : (
       <>
       <div className="flex flex-wrap items-center justify-between gap-2">

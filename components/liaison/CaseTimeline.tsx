@@ -431,7 +431,7 @@ export function CaseTimelinePanel({ timelines, calendar, title = "Timeline chart
           </p>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          {moreHref && <Link href={moreHref} className="text-[13px] font-medium text-primary hover:underline">Full timeline in Reports</Link>}
+          {moreHref && <Link href={moreHref} className="text-[13px] font-medium text-primary hover:underline">Open full timeline</Link>}
           {timelines.length > 1 && (
             <select
               aria-label="What to show"
@@ -449,5 +449,43 @@ export function CaseTimelinePanel({ timelines, calendar, title = "Timeline chart
       </div>
       <div className="p-4">{current ? <CaseTimeline data={current} calendar={calendar} showCaseLink /> : <CasesOverviewTimeline timelines={cases} calendar={calendar} />}</div>
     </section>
+  );
+}
+
+/** Timeline page and Reports tab: filter by case status and project, then the panel above. */
+export function TimelineExplorer({ timelines, calendar }: { timelines: CaseTimelineData[]; calendar?: WorkCalendar }) {
+  const [caseScope, setCaseScope] = useState<"open" | "all">("open");
+  const [project, setProject] = useState("");
+  const cases = timelines.filter((t) => t.id !== "tasks");
+  const tasks = timelines.filter((t) => t.id === "tasks");
+  const projects = Array.from(new Set(cases.map((t) => t.project_name))).sort();
+  const shown = cases.filter(
+    (t) =>
+      t.stages.some((s) => s.planned_start && s.planned_end) &&
+      (caseScope === "all" || (t.status !== "Closed" && t.status !== "Dropped")) &&
+      (!project || t.project_name === project)
+  );
+  const fieldCls = "h-10 rounded-md border border-border bg-surface px-3 text-[16px] sm:h-9 sm:text-[13.5px]";
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[13px] text-muted">
+          All cases on one chart, from each case&apos;s first planned start to its last planned or actual end. Pick a case to see its stages, or your open tasks. Days off follow Settings.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <select aria-label="Cases" value={caseScope} onChange={(e) => setCaseScope(e.target.value as "open" | "all")} className={fieldCls}>
+            <option value="open">Cases in progress</option>
+            <option value="all">All cases, closed too</option>
+          </select>
+          <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className={fieldCls}>
+            <option value="">Any project</option>
+            {projects.map((p) => (
+              <option key={p} value={p}>{p}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <CaseTimelinePanel key={`${caseScope}-${project}`} timelines={[...shown, ...tasks]} calendar={calendar} title="Timeline" />
+    </div>
   );
 }
