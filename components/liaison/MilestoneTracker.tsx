@@ -257,7 +257,7 @@ export function MilestoneTracker({
                 Is {isPct}%
               </span>
               {shouldPct !== isPct && (
-                <span className="absolute -top-8 whitespace-nowrap rounded-md border-2 border-dashed border-heading bg-surface px-1.5 text-[12px] font-bold text-heading" style={{ left: `${Math.max(0, Math.min(70, shouldPct))}%` }}>
+                <span className="absolute -top-8 whitespace-nowrap rounded-md border-2 border-heading bg-surface px-1.5 text-[12px] font-bold text-heading" style={{ left: `${Math.max(0, Math.min(70, shouldPct))}%` }}>
                   Should be {shouldPct}%
                 </span>
               )}
