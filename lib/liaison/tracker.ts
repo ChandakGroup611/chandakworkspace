@@ -80,7 +80,7 @@ export function buildTracker(stages: TrackerStageInput[], today: string, waiting
   const steps: TrackerStep[] = stages.map((s, i) => {
     const closed = isClosed(s);
     const isCurrent = i === currentIndex;
-    const started = closed || !!s.actual_start || s.status !== "Not started";
+    const started = closed || !!s.actual_start || s.status !== "Not started" || (isCurrent && !!s.planned_start && s.planned_start <= today);
     const planDays = s.planned_start && s.planned_end ? daysBetween(s.planned_start, s.planned_end) + 1 : null;
     const from = s.actual_start || s.planned_start;
     const to = closed ? s.actual_end || s.planned_end : today;

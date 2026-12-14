@@ -48,7 +48,11 @@ function Node({ kind, current, seq, size = 36 }: { kind: StepKind; current: bool
         : kind === "waiting" || kind === "approval"
           ? "bg-surface text-warning-text ring-[3px] ring-inset ring-warning-border shadow-[0_0_0_4px_rgba(245,158,11,0.22)]"
           : "bg-surface text-primary ring-[3px] ring-inset ring-primary shadow-[0_0_0_4px_rgba(67,56,202,0.18)]"
-      : "bg-surface text-muted ring-2 ring-inset ring-border";
+      : kind === "waiting" || kind === "approval"
+        ? "bg-surface text-warning-text ring-2 ring-inset ring-warning-border"
+        : kind === "late"
+          ? "bg-surface text-danger-text ring-2 ring-inset ring-danger"
+          : "bg-surface text-muted ring-2 ring-inset ring-border";
   return (
     <span className={`relative z-[1] inline-flex shrink-0 items-center justify-center rounded-full font-bold tabular-nums ${cls}`} style={{ width: size, height: size, fontSize: size * 0.4 }}>
       {kind === "done" ? <Check className="h-1/2 w-1/2" aria-hidden /> : seq}
@@ -158,7 +162,7 @@ export function MilestoneTracker({
                         <span className="truncate">{ownerName}</span>
                       </span>
                     )}
-                    <span className={`mt-1.5 inline-flex h-6 items-center whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-semibold ${CHIP[s.kind]}`}>{s.state}</span>
+                    <span className={`mt-1.5 inline-flex min-h-6 max-w-full items-center rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold leading-tight ${CHIP[s.kind]}`}>{s.state}</span>
                     <span className="mt-2 w-[136px]">
                       <Budget used={s.usedDays} plan={s.planDays} late={s.lateDays > 0} />
                     </span>
@@ -303,7 +307,13 @@ export function MilestoneTracker({
             <div>
               <p className="text-[12px] text-muted">Key milestones</p>
               <p className="text-[19px] font-bold text-heading">
-                {summary.keyDone} of {summary.keyTotal} <Diamond className="inline h-3.5 w-3.5 fill-current text-warning-text" aria-hidden />
+                {summary.keyTotal ? (
+                  <>
+                    {summary.keyDone} of {summary.keyTotal} <Diamond className="inline h-3.5 w-3.5 fill-current text-warning-text" aria-hidden />
+                  </>
+                ) : (
+                  <span className="text-[14px] font-semibold text-muted">None marked</span>
+                )}
               </p>
             </div>
             <div>
@@ -312,7 +322,7 @@ export function MilestoneTracker({
             </div>
             <div>
               <p className="text-[12px] text-muted">Next key milestone</p>
-              <p className="text-[14px] font-semibold text-foreground">{nextKeyLabel || "None left"}</p>
+              <p className="text-[14px] font-semibold text-foreground">{nextKeyLabel || (summary.keyTotal ? "None left" : "—")}</p>
             </div>
             <div>
               <p className="text-[12px] text-muted">Holding it up</p>

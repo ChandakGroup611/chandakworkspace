@@ -1349,6 +1349,8 @@ export interface CaseRow {
   /** Whose move it is on the current step, and whether that is an authority. */
   ball: string | null;
   ball_is_authority: boolean;
+  /** Authorities holding other open steps (steps can run side by side). */
+  also_with: string[];
   /** Days the current step is past its plan. */
   slip_days: number;
   planned_end: string | null;
@@ -1397,6 +1399,10 @@ export async function listLiaisonCases(): Promise<Result<CaseRow[]>> {
         today
       );
       const cur = tr.currentIndex >= 0 ? tr.steps[tr.currentIndex] : null;
+      const ownerName = one(c.owner as { full_name: string } | null)?.full_name || null;
+      const caseOpen = c.status !== "Closed" && c.status !== "Dropped";
+      const waitingWith = Array.from(new Set(tr.steps.filter((x) => x.kind === "waiting").map((x) => x.ball)));
+      const ball = caseOpen && cur ? (cur.ball === "Owner not set" ? ownerName : cur.ball) : null;
       return {
         id: String(c.id),
         case_no: String(c.case_no),
@@ -1422,8 +1428,9 @@ export async function listLiaisonCases(): Promise<Result<CaseRow[]>> {
         open_tasks: (tasks.data || []).filter((t) => t.case_id === c.id && t.status !== "Done").length,
         overdue_stages: st.filter((s) => s.status !== "Done" && s.status !== "Skipped" && s.planned_end && s.planned_end < today).length,
         track: tr.steps.map((x) => ({ kind: x.kind, key: x.isKey, current: x.isCurrent, name: `${x.seq}. ${x.name} · ${x.state}` })),
-        ball: cur ? (cur.ball === "Owner not set" ? null : cur.ball) : null,
-        ball_is_authority: !!cur?.ballIsAuthority,
+        ball,
+        ball_is_authority: caseOpen && waitingWith.length > 0,
+        also_with: caseOpen ? waitingWith.filter((w) => w !== ball) : [],
         slip_days: tr.slipDays,
         planned_end: tr.plannedEnd,
         forecast_end: tr.forecastEnd,
@@ -1834,6 +1841,14 @@ export async function getLiaisonCase(id: string): Promise<Result<CaseDetail>> {
       if (u?.id && u?.full_name) extActorMap.set(String(u.id), String(u.full_name));
     });
   }
+  // A stage keeps task_id after its task is deleted: treat a deleted task as no task, so no dead link
+  // is offered and the stage can get a new task. Restoring the task brings the link back.
+  const stageTaskIds = (stages.data || []).map((s: any) => s?.task_id).filter(Boolean) as string[];
+  const liveTaskIds = new Set<string>();
+  if (stageTaskIds.length) {
+    const { data: live } = await supabaseAdmin.from("liaison_tasks").select("id").in("id", stageTaskIds).eq("is_deleted", false);
+    (live || []).forEach((t: { id: string }) => liveTaskIds.add(String(t.id)));
+  }
   const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
   return ok({
     case: { ...c, last_extended_by_name: c.last_extended_by ? (extActorMap.get(String(c.last_extended_by)) || null) : null },
@@ -1872,7 +1887,7 @@ export async function getLiaisonCase(id: string): Promise<Result<CaseDetail>> {
       approver_name: s.approver_id ? extActorMap.get(String(s.approver_id)) || null : null,
       plan_status: (s.plan_status as string) || null,
       plan_note: (s.plan_note as string) || null,
-      task_id: (s.task_id as string) || null,
+      task_id: s.task_id && liveTaskIds.has(String(s.task_id)) ? String(s.task_id) : null,
     })),
     me: ctx.userId,
     can_stage_approve: hasPerm(ctx, "LIAISON_STAGE_APPROVE"),
@@ -2457,7 +2472,8 @@ export interface LiaisonDashboard {
   team: { id: string; name: string; open: number; overdue: number; doneThisWeek: number }[];
   projects: { id: string; name: string; open: number; overdue: number; done: number; cases: number; casesClosed: number }[];
   upcoming: TaskListRow[];
-  recentActivity: { task_id: string; task_title: string; action: string; field_label: string; new_display: string | null; actor_name: string | null; created_at: string }[];
+  /** Task and milestone events together, newest first; href opens the record. */
+  recentActivity: { task_id: string; task_title: string; href: string; action: string; field_label: string; new_display: string | null; actor_name: string | null; created_at: string }[];
   insights: { text: string; href: string | null }[];
   timelines: CaseTimelineData[];
   analytics: LiaisonAnalytics;
@@ -2585,6 +2601,17 @@ export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
     .sort((a, b) => (String(a.created_at) < String(b.created_at) ? 1 : -1))
     .slice(0, take);
   const titleById = new Map(all.map((t) => [t.id, t.title]));
+  // Milestone and stage events (status, approvals, plan changes) from the milestones this person can see.
+  const caseIdsSeen = cases.map((c) => c.id);
+  const caseTitle = new Map(cases.map((c) => [c.id, `${c.case_no} ${c.title}`]));
+  const { data: caseLog } = caseIdsSeen.length
+    ? await supabaseAdmin
+        .from("liaison_audit_logs")
+        .select("case_id, action, field_label, new_display, actor_name, created_at")
+        .in("case_id", caseIdsSeen.slice(0, 500))
+        .order("created_at", { ascending: false })
+        .limit(take)
+    : { data: [] as Record<string, unknown>[] };
 
   // Rule-based insights. Each rule comes from the data itself (due dates, plans, approvals), with no fixed thresholds.
   const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
@@ -2627,15 +2654,30 @@ export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
     team: Array.from(teamMap.values()).sort((a, b) => b.open - a.open),
     projects: Array.from(projMap.values()).sort((a, b) => b.overdue - a.overdue || b.open - a.open),
     upcoming: scopeOpen.filter((t) => t.due_date >= today && t.due_date <= (addDaysYYYYMMDD(today, 14) || today)).slice(0, 15),
-    recentActivity: activity.map((a) => ({
-      task_id: String(a.task_id),
-      task_title: titleById.get(String(a.task_id)) || "Task",
-      action: String(a.action),
-      field_label: String(a.field_label || ""),
-      new_display: (a.new_display as string) || null,
-      actor_name: (a.actor_name as string) || null,
-      created_at: String(a.created_at),
-    })),
+    recentActivity: [
+      ...activity.map((a) => ({
+        task_id: String(a.task_id),
+        task_title: titleById.get(String(a.task_id)) || "Task",
+        href: `/liaison/tasks/${a.task_id}`,
+        action: String(a.action),
+        field_label: String(a.field_label || ""),
+        new_display: (a.new_display as string) || null,
+        actor_name: (a.actor_name as string) || null,
+        created_at: String(a.created_at),
+      })),
+      ...((caseLog || []) as Record<string, unknown>[]).map((a) => ({
+        task_id: "",
+        task_title: caseTitle.get(String(a.case_id)) || "Milestone",
+        href: `/liaison/cases/${a.case_id}`,
+        action: String(a.action),
+        field_label: String(a.field_label || ""),
+        new_display: (a.new_display as string) || null,
+        actor_name: (a.actor_name as string) || null,
+        created_at: String(a.created_at),
+      })),
+    ]
+      .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+      .slice(0, take),
     insights,
     timelines: [...caseTimelines, ...taskTimeline(personal || viewerOnly ? scopeOpen : open)],
     analytics: buildAnalytics(scopeAll, today),
@@ -2760,7 +2802,7 @@ async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
         allRows<Record<string, unknown>>((from, to) =>
           supabaseAdmin
             .from("liaison_case_stages")
-            .select("id, case_id, seq, name, responsible_party, planned_start, planned_end, actual_end, status, is_milestone")
+            .select("id, case_id, seq, name, responsible_party, owner_id, planned_start, planned_end, actual_end, status, is_milestone")
             .in("case_id", part)
             .order("case_id")
             .order("seq")
@@ -2780,6 +2822,13 @@ async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
     }
     for (const r of extra.data || []) routes.set(r.id as string, (r.route as string) || null);
   }
+  // Responsibility on the chart: the stage's responsible party, else its owner's name.
+  const ownerIds = Array.from(new Set(Array.from(stagesByCase.values()).flat().map((r) => r.owner_id).filter(Boolean).map(String)));
+  const ownerName = new Map<string, string>();
+  if (ownerIds.length) {
+    const { data: us } = await supabaseAdmin.from("user_master").select("id, full_name").in("id", ownerIds);
+    (us || []).forEach((u: { id: string; full_name: string | null }) => u.full_name && ownerName.set(String(u.id), u.full_name));
+  }
   return cases.map((c) => ({
     id: c.id,
     case_no: c.case_no,
@@ -2794,7 +2843,7 @@ async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
         id: String(st.id),
         seq: Number(st.seq),
         name: String(st.name),
-        responsible_party: (st.responsible_party as string) || null,
+        responsible_party: (st.responsible_party as string) || (st.owner_id ? ownerName.get(String(st.owner_id)) || null : null),
         planned_start: (st.planned_start as string) || null,
         planned_end: (st.planned_end as string) || null,
         actual_end: (st.actual_end as string) || null,
@@ -3451,7 +3500,7 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
   const [stages, letters, payments, followups, risks, timelines, settings] = await Promise.all([
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     allRows<any>((from, to) =>
-      supabaseAdmin.from("liaison_case_stages").select("case_id, seq, name, responsible_party, status, planned_start, planned_end, actual_end, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by").in("case_id", inIds).order("case_id").order("seq").range(from, to)
+      supabaseAdmin.from("liaison_case_stages").select("case_id, seq, name, responsible_party, owner_id, status, planned_start, planned_end, actual_end, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by").in("case_id", inIds).order("case_id").order("seq").range(from, to)
     ),
     supabaseAdmin.from("liaison_letters").select("case_id, direction, ref_no, letter_date, subject, party, reply_due, status").eq("is_deleted", false).in("case_id", inIds).order("letter_date", { ascending: false }),
     supabaseAdmin.from("liaison_payments").select("case_id, amount, gst_rate, tds_rate, status").eq("is_deleted", false).in("case_id", inIds),
@@ -3476,7 +3525,7 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
     if (p.status === "Refunded") row.refunded += amt;
     pay.set(p.case_id, row);
   }
-  const stageExtIds = Array.from(new Set((stages.data || []).map((s: any) => s?.last_extended_by).filter(Boolean)));
+  const stageExtIds = Array.from(new Set((stages.data || []).flatMap((s: any) => [s?.last_extended_by, s?.owner_id]).filter(Boolean)));
   const stageExtMap = new Map<string, string>();
   if (stageExtIds.length > 0) {
     const { data: extUsers } = await supabaseAdmin.from("user_master").select("id, full_name").in("id", stageExtIds);
@@ -3498,7 +3547,7 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
         project_name: c?.project_name || "—",
         seq: s.seq,
         name: s.name,
-        responsible_party: s.responsible_party,
+        responsible_party: s.responsible_party || ((s as { owner_id?: string | null }).owner_id ? stageExtMap.get(String((s as { owner_id?: string | null }).owner_id)) || null : null),
         status: s.status,
         planned_start: s.planned_start,
         planned_end: s.planned_end,
