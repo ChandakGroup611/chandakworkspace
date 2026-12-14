@@ -1470,21 +1470,32 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
                 )}
 
                 {centerTab === "AUDIT" && (
-                  <div className="space-y-2 text-xs">
+                  <div className="space-y-2 text-xs max-h-[420px] overflow-y-auto pr-1">
                     {fieldAuditLogs.length === 0 ? (
                       <div className="py-8 text-center text-muted-foreground">No audit entries logged yet.</div>
                     ) : (
                       fieldAuditLogs.map((a) => (
-                        <div key={a.id} className="p-3 rounded-lg border border-border bg-sunken/30 space-y-1">
+                        <div key={a.id} className="p-2.5 rounded-lg border border-border bg-sunken/30 space-y-1">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-semibold text-foreground">{a.fieldLabel || a.action}</span>
+                            <span className="font-semibold text-foreground">
+                              {a.fieldLabel || a.action.replace(/_/g, " ")}
+                              <span className="ml-1.5 font-mono text-[11px] text-muted-foreground">R{a.revisionNo}</span>
+                            </span>
                             <span className="text-muted-foreground">{fmtDateTime(a.createdAt)}</span>
                           </div>
-                          <div className="text-muted-foreground">
-                            {a.oldDisplay ? `${a.oldDisplay} → ` : ""}
-                            <span className="text-foreground font-medium">{a.newDisplay || "—"}</span>
-                          </div>
-                          {a.actorName && <div className="text-[11px] text-muted-foreground">By {a.actorName}</div>}
+                          {(a.oldDisplay !== null || a.newDisplay !== null) && (
+                            <div className="text-muted-foreground">
+                              {a.oldDisplay && a.oldDisplay !== "—" ? `${a.oldDisplay} → ` : ""}
+                              <span className="text-foreground font-medium">{a.newDisplay || "—"}</span>
+                            </div>
+                          )}
+                          {a.reason && <div className="text-[11px] text-muted-foreground">{a.reason}</div>}
+                          {a.actorName && (
+                            <div className="text-[11px] text-muted-foreground">
+                              By {a.actorName}
+                              {a.actorDepartmentName ? ` (${a.actorDepartmentName})` : ""}
+                            </div>
+                          )}
                         </div>
                       ))
                     )}

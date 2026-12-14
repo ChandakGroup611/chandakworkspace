@@ -1454,16 +1454,19 @@ export async function updateTask(taskId: string, payload: any) {
     }
   }
 
-  if (Number((task as any).extension_count || 0) > 0) {
-    const curStart = toISTDateString(task.start_date);
-    const curEnd = toISTDateString(task.end_date);
-    if (
-      (updatePayload.start_date !== undefined && updatePayload.start_date !== curStart) ||
-      (updatePayload.end_date !== undefined && updatePayload.end_date !== curEnd)
-    ) {
-      return { error: "Original dates are locked once extended. Use 'Extend due date' to extend further." };
+  const isExtended = Number((task as any).extension_count || 0) > 0;
+  const curStart = toISTDateString(task.start_date);
+  const curEnd = toISTDateString(task.end_date);
+  if ((isExtended || curStart) && updatePayload.start_date !== undefined) {
+    if (toISTDateString(updatePayload.start_date) !== curStart) {
+      return { error: "Existing start date is locked. Use 'Extend due date' to update the schedule." };
     }
     delete updatePayload.start_date;
+  }
+  if ((isExtended || curEnd) && updatePayload.end_date !== undefined) {
+    if (toISTDateString(updatePayload.end_date) !== curEnd) {
+      return { error: "Existing due date is locked. Tick 'Extend due date' to extend the schedule." };
+    }
     delete updatePayload.end_date;
   }
 
@@ -2522,16 +2525,20 @@ export async function executeTaskBatchOperation(payload: {
     if (taskData) {
       const oldStart = toISTDateString(taskData.start_date);
       const oldEnd = toISTDateString(taskData.end_date);
-      if (Number((taskData as any).extension_count || 0) > 0) {
-        if (
-          (updatePayload.start_date !== undefined && updatePayload.start_date !== oldStart) ||
-          (updatePayload.end_date !== undefined && updatePayload.end_date !== oldEnd)
-        ) {
-          return { error: "Original dates are locked once extended. Use 'Extend due date' to extend further." };
+      const isExtended = Number((taskData as any).extension_count || 0) > 0;
+      if ((isExtended || oldStart) && updatePayload.start_date !== undefined) {
+        if (toISTDateString(updatePayload.start_date) !== oldStart) {
+          return { error: "Existing start date is locked. Use 'Extend due date' to update the schedule." };
         }
         delete updatePayload.start_date;
+      }
+      if ((isExtended || oldEnd) && updatePayload.end_date !== undefined) {
+        if (toISTDateString(updatePayload.end_date) !== oldEnd) {
+          return { error: "Existing due date is locked. Tick 'Extend due date' to extend the schedule." };
+        }
         delete updatePayload.end_date;
-      } else {
+      }
+      if (updatePayload.start_date !== undefined || updatePayload.end_date !== undefined) {
         oldDatesSnapshot = { start_date: oldStart, end_date: oldEnd };
         const finalStartDate = updatePayload.start_date !== undefined ? toISTDateString(updatePayload.start_date) : oldStart;
         const finalEndDate = updatePayload.end_date !== undefined ? toISTDateString(updatePayload.end_date) : oldEnd;

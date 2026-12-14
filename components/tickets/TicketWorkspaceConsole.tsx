@@ -962,6 +962,7 @@ export function TicketWorkspaceConsole({
               statusCode === "ST_RESOLVED" ||
               statusCode === "ST_CLOSED"
             );
+            const hasSavedDueDate = Boolean(toISTDateString(ticket.due_date));
             const displayOrigEndDate = isAlreadyExtended ? (extInfo?.originalEndDate || ticket.due_date) : ticket.due_date;
             const todayStr = todayIST();
             const currentActiveDueStr = toISTDateString(ticket.due_date);
@@ -981,7 +982,7 @@ export function TicketWorkspaceConsole({
                   <label htmlFor="tk-due" className={railLabel}>
                     {isAlreadyExtended ? "Original due date" : "Due date"}
                   </label>
-                  {canEditFields && !isAlreadyExtended ? (
+                  {canEditFields && !isAlreadyExtended && !hasSavedDueDate ? (
                     <input
                       id="tk-due"
                       type="date"

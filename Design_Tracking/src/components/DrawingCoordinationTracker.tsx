@@ -59,15 +59,31 @@ const fmtDate = (iso?: string | null) => (iso ? formatTenantDate(iso, { withTime
 
 // Activity entries: readable names instead of system codes (shared standard §2)
 const ACTION_LABEL: Record<string, string> = {
+  CREATE: "Drawing registered",
+  DESIGN_DRAWING_REGISTERED: "Drawing registered",
+  UPLOAD: "Sheet uploaded",
+  REVISION_UPLOADED: "Sheet uploaded",
+  AUTO_TASK_DRAWING_UPLOADED: "Drawing uploaded",
+  REVISED_DRAWING_RESUBMITTED: "Revised drawing resubmitted",
+  APPROVAL_CODE_A: "Approved (Code A)",
+  APPROVAL_CODE_B: "Approved with comments (Code B)",
+  APPROVAL_CODE_C: "Returned for revision (Code C)",
+  APPROVAL_CODE_D: "Rejected (Code D)",
+  DRAWING_APPROVED_AND_TRANSFERRED: "Approved and handed over",
+  TASK_CREATED_AND_HANDED_OVER: "Handed over to receiving team",
+  DESIGN_TASK_CREATED: "Design task created",
+  DEPARTMENT_TRANSFERRED: "Department transferred",
+  TEAM_ASSIGNMENT_UPDATED: "People updated",
+  TRACKING_STATUS_UPDATED: "Tracking status updated",
   AUTO_RECEIVED_ON_VIEW: "Received when opened",
   DESIGN_RECEIVED_CONFIRMED: "Drawing received",
   DRAWING_RECEIVED_CONFIRMED: "Drawing received",
   REVIEW_OUTCOME_RETURN_FOR_REVISION: "Returned for revision",
   RETURNED_FOR_REVISION: "Returned for revision",
-  REVISED_DRAWING_RESUBMITTED: "Revised drawing resubmitted",
-  REVISION_UPLOADED: "Revision uploaded",
-  SCHEDULE_AND_HANDOVER_UPDATED: "Schedule and handover updated",
+  SCHEDULE_AND_HANDOVER_UPDATED: "Schedule updated",
+  MONTHLY_APPROVAL_SCHEDULED: "Monthly schedule created",
   DESIGN_ACCEPTED: "Drawing coordination completed",
+  COORDINATION_CLOSED: "Task closed",
   QUERY_RAISED: "Query raised",
   REVIEW_OUTCOME_ACCEPT: "Accepted",
   REVIEW_OUTCOME_QUERY_RAISED: "Query raised",
@@ -81,6 +97,9 @@ const OLD_DISPLAY: Record<string, string> = {
   "Design Received": "Drawing received",
   "Design Accepted": "Drawing coordination completed",
   "Design Received (Auto-marked on Receiver View)": "Drawing received (when the receiver opened it)",
+  UNDER_REVIEW: "Under review",
+  APPROVED: "Approved",
+  RETURNED: "Returned",
 };
 const displayValue = (v: string | null) => {
   if (v === null) return "—";
@@ -512,30 +531,113 @@ export const DrawingCoordinationTracker: React.FC = () => {
     }
   };
 
+  const matchesAuditFilter = useCallback(
+    (a: UnifiedDesignAuditItem, tab: "ALL" | "FIELD" | "SENDER_SCOPE" | "RECEIVER_SCOPE" | "TEAM_DEPT" | "REVISIONS"): boolean => {
+      if (tab === "ALL") return true;
+      if (tab === "FIELD") {
+        return a.source === "FIELD_AUDIT" && (a.oldDisplay ?? "—") !== (a.newDisplay ?? "—");
+      }
+      if (tab === "SENDER_SCOPE") {
+        const senderMatchDept =
+          Boolean(selected?.senderDepartmentId && a.actorDepartmentId === selected.senderDepartmentId) ||
+          Boolean(selected?.senderDepartmentName && a.actorDepartmentName === selected.senderDepartmentName);
+        const senderMatchUser = Boolean(
+          a.actorId && ((selected?.senderTeamIds || []).includes(a.actorId) || selected?.designOwnerId === a.actorId)
+        );
+        const isSenderActivity =
+          [
+            "CREATE",
+            "DESIGN_DRAWING_REGISTERED",
+            "UPLOAD",
+            "REVISION_UPLOADED",
+            "AUTO_TASK_DRAWING_UPLOADED",
+            "REVISED_DRAWING_RESUBMITTED",
+            "DESIGN_TASK_CREATED",
+          ].includes(a.action) ||
+          ["sender_department_id", "sender_team_ids", "latest_rev_no", "drawing_number"].includes(a.fieldName || "");
+        return senderMatchDept || senderMatchUser || isSenderActivity;
+      }
+      if (tab === "RECEIVER_SCOPE") {
+        const recvMatchDept =
+          Boolean(selected?.receivingDepartmentId && a.actorDepartmentId === selected.receivingDepartmentId) ||
+          Boolean(selected?.receivingDepartmentName && a.actorDepartmentName === selected.receivingDepartmentName);
+        const recvMatchUser = Boolean(a.actorId && (selected?.receiverTeamIds || []).includes(a.actorId));
+        const isReceiverActivity =
+          [
+            "AUTO_RECEIVED_ON_VIEW",
+            "DESIGN_RECEIVED_CONFIRMED",
+            "DRAWING_RECEIVED_CONFIRMED",
+            "DESIGN_ACCEPTED",
+            "REVIEW_OUTCOME_ACCEPT",
+            "RETURNED_FOR_REVISION",
+            "QUERY_RAISED",
+            "REVIEW_OUTCOME_QUERY_RAISED",
+            "REVIEW_OUTCOME_RETURN_FOR_REVISION",
+            "COORDINATION_CLOSED",
+          ].includes(a.action) || ["receiver_team_ids", "receiving_department_id"].includes(a.fieldName || "");
+        return recvMatchDept || recvMatchUser || isReceiverActivity;
+      }
+      if (tab === "TEAM_DEPT") {
+        return (
+          ["TEAM", "DEPARTMENT"].includes(a.entityType) ||
+          [
+            "sender_department_id",
+            "receiving_department_id",
+            "sender_team_ids",
+            "receiver_team_ids",
+            "current_responsible_user_id",
+            "transfer_scope_note",
+          ].includes(a.fieldName || "") ||
+          ["TEAM_ASSIGNMENT_UPDATED", "DEPARTMENT_TRANSFERRED", "DRAWING_APPROVED_AND_TRANSFERRED", "TASK_CREATED_AND_HANDED_OVER"].includes(
+            a.action
+          )
+        );
+      }
+      // Queries & revisions (strictly revisions, uploads, queries, returns — excludes plain Code A/B approval)
+      return (
+        a.entityType === "COMMENT" ||
+        a.fieldName === "latest_rev_no" ||
+        [
+          "UPLOAD",
+          "REVISION_UPLOADED",
+          "AUTO_TASK_DRAWING_UPLOADED",
+          "REVISED_DRAWING_RESUBMITTED",
+          "RETURNED_FOR_REVISION",
+          "QUERY_RAISED",
+          "REVIEW_OUTCOME_QUERY_RAISED",
+          "REVIEW_OUTCOME_RETURN_FOR_REVISION",
+          "APPROVAL_CODE_C",
+          "APPROVAL_CODE_D",
+        ].includes(a.action)
+      );
+    },
+    [
+      selected?.senderDepartmentId,
+      selected?.senderDepartmentName,
+      selected?.senderTeamIds,
+      selected?.designOwnerId,
+      selected?.receivingDepartmentId,
+      selected?.receivingDepartmentName,
+      selected?.receiverTeamIds,
+    ]
+  );
+
+  const auditFilterCounts = useMemo(
+    () => ({
+      ALL: fieldAuditLogs.length,
+      FIELD: fieldAuditLogs.filter((a) => matchesAuditFilter(a, "FIELD")).length,
+      SENDER_SCOPE: fieldAuditLogs.filter((a) => matchesAuditFilter(a, "SENDER_SCOPE")).length,
+      RECEIVER_SCOPE: fieldAuditLogs.filter((a) => matchesAuditFilter(a, "RECEIVER_SCOPE")).length,
+      TEAM_DEPT: fieldAuditLogs.filter((a) => matchesAuditFilter(a, "TEAM_DEPT")).length,
+      REVISIONS: fieldAuditLogs.filter((a) => matchesAuditFilter(a, "REVISIONS")).length,
+    }),
+    [fieldAuditLogs, matchesAuditFilter]
+  );
+
   // Filtered audit stream
   const displayedAuditLogs = useMemo(() => {
-    if (auditFilter === "ALL") return fieldAuditLogs;
-    if (auditFilter === "FIELD") return fieldAuditLogs.filter((a) => a.source === "FIELD_AUDIT");
-    if (auditFilter === "SENDER_SCOPE") {
-      return fieldAuditLogs.filter(
-        (a) => Boolean(selected?.senderDepartmentName) && a.actorDepartmentName === selected?.senderDepartmentName
-      );
-    }
-    if (auditFilter === "RECEIVER_SCOPE") {
-      return fieldAuditLogs.filter(
-        (a) => Boolean(selected?.receivingDepartmentName) && a.actorDepartmentName === selected?.receivingDepartmentName
-      );
-    }
-    if (auditFilter === "TEAM_DEPT") {
-      return fieldAuditLogs.filter((a) =>
-        ["TEAM", "DEPARTMENT", "APPROVAL"].includes(a.entityType) ||
-        a.action.includes("TEAM") ||
-        a.action.includes("DEPARTMENT") ||
-        a.action.includes("APPROVED")
-      );
-    }
-    return fieldAuditLogs.filter((a) => a.entityType === "REVISION" || a.action.includes("REVISION") || a.action.includes("QUERY") || a.action.includes("RETURNED"));
-  }, [fieldAuditLogs, auditFilter, selected?.senderDepartmentName, selected?.receivingDepartmentName]);
+    return fieldAuditLogs.filter((a) => matchesAuditFilter(a, auditFilter));
+  }, [fieldAuditLogs, auditFilter, matchesAuditFilter]);
 
   if (selected) {
     const sc = selected.coordinationStatusCode;
@@ -1048,12 +1150,12 @@ export const DrawingCoordinationTracker: React.FC = () => {
                       <div className="flex items-center gap-1.5">
                         {(
                           [
-                            { id: "ALL" as const, label: "All" },
-                            { id: "FIELD" as const, label: "Changes" },
-                            { id: "SENDER_SCOPE" as const, label: "Sent by" },
-                            { id: "RECEIVER_SCOPE" as const, label: "Received by" },
-                            { id: "TEAM_DEPT" as const, label: "Departments & teams" },
-                            { id: "REVISIONS" as const, label: "Queries & revisions" },
+                            { id: "ALL" as const, label: `All (${auditFilterCounts.ALL})` },
+                            { id: "FIELD" as const, label: `Changes (${auditFilterCounts.FIELD})` },
+                            { id: "SENDER_SCOPE" as const, label: `Sent by (${auditFilterCounts.SENDER_SCOPE})` },
+                            { id: "RECEIVER_SCOPE" as const, label: `Received by (${auditFilterCounts.RECEIVER_SCOPE})` },
+                            { id: "TEAM_DEPT" as const, label: `Departments & teams (${auditFilterCounts.TEAM_DEPT})` },
+                            { id: "REVISIONS" as const, label: `Queries & revisions (${auditFilterCounts.REVISIONS})` },
                           ] as const
                         ).map((f) => (
                           <button
@@ -1073,11 +1175,11 @@ export const DrawingCoordinationTracker: React.FC = () => {
                     </div>
 
                     {displayedAuditLogs.length === 0 ? (
-                      <p className="py-8 text-center text-muted-foreground">Nothing here yet.</p>
+                      <p className="py-8 text-center text-muted-foreground">No matching activity in this filter yet.</p>
                     ) : (
-                      <div className="space-y-2">
+                      <div className="space-y-2 max-h-[460px] lg:max-h-[520px] overflow-y-auto pr-1">
                         {displayedAuditLogs.map((a) => (
-                          <div key={a.id} className="p-3 rounded-lg border border-border bg-sunken/30 space-y-1.5">
+                          <div key={a.id} className="p-2.5 rounded-lg border border-border bg-sunken/30 space-y-1.5">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="font-semibold text-foreground">{actionLabel(a.action)}</span>
@@ -1090,9 +1192,15 @@ export const DrawingCoordinationTracker: React.FC = () => {
 
                             {(a.oldDisplay !== null || a.newDisplay !== null) && (
                               <div className="flex flex-wrap items-center gap-1.5 text-xs bg-surface border border-border rounded-md px-2.5 py-1.5">
-                                <span className="text-danger-text line-through break-all">{displayValue(a.oldDisplay)}</span>
-                                <span className="text-muted-foreground font-semibold">&rarr;</span>
-                                <span className="text-success-text font-semibold break-all">{displayValue(a.newDisplay)}</span>
+                                {a.oldDisplay !== null && a.oldDisplay !== "—" ? (
+                                  <>
+                                    <span className="text-danger-text line-through break-all">{displayValue(a.oldDisplay)}</span>
+                                    <span className="text-muted-foreground font-semibold">&rarr;</span>
+                                    <span className="text-success-text font-semibold break-all">{displayValue(a.newDisplay)}</span>
+                                  </>
+                                ) : (
+                                  <span className="text-foreground font-medium break-all">{displayValue(a.newDisplay)}</span>
+                                )}
                               </div>
                             )}
 
@@ -1142,7 +1250,8 @@ export const DrawingCoordinationTracker: React.FC = () => {
 
                     <div className="space-y-2">
                       <div className="font-semibold text-foreground">All revisions ({revisions.length})</div>
-                      {revisions.map((r) => (
+                      <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
+                        {revisions.map((r) => (
                         <div key={r.id} className="p-3 rounded-lg border border-border bg-sunken/30 space-y-2">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
@@ -1189,6 +1298,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                           </div>
                         </div>
                       ))}
+                      </div>
                     </div>
                   </div>
                 )}
@@ -1277,7 +1387,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
                     {generations.length > 0 && (
                       <div className="space-y-2 pt-3 border-t border-border">
                         <div className="font-semibold text-foreground">Task generations ({generations.length})</div>
-                        <div className="space-y-1.5">
+                        <div className="space-y-1.5 max-h-[260px] overflow-y-auto pr-1">
                           {generations.map((g) => (
                             <div key={g.generationNo} className="flex items-center justify-between text-xs p-2 rounded border border-border bg-sunken/30">
                               <span className="font-semibold">
@@ -1296,7 +1406,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
           </div>
 
           {/* Right Rail: Departments, Teams & Record Facts (4 cols) */}
-          <aside className="lg:col-span-4 space-y-4">
+          <aside className="lg:col-span-4 space-y-4 lg:sticky lg:top-4">
             {/* Sender & Receiver Teams Card */}
             <div className="bg-surface border border-border rounded-xl p-4 space-y-3 shadow-xs">
               <div className="font-semibold text-[15px] text-foreground flex items-center gap-1.5">

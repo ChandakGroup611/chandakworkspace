@@ -287,7 +287,7 @@ export function TaskForm({
           <Field label={isAlreadyExtended ? "Original start date" : "Start date"}>
             <input
               type="date"
-              disabled={isAlreadyExtended}
+              disabled={isAlreadyExtended || Boolean(task?.id && task?.start_date)}
               className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
               value={isAlreadyExtended ? (extInfo?.originalStartDate || f.start_date || "") : (f.start_date || "")}
               onChange={(e) => set("start_date", e.target.value)}
@@ -296,7 +296,7 @@ export function TaskForm({
           <Field label={isAlreadyExtended ? "Original due date" : "Due date"} required>
             <input
               type="date"
-              disabled={isAlreadyExtended}
+              disabled={isAlreadyExtended || Boolean(task?.id && task?.due_date)}
               className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
               value={isAlreadyExtended ? (extInfo?.originalEndDate || f.due_date) : f.due_date}
               min={f.start_date || undefined}

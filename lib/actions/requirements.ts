@@ -755,6 +755,8 @@ export async function submitRequirementAnalysis(reqId: string, payload: any, per
     .single();
   const existingCustomFields = currentReq?.custom_fields || {};
   const isAlreadyExtended = Number((currentReq as any)?.extension_count || 0) > 0;
+  const hasSavedStart = Boolean(toISTDateString(currentReq?.start_date));
+  const hasSavedDue = Boolean(toISTDateString(currentReq?.due_date || currentReq?.expected_completion_date));
   const dueDateTs = toISTNoonTimestamp(payload.due_date || payload.expected_completion_date);
 
   const updatePayload: any = {
@@ -764,8 +766,10 @@ export async function submitRequirementAnalysis(reqId: string, payload: any, per
     functional_scope: payload.functional_scope || payload.requirement_details || null,
     technical_scope: payload.technical_scope || null,
     budget_impact: parseNumericOrNull(payload.budget_impact),
-    ...(isAlreadyExtended ? {} : {
+    ...(isAlreadyExtended || hasSavedStart ? {} : {
       start_date: toISTNoonTimestamp(payload.start_date),
+    }),
+    ...(isAlreadyExtended || hasSavedDue ? {} : {
       due_date: dueDateTs,
       expected_completion_date: dueDateTs,
     }),
@@ -1051,20 +1055,20 @@ export async function updateRequirementIntake(reqId: string, payload: any, perfo
     .eq('id', reqId)
     .maybeSingle();
 
-  if (Number((existing as any)?.extension_count || 0) > 0) {
-    const startChanged =
-      payload.start_date !== undefined &&
-      (toISTDateString(payload.start_date) || '') !== (toISTDateString(existing?.start_date) || '');
-    const dueChanged =
-      payload.expected_completion_date !== undefined &&
-      (toISTDateString(payload.expected_completion_date) || '') !==
-        (toISTDateString(existing?.expected_completion_date || existing?.due_date) || '');
-    if (startChanged || dueChanged) {
-      return { error: 'Original dates are locked after extension. Use Extend due date to update the schedule.' };
-    }
-    delete updatePayload.start_date;
-    delete updatePayload.expected_completion_date;
+  const existingStart = toISTDateString(existing?.start_date) || '';
+  const existingDue = toISTDateString(existing?.expected_completion_date || existing?.due_date) || '';
+  const isExtended = Number((existing as any)?.extension_count || 0) > 0;
+  const startChanged =
+    payload.start_date !== undefined &&
+    (toISTDateString(payload.start_date) || '') !== existingStart;
+  const dueChanged =
+    payload.expected_completion_date !== undefined &&
+    (toISTDateString(payload.expected_completion_date) || '') !== existingDue;
+  if (((isExtended || Boolean(existingStart)) && startChanged) || ((isExtended || Boolean(existingDue)) && dueChanged)) {
+    return { error: "Existing dates are locked. Tick 'Extend due date' to update the schedule." };
   }
+  if (isExtended || Boolean(existingStart)) delete updatePayload.start_date;
+  if (isExtended || Boolean(existingDue)) delete updatePayload.expected_completion_date;
 
   const { error } = await supabaseAdmin.from('requirements').update(updatePayload).eq('id', reqId);
   if (error) return { error: 'Failed to update requirement: ' + error.message };
@@ -1288,16 +1292,30 @@ export async function saveRequirementSection(
     update.custom_fields = cf;
   } else if (section === 'timelines') {
     const isAlreadyExtended = Number((existing as any).extension_count || 0) > 0;
-    if (!isAlreadyExtended) {
-      const nextStartStr = toISTDateString(data.start_date);
-      const nextDueStr = toISTDateString(data.due_date || data.expected_completion_date);
-      if (nextStartStr && nextDueStr && nextDueStr < nextStartStr) {
+    const existingStart = toISTDateString((existing as any).start_date) || '';
+    const existingDue = toISTDateString((existing as any).due_date || (existing as any).expected_completion_date) || '';
+    const nextStartStr = toISTDateString(data.start_date) || '';
+    const nextDueStr = toISTDateString(data.due_date || data.expected_completion_date) || '';
+    if ((isAlreadyExtended || Boolean(existingStart)) && data.start_date !== undefined && nextStartStr !== existingStart) {
+      return { error: "Existing start date is locked." };
+    }
+    if ((isAlreadyExtended || Boolean(existingDue)) && (data.due_date !== undefined || data.expected_completion_date !== undefined) && nextDueStr !== existingDue) {
+      return { error: "Existing due date is locked. Tick 'Extend due date' to extend the schedule." };
+    }
+    if (!isAlreadyExtended && (!existingStart || !existingDue)) {
+      const effectiveStart = existingStart || nextStartStr;
+      const effectiveDue = existingDue || nextDueStr;
+      if (effectiveStart && effectiveDue && effectiveDue < effectiveStart) {
         return { error: 'Due date cannot be earlier than start date.' };
       }
-      const dueTs = toISTNoonTimestamp(data.due_date || data.expected_completion_date);
-      update.start_date = toISTNoonTimestamp(data.start_date);
-      update.due_date = dueTs;
-      update.expected_completion_date = dueTs;
+      if (!existingStart && data.start_date !== undefined) {
+        update.start_date = toISTNoonTimestamp(data.start_date);
+      }
+      if (!existingDue && (data.due_date !== undefined || data.expected_completion_date !== undefined)) {
+        const dueTs = toISTNoonTimestamp(data.due_date || data.expected_completion_date);
+        update.due_date = dueTs;
+        update.expected_completion_date = dueTs;
+      }
     }
     update.estimated_effort = data.estimated_effort ? String(data.estimated_effort).trim() : null;
     cf.estimated_cost = data.estimated_cost !== undefined && String(data.estimated_cost).trim() !== '' ? data.estimated_cost : null;

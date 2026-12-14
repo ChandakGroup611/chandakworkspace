@@ -217,7 +217,7 @@ export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookup
               <Field label={isAlreadyExtended ? "Original start date" : "Start date"}>
                 <input
                   type="date"
-                  disabled={isAlreadyExtended}
+                  disabled={isAlreadyExtended || Boolean(c.start_date)}
                   className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
                   value={isAlreadyExtended ? (extInfo?.originalStartDate || f.start_date) : f.start_date}
                   onChange={(e) => set("start_date", e.target.value)}
@@ -226,7 +226,7 @@ export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookup
               <Field label={isAlreadyExtended ? "Original target date" : "Target date"}>
                 <input
                   type="date"
-                  disabled={isAlreadyExtended}
+                  disabled={isAlreadyExtended || Boolean(c.target_date)}
                   className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
                   value={isAlreadyExtended ? (extInfo?.originalEndDate || f.target_date) : f.target_date}
                   min={f.start_date || undefined}
@@ -496,7 +496,7 @@ function StageDialog({ caseId, stage, stages, lookups, canPlan, canRecord, onClo
                 type="date"
                 className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
                 value={isStageExtended ? (stageExtInfo?.originalStartDate || f.planned_start) : f.planned_start}
-                disabled={!canPlan || isStageExtended}
+                disabled={!canPlan || isStageExtended || Boolean(stage?.planned_start)}
                 onChange={(e) => setF((p) => ({ ...p, planned_start: e.target.value }))}
               />
             </Field>
@@ -506,7 +506,7 @@ function StageDialog({ caseId, stage, stages, lookups, canPlan, canRecord, onClo
                 className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
                 value={isStageExtended ? (stageExtInfo?.originalEndDate || f.planned_end) : f.planned_end}
                 min={f.planned_start || undefined}
-                disabled={!canPlan || isStageExtended}
+                disabled={!canPlan || isStageExtended || Boolean(stage?.planned_end)}
                 onChange={(e) => setF((p) => ({ ...p, planned_end: e.target.value }))}
               />
             </Field>

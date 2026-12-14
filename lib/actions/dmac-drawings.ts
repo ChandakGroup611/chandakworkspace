@@ -17,7 +17,7 @@ import {
   initiateDrawingCoordinationOnApproval,
   syncTrackerOnRevisionResubmitted,
 } from "@/lib/dmac/coordination-internal";
-import { getDesignModuleUsers } from "@/lib/dmac/design-users-internal";
+import { getDesignModuleUsers, resolveUserDesignDepartmentId } from "@/lib/dmac/design-users-internal";
 import { recordDesignFieldAudit } from "@/lib/design/field-audit";
 import { autoMatchDrawingToExpectedDeliverable } from "@/lib/actions/design-cockpit";
 import { addDaysYYYYMMDD, todayIST } from "@/lib/utils/date-utils";
@@ -832,6 +832,28 @@ export async function submitNewDrawingAction(formData: FormData): Promise<
         p_change_summary: String(formData.get("changeSummary") || "") || "First issue",
       });
       if (subErr) throw subErr;
+      const primaryUploadedName = files.find((f) => f.fileRole === "PRIMARY_PDF")?.fileName || files[0]?.fileName || "Drawing sheet";
+      const summaryText = String(formData.get("changeSummary") || "").trim() || "First issue";
+      await recordDesignFieldAudit([
+        {
+          drawingId: drawingId as string,
+          drawingNumber,
+          revisionNo: 0,
+          entityType: "REVISION",
+          action: "REVISION_UPLOADED",
+          fieldName: "latest_rev_no",
+          fieldLabel: "Sheet Uploaded",
+          oldValue: null,
+          newValue: "R0",
+          oldDisplay: "New drawing",
+          newDisplay: `R0 · ${primaryUploadedName}`,
+          reason: summaryText,
+          actorId: user.id,
+          actorEmail: user.email || null,
+          actorDepartmentId: await resolveUserDesignDepartmentId(user.id),
+        },
+      ]).catch(() => {});
+
       await autoMatchDrawingToExpectedDeliverable({
         drawingId: drawingId as string,
         projectId: project.id,
@@ -1301,10 +1323,16 @@ export async function reviewDrawingRevisionAction(params: {
         oldValue: d.current_status,
         newValue: outcome.status,
         oldDisplay: d.current_status,
-        newDisplay: `${outcome.status} (Code ${params.decisionCode})`,
+        newDisplay: `${outcome.status === "APPROVED" ? "Approved" : "Returned"} (Code ${params.decisionCode})`,
         reason: params.remarks || null,
         actorId: user.id,
         actorEmail: user.email || null,
+        actorDepartmentId: await resolveUserDesignDepartmentId(user.id),
+        details: {
+          decisionCode: params.decisionCode,
+          senderDepartmentId: params.senderDepartmentId || null,
+          receivingDepartmentId: params.receivingDepartmentId || null,
+        },
       },
     ]);
     await notifyDrawingEvent(outcome.status === "APPROVED" ? "Drawing Approved" : "Drawing Returned", d.id, user.id, {

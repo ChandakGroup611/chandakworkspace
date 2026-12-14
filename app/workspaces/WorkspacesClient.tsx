@@ -918,6 +918,7 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
   const [creatingTaskParentId, setCreatingTaskParentId] = useState<string | null>(null);
   const [creatingTaskInitialName, setCreatingTaskInitialName] = useState("");
   const [editingWsExtension, setEditingWsExtension] = useState<DateExtensionInfo | null>(null);
+  const [editingWsSavedDates, setEditingWsSavedDates] = useState<{ start: string; end: string }>({ start: "", end: "" });
   const [extendWsDate, setExtendWsDate] = useState(false);
   const [extendWsEndDate, setExtendWsEndDate] = useState("");
   const [extendWsReason, setExtendWsReason] = useState("");
@@ -1031,6 +1032,7 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
         // Close modal immediately for snappy UI
         setWsModalMode(null);
         setEditWSId(null);
+        setEditingWsSavedDates({ start: "", end: "" });
         triggerToast("Workspace updated");
 
         const selectedCompany = companies.find(c => c.id === newWS.company_id);
@@ -1059,6 +1061,7 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
         // Close modal immediately for snappy UI
         setWsModalMode(null);
         setEditWSId(null);
+        setEditingWsSavedDates({ start: "", end: "" });
         triggerToast("Workspace created");
 
         const selectedCompany = companies.find(c => c.id === newWS.company_id);
@@ -1170,6 +1173,10 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
     setAssigneeSearch("");
     setAssigneeDropdownOpen(false);
     setEditingWsExtension(extractDateExtension(ws));
+    setEditingWsSavedDates({
+      start: toISTDateString(ws.start_date) || "",
+      end: toISTDateString(ws.end_date) || "",
+    });
     setExtendWsDate(false);
     setExtendWsEndDate("");
     setExtendWsReason("");
@@ -2214,7 +2221,7 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
       {/* Creation Overlays */}
       <SidePeekDrawer
         isOpen={wsModalMode !== null}
-        onClose={() => { setWsModalMode(null); setEditWSId(null); }}
+        onClose={() => { setWsModalMode(null); setEditWSId(null); setEditingWsSavedDates({ start: "", end: "" }); }}
         title={
           wsModalMode === 'SHARE'
             ? (newWS.parent_workspace_id ? "Share sub-workspace" : "Share workspace")
@@ -2337,7 +2344,7 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
                       <AppInput
                         type="date"
                         min={editWSId ? undefined : todayIST()}
-                        disabled={Boolean(editWSId && editingWsExtension?.isExtended)}
+                        disabled={Boolean(editWSId && (editingWsExtension?.isExtended || editingWsSavedDates.start))}
                         value={editingWsExtension?.isExtended ? (editingWsExtension.originalStartDate || newWS.start_date) : newWS.start_date}
                         onChange={e => setNewWS({ ...newWS, start_date: e.target.value })}
                         className="h-9 text-[13.5px]"
@@ -2351,7 +2358,7 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
                       <AppInput
                         type="date"
                         min={newWS.start_date || (editWSId ? undefined : todayIST())}
-                        disabled={Boolean(editWSId && editingWsExtension?.isExtended)}
+                        disabled={Boolean(editWSId && (editingWsExtension?.isExtended || editingWsSavedDates.end))}
                         value={editingWsExtension?.isExtended ? (editingWsExtension.originalEndDate || newWS.end_date) : newWS.end_date}
                         onChange={e => setNewWS({ ...newWS, end_date: e.target.value })}
                         className="h-9 text-[13.5px]"
@@ -2581,7 +2588,7 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
           </div>
 
           <div className="flex justify-end gap-2 border-t border-border px-6 py-3">
-            <AppButton variant="ghost" onClick={() => { setWsModalMode(null); setEditWSId(null); }} disabled={isSubmitting}>Cancel</AppButton>
+            <AppButton variant="ghost" onClick={() => { setWsModalMode(null); setEditWSId(null); setEditingWsSavedDates({ start: "", end: "" }); }} disabled={isSubmitting}>Cancel</AppButton>
             <AppButton variant="primary" onClick={handleCreateWorkspace} disabled={isSubmitting || loadingEditMembers} isLoading={isSubmitting}>
               {isSubmitting ? "Saving…" : (loadingEditMembers ? "Loading members…" : (wsModalMode === 'SHARE' ? "Save changes" : (editWSId ? "Save changes" : (wsModalMode === 'SUB' ? "Create sub-workspace" : "Create workspace"))))}
             </AppButton>

@@ -214,19 +214,6 @@
   /* Labels are no longer forced UPPERCASE/bold globally. Use .theme-label where an
      overline label is wanted. */
   label { color: var(--text-secondary); }
-
-  /* Thin, themed scrollbars (they were hidden everywhere, so users could not tell
-     that tables, drawers and dropdowns scroll). */
-  * { scrollbar-width: thin; scrollbar-color: var(--border-active) transparent; }
-  ::-webkit-scrollbar { width: 10px; height: 10px; }
-  ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb {
-    background: var(--border-active);
-    border-radius: 999px;
-    border: 3px solid transparent;
-    background-clip: content-box;
-  }
-  ::-webkit-scrollbar-thumb:hover { background-color: var(--text-muted); }
 }
 
 @layer utilities {
@@ -239,17 +226,19 @@
   .scrollbar-hide::-webkit-scrollbar { display: none; width: 0; height: 0; }
 }
 
-/* Permanent owner rule (7 Dec 2026): sidebar remains scrollable with wheel/touch
-   but never displays a visible scrollbar across any theme or future UI update. */
-aside[data-app-sidebar],
-aside[data-app-sidebar] nav,
-[data-sidebar-nav="true"] {
+/* Permanent owner rule (14 Dec 2026): all pages, tables, drawers, option lists,
+   tab strips, modals, dropdowns, and sidebars remain smoothly scrollable via
+   mouse wheel, trackpad, keyboard, and touch — never displaying visible scrollbars
+   anywhere across any theme or module. */
+html,
+body,
+* {
   scrollbar-width: none !important;
   -ms-overflow-style: none !important;
 }
-aside[data-app-sidebar]::-webkit-scrollbar,
-aside[data-app-sidebar] nav::-webkit-scrollbar,
-[data-sidebar-nav="true"]::-webkit-scrollbar {
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+*::-webkit-scrollbar {
   display: none !important;
   width: 0 !important;
   height: 0 !important;

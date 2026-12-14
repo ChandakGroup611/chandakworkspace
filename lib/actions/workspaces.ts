@@ -1588,10 +1588,20 @@ export async function updateWorkspace(id: string, formData: any) {
           reason: formData.dateExtension.reason?.trim() || null,
         },
       };
-    } else if (Number(oldWs?.extension_count || 0) > 0) {
-      // Lock original dates once extended unless extending via Extend checkbox
-      delete updatePayload.start_date;
-      delete updatePayload.end_date;
+    } else {
+      const oldStart = toISTDateString(oldWs?.start_date) || "";
+      const oldEnd = toISTDateString(oldWs?.end_date) || "";
+      const isExtended = Number(oldWs?.extension_count || 0) > 0;
+      const nextStart = updatePayload.start_date !== undefined ? (toISTDateString(updatePayload.start_date) || "") : oldStart;
+      const nextEnd = updatePayload.end_date !== undefined ? (toISTDateString(updatePayload.end_date) || "") : oldEnd;
+      if ((isExtended || Boolean(oldStart)) && nextStart !== oldStart) {
+        return { error: "Existing start date is locked. Use 'Extend end date' to update the schedule." };
+      }
+      if ((isExtended || Boolean(oldEnd)) && nextEnd !== oldEnd) {
+        return { error: "Existing target end date is locked. Tick 'Extend end date' to extend the schedule." };
+      }
+      if (isExtended || Boolean(oldStart)) delete updatePayload.start_date;
+      if (isExtended || Boolean(oldEnd)) delete updatePayload.end_date;
     }
 
     // Prevent cyclical assignments: Workspace cannot be its own parent

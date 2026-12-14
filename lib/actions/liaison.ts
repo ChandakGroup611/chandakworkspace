@@ -970,8 +970,11 @@ export async function updateLiaisonTask(id: string, patch: Partial<TaskInput>, r
   const changed = Object.keys(values).filter((k) => !sameValue(values[k], current[k]));
   if (!changed.length) return ok({ changed: 0 });
 
-  if (Number(current.extension_count || 0) > 0 && (changed.includes("start_date") || changed.includes("due_date"))) {
-    return fail("Original dates are locked after extension. Use Extend due date on the task page.");
+  if (
+    ((Number(current.extension_count || 0) > 0 || Boolean(current.start_date)) && changed.includes("start_date")) ||
+    ((Number(current.extension_count || 0) > 0 || Boolean(current.due_date)) && changed.includes("due_date"))
+  ) {
+    return fail("Existing dates are locked. Use Extend due date on the task page.");
   }
 
   const projectId = String(values.project_id ?? current.project_id);
@@ -1572,8 +1575,11 @@ export async function updateLiaisonCase(id: string, patch: CaseEditInput, reason
   }
   const changed = Object.keys(v).filter((k) => !sameValue(v[k], c[k]));
   if (!changed.length) return ok({ changed: 0 });
-  if (Number((c as any).extension_count || 0) > 0 && (changed.includes("start_date") || changed.includes("target_date"))) {
-    return fail("Original dates are locked after extension. Use Extend target date instead.");
+  if (
+    ((Number((c as any).extension_count || 0) > 0 || Boolean(c.start_date)) && changed.includes("start_date")) ||
+    ((Number((c as any).extension_count || 0) > 0 || Boolean(c.target_date)) && changed.includes("target_date"))
+  ) {
+    return fail("Existing dates are locked. Tick 'Extend target date' to extend the schedule.");
   }
   const why = (reason || "").trim();
   if (changed.includes("target_date") && c.target_date && !why) return fail("Give a reason for moving the target date.");
@@ -2070,8 +2076,11 @@ export async function editLiaisonStage(stageId: string, input: StageInput, reaso
   const current = (k: string) => (k === "depends_on_stage_ids" ? [...((s.depends_on_stage_ids as string[]) || [])].sort() : s[k]);
   const changed = Object.keys(v).filter((k) => !sameValue(v[k], current(k)));
   if (!changed.length) return ok({ changed: 0, moved: 0 });
-  if (Number((s as any).extension_count || 0) > 0 && (changed.includes("planned_start") || changed.includes("planned_end"))) {
-    return fail("Original planned dates are locked after extension. Use Extend plan end instead.");
+  if (
+    ((Number((s as any).extension_count || 0) > 0 || Boolean(s.planned_start)) && changed.includes("planned_start")) ||
+    ((Number((s as any).extension_count || 0) > 0 || Boolean(s.planned_end)) && changed.includes("planned_end"))
+  ) {
+    return fail("Existing planned dates are locked. Tick 'Extend plan end' to extend the schedule.");
   }
   const planChange = changed.some((k) => STAGE_PLAN_FIELDS.includes(k));
   const c = await stageCaseContext(ctx, s.case_id, planChange ? "LIAISON_CASE_EDIT" : "LIAISON_STAGE_UPDATE");
@@ -2282,11 +2291,12 @@ export async function saveLiaisonMaster(kind: MasterKind, payload: Record<string
         .eq("id", id)
         .eq("is_deleted", false)
         .maybeSingle();
-      if (Number((curProj as any)?.extension_count || 0) > 0) {
-        const startMoved = "start_date" in v && !sameValue(v.start_date, curProj?.start_date);
-        const targetMoved = "target_date" in v && !sameValue(v.target_date, curProj?.target_date);
-        if (startMoved || targetMoved) {
-          return fail("Original project dates are locked after extension.");
+      if (curProj) {
+        const isExt = Number((curProj as any)?.extension_count || 0) > 0;
+        const startMoved = "start_date" in v && !sameValue(v.start_date, curProj.start_date);
+        const targetMoved = "target_date" in v && !sameValue(v.target_date, curProj.target_date);
+        if (((isExt || Boolean(curProj.start_date)) && startMoved) || ((isExt || Boolean(curProj.target_date)) && targetMoved)) {
+          return fail("Existing project dates are locked. Use Extend target date to update.");
         }
       }
     }

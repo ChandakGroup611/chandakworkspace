@@ -455,13 +455,14 @@ export async function updateTicketDetails(ticketId: string, payload: {
       }
       updateData.priority_id = cleanedPrio;
     }
-    if (Number((existingTicket as any).extension_count || 0) > 0 && payload.due_date !== undefined) {
+    const curDueStr = toISTDateString(existingTicket.due_date) || "";
+    const isExtended = Number((existingTicket as any).extension_count || 0) > 0;
+    if ((isExtended || Boolean(curDueStr)) && payload.due_date !== undefined) {
       const nextDueStr = toISTDateString(payload.due_date) || "";
-      const curDueStr = toISTDateString(existingTicket.due_date) || "";
       if (nextDueStr !== curDueStr) {
         return {
           success: false,
-          error: "Original due date is locked after extension. Use Extend due date to update the schedule.",
+          error: "Existing due date is locked. Tick 'Extend due date' to extend the schedule.",
         };
       }
     } else if (payload.due_date !== undefined) {

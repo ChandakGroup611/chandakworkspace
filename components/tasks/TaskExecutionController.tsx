@@ -2742,6 +2742,11 @@ export default function TaskExecutionController({
               {(() => {
                 const extInfo = extractDateExtension(task);
                 const isAlreadyExtended = Boolean(extInfo?.isExtended);
+                const hasSavedStartDate = Boolean(toISTDateString(task.start_date)) && pendingTaskUpdates.start_date === undefined;
+                const hasSavedEndDate = Boolean(toISTDateString(task.end_date)) && pendingTaskUpdates.end_date === undefined;
+                const lockStartDate = isAlreadyExtended || hasSavedStartDate;
+                const lockEndDate = isAlreadyExtended || hasSavedEndDate;
+                const lockDuration = lockStartDate || lockEndDate;
                 const displayStartDate = isAlreadyExtended ? (extInfo?.originalStartDate || task.start_date) : task.start_date;
                 const displayOrigEndDate = isAlreadyExtended ? (extInfo?.originalEndDate || task.end_date) : task.end_date;
                 const currentActiveEndStr = toISTDateString(task.end_date);
@@ -2765,7 +2770,7 @@ export default function TaskExecutionController({
                         <span className="text-danger-text" aria-hidden>*</span>
                       </span>
                       <div className="flex h-8 items-center justify-end">
-                        {canEditDates && !isAlreadyExtended ? (
+                        {canEditDates && !lockStartDate ? (
                           <input
                             type="date"
                             className="h-8 w-[9.5rem] rounded-md border border-border bg-surface px-2.5 text-[13px] tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
@@ -2808,7 +2813,7 @@ export default function TaskExecutionController({
                         <span className="text-danger-text" aria-hidden>*</span>
                       </span>
                       <div className="flex h-8 items-center justify-end">
-                        {canEditDates && !isAlreadyExtended ? (
+                        {canEditDates && !lockEndDate ? (
                           <input
                             type="date"
                             className="h-8 w-[9.5rem] rounded-md border border-border bg-surface px-2.5 text-[13px] tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
@@ -2837,7 +2842,7 @@ export default function TaskExecutionController({
                         <Hourglass className="h-3.5 w-3.5" aria-hidden /> <span>Duration</span>
                       </span>
                       <div className="flex h-8 items-center justify-end whitespace-nowrap text-[13px] text-foreground">
-                        {canEditDates && !isAlreadyExtended ? (
+                        {canEditDates && !lockDuration ? (
                           <div className="flex items-center gap-1.5 text-xs">
                             <input
                               type="number"

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { formatTenantDate } from "@/lib/utils/date-utils";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { requireDesign, requireDesignAny, getAllowedDmacProjectIds, designScopeIdForDmacProject } from "@/lib/permissions/design-guard";
 import { hasPermission } from "@/lib/permissions";
@@ -460,14 +461,18 @@ export async function assignCoordinationTeamsAction(params: {
     const finalSenderTeam: string[] = updates.sender_team_ids ?? existingSenderTeam;
     const finalReceiverTeam: string[] = updates.receiver_team_ids ?? existingReceiverTeam;
 
-    const usersAll = await getDesignModuleUsers({ includeInactive: true });
+    const [usersAll, { data: deptRows }] = await Promise.all([
+      getDesignModuleUsers({ includeInactive: true }),
+      supabaseAdmin.from("design_departments").select("id, name"),
+    ]);
     const uMap = new Map(usersAll.map((u) => [u.id, u.fullName || u.email]));
+    const dMap = new Map((deptRows || []).map((d: any) => [d.id, d.name]));
     const formatUsers = (v: unknown) => {
       const arr = Array.isArray(v) ? v : [];
       return arr.length ? arr.map((id) => uMap.get(String(id)) || String(id)).join(", ") : "Unassigned";
     };
 
-    await computeAndRecordFieldDiffs({
+    const diffCount = await computeAndRecordFieldDiffs({
       drawingId: t.drawing_id,
       drawingNumber: t.drawing_number,
       trackerId: t.id,
@@ -477,17 +482,25 @@ export async function assignCoordinationTeamsAction(params: {
       action: "TEAM_ASSIGNMENT_UPDATED",
       actorId: user.id,
       actorEmail: user.email || null,
+      actorDepartmentId: userDeptId,
       before: {
+        sender_department_id: t.sender_department_id,
         sender_team_ids: existingSenderTeam,
         receiver_team_ids: existingReceiverTeam,
         current_responsible_user_id: t.current_responsible_user_id,
       },
       after: {
+        sender_department_id: updates.sender_department_id !== undefined ? updates.sender_department_id : t.sender_department_id,
         sender_team_ids: finalSenderTeam,
         receiver_team_ids: finalReceiverTeam,
         current_responsible_user_id: updates.current_responsible_user_id ?? t.current_responsible_user_id,
       },
       fields: [
+        {
+          key: "sender_department_id",
+          label: "Sending Department",
+          format: (v) => (v ? dMap.get(String(v)) || String(v) : "Unassigned"),
+        },
         { key: "sender_team_ids", label: "Sender Team", format: formatUsers },
         { key: "receiver_team_ids", label: "Receiver Team", format: formatUsers },
         {
@@ -498,21 +511,23 @@ export async function assignCoordinationTeamsAction(params: {
       ],
     });
 
-    await appendAudit({
-      trackerId: t.id,
-      drawingId: t.drawing_id,
-      drawingNumber: t.drawing_number,
-      revNo: t.current_rev_no,
-      taskId: t.active_task_id,
-      previousStatus: t.coordination_status_code,
-      newStatus: t.coordination_status_code,
-      action: "TEAM_ASSIGNMENT_UPDATED",
-      actorId: user.id,
-      actorEmail: user.email,
-      prevUserId: t.current_responsible_user_id,
-      newUserId: updates.current_responsible_user_id ?? t.current_responsible_user_id,
-      details: { senderTeamCount: finalSenderTeam.length, receiverTeamCount: finalReceiverTeam.length },
-    });
+    if (diffCount > 0) {
+      await appendAudit({
+        trackerId: t.id,
+        drawingId: t.drawing_id,
+        drawingNumber: t.drawing_number,
+        revNo: t.current_rev_no,
+        taskId: t.active_task_id,
+        previousStatus: t.coordination_status_code,
+        newStatus: t.coordination_status_code,
+        action: "TEAM_ASSIGNMENT_UPDATED",
+        actorId: user.id,
+        actorEmail: user.email,
+        prevUserId: t.current_responsible_user_id,
+        newUserId: updates.current_responsible_user_id ?? t.current_responsible_user_id,
+        details: { senderTeamCount: finalSenderTeam.length, receiverTeamCount: finalReceiverTeam.length },
+      });
+    }
 
     return { success: true };
   } catch (err: any) {
@@ -561,30 +576,20 @@ export async function transferDesignTaskDepartmentAction(params: {
         ? params.receiverLeadUserId
         : nextReceiverTeam[0] || null;
 
+    const nextNote = params.transferScopeNote !== undefined ? params.transferScopeNote : t.transfer_scope_note;
     const nextStatus = deptChanged && !["AWAITING_APPROVAL", "RETURNED_FOR_REVISION"].includes(t.coordination_status_code)
       ? "AWAITING_DRAWING_RECEIPT"
       : t.coordination_status_code;
 
-    await supabaseAdmin
-      .from("drawing_coordination_tracker")
-      .update({
-        receiving_department_id: params.receivingDepartmentId,
-        current_responsible_department_id: params.receivingDepartmentId,
-        receiver_team_ids: nextReceiverTeam,
-        current_responsible_user_id: nextLead,
-        transfer_scope_note: params.transferScopeNote !== undefined ? params.transferScopeNote : t.transfer_scope_note,
-        reapproval_required_on_revision:
-          params.reapprovalRequiredOnRevision !== undefined
-            ? params.reapprovalRequiredOnRevision
-            : Boolean(t.reapproval_required_on_revision),
-        coordination_status_code: nextStatus,
-        pending_action: nextReceiverTeam.length === 0 ? "Assign Receiver Team & View Drawing" : "View Drawing to Confirm Receipt",
-        last_handover_at: nowIso,
-        updated_at: nowIso,
-      })
-      .eq("id", t.id);
+    const usersAll = await getDesignModuleUsers({ includeInactive: true });
+    const uMap = new Map(usersAll.map((u) => [u.id, u.fullName || u.email]));
+    const formatUsers = (v: unknown) => {
+      const arr = Array.isArray(v) ? v : [];
+      return arr.length ? arr.map((id) => uMap.get(String(id)) || String(id)).join(", ") : "Unassigned";
+    };
+    const actorDeptId = await resolveUserDesignDepartmentId(user.id);
 
-    await computeAndRecordFieldDiffs({
+    const diffCount = await computeAndRecordFieldDiffs({
       drawingId: t.drawing_id,
       drawingNumber: t.drawing_number,
       trackerId: t.id,
@@ -595,22 +600,52 @@ export async function transferDesignTaskDepartmentAction(params: {
       reason: params.transferScopeNote || null,
       actorId: user.id,
       actorEmail: user.email || null,
+      actorDepartmentId: actorDeptId,
       before: {
         receiving_department_id: t.receiving_department_id,
+        receiver_team_ids: Array.isArray(t.receiver_team_ids) ? t.receiver_team_ids : [],
+        current_responsible_user_id: t.current_responsible_user_id,
         coordination_status_code: t.coordination_status_code,
         transfer_scope_note: t.transfer_scope_note,
       },
       after: {
         receiving_department_id: params.receivingDepartmentId,
+        receiver_team_ids: nextReceiverTeam,
+        current_responsible_user_id: nextLead,
         coordination_status_code: nextStatus,
-        transfer_scope_note: params.transferScopeNote !== undefined ? params.transferScopeNote : t.transfer_scope_note,
+        transfer_scope_note: nextNote,
       },
       fields: [
         { key: "receiving_department_id", label: "In-Scope Department", format: (v) => (v ? deptMap.get(String(v)) || String(v) : "Unassigned") },
+        { key: "receiver_team_ids", label: "Receiver Team", format: formatUsers },
+        { key: "current_responsible_user_id", label: "Responsible Lead", format: (v) => (v ? uMap.get(String(v)) || String(v) : "Unassigned") },
         { key: "coordination_status_code", label: "Workflow Status" },
         { key: "transfer_scope_note", label: "Transfer Scope Note" },
       ],
     });
+
+    if (diffCount === 0 && !deptChanged) {
+      return { success: true };
+    }
+
+    await supabaseAdmin
+      .from("drawing_coordination_tracker")
+      .update({
+        receiving_department_id: params.receivingDepartmentId,
+        current_responsible_department_id: params.receivingDepartmentId,
+        receiver_team_ids: nextReceiverTeam,
+        current_responsible_user_id: nextLead,
+        transfer_scope_note: nextNote,
+        reapproval_required_on_revision:
+          params.reapprovalRequiredOnRevision !== undefined
+            ? params.reapprovalRequiredOnRevision
+            : Boolean(t.reapproval_required_on_revision),
+        coordination_status_code: nextStatus,
+        pending_action: nextReceiverTeam.length === 0 ? "Assign Receiver Team & View Drawing" : "View Drawing to Confirm Receipt",
+        last_handover_at: nowIso,
+        updated_at: nowIso,
+      })
+      .eq("id", t.id);
 
     await appendAudit({
       trackerId: t.id,
@@ -1038,6 +1073,27 @@ export async function closeDrawingCoordinationAction(params: {
       actorEmail: user.email,
       details: { remarks: params.remarks || null },
     });
+    await recordDesignFieldAudit([
+      {
+        drawingId: t.drawing_id,
+        drawingNumber: t.drawing_number,
+        trackerId: t.id,
+        taskId: t.active_task_id,
+        revisionNo: t.current_rev_no,
+        entityType: "COORDINATION",
+        action: "COORDINATION_CLOSED",
+        fieldName: "coordination_status_code",
+        fieldLabel: "Workflow Status",
+        oldValue: prev,
+        newValue: "CLOSED",
+        oldDisplay: prev,
+        newDisplay: "Closed",
+        reason: params.remarks || null,
+        actorId: user.id,
+        actorEmail: user.email || null,
+        actorDepartmentId: await resolveUserDesignDepartmentId(user.id),
+      },
+    ]);
     await notifyDrawingEvent("Drawing Task Closed", t.drawing_id, user.id, {
       remarks: params.remarks || undefined,
     }).catch(() => {});
@@ -1079,6 +1135,53 @@ export async function updateCoordinationScheduleAction(params: {
         .maybeSingle();
       if (!dept) throw new Error("That receiving department doesn't exist.");
       nextDept = dept.id;
+    }
+
+    const { data: allDepts } = await supabaseAdmin.from("design_departments").select("id, name");
+    const deptNameMap = new Map((allDepts || []).map((d: any) => [d.id, d.name]));
+    const fmtScheduleDate = (v: unknown) => (v ? formatTenantDate(String(v), { withTime: true }) : "—");
+    const actorDeptId = await resolveUserDesignDepartmentId(user.id);
+
+    const diffCount = await computeAndRecordFieldDiffs({
+      drawingId: t.drawing_id,
+      drawingNumber: t.drawing_number,
+      trackerId: t.id,
+      taskId: t.active_task_id,
+      revisionNo: t.current_rev_no,
+      entityType: "COORDINATION",
+      action: "SCHEDULE_AND_HANDOVER_UPDATED",
+      actorId: user.id,
+      actorEmail: user.email || null,
+      actorDepartmentId: actorDeptId,
+      before: {
+        receiving_department_id: t.receiving_department_id,
+        next_check_interval_code: t.next_check_interval_code,
+        next_check_at: t.next_check_at,
+        next_creation_interval_code: t.next_creation_interval_code,
+        next_creation_at: t.next_creation_at,
+      },
+      after: {
+        receiving_department_id: nextDept,
+        next_check_interval_code: checkCfg.code,
+        next_check_at: nextCheckAt,
+        next_creation_interval_code: creationCfg.code,
+        next_creation_at: nextCreationAt,
+      },
+      fields: [
+        {
+          key: "receiving_department_id",
+          label: "In-Scope Department",
+          format: (v) => (v ? deptNameMap.get(String(v)) || String(v) : "Unassigned"),
+        },
+        { key: "next_check_interval_code", label: "Next Check Cadence" },
+        { key: "next_check_at", label: "SLA / Next Check Date", format: fmtScheduleDate },
+        { key: "next_creation_interval_code", label: "Next Task Cadence" },
+        { key: "next_creation_at", label: "Next Task Creation Date", format: fmtScheduleDate },
+      ],
+    });
+
+    if (diffCount === 0) {
+      return { success: true };
     }
 
     await supabaseAdmin

@@ -2347,6 +2347,8 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                 {(() => {
                   const extInfo = extractDateExtension(requirement);
                   const isAlreadyExtended = Boolean(extInfo?.isExtended);
+                  const hasSavedStartDate = Boolean(toISTDateString(requirement.start_date));
+                  const hasSavedDueDate = Boolean(toISTDateString(requirement.due_date || requirement.expected_completion_date));
                   const displayStartDate = isAlreadyExtended
                     ? (extInfo?.originalStartDate || requirement.start_date)
                     : (formData.start_date || requirement.start_date);
@@ -2372,7 +2374,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                             <Calendar className="w-3.5 h-3.5 text-accent-soft-text" />
                             {isAlreadyExtended ? "Original start date" : "Start date"} <span className="text-danger">*</span>
                           </span>
-                          {editTimelines && !isAlreadyExtended ? (
+                          {editTimelines && !isAlreadyExtended && !hasSavedStartDate ? (
                             <AppInput type="date" value={formData.start_date} onChange={(e) => handleDateChange('start_date', e.target.value)} className="w-full" />
                           ) : (
                             <span className="theme-data-value text-foreground truncate tabular">
@@ -2383,10 +2385,10 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
 
                         <div className="flex flex-col p-3.5 rounded-xl bg-surface border border-border justify-center min-h-[76px]">
                           <span className="text-[12.5px] font-medium tracking-normal mb-1.5 text-muted flex items-center gap-1.5">
-                            <Calendar className="w-3.5 h-3.5 text-accent-soft-text" />
+                            <Calendar className="w-3.5 w-3.5 text-accent-soft-text" />
                             {isAlreadyExtended ? "Original due date" : "Due date"} <span className="text-danger">*</span>
                           </span>
-                          {editTimelines && !isAlreadyExtended ? (
+                          {editTimelines && !isAlreadyExtended && !hasSavedDueDate ? (
                             <AppInput type="date" min={formData.start_date || undefined} value={formData.due_date} onChange={(e) => handleDateChange('due_date', e.target.value)} className="w-full" />
                           ) : (
                             <span className="theme-data-value text-foreground truncate tabular">
