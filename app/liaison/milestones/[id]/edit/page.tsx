@@ -1,0 +1,45 @@
+import React from "react";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { BackButton } from "@/components/liaison/BackButton";
+import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
+import { MilestoneEditorPage } from "@/components/liaison/MilestoneEditorPage";
+import { getLiaisonContext, getLiaisonLookups, getLiaisonMilestone } from "@/lib/actions/liaison";
+
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const res = await getLiaisonMilestone(id);
+  return { title: `${res.success ? `${res.data.case_no} ${res.data.title}` : "Milestone"} · Edit · Chandak Workspace` };
+}
+
+export default async function EditLiaisonMilestonePage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const [ctx, lookups, res] = await Promise.all([getLiaisonContext(), getLiaisonLookups(), getLiaisonMilestone(id)]);
+  if (!ctx.success) return <ErrorState message={ctx.error} />;
+  if (!lookups.success) return <ErrorState message={lookups.error} />;
+  if (!res.success) return <EmptyState title="Milestone not found" description={res.error} />;
+  const perms = ctx.data.permissions;
+  if (!perms.includes("LIAISON_CASE_EDIT") && !perms.includes("LIAISON_MANAGE")) return <EmptyState kind="empty" title="Your role cannot edit milestones" description="Ask your liaison admin for “Edit milestones, cases and their stages”." />;
+  const m = res.data;
+  return (
+    <div className="mx-auto max-w-6xl space-y-4">
+      <BackButton fallback={`/liaison/cases/${m.id}`} />
+      <PageHeader
+        title={`Edit ${m.case_no}`}
+        description={m.title}
+        breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Milestones", href: "/liaison/milestones" }, { label: m.case_no, href: `/liaison/cases/${m.id}` }, { label: "Edit" }]}
+      />
+      <MilestoneEditorPage
+        milestone={m}
+        me={ctx.data.userId}
+        projects={lookups.data.projects.map((p) => ({ id: p.id, name: p.name }))}
+        subProjects={lookups.data.subProjects}
+        types={lookups.data.types.map((t) => ({ id: t.id, name: t.name }))}
+        authorities={lookups.data.authorities.map((a) => ({ id: a.id, name: a.name }))}
+        people={lookups.data.people.map((p) => ({ id: p.id, name: p.name }))}
+        templates={[]}
+      />
+    </div>
+  );
+}
