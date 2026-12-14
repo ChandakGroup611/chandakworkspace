@@ -3153,6 +3153,8 @@ export interface TemplateStageInput {
   needs_approval?: boolean;
   /** Who usually owns this stage; copied to new cases. */
   default_owner_id?: string | null;
+  /** Who usually approves this stage, when it needs approval; filled in on Create milestone. */
+  default_approver_id?: string | null;
   /** Earlier stages (by position, from 1) that must finish first. */
   depends_on_seqs?: number[];
 }
@@ -3202,7 +3204,7 @@ export async function listLiaisonTemplates(): Promise<Result<{ templates: Templa
       is_active: t.is_active,
       stages: (stages.data || [])
         .filter((x) => x.template_id === t.id)
-        .map((x) => ({ seq: x.seq, name: x.name, responsible_party: x.responsible_party, authority_id: x.authority_id, default_days: x.default_days, start_offset_days: x.start_offset_days ?? null, unscheduled: Boolean(x.unscheduled), is_milestone: x.is_milestone, needs_approval: x.needs_approval, default_owner_id: x.default_owner_id ?? null, depends_on_seqs: Array.isArray(x.depends_on_seqs) ? x.depends_on_seqs.map(Number) : [] })),
+        .map((x) => ({ seq: x.seq, name: x.name, responsible_party: x.responsible_party, authority_id: x.authority_id, default_days: x.default_days, start_offset_days: x.start_offset_days ?? null, unscheduled: Boolean(x.unscheduled), is_milestone: x.is_milestone, needs_approval: x.needs_approval, default_owner_id: x.default_owner_id ?? null, default_approver_id: x.needs_approval ? x.default_approver_id ?? null : null, depends_on_seqs: Array.isArray(x.depends_on_seqs) ? x.depends_on_seqs.map(Number) : [] })),
       documents: (docs.data || []).filter((x) => x.template_id === t.id).map((x) => ({ seq: x.seq, name: x.name, party: x.party, stage_seq: x.stage_seq })),
       risks: (risks.data || []).filter((x) => x.template_id === t.id).map((x) => ({ seq: x.seq, risk: x.risk, mitigation: x.mitigation, impact: x.impact })),
       cases_using: (cases.data || []).filter((c) => c.template_id === t.id).length,
@@ -3228,10 +3230,14 @@ export async function saveLiaisonTemplate(
   const newSeq = new Map(named.map((st, i) => [st.inputSeq, i + 1]));
   const stages = named.map((st) => ({ ...st, depends_on_seqs: Array.from(new Set((st.depends_on_seqs || []).map((d) => newSeq.get(Number(d))).filter((d): d is number => !!d))).sort((a, b) => a - b) }));
   if (!stages.length) return fail("Add at least one stage.");
-  const people = stages.some((st) => st.default_owner_id) ? await liaisonPeople() : [];
+  for (const st of stages) if (!st.needs_approval) st.default_approver_id = null;
+  const people = stages.some((st) => st.default_owner_id || st.default_approver_id) ? await liaisonPeople() : [];
   for (const [i, st] of stages.entries()) {
     if (st.depends_on_seqs.some((d) => d >= i + 1)) return fail(`Stage ${i + 1}: it can depend only on stages above it.`);
     if (st.default_owner_id && !people.some((p) => p.id === st.default_owner_id)) return fail(`Stage ${i + 1}: choose an owner who has access to Liaison.`);
+    if (st.default_approver_id && !(people.some((p) => p.id === st.default_approver_id) && (await canLiaison(st.default_approver_id, "LIAISON_STAGE_APPROVE")))) {
+      return fail(`Stage ${i + 1}: the approver's role cannot approve stages. Choose someone else, or give their role "Approve milestone stages".`);
+    }
   }
   for (const [i, st] of stages.entries()) {
     const d = Number(st.default_days);
@@ -3262,6 +3268,8 @@ export async function saveLiaisonTemplate(
     if (error) return fail(error.message);
   }
   const useLinks = stages.some((st) => st.default_owner_id || st.depends_on_seqs.length);
+  // Sent only when a stage names an approver, so routes still save before its script has run.
+  const useApprover = stages.some((st) => st.default_approver_id);
   const ins = await supabaseAdmin.from("liaison_template_stages").insert(
     stages.map((st, i) => ({
       template_id: t,
@@ -3277,6 +3285,7 @@ export async function saveLiaisonTemplate(
       // Only sent when used, so templates still save before the stage-owner script has run. When
       // sent, every row carries both keys: a bulk insert fills a missing key with null, not the default.
       ...(useLinks ? { default_owner_id: st.default_owner_id || null, depends_on_seqs: st.depends_on_seqs } : {}),
+      ...(useApprover ? { default_approver_id: st.default_approver_id || null } : {}),
     }))
   );
   if (ins.error) return fail(ins.error.message);

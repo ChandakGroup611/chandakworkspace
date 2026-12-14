@@ -88,9 +88,9 @@ export function NewCaseButton({ lookups, me, initialOpen = false, initialProject
                   {opts(lookups.types.map((t) => ({ id: t.id, label: t.name })), "Choose a type")}
                 </select>
               </Field>
-              <Field label="Process template" hint="Copies its stages with planned dates, documents and risks">
+              <Field label="Saved route" hint="Copies its stages with planned dates, documents and risks">
                 <select className={fieldClass} value={f.template_id} onChange={(e) => set("template_id", e.target.value)}>
-                  {opts(templates.map((t) => ({ id: t.id, label: t.name })), "No template, add stages later")}
+                  {opts(templates.map((t) => ({ id: t.id, label: t.name })), "No saved route, add stages later")}
                 </select>
               </Field>
               <Field label="Owner">

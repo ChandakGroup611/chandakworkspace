@@ -297,14 +297,15 @@ export function MilestoneEditorPage({
           planned_end: pe,
           depends_on: deps,
           is_milestone: Boolean(x.is_milestone),
-          needs_approval: false,
+          needs_approval: Boolean(x.needs_approval),
+          approver_id: x.needs_approval ? s(x.default_approver_id) : "",
           documents: t.documents.filter((doc) => doc.stage_seq === x.seq).map((doc) => ({ key: newKey(), id: null, name: doc.name, status: null })),
         };
       });
     if (!stages.length) return;
     setD((p) => ({ ...p, title: p.title || t.name, liaison_type_id: p.liaison_type_id || s(t.liaison_type_id), stages }));
     setOpen(null);
-    toast.info(`${stages.length} stages copied from "${t.name}". Check each date and owner, and tick approval where needed.`);
+    toast.info(`${stages.length} stages filled from "${t.name}". Change anything you need before you save.`);
   }
 
   const subs = subProjects.filter((x) => x.project_id === d.project_id);

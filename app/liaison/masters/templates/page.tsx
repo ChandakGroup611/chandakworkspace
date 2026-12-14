@@ -5,7 +5,7 @@ import { TemplatesClient } from "@/components/liaison/TemplatesClient";
 import { getLiaisonContext, getLiaisonLookups, listLiaisonTemplates } from "@/lib/actions/liaison";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Liaison process templates · Chandak Workspace" };
+export const metadata = { title: "Saved routes · Liaison · Chandak Workspace" };
 
 export default async function LiaisonTemplatesPage() {
   const [ctx, res, lookups] = await Promise.all([getLiaisonContext(), listLiaisonTemplates(), getLiaisonLookups()]);
@@ -15,9 +15,9 @@ export default async function LiaisonTemplatesPage() {
   return (
     <div className="space-y-4 pb-6">
       <PageHeader
-        title="Process templates"
+        title="Saved routes"
         description="The stages, documents and risks a new case starts with."
-        breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Masters", href: "/liaison/masters" }, { label: "Templates" }]}
+        breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Masters", href: "/liaison/masters" }, { label: "Saved routes" }]}
       />
       <TemplatesClient
         templates={res.data.templates}

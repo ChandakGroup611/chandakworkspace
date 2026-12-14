@@ -6,18 +6,18 @@ import { TemplateEditorPage } from "@/components/liaison/TemplateEditorPage";
 import { getLiaisonContext, getLiaisonLookups } from "@/lib/actions/liaison";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "New process template · Chandak Workspace" };
+export const metadata = { title: "New saved route · Chandak Workspace" };
 
 export default async function NewLiaisonTemplatePage() {
   const [ctx, lookups] = await Promise.all([getLiaisonContext(), getLiaisonLookups()]);
   if (!ctx.success) return <ErrorState message={ctx.error} />;
   if (!lookups.success) return <ErrorState message={lookups.error} />;
   const can = ctx.data.permissions.includes("LIAISON_MASTERS") || ctx.data.permissions.includes("LIAISON_MANAGE");
-  if (!can) return <EmptyState kind="empty" title="Your role cannot change templates" description="Ask your liaison admin to add it." />;
+  if (!can) return <EmptyState kind="empty" title="Your role cannot change saved routes" description="Ask your liaison admin to add it." />;
   return (
     <div className="mx-auto max-w-6xl space-y-4">
       <BackButton fallback="/liaison/masters/templates" />
-      <PageHeader title="New template" breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Masters", href: "/liaison/masters" }, { label: "Templates", href: "/liaison/masters/templates" }, { label: "New template" }]} />
+      <PageHeader title="New saved route" breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Masters", href: "/liaison/masters" }, { label: "Saved routes", href: "/liaison/masters/templates" }, { label: "New saved route" }]} />
       <TemplateEditorPage
         template={null}
         types={lookups.data.types.map((t) => ({ id: t.id, name: t.name }))}

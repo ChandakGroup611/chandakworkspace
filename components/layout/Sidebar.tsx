@@ -351,7 +351,7 @@ const liaisonNavGroups: NavGroup[] = [
     label: "Setup",
     items: [
       { label: "Masters", href: "/liaison/masters", icon: Database, permission: "LIAISON_VIEW" },
-      { label: "Process templates", href: "/liaison/masters/templates", icon: ListChecks, permission: "LIAISON_VIEW" },
+      { label: "Saved routes", href: "/liaison/masters/templates", icon: ListChecks, permission: "LIAISON_VIEW" },
       { label: "Recycle bin", href: "/liaison/recycle-bin", icon: Trash2, permission: ["LIAISON_DELETE", "LIAISON_TASK_DELETE"] },
       { label: "Settings", href: "/liaison/settings", icon: Settings, permission: "LIAISON_MANAGE" },
       { label: "Access & roles", href: "/liaison/settings/rbac", icon: Key, permission: "LIAISON_MANAGE" },
