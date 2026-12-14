@@ -27,6 +27,14 @@ export interface TicketReportRow {
   creator_name: string;
   assigned_to: string;
   due_date: string | null;
+  original_start_date: string | null;
+  original_end_date: string | null;
+  extended_start_date: string | null;
+  extended_end_date: string | null;
+  extended_days: number;
+  extension_count: number;
+  last_extended_at: string | null;
+  last_extended_by_name: string | null;
   created_at: string | null;
   updated_at: string | null;
   age_days: number | null;
@@ -37,6 +45,7 @@ const REPORT_MAX_PAGES = 10; // up to 10,000 tickets per report
 
 const REPORT_SELECT = `
   id, code, title, description, scope_type, custom_fields, due_date, created_at, updated_at,
+  original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by,
   creator:user_master!fk_tickets_creator(full_name),
   assignee:user_master!fk_tickets_assignee(full_name),
   department:departments(name),
@@ -90,6 +99,18 @@ export async function generateTicketReportData(): Promise<{ rows: TicketReportRo
     const subcategories = nameMap(subcatRes.data);
     const issueTypes = nameMap(typeRes.data);
 
+    const extUserIds = Array.from(new Set(all.map((t: any) => t?.last_extended_by).filter(Boolean)));
+    const extUserMap = new Map<string, string>();
+    if (extUserIds.length > 0) {
+      const { data: extUsers } = await supabaseAdmin
+        .from("user_master")
+        .select("id, full_name")
+        .in("id", extUserIds);
+      (extUsers || []).forEach((u: any) => {
+        if (u?.id && u?.full_name) extUserMap.set(u.id, u.full_name);
+      });
+    }
+
     const now = Date.now();
     const rows: TicketReportRow[] = all.map((t: any) => {
       const custom = t.custom_fields || {};
@@ -113,6 +134,14 @@ export async function generateTicketReportData(): Promise<{ rows: TicketReportRo
         creator_name: t.creator?.full_name || "",
         assigned_to: t.assignee?.full_name || "Unassigned",
         due_date: t.due_date || null,
+        original_start_date: t.original_start_date || null,
+        original_end_date: t.original_end_date || null,
+        extended_start_date: t.extended_start_date || null,
+        extended_end_date: t.extended_end_date || null,
+        extended_days: Number(t.extended_days || 0),
+        extension_count: Number(t.extension_count || 0),
+        last_extended_at: t.last_extended_at || null,
+        last_extended_by_name: t.last_extended_by ? (extUserMap.get(t.last_extended_by) || null) : null,
         created_at: t.created_at || null,
         updated_at: t.updated_at || null,
         age_days: created && !isClosed ? Math.max(0, Math.floor((now - created) / 86_400_000)) : null,

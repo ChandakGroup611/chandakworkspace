@@ -17,6 +17,7 @@ import { getModuleRole, isSuperAdmin } from "@/lib/permissions/module-access";
 import { getModuleScopedUsers } from "@/lib/permissions/module-users";
 import { canLiaison, type LiaisonPermission } from "@/lib/permissions/modules/liaison";
 import { addDaysYYYYMMDD, todayIST, formatTenantDate, toISTDateString } from "@/lib/utils/date-utils";
+import { computeDateExtensionPayload } from "@/lib/utils/date-extension";
 import {
   AUTHORITY_TYPES,
   BIN_LABEL,
@@ -732,12 +733,21 @@ export async function listLiaisonTasks(filters: TaskFilters = {}): Promise<Resul
 
   const [{ data, error }, settings] = await Promise.all([allRows<Record<string, unknown>>((from, to) => build().range(from, to)), readSettings()]);
   if (error) return fail(error);
+  const extUserIds = Array.from(new Set(data.map((r) => r?.last_extended_by as string | null).filter(Boolean))) as string[];
+  const extUserMap = new Map<string, string>();
+  for (let i = 0; i < extUserIds.length; i += 300) {
+    const { data: extUsers } = await supabaseAdmin.from("user_master").select("id, full_name").in("id", extUserIds.slice(i, i + 300));
+    (extUsers || []).forEach((u: { id: string; full_name: string | null }) => {
+      if (u?.id && u?.full_name) extUserMap.set(String(u.id), String(u.full_name));
+    });
+  }
   const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
   const rows: TaskListRow[] = data.map((r: Record<string, unknown>) => {
     const t = r as unknown as LiaisonTask;
     const needs = approvalRequired(t, settings);
     return {
       ...t,
+      last_extended_by_name: t.last_extended_by ? extUserMap.get(String(t.last_extended_by)) || null : null,
       project_name: one(r.project as { name: string } | null)?.name || "—",
       owner_name: one(r.owner as { full_name: string } | null)?.full_name || "—",
       authority_name: one(r.authority as { name: string } | null)?.name || null,
@@ -818,8 +828,14 @@ export async function getLiaisonTask(id: string): Promise<Result<TaskDetail>> {
     }
   }
 
+  let last_extended_by_name: string | null = null;
+  if (task.last_extended_by) {
+    const { data: extActor } = await supabaseAdmin.from("user_master").select("full_name").eq("id", task.last_extended_by).maybeSingle();
+    if (extActor?.full_name) last_extended_by_name = String(extActor.full_name);
+  }
+
   return ok({
-    task: task as LiaisonTask,
+    task: { ...(task as LiaisonTask), last_extended_by_name },
     display,
     comments: (comments.data || []).map((c: Record<string, unknown>) => {
       const a = c.author as { full_name?: string } | { full_name?: string }[] | null;
@@ -941,6 +957,10 @@ export async function updateLiaisonTask(id: string, patch: Partial<TaskInput>, r
 
   const changed = Object.keys(values).filter((k) => !sameValue(values[k], current[k]));
   if (!changed.length) return ok({ changed: 0 });
+
+  if (Number(current.extension_count || 0) > 0 && (changed.includes("start_date") || changed.includes("due_date"))) {
+    return fail("Original dates are locked after extension. Use Extend due date on the task page.");
+  }
 
   const projectId = String(values.project_id ?? current.project_id);
   if (projectId !== current.project_id && (!inScope(ctx, projectId) || !(await canLiaison(ctx.userId, "LIAISON_TASK_EDIT", { project_id: projectId })))) {
@@ -1272,6 +1292,14 @@ export interface CaseRow {
   status: string;
   priority: string;
   target_date: string | null;
+  original_start_date: string | null;
+  original_end_date: string | null;
+  extended_start_date: string | null;
+  extended_end_date: string | null;
+  extended_days: number;
+  extension_count: number;
+  last_extended_at: string | null;
+  last_extended_by_name: string | null;
   stages_total: number;
   stages_done: number;
   current_stage: string | null;
@@ -1284,12 +1312,20 @@ export async function listLiaisonCases(): Promise<Result<CaseRow[]>> {
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   let q = supabaseAdmin
     .from("liaison_cases")
-    .select("id, case_no, title, project_id, status, priority, target_date, project:liaison_projects(name), type:liaison_types(name), owner:user_master!liaison_cases_owner_id_fkey(full_name)")
+    .select("id, case_no, title, project_id, status, priority, target_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by, project:liaison_projects(name), type:liaison_types(name), owner:user_master!liaison_cases_owner_id_fkey(full_name)")
     .eq("is_deleted", false)
     .order("case_no");
   if (ctx.projectIds) q = q.in("project_id", ctx.projectIds.length ? ctx.projectIds : ["00000000-0000-0000-0000-000000000000"]);
   const { data, error } = await q;
   if (error) return fail(error.message);
+  const extIds = Array.from(new Set((data || []).map((c: any) => c?.last_extended_by).filter(Boolean)));
+  const extMap = new Map<string, string>();
+  if (extIds.length > 0) {
+    const { data: extUsers } = await supabaseAdmin.from("user_master").select("id, full_name").in("id", extIds);
+    (extUsers || []).forEach((u: any) => {
+      if (u?.id && u?.full_name) extMap.set(String(u.id), String(u.full_name));
+    });
+  }
   const ids = (data || []).map((c) => c.id);
   const none = ["00000000-0000-0000-0000-000000000000"];
   const [stages, tasks] = await Promise.all([
@@ -1314,6 +1350,14 @@ export async function listLiaisonCases(): Promise<Result<CaseRow[]>> {
         status: String(c.status),
         priority: String(c.priority),
         target_date: (c.target_date as string) || null,
+        original_start_date: (c.original_start_date as string) || null,
+        original_end_date: (c.original_end_date as string) || null,
+        extended_start_date: (c.extended_start_date as string) || null,
+        extended_end_date: (c.extended_end_date as string) || null,
+        extended_days: Number(c.extended_days || 0),
+        extension_count: Number(c.extension_count || 0),
+        last_extended_at: (c.last_extended_at as string) || null,
+        last_extended_by_name: c.last_extended_by ? (extMap.get(String(c.last_extended_by)) || null) : null,
         stages_total: st.length,
         stages_done: done.length,
         current_stage: current ? `${current.seq}. ${current.name}` : null,
@@ -1492,6 +1536,9 @@ export async function updateLiaisonCase(id: string, patch: CaseEditInput, reason
   }
   const changed = Object.keys(v).filter((k) => !sameValue(v[k], c[k]));
   if (!changed.length) return ok({ changed: 0 });
+  if (Number((c as any).extension_count || 0) > 0 && (changed.includes("start_date") || changed.includes("target_date"))) {
+    return fail("Original dates are locked after extension. Use Extend target date instead.");
+  }
   const why = (reason || "").trim();
   if (changed.includes("target_date") && c.target_date && !why) return fail("Give a reason for moving the target date.");
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
@@ -1613,6 +1660,14 @@ export interface CaseDetail {
     actual_start: string | null;
     authority_id: string | null;
     remarks: string | null;
+    original_start_date: string | null;
+    original_end_date: string | null;
+    extended_start_date: string | null;
+    extended_end_date: string | null;
+    extended_days: number;
+    extension_count: number;
+    last_extended_at: string | null;
+    last_extended_by_name: string | null;
   }[];
   tasks: TaskListRow[];
   history: CaseHistoryRow[];
@@ -1647,9 +1702,21 @@ export async function getLiaisonCase(id: string): Promise<Result<CaseDetail>> {
       .limit(200),
     readSettings(),
   ]);
+  const extActorIds = Array.from(
+    new Set(
+      [c.last_extended_by, ...(stages.data || []).map((s: any) => s?.last_extended_by)].filter(Boolean)
+    )
+  );
+  const extActorMap = new Map<string, string>();
+  if (extActorIds.length > 0) {
+    const { data: extUsers } = await supabaseAdmin.from("user_master").select("id, full_name").in("id", extActorIds);
+    (extUsers || []).forEach((u: any) => {
+      if (u?.id && u?.full_name) extActorMap.set(String(u.id), String(u.full_name));
+    });
+  }
   const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
   return ok({
-    case: c,
+    case: { ...c, last_extended_by_name: c.last_extended_by ? (extActorMap.get(String(c.last_extended_by)) || null) : null },
     project_name: one(c.project as { name: string } | null)?.name || "—",
     type_name: one(c.type as { name: string } | null)?.name || null,
     owner_name: one(c.owner as { full_name: string } | null)?.full_name || null,
@@ -1670,6 +1737,14 @@ export async function getLiaisonCase(id: string): Promise<Result<CaseDetail>> {
       actual_start: (s.actual_start as string) || null,
       authority_id: (s.authority_id as string) || null,
       remarks: (s.remarks as string) || null,
+      original_start_date: (s.original_start_date as string) || null,
+      original_end_date: (s.original_end_date as string) || null,
+      extended_start_date: (s.extended_start_date as string) || null,
+      extended_end_date: (s.extended_end_date as string) || null,
+      extended_days: Number(s.extended_days || 0),
+      extension_count: Number(s.extension_count || 0),
+      last_extended_at: (s.last_extended_at as string) || null,
+      last_extended_by_name: s.last_extended_by ? (extActorMap.get(String(s.last_extended_by)) || null) : null,
     })),
     tasks: tasks.success ? tasks.data : [],
     history: (history.data || []) as CaseHistoryRow[],
@@ -1785,6 +1860,8 @@ async function stageCaseContext(ctx: LiaisonContext, caseId: string, perm: Liais
 
 /** Keeps the case's target date at the latest planned end. */
 async function syncCaseTarget(caseId: string) {
+  const { data: caseRow } = await supabaseAdmin.from("liaison_cases").select("extension_count").eq("id", caseId).maybeSingle();
+  if (Number((caseRow as any)?.extension_count || 0) > 0) return;
   const { data } = await supabaseAdmin.from("liaison_case_stages").select("planned_end").eq("case_id", caseId);
   const target = (data || []).reduce<string | null>((m, x) => (x.planned_end && (!m || x.planned_end > m) ? x.planned_end : m), null);
   if (target) await supabaseAdmin.from("liaison_cases").update({ target_date: target, updated_at: new Date().toISOString() }).eq("id", caseId);
@@ -1824,6 +1901,9 @@ export async function editLiaisonStage(stageId: string, input: StageInput, reaso
   if (err) return fail(err);
   const changed = Object.keys(v).filter((k) => !sameValue(v[k], s[k]));
   if (!changed.length) return ok({ changed: 0 });
+  if (Number((s as any).extension_count || 0) > 0 && (changed.includes("planned_start") || changed.includes("planned_end"))) {
+    return fail("Original planned dates are locked after extension. Use Extend plan end instead.");
+  }
   const planChange = changed.some((k) => STAGE_PLAN_FIELDS.includes(k));
   const c = await stageCaseContext(ctx, s.case_id, planChange ? "LIAISON_CASE_EDIT" : "LIAISON_STAGE_UPDATE");
   if (typeof c === "string") return fail(c);
@@ -1998,6 +2078,21 @@ export async function saveLiaisonMaster(kind: MasterKind, payload: Record<string
 
   if (kind !== "types") v.updated_at = new Date().toISOString();
   if (id) {
+    if (kind === "projects") {
+      const { data: curProj } = await supabaseAdmin
+        .from("liaison_projects")
+        .select("extension_count, start_date, target_date")
+        .eq("id", id)
+        .eq("is_deleted", false)
+        .maybeSingle();
+      if (Number((curProj as any)?.extension_count || 0) > 0) {
+        const startMoved = "start_date" in v && !sameValue(v.start_date, curProj?.start_date);
+        const targetMoved = "target_date" in v && !sameValue(v.target_date, curProj?.target_date);
+        if (startMoved || targetMoved) {
+          return fail("Original project dates are locked after extension.");
+        }
+      }
+    }
     const { error } = await supabaseAdmin.from(table).update(v).eq("id", id).eq("is_deleted", false);
     if (error) return fail(error.code === "23505" ? "That name or code is already used." : error.message);
     revalidatePath("/liaison/masters");
@@ -2963,7 +3058,7 @@ export async function archiveLiaisonTemplate(id: string): Promise<Result<{ id: s
 /* ------------------------------------------------------------------ */
 
 export interface LiaisonReports {
-  stages: { case_id: string; case_no: string; case_title: string; project_name: string; seq: number; name: string; responsible_party: string | null; status: string; planned_start: string | null; planned_end: string | null; actual_end: string | null; delay_days: number | null }[];
+  stages: { case_id: string; case_no: string; case_title: string; project_name: string; seq: number; name: string; responsible_party: string | null; status: string; planned_start: string | null; planned_end: string | null; actual_end: string | null; delay_days: number | null; original_start_date: string | null; original_end_date: string | null; extended_start_date: string | null; extended_end_date: string | null; extended_days: number; extension_count: number; last_extended_at: string | null; last_extended_by_name: string | null }[];
   letters: { case_id: string; case_no: string; direction: string; ref_no: string | null; letter_date: string; subject: string; party: string | null; reply_due: string | null; status: string; days_overdue: number | null }[];
   payments: { case_id: string; case_no: string; case_title: string; planned: number; paid: number; gst: number; tds: number; refunded: number }[];
   followups: { case_id: string; case_no: string; held_on: string; kind: string; met_with: string | null; outcome: string; next_action: string | null; next_date: string | null }[];
@@ -2989,8 +3084,9 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
   const byId = new Map(cases.map((c) => [c.id, c]));
   const today = todayIST();
   const [stages, letters, payments, followups, risks, timelines, settings] = await Promise.all([
-    allRows<{ case_id: string; seq: number; name: string; responsible_party: string | null; status: string; planned_start: string | null; planned_end: string | null; actual_end: string | null }>((from, to) =>
-      supabaseAdmin.from("liaison_case_stages").select("case_id, seq, name, responsible_party, status, planned_start, planned_end, actual_end").in("case_id", inIds).order("case_id").order("seq").range(from, to)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    allRows<any>((from, to) =>
+      supabaseAdmin.from("liaison_case_stages").select("case_id, seq, name, responsible_party, status, planned_start, planned_end, actual_end, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by").in("case_id", inIds).order("case_id").order("seq").range(from, to)
     ),
     supabaseAdmin.from("liaison_letters").select("case_id, direction, ref_no, letter_date, subject, party, reply_due, status").eq("is_deleted", false).in("case_id", inIds).order("letter_date", { ascending: false }),
     supabaseAdmin.from("liaison_payments").select("case_id, amount, gst_rate, tds_rate, status").eq("is_deleted", false).in("case_id", inIds),
@@ -3015,6 +3111,14 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
     if (p.status === "Refunded") row.refunded += amt;
     pay.set(p.case_id, row);
   }
+  const stageExtIds = Array.from(new Set((stages.data || []).map((s: any) => s?.last_extended_by).filter(Boolean)));
+  const stageExtMap = new Map<string, string>();
+  if (stageExtIds.length > 0) {
+    const { data: extUsers } = await supabaseAdmin.from("user_master").select("id, full_name").in("id", stageExtIds);
+    (extUsers || []).forEach((u: any) => {
+      if (u?.id && u?.full_name) stageExtMap.set(String(u.id), String(u.full_name));
+    });
+  }
   return ok({
     today,
     can_export: hasPerm(ctx, "LIAISON_EXPORT"),
@@ -3022,7 +3126,28 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
       const c = byId.get(s.case_id);
       const end = s.actual_end || (s.status === "Done" || s.status === "Skipped" ? null : today);
       const delay = s.planned_end && end ? Math.max(0, dayDiff(end, s.planned_end)) : null;
-      return { case_id: s.case_id, case_no: c?.case_no || "—", case_title: c?.title || "—", project_name: c?.project_name || "—", seq: s.seq, name: s.name, responsible_party: s.responsible_party, status: s.status, planned_start: s.planned_start, planned_end: s.planned_end, actual_end: s.actual_end, delay_days: delay };
+      return {
+        case_id: s.case_id,
+        case_no: c?.case_no || "—",
+        case_title: c?.title || "—",
+        project_name: c?.project_name || "—",
+        seq: s.seq,
+        name: s.name,
+        responsible_party: s.responsible_party,
+        status: s.status,
+        planned_start: s.planned_start,
+        planned_end: s.planned_end,
+        actual_end: s.actual_end,
+        delay_days: delay,
+        original_start_date: s.original_start_date || null,
+        original_end_date: s.original_end_date || null,
+        extended_start_date: s.extended_start_date || null,
+        extended_end_date: s.extended_end_date || null,
+        extended_days: Number(s.extended_days || 0),
+        extension_count: Number(s.extension_count || 0),
+        last_extended_at: s.last_extended_at || null,
+        last_extended_by_name: s.last_extended_by ? (stageExtMap.get(String(s.last_extended_by)) || null) : null,
+      };
     }),
     letters: (letters.data || []).map((l) => ({ ...l, case_no: cn(l.case_id), days_overdue: l.status === "Open" && l.reply_due && l.reply_due < today ? dayDiff(today, l.reply_due) : null })),
     payments: Array.from(pay.values()),
@@ -3265,4 +3390,313 @@ export async function purgeRecycleItems(items: BinItem[], reason: string): Promi
   }
   revalidatePath("/liaison", "layout");
   return ok(out);
+}
+
+async function logLiaisonActivityEvent(
+  moduleType: string,
+  recordId: string,
+  oldValue: Record<string, unknown>,
+  newValue: Record<string, unknown>,
+  performedBy: string,
+  performedAt: string
+) {
+  try {
+    await supabaseAdmin.from("activity_events").insert([{
+      module_type: moduleType,
+      record_id: recordId,
+      event_type: "DATE_EXTENDED",
+      old_value: oldValue,
+      new_value: newValue,
+      performed_by: performedBy,
+      performed_at: performedAt,
+    }]);
+  } catch (err) {
+    console.error("[liaison] Non-fatal activity_events DATE_EXTENDED error:", err);
+  }
+}
+
+export async function extendLiaisonTaskDueDate(
+  id: string,
+  extendedEndDate: string,
+  reason?: string
+): Promise<Result<{ id: string }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  const { data: current, error: readErr } = await supabaseAdmin.from("liaison_tasks").select("*").eq("id", id).eq("is_deleted", false).maybeSingle();
+  if (readErr) return fail(readErr.message);
+  if (!current || !inScope(ctx, current.project_id)) return fail("This task was not found, or it is in a project you cannot see.");
+  if (!mayEditTask(ctx, current as LiaisonTask)) return fail("You can only extend tasks you own, co-own or created.");
+  if (current.status === "Done") return fail("Cannot extend due date on a finished task.");
+
+  const computed = computeDateExtensionPayload({
+    todayStr: todayIST(),
+    newExtendedEndDate: extendedEndDate,
+    currentStartDate: current.start_date,
+    currentEndDate: current.due_date,
+    existingOriginalStart: current.original_start_date,
+    existingOriginalEnd: current.original_end_date,
+    existingExtensionCount: current.extension_count,
+  });
+  if ("error" in computed && computed.error) return fail(computed.error);
+  const ext = computed as Exclude<typeof computed, { error: string }>;
+
+  const nowIso = new Date().toISOString();
+  const cleanReason = (reason || "").trim() || null;
+  const { error } = await supabaseAdmin
+    .from("liaison_tasks")
+    .update({
+      due_date: ext.extended_end_date,
+      original_start_date: ext.original_start_date,
+      original_end_date: ext.original_end_date,
+      extended_start_date: ext.extended_start_date,
+      extended_end_date: ext.extended_end_date,
+      extended_days: ext.extended_days,
+      extension_count: ext.extension_count,
+      last_extended_at: nowIso,
+      last_extended_by: ctx.userId,
+      updated_by: ctx.userId,
+      updated_at: nowIso,
+    })
+    .eq("id", id);
+  if (error) return fail(error.message);
+
+  const prevDisp = formatTenantDate(current.due_date || ext.original_end_date);
+  const newDisp = `${formatTenantDate(ext.extended_end_date)} (+${ext.extended_days}d vs original ${formatTenantDate(ext.original_end_date)})`;
+  await writeTaskAudit(ctx, id, current.task_no, [{
+    action: "Due date extended",
+    field_name: "due_date",
+    field_label: "Due date",
+    old_display: prevDisp,
+    new_display: newDisp,
+    reason: cleanReason,
+    details: {
+      original_start_date: ext.original_start_date,
+      original_end_date: ext.original_end_date,
+      extended_start_date: ext.extended_start_date,
+      extended_end_date: ext.extended_end_date,
+      extended_days: ext.extended_days,
+      added_days: ext.added_days,
+      extension_count: ext.extension_count,
+    },
+  }]);
+  await logLiaisonActivityEvent(
+    "LIAISON_TASK",
+    id,
+    { previous_due_date: current.due_date, original_start_date: ext.original_start_date, original_end_date: ext.original_end_date },
+    { extended_start_date: ext.extended_start_date, extended_end_date: ext.extended_end_date, extended_days: ext.extended_days, added_days: ext.added_days, extension_count: ext.extension_count, remark: cleanReason },
+    ctx.userId,
+    nowIso
+  );
+
+  revalidatePath("/liaison/tasks");
+  revalidatePath(`/liaison/tasks/${id}`);
+  revalidatePath("/liaison");
+  revalidatePath("/liaison/reports");
+  if (current.case_id) revalidatePath(`/liaison/cases/${current.case_id}`);
+  return ok({ id });
+}
+
+export async function extendLiaisonCaseTargetDate(
+  id: string,
+  extendedEndDate: string,
+  reason?: string
+): Promise<Result<{ id: string }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  const { data: c } = await supabaseAdmin.from("liaison_cases").select("*").eq("id", id).eq("is_deleted", false).maybeSingle();
+  if (!c || !inScope(ctx, c.project_id)) return fail("This case was not found.");
+  if (!(await canLiaison(ctx.userId, "LIAISON_CASE_EDIT", { project_id: c.project_id }))) return fail("Your role cannot edit cases.");
+  if (c.status === "Closed" || c.status === "Dropped") return fail("Cannot extend target date on a closed or dropped case.");
+
+  const computed = computeDateExtensionPayload({
+    todayStr: todayIST(),
+    newExtendedEndDate: extendedEndDate,
+    currentStartDate: c.start_date,
+    currentEndDate: c.target_date,
+    existingOriginalStart: c.original_start_date,
+    existingOriginalEnd: c.original_end_date,
+    existingExtensionCount: c.extension_count,
+  });
+  if ("error" in computed && computed.error) return fail(computed.error);
+  const ext = computed as Exclude<typeof computed, { error: string }>;
+
+  const nowIso = new Date().toISOString();
+  const cleanReason = (reason || "").trim() || null;
+  const { error } = await supabaseAdmin
+    .from("liaison_cases")
+    .update({
+      target_date: ext.extended_end_date,
+      original_start_date: ext.original_start_date,
+      original_end_date: ext.original_end_date,
+      extended_start_date: ext.extended_start_date,
+      extended_end_date: ext.extended_end_date,
+      extended_days: ext.extended_days,
+      extension_count: ext.extension_count,
+      last_extended_at: nowIso,
+      last_extended_by: ctx.userId,
+      updated_at: nowIso,
+    })
+    .eq("id", id);
+  if (error) return fail(error.message);
+
+  await writeAudit(ctx, [{
+    entity_type: "case",
+    entity_id: id,
+    case_id: id,
+    action: "Target date extended",
+    field_label: "Target date",
+    old_display: formatTenantDate(c.target_date || ext.original_end_date),
+    new_display: `${formatTenantDate(ext.extended_end_date)} (+${ext.extended_days}d vs original ${formatTenantDate(ext.original_end_date)})`,
+    reason: cleanReason,
+  }]);
+  await logLiaisonActivityEvent(
+    "LIAISON_CASE",
+    id,
+    { previous_target_date: c.target_date, original_start_date: ext.original_start_date, original_end_date: ext.original_end_date },
+    { extended_start_date: ext.extended_start_date, extended_end_date: ext.extended_end_date, extended_days: ext.extended_days, added_days: ext.added_days, extension_count: ext.extension_count, remark: cleanReason },
+    ctx.userId,
+    nowIso
+  );
+
+  revalidatePath("/liaison/cases");
+  revalidatePath(`/liaison/cases/${id}`);
+  revalidatePath("/liaison/reports");
+  return ok({ id });
+}
+
+export async function extendLiaisonStagePlanEnd(
+  stageId: string,
+  extendedEndDate: string,
+  reason?: string
+): Promise<Result<{ id: string }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  const { data: s } = await supabaseAdmin.from("liaison_case_stages").select("*").eq("id", stageId).maybeSingle();
+  if (!s) return fail("This stage was not found.");
+  const c = await stageCaseContext(ctx, s.case_id, "LIAISON_CASE_EDIT");
+  if (typeof c === "string") return fail(c);
+  if (s.status === "Done" || s.status === "Skipped") return fail("Cannot extend plan end on a completed or skipped stage.");
+
+  const computed = computeDateExtensionPayload({
+    todayStr: todayIST(),
+    newExtendedEndDate: extendedEndDate,
+    currentStartDate: s.planned_start,
+    currentEndDate: s.planned_end,
+    existingOriginalStart: s.original_start_date,
+    existingOriginalEnd: s.original_end_date,
+    existingExtensionCount: s.extension_count,
+  });
+  if ("error" in computed && computed.error) return fail(computed.error);
+  const ext = computed as Exclude<typeof computed, { error: string }>;
+
+  const nowIso = new Date().toISOString();
+  const cleanReason = (reason || "").trim() || null;
+  const { error } = await supabaseAdmin
+    .from("liaison_case_stages")
+    .update({
+      planned_end: ext.extended_end_date,
+      original_start_date: ext.original_start_date,
+      original_end_date: ext.original_end_date,
+      extended_start_date: ext.extended_start_date,
+      extended_end_date: ext.extended_end_date,
+      extended_days: ext.extended_days,
+      extension_count: ext.extension_count,
+      last_extended_at: nowIso,
+      last_extended_by: ctx.userId,
+      updated_at: nowIso,
+    })
+    .eq("id", stageId);
+  if (error) return fail(error.message);
+
+  await syncCaseTarget(s.case_id);
+  await writeAudit(ctx, [{
+    entity_type: "stage",
+    entity_id: stageId,
+    case_id: s.case_id,
+    action: "Plan end extended",
+    field_label: `Stage ${s.seq} · Planned end`,
+    old_display: formatTenantDate(s.planned_end || ext.original_end_date),
+    new_display: `${formatTenantDate(ext.extended_end_date)} (+${ext.extended_days}d vs original ${formatTenantDate(ext.original_end_date)})`,
+    reason: cleanReason,
+  }]);
+  await logLiaisonActivityEvent(
+    "LIAISON_STAGE",
+    stageId,
+    { previous_planned_end: s.planned_end, original_start_date: ext.original_start_date, original_end_date: ext.original_end_date },
+    { extended_start_date: ext.extended_start_date, extended_end_date: ext.extended_end_date, extended_days: ext.extended_days, added_days: ext.added_days, extension_count: ext.extension_count, remark: cleanReason },
+    ctx.userId,
+    nowIso
+  );
+
+  revalidatePath(`/liaison/cases/${s.case_id}`);
+  revalidatePath("/liaison/reports");
+  return ok({ id: stageId });
+}
+
+export async function extendLiaisonProjectTargetDate(
+  projectId: string,
+  extendedEndDate: string,
+  reason?: string
+): Promise<Result<{ id: string }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_MASTERS")) return fail("Your role cannot extend project dates.");
+  if (!inScope(ctx, projectId)) return fail("This project was not found.");
+  const { data: p } = await supabaseAdmin.from("liaison_projects").select("*").eq("id", projectId).eq("is_deleted", false).maybeSingle();
+  if (!p) return fail("This project was not found.");
+
+  const computed = computeDateExtensionPayload({
+    todayStr: todayIST(),
+    newExtendedEndDate: extendedEndDate,
+    currentStartDate: p.start_date,
+    currentEndDate: p.target_date,
+    existingOriginalStart: p.original_start_date,
+    existingOriginalEnd: p.original_end_date,
+    existingExtensionCount: p.extension_count,
+  });
+  if ("error" in computed && computed.error) return fail(computed.error);
+  const ext = computed as Exclude<typeof computed, { error: string }>;
+
+  const nowIso = new Date().toISOString();
+  const cleanReason = (reason || "").trim() || null;
+  const { error } = await supabaseAdmin
+    .from("liaison_projects")
+    .update({
+      target_date: ext.extended_end_date,
+      original_start_date: ext.original_start_date,
+      original_end_date: ext.original_end_date,
+      extended_start_date: ext.extended_start_date,
+      extended_end_date: ext.extended_end_date,
+      extended_days: ext.extended_days,
+      extension_count: ext.extension_count,
+      last_extended_at: nowIso,
+      last_extended_by: ctx.userId,
+      updated_at: nowIso,
+    })
+    .eq("id", projectId)
+    .eq("is_deleted", false);
+  if (error) return fail(error.message);
+
+  await writeAudit(ctx, [{
+    entity_type: "project",
+    entity_id: projectId,
+    case_id: null,
+    action: "Target date extended",
+    field_label: "Target date",
+    old_display: formatTenantDate(p.target_date || ext.original_end_date),
+    new_display: `${formatTenantDate(ext.extended_end_date)} (+${ext.extended_days}d vs original ${formatTenantDate(ext.original_end_date)})`,
+    reason: cleanReason,
+  }]);
+  await logLiaisonActivityEvent(
+    "LIAISON_PROJECT",
+    projectId,
+    { previous_target_date: p.target_date, original_start_date: ext.original_start_date, original_end_date: ext.original_end_date },
+    { extended_start_date: ext.extended_start_date, extended_end_date: ext.extended_end_date, extended_days: ext.extended_days, added_days: ext.added_days, extension_count: ext.extension_count, remark: cleanReason },
+    ctx.userId,
+    nowIso
+  );
+
+  revalidatePath("/liaison/masters");
+  revalidatePath(`/liaison/projects/${projectId}`);
+  return ok({ id: projectId });
 }

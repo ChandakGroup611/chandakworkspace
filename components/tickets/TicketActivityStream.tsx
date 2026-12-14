@@ -250,6 +250,8 @@ export function TicketActivityStream({ ticket }: TicketActivityStreamProps) {
           action = "updated ticket assignment";
         } else if (row.operation === 'DUE_DATE_CHANGE') {
           action = "updated ticket due date";
+        } else if (row.operation === 'DATE_EXTENDED') {
+          action = "extended ticket due date";
         } else if (diffs.length > 0) {
           action = `updated ${diffs.map(d => d.field).join(", ")}`;
         }
@@ -378,6 +380,13 @@ export function TicketActivityStream({ ticket }: TicketActivityStreamProps) {
         icon: UserCheck, 
         color: "text-primary bg-primary/10 border-primary/20", 
         label: "ASSIGNMENT" 
+      };
+    }
+    if (et === "DATE_EXTENDED") {
+      return {
+        icon: Clock,
+        color: "text-warning-text bg-warning-soft border-warning-border",
+        label: "DATE EXTENDED",
       };
     }
     if (et === "DUE_DATE_CHANGE" || activity.diffs.some(d => d.field.toLowerCase().includes("due date"))) {

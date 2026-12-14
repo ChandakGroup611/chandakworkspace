@@ -6,6 +6,8 @@ import { toast } from "react-toastify";
 import { Download } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import type { LiaisonReports } from "@/lib/actions/liaison";
+import { DueDateCell } from "@/components/ui/data";
+import { extractDateExtension } from "@/lib/utils/date-extension";
 import { StatusBadge, fmtDate } from "./bits";
 import { downloadWorkbook, type SheetSpec } from "./excel";
 import { CaseTimelinePanel } from "./CaseTimeline";
@@ -23,7 +25,24 @@ function columns(today: string) {
     { header: "Project", value: (r) => r.project_name, width: 20 },
     { header: "Stage", value: (r) => `${r.seq}. ${r.name}`, width: 40 },
     { header: "Responsibility", value: (r) => r.responsible_party || "", width: 20 },
-    { header: "Plan end", value: (r) => fmtDate(r.planned_end), width: 13 },
+    {
+      header: "Plan end",
+      value: (r) => {
+        const ext = extractDateExtension(r);
+        if (ext?.isExtended && ext.originalEndDate) {
+          return `${fmtDate(r.planned_end)} (Extended +${ext.extendedDays}d from ${fmtDate(ext.originalEndDate)})`;
+        }
+        return fmtDate(r.planned_end);
+      },
+      cell: (r) => (
+        <DueDateCell
+          value={r.planned_end}
+          done={r.status === "Done" || r.status === "Skipped"}
+          extension={extractDateExtension(r)}
+        />
+      ),
+      width: 16,
+    },
     { header: "Actual end", value: (r) => fmtDate(r.actual_end), width: 13 },
     { header: "Status", value: (r) => r.status, cell: (r) => <StatusBadge status={r.status} />, width: 14 },
     { header: "Delay (days)", value: (r) => r.delay_days ?? "", num: true, width: 12, cell: (r) => (r.delay_days && r.delay_days > 0 ? <span className="font-semibold text-danger-text">{r.delay_days}</span> : r.delay_days ?? "—") },

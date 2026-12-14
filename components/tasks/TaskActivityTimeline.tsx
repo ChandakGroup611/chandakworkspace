@@ -3,11 +3,11 @@
 import React, { useState, useEffect } from "react";
 import { AppCard } from "@/components/ui/AppCard";
 import { useTheme } from "@/components/theme/ThemeProvider";
-import { Activity, Clock, CheckSquare, Edit, MessageSquare, AlertCircle, Paperclip } from "lucide-react";
+import { Activity, Clock, CheckSquare, Edit, MessageSquare, AlertCircle, Paperclip, CalendarDays } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 
 import SafeHtml from "@/components/ui/SafeHtml";
-import { formatDateTime } from "@/components/ui/data";
+import { formatDate, formatDateTime } from "@/components/ui/data";
 
 export default function TaskActivityTimeline({ taskId, refreshKey = 0 }: { taskId: string; refreshKey?: number }) {
   const { isLight: isLightMode } = useTheme();
@@ -80,6 +80,7 @@ export default function TaskActivityTimeline({ taskId, refreshKey = 0 }: { taskI
       case 'DELETE': return <AlertCircle className="h-4 w-4 text-danger" />;
       case 'RESTORE': return <Activity className="h-4 w-4 text-success" />;
       case 'ASSIGNMENT_CHANGE': return <Edit className="h-4 w-4 text-success" />;
+      case 'DATE_EXTENDED': return <CalendarDays className="h-4 w-4 text-warning" />;
       default: return <AlertCircle className="h-4 w-4 text-muted" />;
     }
   };
@@ -128,6 +129,14 @@ export default function TaskActivityTimeline({ taskId, refreshKey = 0 }: { taskI
         return 'updated the task description';
       case 'ASSIGNMENT_CHANGE':
         return `changed the Executors to: ${log.new_state?.executors_text || 'Unknown'}`;
+      case 'DATE_EXTENDED': {
+        const fromD = log.new_state?.from_end_date ? formatDate(log.new_state.from_end_date) : '—';
+        const toD = log.new_state?.to_end_date ? formatDate(log.new_state.to_end_date) : '—';
+        const totalExt = log.new_state?.extended_days ?? 0;
+        const origD = log.new_state?.original_end_date ? formatDate(log.new_state.original_end_date) : '';
+        const reasonTxt = log.new_state?.reason ? ` — "${log.new_state.reason}"` : '';
+        return `extended due date from ${fromD} to ${toD} (+${totalExt}d vs original${origD ? ` ${origD}` : ''})${reasonTxt}`;
+      }
       default:
         return `performed action: ${log.action.toLowerCase()}`;
     }

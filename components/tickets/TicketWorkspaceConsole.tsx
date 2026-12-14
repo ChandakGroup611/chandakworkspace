@@ -11,11 +11,12 @@ import { TicketActivityStream } from "@/components/tickets/TicketActivityStream"
 import DOMPurify from 'dompurify';
 import { usePermissions } from "@/hooks/usePermissions";
 import { fetchAssignees } from "@/lib/actions/users";
-import { updateTicketDetails, fetchTicketRelations, linkTicket, searchTickets, fetchTicketComments, addTicketRemark, fetchTicketAuditLogs } from "@/lib/actions/tickets";
+import { updateTicketDetails, extendTicketDueDate, fetchTicketRelations, linkTicket, searchTickets, fetchTicketComments, addTicketRemark, fetchTicketAuditLogs } from "@/lib/actions/tickets";
 import { EnterpriseUploader } from "@/components/ui/EnterpriseUploader";
 import { AppButton } from "@/components/ui/AppButton";
 import { formatDate, formatDateTime } from "@/components/ui/data";
-import { toISTDateString } from "@/lib/utils/date-utils";
+import { toISTDateString, todayIST } from "@/lib/utils/date-utils";
+import { addDaysCalendar, diffDaysCalendar, extractDateExtension } from "@/lib/utils/date-extension";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 
 export function TicketWorkspaceConsole({
@@ -36,6 +37,10 @@ export function TicketWorkspaceConsole({
   const { hasPermission, roleCode } = usePermissions();
 
   const [assigneesList, setAssigneesList] = useState<any[]>([]);
+  const [isExtendingDate, setIsExtendingDate] = useState(false);
+  const [extendDueDateValue, setExtendDueDateValue] = useState("");
+  const [extendReason, setExtendReason] = useState("");
+  const [extendingSubmitting, setExtendingSubmitting] = useState(false);
 
   // Pending Changes & Remarks
   const [pendingChanges, setPendingChanges] = useState<any>({});
@@ -155,7 +160,15 @@ export function TicketWorkspaceConsole({
       else slaHours = 48;
 
       const createdTime = new Date(ticket.created_at).getTime();
-      const targetTime = createdTime + (slaHours * 60 * 60 * 1000);
+      const policyTargetTime = createdTime + (slaHours * 60 * 60 * 1000);
+      let targetTime = policyTargetTime;
+      const extInfoTimer = extractDateExtension(ticket);
+      if (extInfoTimer?.isExtended && extInfoTimer.extendedEndDate) {
+        const extTargetTime = new Date(`${extInfoTimer.extendedEndDate}T23:59:59+05:30`).getTime();
+        if (!Number.isNaN(extTargetTime) && extTargetTime > targetTime) {
+          targetTime = extTargetTime;
+        }
+      }
       const currentTime = Date.now();
       const diffMs = targetTime - currentTime;
 
@@ -165,7 +178,7 @@ export function TicketWorkspaceConsole({
         setSlaPercent(0);
       } else {
         setSlaStatus("ACTIVE");
-        const totalDuration = slaHours * 60 * 60 * 1000;
+        const totalDuration = Math.max(1, targetTime - createdTime);
         const percent = Math.max(0, Math.min(100, (diffMs / totalDuration) * 100));
         setSlaPercent(percent);
 
@@ -407,7 +420,20 @@ export function TicketWorkspaceConsole({
         <div className="h-1.5 overflow-hidden rounded-full bg-foreground/10" role="img" aria-label={`SLA: ${slaText}`}>
           <div className={`h-full rounded-full transition-[width] duration-700 ${slaTone === "late" ? "bg-danger" : slaTone === "soon" ? "bg-warning" : slaTone === "done" ? "bg-success" : "bg-primary"}`} style={{ width: `${slaTone === "late" || slaTone === "done" ? 100 : Math.max(4, 100 - slaPercent)}%` }} />
         </div>
-        <div className="flex justify-between gap-2 text-[11.5px] text-muted"><span>Raised {ticket.created_at ? formatDateTime(ticket.created_at) : "—"}</span><span>Due {ticket.due_date ? formatDate(ticket.due_date) : "not set"}</span></div>
+        <div className="flex justify-between gap-2 text-[11.5px] text-muted">
+          <span>Raised {ticket.created_at ? formatDateTime(ticket.created_at) : "—"}</span>
+          <span className="inline-flex items-center gap-1">
+            Due {ticket.due_date ? formatDate(ticket.due_date) : "not set"}
+            {(() => {
+              const extSummary = extractDateExtension(ticket);
+              return extSummary?.isExtended ? (
+                <span className="rounded border border-warning-border bg-warning-soft px-1 py-0 text-[10px] font-semibold text-warning-text tabular-nums">
+                  +{extSummary.extendedDays}d
+                </span>
+              ) : null;
+            })()}
+          </span>
+        </div>
       </div>
     </div>
   );
@@ -926,50 +952,216 @@ export function TicketWorkspaceConsole({
         </section>
         <section aria-label="Schedule" className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs">
           <h3 className="mb-0.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">Schedule</h3>
-          <div className="divide-y divide-border">
-            <div className={railRow}><span className={railLabel}>Raised on</span><span className="whitespace-nowrap text-[13px]">{ticket.created_at ? formatDateTime(ticket.created_at) : "—"}</span></div>
-            <div className={railRow}><label htmlFor="tk-due" className={railLabel}>Due date</label>
-              {canEditFields ? (
-                <input
-                  id="tk-due"
-                  type="date"
-                  min={ticket?.createdAt ? (toISTDateString(ticket.createdAt) || undefined) : undefined}
-                  value={dateValue}
-                  onChange={(e) => handleFieldUpdate({ due_date: e.target.value })}
-                  className={railSelect}
-                />
-              ) : (
-                <div className={tileValue}>{ticket.due_date ? formatDate(ticket.due_date) : "Not set"}</div>
-              )}
-            </div>
-            {pendingChanges.due_date !== undefined && canEditFields && (
-              <div className="flex items-center justify-between gap-2 py-2">
-                <span className="text-[12px] font-medium text-warning-text">Unsaved due date</span>
-                <div className="flex items-center gap-1.5">
-                  <AppButton
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={isSaving}
-                    onClick={() => {
-                      setPendingChanges((prev: any) => {
-                        const next = { ...prev };
-                        delete next.due_date;
-                        return next;
-                      });
-                    }}
-                  >
-                    Undo
-                  </AppButton>
-                  <AppButton type="button" variant="primary" size="sm" disabled={isSaving} onClick={commitChanges}>
-                    {isSaving ? "Saving…" : "Save"}
-                  </AppButton>
+          {(() => {
+            const extInfo = extractDateExtension(ticket);
+            const isAlreadyExtended = Boolean(extInfo?.isExtended);
+            const statusCode = ticket.statusObj?.code || "";
+            const isClosedTicket = Boolean(
+              ticket.statusObj?.is_terminal ||
+              ticket.statusObj?.is_closed ||
+              statusCode === "ST_RESOLVED" ||
+              statusCode === "ST_CLOSED"
+            );
+            const displayOrigEndDate = isAlreadyExtended ? (extInfo?.originalEndDate || ticket.due_date) : ticket.due_date;
+            const todayStr = todayIST();
+            const currentActiveDueStr = toISTDateString(ticket.due_date);
+            const minExtendedDue =
+              currentActiveDueStr && currentActiveDueStr >= todayStr
+                ? addDaysCalendar(currentActiveDueStr, 1)
+                : todayStr;
+            const origCompareStr = toISTDateString(displayOrigEndDate) || todayStr;
+            const previewDaysAdded = extendDueDateValue
+              ? Math.max(0, diffDaysCalendar(origCompareStr, extendDueDateValue))
+              : null;
+
+            return (
+              <div className="divide-y divide-border">
+                <div className={railRow}><span className={railLabel}>Raised on</span><span className="whitespace-nowrap text-[13px]">{ticket.created_at ? formatDateTime(ticket.created_at) : "—"}</span></div>
+                <div className={railRow}>
+                  <label htmlFor="tk-due" className={railLabel}>
+                    {isAlreadyExtended ? "Original due date" : "Due date"}
+                  </label>
+                  {canEditFields && !isAlreadyExtended ? (
+                    <input
+                      id="tk-due"
+                      type="date"
+                      min={ticket?.createdAt ? (toISTDateString(ticket.createdAt) || undefined) : undefined}
+                      value={dateValue}
+                      onChange={(e) => handleFieldUpdate({ due_date: e.target.value })}
+                      className={railSelect}
+                    />
+                  ) : (
+                    <div className={tileValue}>
+                      {displayOrigEndDate ? formatDate(displayOrigEndDate) : "Not set"}
+                    </div>
+                  )}
                 </div>
+
+                {isAlreadyExtended && extInfo && (
+                  <div className="py-2.5 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[12px] font-semibold text-warning-text">Extended schedule</span>
+                      <span className="rounded border border-warning-border bg-warning-soft px-1.5 py-0.5 text-[11px] font-semibold text-warning-text tabular-nums">
+                        Extended by +{extInfo.extendedDays} {extInfo.extendedDays === 1 ? "day" : "days"}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-[12px] text-muted">
+                      <span>Extended start date</span>
+                      <span className="font-medium text-foreground tabular-nums">
+                        {extInfo.extendedStartDate ? formatDate(extInfo.extendedStartDate) : "—"}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-[12px] text-muted">
+                      <span>Extended due date</span>
+                      <span className="font-semibold text-warning-text tabular-nums">
+                        {extInfo.extendedEndDate ? formatDate(extInfo.extendedEndDate) : "—"}
+                      </span>
+                    </div>
+                    {extInfo.lastExtendedByName && (
+                      <div className="text-[11px] text-muted text-right">
+                        By {extInfo.lastExtendedByName}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {canEditFields && !isClosedTicket && (
+                  <div className="py-2.5 space-y-2.5">
+                    <label className="flex items-center gap-2 cursor-pointer select-none text-[12.5px] font-medium text-foreground">
+                      <input
+                        type="checkbox"
+                        checked={isExtendingDate}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setIsExtendingDate(checked);
+                          if (checked) {
+                            setExtendDueDateValue(minExtendedDue);
+                          } else {
+                            setExtendDueDateValue("");
+                            setExtendReason("");
+                          }
+                        }}
+                        className="h-4 w-4 rounded border-border accent-primary shrink-0"
+                      />
+                      <span>Extend due date</span>
+                    </label>
+
+                    {isExtendingDate && (
+                      <div className="rounded-lg border border-warning-border bg-warning-soft/35 p-2.5 space-y-2.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-muted">New extended start date</span>
+                          <span className="font-medium text-foreground tabular-nums">
+                            {formatDate(todayStr)} <span className="text-[11px] text-muted">(Today)</span>
+                          </span>
+                        </div>
+                        <div className="space-y-1">
+                          <label className="block text-[11.5px] font-medium text-subtle">
+                            Extended due date <span className="text-danger-text">*</span>
+                          </label>
+                          <input
+                            type="date"
+                            min={minExtendedDue}
+                            value={extendDueDateValue}
+                            onChange={(e) => setExtendDueDateValue(e.target.value)}
+                            className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-xs tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="block text-[11.5px] font-medium text-subtle">
+                            Reason (optional)
+                          </label>
+                          <input
+                            type="text"
+                            value={extendReason}
+                            onChange={(e) => setExtendReason(e.target.value)}
+                            placeholder="Reason for extending due date…"
+                            className="h-8 w-full rounded-md border border-border bg-surface px-2.5 text-xs text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ring"
+                          />
+                        </div>
+                        {previewDaysAdded !== null && (
+                          <div className="text-[11px] font-medium text-warning-text tabular-nums">
+                            Will extend by +{previewDaysAdded} {previewDaysAdded === 1 ? "day" : "days"} vs original ({displayOrigEndDate ? formatDate(displayOrigEndDate) : "today"})
+                          </div>
+                        )}
+                        <div className="flex items-center justify-end gap-1.5 pt-1">
+                          <AppButton
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            disabled={extendingSubmitting}
+                            onClick={() => {
+                              setIsExtendingDate(false);
+                              setExtendDueDateValue("");
+                              setExtendReason("");
+                            }}
+                          >
+                            Cancel
+                          </AppButton>
+                          <AppButton
+                            type="button"
+                            size="sm"
+                            variant="primary"
+                            disabled={!extendDueDateValue || extendingSubmitting}
+                            onClick={async () => {
+                              setExtendingSubmitting(true);
+                              try {
+                                const res = await extendTicketDueDate({
+                                  ticketId: ticket.dbId,
+                                  extendedEndDate: extendDueDateValue,
+                                  reason: extendReason,
+                                });
+                                if (!res?.success) {
+                                  toast.error(res?.error || "Failed to extend due date");
+                                  return;
+                                }
+                                setIsExtendingDate(false);
+                                setExtendDueDateValue("");
+                                setExtendReason("");
+                                toast.success("Due date extended");
+                                onUpdate();
+                              } finally {
+                                setExtendingSubmitting(false);
+                              }
+                            }}
+                          >
+                            {extendingSubmitting ? "Saving…" : "Extend date"}
+                          </AppButton>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {pendingChanges.due_date !== undefined && canEditFields && !isAlreadyExtended && (
+                  <div className="flex items-center justify-between gap-2 py-2">
+                    <span className="text-[12px] font-medium text-warning-text">Unsaved due date</span>
+                    <div className="flex items-center gap-1.5">
+                      <AppButton
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={isSaving}
+                        onClick={() => {
+                          setPendingChanges((prev: any) => {
+                            const next = { ...prev };
+                            delete next.due_date;
+                            return next;
+                          });
+                        }}
+                      >
+                        Undo
+                      </AppButton>
+                      <AppButton type="button" variant="primary" size="sm" disabled={isSaving} onClick={commitChanges}>
+                        {isSaving ? "Saving…" : "Save"}
+                      </AppButton>
+                    </div>
+                  </div>
+                )}
+                <div className={railRow}><span className={railLabel}>SLA</span><span className={`text-[13px] font-medium ${slaStatus === "BREACHED" ? "text-danger-text" : slaStatus === "MET" ? "text-success-text" : ""}`}>{slaTimeRemaining || "Working out…"}</span></div>
+                <div className={railRow}><span className={railLabel}>Time logged</span><span className="text-[13px] tabular-nums">{Math.floor(timeLogged / 60)}h {timeLogged % 60}m</span></div>
               </div>
-            )}
-            <div className={railRow}><span className={railLabel}>SLA</span><span className={`text-[13px] font-medium ${slaStatus === "BREACHED" ? "text-danger-text" : slaStatus === "MET" ? "text-success-text" : ""}`}>{slaTimeRemaining || "Working out…"}</span></div>
-            <div className={railRow}><span className={railLabel}>Time logged</span><span className="text-[13px] tabular-nums">{Math.floor(timeLogged / 60)}h {timeLogged % 60}m</span></div>
-          </div>
+            );
+          })()}
         </section>
         <section aria-label="Classification" className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs">
           <h3 className="mb-0.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">Classification</h3>

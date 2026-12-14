@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { AppButton } from "@/components/ui/AppButton";
 import { Printer, FileText } from "lucide-react";
 import { formatDate, formatDateTime } from "@/components/ui/data";
+import { extractDateExtension } from "@/lib/utils/date-extension";
 
 interface RequirementPrintModalProps {
   isOpen: boolean;
@@ -73,10 +74,14 @@ export function RequirementPrintModal({ isOpen, onClose, requirement }: Requirem
     currentReq.custom_fields?.budget_impact ||
     (currentReq.functional_scope ? "Defined within functional specifications" : "No scope expansion identified");
 
-  const impactOnTimeline = 
+  const extInfo = extractDateExtension(currentReq);
+  const baseTimelineImpact =
     currentReq.tat_status ||
     currentReq.tatStatus ||
     (currentReq.due_days ? currentReq.due_days : "Standard release delivery cycle");
+  const impactOnTimeline = extInfo?.isExtended
+    ? `${baseTimelineImpact} — Extended by +${extInfo.extendedDays} ${extInfo.extendedDays === 1 ? "day" : "days"}${extInfo.extendedStartDate ? ` on ${formatDate(extInfo.extendedStartDate)}` : ""}`
+    : baseTimelineImpact;
 
   const riskAssessment = 
     currentReq.dependency_notes ||
@@ -92,8 +97,11 @@ export function RequirementPrintModal({ isOpen, onClose, requirement }: Requirem
   const approvedBy = approvedFlow?.approver?.full_name || (approvalStatus.toLowerCase().includes("approved") ? approverName : "Pending Approval");
   const approvedDate = approvedFlow && approvedFlow.actioned_at ? formatDate(approvedFlow.actioned_at) : (approvalStatus.toLowerCase().includes("approved") ? requestDate : "Pending");
 
-  const startDate = formatDate(currentReq.start_date || currentReq.startDate);
-  const completionDate = formatDate(currentReq.expected_completion_date || currentReq.expectedCompletionDate || currentReq.due_date || currentReq.dueDate);
+  const startDate = formatDate(extInfo?.isExtended ? (extInfo.originalStartDate || currentReq.start_date || currentReq.startDate) : (currentReq.start_date || currentReq.startDate));
+  const rawCompletion = formatDate(currentReq.expected_completion_date || currentReq.expectedCompletionDate || currentReq.due_date || currentReq.dueDate);
+  const completionDate = extInfo?.isExtended
+    ? `${formatDate(extInfo.extendedEndDate || rawCompletion)} (Extended by +${extInfo.extendedDays} ${extInfo.extendedDays === 1 ? "day" : "days"} from Original: ${formatDate(extInfo.originalEndDate)})`
+    : rawCompletion;
   const taskAssignees: string[] = Array.isArray(currentReq.linked_task_assignees) ? currentReq.linked_task_assignees : [];
   const ticketAssignees: string[] = Array.isArray(currentReq.ticket_assignees) ? currentReq.ticket_assignees : [];
   const assignedTo =

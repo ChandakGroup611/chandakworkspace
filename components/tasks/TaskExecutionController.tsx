@@ -21,7 +21,8 @@ import {
   approveTask, reopenTask, createChecklistItem,
   initializeTaskAttachmentUpload, createTaskAttachment, renameTaskAttachment, deleteTaskAttachment,
   getTaskComments, addTaskRemark, getTaskStatuses,
-  getTaskChecklists, getTaskAttachments, executeTaskBatchOperation
+  getTaskChecklists, getTaskAttachments, executeTaskBatchOperation,
+  stopTaskRecurrence, extendTaskDueDate
 } from "@/lib/actions/tasks";
 import { validateFileSecurity } from "@/lib/security/file-guard";
 import { createClient as createBrowserClient } from "@/utils/supabase/client";
@@ -36,6 +37,8 @@ import SafeHtml from "@/components/ui/SafeHtml";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import { sanitizeErrorMessage, isReloadRequiredError } from "@/lib/utils";
 import { addDaysYYYYMMDD, diffDaysInclusiveYYYYMMDD, toISTDateString, todayIST } from "@/lib/utils/date-utils";
+import { formatRecurrenceDateDisplay, RECURRENCE_PERIOD_LABELS, type RecurrenceFrequency } from "@/lib/tasks/recurrence-dates";
+import { addDaysCalendar, diffDaysCalendar, extractDateExtension } from "@/lib/utils/date-extension";
 
 const getSafeExternalUrl = (url: string | undefined | null) => {
   if (!url) return '#';
@@ -182,6 +185,11 @@ export default function TaskExecutionController({
   const [subtasks, setSubtasks] = useState<any[]>(initialTask?.subtasks || []);
   const [isAddingSubtask, setIsAddingSubtask] = useState(false);
   const [updatingSubtaskId, setUpdatingSubtaskId] = useState<string | null>(null);
+  const [stoppingRecurrence, setStoppingRecurrence] = useState(false);
+  const [isExtendingDate, setIsExtendingDate] = useState(false);
+  const [extendDueDateValue, setExtendDueDateValue] = useState("");
+  const [extendReason, setExtendReason] = useState("");
+  const [extendingSubmitting, setExtendingSubmitting] = useState(false);
 
   useEffect(() => {
     if (task?.subtasks) {
@@ -252,6 +260,12 @@ export default function TaskExecutionController({
       if (res && res.error) {
         toast.error(res.error);
         return; // Keep wizard open on failure
+      }
+
+      if ((res as any)?.scheduledOnly) {
+        toast.success((res as any).message || "Recurring sub-task scheduled");
+        setIsAddingSubtask(false);
+        return;
       }
 
       toast.success("Subtask created successfully");
@@ -1405,7 +1419,17 @@ export default function TaskExecutionController({
       </div>
       <div className="flex flex-col gap-1.5 bg-surface px-4 py-3 sm:px-5">
         <span className="text-[12px] text-muted">Due</span>
-        <span className={`text-[14px] font-semibold ${heroSchedule?.tone === "late" ? "text-danger-text" : "text-foreground"}`}>{task.end_date ? formatDate(task.end_date) : <span className="text-muted">Not set</span>}</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className={`text-[14px] font-semibold ${heroSchedule?.tone === "late" ? "text-danger-text" : "text-foreground"}`}>{task.end_date ? formatDate(task.end_date) : <span className="text-muted">Not set</span>}</span>
+          {Number(task.extended_days || 0) > 0 && (
+            <span
+              className="rounded border border-warning-border bg-warning-soft px-1.5 py-0.5 text-[10.5px] font-semibold text-warning-text tabular-nums"
+              title={`Original due: ${formatDate(task.original_end_date || task.end_date)}`}
+            >
+              +{task.extended_days}d ext
+            </span>
+          )}
+        </div>
       </div>
       <div className="flex flex-col gap-1.5 bg-surface px-4 py-3 sm:px-5">
         <span className="text-[12px] text-muted">Department</span>
@@ -1598,10 +1622,81 @@ export default function TaskExecutionController({
               <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-md bg-accent-soft px-2 py-0.5 font-mono text-[12px] font-semibold text-accent-soft-text">{task.task_code || "TASK"}</span>
                 <StatusBadge status={task.status?.name || task.status?.status_name || null} />
+                {task.recurrence_rule && (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-info-border bg-info-soft px-2 py-0.5 text-[11.5px] font-medium text-info-text">
+                    <RefreshCw className="h-3 w-3" aria-hidden />
+                    Recurring · {RECURRENCE_PERIOD_LABELS[task.recurrence_rule.frequency as RecurrenceFrequency] || task.recurrence_rule.frequency}
+                  </span>
+                )}
                 <span className="text-[12.5px] text-muted">
                   {task.workspace?.code ? `${task.workspace.code} · ` : ""}{task.workspace?.name || "No workspace"}
                 </span>
               </div>
+              {task.recurrence_rule && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-elevated/40 px-3 py-2 text-xs text-subtle">
+                  <span>
+                    {task.recurrence_rule.is_active ? (
+                      <>
+                        Repeats{" "}
+                        <span className="font-semibold text-foreground">
+                          {(RECURRENCE_PERIOD_LABELS[task.recurrence_rule.frequency as RecurrenceFrequency] || task.recurrence_rule.frequency).toLowerCase()}
+                        </span>{" "}
+                        · {formatRecurrenceDateDisplay(task.recurrence_rule.start_date)} –{" "}
+                        {formatRecurrenceDateDisplay(task.recurrence_rule.end_date)}
+                        {task.recurrence_rule.next_run_date
+                          ? ` · Next: ${formatRecurrenceDateDisplay(task.recurrence_rule.next_run_date)}`
+                          : ""}
+                      </>
+                    ) : (
+                      <>
+                        Recurring series{" "}
+                        {task.recurrence_rule.stopped_at ? "stopped" : "completed"} (
+                        {formatRecurrenceDateDisplay(task.recurrence_rule.start_date)} –{" "}
+                        {formatRecurrenceDateDisplay(task.recurrence_rule.end_date)})
+                      </>
+                    )}
+                  </span>
+                  {task.recurrence_rule.is_active &&
+                    !readOnly &&
+                    (canEditCore || task.isTaskCreator || task.currentUserIsSuperAdmin) && (
+                      <AppButton
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={stoppingRecurrence}
+                        onClick={async () => {
+                          setStoppingRecurrence(true);
+                          try {
+                            const res = await stopTaskRecurrence(task.recurrence_rule.id);
+                            if (res?.error) {
+                              toast.error(res.error);
+                              return;
+                            }
+                            setTask((prev: any) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    recurrence_rule: {
+                                      ...prev.recurrence_rule,
+                                      is_active: false,
+                                      next_run_date: null,
+                                      stopped_at: new Date().toISOString(),
+                                    },
+                                  }
+                                : prev
+                            );
+                            toast.success("Recurring schedule stopped");
+                            router.refresh();
+                          } finally {
+                            setStoppingRecurrence(false);
+                          }
+                        }}
+                      >
+                        {stoppingRecurrence ? "Stopping…" : "Stop recurrence"}
+                      </AppButton>
+                    )}
+                </div>
+              )}
               {readOnly || !canEditCore ? (
                 <h1 className="w-full whitespace-normal break-words text-[21px] font-bold leading-snug tracking-[-0.015em] text-heading sm:text-[26px]">{task.title || task.subject}</h1>
               ) : (
@@ -2128,7 +2223,15 @@ export default function TaskExecutionController({
                                     {st.end_date && (
                                       <span className="flex items-center gap-1">
                                         <Calendar className="h-3.5 w-3.5 text-muted" />
-                                        <span>Due {st.end_date}</span>
+                                        <span>Due {formatDate(st.end_date)}</span>
+                                        {Number(st.extended_days || 0) > 0 && (
+                                          <span
+                                            className="rounded border border-warning-border bg-warning-soft px-1 py-0 text-[10px] font-semibold text-warning-text"
+                                            title={`Original: ${formatDate(st.original_end_date || st.end_date)}`}
+                                          >
+                                            +{st.extended_days}d
+                                          </span>
+                                        )}
                                       </span>
                                     )}
                                     {st.priority?.name && (
@@ -2636,149 +2739,317 @@ export default function TaskExecutionController({
             </section>
             <section aria-label="Schedule" className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs">
               <h3 className="mb-0.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">Schedule</h3>
-              <div className="divide-y divide-border">
-                {/* 7 */}
-                <div className="flex min-h-[46px] items-center gap-2 py-2">
-                  <span className="mr-auto flex shrink-0 items-center gap-1.5 text-[12.5px] text-muted [&>svg]:hidden">
-                    <CalendarDays className="h-3.5 w-3.5" aria-hidden /> <span>Start date</span> <span className="text-danger-text" aria-hidden>*</span>
-                  </span>
-                  <div className="flex h-8 items-center justify-end">
-                    {canEditDates ? (
-                      <input
-                        type="date"
-                        className="h-8 w-[9.5rem] rounded-md border border-border bg-surface px-2.5 text-[13px] tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                        value={toISTDateString(task.start_date) || ""}
-                        onChange={(e) => {
-                          const newStartDate = e.target.value;
-                          const prevStartStr = toISTDateString(task.start_date);
-                          const prevEndStr = toISTDateString(task.end_date);
-                          if (newStartDate && prevStartStr && prevEndStr) {
-                            // Keep existing duration (in days) constant without UTC offset skew
-                            const days = Math.max(1, diffDaysInclusiveYYYYMMDD(prevStartStr, prevEndStr) || 1);
-                            const newEndDateStr = addDaysYYYYMMDD(newStartDate, days - 1) || prevEndStr;
-                            setPendingTaskUpdates(prev => ({
-                              ...prev,
-                              start_date: newStartDate,
-                              end_date: newEndDateStr
-                            }));
-                            setTask((prev: any) => ({
-                              ...prev,
-                              start_date: newStartDate,
-                              end_date: newEndDateStr
-                            }));
-                          } else {
-                            setPendingTaskUpdates(prev => ({ ...prev, start_date: newStartDate }));
-                            setTask((prev: any) => ({ ...prev, start_date: newStartDate }));
-                          }
-                        }}
-                      />
-                    ) : (
-                      <span className="text-[13.5px] text-foreground">
-                        {task.start_date ? formatDate(task.start_date) : <span className="text-muted">Not set</span>}
+              {(() => {
+                const extInfo = extractDateExtension(task);
+                const isAlreadyExtended = Boolean(extInfo?.isExtended);
+                const displayStartDate = isAlreadyExtended ? (extInfo?.originalStartDate || task.start_date) : task.start_date;
+                const displayOrigEndDate = isAlreadyExtended ? (extInfo?.originalEndDate || task.end_date) : task.end_date;
+                const currentActiveEndStr = toISTDateString(task.end_date);
+                const todayStr = todayIST();
+                const minExtendedDue =
+                  currentActiveEndStr && currentActiveEndStr >= todayStr
+                    ? addDaysCalendar(currentActiveEndStr, 1)
+                    : todayStr;
+                const previewDaysAdded =
+                  extendDueDateValue && displayOrigEndDate
+                    ? Math.max(0, diffDaysCalendar(toISTDateString(displayOrigEndDate) || todayStr, extendDueDateValue))
+                    : null;
+
+                return (
+                  <div className="divide-y divide-border">
+                    {/* 7 */}
+                    <div className="flex min-h-[46px] items-center gap-2 py-2">
+                      <span className="mr-auto flex shrink-0 items-center gap-1.5 text-[12.5px] text-muted [&>svg]:hidden">
+                        <CalendarDays className="h-3.5 w-3.5" aria-hidden />
+                        <span>{isAlreadyExtended ? "Original start date" : "Start date"}</span>
+                        <span className="text-danger-text" aria-hidden>*</span>
                       </span>
-                    )}
-                  </div>
-                </div>
-                {/* 8 */}
-                <div className="flex min-h-[46px] items-center gap-2 py-2">
-                  <span className="mr-auto flex shrink-0 items-center gap-1.5 text-[12.5px] text-muted [&>svg]:hidden">
-                    <CalendarCheck className="h-3.5 w-3.5" aria-hidden /> <span>Due date</span> <span className="text-danger-text" aria-hidden>*</span>
-                  </span>
-                  <div className="flex h-8 items-center justify-end">
-                    {canEditDates ? (
-                      <input
-                        type="date"
-                        className="h-8 w-[9.5rem] rounded-md border border-border bg-surface px-2.5 text-[13px] tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                        value={toISTDateString(task.end_date) || ""}
-                        onChange={(e) => {
-                          const newEndDate = e.target.value;
-                          const currentStartStr = toISTDateString(task.start_date);
-                          if (newEndDate && currentStartStr && newEndDate < currentStartStr) {
-                            toast.error("Due date cannot be earlier than start date");
-                            return;
-                          }
-                          setPendingTaskUpdates(prev => ({ ...prev, end_date: newEndDate }));
-                          setTask((prev: any) => ({ ...prev, end_date: newEndDate }));
-                        }}
-                      />
-                    ) : (
-                      <span className={`text-[13.5px] ${task.end_date && (toISTDateString(task.end_date) || "") < todayIST() ? "font-medium text-danger-text" : "text-foreground"}`}>
-                        {task.end_date ? formatDate(task.end_date) : <span className="text-muted">Not set</span>}
+                      <div className="flex h-8 items-center justify-end">
+                        {canEditDates && !isAlreadyExtended ? (
+                          <input
+                            type="date"
+                            className="h-8 w-[9.5rem] rounded-md border border-border bg-surface px-2.5 text-[13px] tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                            value={toISTDateString(task.start_date) || ""}
+                            onChange={(e) => {
+                              const newStartDate = e.target.value;
+                              const prevStartStr = toISTDateString(task.start_date);
+                              const prevEndStr = toISTDateString(task.end_date);
+                              if (newStartDate && prevStartStr && prevEndStr) {
+                                const days = Math.max(1, diffDaysInclusiveYYYYMMDD(prevStartStr, prevEndStr) || 1);
+                                const newEndDateStr = addDaysYYYYMMDD(newStartDate, days - 1) || prevEndStr;
+                                setPendingTaskUpdates(prev => ({
+                                  ...prev,
+                                  start_date: newStartDate,
+                                  end_date: newEndDateStr
+                                }));
+                                setTask((prev: any) => ({
+                                  ...prev,
+                                  start_date: newStartDate,
+                                  end_date: newEndDateStr
+                                }));
+                              } else {
+                                setPendingTaskUpdates(prev => ({ ...prev, start_date: newStartDate }));
+                                setTask((prev: any) => ({ ...prev, start_date: newStartDate }));
+                              }
+                            }}
+                          />
+                        ) : (
+                          <span className="text-[13.5px] tabular-nums text-foreground">
+                            {displayStartDate ? formatDate(displayStartDate) : <span className="text-muted">Not set</span>}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {/* 8 */}
+                    <div className="flex min-h-[46px] items-center gap-2 py-2">
+                      <span className="mr-auto flex shrink-0 items-center gap-1.5 text-[12.5px] text-muted [&>svg]:hidden">
+                        <CalendarCheck className="h-3.5 w-3.5" aria-hidden />
+                        <span>{isAlreadyExtended ? "Original due date" : "Due date"}</span>
+                        <span className="text-danger-text" aria-hidden>*</span>
                       </span>
+                      <div className="flex h-8 items-center justify-end">
+                        {canEditDates && !isAlreadyExtended ? (
+                          <input
+                            type="date"
+                            className="h-8 w-[9.5rem] rounded-md border border-border bg-surface px-2.5 text-[13px] tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                            value={toISTDateString(task.end_date) || ""}
+                            onChange={(e) => {
+                              const newEndDate = e.target.value;
+                              const currentStartStr = toISTDateString(task.start_date);
+                              if (newEndDate && currentStartStr && newEndDate < currentStartStr) {
+                                toast.error("Due date cannot be earlier than start date");
+                                return;
+                              }
+                              setPendingTaskUpdates(prev => ({ ...prev, end_date: newEndDate }));
+                              setTask((prev: any) => ({ ...prev, end_date: newEndDate }));
+                            }}
+                          />
+                        ) : (
+                          <span className={`text-[13.5px] tabular-nums ${displayOrigEndDate && !isAlreadyExtended && (toISTDateString(displayOrigEndDate) || "") < todayStr ? "font-medium text-danger-text" : "text-foreground"}`}>
+                            {displayOrigEndDate ? formatDate(displayOrigEndDate) : <span className="text-muted">Not set</span>}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {/* 6 */}
+                    <div className="flex min-h-[46px] items-center gap-2 py-2">
+                      <span className="mr-auto flex shrink-0 items-center gap-1.5 text-[12.5px] text-muted [&>svg]:hidden">
+                        <Hourglass className="h-3.5 w-3.5" aria-hidden /> <span>Duration</span>
+                      </span>
+                      <div className="flex h-8 items-center justify-end whitespace-nowrap text-[13px] text-foreground">
+                        {canEditDates && !isAlreadyExtended ? (
+                          <div className="flex items-center gap-1.5 text-xs">
+                            <input
+                              type="number"
+                              aria-label="Duration in days" className="h-8 w-16 rounded-md border border-border bg-surface px-2 text-center text-[13px] tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                              value={task.start_date && task.end_date ? Math.max(1, diffDaysInclusiveYYYYMMDD(task.start_date, task.end_date) || 1) : 0}
+                              onChange={(e) => {
+                                const days = parseInt(e.target.value, 10);
+                                if (!isNaN(days) && days > 0) {
+                                  const currentStart = toISTDateString(task.start_date) || todayStr;
+                                  const newEndDateStr = addDaysYYYYMMDD(currentStart, days - 1) || currentStart;
+                                  setPendingTaskUpdates(prev => ({
+                                    ...prev,
+                                    start_date: currentStart,
+                                    end_date: newEndDateStr
+                                  }));
+                                  setTask((prev: any) => ({
+                                    ...prev,
+                                    start_date: currentStart,
+                                    end_date: newEndDateStr
+                                  }));
+                                }
+                              }}
+                            /> <span className="text-[12.5px] text-muted">days</span>
+                          </div>
+                        ) : (
+                          <span className="tabular-nums">
+                            {task.start_date && task.end_date ? Math.max(1, diffDaysInclusiveYYYYMMDD(task.start_date, task.end_date) || 1) : 0} <span className="text-[12.5px] text-muted">days</span>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {isAlreadyExtended && extInfo && (
+                      <div className="py-2.5 space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[12px] font-semibold text-warning-text">
+                            Extended schedule
+                          </span>
+                          <span className="rounded border border-warning-border bg-warning-soft px-1.5 py-0.5 text-[11px] font-semibold text-warning-text tabular-nums">
+                            Extended by +{extInfo.extendedDays} {extInfo.extendedDays === 1 ? "day" : "days"}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-[12px] text-muted">
+                          <span>Extended start date</span>
+                          <span className="font-medium text-foreground tabular-nums">
+                            {extInfo.extendedStartDate ? formatDate(extInfo.extendedStartDate) : "—"}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-[12px] text-muted">
+                          <span>Extended due date</span>
+                          <span className="font-semibold text-warning-text tabular-nums">
+                            {extInfo.extendedEndDate ? formatDate(extInfo.extendedEndDate) : "—"}
+                          </span>
+                        </div>
+                        {extInfo.lastExtendedByName && (
+                          <div className="text-[11px] text-muted text-right">
+                            By {extInfo.lastExtendedByName}
+                          </div>
+                        )}
+                      </div>
                     )}
-                  </div>
-                </div>
-                {/* 6 */}
-                <div className="flex min-h-[46px] items-center gap-2 py-2">
-                  <span className="mr-auto flex shrink-0 items-center gap-1.5 text-[12.5px] text-muted [&>svg]:hidden">
-                    <Hourglass className="h-3.5 w-3.5" aria-hidden /> <span>Duration</span>
-                  </span>
-                  <div className="flex h-8 items-center justify-end whitespace-nowrap text-[13px] text-foreground">
-                    {canEditDates ? (
-                      <div className="flex items-center gap-1.5 text-xs">
-                        <input
-                          type="number"
-                          aria-label="Duration in days" className="h-8 w-16 rounded-md border border-border bg-surface px-2 text-center text-[13px] tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                          value={task.start_date && task.end_date ? Math.max(1, diffDaysInclusiveYYYYMMDD(task.start_date, task.end_date) || 1) : 0}
-                          onChange={(e) => {
-                            const days = parseInt(e.target.value, 10);
-                            if (!isNaN(days) && days > 0) {
-                              const currentStart = toISTDateString(task.start_date) || todayIST();
-                              const newEndDateStr = addDaysYYYYMMDD(currentStart, days - 1) || currentStart;
-                              setPendingTaskUpdates(prev => ({
-                                ...prev,
-                                start_date: currentStart,
-                                end_date: newEndDateStr
-                              }));
+
+                    {canEditDates && !isClosedTask && (
+                      <div className="py-2.5 space-y-2.5">
+                        <label className="flex items-center gap-2 cursor-pointer select-none text-[12.5px] font-medium text-foreground">
+                          <input
+                            type="checkbox"
+                            checked={isExtendingDate}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setIsExtendingDate(checked);
+                              if (checked) {
+                                setExtendDueDateValue(minExtendedDue);
+                              } else {
+                                setExtendDueDateValue("");
+                                setExtendReason("");
+                              }
+                            }}
+                            className="h-4 w-4 rounded border-border accent-primary shrink-0"
+                          />
+                          <span>Extend due date</span>
+                        </label>
+
+                        {isExtendingDate && (
+                          <div className="rounded-lg border border-warning-border bg-warning-soft/35 p-2.5 space-y-2.5">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="text-muted">New extended start date</span>
+                              <span className="font-medium text-foreground tabular-nums">
+                                {formatDate(todayStr)} <span className="text-[11px] text-muted">(Today)</span>
+                              </span>
+                            </div>
+                            <div className="space-y-1">
+                              <label className="block text-[11.5px] font-medium text-subtle">
+                                Extended due date <span className="text-danger-text">*</span>
+                              </label>
+                              <input
+                                type="date"
+                                min={minExtendedDue}
+                                value={extendDueDateValue}
+                                onChange={(e) => setExtendDueDateValue(e.target.value)}
+                                className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-xs tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="block text-[11.5px] font-medium text-subtle">
+                                Reason (optional)
+                              </label>
+                              <input
+                                type="text"
+                                value={extendReason}
+                                onChange={(e) => setExtendReason(e.target.value)}
+                                placeholder="Reason for extending due date…"
+                                className="h-8 w-full rounded-md border border-border bg-surface px-2.5 text-xs text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ring"
+                              />
+                            </div>
+                            {previewDaysAdded !== null && (
+                              <div className="text-[11px] font-medium text-warning-text tabular-nums">
+                                Will extend by +{previewDaysAdded} {previewDaysAdded === 1 ? "day" : "days"} vs original ({displayOrigEndDate ? formatDate(displayOrigEndDate) : "today"})
+                              </div>
+                            )}
+                            <div className="flex items-center justify-end gap-1.5 pt-1">
+                              <AppButton
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                disabled={extendingSubmitting}
+                                onClick={() => {
+                                  setIsExtendingDate(false);
+                                  setExtendDueDateValue("");
+                                  setExtendReason("");
+                                }}
+                              >
+                                Cancel
+                              </AppButton>
+                              <AppButton
+                                type="button"
+                                size="sm"
+                                variant="primary"
+                                disabled={!extendDueDateValue || extendingSubmitting}
+                                onClick={async () => {
+                                  setExtendingSubmitting(true);
+                                  try {
+                                    const res = await extendTaskDueDate({
+                                      taskId: task.id,
+                                      extendedEndDate: extendDueDateValue,
+                                      reason: extendReason,
+                                    });
+                                    if (res?.error) {
+                                      toast.error(res.error);
+                                      return;
+                                    }
+                                    if (res?.task) {
+                                      setTask((prev: any) => ({ ...prev, ...res.task }));
+                                      savedDatesRef.current = {
+                                        start_date: res.task.start_date ?? null,
+                                        end_date: res.task.end_date ?? null,
+                                      };
+                                    }
+                                    setIsExtendingDate(false);
+                                    setExtendDueDateValue("");
+                                    setExtendReason("");
+                                    setTimelineRefreshKey((k) => k + 1);
+                                    toast.success("Due date extended");
+                                    router.refresh();
+                                    if (onUpdate) onUpdate();
+                                  } finally {
+                                    setExtendingSubmitting(false);
+                                  }
+                                }}
+                              >
+                                {extendingSubmitting ? "Saving…" : "Extend date"}
+                              </AppButton>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {(pendingTaskUpdates.start_date !== undefined || pendingTaskUpdates.end_date !== undefined) && canAddRemark && (
+                      <div className="flex items-center justify-between gap-2 py-2">
+                        <span className="text-[12px] font-medium text-warning-text">Unsaved schedule</span>
+                        <div className="flex items-center gap-1.5">
+                          <AppButton
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={saveRemarksLoading}
+                            onClick={() => {
+                              setPendingTaskUpdates({});
                               setTask((prev: any) => ({
                                 ...prev,
-                                start_date: currentStart,
-                                end_date: newEndDateStr
+                                start_date: savedDatesRef.current.start_date,
+                                end_date: savedDatesRef.current.end_date,
                               }));
-                            }
-                          }}
-                        /> <span className="text-[12.5px] text-muted">days</span>
+                            }}
+                          >
+                            Undo
+                          </AppButton>
+                          <AppButton
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            disabled={saveRemarksLoading}
+                            onClick={handleBatchSave}
+                          >
+                            {saveRemarksLoading ? "Saving…" : "Save dates"}
+                          </AppButton>
+                        </div>
                       </div>
-                    ) : (
-                      <span>
-                        {task.start_date && task.end_date ? Math.max(1, diffDaysInclusiveYYYYMMDD(task.start_date, task.end_date) || 1) : 0} <span className="text-[12.5px] text-muted">days</span>
-                      </span>
                     )}
                   </div>
-                </div>
-                {(pendingTaskUpdates.start_date !== undefined || pendingTaskUpdates.end_date !== undefined) && canAddRemark && (
-                  <div className="flex items-center justify-between gap-2 py-2">
-                    <span className="text-[12px] font-medium text-warning-text">Unsaved schedule</span>
-                    <div className="flex items-center gap-1.5">
-                      <AppButton
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={saveRemarksLoading}
-                        onClick={() => {
-                          setPendingTaskUpdates({});
-                          setTask((prev: any) => ({
-                            ...prev,
-                            start_date: savedDatesRef.current.start_date,
-                            end_date: savedDatesRef.current.end_date,
-                          }));
-                        }}
-                      >
-                        Undo
-                      </AppButton>
-                      <AppButton
-                        type="button"
-                        variant="primary"
-                        size="sm"
-                        disabled={saveRemarksLoading}
-                        onClick={handleBatchSave}
-                      >
-                        {saveRemarksLoading ? "Saving…" : "Save dates"}
-                      </AppButton>
-                    </div>
-                  </div>
-                )}
-              </div>
+                );
+              })()}
             </section>
             <section aria-label="Record" className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs">
               <h3 className="mb-0.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">Record</h3>

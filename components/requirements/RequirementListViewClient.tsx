@@ -50,7 +50,8 @@ import { useSavedFilters, SavedFilter } from "@/hooks/useSavedFilters";
 import { SavedFiltersDropdown } from "@/components/ui/SavedFiltersDropdown";
 import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
 import { ResultCount } from "@/components/ui/ResultCount";
-import { StatusBadge, PriorityIndicator, UserCell } from "@/components/ui/data";
+import { StatusBadge, PriorityIndicator, UserCell, DueDateCell } from "@/components/ui/data";
+import { extractDateExtension } from "@/lib/utils/date-extension";
 import { RequirementPrintModal } from "@/components/requirements/RequirementPrintModal";
 import { cn } from "@/lib/utils";
 
@@ -134,6 +135,14 @@ function istDay(value: string | null | undefined): string {
 
 function cellText(col: ReportColumn, row: RequirementRow): string {
   const v = row[col.key];
+  if (col.key === "due_date") {
+    const base = formatDate(v as string | null);
+    const ext = extractDateExtension(row);
+    if (ext?.isExtended && ext.originalEndDate) {
+      return `${base} (Extended +${ext.extendedDays}d from ${formatDate(ext.originalEndDate)})`;
+    }
+    return base;
+  }
   if (col.kind === "date") return formatDate(v as string | null);
   if (col.kind === "number") return v === null || v === undefined ? "—" : String(v);
   if (v === null || v === undefined || v === "") return "—";
@@ -1404,13 +1413,18 @@ export default function RequirementListViewClient({ initialReqs }: { initialReqs
                             );
                           }
                           if (col.key === "due_date") {
+                            const stLower = String(r.status_name || "").toLowerCase();
+                            const isClosedRow =
+                              stLower.includes("closed") ||
+                              stLower.includes("rejected") ||
+                              stLower.includes("cancelled");
                             return (
-                              <AppTableCell key={col.key} className="whitespace-nowrap text-subtle tabular">
-                                {r.due_date ? (
-                                  <span className={overdue ? "font-semibold text-danger-text" : ""}>
-                                    {formatDate(r.due_date)}
-                                  </span>
-                                ) : "—"}
+                              <AppTableCell key={col.key} className="whitespace-nowrap">
+                                <DueDateCell
+                                  value={r.due_date}
+                                  done={isClosedRow}
+                                  extension={extractDateExtension(r)}
+                                />
                               </AppTableCell>
                             );
                           }

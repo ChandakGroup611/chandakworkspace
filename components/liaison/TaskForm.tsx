@@ -10,6 +10,7 @@ import { InlineAlert } from "@/components/ui/feedback/States";
 import { createLiaisonTask, updateLiaisonTask, type LiaisonLookups, type TaskInput } from "@/lib/actions/liaison";
 import { PRIORITIES, REMINDERS, REPEAT_RULES, TASK_STATUSES, TASK_TYPES, type ChecklistItem, type LiaisonTask } from "@/lib/liaison/constants";
 import { todayIST, addDaysYYYYMMDD } from "@/lib/utils/date-utils";
+import { extractDateExtension } from "@/lib/utils/date-extension";
 import { Field, fieldClass, fmtDate } from "./bits";
 
 type SectionId = "basic" | "where" | "people" | "schedule" | "details";
@@ -109,7 +110,9 @@ export function TaskForm({
   const deps = useMemo(() => dependencyOptions.filter((d) => d.project_id === f.project_id && d.id !== task?.id), [dependencyOptions, f.project_id, task?.id]);
   const people = lookups.people;
 
-  const dueMoved = !!task && task.due_date !== f.due_date;
+  const extInfo = extractDateExtension(task);
+  const isAlreadyExtended = Boolean(extInfo?.isExtended);
+  const dueMoved = !isAlreadyExtended && !!task && task.due_date !== f.due_date;
   const reopening = !!task && task.status === "Done" && f.status !== "Done";
   const approvalOn = approvalMandatory || f.needs_approval;
   // Done needs an approved task when approval applies; the server checks this too.
@@ -281,11 +284,24 @@ export function TaskForm({
       {section === "schedule" && (
       <Panel>
         <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Start date">
-            <input type="date" className={fieldClass} value={f.start_date || ""} onChange={(e) => set("start_date", e.target.value)} />
+          <Field label={isAlreadyExtended ? "Original start date" : "Start date"}>
+            <input
+              type="date"
+              disabled={isAlreadyExtended}
+              className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
+              value={isAlreadyExtended ? (extInfo?.originalStartDate || f.start_date || "") : (f.start_date || "")}
+              onChange={(e) => set("start_date", e.target.value)}
+            />
           </Field>
-          <Field label="Due date" required>
-            <input type="date" className={fieldClass} value={f.due_date} min={f.start_date || undefined} onChange={(e) => set("due_date", e.target.value)} />
+          <Field label={isAlreadyExtended ? "Original due date" : "Due date"} required>
+            <input
+              type="date"
+              disabled={isAlreadyExtended}
+              className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
+              value={isAlreadyExtended ? (extInfo?.originalEndDate || f.due_date) : f.due_date}
+              min={f.start_date || undefined}
+              onChange={(e) => set("due_date", e.target.value)}
+            />
           </Field>
           <Field label="Due time">
             <input type="time" className={fieldClass} value={f.due_time || ""} onChange={(e) => set("due_time", e.target.value)} />
@@ -307,6 +323,13 @@ export function TaskForm({
           Needs internal approval before it is done
         </label>
         {approvalMandatory && <p className="mt-1 text-[12.5px] text-muted">Approval is required for every task in Liaison settings.</p>}
+        {isAlreadyExtended && extInfo && (
+          <div className="mt-3 rounded-lg border border-warning-border bg-warning-soft/35 px-3 py-2 text-xs text-warning-text">
+            Extended by +{extInfo.extendedDays} {extInfo.extendedDays === 1 ? "day" : "days"} to{" "}
+            <strong>{extInfo.extendedEndDate ? fmtDate(extInfo.extendedEndDate) : "—"}</strong>.
+            Use <strong>Extend due date</strong> on the task page.
+          </div>
+        )}
         {(dueMoved || reopening) && (
           <div className="mt-4 rounded-lg border border-warning-border bg-warning-soft p-3">
             <Field label={dueMoved ? "Why is the due date moving?" : "Why is this task reopening?"} required hint="Saved in this task's audit log">

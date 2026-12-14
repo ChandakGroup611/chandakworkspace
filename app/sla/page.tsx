@@ -31,9 +31,10 @@ import { useTheme } from "@/components/theme/ThemeProvider";
 import { usePermissions } from "@/hooks/usePermissions";
 import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { StatTile, StatTileRow } from "@/components/ui/data";
+import { StatTile, StatTileRow, DueDateCell } from "@/components/ui/data";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { cn } from "@/lib/utils";
+import { extractDateExtension } from "@/lib/utils/date-extension";
 
 interface SLATracker {
   id: string;
@@ -47,6 +48,14 @@ interface SLATracker {
   status: "Healthy" | "Warning" | "Breached";
   escalationTier: "Level 1" | "Level 2" | "Level 3" | "Level 4";
   actionRecipient: string;
+  dueDate?: string;
+  isExtended?: boolean;
+  originalStartDate?: string | null;
+  originalEndDate?: string | null;
+  extendedStartDate?: string | null;
+  extendedEndDate?: string | null;
+  extendedDays?: number;
+  extensionCount?: number;
 }
 
 // "4454h overdue" is hard to read: long spans show in days (30 Nov 2026)
@@ -226,7 +235,14 @@ export default function SLAPage() {
                           </AppTableCell>
                           <AppTableCell>
                             <div className="space-y-0.5">
-                              <span className="block text-[13.5px] text-foreground">{item.allocatedWindow}</span>
+                              {item.isExtended ? (
+                                <DueDateCell
+                                  value={item.extendedEndDate || item.dueDate}
+                                  extension={extractDateExtension(item)}
+                                />
+                              ) : (
+                                <span className="block text-[13.5px] text-foreground">{item.allocatedWindow}</span>
+                              )}
                               <span className={cn("block text-[12.5px] tabular-nums", item.status === "Breached" ? "font-medium text-danger-text" : item.status === "Warning" ? "text-warning-text" : "text-muted")}>{readableElapsed(item.elapsedTime)}</span>
                             </div>
                           </AppTableCell>

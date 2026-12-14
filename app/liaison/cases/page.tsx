@@ -5,6 +5,8 @@ import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { NewCaseButton } from "@/components/liaison/CaseClient";
 import { PriorityBadge, StatusBadge, fmtDate } from "@/components/liaison/bits";
 import ListFilters from "@/components/meet/lists/ListFilters";
+import { DueDateCell } from "@/components/ui/data";
+import { extractDateExtension } from "@/lib/utils/date-extension";
 import { getLiaisonContext, getLiaisonLookups, listLiaisonCases } from "@/lib/actions/liaison";
 import { CASE_STATUSES } from "@/lib/liaison/constants";
 
@@ -79,9 +81,14 @@ export default async function LiaisonCasesPage({ searchParams }: { searchParams:
                   {c.current_stage ? `Now: ${c.current_stage}` : "All stages done"}
                   {c.overdue_stages ? <span className="text-danger-text"> · {c.overdue_stages} behind plan</span> : null}
                 </p>
-                <p className="text-[12px] text-muted">
-                  {c.owner_name || "No owner"} · {c.open_tasks} open task{c.open_tasks === 1 ? "" : "s"} · Target {fmtDate(c.target_date)}
-                </p>
+                <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
+                  <span>{c.owner_name || "No owner"} · {c.open_tasks} open task{c.open_tasks === 1 ? "" : "s"} · Target</span>
+                  {c.target_date ? (
+                    <DueDateCell value={c.target_date} done={c.status === "Closed" || c.status === "Dropped"} extension={extractDateExtension(c)} />
+                  ) : (
+                    <span>—</span>
+                  )}
+                </div>
               </Link>
             );
           })}

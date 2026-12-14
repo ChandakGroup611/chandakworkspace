@@ -21,7 +21,8 @@ import {
 import { Loader2, Eye, Filter, Search, Users, Calendar, ArrowLeft, Download, FileText, FileSpreadsheet, Edit2, Trash2, Paperclip, Shield, Globe, Building2, UserCheck, MoreVertical, GitMerge } from "lucide-react";
 import Link from "next/link";
 import ChandakLoader from "@/components/ui/ChandakLoader";
-import { deleteTask, getTaskStatuses, updateTaskStatusInline, getDepartments, executeTaskBatchOperation, createTask } from "@/lib/actions/tasks";
+import { deleteTask, getTaskStatuses, updateTaskStatusInline, getDepartments, executeTaskBatchOperation, createTask, getTaskRecurrenceRules, stopTaskRecurrence } from "@/lib/actions/tasks";
+import { formatRecurrenceDateDisplay, RECURRENCE_PERIOD_LABELS, type RecurrenceFrequency } from "@/lib/tasks/recurrence-dates";
 import { fetchTasksByWorkspace, fetchAllTasks, fetchWorkspaces, fetchPriorities } from "@/lib/actions/workspaces";
 import { createClient } from "@/utils/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -36,7 +37,7 @@ import autoTable from "jspdf-autotable";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useLocalReportConfig, UIFieldDefinition } from "@/hooks/useLocalReportConfig";
 import DynamicReportBuilder from "@/components/reports/DynamicReportBuilder";
-import { Settings2, MessageSquare, ExternalLink, Plus, Upload, RotateCcw, LayoutList, Layers, CheckCircle2 } from "lucide-react";
+import { Settings2, MessageSquare, ExternalLink, Plus, Upload, RotateCcw, LayoutList, Layers, CheckCircle2, RefreshCw } from "lucide-react";
 import { HierarchyManager } from "@/lib/services/HierarchyManager";
 import { HierarchyStateManager } from "@/lib/services/HierarchyStateManager";
 import { ReportKPIBar } from "@/components/ui/ReportKPIBar";
@@ -70,6 +71,7 @@ const TaskTimelineView = dynamic(() => import("@/components/tasks/TaskTimelineVi
 
 import { LayoutGrid, List as ListIcon, CalendarDays, ChevronDown, X } from "lucide-react";
 import { StatusBadge, PriorityIndicator, DateCell, DueDateCell, UserCell, UserStack, StatTile, StatTileRow } from "@/components/ui/data";
+import { extractDateExtension } from "@/lib/utils/date-extension";
 import { ConfirmDialog } from "@/components/ui/enterprise/ConfirmDialog";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { useSavedFilters, SavedFilter } from "@/hooks/useSavedFilters";
@@ -321,6 +323,25 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
   const { layout, availableFields, loading: configLoading, saveLayout, resetToDefault } = useLocalReportConfig('WORKSPACE_TASKS_V2', combinedFields);
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [isCreatingTask, setIsCreatingTask] = useState(false);
+  const [showRecurringModal, setShowRecurringModal] = useState(false);
+  const [loadingRecurringRules, setLoadingRecurringRules] = useState(false);
+  const [recurringRules, setRecurringRules] = useState<any[]>([]);
+  const [stoppingRuleId, setStoppingRuleId] = useState<string | null>(null);
+  const loadRecurringRules = async () => {
+    setLoadingRecurringRules(true);
+    try {
+      const res = await getTaskRecurrenceRules();
+      if (res?.error) {
+        toast.error(res.error);
+        return;
+      }
+      setRecurringRules(res.rules || []);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to load recurring schedules");
+    } finally {
+      setLoadingRecurringRules(false);
+    }
+  };
   const [showWorkspaceSelector, setShowWorkspaceSelector] = useState(false);
   const [creationWorkspaceId, setCreationWorkspaceId] = useState("");
   const [creationSubWorkspaceId, setCreationSubWorkspaceId] = useState("");
@@ -1445,7 +1466,13 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
       }
       case "department": return t.department?.name || "—";
       case "priority": return t.priority?.name || "—";
-      case "due_date": return t.end_date || "—";
+      case "due_date": {
+        if (!t.end_date) return "—";
+        const ext = extractDateExtension(t);
+        return ext?.isExtended && ext.originalEndDate
+          ? `${formatDate(t.end_date)} (Extended +${ext.extendedDays}d from ${formatDate(ext.originalEndDate)})`
+          : formatDate(t.end_date);
+      }
       case "status": return t.status?.name || "—";
       case "start_date": return formatDate(t.start_date);
       case "duration": {
@@ -1598,6 +1625,19 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
           </div>
 
           <div className="flex flex-wrap sm:shrink-0 items-center gap-2">
+            <AppButton
+              type="button"
+              variant="secondary"
+              size="lg"
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+              className="w-full sm:w-auto"
+              onClick={() => {
+                setShowRecurringModal(true);
+                void loadRecurringRules();
+              }}
+            >
+              Recurring schedules
+            </AppButton>
             {canCreate && (
               <AppButton size="lg" onClick={() => {
                 let initialWs = selectedWorkspaceId || "";
@@ -2279,7 +2319,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                           <span className="max-w-[110px] truncate rounded bg-sunken px-1.5 text-[12px] text-subtle">{task.department.name}</span>
                         )}
                       </div>
-                      <DueDateCell value={task.end_date} done={isTaskCompleted(task)} className="shrink-0 text-right" />
+                      <DueDateCell value={task.end_date} done={isTaskCompleted(task)} extension={extractDateExtension(task)} className="shrink-0 text-right" />
                     </div>
                   </div>
                 );
@@ -2448,7 +2488,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                               </AppTableCell>
                             );
                             case "due_date": return (
-                              <AppTableCell className="whitespace-nowrap px-3"><DueDateCell value={task.end_date} done={isTaskCompleted(task)} /></AppTableCell>
+                              <AppTableCell className="whitespace-nowrap px-3"><DueDateCell value={task.end_date} done={isTaskCompleted(task)} extension={extractDateExtension(task)} /></AppTableCell>
                             );
                             case "status": return (
                               <AppTableCell className="px-3">
@@ -2804,7 +2844,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                 </div>
                 <div className="flex flex-col rounded-md border border-border bg-surface p-3">
                   <span className="mb-1 text-[12.5px] text-muted">Due</span>
-                  <DueDateCell value={selectedTask.end_date} done={isTaskCompleted(selectedTask)} />
+                  <DueDateCell value={selectedTask.end_date} done={isTaskCompleted(selectedTask)} extension={extractDateExtension(selectedTask)} />
                 </div>
               </div>
               
@@ -3146,14 +3186,165 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
         onConfirm={performBulkDelete}
       />
 
+      {showRecurringModal && (
+        <Dialog open={showRecurringModal} onOpenChange={setShowRecurringModal}>
+          <DialogContent className="max-w-3xl max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
+            <DialogHeader>
+              <DialogTitle>Recurring task schedules</DialogTitle>
+            </DialogHeader>
+
+            <div className="flex-1 overflow-y-auto py-2 space-y-2.5">
+              {loadingRecurringRules ? (
+                <div className="flex items-center justify-center py-10 text-xs text-muted gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Loading recurring schedules…
+                </div>
+              ) : recurringRules.length === 0 ? (
+                <p className="py-10 text-center text-xs text-muted">
+                  No recurring task or sub-task schedules yet.
+                </p>
+              ) : (
+                recurringRules.map((rule) => {
+                  const freqLabel =
+                    RECURRENCE_PERIOD_LABELS[rule.frequency as RecurrenceFrequency] || rule.frequency;
+                  const statusLabel = rule.is_active
+                    ? "Active"
+                    : rule.stopped_at
+                      ? "Stopped"
+                      : "Completed";
+                  return (
+                    <div
+                      key={rule.id}
+                      className="rounded-lg border border-border bg-elevated/35 p-3 space-y-2 text-xs"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-semibold text-foreground break-words">
+                              {rule.subject}
+                            </span>
+                            <AppBadge size="sm" variant={rule.parent_task_id ? "neutral" : "accent"}>
+                              {rule.parent_task_id ? "Sub-task" : "Task"}
+                            </AppBadge>
+                            <AppBadge size="sm" variant="info">
+                              {freqLabel}
+                            </AppBadge>
+                            <AppBadge
+                              size="sm"
+                              variant={
+                                rule.is_active ? "success" : rule.stopped_at ? "warning" : "neutral"
+                              }
+                            >
+                              {statusLabel}
+                            </AppBadge>
+                          </div>
+                          <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11.5px] text-subtle">
+                            <span>{rule.workspace_name}</span>
+                            {rule.parent_task_subject && (
+                              <span>Parent: {rule.parent_task_subject}</span>
+                            )}
+                            {rule.assigned_to_name && (
+                              <span>Assignee: {rule.assigned_to_name}</span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {rule.source_task_id && (
+                            <Link
+                              href={`/tasks/${rule.source_task_id}`}
+                              onClick={() => setShowRecurringModal(false)}
+                              className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-surface px-2.5 text-xs font-medium text-foreground hover:bg-surface-hover"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+                              Open task
+                            </Link>
+                          )}
+                          {rule.is_active && rule.canStop && (
+                            <AppButton
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={stoppingRuleId === rule.id}
+                              onClick={async () => {
+                                setStoppingRuleId(rule.id);
+                                try {
+                                  const res = await stopTaskRecurrence(rule.id);
+                                  if (res?.error) {
+                                    toast.error(res.error);
+                                    return;
+                                  }
+                                  toast.success("Recurring schedule stopped");
+                                  await loadRecurringRules();
+                                } finally {
+                                  setStoppingRuleId(null);
+                                }
+                              }}
+                            >
+                              {stoppingRuleId === rule.id ? "Stopping…" : "Stop"}
+                            </AppButton>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-border/50 pt-1.5 text-[11px] text-muted tabular-nums">
+                        <span>
+                          Window: {formatRecurrenceDateDisplay(rule.start_date)} –{" "}
+                          {formatRecurrenceDateDisplay(rule.end_date)}
+                        </span>
+                        {rule.is_active && rule.next_run_date && (
+                          <span className="text-foreground font-medium">
+                            Next run: {formatRecurrenceDateDisplay(rule.next_run_date)}
+                          </span>
+                        )}
+                        <span>Created: {rule.occurrences_created}</span>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <DialogFooter className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border">
+              <AppButton
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={loadingRecurringRules}
+                onClick={loadRecurringRules}
+                leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${loadingRecurringRules ? "animate-spin" : ""}`} />}
+              >
+                Refresh
+              </AppButton>
+              <AppButton
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => setShowRecurringModal(false)}
+              >
+                Close
+              </AppButton>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
       {isCreatingTask && (
         <TaskCreationWizard 
           workspaceId={creationSubWorkspaceId || creationWorkspaceId || ""} 
           onClose={() => setIsCreatingTask(false)}
           onSuccess={async (data) => {
             try {
+              const res = await createTask({ ...data, workspace_id: creationSubWorkspaceId || creationWorkspaceId });
+              if (res && (res as any).error) {
+                toast.error((res as any).error);
+                return;
+              }
               setIsCreatingTask(false);
-              await createTask({ ...data, workspace_id: creationSubWorkspaceId || creationWorkspaceId });
+              if ((res as any)?.scheduledOnly) {
+                toast.success((res as any).message || "Recurring task scheduled");
+                return;
+              }
+              toast.success("Task created successfully");
               // Force refresh of tasks after creating
               fetchTasksData(selectedWorkspaceId);
             } catch (e: any) {

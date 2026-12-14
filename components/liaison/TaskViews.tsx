@@ -11,6 +11,7 @@ import { confirmAction, promptAction } from "@/components/ui/feedback/confirm";
 import { restoreLiaisonTask, setLiaisonTaskStatus, type DeletedTaskRow, type TaskListRow } from "@/lib/actions/liaison";
 import { TASK_STATUSES } from "@/lib/liaison/constants";
 import { todayIST } from "@/lib/utils/date-utils";
+import { extractDateExtension } from "@/lib/utils/date-extension";
 import { DueChip, PriorityBadge, fmtDate } from "./bits";
 
 /* ------------------------------------------------------------------ */
@@ -76,6 +77,10 @@ export function ExportButton({ rows }: { rows: TaskListRow[] }) {
       ];
       const today = todayIST();
       for (const t of rows) {
+        const ext = extractDateExtension(t);
+        const dueLabel = ext?.isExtended && ext.originalEndDate
+          ? `${fmtDate(t.due_date)} (Extended +${ext.extendedDays}d from ${fmtDate(ext.originalEndDate)})`
+          : fmtDate(t.due_date);
         const r = ws.addRow({
           no: `T-${t.task_no}`,
           title: t.title,
@@ -87,7 +92,7 @@ export function ExportButton({ rows }: { rows: TaskListRow[] }) {
           priority: t.priority,
           status: t.status,
           start: fmtDate(t.start_date),
-          due: fmtDate(t.due_date),
+          due: dueLabel,
           checklist: t.checklist.length ? `${t.checklist.filter((c) => c.done).length}/${t.checklist.length}` : "",
           completed: t.completed_at ? fmtDate(t.completed_at) : "",
         });
@@ -139,7 +144,7 @@ function BoardCard({ t, draggable }: { t: TaskListRow; draggable: boolean }) {
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {t.priority === "High" && <PriorityBadge priority={t.priority} />}
-        <DueChip due={t.due_date} done={t.status === "Done"} />
+        <DueChip due={t.due_date} done={t.status === "Done"} extension={extractDateExtension(t)} />
         <span className="ml-auto text-[12px] text-subtle">{t.owner_name}</span>
       </div>
     </div>
@@ -314,7 +319,7 @@ export function TaskCalendar({ rows, month, query }: { rows: TaskListRow[]; mont
                     <span className="block truncate text-[14px] font-medium text-foreground">{t.title}</span>
                     <span className="text-[12px] text-muted">{t.owner_name}</span>
                   </span>
-                  <DueChip due={t.due_date} done={t.status === "Done"} />
+                  <DueChip due={t.due_date} done={t.status === "Done"} extension={extractDateExtension(t)} />
                 </Link>
               </li>
             ))

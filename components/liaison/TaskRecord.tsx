@@ -13,6 +13,7 @@ import {
   addLiaisonTaskComment,
   decideLiaisonTaskApproval,
   deleteLiaisonTask,
+  extendLiaisonTaskDueDate,
   resubmitLiaisonTaskApproval,
   setLiaisonTaskStatus,
   updateLiaisonStage,
@@ -20,6 +21,9 @@ import {
   type TaskDetail,
 } from "@/lib/actions/liaison";
 import { TASK_STATUSES } from "@/lib/liaison/constants";
+import { todayIST } from "@/lib/utils/date-utils";
+import { addDaysCalendar, diffDaysCalendar, extractDateExtension } from "@/lib/utils/date-extension";
+import { DueDateCell } from "@/components/ui/data";
 import { Card, DueChip, StatusBadge, fieldClass, fmtDate, fmtDateTime } from "./bits";
 import { Avatar, RecordHero, StageDots } from "./RecordHero";
 
@@ -37,7 +41,17 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
   const [tab, setTab] = useState<"activity" | "checklist" | "audit">("activity");
   const [comment, setComment] = useState("");
   const [pending, start] = useTransition();
+  const [extending, setExtending] = useState(false);
+  const [extDate, setExtDate] = useState("");
+  const [extReason, setExtReason] = useState("");
+  const [extBusy, setExtBusy] = useState(false);
   const done = task.status === "Done";
+  const extInfo = extractDateExtension(task);
+  const isAlreadyExtended = Boolean(extInfo?.isExtended);
+  const todayStr = todayIST();
+  const minExtDue = task.due_date && task.due_date >= todayStr ? addDaysCalendar(task.due_date, 1) : todayStr;
+  const origCompare = extInfo?.originalEndDate || task.due_date || todayStr;
+  const previewAddedDays = extDate ? Math.max(0, diffDaysCalendar(origCompare, extDate)) : null;
   const checklistDone = task.checklist.filter((c) => c.done).length;
   const next = NEXT_STEP[task.status];
   const approvalRequired = detail.approval_required;
@@ -203,7 +217,7 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
         facts={[
           ["Owner", <span key="o" className="inline-flex items-center gap-1.5"><Avatar name={display.owner_id || "?"} size={20} />{display.owner_id}</span>],
           ["Priority", task.priority],
-          ["Due", `${fmtDate(task.due_date)}${task.due_time ? `, ${task.due_time}` : ""}`],
+          ["Due", <DueDateCell key="due" value={task.due_date} done={done} extension={extInfo} />],
           ["Project", <Link key="p" href={`/liaison/projects/${task.project_id}`} className="hover:underline">{display.project_id}</Link>],
           ["Checklist", task.checklist.length ? `${checklistDone} of ${task.checklist.length} done` : "—"],
         ]}
@@ -389,14 +403,105 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
           <Card title="Schedule">
             <Facts
               rows={[
-                ["Start", fmtDate(task.start_date)],
-                ["Due", `${fmtDate(task.due_date)}${task.due_time ? `, ${task.due_time}` : ""}`],
+                [isAlreadyExtended ? "Original start" : "Start", fmtDate(isAlreadyExtended ? (extInfo?.originalStartDate || task.start_date) : task.start_date)],
+                [isAlreadyExtended ? "Original due" : "Due", `${fmtDate(isAlreadyExtended ? (extInfo?.originalEndDate || task.due_date) : task.due_date)}${!isAlreadyExtended && task.due_time ? `, ${task.due_time}` : ""}`],
                 ["Reminder", task.reminder],
                 ["Repeat", task.repeat_rule],
                 ["Estimated hours", task.estimated_hours != null ? String(task.estimated_hours) : "—"],
                 ["Completed", task.completed_at ? fmtDateTime(task.completed_at) : "—"],
               ]}
             />
+            {isAlreadyExtended && extInfo && (
+              <div className="mt-3 rounded-lg border border-warning-border bg-warning-soft/35 p-3 text-xs space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-warning-text">Extended schedule</span>
+                  <span className="rounded border border-warning-border bg-warning-soft px-1.5 py-0.5 text-[11px] font-semibold text-warning-text tabular-nums">
+                    Extended by +{extInfo.extendedDays} {extInfo.extendedDays === 1 ? "day" : "days"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-muted">
+                  <span>Extended start date</span>
+                  <span className="font-medium text-foreground tabular-nums">
+                    {extInfo.extendedStartDate ? fmtDate(extInfo.extendedStartDate) : "—"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-muted">
+                  <span>Extended due date</span>
+                  <span className="font-semibold text-warning-text tabular-nums">
+                    {extInfo.extendedEndDate ? fmtDate(extInfo.extendedEndDate) : "—"}{task.due_time ? `, ${task.due_time}` : ""}
+                  </span>
+                </div>
+                {extInfo.lastExtendedByName && (
+                  <div className="text-[11px] text-muted text-right">By {extInfo.lastExtendedByName}</div>
+                )}
+              </div>
+            )}
+            {detail.can_edit && !done && (
+              <div className="mt-3 border-t border-border pt-3 space-y-2.5">
+                <label className="inline-flex items-center gap-2 cursor-pointer select-none text-[13px] font-medium text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={extending}
+                    onChange={(e) => {
+                      const chk = e.target.checked;
+                      setExtending(chk);
+                      if (chk) setExtDate(minExtDue);
+                      else { setExtDate(""); setExtReason(""); }
+                    }}
+                    className="h-4 w-4 rounded border-border accent-primary shrink-0"
+                  />
+                  <span>Extend due date</span>
+                </label>
+                {extending && (
+                  <div className="rounded-lg border border-warning-border bg-warning-soft/35 p-3 space-y-2.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-muted">New extended start date</span>
+                      <span className="font-medium text-foreground tabular-nums">{fmtDate(todayStr)} (Today)</span>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block text-[11.5px] font-medium text-subtle">
+                        Extended due date <span className="text-danger-text">*</span>
+                      </label>
+                      <input type="date" className={fieldClass} min={minExtDue} value={extDate} onChange={(e) => setExtDate(e.target.value)} />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block text-[11.5px] font-medium text-subtle">Reason (optional)</label>
+                      <input type="text" className={fieldClass} value={extReason} onChange={(e) => setExtReason(e.target.value)} placeholder="Why is the due date extending?" />
+                    </div>
+                    {previewAddedDays !== null && (
+                      <p className="text-[11.5px] font-medium text-warning-text tabular-nums">
+                        Will extend by +{previewAddedDays} {previewAddedDays === 1 ? "day" : "days"} vs original ({origCompare ? fmtDate(origCompare) : "today"})
+                      </p>
+                    )}
+                    <div className="flex justify-end gap-2">
+                      <AppButton type="button" size="sm" variant="ghost" disabled={extBusy} onClick={() => { setExtending(false); setExtDate(""); setExtReason(""); }}>Cancel</AppButton>
+                      <AppButton
+                        type="button"
+                        size="sm"
+                        variant="primary"
+                        disabled={!extDate || extBusy}
+                        onClick={async () => {
+                          setExtBusy(true);
+                          try {
+                            const res = await extendLiaisonTaskDueDate(task.id, extDate, extReason);
+                            if (!res.success) return void toast.error(res.error);
+                            toast.success("Due date extended");
+                            setExtending(false);
+                            setExtDate("");
+                            setExtReason("");
+                            router.refresh();
+                          } finally {
+                            setExtBusy(false);
+                          }
+                        }}
+                      >
+                        {extBusy ? "Saving…" : "Extend date"}
+                      </AppButton>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </Card>
           {(details.length > 0 || task.tags.length > 0 || task.description) && (
             <Card title="Details">
@@ -464,7 +569,7 @@ function PeopleList({ rows }: { rows: [string, string | undefined][] }) {
   );
 }
 
-function Facts({ rows }: { rows: [string, string | undefined][] }) {
+function Facts({ rows }: { rows: [string, React.ReactNode][] }) {
   return (
     <dl className="space-y-2">
       {rows.map(([k, v]) => (
