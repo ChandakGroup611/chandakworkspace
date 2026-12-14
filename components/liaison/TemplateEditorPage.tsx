@@ -269,7 +269,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
                                 <UserRound className="h-3.5 w-3.5" aria-hidden />
                                 {owner || "No owner"}
                               </span>
-                              <span>{x.unscheduled ? "Unscheduled" : `${x.default_days || "—"} days`}</span>
+                              <span>{x.unscheduled ? "Unscheduled" : `${x.default_days || "—"} ${x.default_days === "1" ? "day" : "days"}`}</span>
                               <span>{when}</span>
                               {x.is_milestone && (
                                 <span className="inline-flex items-center gap-1 text-accent-soft-text">
