@@ -7,12 +7,19 @@ import { Card, DueChip, StatusBadge, fmtDate } from "@/components/liaison/bits";
 import { DueDateCell } from "@/components/ui/data";
 import { extractDateExtension } from "@/lib/utils/date-extension";
 import { Avatar, RecordHero } from "@/components/liaison/RecordHero";
+import { MilestoneTracker, type StepCheck, type StepPanel } from "@/components/liaison/MilestoneTracker";
+import { addDays, buildTracker } from "@/lib/liaison/tracker";
+import { MoreMenu } from "@/components/liaison/MoreMenu";
+import { todayIST } from "@/lib/utils/date-utils";
 import { CaseTimeline } from "@/components/liaison/CaseTimeline";
 import { getCaseRegisters, getLiaisonCase, getLiaisonContext, getLiaisonLookups, getLiaisonSettings } from "@/lib/actions/liaison";
 import { CaseRegisters, ExportCaseButton, type RegisterLookups } from "@/components/liaison/CaseRegisters";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Liaison case · Chandak Workspace" };
+export const metadata = { title: "Milestone · Liaison · Chandak Workspace" };
+
+/** "09 Dec" for the stage tracker; the year is in the facts and the chart. */
+const fmtShort = (d: string) => fmtDate(d).replace(/ \d{4}$/, "");
 
 export default async function LiaisonCasePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -22,7 +29,6 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
   const c = d.case;
   const canAddTask = ctx.success && (ctx.data.permissions.includes("LIAISON_TASK_CREATE") || ctx.data.permissions.includes("LIAISON_MANAGE"));
   const done = d.stages.filter((s) => s.status === "Done" || s.status === "Skipped").length;
-  const pct = d.stages.length ? Math.round((done / d.stages.length) * 100) : 0;
   const unstaged = d.tasks.filter((t) => !t.stage_id || !d.stages.some((s) => s.id === t.stage_id));
   const openTasks = d.tasks.filter((t) => t.status !== "Done");
   const openStages = d.stages.filter((s) => s.status !== "Done" && s.status !== "Skipped").length;
@@ -35,13 +41,66 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
     tasks: d.tasks.map((t) => ({ id: t.id, label: `T-${t.task_no} · ${t.title}` })),
   };
 
+  // Step tracker: when each waiting step went to its authority (latest audit entry per stage).
+  const today = todayIST();
+  const waitingSince: Record<string, string> = {};
+  for (const h of d.history) {
+    if (h.entity_type !== "stage" || h.new_display !== "Waiting on authority") continue;
+    const seq = Number(/^Stage (\d+)\b/.exec(h.field_label || "")?.[1]);
+    const st = d.stages.find((x) => x.seq === seq);
+    if (st && !waitingSince[st.id]) waitingSince[st.id] = h.created_at.slice(0, 10);
+  }
+  const tracker = buildTracker(d.stages, today, waitingSince);
+  const str = (v: unknown) => (v === null || v === undefined || v === "" ? null : String(v));
+  const checksFor = (stageId: string): StepCheck[] => {
+    if (!regs.success) return [];
+    const r = regs.data;
+    const mine = (rows: Record<string, unknown>[]) => rows.filter((x) => x.stage_id === stageId);
+    return [
+      ...mine(r.documents).map((x) => ({ label: `${str(x.name) || "Document"}${str(x.status) ? ` · ${x.status}` : ""}`, kind: "Document", ok: ["Collected", "Submitted", "Accepted"].includes(String(x.status)) })),
+      ...mine(r.letters).map((x) => ({ label: `${x.direction === "In" || x.direction === "Inward" ? "Letter received" : "Letter sent"}: ${str(x.subject) || str(x.ref_no) || "untitled"}`, kind: "Letter", ok: true })),
+      ...mine(r.payments).map((x) => ({ label: `${str(x.purpose) || "Payment"}${x.amount ? ` ₹${Number(x.amount).toLocaleString("en-IN")}` : ""}`, kind: "Payment", ok: x.status === "Paid" })),
+      ...mine(r.followups).map((x) => ({ label: `${str(x.kind) || "Visit"}${x.held_on ? ` on ${fmtDate(String(x.held_on))}` : ""}${str(x.outcome) ? `: ${x.outcome}` : ""}`, kind: "Follow-up", ok: true })),
+    ];
+  };
+  const panels: Record<string, StepPanel> = {};
+  for (const s of d.stages) {
+    const t = tracker.steps.find((x) => x.id === s.id)!;
+    const closed = s.status === "Done" || s.status === "Skipped";
+    const plan = s.planned_start && s.planned_end ? `${fmtShort(s.planned_start)} – ${fmtDate(s.planned_end)}` : s.planned_end ? `By ${fmtDate(s.planned_end)}` : "Not planned";
+    let actual = "On plan";
+    let actualLate = false;
+    if (s.status === "Skipped") actual = "Skipped";
+    else if (closed) {
+      actual = s.actual_end ? `Done ${fmtDate(s.actual_end)}` : "Done";
+      actualLate = t.lateDays > 0;
+    } else if (t.isCurrent && t.lateDays > 0) {
+      actual = `${t.lateDays} day${t.lateDays === 1 ? "" : "s"} past plan`;
+      actualLate = true;
+    } else if (!t.isCurrent && s.planned_end && tracker.slipDays > 0) {
+      actual = `Forecast ${fmtDate(addDays(s.planned_end, tracker.slipDays))}`;
+      actualLate = true;
+    } else if (!s.planned_end) actual = "No date yet";
+    panels[s.id] = {
+      authority: s.plan_status === "Pending" ? (s.approver_name ? `Approver ${s.approver_name}` : "Needs approval") : s.authority_name,
+      owner: s.owner_name || s.responsible_party,
+      plan,
+      actual,
+      actualLate,
+      since: t.since ? fmtDate(t.since) : null,
+      checks: checksFor(s.id),
+      taskHref: s.task_id ? `/liaison/tasks/${s.task_id}` : null,
+      reviewHref: s.plan_status === "Pending" && d.can_stage_approve && s.approver_id === d.me ? `/liaison/approvals?review=stage:${s.id}` : null,
+    };
+  }
+
   return (
     <div className="space-y-4 pb-6">
       <RecordHero
         crumbs={[
           { label: "Liaison", href: "/liaison" },
           { label: d.project_name, href: `/liaison/projects/${c.project_id}` },
-          { label: "Cases", href: "/liaison/cases" },
+          { label: "Milestones", href: "/liaison/milestones" },
           { label: c.case_no },
         ]}
         title={c.title}
@@ -52,16 +111,20 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
           </>
         }
         actions={
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {d.can_edit_case && <CaseStatusSelect id={c.id} status={c.status} canClose={d.can_close} openStages={openStages} openTasks={openTasks.length} />}
-            {d.can_edit_case && !["Closed", "Dropped"].includes(c.status) && (
-              <Link href={`/liaison/milestones/${c.id}/edit`} className="inline-flex h-10 items-center gap-2 rounded-md border border-border bg-surface px-4 text-[14px] font-medium text-foreground hover:bg-sunken">
-                <Flag className="h-4 w-4" aria-hidden /> Edit milestone
-              </Link>
+            {(d.can_edit_case || (d.can_export && regs.success)) && (
+              <MoreMenu label="More">
+                {d.can_edit_case && !["Closed", "Dropped"].includes(c.status) && (
+                  <Link href={`/liaison/milestones/${c.id}/edit`} className="h-10 items-center gap-2 rounded-md px-3 text-[13.5px] text-foreground hover:!bg-surface-hover">
+                    <Flag className="h-4 w-4" aria-hidden /> Edit stages and plan
+                  </Link>
+                )}
+                {d.can_edit_case && lookups.success && <CaseEditButton detail={d} lookups={lookups.data} />}
+                {d.can_edit_case && d.has_template && !["Closed", "Dropped"].includes(c.status) && <ReplanButton id={c.id} />}
+                {d.can_export && regs.success && <ExportCaseButton caseNo={c.case_no} stages={d.stages} tasks={d.tasks} data={regs.data} lk={lk} />}
+              </MoreMenu>
             )}
-            {d.can_edit_case && lookups.success && <CaseEditButton detail={d} lookups={lookups.data} />}
-            {d.can_edit_case && d.has_template && !["Closed", "Dropped"].includes(c.status) && <ReplanButton id={c.id} />}
-            {d.can_export && regs.success && <ExportCaseButton caseNo={c.case_no} stages={d.stages} tasks={d.tasks} data={regs.data} lk={lk} />}
             {canAddTask && !["Closed", "Dropped"].includes(c.status) && (
               <Link href={`/liaison/tasks/new?project=${c.project_id}&case=${c.id}`} className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
                 <Plus className="h-4 w-4" /> Add task
@@ -77,15 +140,23 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
           ["Target", c.target_date ? <DueDateCell key="t" value={c.target_date} done={c.status === "Closed" || c.status === "Dropped"} extension={extractDateExtension(c)} /> : "—"],
         ]}
       >
-        {d.stages.length > 0 && (
-          <div className="mt-4">
-            <div className="h-2 overflow-hidden rounded-full bg-sunken" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Stages done">
-              <div className="h-full rounded-full bg-success" style={{ width: `${pct}%` }} />
-            </div>
-            {c.route ? <p className="mt-2 text-[12.5px] text-subtle">Route: {String(c.route)}</p> : null}
-          </div>
-        )}
+        {c.route ? (
+          <p className="mt-4 border-t border-border pt-4 text-[13px] text-subtle">
+            Route: <span className="font-semibold text-foreground">{String(c.route)}</span>
+          </p>
+        ) : null}
       </RecordHero>
+
+      {d.stages.length > 0 && (
+        <MilestoneTracker
+          summary={tracker}
+          panels={panels}
+          startLabel={c.start_date ? fmtDate(c.start_date as string) : d.stages[0].planned_start ? fmtDate(d.stages[0].planned_start) : null}
+          plannedEndLabel={tracker.plannedEnd ? fmtDate(tracker.plannedEnd) : null}
+          forecastLabel={tracker.forecastEnd ? fmtDate(tracker.forecastEnd) : null}
+          nextKeyLabel={tracker.nextKey ? `${tracker.nextKey.name}${d.stages.find((x) => x.id === tracker.nextKey!.id)?.planned_end ? ` · ${fmtShort(d.stages.find((x) => x.id === tracker.nextKey!.id)!.planned_end!)}` : ""}` : null}
+        />
+      )}
 
       {d.stages.some((s) => s.planned_start && s.planned_end) && (
         <Card title="Timeline chart">

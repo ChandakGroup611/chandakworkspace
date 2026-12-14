@@ -24,7 +24,7 @@ import {
   ChevronsLeft, ShieldCheck, ChevronsRight, Workflow, UserCheck, Users, ChevronDown, BookOpen, LineChart,
   Trash2, LifeBuoy, Car, Wrench, Package, Calendar, Layers, PlusCircle, Clock, Settings2,
   FileText, CheckCircle2, RotateCcw, Building2, Send, HelpCircle, Key, FolderTree, X, Tag,
-  Video, StickyNote, Wallet, DoorOpen, Zap, Search, PauseCircle, ChevronRight, Flag, Landmark,
+  Video, StickyNote, Wallet, DoorOpen, Zap, Search, PauseCircle, ChevronRight, Flag,
   BarChart3,
   GanttChart,
   ListChecks,
@@ -343,7 +343,6 @@ const liaisonNavGroups: NavGroup[] = [
       { label: "Tasks", href: "/liaison/tasks", icon: CheckCircle2, permission: "LIAISON_VIEW" },
       { label: "Milestones", href: "/liaison/milestones", icon: Flag, permission: "LIAISON_VIEW" },
       { label: "Approvals", href: "/liaison/approvals", icon: ShieldCheck, permission: "LIAISON_VIEW" },
-      { label: "Cases", href: "/liaison/cases", icon: Landmark, permission: "LIAISON_VIEW" },
       { label: "Timeline", href: "/liaison/timeline", icon: GanttChart, permission: "LIAISON_VIEW" },
       { label: "Reports", href: "/liaison/reports", icon: BarChart3, permission: "LIAISON_VIEW" },
     ],
@@ -596,6 +595,9 @@ function isItemActive(item: NavItem, pathname: string, searchParams: URLSearchPa
       return ["/design/masters", "/design/projects", "/design/sub-projects", "/design/categories", "/design/packages", "/design/sub-packages", "/design/consultants", "/design/index-groups", "/design/authorities", "/design/templates"].includes(pathname);
     case "/amc":
       return pathname.startsWith("/amc");
+    // A milestone opens at /liaison/cases/<id> (Cases merged into Milestones, 14 Dec 2026).
+    case "/liaison/milestones":
+      return pathname.startsWith("/liaison/milestones") || pathname.startsWith("/liaison/cases");
     default:
       return pathname === item.href || pathname.startsWith(item.href + "/");
   }

@@ -11,7 +11,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, FolderKanban, Ticket, FileCheck2, Menu, Plus, FolderPlus, ChevronRight, PlusCircle, Car, Calendar, Wrench, Layers, FileText, CheckCircle2, LineChart, Video, Wallet, ShieldCheck, Database } from "lucide-react";
+import { LayoutDashboard, FolderKanban, Ticket, FileCheck2, Menu, Plus, FolderPlus, ChevronRight, PlusCircle, Car, Calendar, Wrench, Layers, FileText, CheckCircle2, LineChart, Video, Wallet, ShieldCheck, Database, GanttChart } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -58,8 +58,9 @@ const TABS: Record<string, Tab[]> = {
   liaison: [
     { label: "Dashboard", href: "/liaison", icon: LayoutDashboard, match: (p) => p === "/liaison", permission: "LIAISON_VIEW" },
     { label: "Tasks", href: "/liaison/tasks", icon: CheckCircle2, match: (p) => p.startsWith("/liaison/tasks"), permission: "LIAISON_VIEW" },
-    { label: "Cases", href: "/liaison/cases", icon: FolderKanban, match: (p) => p.startsWith("/liaison/cases"), permission: "LIAISON_VIEW" },
-    { label: "Masters", href: "/liaison/masters", icon: Database, match: (p) => p.startsWith("/liaison/masters") || p.startsWith("/liaison/settings"), permission: "LIAISON_VIEW" },
+    { label: "Milestones", href: "/liaison/milestones", icon: FolderKanban, match: (p) => p.startsWith("/liaison/milestones") || p.startsWith("/liaison/cases"), permission: "LIAISON_VIEW" },
+    // Timeline replaced Masters here (14 Dec 2026, approved redesign); Masters and Settings stay in More.
+    { label: "Timeline", href: "/liaison/timeline", icon: GanttChart, match: (p) => p.startsWith("/liaison/timeline"), permission: "LIAISON_VIEW" },
   ],
   meet: [
     { label: "Overview", href: "/meet", icon: LayoutDashboard, match: (p) => p === "/meet", permission: "MEETINGS_VIEW" },
