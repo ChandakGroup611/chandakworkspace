@@ -1847,6 +1847,12 @@ export async function deleteLiaisonStage(stageId: string, reason: string): Promi
   }
   const { error } = await supabaseAdmin.from("liaison_case_stages").delete().eq("id", stageId);
   if (error) return fail(error.message);
+  // Close the gap so stages stay numbered 1, 2, 3… (each slot below is free by the time it is used).
+  const { data: later } = await supabaseAdmin.from("liaison_case_stages").select("id, seq").eq("case_id", s.case_id).gt("seq", s.seq).order("seq", { ascending: true });
+  for (const row of later || []) {
+    const { error: seqErr } = await supabaseAdmin.from("liaison_case_stages").update({ seq: Number(row.seq) - 1 }).eq("id", row.id);
+    if (seqErr) return fail(seqErr.message);
+  }
   await syncCaseTarget(s.case_id);
   await writeAudit(ctx, [{ entity_type: "stage", entity_id: s.id, case_id: s.case_id, action: "Stage removed", field_label: `Stage ${s.seq}`, old_display: s.name, new_display: "Removed", reason: why }]);
   revalidatePath(`/liaison/cases/${s.case_id}`);
