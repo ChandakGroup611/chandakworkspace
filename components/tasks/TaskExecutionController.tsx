@@ -21,7 +21,8 @@ import {
   approveTask, reopenTask, createChecklistItem,
   initializeTaskAttachmentUpload, createTaskAttachment, renameTaskAttachment, deleteTaskAttachment,
   getTaskComments, addTaskRemark, getTaskStatuses,
-  getTaskChecklists, getTaskAttachments, executeTaskBatchOperation
+  getTaskChecklists, getTaskAttachments, executeTaskBatchOperation,
+  stopTaskRecurrence
 } from "@/lib/actions/tasks";
 import { validateFileSecurity } from "@/lib/security/file-guard";
 import { createClient as createBrowserClient } from "@/utils/supabase/client";
@@ -36,6 +37,7 @@ import SafeHtml from "@/components/ui/SafeHtml";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import { sanitizeErrorMessage, isReloadRequiredError } from "@/lib/utils";
 import { addDaysYYYYMMDD, diffDaysInclusiveYYYYMMDD, toISTDateString, todayIST } from "@/lib/utils/date-utils";
+import { formatRecurrenceDateDisplay, RECURRENCE_PERIOD_LABELS, type RecurrenceFrequency } from "@/lib/tasks/recurrence-dates";
 
 const getSafeExternalUrl = (url: string | undefined | null) => {
   if (!url) return '#';
@@ -182,6 +184,7 @@ export default function TaskExecutionController({
   const [subtasks, setSubtasks] = useState<any[]>(initialTask?.subtasks || []);
   const [isAddingSubtask, setIsAddingSubtask] = useState(false);
   const [updatingSubtaskId, setUpdatingSubtaskId] = useState<string | null>(null);
+  const [stoppingRecurrence, setStoppingRecurrence] = useState(false);
 
   useEffect(() => {
     if (task?.subtasks) {
@@ -252,6 +255,12 @@ export default function TaskExecutionController({
       if (res && res.error) {
         toast.error(res.error);
         return; // Keep wizard open on failure
+      }
+
+      if ((res as any)?.scheduledOnly) {
+        toast.success((res as any).message || "Recurring sub-task scheduled");
+        setIsAddingSubtask(false);
+        return;
       }
 
       toast.success("Subtask created successfully");
@@ -1598,10 +1607,81 @@ export default function TaskExecutionController({
               <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-md bg-accent-soft px-2 py-0.5 font-mono text-[12px] font-semibold text-accent-soft-text">{task.task_code || "TASK"}</span>
                 <StatusBadge status={task.status?.name || task.status?.status_name || null} />
+                {task.recurrence_rule && (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-info-border bg-info-soft px-2 py-0.5 text-[11.5px] font-medium text-info-text">
+                    <RefreshCw className="h-3 w-3" aria-hidden />
+                    Recurring · {RECURRENCE_PERIOD_LABELS[task.recurrence_rule.frequency as RecurrenceFrequency] || task.recurrence_rule.frequency}
+                  </span>
+                )}
                 <span className="text-[12.5px] text-muted">
                   {task.workspace?.code ? `${task.workspace.code} · ` : ""}{task.workspace?.name || "No workspace"}
                 </span>
               </div>
+              {task.recurrence_rule && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-elevated/40 px-3 py-2 text-xs text-subtle">
+                  <span>
+                    {task.recurrence_rule.is_active ? (
+                      <>
+                        Repeats{" "}
+                        <span className="font-semibold text-foreground">
+                          {(RECURRENCE_PERIOD_LABELS[task.recurrence_rule.frequency as RecurrenceFrequency] || task.recurrence_rule.frequency).toLowerCase()}
+                        </span>{" "}
+                        · {formatRecurrenceDateDisplay(task.recurrence_rule.start_date)} –{" "}
+                        {formatRecurrenceDateDisplay(task.recurrence_rule.end_date)}
+                        {task.recurrence_rule.next_run_date
+                          ? ` · Next: ${formatRecurrenceDateDisplay(task.recurrence_rule.next_run_date)}`
+                          : ""}
+                      </>
+                    ) : (
+                      <>
+                        Recurring series{" "}
+                        {task.recurrence_rule.stopped_at ? "stopped" : "completed"} (
+                        {formatRecurrenceDateDisplay(task.recurrence_rule.start_date)} –{" "}
+                        {formatRecurrenceDateDisplay(task.recurrence_rule.end_date)})
+                      </>
+                    )}
+                  </span>
+                  {task.recurrence_rule.is_active &&
+                    !readOnly &&
+                    (canEditCore || task.isTaskCreator || task.currentUserIsSuperAdmin) && (
+                      <AppButton
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={stoppingRecurrence}
+                        onClick={async () => {
+                          setStoppingRecurrence(true);
+                          try {
+                            const res = await stopTaskRecurrence(task.recurrence_rule.id);
+                            if (res?.error) {
+                              toast.error(res.error);
+                              return;
+                            }
+                            setTask((prev: any) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    recurrence_rule: {
+                                      ...prev.recurrence_rule,
+                                      is_active: false,
+                                      next_run_date: null,
+                                      stopped_at: new Date().toISOString(),
+                                    },
+                                  }
+                                : prev
+                            );
+                            toast.success("Recurring schedule stopped");
+                            router.refresh();
+                          } finally {
+                            setStoppingRecurrence(false);
+                          }
+                        }}
+                      >
+                        {stoppingRecurrence ? "Stopping…" : "Stop recurrence"}
+                      </AppButton>
+                    )}
+                </div>
+              )}
               {readOnly || !canEditCore ? (
                 <h1 className="w-full whitespace-normal break-words text-[21px] font-bold leading-snug tracking-[-0.015em] text-heading sm:text-[26px]">{task.title || task.subject}</h1>
               ) : (

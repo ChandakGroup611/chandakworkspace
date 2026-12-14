@@ -8,6 +8,14 @@ import { cookies } from 'next/headers';
 import { createClient } from '@/utils/supabase/server';
 import { fetchWorkspaceStakeholders } from '@/lib/actions/workspaces';
 import { todayIST, toISTDateString, isOverdue } from '@/lib/utils/date-utils';
+import {
+  addDaysToDateStr,
+  computeNextDateOnOrBeforeEnd,
+  diffDaysDateStr,
+  formatRecurrenceDateDisplay,
+  parseDateParts,
+  type RecurrenceFrequency,
+} from '@/lib/tasks/recurrence-dates';
 export async function getDepartments() {
   const { data, error } = await supabaseAdmin
     .from('departments')
@@ -41,6 +49,12 @@ export async function createTask(payload: {
   checklist_items?: string[];
   attachments?: { file_name: string; file_url: string; file_type: string; size: number }[];
   participants?: { user_id: string; participation_role: string }[];
+  recurrence?: {
+    enabled: boolean;
+    frequency: RecurrenceFrequency;
+    start_date: string;
+    end_date: string;
+  };
 }) {
   try {
     let creatorId: string | null = null;
@@ -232,6 +246,160 @@ export async function createTask(payload: {
       return { error: "Start date cannot be later than target due date" };
     }
 
+    // Handle Recurring Task / Sub-task rule validation & persistence
+    const VALID_FREQUENCIES = new Set<RecurrenceFrequency>(["DAILY", "WEEKLY", "MONTHLY", "YEARLY"]);
+    let createdRecurrenceRule: any = null;
+    let recurrenceOccurrenceDate: string | null = null;
+
+    if (payload.recurrence?.enabled) {
+      if (!finalWorkspaceId) {
+        return { error: "Workspace is mandatory for recurring tasks." };
+      }
+      const freq = payload.recurrence.frequency;
+      if (!VALID_FREQUENCIES.has(freq)) {
+        return { error: "Recurring period must be Daily, Weekly, Monthly, or Yearly." };
+      }
+      const recStart = payload.recurrence.start_date ? toISTDateString(payload.recurrence.start_date.trim()) : null;
+      const recEnd = payload.recurrence.end_date ? toISTDateString(payload.recurrence.end_date.trim()) : null;
+      const currentToday = todayIST();
+
+      if (!recStart || !recEnd) {
+        return { error: "Recurrence start date and end date are mandatory." };
+      }
+      if (recStart < currentToday) {
+        return { error: "Recurrence start date cannot be earlier than today." };
+      }
+      if (recEnd < recStart) {
+        return { error: "Recurrence end date cannot be earlier than start date." };
+      }
+
+      const dueOffsetDays = startDate && endDate ? diffDaysDateStr(startDate, endDate) : 0;
+      const { month: anchorMonth, day: anchorDay } = parseDateParts(recStart);
+      const startsToday = recStart === currentToday;
+
+      // Prevent duplicate rapid-fire recurrence rule submission within 60s
+      let dupRuleQuery = supabaseAdmin
+        .from("task_recurrence_rules")
+        .select("*")
+        .eq("workspace_id", finalWorkspaceId)
+        .eq("subject", taskSubject)
+        .eq("created_by", creatorId)
+        .eq("frequency", freq)
+        .eq("start_date", recStart)
+        .eq("end_date", recEnd)
+        .eq("is_deleted", false)
+        .gte("created_at", sixtySecondsAgo);
+      dupRuleQuery = parentTaskId
+        ? dupRuleQuery.eq("parent_task_id", parentTaskId)
+        : dupRuleQuery.is("parent_task_id", null);
+      const { data: dupRules } = await dupRuleQuery.limit(1);
+
+      if (dupRules && dupRules.length > 0 && !startsToday) {
+        return {
+          success: true,
+          scheduledOnly: true,
+          recurrenceRule: dupRules[0],
+          message: `Recurring ${parentTaskId ? "sub-task" : "task"} already scheduled for ${formatRecurrenceDateDisplay(recStart)}.`,
+        };
+      }
+
+      const nextRunDate = startsToday
+        ? computeNextDateOnOrBeforeEnd(recStart, recEnd, freq, anchorDay, anchorMonth)
+        : recStart;
+
+      const { data: ruleRow, error: ruleErr } = await supabaseAdmin
+        .from("task_recurrence_rules")
+        .insert([
+          {
+            workspace_id: finalWorkspaceId,
+            parent_task_id: parentTaskId,
+            sprint_id: cleanUUID(payload.sprint_id),
+            template_id: cleanUUID(payload.template_id),
+            subject: taskSubject,
+            description: payload.description || null,
+            priority_id: finalPriorityId,
+            department_id: cleanUUID(payload.department_id),
+            status_id: finalStatusId,
+            assigned_to: cleanUUID(payload.assigned_to),
+            created_by: creatorId,
+            estimated_hours: payload.estimated_hours ?? null,
+            due_offset_days: dueOffsetDays,
+            participants: payload.participants || [],
+            checklist_items: payload.checklist_items || [],
+            attachments: (payload.attachments || []).map((a) => ({
+              file_name: a.file_name,
+              file_url: a.file_url,
+              file_type: a.file_type,
+              size: a.size,
+            })),
+            custom_fields: payload.custom_fields || {},
+            frequency: freq,
+            start_date: recStart,
+            end_date: recEnd,
+            anchor_day: anchorDay,
+            anchor_month: anchorMonth,
+            next_run_date: nextRunDate,
+            last_generated_date: startsToday ? recStart : null,
+            occurrences_created: startsToday ? 1 : 0,
+            is_active: startsToday ? Boolean(nextRunDate) : true,
+          },
+        ])
+        .select()
+        .single();
+
+      if (ruleErr || !ruleRow) {
+        console.error("[createTask] Recurrence rule insert error:", ruleErr);
+        return { error: ruleErr?.message || "Failed to save recurring task schedule." };
+      }
+
+      if (!startsToday) {
+        if (parentTaskId) {
+          await logActivityEvent(
+            "TASK",
+            parentTaskId,
+            "RECURRING_SUBTASK_SCHEDULED",
+            null,
+            {
+              recurrence_rule_id: ruleRow.id,
+              subject: taskSubject,
+              frequency: freq,
+              start_date: recStart,
+              end_date: recEnd,
+            },
+            creatorId
+          );
+        } else {
+          await logActivityEvent(
+            "WORKSPACE",
+            finalWorkspaceId,
+            "RECURRING_TASK_SCHEDULED",
+            null,
+            {
+              recurrence_rule_id: ruleRow.id,
+              subject: taskSubject,
+              frequency: freq,
+              start_date: recStart,
+              end_date: recEnd,
+            },
+            creatorId
+          );
+        }
+        revalidatePath("/workspaces");
+        revalidatePath("/workspaces/tasks");
+        return {
+          success: true,
+          scheduledOnly: true,
+          recurrenceRule: ruleRow,
+          message: `Recurring ${parentTaskId ? "sub-task" : "task"} scheduled (${freq.toLowerCase()} from ${formatRecurrenceDateDisplay(recStart)} to ${formatRecurrenceDateDisplay(recEnd)}). First occurrence will auto-create on ${formatRecurrenceDateDisplay(recStart)}.`,
+        };
+      }
+
+      createdRecurrenceRule = ruleRow;
+      recurrenceOccurrenceDate = recStart;
+      startDate = recStart;
+      endDate = addDaysToDateStr(recStart, dueOffsetDays);
+    }
+
     const { data: task, error } = await supabaseAdmin
       .from('tasks')
       .insert([{
@@ -251,14 +419,29 @@ export async function createTask(payload: {
         custom_fields: payload.custom_fields,
         created_by: creatorId,
         assigned_to: cleanUUID(payload.assigned_to),
-        owner_id: cleanUUID(payload.assigned_to) || creatorId
+        owner_id: cleanUUID(payload.assigned_to) || creatorId,
+        recurrence_rule_id: createdRecurrenceRule?.id || null,
+        recurrence_occurrence_date: recurrenceOccurrenceDate,
       }])
       .select()
       .single();
 
     if (error) {
+      if (createdRecurrenceRule?.id) {
+        await supabaseAdmin
+          .from("task_recurrence_rules")
+          .delete()
+          .eq("id", createdRecurrenceRule.id);
+      }
       console.error("[createTask] DB Insert Error:", error);
       return { error: error.message || JSON.stringify(error) };
+    }
+
+    if (createdRecurrenceRule?.id) {
+      await supabaseAdmin
+        .from("task_recurrence_rules")
+        .update({ source_task_id: task.id })
+        .eq("id", createdRecurrenceRule.id);
     }
 
     // Insert Assignees and Watchers (exclude disabled/inactive users from new task assignments)
@@ -458,7 +641,9 @@ export async function createTask(payload: {
     queueBusinessEvent("Task", "Assigned", taskPayload)
       .catch(e => console.error("[createTask] Task Assigned push failed", e));
 
-    return task;
+    return createdRecurrenceRule
+      ? { ...task, recurrence_rule: createdRecurrenceRule }
+      : task;
   } catch (err: any) {
     console.error("[createTask] Unexpected Error:", err);
     return { error: err?.message || String(err) };
@@ -881,6 +1066,7 @@ export async function getTaskDetails(taskId: string) {
         assigned_to,
         created_by,
         created_at,
+        recurrence_rule_id,
         status:status_master(id, name:status_name, code:status_code, color:status_color, is_closed),
         priority:priority_master(id, name:priority_name, color:priority_color)
       `).eq('parent_task_id', taskId).eq('is_deleted', false).order('created_at', { ascending: true }),
@@ -1043,6 +1229,16 @@ export async function getTaskDetails(taskId: string) {
     task.checklists = [];
     task.attachments = [];
     task.task_teams = [];
+    task.recurrence_rule = null;
+    if (task.recurrence_rule_id) {
+      const { data: recRule } = await supabaseAdmin
+        .from('task_recurrence_rules')
+        .select('id, frequency, start_date, end_date, next_run_date, last_generated_date, occurrences_created, is_active, stopped_at')
+        .eq('id', task.recurrence_rule_id)
+        .eq('is_deleted', false)
+        .maybeSingle();
+      task.recurrence_rule = recRule || null;
+    }
 
     return task;
   } catch (err: any) {
@@ -3381,4 +3577,208 @@ export async function cleanupDisabledUserAssignments(_userId: string) {
 
 export async function cleanupInactiveUserFromWatchers(userId: string) {
   return cleanupDisabledUserAssignments(userId);
+}
+
+/**
+ * Stops an active recurring task / sub-task schedule so no future occurrences are created.
+ */
+export async function stopTaskRecurrence(ruleId: string): Promise<{ success?: boolean; error?: string }> {
+  try {
+    if (!ruleId) return { error: "Recurrence rule ID is required." };
+    const cookieStore = await cookies();
+    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    if (!user?.id) return { error: "Unauthenticated" };
+
+    const { data: rule, error: ruleErr } = await supabaseAdmin
+      .from("task_recurrence_rules")
+      .select("id, workspace_id, created_by, assigned_to, is_active, is_deleted")
+      .eq("id", ruleId)
+      .maybeSingle();
+
+    if (ruleErr || !rule || rule.is_deleted) {
+      return { error: "Recurrence schedule not found." };
+    }
+
+    const { hasPermission } = await import("@/lib/permissions");
+    const isSuperAdmin = await hasPermission(user.id, "SUPER_ADMIN");
+    const isCreatorOrAssignee = rule.created_by === user.id || rule.assigned_to === user.id;
+    const isWsLeader = rule.workspace_id
+      ? await isUserWorkspaceOrAncestorLeader(user.id, rule.workspace_id)
+      : false;
+
+    if (!isSuperAdmin && !isCreatorOrAssignee && !isWsLeader) {
+      return { error: "You do not have permission to stop this recurring schedule." };
+    }
+
+    const nowIso = new Date().toISOString();
+    const { error: updateErr } = await supabaseAdmin
+      .from("task_recurrence_rules")
+      .update({
+        is_active: false,
+        next_run_date: null,
+        stopped_at: nowIso,
+        stopped_by: user.id,
+        updated_at: nowIso,
+      })
+      .eq("id", ruleId);
+
+    if (updateErr) {
+      return { error: updateErr.message };
+    }
+
+    revalidatePath("/workspaces");
+    revalidatePath("/workspaces/tasks");
+    return { success: true };
+  } catch (err: any) {
+    console.error("[stopTaskRecurrence] Error:", err);
+    return { error: err?.message || "Failed to stop recurring schedule." };
+  }
+}
+
+/**
+ * Lists active and historical recurring task / sub-task schedules visible to the caller
+ * so users can inspect upcoming scheduled rules (even before 1st Start Date) and stop them.
+ */
+export async function getTaskRecurrenceRules(): Promise<{
+  error?: string;
+  rules: {
+    id: string;
+    subject: string;
+    workspace_id: string;
+    workspace_name: string;
+    parent_task_id: string | null;
+    parent_task_subject: string | null;
+    assigned_to_name: string | null;
+    created_by_name: string | null;
+    frequency: RecurrenceFrequency;
+    start_date: string;
+    end_date: string;
+    next_run_date: string | null;
+    last_generated_date: string | null;
+    occurrences_created: number;
+    is_active: boolean;
+    stopped_at: string | null;
+    source_task_id: string | null;
+    canStop: boolean;
+  }[];
+}> {
+  try {
+    const cookieStore = await cookies();
+    const {
+      data: { user },
+    } = await createClient(cookieStore).auth.getUser();
+    if (!user?.id) {
+      return { error: "Unauthenticated", rules: [] };
+    }
+
+    const { hasPermission } = await import("@/lib/permissions");
+    const { getVisibleWorkspaces } = await import("@/lib/repositories/workspaces");
+    const isSuperAdmin = await hasPermission(user.id, "SUPER_ADMIN");
+    const visibleWorkspaces = await getVisibleWorkspaces(user.id, isSuperAdmin);
+    const visibleWsIdSet = new Set<string>(
+      (visibleWorkspaces || []).map((w: any) => w.id).filter(Boolean)
+    );
+
+    const { data: rawRules, error: rulesErr } = await supabaseAdmin
+      .from("task_recurrence_rules")
+      .select(
+        "id, subject, workspace_id, parent_task_id, source_task_id, assigned_to, created_by, frequency, start_date, end_date, next_run_date, last_generated_date, occurrences_created, is_active, stopped_at, created_at"
+      )
+      .eq("is_deleted", false)
+      .order("is_active", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(200);
+
+    if (rulesErr) {
+      return { error: rulesErr.message, rules: [] };
+    }
+
+    const visibleRules = (rawRules || []).filter(
+      (r: any) =>
+        isSuperAdmin ||
+        visibleWsIdSet.has(r.workspace_id) ||
+        r.created_by === user.id ||
+        r.assigned_to === user.id
+    );
+
+    if (visibleRules.length === 0) {
+      return { rules: [] };
+    }
+
+    const wsIds = Array.from(new Set(visibleRules.map((r: any) => r.workspace_id).filter(Boolean)));
+    const parentTaskIds = Array.from(
+      new Set(visibleRules.map((r: any) => r.parent_task_id).filter(Boolean))
+    );
+    const userIds = Array.from(
+      new Set(
+        visibleRules
+          .flatMap((r: any) => [r.assigned_to, r.created_by])
+          .filter(Boolean)
+      )
+    );
+
+    const [wsRes, parentRes, usersRes] = await Promise.all([
+      wsIds.length > 0
+        ? supabaseAdmin.from("workspaces").select("id, workspace_name").in("id", wsIds)
+        : Promise.resolve({ data: [] } as any),
+      parentTaskIds.length > 0
+        ? supabaseAdmin.from("tasks").select("id, subject, task_code").in("id", parentTaskIds)
+        : Promise.resolve({ data: [] } as any),
+      userIds.length > 0
+        ? supabaseAdmin.from("user_master").select("id, full_name").in("id", userIds)
+        : Promise.resolve({ data: [] } as any),
+    ]);
+
+    const wsNameById = new Map<string, string>(
+      (wsRes.data || []).map((w: any) => [w.id, w.workspace_name || "Workspace"])
+    );
+    const parentById = new Map<string, string>(
+      (parentRes.data || []).map((t: any) => [
+        t.id,
+        t.task_code ? `${t.task_code} · ${t.subject}` : t.subject || "Parent task",
+      ])
+    );
+    const userNameById = new Map<string, string>(
+      (usersRes.data || []).map((u: any) => [u.id, u.full_name || "User"])
+    );
+
+    const wsLeaderCache = new Map<string, boolean>();
+    if (!isSuperAdmin) {
+      await Promise.all(
+        wsIds.map(async (wsId) => {
+          wsLeaderCache.set(wsId, await isUserWorkspaceOrAncestorLeader(user.id, wsId));
+        })
+      );
+    }
+
+    const mapped = visibleRules.map((r: any) => ({
+      id: r.id,
+      subject: r.subject,
+      workspace_id: r.workspace_id,
+      workspace_name: wsNameById.get(r.workspace_id) || "Workspace",
+      parent_task_id: r.parent_task_id || null,
+      parent_task_subject: r.parent_task_id ? parentById.get(r.parent_task_id) || "Parent task" : null,
+      assigned_to_name: r.assigned_to ? userNameById.get(r.assigned_to) || "Assigned user" : null,
+      created_by_name: r.created_by ? userNameById.get(r.created_by) || "User" : null,
+      frequency: r.frequency as RecurrenceFrequency,
+      start_date: r.start_date,
+      end_date: r.end_date,
+      next_run_date: r.next_run_date || null,
+      last_generated_date: r.last_generated_date || null,
+      occurrences_created: Number(r.occurrences_created || 0),
+      is_active: Boolean(r.is_active),
+      stopped_at: r.stopped_at || null,
+      source_task_id: r.source_task_id || null,
+      canStop:
+        isSuperAdmin ||
+        r.created_by === user.id ||
+        r.assigned_to === user.id ||
+        Boolean(r.workspace_id && wsLeaderCache.get(r.workspace_id)),
+    }));
+
+    return { rules: mapped };
+  } catch (err: any) {
+    console.error("[getTaskRecurrenceRules] Error:", err);
+    return { error: err?.message || "Failed to load recurring schedules.", rules: [] };
+  }
 }

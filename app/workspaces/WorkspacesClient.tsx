@@ -1328,6 +1328,12 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
         throw new Error((data as any).error);
       }
 
+      if ((data as any)?.scheduledOnly) {
+        setIsCreatingTask(false);
+        triggerToast((data as any).message || "Recurring task scheduled");
+        return;
+      }
+
       // Close modal immediately for instant UI feedback
       setIsCreatingTask(false);
       triggerToast("Task created");
