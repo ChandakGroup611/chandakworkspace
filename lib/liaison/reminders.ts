@@ -6,7 +6,7 @@ import { REMINDER_LEAD_DAYS } from "@/lib/liaison/constants";
  * Liaison daily reminders, run from the app's own job loop (lib/server/meet-scheduler.ts).
  * Once a day after 09:00 India time, each person gets one notice listing their overdue tasks,
  * tasks whose own reminder falls today (the task's Reminder setting: on the due date, 1 day,
- * 2 days or 1 week before; "None" sends none), stages behind plan (case owners and managers),
+ * 2 days or 1 week before; "None" sends none), stages behind plan (stage owners, case owners and managers),
  * letters past their reply-due date and visit next steps due today or tomorrow. In-app always;
  * by email too when Liaison settings turn email alerts on.
  * A lock row in meet_activity_log makes sure it runs once a day across server processes.
@@ -36,7 +36,8 @@ export async function runLiaisonDailyReminders(now = new Date()): Promise<{ skip
     supabaseAdmin.from("liaison_tasks").select("id, task_no, title, owner_id, co_owner_ids, due_date, status, reminder").eq("is_deleted", false).neq("status", "Done").lte("due_date", weekAhead),
     supabaseAdmin
       .from("liaison_case_stages")
-      .select("seq, name, planned_end, status, kase:liaison_cases(id, case_no, owner_id, manager_id, status, is_deleted)")
+      // "*" so this still works before the stage-owner script has run (owner_id then is absent).
+      .select("*, kase:liaison_cases(id, case_no, owner_id, manager_id, status, is_deleted)")
       .lt("planned_end", today)
       .not("status", "in", "(Done,Skipped)"),
     supabaseAdmin
@@ -85,6 +86,7 @@ export async function runLiaisonDailyReminders(now = new Date()): Promise<{ skip
     const line = `${c.case_no} stage ${s.seq} ${s.name} (planned by ${formatTenantDate(s.planned_end as string)})`;
     add(c.owner_id, "stages", line);
     add(c.manager_id, "stages", line);
+    add((s as { owner_id?: string | null }).owner_id, "stages", line);
   }
 
   type CaseRef = { case_no: string; owner_id: string | null; status: string; is_deleted: boolean } | null;

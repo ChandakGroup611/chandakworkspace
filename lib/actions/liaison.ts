@@ -263,9 +263,12 @@ async function writeAudit(ctx: LiaisonContext, entries: AuditInput[]) {
 /* ------------------------------------------------------------------ */
 
 interface PlanStage {
+  seq?: number;
   default_days: number;
   start_offset_days?: number | null;
   unscheduled?: boolean | null;
+  /** Earlier stages (by position) that must finish first. */
+  depends_on_seqs?: number[] | null;
 }
 
 function isWorkingDay(d: string, s: LiaisonSettings): boolean {
@@ -299,22 +302,31 @@ function addWorkingDays(d: string, n: number, s: LiaisonSettings): string {
  * - A stage without one starts on the working day after the latest planned end so far and lasts
  *   default_days working days.
  * - An unscheduled stage (such as renewal at lease end) gets no planned dates.
+ * - A stage that depends on earlier stages starts no sooner than the working day after the
+ *   latest of their planned ends. Without a start day it starts right then, so stages that
+ *   depend only on stage 1 can run side by side.
  */
 function planTemplateStages<T extends PlanStage>(start: string, stages: T[], s: LiaisonSettings): (T & { planned_start: string | null; planned_end: string | null })[] {
   let latestEnd: string | null = null;
-  return stages.map((st) => {
+  const endBySeq = new Map<number, string>();
+  return stages.map((st, i) => {
+    const seq = Number(st.seq ?? i + 1);
     if (st.unscheduled) return { ...st, planned_start: null, planned_end: null };
     const days = Math.max(1, Number(st.default_days) || 1);
+    const deps = (st.depends_on_seqs || []).map((d) => endBySeq.get(Number(d))).filter((d): d is string => !!d);
+    const afterDeps = deps.length ? addWorkingDays(onOrNextWorkingDay(deps.reduce((m, d) => (d > m ? d : m)), s), 1, s) : null;
     let ps: string;
     let pe: string;
     if (st.start_offset_days !== null && st.start_offset_days !== undefined) {
       ps = onOrNextWorkingDay(addDaysYYYYMMDD(start, Number(st.start_offset_days)) || start, s);
+      if (afterDeps && afterDeps > ps) ps = afterDeps;
       pe = onOrNextWorkingDay(addDaysYYYYMMDD(ps, days - 1) || ps, s);
     } else {
-      ps = latestEnd ? addWorkingDays(onOrNextWorkingDay(latestEnd, s), 1, s) : onOrNextWorkingDay(start, s);
+      ps = afterDeps || (latestEnd ? addWorkingDays(onOrNextWorkingDay(latestEnd, s), 1, s) : onOrNextWorkingDay(start, s));
       pe = addWorkingDays(ps, days - 1, s);
     }
     if (!latestEnd || pe > latestEnd) latestEnd = pe;
+    endBySeq.set(seq, pe);
     return { ...st, planned_start: ps, planned_end: pe };
   });
 }
@@ -1431,9 +1443,11 @@ export async function createLiaisonCase(input: CaseInput): Promise<Result<{ id: 
         planned_end: s.planned_end,
         is_milestone: s.is_milestone,
         needs_approval: s.needs_approval,
+        ...(s.default_owner_id ? { owner_id: s.default_owner_id } : {}),
       }))
     );
     if (stErr) return fail(stErr.message);
+    await linkStageDependencies(data.id, planned);
   }
   if (input.template_id) await copyTemplateExtras(ctx, data.id, input.template_id);
   await writeAudit(ctx, [{ entity_type: "case", entity_id: data.id, case_id: data.id, action: "Case opened", field_label: "Case", new_display: `${data.case_no} ${title}${planned.length ? ` · ${planned.length} stages, target ${lastEnd ? formatTenantDate(lastEnd) : "—"}` : ""}` }]);
@@ -1441,18 +1455,40 @@ export async function createLiaisonCase(input: CaseInput): Promise<Result<{ id: 
   return ok({ id: data.id, case_no: data.case_no });
 }
 
-type TemplateStageRow = { seq: number; name: string; responsible_party: string | null; authority_id: string | null; default_days: number; start_offset_days: number | null; unscheduled: boolean; is_milestone: boolean; needs_approval: boolean };
+type TemplateStageRow = { seq: number; name: string; responsible_party: string | null; authority_id: string | null; default_days: number; start_offset_days: number | null; unscheduled: boolean; is_milestone: boolean; needs_approval: boolean; default_owner_id: string | null; depends_on_seqs: number[] };
 
-/** Template stages, with the planning columns when the UAT-fixes script has run. */
+/** Template stages, with the planning, owner and dependency columns when their scripts have run. */
 async function readTemplateStages(templateId: string): Promise<TemplateStageRow[]> {
+  const withLinks = await supabaseAdmin
+    .from("liaison_template_stages")
+    .select("seq, name, responsible_party, authority_id, default_days, start_offset_days, unscheduled, is_milestone, needs_approval, default_owner_id, depends_on_seqs")
+    .eq("template_id", templateId)
+    .order("seq");
+  if (!withLinks.error) return ((withLinks.data || []) as TemplateStageRow[]).map((r) => ({ ...r, depends_on_seqs: (r.depends_on_seqs || []).map(Number) }));
+  return (await readTemplateStagesBasic(templateId)).map((r) => ({ ...r, default_owner_id: null, depends_on_seqs: [] }));
+}
+
+/** Copies template dependencies (by position) onto a case's stages (by id). */
+async function linkStageDependencies(caseId: string, stages: { seq: number; depends_on_seqs?: number[] | null }[]) {
+  if (!stages.some((s) => s.depends_on_seqs?.length)) return;
+  const { data: rows } = await supabaseAdmin.from("liaison_case_stages").select("id, seq").eq("case_id", caseId);
+  const idBySeq = new Map((rows || []).map((r) => [Number(r.seq), String(r.id)]));
+  for (const st of stages) {
+    const ids = (st.depends_on_seqs || []).map((d) => idBySeq.get(Number(d))).filter((x): x is string => !!x);
+    const id = idBySeq.get(Number(st.seq));
+    if (id && ids.length) await supabaseAdmin.from("liaison_case_stages").update({ depends_on_stage_ids: ids }).eq("id", id);
+  }
+}
+
+async function readTemplateStagesBasic(templateId: string): Promise<Omit<TemplateStageRow, "default_owner_id" | "depends_on_seqs">[]> {
   const full = await supabaseAdmin
     .from("liaison_template_stages")
     .select("seq, name, responsible_party, authority_id, default_days, start_offset_days, unscheduled, is_milestone, needs_approval")
     .eq("template_id", templateId)
     .order("seq");
-  if (!full.error) return (full.data || []) as TemplateStageRow[];
+  if (!full.error) return (full.data || []) as Omit<TemplateStageRow, "default_owner_id" | "depends_on_seqs">[];
   const basic = await supabaseAdmin.from("liaison_template_stages").select("seq, name, responsible_party, authority_id, default_days, is_milestone, needs_approval").eq("template_id", templateId).order("seq");
-  return ((basic.data || []) as Omit<TemplateStageRow, "start_offset_days" | "unscheduled">[]).map((r) => ({ ...r, start_offset_days: null, unscheduled: false }));
+  return ((basic.data || []) as Omit<TemplateStageRow, "start_offset_days" | "unscheduled" | "default_owner_id" | "depends_on_seqs">[]).map((r) => ({ ...r, start_offset_days: null, unscheduled: false }));
 }
 
 /** Copies a template's documents checklist and risks into a newly opened case. */
@@ -1668,6 +1704,11 @@ export interface CaseDetail {
     extension_count: number;
     last_extended_at: string | null;
     last_extended_by_name: string | null;
+    /** The person answerable for this stage. */
+    owner_id: string | null;
+    owner_name: string | null;
+    /** Stages that must be done (or skipped) before this one can start. */
+    depends_on_stage_ids: string[];
   }[];
   tasks: TaskListRow[];
   history: CaseHistoryRow[];
@@ -1704,7 +1745,7 @@ export async function getLiaisonCase(id: string): Promise<Result<CaseDetail>> {
   ]);
   const extActorIds = Array.from(
     new Set(
-      [c.last_extended_by, ...(stages.data || []).map((s: any) => s?.last_extended_by)].filter(Boolean)
+      [c.last_extended_by, ...(stages.data || []).flatMap((s: any) => [s?.last_extended_by, s?.owner_id])].filter(Boolean)
     )
   );
   const extActorMap = new Map<string, string>();
@@ -1745,6 +1786,9 @@ export async function getLiaisonCase(id: string): Promise<Result<CaseDetail>> {
       extension_count: Number(s.extension_count || 0),
       last_extended_at: (s.last_extended_at as string) || null,
       last_extended_by_name: s.last_extended_by ? (extActorMap.get(String(s.last_extended_by)) || null) : null,
+      owner_id: (s.owner_id as string) || null,
+      owner_name: s.owner_id ? extActorMap.get(String(s.owner_id)) || null : null,
+      depends_on_stage_ids: Array.isArray(s.depends_on_stage_ids) ? (s.depends_on_stage_ids as string[]).map(String) : [],
     })),
     tasks: tasks.success ? tasks.data : [],
     history: (history.data || []) as CaseHistoryRow[],
@@ -1787,6 +1831,10 @@ export async function updateLiaisonStage(stageId: string, patch: { status?: stri
     if (!(STAGE_STATUSES as readonly string[]).includes(patch.status)) return fail("Choose a stage status.");
     if (!(await canLiaison(ctx.userId, "LIAISON_STAGE_UPDATE", { project_id: kase.project_id }))) return fail("Your role cannot update stages.");
     if (patch.status === "Done" && needsApproval && !s.approved_at && !patch.approve) return fail("This stage needs approval before it can be marked done.");
+    if (patch.status === "In progress" || patch.status === "Done") {
+      const waiting = await openDependencies(s.depends_on_stage_ids);
+      if (waiting.length) return fail(`Waiting on ${waiting.map((w) => `stage ${w.seq}. ${w.name}`).join(", ")}. Finish ${waiting.length === 1 ? "it" : "them"} first, or mark ${waiting.length === 1 ? "it" : "them"} skipped.`);
+    }
     update.status = patch.status;
     if (patch.status === "In progress" && !s.actual_start) update.actual_start = todayIST();
     if (patch.status === "Done") {
@@ -1805,8 +1853,116 @@ export async function updateLiaisonStage(stageId: string, patch: { status?: stri
   const { error } = await supabaseAdmin.from("liaison_case_stages").update(update).eq("id", stageId);
   if (error) return fail(error.message);
   await writeAudit(ctx, audit);
+  if (update.status === "Done" || update.status === "Skipped") await rescheduleDependents(ctx, s.case_id as string);
   revalidatePath(`/liaison/cases/${s.case_id}`);
   return ok({ id: stageId });
+}
+
+/** The stages in the list that are not done or skipped yet, in order. */
+async function openDependencies(ids: unknown): Promise<{ id: string; seq: number; name: string }[]> {
+  const list = Array.isArray(ids) ? (ids as string[]).filter(Boolean) : [];
+  if (!list.length) return [];
+  const { data } = await supabaseAdmin.from("liaison_case_stages").select("id, seq, name, status").in("id", list).order("seq");
+  return (data || []).filter((d) => d.status !== "Done" && d.status !== "Skipped").map((d) => ({ id: String(d.id), seq: Number(d.seq), name: String(d.name) }));
+}
+
+/**
+ * When a stage ends later than planned, moves the stages that wait on it (and the ones that wait
+ * on those) later by the same number of days. A stage never moves earlier. The first plan is kept
+ * as the baseline in original_start_date and original_end_date, and each move is written to the
+ * case history. Returns how many stages moved.
+ */
+async function rescheduleDependents(ctx: LiaisonContext, caseId: string): Promise<number> {
+  const { data, error } = await supabaseAdmin
+    .from("liaison_case_stages")
+    .select("id, seq, name, status, planned_start, planned_end, actual_end, depends_on_stage_ids, original_start_date, original_end_date, extension_count")
+    .eq("case_id", caseId)
+    .order("seq");
+  if (error || !data?.length) return 0;
+  const settings = await readSettings();
+  const rows = data.map((r) => ({ ...r, depends_on_stage_ids: Array.isArray(r.depends_on_stage_ids) ? (r.depends_on_stage_ids as string[]) : [] }));
+  const byId = new Map(rows.map((r) => [String(r.id), r]));
+  const finish = (r: (typeof rows)[number]): string | null => (r.status === "Skipped" ? null : r.status === "Done" ? r.actual_end || r.planned_end : r.planned_end);
+  const audit: AuditInput[] = [];
+  let moved = 0;
+  // Dependencies can point to any stage, so repeat until nothing moves (bounded by the stage count).
+  for (let pass = 0; pass < rows.length; pass++) {
+    let changedThisPass = false;
+    for (const r of rows) {
+      if (r.status === "Done" || r.status === "Skipped" || !r.planned_start || !r.depends_on_stage_ids.length) continue;
+      const ends = r.depends_on_stage_ids.map((id) => byId.get(String(id))).filter(Boolean).map((d) => finish(d!)).filter((d): d is string => !!d);
+      if (!ends.length) continue;
+      const latest = ends.reduce((m, d) => (d > m ? d : m));
+      const earliest = addWorkingDays(onOrNextWorkingDay(latest, settings), 1, settings);
+      if (r.planned_start >= earliest) continue;
+      const shift = Math.round((Date.parse(`${earliest}T12:00:00Z`) - Date.parse(`${r.planned_start}T12:00:00Z`)) / 86400000);
+      const newEnd = r.planned_end ? onOrNextWorkingDay(addDaysYYYYMMDD(r.planned_end, shift) || r.planned_end, settings) : null;
+      const update: Record<string, unknown> = {
+        planned_start: earliest,
+        planned_end: newEnd,
+        original_start_date: r.original_start_date || r.planned_start,
+        original_end_date: r.original_end_date || r.planned_end,
+        updated_at: new Date().toISOString(),
+      };
+      if (Number(r.extension_count || 0) > 0 && newEnd) update.extended_end_date = newEnd;
+      const { error: upErr } = await supabaseAdmin.from("liaison_case_stages").update(update).eq("id", r.id);
+      if (upErr) continue;
+      const waitedOn = r.depends_on_stage_ids.map((id) => byId.get(String(id))).filter(Boolean).map((d) => d!.seq).sort((a, b) => a - b);
+      audit.push({
+        entity_type: "stage",
+        entity_id: String(r.id),
+        case_id: caseId,
+        action: "Stage moved later",
+        field_label: `Stage ${r.seq} · Planned dates`,
+        old_display: `${formatTenantDate(r.planned_start)} to ${r.planned_end ? formatTenantDate(r.planned_end) : "—"}`,
+        new_display: `${formatTenantDate(earliest)} to ${newEnd ? formatTenantDate(newEnd) : "—"}`,
+        reason: `Stage ${waitedOn.join(", ")} ends ${formatTenantDate(latest)}`,
+      });
+      r.planned_start = earliest;
+      r.planned_end = newEnd;
+      moved += 1;
+      changedThisPass = true;
+    }
+    if (!changedThisPass) break;
+  }
+  if (audit.length) await writeAudit(ctx, audit);
+  if (moved) await syncCaseTarget(caseId);
+  return moved;
+}
+
+/**
+ * Checks a stage's owner and dependencies: the owner must have Liaison access, and each stage it
+ * depends on must be in the same case, not the stage itself, and must not lead back to it.
+ */
+async function checkStageLinks(caseId: string, stageId: string | null, v: Record<string, unknown>): Promise<string | null> {
+  if (v.owner_id) {
+    const people = await liaisonPeople();
+    if (!people.some((p) => p.id === v.owner_id)) return "Choose a stage owner who has access to Liaison.";
+  }
+  if (!("depends_on_stage_ids" in v)) return null;
+  const deps = (v.depends_on_stage_ids as string[]) || [];
+  if (!deps.length) return null;
+  if (stageId && deps.includes(stageId)) return "A stage cannot depend on itself.";
+  const { data } = await supabaseAdmin.from("liaison_case_stages").select("id, seq, depends_on_stage_ids").eq("case_id", caseId);
+  const graph = new Map((data || []).map((r) => [String(r.id), (Array.isArray(r.depends_on_stage_ids) ? r.depends_on_stage_ids : []) as string[]]));
+  if (deps.some((d) => !graph.has(d))) return "A stage can depend only on stages of the same case.";
+  if (stageId) {
+    graph.set(stageId, deps);
+    // Walk back from each dependency: reaching this stage again means a loop.
+    const seen = new Set<string>();
+    const stack = [...deps];
+    while (stack.length) {
+      const cur = stack.pop()!;
+      if (cur === stageId) {
+        const seqOf = new Map((data || []).map((r) => [String(r.id), Number(r.seq)]));
+        return `That would make a loop: a stage it depends on already waits for stage ${seqOf.get(stageId)}.`;
+      }
+      if (seen.has(cur)) continue;
+      seen.add(cur);
+      stack.push(...(graph.get(cur) || []));
+    }
+  }
+  return null;
 }
 
 export interface StageInput {
@@ -1820,6 +1976,8 @@ export interface StageInput {
   is_milestone?: boolean;
   needs_approval?: boolean;
   remarks?: string | null;
+  owner_id?: string | null;
+  depends_on_stage_ids?: string[];
 }
 
 const STAGE_FIELD_LABELS: Record<keyof StageInput, string> = {
@@ -1833,17 +1991,24 @@ const STAGE_FIELD_LABELS: Record<keyof StageInput, string> = {
   is_milestone: "Milestone",
   needs_approval: "Needs approval",
   remarks: "Remarks",
+  owner_id: "Stage owner",
+  depends_on_stage_ids: "Depends on",
 };
 /** Fields that change the plan; the rest record what happened. */
-const STAGE_PLAN_FIELDS = ["name", "responsible_party", "authority_id", "planned_start", "planned_end", "is_milestone", "needs_approval"];
+const STAGE_PLAN_FIELDS = ["name", "responsible_party", "authority_id", "planned_start", "planned_end", "is_milestone", "needs_approval", "owner_id", "depends_on_stage_ids"];
 
 function cleanStageInput(input: StageInput): { v: Record<string, unknown>; error: string | null } {
   const v: Record<string, unknown> = {};
   for (const k of Object.keys(STAGE_FIELD_LABELS) as (keyof StageInput)[]) {
     if (!(k in input)) continue;
     const raw = input[k];
+    if (k === "depends_on_stage_ids") {
+      v[k] = Array.from(new Set((Array.isArray(raw) ? raw : []).map((x) => String(x).trim()).filter((x) => UUID_RE.test(x)))).sort();
+      continue;
+    }
     v[k] = typeof raw === "string" ? raw.trim() || null : raw ?? null;
   }
+  if (v.owner_id && !UUID_RE.test(String(v.owner_id))) return { v, error: "Choose a stage owner from the list." };
   if ("name" in v && !v.name) return { v, error: "Add a stage name." };
   for (const k of ["planned_start", "planned_end", "actual_start", "actual_end"]) if (v[k] && !/^\d{4}-\d{2}-\d{2}$/.test(String(v[k]))) return { v, error: "Enter dates as dates." };
   if ("is_milestone" in v) v.is_milestone = Boolean(v.is_milestone);
@@ -1877,12 +2042,15 @@ export async function addLiaisonStage(caseId: string, input: StageInput): Promis
   if (err) return fail(err);
   if (!v.name) return fail("Add a stage name.");
   if (v.planned_start && v.planned_end && String(v.planned_end) < String(v.planned_start)) return fail("The planned end cannot be before the planned start.");
+  const linkErr = await checkStageLinks(caseId, null, v);
+  if (linkErr) return fail(linkErr);
   const { data: last } = await supabaseAdmin.from("liaison_case_stages").select("seq").eq("case_id", caseId).order("seq", { ascending: false }).limit(1).maybeSingle();
   const seq = (Number(last?.seq) || 0) + 1;
   const { data, error } = await supabaseAdmin.from("liaison_case_stages").insert({ ...v, case_id: caseId, seq }).select("id").single();
   if (error) return fail(error.message);
   await syncCaseTarget(caseId);
   await writeAudit(ctx, [{ entity_type: "stage", entity_id: data.id, case_id: caseId, action: "Stage added", field_label: `Stage ${seq}`, new_display: String(v.name) }]);
+  await rescheduleDependents(ctx, caseId);
   revalidatePath(`/liaison/cases/${caseId}`);
   return ok({ id: data.id });
 }
@@ -1892,15 +2060,16 @@ export async function addLiaisonStage(caseId: string, input: StageInput): Promis
  * "Edit cases"; actual dates and remarks need "Update stages". Moving a planned date that was
  * already set needs a reason.
  */
-export async function editLiaisonStage(stageId: string, input: StageInput, reason?: string): Promise<Result<{ changed: number }>> {
+export async function editLiaisonStage(stageId: string, input: StageInput, reason?: string): Promise<Result<{ changed: number; moved: number }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const { data: s } = await supabaseAdmin.from("liaison_case_stages").select("*").eq("id", stageId).maybeSingle();
   if (!s) return fail("This stage was not found.");
   const { v, error: err } = cleanStageInput(input);
   if (err) return fail(err);
-  const changed = Object.keys(v).filter((k) => !sameValue(v[k], s[k]));
-  if (!changed.length) return ok({ changed: 0 });
+  const current = (k: string) => (k === "depends_on_stage_ids" ? [...((s.depends_on_stage_ids as string[]) || [])].sort() : s[k]);
+  const changed = Object.keys(v).filter((k) => !sameValue(v[k], current(k)));
+  if (!changed.length) return ok({ changed: 0, moved: 0 });
   if (Number((s as any).extension_count || 0) > 0 && (changed.includes("planned_start") || changed.includes("planned_end"))) {
     return fail("Original planned dates are locked after extension. Use Extend plan end instead.");
   }
@@ -1911,6 +2080,8 @@ export async function editLiaisonStage(stageId: string, input: StageInput, reaso
   if (merged.planned_start && merged.planned_end && merged.planned_end < merged.planned_start) return fail("The planned end cannot be before the planned start.");
   if (merged.actual_start && merged.actual_end && merged.actual_end < merged.actual_start) return fail("The actual end cannot be before the actual start.");
   if (merged.actual_end && merged.actual_end > todayIST()) return fail("The actual end cannot be in the future.");
+  const linkErr = await checkStageLinks(s.case_id, stageId, Object.fromEntries(changed.map((k) => [k, v[k]])));
+  if (linkErr) return fail(linkErr);
   const why = (reason || "").trim();
   if (changed.some((k) => (k === "planned_start" || k === "planned_end") && s[k]) && !why) return fail("Give a reason for moving the planned dates.");
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
@@ -1923,14 +2094,35 @@ export async function editLiaisonStage(stageId: string, input: StageInput, reaso
     const { data: a } = await supabaseAdmin.from("liaison_authorities").select("id, name").in("id", [s.authority_id, v.authority_id].filter(Boolean) as string[]);
     authNames = new Map((a || []).map((x) => [x.id as string, x.name as string]));
   }
-  const show = (k: string, val: unknown) =>
-    val === null || val === undefined || val === "" ? "—" : k.includes("start") || k.includes("end") ? formatTenantDate(String(val)) : typeof val === "boolean" ? (val ? "Yes" : "No") : k === "authority_id" ? authNames.get(String(val)) || String(val) : String(val);
+  let ownerNames = new Map<string, string>();
+  if (changed.includes("owner_id")) {
+    const { data: u } = await supabaseAdmin.from("user_master").select("id, full_name").in("id", [s.owner_id, v.owner_id].filter(Boolean) as string[]);
+    ownerNames = new Map((u || []).map((x) => [String(x.id), String(x.full_name)]));
+  }
+  let stageSeqs = new Map<string, number>();
+  if (changed.includes("depends_on_stage_ids")) {
+    const { data: st } = await supabaseAdmin.from("liaison_case_stages").select("id, seq").eq("case_id", s.case_id);
+    stageSeqs = new Map((st || []).map((x) => [String(x.id), Number(x.seq)]));
+  }
+  const show = (k: string, val: unknown) => {
+    if (k === "depends_on_stage_ids") {
+      const seqs = ((val as string[]) || []).map((id) => stageSeqs.get(String(id))).filter((x): x is number => !!x).sort((a, b) => a - b);
+      return seqs.length ? `Stage ${seqs.join(", ")}` : "—";
+    }
+    if (val === null || val === undefined || val === "") return "—";
+    if (k === "owner_id") return ownerNames.get(String(val)) || String(val);
+    if (k.includes("start") || k.includes("end")) return formatTenantDate(String(val));
+    if (typeof val === "boolean") return val ? "Yes" : "No";
+    if (k === "authority_id") return authNames.get(String(val)) || String(val);
+    return String(val);
+  };
   await writeAudit(
     ctx,
-    changed.map((k) => ({ entity_type: "stage", entity_id: stageId, case_id: s.case_id, action: "Stage updated", field_label: `Stage ${s.seq} · ${STAGE_FIELD_LABELS[k as keyof StageInput]}`, old_display: show(k, s[k]), new_display: show(k, v[k]), reason: why || null }))
+    changed.map((k) => ({ entity_type: "stage", entity_id: stageId, case_id: s.case_id, action: "Stage updated", field_label: `Stage ${s.seq} · ${STAGE_FIELD_LABELS[k as keyof StageInput]}`, old_display: show(k, current(k)), new_display: show(k, v[k]), reason: why || null }))
   );
+  const moved = changed.some((k) => ["planned_start", "planned_end", "actual_end", "depends_on_stage_ids"].includes(k)) ? await rescheduleDependents(ctx, s.case_id) : 0;
   revalidatePath(`/liaison/cases/${s.case_id}`);
-  return ok({ changed: changed.length });
+  return ok({ changed: changed.length, moved });
 }
 
 /** Moves a stage one place up or down. */
@@ -1984,6 +2176,11 @@ export async function deleteLiaisonStage(stageId: string, reason: string): Promi
   }
   const { error } = await supabaseAdmin.from("liaison_case_stages").delete().eq("id", stageId);
   if (error) return fail(error.message);
+  // Stages that waited on the removed one stop waiting on it.
+  const { data: waiting } = await supabaseAdmin.from("liaison_case_stages").select("id, depends_on_stage_ids").eq("case_id", s.case_id).contains("depends_on_stage_ids", [stageId]);
+  for (const w of waiting || []) {
+    await supabaseAdmin.from("liaison_case_stages").update({ depends_on_stage_ids: ((w.depends_on_stage_ids as string[]) || []).filter((x) => x !== stageId) }).eq("id", w.id);
+  }
   // Close the gap so stages stay numbered 1, 2, 3… (each slot below is free by the time it is used).
   const { data: later } = await supabaseAdmin.from("liaison_case_stages").select("id, seq").eq("case_id", s.case_id).gt("seq", s.seq).order("seq", { ascending: true });
   for (const row of later || []) {
@@ -2927,6 +3124,10 @@ export interface TemplateStageInput {
   unscheduled?: boolean;
   is_milestone?: boolean;
   needs_approval?: boolean;
+  /** Who usually owns this stage; copied to new cases. */
+  default_owner_id?: string | null;
+  /** Earlier stages (by position, from 1) that must finish first. */
+  depends_on_seqs?: number[];
 }
 export interface TemplateDocumentInput {
   name: string;
@@ -2974,7 +3175,7 @@ export async function listLiaisonTemplates(): Promise<Result<{ templates: Templa
       is_active: t.is_active,
       stages: (stages.data || [])
         .filter((x) => x.template_id === t.id)
-        .map((x) => ({ seq: x.seq, name: x.name, responsible_party: x.responsible_party, authority_id: x.authority_id, default_days: x.default_days, start_offset_days: x.start_offset_days ?? null, unscheduled: Boolean(x.unscheduled), is_milestone: x.is_milestone, needs_approval: x.needs_approval })),
+        .map((x) => ({ seq: x.seq, name: x.name, responsible_party: x.responsible_party, authority_id: x.authority_id, default_days: x.default_days, start_offset_days: x.start_offset_days ?? null, unscheduled: Boolean(x.unscheduled), is_milestone: x.is_milestone, needs_approval: x.needs_approval, default_owner_id: x.default_owner_id ?? null, depends_on_seqs: Array.isArray(x.depends_on_seqs) ? x.depends_on_seqs.map(Number) : [] })),
       documents: (docs.data || []).filter((x) => x.template_id === t.id).map((x) => ({ seq: x.seq, name: x.name, party: x.party, stage_seq: x.stage_seq })),
       risks: (risks.data || []).filter((x) => x.template_id === t.id).map((x) => ({ seq: x.seq, risk: x.risk, mitigation: x.mitigation, impact: x.impact })),
       cases_using: (cases.data || []).filter((c) => c.template_id === t.id).length,
@@ -2995,8 +3196,16 @@ export async function saveLiaisonTemplate(
   if (!hasPerm(ctx, "LIAISON_MASTERS")) return fail("Your role cannot change templates.");
   const name = (input.name || "").trim();
   if (!name) return fail("Add a template name.");
-  const stages = (input.stages || []).map((st) => ({ ...st, name: (st.name || "").trim() })).filter((st) => st.name);
+  // Stages left without a name are dropped, so positions used by "depends on" are renumbered to match.
+  const named = (input.stages || []).map((st, i) => ({ ...st, name: (st.name || "").trim(), inputSeq: i + 1 })).filter((st) => st.name);
+  const newSeq = new Map(named.map((st, i) => [st.inputSeq, i + 1]));
+  const stages = named.map((st) => ({ ...st, depends_on_seqs: Array.from(new Set((st.depends_on_seqs || []).map((d) => newSeq.get(Number(d))).filter((d): d is number => !!d))).sort((a, b) => a - b) }));
   if (!stages.length) return fail("Add at least one stage.");
+  const people = stages.some((st) => st.default_owner_id) ? await liaisonPeople() : [];
+  for (const [i, st] of stages.entries()) {
+    if (st.depends_on_seqs.some((d) => d >= i + 1)) return fail(`Stage ${i + 1}: it can depend only on stages above it.`);
+    if (st.default_owner_id && !people.some((p) => p.id === st.default_owner_id)) return fail(`Stage ${i + 1}: choose an owner who has access to Liaison.`);
+  }
   for (const [i, st] of stages.entries()) {
     const d = Number(st.default_days);
     if (!Number.isInteger(d) || d < 1 || d > 365) return fail(`Stage ${i + 1}: days must be a whole number from 1 to 365.`);
@@ -3025,6 +3234,7 @@ export async function saveLiaisonTemplate(
     const { error } = await supabaseAdmin.from(table).delete().eq("template_id", t);
     if (error) return fail(error.message);
   }
+  const useLinks = stages.some((st) => st.default_owner_id || st.depends_on_seqs.length);
   const ins = await supabaseAdmin.from("liaison_template_stages").insert(
     stages.map((st, i) => ({
       template_id: t,
@@ -3037,6 +3247,9 @@ export async function saveLiaisonTemplate(
       unscheduled: Boolean(st.unscheduled),
       is_milestone: Boolean(st.is_milestone),
       needs_approval: Boolean(st.needs_approval),
+      // Only sent when used, so templates still save before the stage-owner script has run. When
+      // sent, every row carries both keys: a bulk insert fills a missing key with null, not the default.
+      ...(useLinks ? { default_owner_id: st.default_owner_id || null, depends_on_seqs: st.depends_on_seqs } : {}),
     }))
   );
   if (ins.error) return fail(ins.error.message);
@@ -3632,6 +3845,7 @@ export async function extendLiaisonStagePlanEnd(
     new_display: `${formatTenantDate(ext.extended_end_date)} (+${ext.extended_days}d vs original ${formatTenantDate(ext.original_end_date)})`,
     reason: cleanReason,
   }]);
+  await rescheduleDependents(ctx, s.case_id);
   await logLiaisonActivityEvent(
     "LIAISON_STAGE",
     stageId,
