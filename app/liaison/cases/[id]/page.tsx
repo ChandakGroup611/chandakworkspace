@@ -84,6 +84,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
     panels[s.id] = {
       authority: s.plan_status === "Pending" ? (s.approver_name ? `Approver ${s.approver_name}` : "Needs approval") : s.authority_name,
       owner: s.owner_name || s.responsible_party,
+      primaryOwner: s.owner_name || d.owner_name || null,
       plan,
       actual,
       actualLate,

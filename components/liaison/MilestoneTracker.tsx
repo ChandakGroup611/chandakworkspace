@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Check, ChevronRight, Diamond, MapPin } from "lucide-react";
+import { Check, ChevronRight, Diamond, MapPin, User } from "lucide-react";
 import type { StepKind, TrackerSummary } from "@/lib/liaison/tracker";
 
 /** One line of a step's exit checklist: a document, letter, payment or visit linked to the step. */
@@ -16,6 +16,7 @@ export interface StepCheck {
 export interface StepPanel {
   authority: string | null;
   owner: string | null;
+  primaryOwner?: string | null;
   plan: string;
   actual: string;
   actualLate: boolean;
@@ -125,6 +126,7 @@ export function MilestoneTracker({
             {steps.map((s, i) => {
               const on = i === sel;
               const filled = s.kind === "done" || s.kind === "skipped";
+              const ownerName = panels[s.id]?.primaryOwner || panels[s.id]?.owner || null;
               return (
                 <li key={s.id} className="relative w-[176px] shrink-0" aria-current={s.isCurrent ? "step" : undefined}>
                   {i < steps.length - 1 && (
@@ -147,6 +149,15 @@ export function MilestoneTracker({
                     </span>
                     <span className="mt-2 text-[11.5px] text-muted">Step {s.seq} · {s.ball === "Closed" ? panels[s.id]?.owner || "—" : s.ball}</span>
                     <span className={`mt-0.5 line-clamp-2 min-h-[34px] text-[13px] leading-snug ${s.isCurrent ? "font-bold text-heading" : "font-semibold text-foreground"}`}>{s.name}</span>
+                    {ownerName && (
+                      <span
+                        className="mt-1 inline-flex max-w-[156px] items-center justify-center gap-1 truncate text-[11.5px] font-medium text-subtle"
+                        title={`Primary owner: ${ownerName}`}
+                      >
+                        <User className="h-3 w-3 shrink-0 text-muted" aria-hidden />
+                        <span className="truncate">{ownerName}</span>
+                      </span>
+                    )}
                     <span className={`mt-1.5 inline-flex h-6 items-center whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-semibold ${CHIP[s.kind]}`}>{s.state}</span>
                     <span className="mt-2 w-[136px]">
                       <Budget used={s.usedDays} plan={s.planDays} late={s.lateDays > 0} />
@@ -163,6 +174,7 @@ export function MilestoneTracker({
           {steps.map((s, i) => {
             const on = i === sel;
             const filled = s.kind === "done" || s.kind === "skipped";
+            const ownerName = panels[s.id]?.primaryOwner || panels[s.id]?.owner || null;
             return (
               <li key={s.id} className="flex gap-3" aria-current={s.isCurrent ? "step" : undefined}>
                 <span className="flex flex-col items-center">
@@ -176,6 +188,12 @@ export function MilestoneTracker({
                   </span>
                   <span className="mt-1 flex flex-wrap items-center gap-2">
                     <span className={`inline-flex h-6 items-center rounded-full px-2.5 text-[11.5px] font-semibold ${CHIP[s.kind]}`}>{s.state}</span>
+                    {ownerName && (
+                      <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-subtle">
+                        <User className="h-3 w-3 shrink-0 text-muted" aria-hidden />
+                        {ownerName}
+                      </span>
+                    )}
                     {s.planDays !== null && <span className={`text-[11.5px] tabular-nums ${s.lateDays ? "text-danger-text" : "text-muted"}`}>{s.usedDays ?? 0} of {s.planDays} days</span>}
                   </span>
                 </button>
@@ -199,6 +217,9 @@ export function MilestoneTracker({
               <dt className="text-[12px] text-muted">Ball is with</dt>
               <dd className={`mt-0.5 text-[14px] font-semibold ${step.ballIsAuthority ? "text-warning-text" : "text-foreground"}`}>
                 {step.ball === "Closed" ? "No one, step closed" : step.ball}
+                {p.primaryOwner && (
+                  <span className="block text-[12px] font-normal text-subtle">Primary owner: {p.primaryOwner}</span>
+                )}
                 {p.since && <span className="block text-[12px] font-normal text-muted">since {p.since}</span>}
               </dd>
             </div>
