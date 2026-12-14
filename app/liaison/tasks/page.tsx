@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
+import { RowLink } from "@/components/liaison/RowLink";
 import ListFilters from "@/components/meet/lists/ListFilters";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
@@ -9,7 +10,7 @@ import { extractDateExtension } from "@/lib/utils/date-extension";
 import { getLiaisonContext, getLiaisonLookups, listDeletedLiaisonTasks, listLiaisonTasks, type TaskFilters } from "@/lib/actions/liaison";
 import { PRIORITIES, TASK_STATUSES } from "@/lib/liaison/constants";
 import { todayIST } from "@/lib/utils/date-utils";
-import { DeletedTasks, ExportButton, TaskBoard, TaskCalendar, ViewSwitch } from "@/components/liaison/TaskViews";
+import { DeletedTasks, ExportButton, QuickFilters, TaskBoard, TaskCalendar, ViewSwitch } from "@/components/liaison/TaskViews";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison tasks · Chandak Workspace" };
@@ -85,9 +86,22 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
         }
       />
 
-      <ViewSwitch current={view} query={query} />
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <ViewSwitch current={view} query={query} />
+        <QuickFilters
+          query={query}
+          items={[
+            ...(viewOnly ? [] : [{ label: "Mine", set: { owner: "me" } }]),
+            { label: "Overdue", set: { status: "open", due: "overdue" } },
+            { label: "Due this week", set: { status: "open", due: "week" } },
+            { label: "Waiting on authority", set: { status: "Waiting on authority" } },
+            { label: "High priority", set: { priority: "High" } },
+          ]}
+        />
+      </div>
 
       <ListFilters
+        compact
         action="/liaison/tasks"
         hidden={{ view: view === "list" ? "" : view, month: view === "calendar" ? month : "", created: sp.created || "", completed: sp.completed || "" }}
         search={sp.q}
@@ -136,11 +150,12 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
                   <th className="px-3 py-2.5 font-medium">Priority</th>
                   <th className="px-3 py-2.5 font-medium">Status</th>
                   <th className="px-4 py-2.5 font-medium">Due</th>
+                  <th className="w-8" aria-hidden />
                 </tr>
               </thead>
               <tbody>
                 {rows.map((t) => (
-                  <tr key={t.id} className="border-b border-border last:border-0 hover:bg-surface-hover">
+                  <RowLink key={t.id} href={`/liaison/tasks/${t.id}`} className="border-b border-border last:border-0">
                     <td className="max-w-[360px] px-4 py-2.5">
                       <Link href={`/liaison/tasks/${t.id}`} className="block truncate font-medium text-foreground hover:underline">{t.title}</Link>
                       <span className="text-[12px] text-muted">
@@ -155,7 +170,8 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
                     <td className="px-3 py-2.5"><PriorityBadge priority={t.priority} /></td>
                     <td className="px-3 py-2.5"><StatusBadge status={t.status} /></td>
                     <td className="px-4 py-2.5"><DueChip due={t.due_date} done={t.status === "Done"} extension={extractDateExtension(t)} /></td>
-                  </tr>
+                    <td className="w-8 pr-3 text-muted" aria-hidden><ChevronRight className="h-4 w-4" /></td>
+                  </RowLink>
                 ))}
               </tbody>
             </table>
