@@ -25,6 +25,8 @@ import {
   Trash2, LifeBuoy, Car, Wrench, Package, Calendar, Layers, PlusCircle, Clock, Settings2,
   FileText, CheckCircle2, RotateCcw, Building2, Send, HelpCircle, Key, FolderTree, X, Tag,
   Video, StickyNote, Wallet, DoorOpen, Zap, Search, Bell, Award, PauseCircle, ChevronRight, Flag, Landmark,
+  BarChart3,
+  ListChecks,
 } from "lucide-react";
 import { usePermissions, useProfile } from "@/hooks/usePermissions";
 import { useFleetPermissions } from "@/hooks/useFleetPermissions";
@@ -360,12 +362,15 @@ const liaisonNavGroups: NavGroup[] = [
       { label: "Dashboard", href: "/liaison", icon: LayoutDashboard, permission: "LIAISON_VIEW" },
       { label: "Tasks", href: "/liaison/tasks", icon: CheckCircle2, permission: "LIAISON_VIEW" },
       { label: "Cases", href: "/liaison/cases", icon: Landmark, permission: "LIAISON_VIEW" },
+      { label: "Reports", href: "/liaison/reports", icon: BarChart3, permission: "LIAISON_VIEW" },
     ],
   },
   {
     label: "Setup",
     items: [
       { label: "Masters", href: "/liaison/masters", icon: Database, permission: "LIAISON_VIEW" },
+      { label: "Process templates", href: "/liaison/masters/templates", icon: ListChecks, permission: "LIAISON_VIEW" },
+      { label: "Settings", href: "/liaison/settings", icon: Settings, permission: "LIAISON_MANAGE" },
       { label: "Access & roles", href: "/liaison/settings/rbac", icon: Key, permission: "LIAISON_MANAGE" },
     ],
   },

@@ -1,25 +1,42 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import Link from "next/link";
-import { Plus, CheckCircle2, Check } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarClock, Check, CheckCircle2, Pencil, Plus, Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AppButton } from "@/components/ui/AppButton";
 import { InlineAlert } from "@/components/ui/feedback/States";
-import { confirmAction } from "@/components/ui/feedback/confirm";
-import { createLiaisonCase, updateLiaisonCaseStatus, updateLiaisonStage, type CaseDetail, type LiaisonLookups } from "@/lib/actions/liaison";
+import { confirmAction, promptAction } from "@/components/ui/feedback/confirm";
+import {
+  addLiaisonStage,
+  createLiaisonCase,
+  deleteLiaisonStage,
+  editLiaisonStage,
+  moveLiaisonStage,
+  replanLiaisonCase,
+  updateLiaisonCase,
+  updateLiaisonCaseStatus,
+  updateLiaisonStage,
+  type CaseDetail,
+  type CaseHistoryRow,
+  type LiaisonLookups,
+  type StageInput,
+} from "@/lib/actions/liaison";
 import { CASE_STATUSES, PRIORITIES, STAGE_STATUSES } from "@/lib/liaison/constants";
 import { todayIST } from "@/lib/utils/date-utils";
-import { Field, StatusBadge, fieldClass, fmtDate } from "./bits";
+import { Field, StatusBadge, fieldClass, fmtDate, fmtDateTime } from "./bits";
 
-export function NewCaseButton({ lookups, me }: { lookups: LiaisonLookups; me: string }) {
+const opts = (list: { id: string; label: string }[], empty: string) => [<option key="" value="">{empty}</option>, ...list.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)];
+
+export function NewCaseButton({ lookups, me, initialOpen = false, initialProject }: { lookups: LiaisonLookups; me: string; initialOpen?: boolean; initialProject?: string }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialOpen);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const [f, setF] = useState({ title: "", project_id: lookups.projects[0]?.id || "", sub_project_id: "", liaison_type_id: "", template_id: "", company_name: "", route: "", owner_id: me, manager_id: "", start_date: todayIST(), priority: "Medium" });
+  const firstProject = initialProject && lookups.projects.some((p) => p.id === initialProject) ? initialProject : lookups.projects[0]?.id || "";
+  const [f, setF] = useState({ title: "", project_id: firstProject, sub_project_id: "", liaison_type_id: "", template_id: "", company_name: "", route: "", owner_id: me, manager_id: "", start_date: todayIST(), priority: "Medium" });
   const set = (k: keyof typeof f, v: string) => setF((p) => ({ ...p, [k]: v }));
   const templates = lookups.templates.filter((t) => !f.liaison_type_id || t.liaison_type_id === f.liaison_type_id);
 
@@ -35,7 +52,6 @@ export function NewCaseButton({ lookups, me }: { lookups: LiaisonLookups; me: st
       router.refresh();
     });
   }
-  const opts = (list: { id: string; label: string }[], empty: string) => [<option key="" value="">{empty}</option>, ...list.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)];
   const people = lookups.people.map((p) => ({ id: p.id, label: p.name }));
 
   return (
@@ -67,7 +83,7 @@ export function NewCaseButton({ lookups, me }: { lookups: LiaisonLookups; me: st
                   {opts(lookups.types.map((t) => ({ id: t.id, label: t.name })), "Choose a type")}
                 </select>
               </Field>
-              <Field label="Process template" hint="Copies its stages with planned dates">
+              <Field label="Process template" hint="Copies its stages with planned dates, documents and risks">
                 <select className={fieldClass} value={f.template_id} onChange={(e) => set("template_id", e.target.value)}>
                   {opts(templates.map((t) => ({ id: t.id, label: t.name })), "No template, add stages later")}
                 </select>
@@ -108,7 +124,149 @@ export function NewCaseButton({ lookups, me }: { lookups: LiaisonLookups; me: st
   );
 }
 
-export function CaseStatusSelect({ id, status }: { id: string; status: string }) {
+/** Edit a case's details: title, owner, manager, dates, priority, route. */
+export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookups: LiaisonLookups }) {
+  const router = useRouter();
+  const c = detail.case;
+  const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+  const initial = {
+    title: str(c.title),
+    sub_project_id: str(c.sub_project_id),
+    liaison_type_id: str(c.liaison_type_id),
+    company_name: str(c.company_name),
+    route: str(c.route),
+    owner_id: str(c.owner_id),
+    manager_id: str(c.manager_id),
+    start_date: str(c.start_date),
+    target_date: str(c.target_date),
+    priority: str(c.priority) || "Medium",
+  };
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState(initial);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const set = (k: keyof typeof f, v: string) => setF((p) => ({ ...p, [k]: v }));
+  const people = lookups.people.map((p) => ({ id: p.id, label: p.name }));
+  const targetMoved = !!initial.target_date && f.target_date !== initial.target_date;
+
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    start(async () => {
+      const res = await updateLiaisonCase(c.id, f, reason);
+      if (!res.success) return setError(res.error);
+      toast.success(res.data.changed ? "Case saved" : "Nothing changed");
+      setOpen(false);
+      router.refresh();
+    });
+  }
+
+  return (
+    <>
+      <AppButton variant="outline" onClick={() => { setF(initial); setReason(""); setError(null); setOpen(true); }} leftIcon={<Pencil className="h-4 w-4" />}>
+        Edit
+      </AppButton>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Edit case</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={save} className="space-y-3" noValidate>
+            {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+            <Field label="Title" required>
+              <input className={fieldClass} value={f.title} onChange={(e) => set("title", e.target.value)} />
+            </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Sub-project">
+                <select className={fieldClass} value={f.sub_project_id} onChange={(e) => set("sub_project_id", e.target.value)}>
+                  {opts(lookups.subProjects.filter((s) => s.project_id === c.project_id).map((s) => ({ id: s.id, label: s.name })), "None")}
+                </select>
+              </Field>
+              <Field label="Liaison type">
+                <select className={fieldClass} value={f.liaison_type_id} onChange={(e) => set("liaison_type_id", e.target.value)}>
+                  {opts(lookups.types.map((t) => ({ id: t.id, label: t.name })), "None")}
+                </select>
+              </Field>
+              <Field label="Owner">
+                <select className={fieldClass} value={f.owner_id} onChange={(e) => set("owner_id", e.target.value)}>
+                  {opts(people, "Choose an owner")}
+                </select>
+              </Field>
+              <Field label="Manager">
+                <select className={fieldClass} value={f.manager_id} onChange={(e) => set("manager_id", e.target.value)}>
+                  {opts(people, "None")}
+                </select>
+              </Field>
+              <Field label="Start date">
+                <input type="date" className={fieldClass} value={f.start_date} onChange={(e) => set("start_date", e.target.value)} />
+              </Field>
+              <Field label="Target date">
+                <input type="date" className={fieldClass} value={f.target_date} min={f.start_date || undefined} onChange={(e) => set("target_date", e.target.value)} />
+              </Field>
+              <Field label="Priority">
+                <select className={fieldClass} value={f.priority} onChange={(e) => set("priority", e.target.value)}>
+                  {PRIORITIES.map((p) => <option key={p}>{p}</option>)}
+                </select>
+              </Field>
+              <Field label="Company name">
+                <input className={fieldClass} value={f.company_name} onChange={(e) => set("company_name", e.target.value)} />
+              </Field>
+              <Field label="Route" className="sm:col-span-2">
+                <input className={fieldClass} value={f.route} onChange={(e) => set("route", e.target.value)} />
+              </Field>
+            </div>
+            {targetMoved && (
+              <Field label="Why is the target date moving?" required hint="Saved in the case history">
+                <input className={fieldClass} value={reason} onChange={(e) => setReason(e.target.value)} />
+              </Field>
+            )}
+            {f.start_date !== initial.start_date && detail.has_template && (
+              <p className="text-[12.5px] text-muted">Stage dates do not move with the start date. Use “Re-plan dates” after saving to plan them again.</p>
+            )}
+            <DialogFooter className="gap-2">
+              <AppButton type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</AppButton>
+              <AppButton type="submit" isLoading={pending}>Save</AppButton>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/** Plans the stage dates again from the template, start date and working days in Settings. */
+export function ReplanButton({ id }: { id: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  return (
+    <AppButton
+      variant="outline"
+      disabled={pending}
+      leftIcon={<CalendarClock className="h-4 w-4" />}
+      onClick={async () => {
+        const why = await promptAction({
+          title: "Plan the stage dates again?",
+          description: "Planned dates are worked out again from the template, the case start date and the working days in Settings. Status, actual dates and approvals stay.",
+          label: "Reason",
+          placeholder: "MHADA letter went out a week late",
+          confirmLabel: "Re-plan dates",
+        });
+        if (!why) return;
+        start(async () => {
+          const res = await replanLiaisonCase(id, why);
+          if (!res.success) return void toast.error(res.error);
+          toast.success(`${res.data.stages} stage${res.data.stages === 1 ? "" : "s"} moved · target ${fmtDate(res.data.target_date)}`);
+          router.refresh();
+        });
+      }}
+    >
+      Re-plan dates
+    </AppButton>
+  );
+}
+
+export function CaseStatusSelect({ id, status, canClose, openStages, openTasks }: { id: string; status: string; canClose: boolean; openStages: number; openTasks: number }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   return (
@@ -119,27 +277,147 @@ export function CaseStatusSelect({ id, status }: { id: string; status: string })
       disabled={pending}
       onChange={async (e) => {
         const v = e.target.value;
-        if ((v === "Closed" || v === "Dropped") && !(await confirmAction({ title: `Mark this case ${v.toLowerCase()}?`, confirmLabel: v === "Closed" ? "Close case" : "Drop case", tone: v === "Dropped" ? "danger" : "default" }))) return;
+        let reason: string | undefined;
+        if (v === "Closed" || v === "Dropped") {
+          const open = [openStages ? `${openStages} stage${openStages > 1 ? "s are" : " is"} not done` : null, openTasks ? `${openTasks} task${openTasks > 1 ? "s are" : " is"} still open` : null].filter(Boolean).join(" and ");
+          const r = await promptAction({
+            title: `Mark this case ${v.toLowerCase()}?`,
+            description: open ? `${open[0].toUpperCase()}${open.slice(1)}. They stay as they are.` : "Every stage and task is finished.",
+            label: "Reason",
+            confirmLabel: v === "Closed" ? "Close case" : "Drop case",
+            tone: v === "Dropped" || open ? "danger" : "default",
+          });
+          if (!r) return;
+          reason = r;
+        }
         start(async () => {
-          const res = await updateLiaisonCaseStatus(id, v);
+          const res = await updateLiaisonCaseStatus(id, v, reason);
           if (!res.success) return void toast.error(res.error);
           toast.success(`Case marked ${v.toLowerCase()}`);
           router.refresh();
         });
       }}
     >
-      {CASE_STATUSES.map((s) => <option key={s}>{s}</option>)}
+      {CASE_STATUSES.filter((s) => canClose || (s !== "Closed" && s !== "Dropped") || s === status).map((s) => (
+        <option key={s}>{s}</option>
+      ))}
     </select>
   );
 }
 
-export function StageList({ detail, canAddTask }: { detail: CaseDetail; canAddTask?: boolean }) {
+type StageRow = CaseDetail["stages"][number];
+
+function StageDialog({ caseId, stage, lookups, canPlan, canRecord, onClose }: { caseId: string; stage: StageRow | null; lookups: LiaisonLookups; canPlan: boolean; canRecord: boolean; onClose: () => void }) {
+  const router = useRouter();
+  const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+  const initial = {
+    name: str(stage?.name),
+    responsible_party: str(stage?.responsible_party),
+    authority_id: str(stage?.authority_id),
+    planned_start: str(stage?.planned_start),
+    planned_end: str(stage?.planned_end),
+    actual_start: str(stage?.actual_start),
+    actual_end: str(stage?.actual_end),
+    is_milestone: Boolean(stage?.is_milestone),
+    needs_approval: Boolean(stage?.needs_approval),
+    remarks: str(stage?.remarks),
+  };
+  const [f, setF] = useState(initial);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const planMoved = !!stage && ((!!initial.planned_start && f.planned_start !== initial.planned_start) || (!!initial.planned_end && f.planned_end !== initial.planned_end));
+
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const payload: StageInput = {};
+    if (canPlan) Object.assign(payload, { name: f.name, responsible_party: f.responsible_party, authority_id: f.authority_id, planned_start: f.planned_start, planned_end: f.planned_end, is_milestone: f.is_milestone, needs_approval: f.needs_approval });
+    if (canRecord && stage) Object.assign(payload, { actual_start: f.actual_start, actual_end: f.actual_end, remarks: f.remarks });
+    start(async () => {
+      const res = stage ? await editLiaisonStage(stage.id, payload, reason) : await addLiaisonStage(caseId, payload);
+      if (!res.success) return setError(res.error);
+      toast.success(stage ? "Stage saved" : "Stage added");
+      onClose();
+      router.refresh();
+    });
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>{stage ? `Edit stage ${stage.seq}` : "Add stage"}</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={save} className="space-y-3" noValidate>
+          {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Stage" required className="sm:col-span-2">
+              <input className={fieldClass} value={f.name} disabled={!canPlan} onChange={(e) => setF((p) => ({ ...p, name: e.target.value }))} placeholder="Joint inspection and measurement" />
+            </Field>
+            <Field label="Responsibility">
+              <input className={fieldClass} value={f.responsible_party} disabled={!canPlan} onChange={(e) => setF((p) => ({ ...p, responsible_party: e.target.value }))} placeholder="MTNL + Applicant" />
+            </Field>
+            <Field label="Authority">
+              <select className={fieldClass} value={f.authority_id} disabled={!canPlan} onChange={(e) => setF((p) => ({ ...p, authority_id: e.target.value }))}>
+                {opts(lookups.authorities.map((a) => ({ id: a.id, label: a.name })), "None")}
+              </select>
+            </Field>
+            <Field label="Planned start">
+              <input type="date" className={fieldClass} value={f.planned_start} disabled={!canPlan} onChange={(e) => setF((p) => ({ ...p, planned_start: e.target.value }))} />
+            </Field>
+            <Field label="Planned end">
+              <input type="date" className={fieldClass} value={f.planned_end} min={f.planned_start || undefined} disabled={!canPlan} onChange={(e) => setF((p) => ({ ...p, planned_end: e.target.value }))} />
+            </Field>
+            {stage && (
+              <>
+                <Field label="Actual start">
+                  <input type="date" className={fieldClass} value={f.actual_start} max={todayIST()} disabled={!canRecord} onChange={(e) => setF((p) => ({ ...p, actual_start: e.target.value }))} />
+                </Field>
+                <Field label="Actual end" hint={stage.status === "Done" ? undefined : "Set when the stage is done"}>
+                  <input type="date" className={fieldClass} value={f.actual_end} max={todayIST()} min={f.actual_start || undefined} disabled={!canRecord} onChange={(e) => setF((p) => ({ ...p, actual_end: e.target.value }))} />
+                </Field>
+                <Field label="Remarks" className="sm:col-span-2">
+                  <textarea className={`${fieldClass} h-20 resize-none py-2`} value={f.remarks} disabled={!canRecord} onChange={(e) => setF((p) => ({ ...p, remarks: e.target.value }))} />
+                </Field>
+              </>
+            )}
+          </div>
+          {canPlan && (
+            <div className="flex flex-wrap gap-4 text-[13.5px]">
+              <label className="flex items-center gap-2">
+                <input type="checkbox" className="h-4 w-4" checked={f.is_milestone} onChange={(e) => setF((p) => ({ ...p, is_milestone: e.target.checked }))} /> Milestone
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" className="h-4 w-4" checked={f.needs_approval} onChange={(e) => setF((p) => ({ ...p, needs_approval: e.target.checked }))} /> Needs approval before done
+              </label>
+            </div>
+          )}
+          {planMoved && (
+            <Field label="Why are the planned dates moving?" required hint="Saved in the case history">
+              <input className={fieldClass} value={reason} onChange={(e) => setReason(e.target.value)} />
+            </Field>
+          )}
+          <DialogFooter className="gap-2">
+            <AppButton type="button" variant="secondary" onClick={onClose}>Cancel</AppButton>
+            <AppButton type="submit" isLoading={pending}>{stage ? "Save" : "Add stage"}</AppButton>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail; canAddTask?: boolean; lookups: LiaisonLookups }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const [editing, setEditing] = useState<StageRow | "new" | null>(null);
   const today = todayIST();
   const caseId = detail.case.id;
   const projectId = detail.case.project_id;
   const currentId = detail.stages.find((s) => s.status !== "Done" && s.status !== "Skipped")?.id;
+  const canPlan = detail.can_edit_case;
+  const canRecord = detail.can_update_stage;
 
   const act = (id: string, patch: { status?: string; approve?: boolean }, msg: string) =>
     start(async () => {
@@ -149,84 +427,199 @@ export function StageList({ detail, canAddTask }: { detail: CaseDetail; canAddTa
       router.refresh();
     });
 
-  if (!detail.stages.length) return <p className="text-[13.5px] text-muted">No stages. Open a case with a process template to plan its stages.</p>;
+  async function setStatus(s: StageRow, status: string) {
+    if (status === "Done") {
+      const earlier = detail.stages.filter((x) => x.seq < s.seq && x.status !== "Done" && x.status !== "Skipped");
+      if (earlier.length) {
+        const ok = await confirmAction({
+          title: `Mark stage ${s.seq} done before earlier stages?`,
+          description: `Stage${earlier.length > 1 ? "s" : ""} ${earlier.map((x) => x.seq).join(", ")} ${earlier.length > 1 ? "are" : "is"} not done yet.`,
+          confirmLabel: "Mark done anyway",
+        });
+        if (!ok) return router.refresh();
+      }
+    }
+    act(s.id, { status }, `Stage ${s.seq} set to ${status.toLowerCase()}`);
+  }
+
+  async function move(s: StageRow, dir: "up" | "down") {
+    start(async () => {
+      const res = await moveLiaisonStage(s.id, dir);
+      if (!res.success) return void toast.error(res.error);
+      router.refresh();
+    });
+  }
+
+  async function remove(s: StageRow) {
+    const why = await promptAction({ title: `Remove stage ${s.seq}?`, description: `"${s.name}" leaves the plan. This is kept in the case history.`, label: "Reason", tone: "danger", confirmLabel: "Remove stage" });
+    if (!why) return;
+    start(async () => {
+      const res = await deleteLiaisonStage(s.id, why);
+      if (!res.success) return void toast.error(res.error);
+      toast.success("Stage removed");
+      router.refresh();
+    });
+  }
 
   return (
-    <ol className="relative">
-      {detail.stages.map((s, i) => {
-        const closed = s.status === "Done" || s.status === "Skipped";
-        const late = !closed && s.planned_end && s.planned_end < today;
-        const isCurrent = s.id === currentId;
-        const waitingApproval = s.needs_approval && !s.approved_at;
-        const tasks = detail.tasks.filter((t) => t.stage_id === s.id);
-        const last = i === detail.stages.length - 1;
-        return (
-          <li key={s.id} className="relative flex gap-3 pb-4">
-            {!last && <span aria-hidden className={`absolute left-[13px] top-7 bottom-0 w-px ${closed ? "bg-success" : "bg-border"}`} />}
-            <span
-              aria-hidden
-              className={`relative z-[1] mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold tabular-nums ${
-                closed ? "bg-success text-white" : isCurrent ? "bg-primary text-primary-foreground ring-4 ring-primary/15" : late ? "border-2 border-danger-border bg-surface text-danger-text" : "border border-border bg-surface text-muted"
-              }`}
-            >
-              {closed ? <Check className="h-4 w-4" /> : s.seq}
-            </span>
-            <div className={`min-w-0 flex-1 rounded-xl border p-3 ${isCurrent ? "border-primary/40 bg-primary/[0.03]" : late ? "border-danger-border" : "border-border"}`}>
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0">
-                  <p className={`text-[14px] font-semibold ${closed ? "text-subtle" : "text-foreground"}`}>
-                    {s.name}
-                    {isCurrent && <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[11.5px] font-medium text-primary">Now</span>}
-                    {s.is_milestone && <span className="ml-2 text-[12px] font-normal text-accent-soft-text">Milestone</span>}
-                  </p>
-                  <p className="mt-0.5 text-[12.5px] text-muted">
-                    {[s.responsible_party, s.authority_name].filter(Boolean).join(" · ")}
-                    {(s.responsible_party || s.authority_name) && " · "}
-                    {s.actual_end ? `Done ${fmtDate(s.actual_end)}` : `Plan ${fmtDate(s.planned_start)} to ${fmtDate(s.planned_end)}`}
-                    {late ? <span className="text-danger-text"> · Behind plan</span> : null}
-                  </p>
-                  {s.needs_approval && <p className="mt-0.5 text-[12.5px] text-warning-text">{s.approved_at ? `Approved ${fmtDate(s.approved_at)}` : "Needs internal approval"}</p>}
+    <>
+      {!detail.stages.length && <p className="mb-3 text-[13.5px] text-muted">No stages yet.{canPlan ? " Add the steps this approval goes through." : ""}</p>}
+      <ol className="relative">
+        {detail.stages.map((s, i) => {
+          const closed = s.status === "Done" || s.status === "Skipped";
+          const late = !closed && s.planned_end && s.planned_end < today;
+          const isCurrent = s.id === currentId;
+          const needsApproval = s.needs_approval || detail.approval_mandatory;
+          const waitingApproval = needsApproval && !s.approved_at;
+          const tasks = detail.tasks.filter((t) => t.stage_id === s.id);
+          const last = i === detail.stages.length - 1;
+          return (
+            <li key={s.id} className="relative flex gap-3 pb-4">
+              {!last && <span aria-hidden className={`absolute left-[13px] top-7 bottom-0 w-px ${closed ? "bg-success" : "bg-border"}`} />}
+              <span
+                aria-hidden
+                className={`relative z-[1] mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold tabular-nums ${
+                  closed ? "bg-success text-white" : isCurrent ? "bg-primary text-primary-foreground ring-4 ring-primary/15" : late ? "border-2 border-danger-border bg-surface text-danger-text" : "border border-border bg-surface text-muted"
+                }`}
+              >
+                {closed ? <Check className="h-4 w-4" /> : s.seq}
+              </span>
+              <div className={`min-w-0 flex-1 rounded-xl border p-3 ${isCurrent ? "border-primary/40 bg-primary/[0.03]" : late ? "border-danger-border" : "border-border"}`}>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0">
+                    <p className={`text-[14px] font-semibold ${closed ? "text-subtle" : "text-foreground"}`}>
+                      {s.name}
+                      {isCurrent && <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[11.5px] font-medium text-primary">Now</span>}
+                      {s.is_milestone && <span className="ml-2 text-[12px] font-normal text-accent-soft-text">Milestone</span>}
+                    </p>
+                    <p className="mt-0.5 text-[12.5px] text-muted">
+                      {[s.responsible_party, s.authority_name].filter(Boolean).join(" · ")}
+                      {(s.responsible_party || s.authority_name) && " · "}
+                      {s.actual_end
+                        ? `Done ${fmtDate(s.actual_end)}${s.planned_end ? ` (plan ${fmtDate(s.planned_end)})` : ""}`
+                        : s.planned_start
+                          ? `Plan ${fmtDate(s.planned_start)} to ${fmtDate(s.planned_end)}`
+                          : "Not scheduled"}
+                      {s.actual_start && !s.actual_end ? ` · Started ${fmtDate(s.actual_start)}` : ""}
+                      {late ? <span className="text-danger-text"> · Behind plan</span> : null}
+                    </p>
+                    {needsApproval && (
+                      <p className="mt-0.5 text-[12.5px] text-warning-text">
+                        {s.approved_at ? `Approved ${fmtDate(s.approved_at)}${s.approved_by_name ? ` by ${s.approved_by_name}` : ""}` : "Needs approval before it is done"}
+                      </p>
+                    )}
+                    {s.remarks ? <p className="mt-1 text-[12.5px] text-subtle">{s.remarks}</p> : null}
+                  </div>
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    {detail.can_approve && waitingApproval && !closed && (
+                      <AppButton size="sm" variant="secondary" disabled={pending} leftIcon={<CheckCircle2 className="h-4 w-4" />} onClick={async () => { if (await confirmAction({ title: `Approve stage ${s.seq}?`, confirmLabel: "Approve" })) act(s.id, { approve: true }, "Stage approved"); }}>
+                        Approve
+                      </AppButton>
+                    )}
+                    {canRecord ? (
+                      <select aria-label={`Status of stage ${s.seq}`} className={`${fieldClass} h-9 text-[13px] sm:h-8 sm:w-40`} value={s.status} disabled={pending} onChange={(e) => setStatus(s, e.target.value)}>
+                        {STAGE_STATUSES.map((x) => (
+                          <option key={x} value={x} disabled={x === "Done" && waitingApproval && s.status !== "Done"}>
+                            {x === "Done" && waitingApproval && s.status !== "Done" ? "Done (approve first)" : x}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <StatusBadge status={s.status} />
+                    )}
+                    {(canPlan || canRecord) && (
+                      <AppButton size="icon" variant="ghost" aria-label={`Edit stage ${s.seq}`} onClick={() => setEditing(s)}>
+                        <Pencil className="h-4 w-4" />
+                      </AppButton>
+                    )}
+                    {canPlan && (
+                      <>
+                        <AppButton size="icon" variant="ghost" aria-label={`Move stage ${s.seq} up`} disabled={pending || i === 0} onClick={() => move(s, "up")}>
+                          <ArrowUp className="h-4 w-4" />
+                        </AppButton>
+                        <AppButton size="icon" variant="ghost" aria-label={`Move stage ${s.seq} down`} disabled={pending || last} onClick={() => move(s, "down")}>
+                          <ArrowDown className="h-4 w-4" />
+                        </AppButton>
+                        {s.status !== "Done" && (
+                          <AppButton size="icon" variant="ghost" aria-label={`Remove stage ${s.seq}`} disabled={pending} onClick={() => remove(s)}>
+                            <Trash2 className="h-4 w-4" />
+                          </AppButton>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  {detail.can_approve && waitingApproval && (
-                    <AppButton size="sm" variant="secondary" disabled={pending} leftIcon={<CheckCircle2 className="h-4 w-4" />} onClick={async () => { if (await confirmAction({ title: `Approve stage ${s.seq}?`, confirmLabel: "Approve" })) act(s.id, { approve: true }, "Stage approved"); }}>
-                      Approve
-                    </AppButton>
-                  )}
-                  {detail.can_update_stage ? (
-                    <select aria-label={`Status of stage ${s.seq}`} className={`${fieldClass} h-9 text-[13px] sm:h-8 sm:w-40`} value={s.status} disabled={pending} onChange={(e) => act(s.id, { status: e.target.value }, `Stage ${s.seq} set to ${e.target.value.toLowerCase()}`)}>
-                      {STAGE_STATUSES.map((x) => <option key={x}>{x}</option>)}
-                    </select>
-                  ) : (
-                    <StatusBadge status={s.status} />
-                  )}
-                </div>
-              </div>
 
-              {(tasks.length > 0 || (canAddTask && !closed)) && (
-                <div className="mt-2.5 space-y-1.5 border-t border-border pt-2.5">
-                  {tasks.map((t) => (
-                    <Link key={t.id} href={`/liaison/tasks/${t.id}`} className="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-[13px] hover:bg-surface-hover">
-                      <span className="min-w-0 truncate">
-                        <span className="text-muted">T-{t.task_no}</span> <span className="text-foreground">{t.title}</span>
-                      </span>
-                      <span className="flex shrink-0 items-center gap-2">
-                        <span className="hidden text-[12px] text-muted sm:inline">{t.owner_name}</span>
-                        <StatusBadge status={t.status} />
-                      </span>
-                    </Link>
-                  ))}
-                  {canAddTask && !closed && (
-                    <Link href={`/liaison/tasks/new?project=${projectId}&case=${caseId}&stage=${s.id}`} className="inline-flex items-center gap-1 px-2 py-1 text-[12.5px] font-medium text-primary hover:underline">
-                      <Plus className="h-3.5 w-3.5" /> Add task to this stage
-                    </Link>
-                  )}
-                </div>
-              )}
-            </div>
+                {(tasks.length > 0 || (canAddTask && !closed)) && (
+                  <div className="mt-2.5 space-y-1.5 border-t border-border pt-2.5">
+                    {tasks.map((t) => (
+                      <Link key={t.id} href={`/liaison/tasks/${t.id}`} className="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-[13px] hover:bg-surface-hover">
+                        <span className="min-w-0 truncate">
+                          <span className="text-muted">T-{t.task_no}</span> <span className="text-foreground">{t.title}</span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-2">
+                          <span className="hidden text-[12px] text-muted sm:inline">{t.owner_name}</span>
+                          <StatusBadge status={t.status} />
+                        </span>
+                      </Link>
+                    ))}
+                    {canAddTask && !closed && (
+                      <Link href={`/liaison/tasks/new?project=${projectId}&case=${caseId}&stage=${s.id}`} className="inline-flex items-center gap-1 px-2 py-1 text-[12.5px] font-medium text-primary hover:underline">
+                        <Plus className="h-3.5 w-3.5" /> Add task to this stage
+                      </Link>
+                    )}
+                  </div>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      {canPlan && (
+        <AppButton variant="outline" leftIcon={<Plus className="h-4 w-4" />} onClick={() => setEditing("new")}>
+          Add stage
+        </AppButton>
+      )}
+      {editing && <StageDialog caseId={caseId} stage={editing === "new" ? null : editing} lookups={lookups} canPlan={canPlan} canRecord={canRecord} onClose={() => setEditing(null)} />}
+    </>
+  );
+}
+
+const ENTITY_LABEL: Record<string, string> = { case: "Case", stage: "Stage", letters: "Letter", documents: "Document", payments: "Payment", followups: "Visit", risks: "Risk" };
+
+/** Who changed what on the case, its stages and registers, newest first. */
+export function CaseHistory({ rows }: { rows: CaseHistoryRow[] }) {
+  const [all, setAll] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  if (!rows.length) return <p className="text-[13px] text-muted">No changes recorded yet.</p>;
+  const shown = all ? rows : rows.slice(0, 15);
+  return (
+    <div>
+      <ol className="space-y-2.5">
+        {shown.map((r) => (
+          <li key={r.id} className="flex flex-col gap-0.5 text-[13px] sm:flex-row sm:items-baseline sm:gap-3">
+            <span className="shrink-0 tabular-nums text-[12px] text-muted sm:w-40">{mounted ? fmtDateTime(r.created_at) : ""}</span>
+            <span className="min-w-0 text-foreground">
+              <span className="font-medium">{r.actor_name || "Someone"}</span>
+              <span className="text-muted"> · {ENTITY_LABEL[r.entity_type] || r.entity_type}</span> · {r.action.toLowerCase()}
+              {r.field_label ? <span className="text-subtle"> · {r.field_label}</span> : null}
+              {r.old_display || r.new_display ? (
+                <span className="block text-[12.5px] text-subtle">
+                  {r.old_display && r.old_display !== "—" ? `${r.old_display} → ` : ""}
+                  {r.new_display || "—"}
+                </span>
+              ) : null}
+              {r.reason ? <span className="block text-[12.5px] text-muted">Reason: {r.reason}</span> : null}
+            </span>
           </li>
-        );
-      })}
-    </ol>
+        ))}
+      </ol>
+      {rows.length > 15 && (
+        <button type="button" className="mt-3 text-[13px] font-medium text-primary hover:underline" onClick={() => setAll((x) => !x)}>
+          {all ? "Show fewer" : `Show all ${rows.length}`}
+        </button>
+      )}
+    </div>
   );
 }

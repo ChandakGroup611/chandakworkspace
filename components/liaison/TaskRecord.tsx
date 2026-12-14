@@ -4,7 +4,7 @@ import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { Pencil, Trash2, CheckCircle2, XCircle } from "lucide-react";
+import { Pencil, Trash2, CheckCircle2, XCircle, RotateCcw } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { EmptyState } from "@/components/ui/feedback/States";
@@ -13,7 +13,9 @@ import {
   addLiaisonTaskComment,
   decideLiaisonTaskApproval,
   deleteLiaisonTask,
+  resubmitLiaisonTaskApproval,
   setLiaisonTaskStatus,
+  updateLiaisonStage,
   toggleLiaisonChecklistItem,
   type TaskDetail,
 } from "@/lib/actions/liaison";
@@ -38,7 +40,8 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
   const done = task.status === "Done";
   const checklistDone = task.checklist.filter((c) => c.done).length;
   const next = NEXT_STEP[task.status];
-  const approvalBlocks = task.needs_approval && task.approval_status !== "Approved";
+  const approvalRequired = detail.approval_required;
+  const approvalBlocks = approvalRequired && task.approval_status !== "Approved";
 
   const run = (fn: () => Promise<{ success: boolean; error?: string }>, msg: string) =>
     start(async () => {
@@ -60,7 +63,19 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
         confirmLabel: "Mark done",
       });
       if (!ok) return;
-      return run(() => setLiaisonTaskStatus(task.id, status), "Task marked done");
+      return start(async () => {
+        const res = await setLiaisonTaskStatus(task.id, status);
+        if (!res.success) return void toast.error(res.error);
+        toast.success("Task marked done");
+        if (res.data.next_task) toast.info(`Next repeat T-${res.data.next_task.task_no} is due ${fmtDate(res.data.next_task.due_date)}`);
+        const sr = res.data.stage_ready;
+        if (sr && (await confirmAction({ title: `Mark stage ${sr.seq} done too?`, description: `Every task on "${sr.name}" is now done.`, confirmLabel: "Mark stage done" }))) {
+          const st = await updateLiaisonStage(sr.id, { status: "Done" });
+          if (!st.success) toast.error(st.error);
+          else toast.success(`Stage ${sr.seq} marked done`);
+        }
+        router.refresh();
+      });
     }
     if (done) {
       const why = await promptAction({ title: "Reopen this task?", label: "Reason", placeholder: "The authority returned the file", confirmLabel: "Reopen" });
@@ -89,6 +104,12 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
       if (!reason) return;
     } else if (!(await confirmAction({ title: "Approve this task?", description: "The owner can then mark it done.", confirmLabel: "Approve" }))) return;
     run(() => decideLiaisonTaskApproval(task.id, decision, reason || undefined), decision === "Approved" ? "Task approved" : "Task rejected");
+  }
+
+  async function resubmit() {
+    const note = await promptAction({ title: "Send for approval again?", description: "The reviewer is asked to look at this task again.", label: "What changed", placeholder: "Attached the revised society NOC", confirmLabel: "Send again" });
+    if (note === null) return;
+    run(() => resubmitLiaisonTaskApproval(task.id, note || undefined), "Sent for approval again");
   }
 
   function postComment(e: React.FormEvent) {
@@ -155,7 +176,7 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
         chips={
           <>
             <StatusBadge status={task.status} />
-            {task.needs_approval ? (
+            {approvalRequired ? (
               <AppBadge variant={task.approval_status === "Approved" ? "success" : task.approval_status === "Rejected" ? "danger" : "warning"}>
                 {task.approval_status === "Approved" ? "Approved" : task.approval_status === "Rejected" ? "Approval rejected" : "Waiting for approval"}
               </AppBadge>
@@ -225,7 +246,28 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-4">
-          {detail.can_approve && task.needs_approval && task.approval_status === "Pending" && (
+          {detail.blocked_by && !done && (
+            <div className="rounded-xl border border-border bg-surface px-4 py-3 text-[13.5px] text-subtle">
+              Waiting on{" "}
+              <Link href={`/liaison/tasks/${detail.blocked_by.id}`} className="font-medium text-primary hover:underline">
+                T-{detail.blocked_by.task_no} {detail.blocked_by.title}
+              </Link>
+              . This task can be marked done once that one is done.
+            </div>
+          )}
+          {detail.next_task && (
+            <div className="rounded-xl border border-border bg-surface px-4 py-3 text-[13.5px] text-subtle">
+              This task repeats. Next one:{" "}
+              <Link href={`/liaison/tasks/${detail.next_task.id}`} className="font-medium text-primary hover:underline">T-{detail.next_task.task_no}</Link>
+            </div>
+          )}
+          {approvalRequired && task.approval_status === "Rejected" && detail.can_edit && !done && (
+            <div className="flex flex-col gap-3 rounded-xl border border-danger-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-[13.5px] text-danger-text">The reviewer rejected this task. Fix what they asked for, then send it again.</p>
+              <AppButton variant="secondary" onClick={resubmit} leftIcon={<RotateCcw className="h-4 w-4" />} disabled={pending}>Send for approval again</AppButton>
+            </div>
+          )}
+          {detail.can_approve && approvalRequired && task.approval_status === "Pending" && !done && (
             <div className="flex flex-col gap-3 rounded-xl border border-warning-border bg-warning-soft p-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-[13.5px] text-warning-text">This task needs your internal approval before it can be done.</p>
               <div className="flex gap-2">

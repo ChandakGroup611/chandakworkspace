@@ -22,6 +22,46 @@ export const AUTHORITY_TYPES = ["Central PSU", "State authority", "Municipal", "
 export const LIAISON_CATEGORIES = ["Lease or allotment", "NOC", "Permission", "Registration", "Utility", "Renewal", "Other"] as const;
 export const REMINDERS = ["None", "On the due date, 9:00 am", "1 day before, 9:00 am", "2 days before, 9:00 am", "1 week before"] as const;
 export const REPEAT_RULES = ["Does not repeat", "Daily", "Weekly", "Every 2 weeks", "Monthly"] as const;
+export const RISK_LEVELS = ["High", "Medium", "Low"] as const;
+export const RISK_STATUSES = ["Open", "Watching", "Closed"] as const;
+export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
+
+/** Days before the due date that a task's reminder goes out; null means no reminder. */
+export const REMINDER_LEAD_DAYS: Record<string, number | null> = {
+  None: null,
+  "On the due date, 9:00 am": 0,
+  "1 day before, 9:00 am": 1,
+  "2 days before, 9:00 am": 2,
+  "1 week before": 7,
+};
+
+/** Module settings kept in liaison_settings (one row). */
+export interface LiaisonSettings {
+  /** Yes: every task and every case stage needs approval before it is done. */
+  approval_mandatory: boolean;
+  /** Yes: alerts also go by email (the system email settings still apply). */
+  email_alerts: boolean;
+  /** Days of the week with no work, 0 = Sunday. */
+  weekly_off: number[];
+  /** Public holidays, YYYY-MM-DD. */
+  holidays: string[];
+  updated_at: string | null;
+  updated_by_name: string | null;
+}
+
+export const DEFAULT_SETTINGS: LiaisonSettings = { approval_mandatory: false, email_alerts: false, weekly_off: [0], holidays: [], updated_at: null, updated_by_name: null };
+
+/** Next date for a repeating task, or null when it does not repeat. */
+export function nextRepeatDate(date: string, rule: string): string | null {
+  const d = new Date(`${date}T12:00:00Z`);
+  if (Number.isNaN(d.getTime())) return null;
+  if (rule === "Daily") d.setUTCDate(d.getUTCDate() + 1);
+  else if (rule === "Weekly") d.setUTCDate(d.getUTCDate() + 7);
+  else if (rule === "Every 2 weeks") d.setUTCDate(d.getUTCDate() + 14);
+  else if (rule === "Monthly") d.setUTCMonth(d.getUTCMonth() + 1);
+  else return null;
+  return d.toISOString().slice(0, 10);
+}
 
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 export type Priority = (typeof PRIORITIES)[number];
@@ -65,6 +105,7 @@ export interface LiaisonTask {
   checklist: ChecklistItem[];
   linked_documents: string[];
   completed_at: string | null;
+  next_task_id?: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;

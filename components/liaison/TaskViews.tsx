@@ -7,8 +7,8 @@ import { toast } from "react-toastify";
 import { ChevronLeft, ChevronRight, Download, List, Columns3, CalendarDays } from "lucide-react";
 import { DndContext, PointerSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { AppButton } from "@/components/ui/AppButton";
-import { promptAction } from "@/components/ui/feedback/confirm";
-import { setLiaisonTaskStatus, type TaskListRow } from "@/lib/actions/liaison";
+import { confirmAction, promptAction } from "@/components/ui/feedback/confirm";
+import { restoreLiaisonTask, setLiaisonTaskStatus, type DeletedTaskRow, type TaskListRow } from "@/lib/actions/liaison";
 import { TASK_STATUSES } from "@/lib/liaison/constants";
 import { todayIST } from "@/lib/utils/date-utils";
 import { DueChip, PriorityBadge, fmtDate } from "./bits";
@@ -181,6 +181,9 @@ export function TaskBoard({ rows }: { rows: TaskListRow[] }) {
     const task = local.find((t) => t.id === id);
     if (!task || !to || to === task.status) return;
     if (!task.can_edit) return void toast.info("You can only move tasks you own or co-own.");
+    if (to === "Done" && task.approval_required && task.approval_status !== "Approved") {
+      return void toast.info(task.approval_status === "Rejected" ? `T-${task.task_no} was rejected. Open it to send it for approval again.` : `T-${task.task_no} needs approval before it can be done.`);
+    }
     let reason: string | undefined;
     if (task.status === "Done") {
       const r = await promptAction({ title: "Reopen this task?", label: "Why is it being reopened?", confirmLabel: "Reopen" });
@@ -325,5 +328,45 @@ export function TaskCalendar({ rows, month, query }: { rows: TaskListRow[]; mont
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-success-soft ring-1 ring-border" /> Done</span>
       </p>
     </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Deleted tasks                                                       */
+/* ------------------------------------------------------------------ */
+
+export function DeletedTasks({ rows }: { rows: DeletedTaskRow[] }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  if (!rows.length) return <p className="rounded-xl border border-border bg-surface p-6 text-center text-[13.5px] text-muted">No deleted tasks.</p>;
+  return (
+    <ul className="divide-y divide-border rounded-xl border border-border bg-surface shadow-sm">
+      {rows.map((t) => (
+        <li key={t.id} className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <p className="text-[12px] text-muted">T-{t.task_no} · {t.project_name}</p>
+            <p className="truncate text-[14px] font-medium text-foreground">{t.title}</p>
+            <p className="text-[12.5px] text-subtle">
+              Deleted{t.deleted_at ? ` ${fmtDate(t.deleted_at)}` : ""}{t.deleted_by_name ? ` by ${t.deleted_by_name}` : ""}{t.delete_reason ? ` · ${t.delete_reason}` : ""}
+            </p>
+          </div>
+          <AppButton
+            variant="secondary"
+            disabled={pending}
+            onClick={async () => {
+              if (!(await confirmAction({ title: `Restore T-${t.task_no}?`, description: "It goes back into every list with its history.", confirmLabel: "Restore" }))) return;
+              start(async () => {
+                const res = await restoreLiaisonTask(t.id);
+                if (!res.success) return void toast.error(res.error);
+                toast.success(`T-${t.task_no} restored`);
+                router.refresh();
+              });
+            }}
+          >
+            Restore
+          </AppButton>
+        </li>
+      ))}
+    </ul>
   );
 }
