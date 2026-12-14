@@ -27,7 +27,7 @@ const caseLink = (id: string, no: string) => <Link href={`/liaison/cases/${id}`}
 
 function columns(today: string) {
   const stages: Col<LiaisonReports["stages"][number]>[] = [
-    { header: "Case", value: (r) => r.case_no, cell: (r) => caseLink(r.case_id, r.case_no), width: 10 },
+    { header: "Milestone", value: (r) => r.case_no, cell: (r) => caseLink(r.case_id, r.case_no), width: 10 },
     { header: "Project", value: (r) => r.project_name, width: 20 },
     { header: "Stage", value: (r) => `${r.seq}. ${r.name}`, width: 40 },
     { header: "Responsibility", value: (r) => r.responsible_party || "", width: 20 },
@@ -54,7 +54,7 @@ function columns(today: string) {
     { header: "Delay (days)", value: (r) => r.delay_days ?? "", num: true, width: 12, cell: (r) => (r.delay_days && r.delay_days > 0 ? <span className="font-semibold text-danger-text">{r.delay_days}</span> : r.delay_days ?? "—") },
   ];
   const letters: Col<LiaisonReports["letters"][number]>[] = [
-    { header: "Case", value: (r) => r.case_no, cell: (r) => caseLink(r.case_id, r.case_no), width: 10 },
+    { header: "Milestone", value: (r) => r.case_no, cell: (r) => caseLink(r.case_id, r.case_no), width: 10 },
     { header: "In or out", value: (r) => r.direction, width: 10 },
     { header: "Ref no.", value: (r) => r.ref_no || "", width: 18 },
     { header: "Date", value: (r) => fmtDate(r.letter_date), width: 13 },
@@ -65,7 +65,7 @@ function columns(today: string) {
     { header: "Days overdue", value: (r) => r.days_overdue ?? "", num: true, width: 12, cell: (r) => (r.days_overdue ? <span className="font-semibold text-danger-text">{r.days_overdue}</span> : "—") },
   ];
   const payments: Col<LiaisonReports["payments"][number]>[] = [
-    { header: "Case", value: (r) => r.case_no, cell: (r) => caseLink(r.case_id, r.case_no), width: 10 },
+    { header: "Milestone", value: (r) => r.case_no, cell: (r) => caseLink(r.case_id, r.case_no), width: 10 },
     { header: "Title", value: (r) => r.case_title, width: 40 },
     { header: "Planned (₹)", value: (r) => Math.round(r.planned), cell: (r) => inr.format(r.planned), num: true, width: 14 },
     { header: "Paid before tax (₹)", value: (r) => Math.round(r.paid), cell: (r) => inr.format(r.paid), num: true, width: 16 },
@@ -75,7 +75,7 @@ function columns(today: string) {
     { header: "Refunded (₹)", value: (r) => Math.round(r.refunded), cell: (r) => inr.format(r.refunded), num: true, width: 14 },
   ];
   const followups: Col<LiaisonReports["followups"][number]>[] = [
-    { header: "Case", value: (r) => r.case_no, cell: (r) => caseLink(r.case_id, r.case_no), width: 10 },
+    { header: "Milestone", value: (r) => r.case_no, cell: (r) => caseLink(r.case_id, r.case_no), width: 10 },
     { header: "Date", value: (r) => fmtDate(r.held_on), width: 13 },
     { header: "Type", value: (r) => r.kind, width: 10 },
     { header: "Met with", value: (r) => r.met_with || "", width: 22 },
@@ -84,7 +84,7 @@ function columns(today: string) {
     { header: "Next step by", value: (r) => fmtDate(r.next_date), width: 13, cell: (r) => <span className={r.next_date && r.next_date < today ? "font-semibold text-danger-text" : ""}>{fmtDate(r.next_date)}</span> },
   ];
   const risks: Col<LiaisonReports["risks"][number]>[] = [
-    { header: "Case", value: (r) => r.case_no, cell: (r) => caseLink(r.case_id, r.case_no), width: 10 },
+    { header: "Milestone", value: (r) => r.case_no, cell: (r) => caseLink(r.case_id, r.case_no), width: 10 },
     { header: "Risk", value: (r) => r.risk, width: 48 },
     { header: "Impact", value: (r) => r.impact, width: 10 },
     { header: "Likelihood", value: (r) => r.likelihood, width: 11 },
@@ -95,9 +95,9 @@ function columns(today: string) {
 }
 
 const TITLES: Record<Key, { tab: string; note: string; file: string }> = {
-  stages: { tab: "Stage delays", note: "Every case stage against its plan. Open stages count delay up to today.", file: "stage-delays" },
+  stages: { tab: "Stage delays", note: "Every milestone stage against its plan. Open stages count delay up to today.", file: "stage-delays" },
   letters: { tab: "Letters awaiting reply", note: "Open letters with a reply due date, most overdue first.", file: "letters-awaiting-reply" },
-  payments: { tab: "Payments", note: "By case. GST is added and TDS deducted on paid amounts.", file: "payments" },
+  payments: { tab: "Payments", note: "By milestone. GST is added and TDS deducted on paid amounts.", file: "payments" },
   followups: { tab: "Visits and calls", note: "Latest first. A late next step is shown in red.", file: "visits" },
   risks: { tab: "Risks", note: "Open and watched risks first.", file: "risks" },
 };

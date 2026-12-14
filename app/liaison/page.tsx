@@ -134,7 +134,7 @@ export default async function LiaisonHomePage() {
                       <th className="py-2 pr-3 font-medium">Project</th>
                       <th className="py-2 pr-3 text-right font-medium">Open</th>
                       <th className="py-2 pr-3 text-right font-medium">Overdue</th>
-                      <th className="py-2 text-right font-medium">Cases closed</th>
+                      <th className="py-2 text-right font-medium">Milestones closed</th>
                     </tr>
                   </thead>
                   <tbody>

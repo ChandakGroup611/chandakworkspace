@@ -40,7 +40,7 @@ export default async function LiaisonProjectPage({ params }: { params: Promise<{
         }
         facts={[
           ["Project head", p.head_name ? <span key="h" className="inline-flex items-center gap-1.5"><Avatar name={p.head_name} size={20} />{p.head_name}</span> : "—"],
-          ["Active cases", String(activeCases.length)],
+          ["Active milestones", String(activeCases.length)],
           ["Open tasks", String(open.length)],
           ["Overdue", <span key="o" className={overdue.length ? "text-danger-text" : undefined}>{overdue.length}</span>],
           ["Target", fmtDate(p.target_date)],
@@ -54,8 +54,8 @@ export default async function LiaisonProjectPage({ params }: { params: Promise<{
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-4">
           <Card
-            title={`Cases (${cases.length})`}
-            action={can_add_case ? <Link href={`/liaison/cases?new=1&project=${id}`} className="text-[13px] font-medium text-primary hover:underline">Open a case</Link> : undefined}
+            title={`Milestones (${cases.length})`}
+            action={can_add_case ? <Link href={`/liaison/milestones/new?project=${id}`} className="text-[13px] font-medium text-primary hover:underline">Create milestone</Link> : undefined}
           >
             {cases.length ? (
               <ul className="grid gap-3 sm:grid-cols-2">
@@ -81,7 +81,7 @@ export default async function LiaisonProjectPage({ params }: { params: Promise<{
                 })}
               </ul>
             ) : (
-              <EmptyState compact title="No cases in this project" description="Open a case to plan approvals stage by stage." />
+              <EmptyState compact title="No milestones in this project" description="Create a milestone to plan approvals stage by stage." />
             )}
           </Card>
 

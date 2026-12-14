@@ -101,7 +101,7 @@ export function ExportButton({ rows }: { rows: TaskListRow[] }) {
         { header: "Title", key: "title", width: 48 },
         { header: "Type", key: "type", width: 16 },
         { header: "Project", key: "project", width: 24 },
-        { header: "Case", key: "case", width: 12 },
+        { header: "Milestone", key: "case", width: 12 },
         { header: "Authority", key: "authority", width: 22 },
         { header: "Owner", key: "owner", width: 20 },
         { header: "Priority", key: "priority", width: 10 },

@@ -247,11 +247,11 @@ export function TaskForm({
           <Field label="Sub-project">
             {select(f.sub_project_id || "", (v) => set("sub_project_id", v), subProjects.map((s) => ({ id: s.id, label: s.name })), subProjects.length ? "None" : "No sub-projects", !subProjects.length)}
           </Field>
-          <Field label="Linked case">
-            {select(f.case_id || "", (v) => setF((p) => ({ ...p, case_id: v, stage_id: "" })), cases.map((c) => ({ id: c.id, label: `${c.case_no} · ${c.title}` })), cases.length ? "Not linked" : "No cases in this project", !cases.length)}
+          <Field label="Linked milestone">
+            {select(f.case_id || "", (v) => setF((p) => ({ ...p, case_id: v, stage_id: "" })), cases.map((c) => ({ id: c.id, label: `${c.case_no} · ${c.title}` })), cases.length ? "Not linked" : "No milestones in this project", !cases.length)}
           </Field>
           <Field label="Linked stage">
-            {select(f.stage_id || "", (v) => set("stage_id", v), stages.map((s) => ({ id: s.id, label: `${s.seq}. ${s.name}` })), f.case_id ? "Not linked" : "Choose a case first", !stages.length)}
+            {select(f.stage_id || "", (v) => set("stage_id", v), stages.map((s) => ({ id: s.id, label: `${s.seq}. ${s.name}` })), f.case_id ? "Not linked" : "Choose a milestone first", !stages.length)}
           </Field>
           <Field label="Authority">
             {select(f.authority_id || "", (v) => setF((p) => ({ ...p, authority_id: v, contact_id: "" })), lookups.authorities.map((a) => ({ id: a.id, label: a.name })), "None")}

@@ -30,7 +30,7 @@ export interface RegisterLookups {
 }
 
 function defs(kind: RegisterKind, lk: RegisterLookups): FieldDef[] {
-  const stage: FieldDef = { key: "stage_id", label: "Stage", type: "select", options: lk.stages.map((s) => ({ id: s.id, label: `${s.seq}. ${s.name}` })), empty: "Whole case" };
+  const stage: FieldDef = { key: "stage_id", label: "Stage", type: "select", options: lk.stages.map((s) => ({ id: s.id, label: `${s.seq}. ${s.name}` })), empty: "Whole milestone" };
   switch (kind) {
     case "letters":
       return [
@@ -332,7 +332,7 @@ export function CaseRegisters({ caseId, data, lk, me }: { caseId: string; data: 
 
   function remove(kind: RegisterKind, row: Row) {
     start(async () => {
-      if (!(await confirmAction({ title: "Remove this entry?", description: "It is hidden from the case. Managers can still trace it.", confirmLabel: "Remove", tone: "danger" }))) return;
+      if (!(await confirmAction({ title: "Remove this entry?", description: "It is hidden from the milestone. Managers can still trace it.", confirmLabel: "Remove", tone: "danger" }))) return;
       const res = await deleteCaseRegisterEntry(kind, caseId, String(row.id));
       if (!res.success) return void toast.error(res.error);
       toast.success("Removed");
@@ -551,7 +551,7 @@ export function CaseRegisters({ caseId, data, lk, me }: { caseId: string; data: 
                   ))}
                 </ul>
               ) : (
-                <p className="py-6 text-center text-[13px] text-muted">No risks logged. Add what could stall this case and what you will do about it.</p>
+                <p className="py-6 text-center text-[13px] text-muted">No risks logged. Add what could stall this milestone and what you will do about it.</p>
               ))}
           </>
         )}
@@ -645,7 +645,7 @@ export function ExportCaseButton({
   }
   return (
     <AppButton variant="outline" onClick={run} isLoading={busy} leftIcon={<Download className="h-4 w-4" />}>
-      Export case
+      Export milestone
     </AppButton>
   );
 }

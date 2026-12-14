@@ -24,7 +24,7 @@ const fmtShort = (d: string) => fmtDate(d).replace(/ \d{4}$/, "");
 export default async function LiaisonCasePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [ctx, res, regs, lookups, settings] = await Promise.all([getLiaisonContext(), getLiaisonCase(id), getCaseRegisters(id), getLiaisonLookups(), getLiaisonSettings()]);
-  if (!res.success) return <ErrorState title="Couldn't open this case" message={res.error} />;
+  if (!res.success) return <ErrorState title="Couldn't open this milestone" message={res.error} />;
   const d = res.data;
   const c = d.case;
   const canAddTask = ctx.success && (ctx.data.permissions.includes("LIAISON_TASK_CREATE") || ctx.data.permissions.includes("LIAISON_MANAGE"));
@@ -196,7 +196,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
                 ))}
               </ul>
             ) : (
-              <EmptyState compact title="Nothing open" description={d.tasks.length ? "Every task on this case is done." : "Add a task from any stage."} />
+              <EmptyState compact title="Nothing open" description={d.tasks.length ? "Every task on this milestone is done." : "Add a task from any stage."} />
             )}
           </Card>
           {unstaged.length > 0 && (

@@ -344,14 +344,14 @@ export function CaseTimeline({ data, calendar, showCaseLink = false }: { data: C
       calendar={calendar}
       labelHead={isTasks ? "Task" : "Activity"}
       groupHead={isTasks ? "Owner" : "Responsibility"}
-      emptyText="No planned dates on this case yet. Stages get dates when a case is opened from a process template."
+      emptyText="No planned dates on this milestone yet. Stages get dates when a milestone is created from a saved route."
       summary={
         <>
           {data.route && <span><span className="text-muted">Route</span> {data.route}</span>}
           {!isTasks && <span><span className="text-muted">Progress</span> {doneCount} of {data.stages.length} stages</span>}
           {data.target_date && !isTasks && <span><span className="text-muted">Target</span> {shortY(data.target_date)}</span>}
           {showCaseLink && !isTasks && (
-            <Link href={`/liaison/cases/${data.id}`} className="font-medium text-primary hover:underline">Open case</Link>
+            <Link href={`/liaison/cases/${data.id}`} className="font-medium text-primary hover:underline">Open milestone</Link>
           )}
         </>
       }
@@ -391,7 +391,7 @@ export function CasesOverviewTimeline({ timelines, calendar }: { timelines: Case
       calendar={calendar}
       labelHead="Case"
       groupHead="Project"
-      emptyText="No case has planned stage dates yet. Open a case from a process template to plan its stages."
+      emptyText="No milestone has planned stage dates yet. Create a milestone from a saved route to plan its stages."
       summary={
         <>
           <span><span className="text-muted">Cases</span> {rows.length}</span>
@@ -439,7 +439,7 @@ export function CaseTimelinePanel({ timelines, calendar, title = "Timeline chart
               onChange={(e) => setId(e.target.value)}
               className="h-10 w-full rounded-md border border-border bg-surface px-3 text-[16px] sm:h-9 sm:w-72 sm:text-[13.5px]"
             >
-              {cases.length > 1 && <option value={ALL}>All cases ({cases.length})</option>}
+              {cases.length > 1 && <option value={ALL}>All milestones ({cases.length})</option>}
               {timelines.map((t) => (
                 <option key={t.id} value={t.id}>{t.id === "tasks" ? t.title : `${t.case_no} · ${t.title}`}</option>
               ))}
@@ -473,9 +473,9 @@ export function TimelineExplorer({ timelines, calendar }: { timelines: CaseTimel
           All cases on one chart, from each case&apos;s first planned start to its last planned or actual end. Pick a case to see its stages, or your open tasks. Days off follow Settings.
         </p>
         <div className="flex flex-wrap gap-2">
-          <select aria-label="Cases" value={caseScope} onChange={(e) => setCaseScope(e.target.value as "open" | "all")} className={fieldCls}>
-            <option value="open">Cases in progress</option>
-            <option value="all">All cases, closed too</option>
+          <select aria-label="Milestones" value={caseScope} onChange={(e) => setCaseScope(e.target.value as "open" | "all")} className={fieldCls}>
+            <option value="open">Milestones in progress</option>
+            <option value="all">All milestones, closed too</option>
           </select>
           <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className={fieldCls}>
             <option value="">Any project</option>
