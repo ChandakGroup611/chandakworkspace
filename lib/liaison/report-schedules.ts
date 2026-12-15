@@ -95,11 +95,13 @@ function normalise(s: Partial<ReportSchedule>): ReportSchedule {
     days: Array.isArray(s.days) ? s.days.map(Number).filter((d) => d >= 0 && d <= 6) : [1],
     day_of_month: Math.min(31, Math.max(1, Number(s.day_of_month) || 1)),
     time: /^\d{2}:\d{2}$/.test(String(s.time)) ? String(s.time) : "09:00",
+    // Reports go out without filters (owner, picked milestones, closed); the linked page filters.
+    // project_ids only holds the projects of a creator limited to some projects.
     filters: {
       project_ids: Array.isArray(s.filters?.project_ids) ? s.filters!.project_ids.map(String) : [],
-      owner_ids: Array.isArray(s.filters?.owner_ids) ? s.filters!.owner_ids.map(String) : [],
-      case_ids: Array.isArray(s.filters?.case_ids) ? s.filters!.case_ids.map(String) : [],
-      include_closed: Boolean(s.filters?.include_closed),
+      owner_ids: [],
+      case_ids: [],
+      include_closed: true,
     },
     sections: { summary: s.sections?.summary !== false, stages: s.sections?.stages !== false, tasks: s.sections?.tasks !== false },
     tasks: { overdue: s.tasks?.overdue !== false, due_soon: s.tasks?.due_soon !== false, open: Boolean(s.tasks?.open) },

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Clock, Eye } from "lucide-react";
+import { Clock, Eye, Search } from "lucide-react";
 import type { LinkView, ReportSnapshot } from "@/lib/liaison/report-schedules";
 import type { CaseTimelineData } from "@/lib/actions/liaison";
 import { EmptyState } from "@/components/ui/feedback/States";
@@ -29,15 +29,56 @@ export function LiaisonReportSnapshot({ snapshot, initialView }: { snapshot: Rep
       </main>
     );
   }
-  const timelines = snapshot.timelines as CaseTimelineData[];
-  const rows = snapshot.rows || [];
+  return <SnapshotBody snapshot={snapshot} view={view} setView={setView} />;
+}
+
+const STATUS_FILTERS = [
+  { id: "", label: "Any status" },
+  { id: "open", label: "In progress (not closed)" },
+  { id: "behind", label: "Behind plan" },
+  { id: "authority", label: "With an authority" },
+  { id: "Closed", label: "Closed" },
+  { id: "Dropped", label: "Dropped" },
+];
+
+/** The copy with one filter bar (project, owner, status, search) that every tab follows. */
+function SnapshotBody({ snapshot, view, setView }: { snapshot: ReportSnapshot; view: LinkView; setView: (v: LinkView) => void }) {
+  const [project, setProject] = useState("");
+  const [owner, setOwner] = useState("");
+  const [status, setStatus] = useState("");
+  const [q, setQ] = useState("");
+  const allRows = snapshot.rows || [];
+  const allTimelines = snapshot.timelines as CaseTimelineData[];
+  const projects = Array.from(new Set(allTimelines.map((t) => t.project_name))).sort();
+  const owners = Array.from(new Set(allTimelines.map((t) => t.owner_name).filter(Boolean) as string[])).sort();
+  const rowOf = new Map(allRows.map((r) => [r.id, r]));
+  const needle = q.trim().toLowerCase();
+  const keep = (t: CaseTimelineData) => {
+    const r = rowOf.get(t.id);
+    const st = t.status || r?.status || "";
+    const open = st !== "Closed" && st !== "Dropped";
+    if (project && t.project_name !== project) return false;
+    if (owner && (t.owner_name || "") !== owner) return false;
+    if (needle && !`${t.case_no} ${t.title}`.toLowerCase().includes(needle)) return false;
+    if (status === "open") return open;
+    if (status === "behind") return open && !!r && (r.overdue_stages > 0 || r.slip_days > 0);
+    if (status === "authority") return open && !!r?.ball_is_authority;
+    if (status) return st === status;
+    return true;
+  };
+  const timelines = allTimelines.filter(keep);
+  const ids = new Set(timelines.map((t) => t.id));
+  const rows = allRows.filter((r) => ids.has(r.id));
+  const filtered = !!(project || owner || status || needle);
+  const fieldCls = "h-10 w-full rounded-md border border-border bg-surface px-3 text-[16px] sm:h-9 sm:w-auto sm:text-[13.5px]";
+  const shown = { ...snapshot, timelines, rows } as ReportSnapshot;
   return (
     <main className="mx-auto w-full max-w-[1400px] space-y-4 px-3 py-5 sm:px-6 sm:py-8">
       <header className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <p className="text-[12px] font-semibold text-primary">Liaison Tracker · Chandak Workspace</p>
           <h1 className="mt-0.5 text-[22px] font-semibold leading-tight text-heading">{snapshot.name}</h1>
-          <p className="mt-1 text-[13px] text-muted">As of {fmtDate(snapshot.as_of)} · {timelines.length} milestone{timelines.length === 1 ? "" : "s"}</p>
+          <p className="mt-1 text-[13px] text-muted">As of {fmtDate(snapshot.as_of)} · {filtered ? `${timelines.length} of ${allTimelines.length}` : timelines.length} milestone{allTimelines.length === 1 ? "" : "s"}</p>
         </div>
         <p className="inline-flex items-center gap-1.5 self-start rounded-md border border-border bg-surface px-2.5 py-1 text-[12px] text-subtle sm:self-auto">
           <Eye className="h-3.5 w-3.5" /> Read only · link works until {fmtDate(snapshot.expires_at.slice(0, 10))}
@@ -45,7 +86,7 @@ export function LiaisonReportSnapshot({ snapshot, initialView }: { snapshot: Rep
       </header>
 
       <div role="tablist" aria-label="View" className="inline-flex rounded-lg border border-border bg-surface p-0.5 shadow-xs">
-        {TABS.filter((t) => t.id !== "list" || rows.length).map((t) => (
+        {TABS.filter((t) => t.id !== "list" || allRows.length).map((t) => (
           <button
             key={t.id}
             type="button"
@@ -59,7 +100,36 @@ export function LiaisonReportSnapshot({ snapshot, initialView }: { snapshot: Rep
         ))}
       </div>
 
-      {view === "dashboard" && <SnapshotDashboard snapshot={snapshot} />}
+      <div className="grid gap-2 sm:flex sm:flex-wrap sm:items-center">
+        <label className="relative block sm:w-64">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
+          <input aria-label="Search milestone number or title" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search milestone number or title" className={`${fieldCls} pl-9 sm:w-64`} />
+        </label>
+        <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className={fieldCls}>
+          <option value="">Any project</option>
+          {projects.map((p) => (
+            <option key={p} value={p}>{p}</option>
+          ))}
+        </select>
+        <select aria-label="Milestone owner" value={owner} onChange={(e) => setOwner(e.target.value)} className={fieldCls}>
+          <option value="">Any owner</option>
+          {owners.map((o) => (
+            <option key={o} value={o}>{o}</option>
+          ))}
+        </select>
+        <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className={fieldCls}>
+          {STATUS_FILTERS.map((f) => (
+            <option key={f.id} value={f.id}>{f.label}</option>
+          ))}
+        </select>
+        {filtered && (
+          <button type="button" onClick={() => { setProject(""); setOwner(""); setStatus(""); setQ(""); }} className="h-10 rounded-md px-3 text-[13.5px] font-medium text-primary hover:underline sm:h-9">
+            Clear filters
+          </button>
+        )}
+      </div>
+
+      {view === "dashboard" && <SnapshotDashboard snapshot={shown} />}
       {view === "list" &&
         (rows.length ? (
           <div className="space-y-2">
@@ -67,9 +137,9 @@ export function LiaisonReportSnapshot({ snapshot, initialView }: { snapshot: Rep
             <MilestoneRows rows={rows} linkable={false} />
           </div>
         ) : (
-          <div className="rounded-xl border border-border bg-surface"><EmptyState title="No milestones in this report" /></div>
+          <div className="rounded-xl border border-border bg-surface"><EmptyState title="No milestones match" description="Change the filters to see more." /></div>
         ))}
-      {view === "timeline" && <TimelineExplorer timelines={timelines} calendar={snapshot.calendar} readOnly />}
+      {view === "timeline" && <TimelineExplorer key={`${project}|${owner}|${status}|${needle}`} timelines={timelines} calendar={snapshot.calendar} readOnly />}
     </main>
   );
 }
