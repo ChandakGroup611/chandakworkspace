@@ -3010,7 +3010,7 @@ export interface CaseTimelineData {
   route: string | null;
   start_date?: string | null;
   target_date: string | null;
-  stages: { id: string; seq: number; name: string; responsible_party: string | null; planned_start: string | null; planned_end: string | null; actual_end: string | null; status: string; is_milestone: boolean; href?: string }[];
+  stages: { id: string; seq: number; name: string; responsible_party: string | null; planned_start: string | null; planned_end: string | null; actual_end: string | null; status: string; is_milestone: boolean; href?: string; /** Statuses of the stage's open and done tasks, for its colour. */ task_statuses?: string[] }[];
 }
 
 const istDay = (ts: string | null | undefined) => (ts ? toISTDateString(ts) || ts.slice(0, 10) : null);
@@ -3333,13 +3333,22 @@ async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
             .range(from, to)
         ),
         supabaseAdmin.from("liaison_cases").select("id, route, start_date").in("id", part),
+        allRows<Record<string, unknown>>((from, to) =>
+          supabaseAdmin.from("liaison_tasks").select("stage_id, status").in("case_id", part).eq("is_deleted", false).not("stage_id", "is", null).order("stage_id").range(from, to)
+        ),
       ])
     )
   );
   const stagesByCase = new Map<string, Record<string, unknown>[]>();
   const routes = new Map<string, string | null>();
   const starts = new Map<string, string | null>();
-  for (const [st, extra] of parts) {
+  const taskStatuses = new Map<string, string[]>();
+  for (const [st, extra, tk] of parts) {
+    for (const r of tk.data) {
+      const list = taskStatuses.get(String(r.stage_id)) || [];
+      list.push(String(r.status));
+      taskStatuses.set(String(r.stage_id), list);
+    }
     for (const r of st.data) {
       const list = stagesByCase.get(String(r.case_id)) || [];
       list.push(r);
@@ -3381,6 +3390,7 @@ async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
         status: String(st.status),
         is_milestone: Boolean(st.is_milestone),
         href: `/liaison/cases/${c.id}`,
+        task_statuses: taskStatuses.get(String(st.id)) || [],
       })),
   }));
 }
