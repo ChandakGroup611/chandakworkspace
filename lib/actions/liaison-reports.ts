@@ -19,7 +19,7 @@ type Result<T> = { success: true; data: T } | { success: false; error: string };
 const ok = <T,>(data: T): Result<T> => ({ success: true, data });
 const fail = <T,>(error: string): Result<T> => ({ success: false, error });
 
-const PATH = "/liaison/reports/schedules";
+const PATH = "/liaison/settings";
 
 async function scheduleContext(): Promise<Result<LiaisonContext>> {
   const res = await getLiaisonContext();

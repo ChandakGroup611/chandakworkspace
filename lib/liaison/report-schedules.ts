@@ -411,7 +411,7 @@ ${[
     );
   }
 
-  parts.push(`<p style="margin:24px 0 0;font-size:12px;color:#94a3b8;">Sent by Chandak Workspace, Liaison Tracker. ${link("/liaison/timeline", "Open the timeline")} · ${link("/liaison/reports/schedules", "Manage this schedule")}</p>`);
+  parts.push(`<p style="margin:24px 0 0;font-size:12px;color:#94a3b8;">Sent by Chandak Workspace, Liaison Tracker. ${link("/liaison/timeline", "Open the timeline")} · ${link("/liaison/settings#email-reports", "Manage this schedule")}</p>`);
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;">

@@ -14,7 +14,7 @@ import {
   type ScheduleInput,
   type ScheduleRow,
 } from "@/lib/actions/liaison-reports";
-import { Card, Field, fieldClass, fmtDate, fmtDateTime } from "./bits";
+import { Field, fieldClass, fmtDate, fmtDateTime } from "./bits";
 
 type Opt = { id: string; label: string };
 type Lookups = { people: { id: string; name: string; email: string | null }[]; projects: Opt[]; cases: (Opt & { project_id: string })[] };
@@ -272,33 +272,34 @@ export function ReportSchedulesClient({ schedules, me, lookups }: { schedules: S
 
   if (editing) {
     return (
-      <Card title={editing.id ? "Edit schedule" : "New schedule"}>
+      <div className="rounded-lg border border-border p-4">
+        <p className="mb-4 text-[14px] font-semibold text-foreground">{editing.id ? "Edit schedule" : "New schedule"}</p>
         <ScheduleForm initial={editing} lookups={lookups} onDone={() => setEditing(null)} />
-      </Card>
+      </div>
     );
   }
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[13px] text-muted">{schedules.length ? `${schedules.length} schedule${schedules.length === 1 ? "" : "s"}` : ""}</p>
+        <p className="text-[13px] text-muted">Milestones, stages and tasks sent by email on a schedule, to the people you pick in To and CC.</p>
         <AppButton onClick={() => setEditing(blank())} leftIcon={<Plus className="h-4 w-4" />}>New schedule</AppButton>
       </div>
 
       {schedules.length === 0 && (
-        <Card>
+        <div className="rounded-lg border border-border bg-sunken/50">
           <div className="flex flex-col items-center gap-2 py-8 text-center">
             <Mail className="h-8 w-8 text-muted" />
             <p className="text-[14px] font-medium text-foreground">No email reports yet</p>
             <p className="max-w-md text-[13px] text-muted">Set up a report of milestones, stages and tasks, pick who gets it in To and CC, and it goes out on its own at the time you pick.</p>
           </div>
-        </Card>
+        </div>
       )}
 
       {schedules.map((s) => {
         const last = s.history[0];
         return (
-          <Card key={s.id}>
+          <div key={s.id} className="rounded-lg border border-border p-3">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -396,7 +397,7 @@ export function ReportSchedulesClient({ schedules, me, lookups }: { schedules: S
                 )}
               </div>
             )}
-          </Card>
+          </div>
         );
       })}
     </div>
