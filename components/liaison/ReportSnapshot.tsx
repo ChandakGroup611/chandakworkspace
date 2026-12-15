@@ -1,14 +1,25 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { Clock, Eye } from "lucide-react";
-import type { ReportSnapshot } from "@/lib/liaison/report-schedules";
+import type { LinkView, ReportSnapshot } from "@/lib/liaison/report-schedules";
 import type { CaseTimelineData } from "@/lib/actions/liaison";
+import { EmptyState } from "@/components/ui/feedback/States";
 import { TimelineExplorer } from "./CaseTimeline";
-import { fmtDate } from "./bits";
+import { MilestoneRows } from "./MilestoneList";
+import { CaseProgress } from "./CaseProgress";
+import { Card, fmtDate } from "./bits";
 
-/** Read-only copy of a report's timeline, opened from the email without a login. */
-export function LiaisonReportSnapshot({ snapshot }: { snapshot: ReportSnapshot | null }) {
+const TABS: { id: LinkView; label: string }[] = [
+  { id: "dashboard", label: "Dashboard" },
+  { id: "list", label: "Milestones" },
+  { id: "timeline", label: "Timeline" },
+];
+
+/** Read-only copy of a report (dashboard, Milestones list and timeline), opened from the email without a login. */
+export function LiaisonReportSnapshot({ snapshot, initialView }: { snapshot: ReportSnapshot | null; initialView?: string }) {
+  const start = (TABS.some((t) => t.id === initialView) ? initialView : snapshot?.view || "timeline") as LinkView;
+  const [view, setView] = useState<LinkView>(start);
   if (!snapshot) {
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-3 px-6 text-center">
@@ -18,19 +29,137 @@ export function LiaisonReportSnapshot({ snapshot }: { snapshot: ReportSnapshot |
       </main>
     );
   }
+  const timelines = snapshot.timelines as CaseTimelineData[];
+  const rows = snapshot.rows || [];
   return (
     <main className="mx-auto w-full max-w-[1400px] space-y-4 px-3 py-5 sm:px-6 sm:py-8">
       <header className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <p className="text-[12px] font-semibold text-primary">Liaison Tracker · Chandak Workspace</p>
           <h1 className="mt-0.5 text-[22px] font-semibold leading-tight text-heading">{snapshot.name}</h1>
-          <p className="mt-1 text-[13px] text-muted">Timeline as of {fmtDate(snapshot.as_of)} · {snapshot.timelines.length} milestone{snapshot.timelines.length === 1 ? "" : "s"}</p>
+          <p className="mt-1 text-[13px] text-muted">As of {fmtDate(snapshot.as_of)} · {timelines.length} milestone{timelines.length === 1 ? "" : "s"}</p>
         </div>
         <p className="inline-flex items-center gap-1.5 self-start rounded-md border border-border bg-surface px-2.5 py-1 text-[12px] text-subtle sm:self-auto">
           <Eye className="h-3.5 w-3.5" /> Read only · link works until {fmtDate(snapshot.expires_at.slice(0, 10))}
         </p>
       </header>
-      <TimelineExplorer timelines={snapshot.timelines as CaseTimelineData[]} calendar={snapshot.calendar} readOnly />
+
+      <div role="tablist" aria-label="View" className="inline-flex rounded-lg border border-border bg-surface p-0.5 shadow-xs">
+        {TABS.filter((t) => t.id !== "list" || rows.length).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={view === t.id}
+            onClick={() => setView(t.id)}
+            className={`h-10 rounded-md px-4 text-[14px] font-medium sm:h-9 sm:text-[13.5px] ${view === t.id ? "bg-primary text-primary-foreground" : "text-subtle hover:bg-surface-hover hover:text-foreground"}`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {view === "dashboard" && <SnapshotDashboard snapshot={snapshot} />}
+      {view === "list" &&
+        (rows.length ? (
+          <div className="space-y-2">
+            <p className="text-[13px] text-muted">{rows.length} milestone{rows.length === 1 ? "" : "s"}</p>
+            <MilestoneRows rows={rows} linkable={false} />
+          </div>
+        ) : (
+          <div className="rounded-xl border border-border bg-surface"><EmptyState title="No milestones in this report" /></div>
+        ))}
+      {view === "timeline" && <TimelineExplorer timelines={timelines} calendar={snapshot.calendar} readOnly />}
     </main>
+  );
+}
+
+/** The dashboard's milestone parts, from the copy: KPI tiles, what is behind, milestones in progress, projects. */
+function SnapshotDashboard({ snapshot }: { snapshot: ReportSnapshot }) {
+  const rows = snapshot.rows || [];
+  const timelines = snapshot.timelines as CaseTimelineData[];
+  const today = snapshot.as_of;
+  const isOpen = (s: string) => s !== "Closed" && s !== "Dropped";
+  const open = rows.filter((c) => isOpen(c.status));
+  const behind = open.filter((c) => c.overdue_stages > 0 || c.slip_days > 0);
+  const kpis = [
+    { label: "Milestones", value: rows.length, hint: "In this report", alarm: false },
+    { label: "In progress", value: open.length, hint: "Not closed or dropped", alarm: false },
+    { label: "Behind plan", value: behind.length, hint: "A step past its plan", alarm: behind.length > 0 },
+    { label: "With an authority", value: open.filter((c) => c.ball_is_authority).length, hint: "Waiting on an authority", alarm: false },
+    { label: "Closed", value: rows.filter((c) => c.status === "Closed").length, hint: "Finished", alarm: false },
+  ];
+  const lateSteps = timelines.flatMap((t) => t.stages.filter((st) => st.status !== "Done" && st.status !== "Skipped" && st.planned_end && st.planned_end < today).map((st) => ({ t, st })));
+  const projects = Array.from(new Set(rows.map((c) => c.project_name))).sort().map((name) => {
+    const list = rows.filter((c) => c.project_name === name);
+    return { name, total: list.length, open: list.filter((c) => isOpen(c.status)).length, behind: list.filter((c) => isOpen(c.status) && (c.overdue_stages > 0 || c.slip_days > 0)).length, closed: list.filter((c) => c.status === "Closed").length, tasks: list.reduce((n, c) => n + c.open_tasks, 0) };
+  });
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        {kpis.map((k) => (
+          <div key={k.label} className={`rounded-xl border p-4 shadow-sm ${k.alarm ? "border-danger-border bg-danger-soft" : "border-border bg-surface"}`}>
+            <p className={`text-[12.5px] ${k.alarm ? "text-danger-text" : "text-subtle"}`}>{k.label}</p>
+            <p className={`mt-1 text-[28px] font-bold leading-tight tabular-nums ${k.alarm ? "text-danger-text" : "text-heading"}`}>{k.value}</p>
+            <p className={`text-[12px] ${k.alarm ? "text-danger-text" : "text-muted"}`}>{k.hint}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card title="Needs attention">
+          {lateSteps.length ? (
+            <ul className="-mx-1 divide-y divide-border">
+              {lateSteps.slice(0, 10).map(({ t, st }) => (
+                <li key={st.id} className="flex items-start justify-between gap-3 px-1 py-2.5">
+                  <span className="min-w-0">
+                    <span className="block truncate text-[13.5px] font-medium text-foreground">Step {st.seq}. {st.name}</span>
+                    <span className="block truncate text-[12px] text-muted">{t.case_no} · {t.title}</span>
+                  </span>
+                  <span className="shrink-0 rounded-full bg-danger-soft px-2 py-0.5 text-[12px] font-semibold text-danger-text">Plan {fmtDate(st.planned_end)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState compact title="Nothing is behind plan" />
+          )}
+        </Card>
+        <Card title="Milestones in progress">
+          <CaseProgress cases={timelines.filter((t) => isOpen(t.status || "") && t.stages.length > 0).slice(0, 8)} linkable={false} />
+        </Card>
+      </div>
+
+      <Card title="Projects">
+        {projects.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-[13px]">
+              <thead className="text-[12px] text-muted">
+                <tr className="border-b border-border">
+                  <th className="py-2 pr-3 font-medium">Project</th>
+                  <th className="py-2 pr-3 text-right font-medium">In progress</th>
+                  <th className="py-2 pr-3 text-right font-medium">Behind plan</th>
+                  <th className="py-2 pr-3 text-right font-medium">Open tasks</th>
+                  <th className="py-2 text-right font-medium">Milestones closed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {projects.map((p) => (
+                  <tr key={p.name} className="border-b border-border last:border-0">
+                    <td className="py-2 pr-3 font-medium text-foreground">{p.name}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{p.open}</td>
+                    <td className={`py-2 pr-3 text-right tabular-nums ${p.behind ? "font-semibold text-danger-text" : ""}`}>{p.behind}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{p.tasks}</td>
+                    <td className="py-2 text-right tabular-nums">{p.closed} of {p.total}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState compact title="No projects in this report" />
+        )}
+      </Card>
+    </div>
   );
 }
