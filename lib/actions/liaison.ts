@@ -1078,13 +1078,14 @@ export async function updateLiaisonTask(id: string, patch: Partial<TaskInput>, r
   }
   if (turningDone && merged.depends_on_task_id) {
     const { data: dep } = await supabaseAdmin.from("liaison_tasks").select("task_no, title, status, is_deleted").eq("id", merged.depends_on_task_id).maybeSingle();
-    if (dep && !dep.is_deleted && dep.status !== "Done") return fail(`Finish T-${dep.task_no} "${dep.title}" first. This task depends on it.`);
+    if (dep && !dep.is_deleted && dep.status !== "Done") return fail(`${OUT_OF_ORDER} Finish T-${dep.task_no} "${dep.title}" first. This task depends on it.`);
   }
-  if (turningDone && merged.stage_id) {
+  const turningActive = changed.includes("status") && (values.status === "Done" || values.status === "In progress" || values.status === "Waiting on authority");
+  if (turningActive && merged.stage_id) {
     const { data: st } = await supabaseAdmin.from("liaison_case_stages").select("depends_on_stage_ids").eq("id", merged.stage_id).maybeSingle();
     const waitingStages = await openDependencies(st?.depends_on_stage_ids);
     if (waitingStages.length) {
-      return fail(`Finish prerequisite stage${waitingStages.length === 1 ? "" : "s"} (${waitingStages.map((w) => `${w.seq}. ${w.name}`).join(", ")}) first.`);
+      return fail(`${OUT_OF_ORDER} This task's stage waits for stage${waitingStages.length === 1 ? "" : "s"} ${waitingStages.map((w) => `${w.seq}. ${w.name}`).join(", ")}. Finish ${waitingStages.length === 1 ? "it" : "them"} first, or mark ${waitingStages.length === 1 ? "it" : "them"} skipped.`);
     }
   }
 
@@ -2019,9 +2020,9 @@ export async function updateLiaisonStage(stageId: string, patch: { status?: stri
     if (!(STAGE_STATUSES as readonly string[]).includes(patch.status)) return fail("Choose a stage status.");
     if (!(await canLiaison(ctx.userId, "LIAISON_STAGE_UPDATE", { project_id: kase.project_id }))) return fail("Your role cannot update stages.");
     if (patch.status === "Done" && needsApproval && !s.approved_at && !patch.approve) return fail("This stage needs approval before it can be marked done.");
-    if (patch.status === "In progress" || patch.status === "Done") {
+    if (patch.status === "In progress" || patch.status === "Done" || patch.status === "Waiting on authority") {
       const waiting = await openDependencies(s.depends_on_stage_ids);
-      if (waiting.length) return fail(`Waiting on ${waiting.map((w) => `stage ${w.seq}. ${w.name}`).join(", ")}. Finish ${waiting.length === 1 ? "it" : "them"} first, or mark ${waiting.length === 1 ? "it" : "them"} skipped.`);
+      if (waiting.length) return fail(`${OUT_OF_ORDER} Stage ${s.seq} waits for ${waiting.map((w) => `stage ${w.seq}. ${w.name}`).join(", ")}. Finish ${waiting.length === 1 ? "it" : "them"} first, or mark ${waiting.length === 1 ? "it" : "them"} skipped.`);
     }
     const reopening = (s.status === "Done" || s.status === "Skipped") && patch.status !== "Done" && patch.status !== "Skipped";
     if (reopening) {
@@ -2060,6 +2061,9 @@ export async function updateLiaisonStage(stageId: string, patch: { status?: stri
 }
 
 /** The stages in the list that are not done or skipped yet, in order. */
+/** Starts every "not in order yet" error, so screens can show it as a popup instead of a toast. */
+const OUT_OF_ORDER = "Not in order yet.";
+
 async function openDependencies(ids: unknown): Promise<{ id: string; seq: number; name: string }[]> {
   const list = Array.isArray(ids) ? (ids as string[]).filter(Boolean) : [];
   if (!list.length) return [];

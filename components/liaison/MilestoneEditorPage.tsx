@@ -363,6 +363,19 @@ export function MilestoneEditorPage({
     router.refresh();
   }
 
+  /** Strict order: every stage after the first starts only once the one before it is finished. */
+  const strictOrder = d.stages.length > 1 && d.stages.every((x, i) => i === 0 || x.depends_on.includes(d.stages[i - 1].key));
+  function setStrictOrder(on: boolean) {
+    setD((p) => ({
+      ...p,
+      stages: p.stages.map((x, i) => {
+        if (x.locked || i === 0) return x;
+        const prevKey = p.stages[i - 1].key;
+        return { ...x, depends_on: on ? [prevKey] : x.depends_on.filter((k) => k !== prevKey) };
+      }),
+    }));
+  }
+
   function addStage() {
     const prev = d.stages[d.stages.length - 1];
     const st = blankStage(prev?.owner_id || d.owner_id);
@@ -584,6 +597,15 @@ export function MilestoneEditorPage({
               <h2 className="text-[15px] font-semibold text-heading">Stages</h2>
               <p className="text-[12.5px] text-muted">Each stage becomes a task for the person doing it. A stage that needs approval goes to the approver first, and its task is made once approved.</p>
             </div>
+            {d.stages.length > 1 && (
+              <label className="mb-3 flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-sunken/50 p-3">
+                <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary" checked={strictOrder} onChange={(e) => setStrictOrder(e.target.checked)} />
+                <span>
+                  <span className="block text-[13.5px] font-medium text-heading">Strict order</span>
+                  <span className="block text-[12.5px] text-muted">Each stage can be started or finished only after the stage before it is done or skipped. Anyone who tries early sees a popup that stops them.</span>
+                </span>
+              </label>
+            )}
             {d.stages.length === 0 && (
               <div className="rounded-lg border border-border bg-sunken/50 p-3.5">
                 <p className="text-[13px] text-subtle">
