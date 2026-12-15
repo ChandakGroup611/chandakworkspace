@@ -1,5 +1,6 @@
 import React from "react";
 import { AppBadge } from "@/components/ui/AppBadge";
+import { statusBadgeStyle } from "./statusColors";
 import { formatTenantDate, todayIST } from "@/lib/utils/date-utils";
 import type { DateExtensionInfo } from "@/lib/utils/date-extension";
 
@@ -11,37 +12,10 @@ export function fmtDateTime(d: string | null | undefined): string {
   return d ? formatTenantDate(d, { withTime: true }) : "—";
 }
 
-const STATUS_TONE: Record<string, "success" | "warning" | "danger" | "info" | "neutral" | "accent"> = {
-  Open: "neutral",
-  "In progress": "info",
-  "Waiting on authority": "warning",
-  "On hold": "neutral",
-  Done: "success",
-  "Not started": "neutral",
-  Skipped: "neutral",
-  Closed: "success",
-  Dropped: "neutral",
-  Active: "success",
-  Completed: "success",
-  Archived: "neutral",
-  Replied: "info",
-  Needed: "warning",
-  Collected: "info",
-  Submitted: "info",
-  Accepted: "success",
-  Returned: "danger",
-  Planned: "neutral",
-  Paid: "success",
-  Refunded: "neutral",
-  Watching: "warning",
-  Pending: "warning",
-  Approved: "success",
-  Rejected: "danger",
-};
-
+/** A status as a badge, in its one colour across Liaison (see statusColors). */
 export function StatusBadge({ status }: { status: string }) {
   return (
-    <AppBadge variant={STATUS_TONE[status] || "neutral"} withDot>
+    <AppBadge variant="custom" withDot style={statusBadgeStyle(status)}>
       {status}
     </AppBadge>
   );

@@ -6,6 +6,7 @@ import { Check } from "lucide-react";
 import type { CaseTimelineData } from "@/lib/actions/liaison";
 import { todayIST } from "@/lib/utils/date-utils";
 import { SERIES } from "@/components/ui/charts/chartTheme";
+import { TONE_INFO } from "./statusColors";
 
 /*
  * One Gantt for every timeline in Liaison: a case's stages, open tasks, and all cases side by side.
@@ -16,18 +17,15 @@ import { SERIES } from "@/components/ui/charts/chartTheme";
 
 /* Colours come from the theme's chart series, in the printed chart's order: blue, amber, teal, then plum. */
 const PALETTE = [SERIES[1], SERIES[3], SERIES[2], SERIES[0], SERIES[5], SERIES[4]];
-/**
- * A milestone's bar colour by where it stands. Fixed colours (themes.css), not the theme's chart series: themes
- * reorder those, and a status must look the same in every theme. No two states share a colour.
- */
+/** A milestone's bar colour by where it stands: the same colours as status badges everywhere in Liaison. */
 const TONES = {
-  notStarted: { label: "Not started", color: "var(--status-not-started)" },
-  onTrack: { label: "In progress", color: "var(--status-in-progress)" },
-  waiting: { label: "Waiting on authority", color: "var(--status-waiting)" },
-  onHold: { label: "On hold", color: "var(--status-on-hold)" },
-  behind: { label: "Behind plan", color: "var(--status-behind)" },
-  done: { label: "Closed", color: "var(--status-closed)" },
-  dropped: { label: "Dropped", color: "var(--status-dropped)" },
+  notStarted: TONE_INFO["not-started"],
+  onTrack: TONE_INFO["in-progress"],
+  waiting: TONE_INFO.waiting,
+  onHold: TONE_INFO["on-hold"],
+  behind: TONE_INFO.behind,
+  done: TONE_INFO.closed,
+  dropped: TONE_INFO.dropped,
 };
 const TONE_ORDER = Object.values(TONES).map((t) => t.label);
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

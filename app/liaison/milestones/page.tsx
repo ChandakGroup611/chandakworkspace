@@ -157,17 +157,17 @@ function MiniTrack({ track }: { track: CaseRow["track"] }) {
       {shown.map((t, i) => {
         const closed = t.kind === "done" || t.kind === "skipped";
         const dot = closed
-          ? t.kind === "done" ? "bg-success text-white" : "bg-sunken"
+          ? t.kind === "done" ? "bg-[var(--status-closed)] text-white" : "bg-sunken"
           : t.current
-            ? t.kind === "late" ? "bg-surface ring-[3px] ring-inset ring-danger" : t.kind === "waiting" || t.kind === "approval" ? "bg-surface ring-[3px] ring-inset ring-warning-border" : "bg-surface ring-[3px] ring-inset ring-primary"
+            ? t.kind === "late" ? "bg-surface ring-[3px] ring-inset ring-[var(--status-behind)]" : t.kind === "waiting" || t.kind === "approval" ? "bg-surface ring-[3px] ring-inset ring-[var(--status-waiting)]" : "bg-surface ring-[3px] ring-inset ring-[var(--status-in-progress)]"
             : t.kind === "waiting" || t.kind === "approval"
-              ? "bg-surface ring-2 ring-inset ring-warning-border"
+              ? "bg-surface ring-2 ring-inset ring-[var(--status-waiting)]"
               : t.kind === "late"
-                ? "bg-surface ring-2 ring-inset ring-danger"
+                ? "bg-surface ring-2 ring-inset ring-[var(--status-behind)]"
                 : "bg-surface ring-2 ring-inset ring-border";
         return (
           <li key={i} className="flex items-center" title={t.name}>
-            {i > 0 && <span aria-hidden className={`h-[3px] w-4 ${closed || t.current ? "bg-success" : "bg-border"}`} />}
+            {i > 0 && <span aria-hidden className={`h-[3px] w-4 ${closed || t.current ? "bg-[var(--status-closed)]" : "bg-border"}`} />}
             <span className={`inline-flex h-5 w-5 items-center justify-center rounded-full ${dot}`}>
               {t.key && !closed && <Diamond className="h-2.5 w-2.5 fill-current text-warning-text" aria-hidden />}
               {closed && t.kind === "done" && <Check className="h-3 w-3" aria-hidden />}
