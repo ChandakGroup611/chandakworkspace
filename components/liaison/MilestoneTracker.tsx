@@ -6,10 +6,8 @@ import {
   Calendar,
   CalendarClock,
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   Diamond,
   ExternalLink,
   Focus,
@@ -72,7 +70,7 @@ export interface MilestoneTrackerProps {
   calendar?: { weekly_off: number[]; holidays: string[] };
 }
 
-type RoleMode = "user" | "manager" | "management";
+type SectionTab = "details" | "calendar" | "progress" | "owners";
 type ZoomMode = "day" | "week" | "month";
 type FilterMode = "all" | "active" | "keys" | "missing";
 type MobileView = "cards" | "calendar";
@@ -297,8 +295,7 @@ export function MilestoneTracker({
   );
 
   const [sel, setSel] = useState<number>(defaultIndex);
-  const [detailsOpen, setDetailsOpen] = useState<boolean>(true);
-  const [roleMode, setRoleMode] = useState<RoleMode>("user");
+  const [activeSection, setActiveSection] = useState<SectionTab>("details");
   const [filterMode, setFilterMode] = useState<FilterMode>("all");
   const [showPlanGhost, setShowPlanGhost] = useState<boolean>(true);
   const [whatIfOffset, setWhatIfOffset] = useState<number>(0); // 0 = live, -999 = simulate 0d cleared, +3/+7 = extra risk
@@ -306,7 +303,6 @@ export function MilestoneTracker({
   const [hoveredStepId, setHoveredStepId] = useState<string | null>(null);
 
   const calScrollRef = useRef<HTMLDivElement>(null);
-  const detailsRef = useRef<HTMLElement>(null);
 
   // Determine overall schedule range across stages + Today
   const { spanFirst, spanLast, autoZoom } = useMemo(() => {
@@ -353,7 +349,6 @@ export function MilestoneTracker({
   // Reset selected step if step count changes (e.g. page navigation)
   useEffect(() => {
     setSel(defaultIndex);
-    setDetailsOpen(true);
     setScrollTick((prev) => ({ date: todayIso, seq: prev.seq + 1 }));
   }, [defaultIndex, todayIso]);
 
@@ -528,25 +523,28 @@ export function MilestoneTracker({
     return groups;
   }, [calDays]);
 
-  // Center calendar horizontal scroll whenever scrollTick changes
+  // Center calendar horizontal scroll whenever scrollTick or calendar tab opens
   useEffect(() => {
+    if (activeSection !== "calendar") return;
     const el = calScrollRef.current;
     if (!el || !calStart || !calDays.length) return;
     const offsetDays = daysBetween(calStart, scrollTick.date);
     if (offsetDays < 0 || offsetDays >= calDays.length) return;
     const targetPx = offsetDays * dayWidth - el.clientWidth * 0.38;
     el.scrollTo({ left: Math.max(0, targetPx), behavior: scrollTick.seq <= 2 ? "auto" : "smooth" });
-  }, [scrollTick, calStart, calDays.length, dayWidth, mobileView]);
+  }, [scrollTick, calStart, calDays.length, dayWidth, mobileView, activeSection]);
 
   if (!steps.length) return null;
 
   const selected = enrichedSteps[Math.min(sel, enrichedSteps.length - 1)];
   const activeStepItem = enrichedSteps[defaultIndex];
+  const currentStageId = activeStepItem.step.id;
   const step = selected.step;
   const p = selected.panel;
 
   const totalChecks = enrichedSteps.reduce((a, b) => a + b.checksTotal, 0);
   const doneChecks = enrichedSteps.reduce((a, b) => a + b.checksDone, 0);
+  const pendingChecksCount = Math.max(0, totalChecks - doneChecks);
   const checksPct = totalChecks ? Math.round((doneChecks / totalChecks) * 100) : 0;
   const openTasksCount = enrichedSteps.reduce(
     (a, b) => a + (b.panel?.tasks?.filter((t) => t.status !== "Done").length || 0),
@@ -583,32 +581,126 @@ export function MilestoneTracker({
     }
   }
 
-  function focusStage(idx: number, opts?: { openCalendar?: boolean; scrollToDetails?: boolean }) {
+  function focusStage(idx: number) {
     const safeIdx = Math.max(0, Math.min(steps.length - 1, idx));
     setSel(safeIdx);
-    setDetailsOpen(true);
-
     const item = enrichedSteps[safeIdx];
     const targetDate =
       item?.liveStart || item?.planStart || item?.liveEnd || item?.planEnd || todayIso;
-
-    if (opts?.openCalendar) {
-      setMobileView("calendar");
-    }
     scrollToDateInCalendar(targetDate);
+  }
 
-    if (opts?.scrollToDetails) {
-      requestAnimationFrame(() => {
-        detailsRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      });
-    }
+  function openStageInDetails(idx: number) {
+    const safeIdx = Math.max(0, Math.min(steps.length - 1, idx));
+    setSel(safeIdx);
+    setActiveSection("details");
+  }
+
+  function openStageOnCalendar(idx: number) {
+    const safeIdx = Math.max(0, Math.min(steps.length - 1, idx));
+    setSel(safeIdx);
+    setActiveSection("calendar");
+    setMobileView("calendar");
+    const item = enrichedSteps[safeIdx];
+    const targetDate =
+      item?.liveStart || item?.planStart || item?.liveEnd || item?.planEnd || todayIso;
+    scrollToDateInCalendar(targetDate);
   }
 
   function focusToday() {
     setSel(defaultIndex);
-    setDetailsOpen(true);
     scrollToDateInCalendar(todayIso);
   }
+
+  // Group stage & task workload by person for Section 4
+  const ownerSummary = (() => {
+    const map = new Map<
+      string,
+      {
+        name: string;
+        stageCount: number;
+        taskCount: number;
+        openCount: number;
+        delayedCount: number;
+        firstStageIndex: number;
+        hasCurrentToday: boolean;
+      }
+    >();
+    const ensure = (name: string, stageIdx: number) => {
+      let rec = map.get(name);
+      if (!rec) {
+        rec = {
+          name,
+          stageCount: 0,
+          taskCount: 0,
+          openCount: 0,
+          delayedCount: 0,
+          firstStageIndex: stageIdx,
+          hasCurrentToday: false,
+        };
+        map.set(name, rec);
+      }
+      return rec;
+    };
+    for (const item of enrichedSteps) {
+      const closed = item.step.kind === "done" || item.step.kind === "skipped";
+      const isCurrent = item.step.id === currentStageId;
+      if (item.stageOwner) {
+        const rec = ensure(item.stageOwner, item.index);
+        rec.stageCount += 1;
+        if (!closed) rec.openCount += 1;
+        if (item.effectiveKind === "late") rec.delayedCount += 1;
+        if (isCurrent) rec.hasCurrentToday = true;
+      }
+      for (const taskOwner of item.taskOwners) {
+        const rec = ensure(taskOwner, item.index);
+        rec.taskCount += 1;
+        if (!closed && taskOwner !== item.stageOwner) rec.openCount += 1;
+        if (isCurrent) rec.hasCurrentToday = true;
+      }
+    }
+    return Array.from(map.values());
+  })();
+
+  const pendingInputsList = (() => {
+    const out: {
+      key: string;
+      label: string;
+      kind: string;
+      stageSeq: number;
+      stageName: string;
+      stageOwner: string | null;
+      stageState: string;
+      effectiveKind: StepKind;
+      stageIndex: number;
+      isCurrentToday: boolean;
+    }[] = [];
+    for (const item of enrichedSteps) {
+      const checks = item.panel?.checks || [];
+      checks.forEach((chk, cIdx) => {
+        if (!chk.ok) {
+          out.push({
+            key: `${item.step.id}-${cIdx}`,
+            label: chk.label,
+            kind: chk.kind,
+            stageSeq: item.step.seq,
+            stageName: item.step.name,
+            stageOwner: item.stageOwner,
+            stageState: item.step.state,
+            effectiveKind: item.effectiveKind,
+            stageIndex: item.index,
+            isCurrentToday: item.step.id === currentStageId,
+          });
+        }
+      });
+    }
+    return out;
+  })();
+
+  const unclosedImpactSteps = enrichedSteps.filter(
+    (e) => e.step.kind !== "done" && e.step.kind !== "skipped"
+  );
+  const keyMilestoneSteps = enrichedSteps.filter((e) => e.step.isKey);
 
   // Donut progress metrics (r=22, circumference ~138.2)
   const C = 138.2;
@@ -641,1008 +733,315 @@ export function MilestoneTracker({
     ? enrichedSteps.find((e) => e.step.id === hoveredStepId) || null
     : null;
 
+  const filterButtonsRow = (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {filterOptions.map((f) => {
+        const on = filterMode === f.key;
+        return (
+          <button
+            key={f.key}
+            type="button"
+            onClick={() => setFilterMode(f.key)}
+            className={`min-h-9 rounded-lg border px-2.5 py-1 text-[12px] font-medium transition-colors cursor-pointer sm:min-h-8 ${
+              on
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border bg-surface text-subtle hover:bg-surface-hover hover:text-foreground"
+            }`}
+          >
+            {f.label} ({f.count})
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const selectedIsCurrentToday = selected.step.id === currentStageId;
+  const simOptions = [
+    { val: -999, label: "0d Clear" },
+    { val: 0, label: "Live" },
+    { val: 3, label: "+3d" },
+    { val: 7, label: "+7d" },
+  ];
+
+  const sectionTabs: { id: SectionTab; label: string; badge?: string; badgeTone?: string }[] = [
+    { id: "details", label: "Today & Stage Details" },
+    { id: "calendar", label: "Calendar Timeline" },
+    {
+      id: "progress",
+      label: "Progress & Delays",
+      badge: activeWhatIfSlip > 0 ? `+${activeWhatIfSlip}d` : "0d",
+      badgeTone: activeWhatIfSlip > 0 ? "bg-danger-soft text-danger-text" : "bg-success-soft text-success-text",
+    },
+    {
+      id: "owners",
+      label: "Owners & Inputs",
+      badge: pendingChecksCount > 0 ? String(pendingChecksCount) : undefined,
+      badgeTone: "bg-warning-soft text-warning-text",
+    },
+  ];
+
   return (
-    <div className="space-y-4">
-      {/* 1. Control Tower Header + Role Switcher */}
-      <section className="rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5" aria-label="Milestone control tower">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-border">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-[15.5px] font-bold tracking-tight text-heading">
-                {curStep
-                  ? `Milestone control tower · Step ${curStep.seq} of ${summary.total}`
-                  : `Milestone control tower · All ${summary.total} steps closed`}
-              </h2>
-              <span className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[12px] font-semibold tabular-nums text-primary">
-                Today · {fmtFullIso(todayIso)}
-              </span>
-              {whatIfOffset !== 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-warning-border bg-warning-soft px-2.5 py-0.5 text-[12px] font-semibold text-warning-text">
-                  Simulation preview ({whatIfOffset === -999 ? "0d cleared" : `+${whatIfOffset}d extra`})
-                </span>
-              )}
-            </div>
-            <p className="mt-1 text-[12.5px] text-muted">
-              Defaulting to Today&apos;s active stage and schedule. Click any stage to center its dates on the calendar and open full stage details.
-            </p>
-          </div>
-
-          {/* Role Perspective Switcher */}
-          <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-sunken p-1" role="tablist" aria-label="Role view perspective">
-            {(
-              [
-                { id: "user", label: "User" },
-                { id: "manager", label: "Manager" },
-                { id: "management", label: "Management" },
-              ] as const
-            ).map((r) => {
-              const active = roleMode === r.id;
-              return (
-                <button
-                  key={r.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setRoleMode(r.id)}
-                  className={`min-h-9 rounded-md px-3 py-1 text-[12.5px] font-medium transition-colors cursor-pointer sm:min-h-8 ${
-                    active ? "bg-surface text-heading shadow-xs" : "text-muted hover:text-foreground"
-                  }`}
-                >
-                  {r.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* 2. Top 4-Card Telemetry Strip */}
-        <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {/* KPI 1: Radial Progress & Drift Ring */}
-          <div className="flex items-center gap-3.5 rounded-xl border border-border bg-surface-hover/40 p-3.5">
-            <svg width="56" height="56" viewBox="0 0 56 56" className="shrink-0" aria-hidden>
-              <circle cx="28" cy="28" r="22" fill="none" stroke="var(--border-subtle)" strokeWidth="5" />
-              <circle
-                cx="28"
-                cy="28"
-                r="22"
-                fill="none"
-                stroke="var(--success)"
-                strokeWidth="5"
-                strokeDasharray={`${cDone} ${C}`}
-                transform="rotate(-90 28 28)"
-              />
-              <circle
-                cx="28"
-                cy="28"
-                r="22"
-                fill="none"
-                stroke="var(--danger)"
-                strokeWidth="5"
-                strokeDasharray={`${cLate} ${C}`}
-                strokeDashoffset={-cDone}
-                transform="rotate(-90 28 28)"
-              />
-              <circle
-                cx="28"
-                cy="28"
-                r="22"
-                fill="none"
-                stroke="var(--warning)"
-                strokeWidth="5"
-                strokeDasharray={`${cWarn} ${C}`}
-                strokeDashoffset={-(cDone + cLate)}
-                transform="rotate(-90 28 28)"
-              />
-              <text
-                x="28"
-                y="32"
-                textAnchor="middle"
-                fontSize="12"
-                fontWeight="700"
-                fill={activeWhatIfSlip > 0 ? "var(--danger-text)" : "var(--success-text)"}
-              >
-                {activeWhatIfSlip > 0 ? `+${activeWhatIfSlip}d` : "0d"}
-              </text>
-            </svg>
-            <div className="min-w-0">
-              <p className="text-[12px] font-medium text-muted">Progress &amp; drift</p>
-              <p className="text-[15px] font-bold tabular-nums text-heading">
-                {summary.done} of {summary.total} done ({isPct}%)
-              </p>
-              <p className={`text-[12px] font-medium ${activeWhatIfSlip > 0 ? "text-danger-text" : "text-success-text"}`}>
-                {activeWhatIfSlip > 0
-                  ? `${downstreamShifted} stage${downstreamShifted === 1 ? "" : "s"} shifted`
-                  : "On baseline schedule"}
-              </p>
-            </div>
-          </div>
-
-          {/* KPI 2: Inputs Readiness & Tasks */}
-          <div className="flex flex-col justify-between rounded-xl border border-border bg-surface-hover/40 p-3.5">
-            <div className="flex items-center justify-between gap-2 text-[12px]">
-              <span className="font-medium text-muted">Inputs &amp; tasks</span>
-              <span className="font-semibold tabular-nums text-primary">{checksPct}% ready</span>
-            </div>
-            <p className="mt-1 text-[15px] font-bold tabular-nums text-heading">
-              {totalChecks ? `${doneChecks} of ${totalChecks} checklist items` : `${openTasksCount} open tasks`}
-            </p>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-sunken">
-              <div
-                className={`h-full rounded-full transition-all ${checksPct === 100 && totalChecks > 0 ? "bg-success" : "bg-primary"}`}
-                style={{ width: `${totalChecks ? checksPct : isPct}%` }}
-              />
-            </div>
-            <p className="mt-1.5 truncate text-[12px] text-subtle">
-              {openTasksCount} open task{openTasksCount === 1 ? "" : "s"} across stages
-            </p>
-          </div>
-
-          {/* KPI 3: Today's Active Stage & Owners */}
-          <div className="flex flex-col justify-between rounded-xl border border-border bg-surface-hover/40 p-3.5">
-            <div className="flex items-center justify-between gap-2 text-[12px]">
-              <span className="font-medium text-muted">Today&apos;s stage</span>
-              <button
-                type="button"
-                onClick={focusToday}
-                className="inline-flex items-center gap-1 font-semibold text-primary hover:underline cursor-pointer"
-              >
-                <Focus className="h-3.5 w-3.5" aria-hidden /> Focus Today
-              </button>
-            </div>
-            <p className="mt-1 truncate text-[14px] font-bold text-heading">
-              {String(activeStepItem.step.seq).padStart(2, "0")}. {activeStepItem.step.name}
-            </p>
-            <div className="mt-1 space-y-0.5 text-[12px] text-subtle">
-              <p className="truncate">
-                Stage owner:{" "}
-                <span className="font-semibold text-foreground">{activeStepItem.stageOwner || "Unassigned"}</span>
-              </p>
-              <p className="truncate">
-                Task owner:{" "}
-                <span className="font-medium text-foreground">
-                  {activeStepItem.taskOwners.length ? activeStepItem.taskOwners.join(", ") : "No task assigned"}
-                </span>
-              </p>
-            </div>
-          </div>
-
-          {/* KPI 4: Forecast & What-If Simulator */}
-          <div className="flex flex-col justify-between rounded-xl border border-border bg-surface-hover/40 p-3.5">
-            <div className="flex items-center justify-between gap-2 text-[12px]">
-              <span className="font-medium text-muted">Target vs forecast</span>
-              <span className={`font-bold tabular-nums ${activeWhatIfSlip > 0 ? "text-danger-text" : "text-success-text"}`}>
-                {plannedEndLabel || "Not planned"}
-                {displayForecastEnd && summary.plannedEnd && displayForecastEnd !== summary.plannedEnd
-                  ? ` → ${fmtFullIso(displayForecastEnd)}`
-                  : ""}
-              </span>
-            </div>
-            <p className="mt-1 text-[12px] text-muted">What-if slip preview:</p>
-            <div className="mt-1.5 flex flex-wrap items-center gap-1">
-              {[
-                { val: -999, label: "0d Clear" },
-                { val: 0, label: "Live" },
-                { val: 3, label: "+3d" },
-                { val: 7, label: "+7d" },
-              ].map((opt) => {
-                const active = whatIfOffset === opt.val;
-                return (
-                  <button
-                    key={opt.val}
-                    type="button"
-                    onClick={() => setWhatIfOffset(opt.val)}
-                    className={`rounded-md border px-2 py-1 text-[12px] font-medium transition-colors cursor-pointer ${
-                      active
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-surface text-subtle hover:bg-surface-hover hover:text-foreground"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* 3. Role Guidance Banner */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/25 bg-primary/[0.05] px-3.5 py-2.5 text-[12.5px]">
+    <section
+      className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm"
+      aria-label="Milestone control tower"
+    >
+      {/* Always-Visible Compact Header Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-5">
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-md bg-primary px-2 py-0.5 text-[12px] font-semibold text-primary-foreground">
-              {roleMode === "user" ? "User priority" : roleMode === "manager" ? "Manager focus" : "Management brief"}
+            <h2 className="text-[15.5px] font-bold tracking-tight text-heading">
+              {curStep
+                ? `Milestone tracker · Step ${curStep.seq} of ${summary.total}`
+                : `Milestone tracker · All ${summary.total} steps closed`}
+            </h2>
+            <span className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[12px] font-semibold tabular-nums text-primary">
+              Today · {fmtFullIso(todayIso)}
             </span>
-            <span className="text-foreground">
-              {roleMode === "user" &&
-                (activeStepItem.checksPending > 0
-                  ? `Step ${activeStepItem.step.seq} has ${activeStepItem.checksPending} pending input${activeStepItem.checksPending === 1 ? "" : "s"}. Review the checklist below.`
-                  : `Step ${activeStepItem.step.seq} (${activeStepItem.step.name}) is your active focus today${activeStepItem.taskOwners.length ? ` · Task with ${activeStepItem.taskOwners.join(", ")}` : ""}.`)}
-              {roleMode === "manager" &&
-                (activeWhatIfSlip > 0
-                  ? `Step ${curStep?.seq ?? activeStepItem.step.seq} is +${activeWhatIfSlip}d behind plan (with ${curStep?.ball || activeStepItem.stageOwner || "owner"}), pushing ${downstreamShifted} downstream stages.`
-                  : `All stages running on planned SLA. ${summary.done} of ${summary.total} steps closed cleanly.`)}
-              {roleMode === "management" &&
-                `${summary.keyTotal ? `${summary.keyDone} of ${summary.keyTotal} key milestones closed` : "None marked as key milestone"}. Planned end ${plannedEndLabel || "—"}, live forecast ${displayForecastEnd ? fmtFullIso(displayForecastEnd) : forecastLabel || "—"}. Next key milestone: ${nextKeyLabel || (summary.keyTotal ? "None left" : "—")}.`}
-            </span>
+            {whatIfOffset !== 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-warning-border bg-warning-soft px-2.5 py-0.5 text-[12px] font-semibold text-warning-text">
+                Simulation ({whatIfOffset === -999 ? "0d cleared" : `+${whatIfOffset}d`})
+              </span>
+            )}
           </div>
-          <span className="text-[12px] font-medium text-muted tabular-nums">
-            Plan expects {summary.shouldBeDone} of {summary.total} done by today
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => openStageInDetails(defaultIndex)}
+            title={`Jump to Today's current stage: Step ${String(activeStepItem.step.seq).padStart(2, "0")} — ${activeStepItem.step.name}`}
+            className="inline-flex min-h-9 max-w-[270px] items-center gap-1.5 rounded-lg border border-primary/35 bg-primary/10 px-2.5 py-1 text-left text-[12px] font-semibold text-primary hover:bg-primary/15 cursor-pointer sm:min-h-8 sm:max-w-[340px]"
+          >
+            <span className="h-2 w-2 shrink-0 rounded-full bg-primary" aria-hidden />
+            <span className="truncate">
+              Today&apos;s stage: Step {String(activeStepItem.step.seq).padStart(2, "0")} · {activeStepItem.step.name}
+            </span>
+          </button>
+
+          <span className="inline-flex min-h-8 items-center rounded-lg border border-border bg-sunken px-2.5 py-1 text-[12px] font-medium tabular-nums text-foreground">
+            <strong className="mr-1 text-heading">{summary.done} of {summary.total}</strong> done ({isPct}%)
+          </span>
+
+          <span
+            className={`inline-flex min-h-8 items-center rounded-lg border px-2.5 py-1 text-[12px] font-medium tabular-nums ${
+              activeWhatIfSlip > 0
+                ? "border-danger-border bg-danger-soft text-danger-text"
+                : "border-border bg-sunken text-foreground"
+            }`}
+          >
+            <strong className="mr-1">{activeWhatIfSlip > 0 ? `+${activeWhatIfSlip}d behind` : "On schedule"}</strong>
+            · {displayForecastEnd ? fmtFullIso(displayForecastEnd) : forecastLabel || plannedEndLabel || "Not planned"}
           </span>
         </div>
+      </div>
 
-        {/* Management Quick Strip for Key Milestones ◆ */}
-        {roleMode === "management" && (
-          <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {enrichedSteps
-              .filter((e) => e.step.isKey)
-              .map((k) => {
-                const tone = STEP_TONE[k.effectiveKind];
-                return (
-                  <button
-                    key={k.step.id}
-                    type="button"
-                    onClick={() => focusStage(k.index, { scrollToDetails: true })}
-                    className={`rounded-xl border p-3 text-left transition-colors cursor-pointer ${tone.card}`}
-                  >
-                    <div className="flex items-center justify-between gap-2 text-[12px]">
-                      <span className="inline-flex items-center gap-1 font-semibold text-warning-text">
-                        <Diamond className="h-3 w-3 fill-current" aria-hidden /> Step {String(k.step.seq).padStart(2, "0")}
-                      </span>
-                      <span className={`rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${tone.chip}`}>{k.step.state}</span>
-                    </div>
-                    <p className="mt-1 truncate text-[13.5px] font-bold text-heading">{k.step.name}</p>
-                    <p className="mt-1 truncate text-[12px] text-subtle">
-                      Stage: {k.stageOwner || "—"} {k.taskOwners.length ? `· Task: ${k.taskOwners.join(", ")}` : ""}
-                    </p>
-                    <p className="mt-1 text-[12px] font-medium tabular-nums text-foreground">
-                      Plan {fmtShortIso(k.planEnd)} → Forecast {fmtShortIso(k.liveEnd)}
-                    </p>
-                  </button>
-                );
-              })}
-          </div>
-        )}
-
-        {/* 4. Toolbar: Filters + Mobile View Toggle + Calendar Controls */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-t border-border pt-3.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {filterOptions.map((f) => {
-              const on = filterMode === f.key;
-              return (
-                <button
-                  key={f.key}
-                  type="button"
-                  onClick={() => setFilterMode(f.key)}
-                  className={`min-h-9 rounded-lg border px-2.5 py-1 text-[12px] font-medium transition-colors cursor-pointer sm:min-h-8 ${
-                    on
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-surface text-subtle hover:bg-surface-hover hover:text-foreground"
-                  }`}
-                >
-                  {f.label} ({f.count})
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Mobile Cards / Calendar Switcher */}
-            <div className="inline-flex items-center rounded-lg border border-border bg-sunken p-0.5 sm:hidden">
-              <button
-                type="button"
-                onClick={() => setMobileView("cards")}
-                className={`inline-flex min-h-9 items-center gap-1 rounded-md px-2.5 py-1 text-[12px] font-medium cursor-pointer ${
-                  mobileView === "cards" ? "bg-surface text-heading shadow-xs" : "text-muted"
-                }`}
-              >
-                <Layers className="h-3.5 w-3.5" aria-hidden /> Stages
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileView("calendar");
-                  scrollToDateInCalendar(selected.liveStart || selected.planStart || todayIso);
-                }}
-                className={`inline-flex min-h-9 items-center gap-1 rounded-md px-2.5 py-1 text-[12px] font-medium cursor-pointer ${
-                  mobileView === "calendar" ? "bg-surface text-heading shadow-xs" : "text-muted"
-                }`}
-              >
-                <Calendar className="h-3.5 w-3.5" aria-hidden /> Calendar
-              </button>
-            </div>
-
-            {calStart && (
-              <div className={`flex-wrap items-center gap-2 ${mobileView === "calendar" ? "flex" : "hidden sm:flex"}`}>
-                <button
-                  type="button"
-                  onClick={() => setShowPlanGhost((v) => !v)}
-                  className={`min-h-9 rounded-lg border px-2.5 py-1 text-[12px] font-medium transition-colors cursor-pointer sm:min-h-8 ${
-                    showPlanGhost
-                      ? "border-border-active bg-selected text-heading"
-                      : "border-border bg-surface text-muted hover:text-foreground"
-                  }`}
-                >
-                  Plan baseline: {showPlanGhost ? "On" : "Off"}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={focusToday}
-                  className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1 text-[12px] font-semibold text-primary hover:bg-primary/15 cursor-pointer sm:min-h-8"
-                >
-                  <CalendarClock className="h-3.5 w-3.5" aria-hidden /> Today
-                </button>
-
-                <div className="inline-flex items-center rounded-lg border border-border bg-sunken p-0.5" role="group" aria-label="Calendar zoom">
-                  {(["day", "week", "month"] as const).map((z) => {
-                    const active = zoomMode === z;
-                    return (
-                      <button
-                        key={z}
-                        type="button"
-                        onClick={() => {
-                          setZoomMode(z);
-                          setScrollTick((prev) => ({
-                            date: selected.liveStart || selected.planStart || todayIso,
-                            seq: prev.seq + 1,
-                          }));
-                        }}
-                        className={`min-h-9 rounded-md px-2.5 py-1 text-[12px] font-medium capitalize transition-colors cursor-pointer sm:min-h-7 ${
-                          active ? "bg-surface text-heading shadow-xs" : "text-muted hover:text-foreground"
-                        }`}
-                      >
-                        {z}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* 5A. Mobile Stage Cards View (< 640px when mobileView === "cards") */}
-        <ol className={`mt-3.5 space-y-2.5 ${mobileView === "cards" ? "sm:hidden" : "hidden"}`}>
-          {filteredSteps.map((item) => {
-            const on = item.index === sel;
-            const tone = STEP_TONE[item.effectiveKind];
-            return (
-              <li key={item.step.id} className="flex items-stretch gap-2.5">
-                <span className="flex flex-col items-center pt-2">
-                  <span
-                    className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-bold tabular-nums ${
-                      item.effectiveKind === "done"
-                        ? "bg-success text-primary-foreground"
-                        : item.effectiveKind === "late"
-                          ? "bg-danger-soft text-danger-text ring-2 ring-danger"
-                          : item.isActiveToday
-                            ? "bg-primary text-primary-foreground"
-                            : "border border-border bg-surface text-muted"
-                    }`}
-                  >
-                    {item.effectiveKind === "done" ? <Check className="h-3.5 w-3.5" aria-hidden /> : item.step.seq}
-                  </span>
-                </span>
-                <div
-                  className={`min-w-0 flex-1 overflow-hidden rounded-xl border transition-colors ${tone.card} ${
-                    on ? "ring-2 ring-primary ring-offset-1 ring-offset-surface shadow-sm" : ""
-                  }`}
-                >
-                  <span aria-hidden className={`block h-1 w-full ${tone.accent}`} />
-                  <button
-                    type="button"
-                    onClick={() => focusStage(item.index, { scrollToDetails: true })}
-                    aria-pressed={on}
-                    className="flex min-h-11 w-full flex-col gap-1.5 px-3 py-2.5 text-left cursor-pointer"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] font-semibold text-muted">
-                      <span>
-                        Step {String(item.step.seq).padStart(2, "0")}
-                        {item.isActiveToday ? " · Today focus" : ""}
-                      </span>
-                      <span className={`inline-flex rounded-md px-2 py-0.5 text-[11.5px] font-semibold ${tone.chip}`}>
-                        {item.step.state}
-                      </span>
-                    </div>
-                    <p className="break-words text-[13.5px] font-bold leading-snug text-heading">{item.step.name}</p>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-subtle">
-                      <span>
-                        Stage owner: <strong className="text-foreground">{item.stageOwner || "Unassigned"}</strong>
-                      </span>
-                      <span>
-                        Task owner:{" "}
-                        <strong className="text-foreground">
-                          {item.taskOwners.length ? item.taskOwners.join(", ") : "None"}
-                        </strong>
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] tabular-nums text-muted">
-                      <span>
-                        {item.planStart || item.planEnd
-                          ? `Plan ${fmtShortIso(item.planStart)}–${fmtShortIso(item.planEnd)}`
-                          : "Dates not planned"}
-                      </span>
-                      <span>
-                        {item.checksTotal ? `${item.checksDone}/${item.checksTotal} inputs` : `${item.taskCount} task${item.taskCount === 1 ? "" : "s"}`}
-                      </span>
-                    </div>
-                  </button>
-                  {calStart && (
-                    <div className="flex items-center justify-end border-t border-border/60 px-3 py-1.5">
-                      <button
-                        type="button"
-                        onClick={() => focusStage(item.index, { openCalendar: true })}
-                        className="inline-flex min-h-8 items-center gap-1 text-[12px] font-semibold text-primary hover:underline cursor-pointer"
-                      >
-                        <Calendar className="h-3.5 w-3.5" aria-hidden /> View on calendar
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-
-        {/* 5B. Real Exact Continuous Calendar + Synchronized Stage List */}
-        {calStart ? (
-          <div className={`mt-3.5 overflow-hidden rounded-xl border border-border ${mobileView === "calendar" ? "block" : "hidden sm:block"}`}>
-            {/* Window indicator for very long spans > maxWindow */}
-            {totalSpanDays > calDays.length && (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-sunken px-3 py-1.5 text-[12px] text-subtle">
-                <span>
-                  Showing exact dates{" "}
-                  <strong className="text-heading">
-                    {fmtFullIso(calDays[0]?.iso)} – {fmtFullIso(calDays[calDays.length - 1]?.iso)}
-                  </strong>{" "}
-                  (of {totalSpanDays} total days)
-                </span>
-                <div className="flex items-center gap-1">
-                  <AppButton
-                    size="sm"
-                    variant="outline"
-                    className="h-7 px-2 text-[12px]"
-                    onClick={() => setWinAnchor(addDays(calDays[0].iso, -30))}
-                  >
-                    <ChevronLeft className="h-3.5 w-3.5" aria-hidden /> Earlier
-                  </AppButton>
-                  <AppButton
-                    size="sm"
-                    variant="outline"
-                    className="h-7 px-2 text-[12px]"
-                    onClick={() => setWinAnchor(addDays(calDays[calDays.length - 1].iso, 30))}
-                  >
-                    Later <ChevronRight className="h-3.5 w-3.5" aria-hidden />
-                  </AppButton>
-                </div>
-              </div>
-            )}
-
-            <div ref={calScrollRef} className="overflow-x-auto bg-surface">
-              <div className="relative flex w-max min-w-full flex-col">
-                {/* Calendar Header Row */}
-                <div className="flex border-b border-border bg-sunken/80">
-                  <div className="sticky left-0 z-20 flex w-[150px] shrink-0 flex-col justify-center border-r border-border bg-sunken px-2.5 py-2 sm:w-[270px] lg:w-[340px] lg:px-3.5">
-                    <span className="truncate text-[12px] font-semibold text-heading">Stage &amp; owners</span>
-                    <span className="hidden text-[11.5px] text-muted sm:block">
-                      Click any stage to center dates &amp; open details
-                    </span>
-                  </div>
-
-                  <div className="shrink-0" style={{ width: canvasW }}>
-                    {/* Month Headers */}
-                    <div className="flex border-b border-border bg-sunken text-[12px] font-semibold text-heading">
-                      {monthGroups.map((mg) => (
-                        <div
-                          key={mg.key}
-                          style={{ width: mg.days * dayWidth }}
-                          className="shrink-0 truncate border-r border-border px-2.5 py-1.5"
-                        >
-                          {mg.label}
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Exact Date / Week / Month Sub-headers */}
-                    {zoomMode === "day" ? (
-                      <div className="flex">
-                        {calDays.map((d) => (
-                          <div
-                            key={d.iso}
-                            style={{ width: dayWidth }}
-                            className={`flex h-10 shrink-0 flex-col items-center justify-center border-r border-border/70 text-[11.5px] tabular-nums select-none ${
-                              d.isToday
-                                ? "bg-primary font-bold text-primary-foreground"
-                                : d.isHoliday
-                                  ? "bg-danger-soft text-danger-text"
-                                  : d.isOff
-                                    ? "bg-sunken text-muted"
-                                    : "bg-surface text-foreground"
-                            }`}
-                            title={d.isHoliday ? `${fmtFullIso(d.iso)} (Holiday)` : fmtFullIso(d.iso)}
-                          >
-                            <span className="leading-tight font-semibold">{d.dayStr}</span>
-                            <span className={`text-[10.5px] leading-tight ${d.isToday ? "text-primary-foreground/85" : "text-muted"}`}>
-                              {d.dowInit}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : zoomMode === "week" ? (
-                      <div className="flex">
-                        {weekGroups.map((wg, wi) => (
-                          <div
-                            key={`${wg.label}-${wi}`}
-                            style={{ width: wg.days * dayWidth }}
-                            className={`flex h-10 shrink-0 items-center justify-center truncate border-r border-border px-1 text-[11.5px] font-medium tabular-nums ${
-                              wg.hasToday ? "bg-primary/10 font-semibold text-primary" : "bg-surface text-subtle"
-                            }`}
-                          >
-                            {wg.label}
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="flex">
-                        {monthGroups.map((mg) => (
-                          <div
-                            key={`sub-${mg.key}`}
-                            style={{ width: mg.days * dayWidth }}
-                            className="flex h-10 shrink-0 items-center justify-center truncate border-r border-border px-2 text-[11.5px] font-medium text-muted"
-                          >
-                            {mg.days} days
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Stage Rows Body */}
-                <div className="relative">
-                  {filteredSteps.length === 0 ? (
-                    <div className="p-6 text-center text-[13px] text-muted">
-                      No stages match this filter.{" "}
-                      <button
-                        type="button"
-                        onClick={() => setFilterMode("all")}
-                        className="font-semibold text-primary underline cursor-pointer"
-                      >
-                        Show all {steps.length} stages
-                      </button>
-                    </div>
-                  ) : (
-                    filteredSteps.map((item) => {
-                      const on = item.index === sel;
-                      const tone = STEP_TONE[item.effectiveKind];
-
-                      const planStartIdx = item.planStart ? daysBetween(calStart, item.planStart) : null;
-                      const planEndIdx = item.planEnd ? daysBetween(calStart, item.planEnd) : planStartIdx;
-                      const liveStartIdx = item.liveStart ? daysBetween(calStart, item.liveStart) : planStartIdx;
-                      const liveEndIdx = item.liveEnd ? daysBetween(calStart, item.liveEnd) : liveStartIdx;
-
-                      const hasLiveBar = liveStartIdx !== null && liveEndIdx !== null;
-                      const clampedStart = hasLiveBar ? Math.max(0, Math.min(calDays.length - 1, liveStartIdx)) : 0;
-                      const clampedEnd = hasLiveBar ? Math.max(clampedStart, Math.min(calDays.length - 1, liveEndIdx)) : 0;
-                      const barLeft = clampedStart * dayWidth + 2;
-                      const barWidth = Math.max(18, (clampedEnd - clampedStart + 1) * dayWidth - 4);
-
-                      const hasPlanBar = showPlanGhost && planStartIdx !== null && planEndIdx !== null;
-                      const pStartC = hasPlanBar ? Math.max(0, Math.min(calDays.length - 1, planStartIdx)) : 0;
-                      const pEndC = hasPlanBar ? Math.max(pStartC, Math.min(calDays.length - 1, planEndIdx)) : 0;
-                      const ghostLeft = pStartC * dayWidth + 2;
-                      const ghostWidth = Math.max(12, (pEndC - pStartC + 1) * dayWidth - 4);
-
-                      return (
-                        <div
-                          key={item.step.id}
-                          style={{ height: rowH }}
-                          className={`flex border-b border-border/70 transition-colors ${
-                            on ? "bg-selected/60" : "hover:bg-surface-hover/50"
-                          }`}
-                        >
-                          {/* Sticky Left Stage + Stage Owner + Task Owner Cell */}
-                          <button
-                            type="button"
-                            onClick={() => focusStage(item.index, { scrollToDetails: false })}
-                            aria-pressed={on}
-                            className={`sticky left-0 z-10 flex w-[150px] shrink-0 items-center justify-between gap-2 border-r border-border px-2.5 text-left cursor-pointer sm:w-[270px] lg:w-[340px] lg:px-3.5 ${
-                              on ? "bg-selected" : "bg-surface"
-                            }`}
-                          >
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5 text-[12.5px]">
-                                <span className={`h-2 w-2 shrink-0 rounded-full ${tone.dot}`} />
-                                <span className={`truncate ${on ? "font-bold text-heading" : "font-semibold text-foreground"}`}>
-                                  {String(item.step.seq).padStart(2, "0")}. {item.step.name}
-                                </span>
-                                {item.step.isKey && (
-                                  <Diamond className="h-3 w-3 shrink-0 fill-current text-warning-text" aria-label="Key milestone" />
-                                )}
-                              </div>
-                              <div className="mt-0.5 flex flex-col gap-0.5 pl-3.5 text-[11px] leading-tight text-subtle">
-                                <span className="inline-flex min-w-0 items-center gap-1">
-                                  {item.stageOwner && (
-                                    <span className="hidden h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[9px] font-bold text-primary sm:inline-flex">
-                                      {initialsOf(item.stageOwner)}
-                                    </span>
-                                  )}
-                                  <span className="truncate">
-                                    Stage: <strong className="font-medium text-foreground">{item.stageOwner || "—"}</strong>
-                                  </span>
-                                </span>
-                                <span className="hidden truncate sm:block">
-                                  Task:{" "}
-                                  <strong className="font-medium text-foreground">
-                                    {item.taskOwners.length ? item.taskOwners.join(", ") : "None"}
-                                  </strong>
-                                </span>
-                              </div>
-                            </div>
-
-                            <span className={`hidden shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold lg:inline-flex ${tone.chip}`}>
-                              {item.step.state}
-                            </span>
-                          </button>
-
-                          {/* Calendar Date Track for this Stage */}
-                          <div
-                            className="relative shrink-0"
-                            style={{ width: canvasW }}
-                            onMouseEnter={() => setHoveredStepId(item.step.id)}
-                            onMouseLeave={() => setHoveredStepId(null)}
-                          >
-                            {/* Faint day grid background */}
-                            <div className="pointer-events-none absolute inset-0 flex" aria-hidden>
-                              {calDays.map((d) => (
-                                <div
-                                  key={`${item.step.id}-${d.iso}`}
-                                  style={{ width: dayWidth }}
-                                  className={`h-full shrink-0 ${
-                                    zoomMode === "day" || d.dow === 0 || d.dayStr === "01"
-                                      ? "border-r border-border/50"
-                                      : ""
-                                  } ${
-                                    d.isToday
-                                      ? "bg-primary/[0.06]"
-                                      : d.isOff && zoomMode === "day"
-                                        ? "bg-sunken/70"
-                                        : ""
-                                  }`}
-                                />
-                              ))}
-                            </div>
-
-                            {/* Today vertical marker cutting through row */}
-                            {todayX !== null && (
-                              <span
-                                aria-hidden
-                                style={{ left: todayX }}
-                                className="pointer-events-none absolute top-0 bottom-0 z-[2] w-0.5 bg-primary/80"
-                              />
-                            )}
-
-                            {/* Planned Baseline Ghost Bar */}
-                            {hasPlanBar && (
-                              <div
-                                style={{ left: ghostLeft, width: ghostWidth, top: 10, height: 6 }}
-                                className="pointer-events-none absolute z-[3] rounded-full border border-border-active bg-sunken"
-                                title={`Plan: ${fmtShortIso(item.planStart)} – ${fmtShortIso(item.planEnd)}`}
-                              />
-                            )}
-
-                            {/* Live / Forecast Interactive Stage Bar */}
-                            {hasLiveBar ? (
-                              <button
-                                type="button"
-                                onClick={() => focusStage(item.index, { scrollToDetails: false })}
-                                style={{
-                                  left: barLeft,
-                                  width: barWidth,
-                                  top: showPlanGhost ? 23 : 17,
-                                  height: 24,
-                                }}
-                                className={`absolute z-[4] flex items-center justify-between gap-1 overflow-hidden rounded-md px-2 text-[11.5px] font-semibold shadow-xs transition-shadow cursor-pointer ${tone.bar} ${
-                                  on ? "ring-2 ring-heading ring-offset-1 ring-offset-surface" : "hover:shadow-sm"
-                                }`}
-                              >
-                                <span className="truncate">
-                                  {item.step.isKey ? "◆ " : ""}
-                                  {barWidth >= 110
-                                    ? `${fmtShortIso(item.liveStart)}–${fmtShortIso(item.liveEnd)}`
-                                    : barWidth >= 48
-                                      ? fmtShortIso(item.liveEnd)
-                                      : String(item.step.seq).padStart(2, "0")}
-                                </span>
-                                {item.effectiveSlipDays > 0 && barWidth >= 56 && (
-                                  <span
-                                    className="ml-auto shrink-0 rounded-sm px-1.5 py-0.5 tabular-nums"
-                                    style={{
-                                      backgroundImage:
-                                        "repeating-linear-gradient(135deg, color-mix(in srgb, var(--bg-surface) 22%, transparent) 0 4px, transparent 4px 8px)",
-                                    }}
-                                  >
-                                    +{item.effectiveSlipDays}d
-                                  </span>
-                                )}
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => focusStage(item.index, { scrollToDetails: false })}
-                                className="absolute left-3 top-4 z-[4] rounded-md border border-border bg-sunken px-2.5 py-1 text-[11.5px] font-medium text-muted hover:text-foreground cursor-pointer"
-                              >
-                                Dates not planned yet · click for details
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Footer Legend + Compact Hover Readout Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-sunken/60 px-3.5 py-2 text-[12px] text-subtle">
-              <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-success" /> Done
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-primary" /> Current
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-warning" /> With authority / shifted
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-danger" /> Delayed
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-3 w-0.5 bg-primary" /> Today ({fmtShortIso(todayIso)})
-                </span>
-                <span className="inline-flex items-center gap-1 text-warning-text">
-                  <Diamond className="h-3 w-3 fill-current" aria-hidden /> Key milestone
-                </span>
-              </div>
-
-              {hoveredItem ? (
-                <div className="font-medium text-heading tabular-nums">
-                  {String(hoveredItem.step.seq).padStart(2, "0")}. {hoveredItem.step.name} · Stage:{" "}
-                  {hoveredItem.stageOwner || "—"}
-                  {hoveredItem.taskOwners.length ? ` · Task: ${hoveredItem.taskOwners.join(", ")}` : ""} ·{" "}
-                  {fmtShortIso(hoveredItem.liveStart)}–{fmtShortIso(hoveredItem.liveEnd)}
-                </div>
-              ) : (
-                <span className="text-muted">Click any stage row or bar to open details below</span>
-              )}
-            </div>
-          </div>
-        ) : (
-          <div className="mt-3.5 rounded-xl border border-border bg-sunken/50 p-4 text-[13px] text-muted">
-            No planned dates are set on stages yet. Click any stage below to view or edit its details and owners.
-          </div>
-        )}
-      </section>
-
-      {/* 6. Opened Stage Details Panel (Defaults to Today's stage; updates on any stage click) */}
-      <section
-        ref={detailsRef}
-        className={`rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5 ${STEP_TONE[selected.effectiveKind].inspectorBorder}`}
-        aria-label="Selected stage details"
+      {/* 4 Section Tabs */}
+      <div
+        role="tablist"
+        aria-label="Milestone tracker sections"
+        className="grid grid-cols-2 gap-1.5 border-b border-border bg-sunken/40 p-2 sm:flex sm:flex-wrap sm:gap-1 sm:bg-surface sm:px-4 sm:py-0"
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
-              <span className="font-semibold text-heading">
-                Stage {String(step.seq).padStart(2, "0")} of {summary.total}
-              </span>
-              {selected.isActiveToday && (
-                <span className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 font-semibold text-primary">
-                  Today&apos;s active stage
-                </span>
-              )}
-              {step.isKey && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-warning-border bg-warning-soft px-2 py-0.5 font-semibold text-warning-text">
-                  <Diamond className="h-3 w-3 fill-current" aria-hidden /> Key milestone
-                </span>
-              )}
-              {p.authority && <span>· {p.authority}</span>}
-            </div>
-            <h3 className="mt-1 text-[17.5px] font-bold leading-snug text-heading">{step.name}</h3>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={`inline-flex items-center rounded-md px-3 py-1 text-[12px] font-semibold ${STEP_TONE[selected.effectiveKind].chip}`}>
-              {step.state}
-            </span>
+        {sectionTabs.map((t) => {
+          const active = activeSection === t.id;
+          return (
             <button
+              key={t.id}
               type="button"
-              onClick={() => setDetailsOpen((o) => !o)}
-              className="inline-flex min-h-9 items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1 text-[12px] font-medium text-subtle hover:bg-surface-hover hover:text-foreground cursor-pointer sm:min-h-8"
-              aria-expanded={detailsOpen}
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                setActiveSection(t.id);
+                if (t.id === "calendar") scrollToDateInCalendar(selected.liveStart || selected.planStart || todayIso);
+              }}
+              className={`inline-flex min-h-10 items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[12.5px] font-semibold transition-colors cursor-pointer sm:min-h-11 sm:justify-center sm:rounded-none sm:border-0 sm:border-b-2 sm:bg-transparent sm:px-3 sm:py-2.5 sm:text-[13px] ${
+                active
+                  ? "border-primary/35 bg-primary/10 text-primary sm:border-primary"
+                  : "border-border bg-surface text-muted hover:text-foreground sm:border-transparent"
+              }`}
             >
-              {detailsOpen ? (
-                <>
-                  Hide details <ChevronUp className="h-3.5 w-3.5" aria-hidden />
-                </>
-              ) : (
-                <>
-                  Show details <ChevronDown className="h-3.5 w-3.5" aria-hidden />
-                </>
+              <span className="truncate">{t.label}</span>
+              {t.badge && (
+                <span className={`inline-flex min-w-[20px] items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${t.badgeTone || ""}`}>
+                  {t.badge}
+                </span>
               )}
             </button>
-          </div>
-        </div>
+          );
+        })}
+      </div>
 
-        {detailsOpen && (
-          <div className="mt-4 space-y-4">
-            {/* 4-Column Ownership & Schedule Grid */}
-            <dl className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-lg border border-border bg-surface-hover/50 px-3 py-2.5">
-                <dt className="flex items-center gap-1.5 text-[12px] font-medium text-muted">
-                  <UserCheck className="h-3.5 w-3.5" aria-hidden /> Stage owner
-                </dt>
-                <dd className="mt-1 flex items-center gap-2 text-[13.5px] font-bold text-heading">
-                  {selected.stageOwner ? (
-                    <>
-                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-bold text-primary">
-                        {initialsOf(selected.stageOwner)}
-                      </span>
-                      <span className="truncate">{selected.stageOwner}</span>
-                    </>
-                  ) : (
-                    <span className="text-muted">Not assigned</span>
-                  )}
-                </dd>
-                {p.responsibleParty && (
-                  <p className="mt-0.5 truncate text-[11.5px] text-subtle">Party: {p.responsibleParty}</p>
-                )}
-              </div>
+      {/* Section Panel Content */}
+      <div className="bg-sunken/30 p-3 sm:p-4">
+        {/* SECTION 1: TODAY & STAGE DETAILS */}
+        {activeSection === "details" && (
+          <div className="grid gap-4 lg:grid-cols-[310px_minmax(0,1fr)] lg:items-start">
+            {/* Left Stage Rail */}
+            <aside className="overflow-hidden rounded-xl border border-border bg-surface" aria-label="Stages list">
+              <div className="space-y-2.5 border-b border-border bg-sunken/30 p-2.5">
+                {filterButtonsRow}
 
-              <div className="rounded-lg border border-border bg-surface-hover/50 px-3 py-2.5">
-                <dt className="flex items-center gap-1.5 text-[12px] font-medium text-muted">
-                  <Users className="h-3.5 w-3.5" aria-hidden /> Task owner{selected.taskOwners.length > 1 ? "s" : ""}
-                </dt>
-                <dd className="mt-1 text-[13.5px] font-bold text-heading">
-                  {selected.taskOwners.length ? selected.taskOwners.join(", ") : "No task owner"}
-                </dd>
-                <p className="mt-0.5 text-[11.5px] text-subtle">
-                  {selected.taskCount
-                    ? `${selected.taskCount} linked task${selected.taskCount === 1 ? "" : "s"}`
-                    : "No linked task yet"}
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-border bg-surface-hover/50 px-3 py-2.5">
-                <dt className="text-[12px] font-medium text-muted">Planned window</dt>
-                <dd className="mt-1 text-[13.5px] font-bold tabular-nums text-heading">{p.plan}</dd>
-                <p className="mt-0.5 text-[11.5px] text-subtle tabular-nums">
-                  {step.planDays !== null ? `${step.usedDays ?? 0} of ${step.planDays} planned days` : "Duration not set"}
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-border bg-surface-hover/50 px-3 py-2.5">
-                <dt className="text-[12px] font-medium text-muted">Actual or forecast</dt>
-                <dd
-                  className={`mt-1 text-[13.5px] font-bold tabular-nums ${
-                    p.actualLate || selected.effectiveSlipDays > 0 ? "text-danger-text" : "text-heading"
-                  }`}
-                >
-                  {selected.liveEnd && selected.effectiveSlipDays > 0
-                    ? `${fmtFullIso(selected.liveEnd)} (+${selected.effectiveSlipDays}d)`
-                    : p.actual}
-                </dd>
-                <p className="mt-0.5 text-[11.5px] text-subtle">
-                  {step.ball === "Closed"
-                    ? "Step closed"
-                    : `With ${step.ball}${p.since ? ` since ${p.since}` : ""}`}
-                </p>
-              </div>
-            </dl>
-
-            {/* Two-column Body: Linked Tasks & Owners | Required Inputs & Actions */}
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              {/* Linked Tasks */}
-              <div className="rounded-xl border border-border bg-surface-hover/30 p-3.5">
-                <div className="flex items-center justify-between gap-2 pb-2 border-b border-border">
-                  <span className="text-[13px] font-bold text-heading">
-                    Linked stage tasks ({selected.taskCount})
-                  </span>
-                  {p.taskHref && (
-                    <Link
-                      href={p.taskHref}
-                      className="inline-flex items-center gap-1 text-[12px] font-semibold text-primary hover:underline"
+                {/* Mobile quick selector (< lg) */}
+                <div className="space-y-2 lg:hidden">
+                  <select
+                    aria-label="Choose stage"
+                    value={selected.step.id}
+                    onChange={(e) => {
+                      const idx = enrichedSteps.findIndex((item) => item.step.id === e.target.value);
+                      if (idx >= 0) openStageInDetails(idx);
+                    }}
+                    className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-[16px] font-medium text-heading sm:h-9 sm:text-[13.5px]"
+                  >
+                    {(filteredSteps.length ? filteredSteps : enrichedSteps).map((item) => {
+                      const isCur = item.step.id === currentStageId;
+                      return (
+                        <option key={item.step.id} value={item.step.id}>
+                          {isCur ? "★ Today — " : ""}
+                          Step {String(item.step.seq).padStart(2, "0")}. {item.step.name} ({item.stageOwner || "Unassigned"})
+                        </option>
+                      );
+                    })}
+                  </select>
+                  {!selectedIsCurrentToday && (
+                    <button
+                      type="button"
+                      onClick={() => openStageInDetails(defaultIndex)}
+                      className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-primary/35 bg-primary/10 px-3 py-1.5 text-[12.5px] font-semibold text-primary cursor-pointer"
                     >
-                      Open primary task <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-                    </Link>
+                      <Focus className="h-3.5 w-3.5" aria-hidden />
+                      Jump to Today&apos;s stage (Step {String(activeStepItem.step.seq).padStart(2, "0")})
+                    </button>
                   )}
                 </div>
+              </div>
 
-                {p.tasks && p.tasks.length > 0 ? (
-                  <ul className="divide-y divide-border">
-                    {p.tasks.map((t) => (
-                      <li key={t.id} className="flex items-center justify-between gap-2.5 py-2.5">
-                        <div className="min-w-0">
-                          <Link
-                            href={`/liaison/tasks/${t.id}`}
-                            className="block truncate text-[13px] font-semibold text-heading hover:text-primary hover:underline"
-                          >
-                            T-{t.taskNo} · {t.title}
-                          </Link>
-                          <p className="mt-0.5 truncate text-[12px] text-subtle">
-                            Task owner: <strong className="text-foreground">{t.ownerName || "Unassigned"}</strong>
-                            {t.dueDate ? ` · Due ${t.dueDate}` : ""}
-                          </p>
-                        </div>
-                        <span
-                          className={`shrink-0 rounded-md border px-2 py-0.5 text-[11.5px] font-semibold ${
-                            t.status === "Done"
-                              ? "border-success-border bg-success-soft text-success-text"
-                              : "border-border bg-sunken text-foreground"
+              {/* Desktop clickable stage list */}
+              {filteredSteps.length === 0 ? (
+                <div className="hidden p-4 text-center text-[13px] text-muted lg:block">
+                  No stages match this filter.{" "}
+                  <button
+                    type="button"
+                    onClick={() => setFilterMode("all")}
+                    className="font-semibold text-primary underline cursor-pointer"
+                  >
+                    Show all {steps.length}
+                  </button>
+                </div>
+              ) : (
+                <ul className="hidden max-h-[560px] divide-y divide-border overflow-y-auto lg:block">
+                  {filteredSteps.map((item) => {
+                    const isCur = item.step.id === currentStageId;
+                    const isSel = item.index === sel;
+                    const tone = STEP_TONE[item.effectiveKind];
+                    return (
+                      <li key={item.step.id}>
+                        <button
+                          type="button"
+                          onClick={() => openStageInDetails(item.index)}
+                          aria-pressed={isSel}
+                          className={`flex w-full items-start gap-2.5 px-3 py-2.5 text-left transition-colors cursor-pointer ${
+                            isCur
+                              ? `border-l-4 border-l-primary bg-primary/[0.08] hover:bg-primary/[0.12] ${
+                                  isSel ? "ring-1 ring-inset ring-primary/35" : ""
+                                }`
+                              : isSel
+                                ? "border-l-4 border-l-border-active bg-selected"
+                                : "hover:bg-surface-hover"
                           }`}
                         >
-                          {t.status}
-                        </span>
+                          <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${isCur ? "bg-primary ring-2 ring-primary/25" : tone.dot}`} />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11.5px] tabular-nums text-muted">
+                              <span className={isCur ? "font-bold text-primary" : "font-medium"}>
+                                Step {String(item.step.seq).padStart(2, "0")}
+                                {item.step.isKey ? " · ◆" : ""}
+                              </span>
+                              {isCur ? (
+                                <span className="inline-flex items-center rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
+                                  Today · Current
+                                </span>
+                              ) : (
+                                <span>{fmtShortIso(item.liveEnd || item.planEnd)}</span>
+                              )}
+                            </div>
+                            <p className={`mt-0.5 line-clamp-2 text-[13px] leading-snug ${isCur ? "font-bold text-heading" : "font-semibold text-foreground"}`}>
+                              {item.step.name}
+                            </p>
+                            <p className="mt-1 truncate text-[11.5px] text-subtle">
+                              {item.stageOwner || "Unassigned"} · {item.step.state}
+                            </p>
+                          </div>
+                        </button>
                       </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="py-3 text-[12.5px] text-muted">
-                    No tasks linked to this stage yet. Jump to stage actions below to assign or add a task.
-                  </p>
-                )}
-              </div>
+                    );
+                  })}
+                </ul>
+              )}
+            </aside>
 
-              {/* Required Inputs / Exit Checklist */}
-              <div className="rounded-xl border border-border bg-surface-hover/30 p-3.5 flex flex-col justify-between gap-3">
-                <div>
-                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-border">
-                    <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-heading">
-                      <ListChecks className="h-4 w-4 text-primary" aria-hidden />
-                      Required inputs &amp; exit checklist
-                    </span>
-                    <span className="text-[12px] font-medium tabular-nums text-muted">
-                      {selected.checksDone} of {selected.checksTotal} ready
-                    </span>
+            {/* Right Stage Inspector */}
+            <div
+              className={`min-w-0 overflow-hidden rounded-xl border bg-surface shadow-xs ${
+                selectedIsCurrentToday ? "border-primary/45 ring-1 ring-primary/20" : "border-border"
+              }`}
+              aria-label="Selected stage details"
+            >
+              {/* Top Spotlight Banner */}
+              {selectedIsCurrentToday ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-primary/25 bg-primary/[0.08] px-4 py-2 text-[12px] font-semibold text-primary">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-primary" aria-hidden />
+                    Today&apos;s current stage · {fmtFullIso(todayIso)}
+                  </span>
+                  <span className="text-foreground">Stage owner: {selected.stageOwner || "Unassigned"}</span>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-sunken/50 px-4 py-2 text-[12px] text-subtle">
+                  <span>
+                    Viewing Stage {String(step.seq).padStart(2, "0")} of {summary.total}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openStageInDetails(defaultIndex)}
+                    className="inline-flex items-center gap-1 font-semibold text-primary hover:underline cursor-pointer"
+                  >
+                    Back to Today&apos;s stage (Step {String(activeStepItem.step.seq).padStart(2, "0")})
+                  </button>
+                </div>
+              )}
+
+              <div className="space-y-4 p-4 sm:p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3.5">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
+                      <span className="font-semibold tabular-nums text-heading">
+                        Stage {String(step.seq).padStart(2, "0")} of {summary.total}
+                      </span>
+                      {selectedIsCurrentToday && (
+                        <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
+                          Today · Current
+                        </span>
+                      )}
+                      {step.isKey && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-warning-border bg-warning-soft px-2 py-0.5 text-[11.5px] font-semibold text-warning-text">
+                          <Diamond className="h-3 w-3 fill-current" aria-hidden /> Key milestone
+                        </span>
+                      )}
+                      {p.authority && <span>· {p.authority}</span>}
+                    </div>
+                    <h3 className="mt-1 text-[17.5px] font-bold leading-snug text-heading">{step.name}</h3>
                   </div>
 
-                  {p.checks.length > 0 ? (
-                    <ul className="divide-y divide-border">
-                      {p.checks.map((c, i) => (
-                        <li key={i} className="flex min-h-9 items-center gap-2.5 py-1.5 text-[12.5px]">
-                          <span
-                            className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded ${
-                              c.ok ? "bg-success text-primary-foreground" : "ring-2 ring-inset ring-border"
-                            }`}
-                          >
-                            {c.ok && <Check className="h-3.5 w-3.5" aria-hidden />}
-                          </span>
-                          <span className={c.ok ? "text-subtle line-through" : "text-foreground"}>{c.label}</span>
-                          <span className="ml-auto shrink-0 text-[11.5px] text-muted">{c.kind}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="py-3 text-[12.5px] text-muted">
-                      No documents, letters, payments or visits linked to this stage yet.
-                    </p>
-                  )}
-
-                  {step.waitsOn.length > 0 && (
-                    <p className="mt-2 text-[12px] font-medium text-warning-text">
-                      Waiting on earlier stage{step.waitsOn.length > 1 ? "s" : ""}: {step.waitsOn.join(", ")}
-                    </p>
-                  )}
-                  {p.remarks && <p className="mt-2 text-[12px] text-subtle">Note: {p.remarks}</p>}
-                </div>
-
-                {/* Pace note + Stage Actions Link */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
-                  <p className={`text-[12px] font-medium ${behind ? "text-danger-text" : "text-success-text"}`}>
-                    Overall pace: {summary.done}/{summary.total} done ({summary.shouldBeDone} expected by today)
-                  </p>
                   <div className="flex flex-wrap items-center gap-2">
+                    <span className={`inline-flex items-center rounded-md px-3 py-1 text-[12px] font-semibold ${STEP_TONE[selected.effectiveKind].chip}`}>
+                      {step.state}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => openStageOnCalendar(selected.index)}
+                      className="inline-flex min-h-9 items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-3 py-1.5 text-[12.5px] font-semibold text-primary hover:bg-primary/15 cursor-pointer sm:min-h-8"
+                    >
+                      <Calendar className="h-3.5 w-3.5" aria-hidden /> View on Calendar
+                    </button>
                     {p.reviewHref && (
                       <Link
                         href={p.reviewHref}
@@ -1664,11 +1063,1255 @@ export function MilestoneTracker({
                     </button>
                   </div>
                 </div>
+
+                {/* 4-Column Ownership & Schedule Grid */}
+                <dl className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-lg border border-border bg-sunken/50 px-3 py-2.5">
+                    <dt className="flex items-center gap-1.5 text-[12px] font-medium text-muted">
+                      <UserCheck className="h-3.5 w-3.5" aria-hidden /> Stage owner
+                    </dt>
+                    <dd className="mt-1 flex items-center gap-2 text-[13.5px] font-bold text-heading">
+                      {selected.stageOwner ? (
+                        <>
+                          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-bold text-primary">
+                            {initialsOf(selected.stageOwner)}
+                          </span>
+                          <span className="truncate">{selected.stageOwner}</span>
+                        </>
+                      ) : (
+                        <span className="text-muted">Not assigned</span>
+                      )}
+                    </dd>
+                    {p.responsibleParty && (
+                      <p className="mt-0.5 truncate text-[11.5px] text-subtle">Party: {p.responsibleParty}</p>
+                    )}
+                  </div>
+
+                  <div className="rounded-lg border border-border bg-sunken/50 px-3 py-2.5">
+                    <dt className="flex items-center gap-1.5 text-[12px] font-medium text-muted">
+                      <Users className="h-3.5 w-3.5" aria-hidden /> Task owner{selected.taskOwners.length > 1 ? "s" : ""}
+                    </dt>
+                    <dd className="mt-1 text-[13.5px] font-bold text-heading">
+                      {selected.taskOwners.length ? selected.taskOwners.join(", ") : "No task owner"}
+                    </dd>
+                    <p className="mt-0.5 text-[11.5px] text-subtle">
+                      {selected.taskCount
+                        ? `${selected.taskCount} linked task${selected.taskCount === 1 ? "" : "s"}`
+                        : "No linked task yet"}
+                    </p>
+                  </div>
+
+                  <div className="rounded-lg border border-border bg-sunken/50 px-3 py-2.5">
+                    <dt className="text-[12px] font-medium text-muted">Planned window</dt>
+                    <dd className="mt-1 text-[13.5px] font-bold tabular-nums text-heading">{p.plan}</dd>
+                    <p className="mt-0.5 text-[11.5px] tabular-nums text-subtle">
+                      {step.planDays !== null ? `${step.usedDays ?? 0} of ${step.planDays} planned days` : "Duration not set"}
+                    </p>
+                  </div>
+
+                  <div className="rounded-lg border border-border bg-sunken/50 px-3 py-2.5">
+                    <dt className="text-[12px] font-medium text-muted">Actual or forecast</dt>
+                    <dd
+                      className={`mt-1 text-[13.5px] font-bold tabular-nums ${
+                        p.actualLate || selected.effectiveSlipDays > 0 ? "text-danger-text" : "text-heading"
+                      }`}
+                    >
+                      {selected.liveEnd && selected.effectiveSlipDays > 0
+                        ? `${fmtFullIso(selected.liveEnd)} (+${selected.effectiveSlipDays}d)`
+                        : p.actual}
+                    </dd>
+                    <p className="mt-0.5 text-[11.5px] text-subtle">
+                      {step.ball === "Closed"
+                        ? "Step closed"
+                        : `With ${step.ball}${p.since ? ` since ${p.since}` : ""}`}
+                    </p>
+                  </div>
+                </dl>
+
+                {/* Two-Column Body: Linked Tasks & Required Inputs */}
+                <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                  {/* Linked Stage Tasks */}
+                  <div className="rounded-xl border border-border bg-surface p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+                      <span className="text-[13px] font-bold text-heading">
+                        Linked stage tasks ({selected.taskCount})
+                      </span>
+                      {p.taskHref && (
+                        <Link
+                          href={p.taskHref}
+                          className="inline-flex items-center gap-1 text-[12px] font-semibold text-primary hover:underline"
+                        >
+                          Open primary task <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+                        </Link>
+                      )}
+                    </div>
+
+                    {p.tasks && p.tasks.length > 0 ? (
+                      <ul className="divide-y divide-border">
+                        {p.tasks.map((t) => (
+                          <li key={t.id} className="flex items-center justify-between gap-2.5 py-2.5">
+                            <div className="min-w-0">
+                              <Link
+                                href={`/liaison/tasks/${t.id}`}
+                                className="block truncate text-[13px] font-semibold text-heading hover:text-primary hover:underline"
+                              >
+                                T-{t.taskNo} · {t.title}
+                              </Link>
+                              <p className="mt-0.5 truncate text-[12px] text-subtle">
+                                Task owner: <strong className="text-foreground">{t.ownerName || "Unassigned"}</strong>
+                                {t.dueDate ? ` · Due ${t.dueDate}` : ""}
+                              </p>
+                            </div>
+                            <span
+                              className={`shrink-0 rounded-md border px-2 py-0.5 text-[11.5px] font-semibold ${
+                                t.status === "Done"
+                                  ? "border-success-border bg-success-soft text-success-text"
+                                  : "border-border bg-sunken text-foreground"
+                              }`}
+                            >
+                              {t.status}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="py-3 text-[12.5px] text-muted">
+                        No tasks linked to this stage yet. Jump to stage actions above to assign or add a task.
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Required Inputs / Exit Checklist */}
+                  <div className="rounded-xl border border-border bg-surface p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+                      <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-heading">
+                        <ListChecks className="h-4 w-4 text-primary" aria-hidden />
+                        Required inputs &amp; exit checklist
+                      </span>
+                      <span className="text-[12px] font-medium tabular-nums text-muted">
+                        {selected.checksDone} of {selected.checksTotal} ready
+                      </span>
+                    </div>
+
+                    {p.checks.length > 0 ? (
+                      <ul className="divide-y divide-border">
+                        {p.checks.map((c, i) => (
+                          <li key={i} className="flex min-h-9 items-center gap-2.5 py-1.5 text-[12.5px]">
+                            <span
+                              className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded ${
+                                c.ok ? "bg-success text-primary-foreground" : "ring-2 ring-inset ring-border"
+                              }`}
+                            >
+                              {c.ok && <Check className="h-3.5 w-3.5" aria-hidden />}
+                            </span>
+                            <span className={c.ok ? "text-subtle line-through" : "text-foreground"}>{c.label}</span>
+                            <span className="ml-auto shrink-0 text-[11.5px] text-muted">{c.kind}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="py-3 text-[12.5px] text-muted">
+                        No documents, letters, payments or visits linked to this stage yet.
+                      </p>
+                    )}
+
+                    {step.waitsOn.length > 0 && (
+                      <p className="mt-2 text-[12px] font-medium text-warning-text">
+                        Waiting on earlier stage{step.waitsOn.length > 1 ? "s" : ""}: {step.waitsOn.join(", ")}
+                      </p>
+                    )}
+                    {p.remarks && <p className="mt-2 text-[12px] text-subtle">Note: {p.remarks}</p>}
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         )}
-      </section>
-    </div>
+
+        {/* SECTION 2: CALENDAR TIMELINE */}
+        {activeSection === "calendar" && (
+          <div className="space-y-3">
+            {/* Single Compact Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              {filterButtonsRow}
+
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Mobile Stages / Calendar Switcher */}
+                <div className="inline-flex items-center rounded-lg border border-border bg-sunken p-0.5 sm:hidden">
+                  <button
+                    type="button"
+                    onClick={() => setMobileView("cards")}
+                    className={`inline-flex min-h-9 items-center gap-1 rounded-md px-2.5 py-1 text-[12px] font-medium cursor-pointer ${
+                      mobileView === "cards" ? "bg-surface text-heading shadow-xs" : "text-muted"
+                    }`}
+                  >
+                    <Layers className="h-3.5 w-3.5" aria-hidden /> Stages
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileView("calendar");
+                      scrollToDateInCalendar(selected.liveStart || selected.planStart || todayIso);
+                    }}
+                    className={`inline-flex min-h-9 items-center gap-1 rounded-md px-2.5 py-1 text-[12px] font-medium cursor-pointer ${
+                      mobileView === "calendar" ? "bg-surface text-heading shadow-xs" : "text-muted"
+                    }`}
+                  >
+                    <Calendar className="h-3.5 w-3.5" aria-hidden /> Calendar
+                  </button>
+                </div>
+
+                {calStart && (
+                  <div className={`flex-wrap items-center gap-2 ${mobileView === "calendar" ? "flex" : "hidden sm:flex"}`}>
+                    <button
+                      type="button"
+                      onClick={() => setShowPlanGhost((v) => !v)}
+                      className={`min-h-9 rounded-lg border px-2.5 py-1 text-[12px] font-medium transition-colors cursor-pointer sm:min-h-8 ${
+                        showPlanGhost
+                          ? "border-border-active bg-selected text-heading"
+                          : "border-border bg-surface text-muted hover:text-foreground"
+                      }`}
+                    >
+                      Plan baseline: {showPlanGhost ? "On" : "Off"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={focusToday}
+                      className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1 text-[12px] font-semibold text-primary hover:bg-primary/15 cursor-pointer sm:min-h-8"
+                    >
+                      <CalendarClock className="h-3.5 w-3.5" aria-hidden /> Today
+                    </button>
+
+                    <div className="inline-flex items-center rounded-lg border border-border bg-sunken p-0.5" role="group" aria-label="Calendar zoom">
+                      {(["day", "week", "month"] as const).map((z) => {
+                        const active = zoomMode === z;
+                        return (
+                          <button
+                            key={z}
+                            type="button"
+                            onClick={() => {
+                              setZoomMode(z);
+                              setScrollTick((prev) => ({
+                                date: selected.liveStart || selected.planStart || todayIso,
+                                seq: prev.seq + 1,
+                              }));
+                            }}
+                            className={`min-h-9 rounded-md px-2.5 py-1 text-[12px] font-medium capitalize transition-colors cursor-pointer sm:min-h-7 ${
+                              active ? "bg-surface text-heading shadow-xs" : "text-muted hover:text-foreground"
+                            }`}
+                          >
+                            {z}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Mobile Stage Cards View (< 640px when mobileView === "cards") */}
+            <ol className={`space-y-2.5 ${mobileView === "cards" ? "sm:hidden" : "hidden"}`}>
+              {filteredSteps.map((item) => {
+                const on = item.index === sel;
+                const isCur = item.step.id === currentStageId;
+                const tone = STEP_TONE[item.effectiveKind];
+                return (
+                  <li key={item.step.id} className="flex items-stretch gap-2.5">
+                    <span className="flex flex-col items-center pt-2">
+                      <span
+                        className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-bold tabular-nums ${
+                          item.effectiveKind === "done"
+                            ? "bg-success text-primary-foreground"
+                            : isCur
+                              ? "bg-primary text-primary-foreground ring-2 ring-primary/30"
+                              : item.effectiveKind === "late"
+                                ? "bg-danger-soft text-danger-text ring-2 ring-danger"
+                                : "border border-border bg-surface text-muted"
+                        }`}
+                      >
+                        {item.effectiveKind === "done" ? <Check className="h-3.5 w-3.5" aria-hidden /> : item.step.seq}
+                      </span>
+                    </span>
+                    <div
+                      className={`min-w-0 flex-1 overflow-hidden rounded-xl border transition-colors ${
+                        isCur
+                          ? "border-primary bg-primary/[0.06] ring-1 ring-primary/30"
+                          : `${tone.card} ${on ? "ring-2 ring-primary ring-offset-1 ring-offset-surface shadow-sm" : ""}`
+                      }`}
+                    >
+                      <span aria-hidden className={`block h-1 w-full ${isCur ? "bg-primary" : tone.accent}`} />
+                      <div className="flex flex-col gap-1.5 px-3 py-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] font-semibold text-muted">
+                          <span className="inline-flex flex-wrap items-center gap-1.5">
+                            <span>Step {String(item.step.seq).padStart(2, "0")}</span>
+                            {isCur && (
+                              <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
+                                Today · Current
+                              </span>
+                            )}
+                          </span>
+                          <span className={`inline-flex rounded-md px-2 py-0.5 text-[11.5px] font-semibold ${tone.chip}`}>
+                            {item.step.state}
+                          </span>
+                        </div>
+                        <p className="break-words text-[13.5px] font-bold leading-snug text-heading">{item.step.name}</p>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-subtle">
+                          <span>
+                            Stage owner: <strong className="text-foreground">{item.stageOwner || "Unassigned"}</strong>
+                          </span>
+                          <span>
+                            Task owner:{" "}
+                            <strong className="text-foreground">
+                              {item.taskOwners.length ? item.taskOwners.join(", ") : "None"}
+                            </strong>
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[12px] tabular-nums text-muted">
+                          <span>
+                            {item.planStart || item.planEnd
+                              ? `${fmtShortIso(item.liveStart)} – ${fmtFullIso(item.liveEnd)}`
+                              : "Dates not planned"}
+                            {item.effectiveSlipDays > 0 && (
+                              <strong className="ml-1.5 text-danger-text">+{item.effectiveSlipDays}d</strong>
+                            )}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => openStageInDetails(item.index)}
+                            className="inline-flex min-h-9 items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-2.5 py-1 text-[12px] font-semibold text-primary cursor-pointer"
+                          >
+                            Open details
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+
+            {/* Real Exact Calendar View */}
+            {calStart ? (
+              <div
+                className={`overflow-hidden rounded-xl border border-border bg-surface ${
+                  mobileView === "calendar" ? "block" : "hidden sm:block"
+                }`}
+              >
+                {totalSpanDays > calDays.length && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-sunken px-3 py-1.5 text-[12px] text-subtle">
+                    <span>
+                      Showing exact dates{" "}
+                      <strong className="text-heading">
+                        {fmtFullIso(calDays[0]?.iso)} – {fmtFullIso(calDays[calDays.length - 1]?.iso)}
+                      </strong>{" "}
+                      (of {totalSpanDays} total days)
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <AppButton
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2 text-[12px]"
+                        onClick={() => setWinAnchor(addDays(calDays[0].iso, -30))}
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" aria-hidden /> Earlier
+                      </AppButton>
+                      <AppButton
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2 text-[12px]"
+                        onClick={() => setWinAnchor(addDays(calDays[calDays.length - 1].iso, 30))}
+                      >
+                        Later <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+                      </AppButton>
+                    </div>
+                  </div>
+                )}
+
+                <div ref={calScrollRef} className="overflow-x-auto bg-surface">
+                  <div className="relative flex w-max min-w-full flex-col">
+                    {/* Calendar Header Row */}
+                    <div className="flex border-b border-border bg-sunken/80">
+                      <div className="sticky left-0 z-20 flex w-[150px] shrink-0 flex-col justify-center border-r border-border bg-sunken px-2.5 py-2 sm:w-[270px] lg:w-[340px] lg:px-3.5">
+                        <span className="truncate text-[12px] font-semibold text-heading">Stage &amp; owners</span>
+                        <span className="hidden text-[11.5px] text-muted sm:block">
+                          Click any stage to center dates &amp; inspect
+                        </span>
+                      </div>
+
+                      <div className="shrink-0" style={{ width: canvasW }}>
+                        <div className="flex border-b border-border bg-sunken text-[12px] font-semibold text-heading">
+                          {monthGroups.map((mg) => (
+                            <div
+                              key={mg.key}
+                              style={{ width: mg.days * dayWidth }}
+                              className="shrink-0 truncate border-r border-border px-2.5 py-1.5"
+                            >
+                              {mg.label}
+                            </div>
+                          ))}
+                        </div>
+
+                        {zoomMode === "day" ? (
+                          <div className="flex">
+                            {calDays.map((d) => (
+                              <div
+                                key={d.iso}
+                                style={{ width: dayWidth }}
+                                className={`flex h-10 shrink-0 flex-col items-center justify-center border-r border-border/70 text-[11.5px] tabular-nums select-none ${
+                                  d.isToday
+                                    ? "bg-primary font-bold text-primary-foreground"
+                                    : d.isHoliday
+                                      ? "bg-danger-soft text-danger-text"
+                                      : d.isOff
+                                        ? "bg-sunken text-muted"
+                                        : "bg-surface text-foreground"
+                                }`}
+                                title={d.isHoliday ? `${fmtFullIso(d.iso)} (Holiday)` : fmtFullIso(d.iso)}
+                              >
+                                <span className="leading-tight font-semibold">{d.dayStr}</span>
+                                <span className={`text-[11px] leading-tight ${d.isToday ? "text-primary-foreground/85" : "text-muted"}`}>
+                                  {d.dowInit}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        ) : zoomMode === "week" ? (
+                          <div className="flex">
+                            {weekGroups.map((wg, wi) => (
+                              <div
+                                key={`${wg.label}-${wi}`}
+                                style={{ width: wg.days * dayWidth }}
+                                className={`flex h-10 shrink-0 items-center justify-center truncate border-r border-border px-1 text-[11.5px] font-medium tabular-nums ${
+                                  wg.hasToday ? "bg-primary/10 font-semibold text-primary" : "bg-surface text-subtle"
+                                }`}
+                              >
+                                {wg.label}
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="flex">
+                            {monthGroups.map((mg) => (
+                              <div
+                                key={`sub-${mg.key}`}
+                                style={{ width: mg.days * dayWidth }}
+                                className="flex h-10 shrink-0 items-center justify-center truncate border-r border-border px-2 text-[11.5px] font-medium text-muted"
+                              >
+                                {mg.days} days
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Stage Rows Body */}
+                    <div className="relative">
+                      {filteredSteps.length === 0 ? (
+                        <div className="p-6 text-center text-[13px] text-muted">
+                          No stages match this filter.{" "}
+                          <button
+                            type="button"
+                            onClick={() => setFilterMode("all")}
+                            className="font-semibold text-primary underline cursor-pointer"
+                          >
+                            Show all {steps.length} stages
+                          </button>
+                        </div>
+                      ) : (
+                        filteredSteps.map((item) => {
+                          const on = item.index === sel;
+                          const isCur = item.step.id === currentStageId;
+                          const tone = STEP_TONE[item.effectiveKind];
+
+                          const planStartIdx = item.planStart ? daysBetween(calStart, item.planStart) : null;
+                          const planEndIdx = item.planEnd ? daysBetween(calStart, item.planEnd) : planStartIdx;
+                          const liveStartIdx = item.liveStart ? daysBetween(calStart, item.liveStart) : planStartIdx;
+                          const liveEndIdx = item.liveEnd ? daysBetween(calStart, item.liveEnd) : liveStartIdx;
+
+                          const hasLiveBar = liveStartIdx !== null && liveEndIdx !== null;
+                          const clampedStart = hasLiveBar ? Math.max(0, Math.min(calDays.length - 1, liveStartIdx)) : 0;
+                          const clampedEnd = hasLiveBar ? Math.max(clampedStart, Math.min(calDays.length - 1, liveEndIdx)) : 0;
+                          const barLeft = clampedStart * dayWidth + 2;
+                          const barWidth = Math.max(18, (clampedEnd - clampedStart + 1) * dayWidth - 4);
+
+                          const hasPlanBar = showPlanGhost && planStartIdx !== null && planEndIdx !== null;
+                          const pStartC = hasPlanBar ? Math.max(0, Math.min(calDays.length - 1, planStartIdx)) : 0;
+                          const pEndC = hasPlanBar ? Math.max(pStartC, Math.min(calDays.length - 1, planEndIdx)) : 0;
+                          const ghostLeft = pStartC * dayWidth + 2;
+                          const ghostWidth = Math.max(12, (pEndC - pStartC + 1) * dayWidth - 4);
+
+                          return (
+                            <div
+                              key={item.step.id}
+                              style={{ height: rowH }}
+                              className={`flex border-b border-border/70 transition-colors ${
+                                isCur
+                                  ? "bg-primary/[0.06]"
+                                  : on
+                                    ? "bg-selected/60"
+                                    : "hover:bg-surface-hover/50"
+                              }`}
+                            >
+                              {/* Sticky Left Stage + Stage Owner + Task Owner Cell */}
+                              <button
+                                type="button"
+                                onClick={() => focusStage(item.index)}
+                                aria-pressed={on}
+                                className={`sticky left-0 z-10 flex w-[150px] shrink-0 items-center justify-between gap-2 border-r border-border px-2.5 text-left cursor-pointer sm:w-[270px] lg:w-[340px] lg:px-3.5 ${
+                                  isCur
+                                    ? "border-l-4 border-l-primary bg-primary/[0.08]"
+                                    : on
+                                      ? "bg-selected"
+                                      : "bg-surface"
+                                }`}
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5 text-[12.5px]">
+                                    <span className={`h-2 w-2 shrink-0 rounded-full ${isCur ? "bg-primary" : tone.dot}`} />
+                                    <span className={`truncate ${isCur || on ? "font-bold text-heading" : "font-semibold text-foreground"}`}>
+                                      {String(item.step.seq).padStart(2, "0")}. {item.step.name}
+                                    </span>
+                                    {isCur && (
+                                      <span className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-semibold text-primary-foreground">
+                                        Today
+                                      </span>
+                                    )}
+                                    {item.step.isKey && (
+                                      <Diamond className="h-3 w-3 shrink-0 fill-current text-warning-text" aria-label="Key milestone" />
+                                    )}
+                                  </div>
+                                  <div className="mt-0.5 flex flex-col gap-0.5 pl-3.5 text-[11px] leading-tight text-subtle">
+                                    <span className="inline-flex min-w-0 items-center gap-1">
+                                      {item.stageOwner && (
+                                        <span className="hidden h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-bold text-primary sm:inline-flex">
+                                          {initialsOf(item.stageOwner)}
+                                        </span>
+                                      )}
+                                      <span className="truncate">
+                                        Stage: <strong className="font-medium text-foreground">{item.stageOwner || "—"}</strong>
+                                      </span>
+                                    </span>
+                                    <span className="hidden truncate sm:block">
+                                      Task:{" "}
+                                      <strong className="font-medium text-foreground">
+                                        {item.taskOwners.length ? item.taskOwners.join(", ") : "None"}
+                                      </strong>
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <span className={`hidden shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold lg:inline-flex ${tone.chip}`}>
+                                  {item.step.state}
+                                </span>
+                              </button>
+
+                              {/* Calendar Date Track for this Stage */}
+                              <div
+                                className="relative shrink-0"
+                                style={{ width: canvasW }}
+                                onMouseEnter={() => setHoveredStepId(item.step.id)}
+                                onMouseLeave={() => setHoveredStepId(null)}
+                              >
+                                <div className="pointer-events-none absolute inset-0 flex" aria-hidden>
+                                  {calDays.map((d) => (
+                                    <div
+                                      key={`${item.step.id}-${d.iso}`}
+                                      style={{ width: dayWidth }}
+                                      className={`h-full shrink-0 ${
+                                        zoomMode === "day" || d.dow === 0 || d.dayStr === "01"
+                                          ? "border-r border-border/50"
+                                          : ""
+                                      } ${
+                                        d.isToday
+                                          ? "bg-primary/[0.06]"
+                                          : d.isOff && zoomMode === "day"
+                                            ? "bg-sunken/70"
+                                            : ""
+                                      }`}
+                                    />
+                                  ))}
+                                </div>
+
+                                {todayX !== null && (
+                                  <span
+                                    aria-hidden
+                                    style={{ left: todayX }}
+                                    className="pointer-events-none absolute top-0 bottom-0 z-[2] w-0.5 bg-primary/80"
+                                  />
+                                )}
+
+                                {hasPlanBar && (
+                                  <div
+                                    style={{ left: ghostLeft, width: ghostWidth, top: 10, height: 6 }}
+                                    className="pointer-events-none absolute z-[3] rounded-full border border-border-active bg-sunken"
+                                    title={`Plan: ${fmtShortIso(item.planStart)} – ${fmtShortIso(item.planEnd)}`}
+                                  />
+                                )}
+
+                                {hasLiveBar ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => focusStage(item.index)}
+                                    style={{
+                                      left: barLeft,
+                                      width: barWidth,
+                                      top: showPlanGhost ? 23 : 17,
+                                      height: 24,
+                                    }}
+                                    className={`absolute z-[4] flex items-center justify-between gap-1 overflow-hidden rounded-md px-2 text-[11.5px] font-semibold shadow-xs transition-shadow cursor-pointer ${tone.bar} ${
+                                      isCur
+                                        ? "ring-2 ring-primary ring-offset-1 ring-offset-surface"
+                                        : on
+                                          ? "ring-2 ring-heading ring-offset-1 ring-offset-surface"
+                                          : "hover:shadow-sm"
+                                    }`}
+                                  >
+                                    <span className="truncate">
+                                      {item.step.isKey ? "◆ " : ""}
+                                      {barWidth >= 110
+                                        ? `${fmtShortIso(item.liveStart)}–${fmtShortIso(item.liveEnd)}`
+                                        : barWidth >= 48
+                                          ? fmtShortIso(item.liveEnd)
+                                          : String(item.step.seq).padStart(2, "0")}
+                                    </span>
+                                    {item.effectiveSlipDays > 0 && barWidth >= 56 && (
+                                      <span
+                                        className="ml-auto shrink-0 rounded-sm px-1.5 py-0.5 tabular-nums"
+                                        style={{
+                                          backgroundImage:
+                                            "repeating-linear-gradient(135deg, color-mix(in srgb, var(--bg-surface) 22%, transparent) 0 4px, transparent 4px 8px)",
+                                        }}
+                                      >
+                                        +{item.effectiveSlipDays}d
+                                      </span>
+                                    )}
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => focusStage(item.index)}
+                                    className="absolute left-3 top-4 z-[4] rounded-md border border-border bg-sunken px-2.5 py-1 text-[11.5px] font-medium text-muted hover:text-foreground cursor-pointer"
+                                  >
+                                    Dates not planned yet · click to select
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Compact 1-Row Quick Stage Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-border bg-surface px-3.5 py-2.5">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2 text-[12.5px]">
+                    <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11.5px] font-semibold ${STEP_TONE[selected.effectiveKind].chip}`}>
+                      {step.state}
+                    </span>
+                    {selectedIsCurrentToday && (
+                      <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
+                        Today · Current
+                      </span>
+                    )}
+                    <strong className="truncate text-heading">
+                      {String(step.seq).padStart(2, "0")}. {step.name}
+                    </strong>
+                    <span className="text-muted">
+                      Stage: <strong className="text-foreground">{selected.stageOwner || "—"}</strong>
+                      {selected.taskOwners.length ? (
+                        <>
+                          {" "}
+                          · Task: <strong className="text-foreground">{selected.taskOwners.join(", ")}</strong>
+                        </>
+                      ) : null}
+                    </span>
+                    {(selected.planEnd || selected.liveEnd) && (
+                      <span className="tabular-nums text-muted">
+                        Plan {fmtShortIso(selected.planEnd)} → Live {fmtFullIso(selected.liveEnd)}
+                      </span>
+                    )}
+                  </div>
+                  <AppButton size="sm" onClick={() => openStageInDetails(selected.index)}>
+                    Open full stage details <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+                  </AppButton>
+                </div>
+
+                {/* Footer Legend + Compact Hover Readout Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-sunken/60 px-3.5 py-2 text-[12px] text-subtle">
+                  <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-full bg-success" /> Done
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-full bg-primary" /> Current
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-full bg-warning" /> With authority / shifted
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-full bg-danger" /> Delayed
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-3 w-0.5 bg-primary" /> Today ({fmtShortIso(todayIso)})
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-warning-text">
+                      <Diamond className="h-3 w-3 fill-current" aria-hidden /> Key milestone
+                    </span>
+                  </div>
+
+                  {hoveredItem ? (
+                    <div className="font-medium tabular-nums text-heading">
+                      {String(hoveredItem.step.seq).padStart(2, "0")}. {hoveredItem.step.name} · Stage:{" "}
+                      {hoveredItem.stageOwner || "—"}
+                      {hoveredItem.taskOwners.length ? ` · Task: ${hoveredItem.taskOwners.join(", ")}` : ""} ·{" "}
+                      {fmtShortIso(hoveredItem.liveStart)}–{fmtShortIso(hoveredItem.liveEnd)}
+                    </div>
+                  ) : (
+                    <span className="text-muted">Click any stage row or bar to inspect</span>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-border bg-surface p-4 text-[13px] text-muted">
+                No planned dates are set on stages yet. Open Today &amp; Stage Details to view or edit stage details and owners.
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* SECTION 3: PROGRESS & DELAYS */}
+        {activeSection === "progress" && (
+          <div className="space-y-4">
+            {/* 3 KPI Cards */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {/* KPI 1: Progress & Pace */}
+              <div className="flex items-center gap-3.5 rounded-xl border border-border bg-surface p-3.5">
+                <svg width="56" height="56" viewBox="0 0 56 56" className="shrink-0" aria-hidden>
+                  <circle cx="28" cy="28" r="22" fill="none" stroke="var(--border-subtle)" strokeWidth="5" />
+                  <circle
+                    cx="28"
+                    cy="28"
+                    r="22"
+                    fill="none"
+                    stroke="var(--success)"
+                    strokeWidth="5"
+                    strokeDasharray={`${cDone} ${C}`}
+                    transform="rotate(-90 28 28)"
+                  />
+                  <circle
+                    cx="28"
+                    cy="28"
+                    r="22"
+                    fill="none"
+                    stroke="var(--danger)"
+                    strokeWidth="5"
+                    strokeDasharray={`${cLate} ${C}`}
+                    strokeDashoffset={-cDone}
+                    transform="rotate(-90 28 28)"
+                  />
+                  <circle
+                    cx="28"
+                    cy="28"
+                    r="22"
+                    fill="none"
+                    stroke="var(--warning)"
+                    strokeWidth="5"
+                    strokeDasharray={`${cWarn} ${C}`}
+                    strokeDashoffset={-(cDone + cLate)}
+                    transform="rotate(-90 28 28)"
+                  />
+                  <text
+                    x="28"
+                    y="32"
+                    textAnchor="middle"
+                    fontSize="12"
+                    fontWeight="700"
+                    fill={activeWhatIfSlip > 0 ? "var(--danger-text)" : "var(--success-text)"}
+                  >
+                    {activeWhatIfSlip > 0 ? `+${activeWhatIfSlip}d` : "0d"}
+                  </text>
+                </svg>
+                <div className="min-w-0">
+                  <p className="text-[12px] font-medium text-muted">Progress &amp; pace</p>
+                  <p className="text-[15.5px] font-bold tabular-nums text-heading">
+                    {summary.done} of {summary.total} done ({isPct}%)
+                  </p>
+                  <p className={`text-[12px] font-medium ${behind ? "text-danger-text" : "text-muted"}`}>
+                    Plan expects {summary.shouldBeDone} of {summary.total} by today
+                  </p>
+                </div>
+              </div>
+
+              {/* KPI 2: Schedule Drift & Ripple */}
+              <div className="flex flex-col justify-between rounded-xl border border-border bg-surface p-3.5">
+                <p className="text-[12px] font-medium text-muted">Schedule drift &amp; ripple</p>
+                <p className={`mt-1 text-[16px] font-bold tabular-nums ${activeWhatIfSlip > 0 ? "text-danger-text" : "text-success-text"}`}>
+                  {activeWhatIfSlip > 0 ? `+${activeWhatIfSlip}d behind baseline` : "On baseline schedule"}
+                </p>
+                <p className="mt-1 text-[12px] text-subtle">
+                  {activeWhatIfSlip > 0
+                    ? `${downstreamShifted} downstream stage${downstreamShifted === 1 ? "" : "s"} shifted`
+                    : `${openTasksCount} open task${openTasksCount === 1 ? "" : "s"} · ${checksPct}% inputs ready`}
+                </p>
+              </div>
+
+              {/* KPI 3: Target vs Forecast */}
+              <div className="flex flex-col justify-between rounded-xl border border-border bg-surface p-3.5">
+                <p className="text-[12px] font-medium text-muted">Target vs forecast</p>
+                <p className={`mt-1 text-[15px] font-bold tabular-nums ${activeWhatIfSlip > 0 ? "text-danger-text" : "text-heading"}`}>
+                  {plannedEndLabel || "Not planned"}
+                  {displayForecastEnd && summary.plannedEnd && displayForecastEnd !== summary.plannedEnd
+                    ? ` → ${fmtFullIso(displayForecastEnd)}`
+                    : ""}
+                </p>
+                <p className="mt-1 text-[12px] text-muted">
+                  {startLabel ? `Started ${startLabel}` : "Start date not set"}
+                  {forecastLabel ? ` · Forecast ${forecastLabel}` : ""}
+                </p>
+              </div>
+            </div>
+
+            {/* What-If Delay Simulator & Downstream Impact */}
+            <div className="rounded-xl border border-border bg-surface p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5 border-b border-border pb-3">
+                <div>
+                  <h3 className="text-[14px] font-bold text-heading">What-if delay simulator &amp; downstream impact</h3>
+                  <p className="text-[12px] text-muted">
+                    Preview how delay on the current stage shifts every remaining stage and milestone completion.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {simOptions.map((opt) => {
+                    const active = whatIfOffset === opt.val;
+                    return (
+                      <button
+                        key={opt.val}
+                        type="button"
+                        onClick={() => setWhatIfOffset(opt.val)}
+                        className={`min-h-9 rounded-md border px-2.5 py-1 text-[12px] font-semibold transition-colors cursor-pointer sm:min-h-8 ${
+                          active
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-surface text-subtle hover:bg-surface-hover hover:text-foreground"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {unclosedImpactSteps.length === 0 ? (
+                <p className="py-3 text-[13px] text-muted">All stages are closed.</p>
+              ) : (
+                <>
+                  {/* Desktop Table */}
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full border-collapse text-left text-[12.5px]">
+                      <thead>
+                        <tr className="border-b border-border bg-sunken text-[11.5px] font-semibold text-muted">
+                          <th className="px-3 py-2">Stage</th>
+                          <th className="px-3 py-2">Stage owner</th>
+                          <th className="px-3 py-2">Task owner(s)</th>
+                          <th className="px-3 py-2">Planned end</th>
+                          <th className="px-3 py-2">Forecast end</th>
+                          <th className="px-3 py-2">Shift</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {unclosedImpactSteps.map((item) => {
+                          const isCur = item.step.id === currentStageId;
+                          return (
+                            <tr
+                              key={item.step.id}
+                              className={isCur ? "bg-primary/[0.06]" : "hover:bg-surface-hover"}
+                            >
+                              <td className="px-3 py-2.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => openStageInDetails(item.index)}
+                                    className="text-left font-semibold text-heading hover:text-primary hover:underline cursor-pointer"
+                                  >
+                                    {String(item.step.seq).padStart(2, "0")}. {item.step.name}
+                                  </button>
+                                  {isCur && (
+                                    <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
+                                      Today · Current
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="px-3 py-2.5 text-foreground">{item.stageOwner || "—"}</td>
+                              <td className="px-3 py-2.5 text-subtle">
+                                {item.taskOwners.length ? item.taskOwners.join(", ") : "None"}
+                              </td>
+                              <td className="px-3 py-2.5 tabular-nums text-subtle">
+                                {fmtFullIso(item.planEnd)}
+                              </td>
+                              <td className={`px-3 py-2.5 font-semibold tabular-nums ${item.effectiveSlipDays > 0 ? "text-danger-text" : "text-heading"}`}>
+                                {fmtFullIso(item.liveEnd)}
+                              </td>
+                              <td className="px-3 py-2.5 tabular-nums">
+                                <span
+                                  className={`inline-flex rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${
+                                    item.effectiveSlipDays > 0
+                                      ? "bg-danger-soft text-danger-text"
+                                      : "bg-success-soft text-success-text"
+                                  }`}
+                                >
+                                  {item.effectiveSlipDays > 0 ? `+${item.effectiveSlipDays}d` : "0d"}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Mobile Cards */}
+                  <ul className="space-y-2 md:hidden">
+                    {unclosedImpactSteps.map((item) => {
+                      const isCur = item.step.id === currentStageId;
+                      return (
+                        <li
+                          key={item.step.id}
+                          className={`rounded-lg border p-3 ${
+                            isCur ? "border-primary bg-primary/[0.06]" : "border-border bg-surface"
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openStageInDetails(item.index)}
+                              className="text-left text-[13px] font-bold text-heading hover:text-primary cursor-pointer"
+                            >
+                              {String(item.step.seq).padStart(2, "0")}. {item.step.name}
+                            </button>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[11.5px] font-semibold tabular-nums ${
+                                item.effectiveSlipDays > 0
+                                  ? "bg-danger-soft text-danger-text"
+                                  : "bg-success-soft text-success-text"
+                              }`}
+                            >
+                              {item.effectiveSlipDays > 0 ? `+${item.effectiveSlipDays}d` : "0d"}
+                            </span>
+                          </div>
+                          {isCur && (
+                            <span className="mt-1 inline-flex rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
+                              Today · Current
+                            </span>
+                          )}
+                          <p className="mt-1 text-[12px] text-subtle">
+                            Stage: {item.stageOwner || "—"} · Forecast:{" "}
+                            <strong className={`tabular-nums ${item.effectiveSlipDays > 0 ? "text-danger-text" : "text-foreground"}`}>
+                              {fmtFullIso(item.liveEnd)}
+                            </strong>
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              )}
+            </div>
+
+            {/* Key Milestones Watchlist */}
+            <div className="rounded-xl border border-border bg-surface p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Diamond className="h-4 w-4 fill-current text-warning-text" aria-hidden />
+                  <h3 className="text-[14px] font-bold text-heading">
+                    Key milestones watchlist ({keyMilestoneSteps.length})
+                  </h3>
+                </div>
+                <span className="text-[12px] text-muted">
+                  {summary.keyDone} of {summary.keyTotal} closed
+                  {nextKeyLabel ? ` · Next: ${nextKeyLabel}` : ""}
+                </span>
+              </div>
+
+              {keyMilestoneSteps.length === 0 ? (
+                <p className="py-2 text-[13px] text-muted">No stages are marked as a key milestone yet.</p>
+              ) : (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {keyMilestoneSteps.map((k) => {
+                    const isCur = k.step.id === currentStageId;
+                    const tone = STEP_TONE[k.effectiveKind];
+                    return (
+                      <button
+                        key={k.step.id}
+                        type="button"
+                        onClick={() => openStageInDetails(k.index)}
+                        className={`rounded-xl border p-3 text-left transition-colors cursor-pointer ${
+                          isCur
+                            ? "border-primary bg-primary/[0.08] ring-1 ring-primary/30"
+                            : tone.card
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-warning-text">
+                            <Diamond className="h-3 w-3 fill-current" aria-hidden /> Step {String(k.step.seq).padStart(2, "0")}
+                            {isCur && (
+                              <span className="rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-semibold text-primary-foreground">
+                                Today
+                              </span>
+                            )}
+                          </span>
+                          <span className={`rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${tone.chip}`}>
+                            {k.step.state}
+                          </span>
+                        </div>
+                        <p className="mt-1 truncate text-[13.5px] font-bold text-heading">{k.step.name}</p>
+                        <p className="mt-1 truncate text-[12px] text-subtle">
+                          Stage: {k.stageOwner || "—"} {k.taskOwners.length ? `· Task: ${k.taskOwners.join(", ")}` : ""}
+                        </p>
+                        <p className="mt-1 text-[12px] font-medium tabular-nums text-foreground">
+                          Plan {fmtShortIso(k.planEnd)} → Forecast {fmtFullIso(k.liveEnd)}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* SECTION 4: OWNERS & INPUTS */}
+        {activeSection === "owners" && (
+          <div className="space-y-4">
+            {/* Workload by Owner */}
+            <div className="rounded-xl border border-border bg-surface p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
+                <h3 className="text-[14px] font-bold text-heading">Workload by owner ({ownerSummary.length})</h3>
+                <span className="text-[12px] text-muted">Stage owners and task owners across this milestone</span>
+              </div>
+
+              {ownerSummary.length === 0 ? (
+                <p className="py-2 text-[13px] text-muted">No owners assigned on stages or tasks yet.</p>
+              ) : (
+                <>
+                  {/* Desktop Table */}
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full border-collapse text-left text-[12.5px]">
+                      <thead>
+                        <tr className="border-b border-border bg-sunken text-[11.5px] font-semibold text-muted">
+                          <th className="px-3 py-2">Person</th>
+                          <th className="px-3 py-2">Stages owned</th>
+                          <th className="px-3 py-2">Tasks owned</th>
+                          <th className="px-3 py-2">Status</th>
+                          <th className="px-3 py-2">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {ownerSummary.map((o) => (
+                          <tr
+                            key={o.name}
+                            className={o.hasCurrentToday ? "bg-primary/[0.06]" : "hover:bg-surface-hover"}
+                          >
+                            <td className="px-3 py-2.5">
+                              <div className="flex flex-wrap items-center gap-2 font-semibold text-heading">
+                                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-bold text-primary">
+                                  {initialsOf(o.name)}
+                                </span>
+                                <span>{o.name}</span>
+                                {o.hasCurrentToday && (
+                                  <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
+                                    On Today&apos;s stage
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-3 py-2.5 tabular-nums text-foreground">{o.stageCount}</td>
+                            <td className="px-3 py-2.5 tabular-nums text-foreground">{o.taskCount}</td>
+                            <td className="px-3 py-2.5 tabular-nums">
+                              {o.delayedCount > 0 ? (
+                                <span className="inline-flex rounded-full bg-danger-soft px-2 py-0.5 text-[11.5px] font-semibold text-danger-text">
+                                  {o.delayedCount} delayed
+                                </span>
+                              ) : o.openCount > 0 ? (
+                                <span className="inline-flex rounded-full bg-warning-soft px-2 py-0.5 text-[11.5px] font-semibold text-warning-text">
+                                  {o.openCount} open
+                                </span>
+                              ) : (
+                                <span className="inline-flex rounded-full bg-success-soft px-2 py-0.5 text-[11.5px] font-semibold text-success-text">
+                                  All closed
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <button
+                                type="button"
+                                onClick={() => openStageInDetails(o.firstStageIndex)}
+                                className="inline-flex min-h-8 items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-2.5 py-1 text-[12px] font-semibold text-primary hover:bg-primary/15 cursor-pointer"
+                              >
+                                Open stage <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Mobile Cards */}
+                  <ul className="space-y-2 md:hidden">
+                    {ownerSummary.map((o) => (
+                      <li
+                        key={o.name}
+                        className={`flex items-center justify-between gap-2.5 rounded-lg border p-3 ${
+                          o.hasCurrentToday ? "border-primary bg-primary/[0.06]" : "border-border bg-surface"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate text-[13px] font-bold text-heading">{o.name}</span>
+                            {o.hasCurrentToday && (
+                              <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
+                                Today
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-0.5 text-[12px] tabular-nums text-subtle">
+                            {o.stageCount} stage{o.stageCount === 1 ? "" : "s"} · {o.taskCount} task{o.taskCount === 1 ? "" : "s"}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openStageInDetails(o.firstStageIndex)}
+                          className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-3 py-1.5 text-[12px] font-semibold text-primary cursor-pointer"
+                        >
+                          Open
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+
+            {/* Pending Required Inputs */}
+            <div className="rounded-xl border border-border bg-surface p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
+                <h3 className="text-[14px] font-bold text-heading">
+                  Pending required inputs ({pendingInputsList.length})
+                </h3>
+                <span className="text-[12px] text-muted">
+                  Documents, letters, payments and visits still needed across stages
+                </span>
+              </div>
+
+              {pendingInputsList.length === 0 ? (
+                <p className="py-3 text-[13px] font-medium text-success-text">
+                  All required inputs across stages are ready ({doneChecks} of {totalChecks}).
+                </p>
+              ) : (
+                <>
+                  {/* Desktop Table */}
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full border-collapse text-left text-[12.5px]">
+                      <thead>
+                        <tr className="border-b border-border bg-sunken text-[11.5px] font-semibold text-muted">
+                          <th className="px-3 py-2">Input item</th>
+                          <th className="px-3 py-2">Type</th>
+                          <th className="px-3 py-2">Stage</th>
+                          <th className="px-3 py-2">Owner</th>
+                          <th className="px-3 py-2">Stage status</th>
+                          <th className="px-3 py-2">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {pendingInputsList.map((item) => (
+                          <tr
+                            key={item.key}
+                            className={item.isCurrentToday ? "bg-primary/[0.06]" : "hover:bg-surface-hover"}
+                          >
+                            <td className="px-3 py-2.5 font-semibold text-heading">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span>{item.label}</span>
+                                {item.isCurrentToday && (
+                                  <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
+                                    Today
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <span className="inline-flex rounded-md bg-sunken px-2 py-0.5 text-[11.5px] font-medium text-subtle">
+                                {item.kind}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2.5 text-foreground">
+                              Step {String(item.stageSeq).padStart(2, "0")} · {item.stageName}
+                            </td>
+                            <td className="px-3 py-2.5 text-subtle">{item.stageOwner || "—"}</td>
+                            <td className="px-3 py-2.5">
+                              <span className={`inline-flex rounded-md px-2 py-0.5 text-[11.5px] font-semibold ${STEP_TONE[item.effectiveKind].chip}`}>
+                                {item.stageState}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <button
+                                type="button"
+                                onClick={() => openStageInDetails(item.stageIndex)}
+                                className="inline-flex min-h-8 items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1 text-[12px] font-semibold text-foreground hover:bg-surface-hover cursor-pointer"
+                              >
+                                Open stage <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Mobile Cards */}
+                  <ul className="space-y-2 md:hidden">
+                    {pendingInputsList.map((item) => (
+                      <li
+                        key={item.key}
+                        className={`rounded-lg border p-3 ${
+                          item.isCurrentToday ? "border-primary bg-primary/[0.06]" : "border-border bg-surface"
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <span className="text-[13px] font-bold text-heading">{item.label}</span>
+                          <span className="rounded-md bg-sunken px-2 py-0.5 text-[11.5px] font-medium text-subtle">
+                            {item.kind}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[12px] text-subtle">
+                          {item.isCurrentToday && (
+                            <span className="mr-1.5 inline-flex rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
+                              Today
+                            </span>
+                          )}
+                          Step {String(item.stageSeq).padStart(2, "0")} · {item.stageName} ({item.stageOwner || "—"})
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => openStageInDetails(item.stageIndex)}
+                          className="mt-2 inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-md border border-border bg-surface px-3 py-1.5 text-[12.5px] font-semibold text-foreground cursor-pointer"
+                        >
+                          Open stage <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
