@@ -6,7 +6,7 @@ import { Check } from "lucide-react";
 import type { CaseTimelineData } from "@/lib/actions/liaison";
 import { todayIST } from "@/lib/utils/date-utils";
 import { SERIES } from "@/components/ui/charts/chartTheme";
-import { TONE_INFO } from "./statusColors";
+import { statusTone, TONE_INFO } from "./statusColors";
 
 /*
  * One Gantt for every timeline in Liaison: a case's stages, open tasks, and all cases side by side.
@@ -394,6 +394,8 @@ export function CaseTimeline({ data, calendar, showCaseLink = false }: { data: C
     milestone: s.is_milestone,
     closed: closedStage(s.status),
     late: !closedStage(s.status) && !!s.planned_end && s.planned_end < today,
+    // Bars by status, the same colours as status badges everywhere in Liaison; late open work is "Behind plan".
+    tone: !closedStage(s.status) && !!s.planned_end && s.planned_end < today ? TONES.behind : TONE_INFO[statusTone(s.status)],
     href: s.href,
   }));
   // One milestone: its project's holidays, its region's included, are the chart's holidays.
