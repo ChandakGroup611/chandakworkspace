@@ -970,6 +970,19 @@
   --status-behind: #dc2626;
   --status-closed: #16a34a;
   --status-dropped: #db2777;
+  /* Priority: its own colours, the same in every theme. */
+  --priority-high: #dc2626;
+  --priority-medium: #ea580c;
+  --priority-low: #0d9488;
+  --priority-high-soft: color-mix(in srgb, var(--priority-high) 12%, var(--bg-surface));
+  --priority-high-border: color-mix(in srgb, var(--priority-high) 40%, transparent);
+  --priority-high-text: color-mix(in srgb, var(--priority-high) 78%, var(--text-primary));
+  --priority-medium-soft: color-mix(in srgb, var(--priority-medium) 12%, var(--bg-surface));
+  --priority-medium-border: color-mix(in srgb, var(--priority-medium) 40%, transparent);
+  --priority-medium-text: color-mix(in srgb, var(--priority-medium) 78%, var(--text-primary));
+  --priority-low-soft: color-mix(in srgb, var(--priority-low) 12%, var(--bg-surface));
+  --priority-low-border: color-mix(in srgb, var(--priority-low) 40%, transparent);
+  --priority-low-text: color-mix(in srgb, var(--priority-low) 78%, var(--text-primary));
   /* Badge shades of the same colours: soft fill, border and text. */
   --status-not-started-soft: color-mix(in srgb, var(--status-not-started) 12%, var(--bg-surface));
   --status-not-started-border: color-mix(in srgb, var(--status-not-started) 40%, transparent);

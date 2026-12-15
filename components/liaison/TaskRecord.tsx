@@ -24,7 +24,7 @@ import { TASK_STATUSES } from "@/lib/liaison/constants";
 import { todayIST } from "@/lib/utils/date-utils";
 import { addDaysCalendar, diffDaysCalendar, extractDateExtension } from "@/lib/utils/date-extension";
 import { DueDateCell } from "@/components/ui/data";
-import { DueChip, StatusBadge, fieldClass, fmtDate, fmtDateTime } from "./bits";
+import { DueChip, PriorityBadge, StatusBadge, fieldClass, fmtDate, fmtDateTime } from "./bits";
 import { Avatar, RecordHero, StageDots } from "./RecordHero";
 import { MoreMenu } from "./MoreMenu";
 import { MilestoneCard } from "./MilestoneCard";
@@ -224,7 +224,7 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
         }
         facts={[
           ["Owner", <span key="o" className="inline-flex items-center gap-1.5"><Avatar name={display.owner_id || "?"} size={20} />{display.owner_id}</span>],
-          ["Priority", task.priority],
+          ["Priority", <PriorityBadge key="pr" priority={task.priority} />],
           ["Due", <DueDateCell key="due" value={task.due_date} done={done} extension={extInfo} />],
           ["Project", <Link key="p" href={`/liaison/projects/${task.project_id}`} className="hover:underline">{display.project_id}</Link>],
           ["Checklist", task.checklist.length ? `${checklistDone} of ${task.checklist.length} done` : "—"],
