@@ -314,111 +314,237 @@ function pill(text: string, hex: string): string {
 const statusPill = (s: string) => pill(s, STATUS_HEX[STATUS_TONE[s] || "not-started"]);
 const date = (d: string | null) => (d ? formatTenantDate(d) : "—");
 
-const TH = "padding:8px 10px;border-bottom:1px solid #e2e8f0;background:#f8fafc;text-align:left;font-size:12px;font-weight:600;color:#475569;white-space:nowrap;";
-const TD = "padding:8px 10px;border-bottom:1px solid #eef2f6;font-size:13px;color:#0f172a;vertical-align:top;";
+/* Timeline maths: dates as day numbers, the chart from the 1st of the first month to the end of the last. */
+const dayNo = (d: string) => Math.floor(Date.parse(`${d}T00:00:00Z`) / 86400000);
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-function table(head: string[], rows: string[][]): string {
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;">
-<tr>${head.map((h) => `<th style="${TH}">${escapeHtml(h)}</th>`).join("")}</tr>
-${rows.map((r) => `<tr>${r.map((c) => `<td style="${TD}">${c}</td>`).join("")}</tr>`).join("\n")}
+interface Range { from: number; to: number; months: { label: string; year: number; m: number; pct: number; current: boolean }[] }
+
+function timelineRange(d: ReportData): Range | null {
+  const dates: string[] = [];
+  for (const m of d.milestones) {
+    for (const x of [m.start, m.end]) if (x) dates.push(x);
+    for (const st of m.stages) for (const x of [st.start, st.end, st.actual_end]) if (x) dates.push(x);
+  }
+  if (!dates.length) return null;
+  dates.push(d.today);
+  dates.sort();
+  const first = dates[0];
+  const last = dates[dates.length - 1];
+  let y = Number(first.slice(0, 4));
+  let mo = Number(first.slice(5, 7)) - 1;
+  const endY = Number(last.slice(0, 4));
+  const endM = Number(last.slice(5, 7)) - 1;
+  const from = dayNo(`${y}-${String(mo + 1).padStart(2, "0")}-01`);
+  const to = dayNo(new Date(Date.UTC(endY, endM + 1, 1)).toISOString().slice(0, 10));
+  const total = to - from;
+  const list: Range["months"] = [];
+  const cur = d.today.slice(0, 7);
+  while (y < endY || (y === endY && mo <= endM)) {
+    const a = dayNo(`${y}-${String(mo + 1).padStart(2, "0")}-01`);
+    const b = dayNo(new Date(Date.UTC(y, mo + 1, 1)).toISOString().slice(0, 10));
+    list.push({ label: MONTHS[mo], year: y, m: mo, pct: ((b - a) / total) * 100, current: `${y}-${String(mo + 1).padStart(2, "0")}` === cur });
+    mo += 1;
+    if (mo === 12) { mo = 0; y += 1; }
+  }
+  return { from, to, months: list };
+}
+
+const pct = (n: number) => `${Math.max(0, Math.round(n * 10) / 10)}%`;
+
+/** One bar on the chart: a row of three cells (gap, bar, rest), which every mail app draws the same way. */
+function bar(r: Range, start: string | null, end: string | null, hex: string, height: number, title: string): string {
+  if (!start && !end) return `<span style="font-size:11px;color:#94a3b8;">No dates</span>`;
+  const a = dayNo(start || end!);
+  const b = dayNo(end || start!) + 1;
+  const total = r.to - r.from;
+  const left = ((Math.min(a, b - 1) - r.from) / total) * 100;
+  const width = Math.max(1.2, ((Math.max(b, a + 1) - Math.min(a, b - 1)) / total) * 100);
+  const rest = 100 - left - width;
+  const gap = (w: number) => (w > 0.05 ? `<td width="${pct(w)}" style="width:${pct(w)};font-size:0;line-height:0;">&nbsp;</td>` : "");
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed;"><tr>${gap(left)}<td width="${pct(width)}" bgcolor="${hex}" title="${escapeHtml(title)}" style="width:${pct(width)};background:${hex};height:${height}px;border-radius:${Math.min(5, height / 2)}px;font-size:0;line-height:0;">&nbsp;</td>${gap(rest)}</tr></table>`;
+}
+
+function stageHex(x: ReportData["milestones"][number]["stages"][number]): string {
+  if (x.late_days > 0) return STATUS_HEX.behind;
+  return STATUS_HEX[STATUS_TONE[x.status] || "not-started"];
+}
+
+function milestoneHex(m: ReportData["milestones"][number]): string {
+  if (m.behind) return STATUS_HEX.behind;
+  if (m.status === "Open" && m.done > 0) return STATUS_HEX["in-progress"];
+  return STATUS_HEX[STATUS_TONE[m.status] || "not-started"];
+}
+
+function milestoneState(m: ReportData["milestones"][number]): string {
+  if (m.behind) return "Behind plan";
+  if (m.status === "Open" && m.done > 0) return "In progress";
+  if (m.status === "Open") return "Not started";
+  return m.status;
+}
+
+function legend(): string {
+  const items: [string, string][] = [
+    ["Not started", STATUS_HEX["not-started"]],
+    ["In progress", STATUS_HEX["in-progress"]],
+    ["Waiting", STATUS_HEX.waiting],
+    ["On hold", STATUS_HEX["on-hold"]],
+    ["Behind plan", STATUS_HEX.behind],
+    ["Done", STATUS_HEX.closed],
+  ];
+  return items
+    .map(([t, c]) => `<span style="display:inline-block;margin:0 12px 4px 0;font-size:11.5px;color:#475569;white-space:nowrap;"><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${c};vertical-align:-1px;"></span>&nbsp;${t}</span>`)
+    .join("");
+}
+
+function timelineChart(d: ReportData, r: Range, withStages: boolean, link: (p: string, t: string) => string): string {
+  const LABEL = "34%";
+  const showEvery = r.months.length > 14 ? 3 : r.months.length > 8 ? 2 : 1;
+  const head = r.months
+    .map((m, i) => {
+      const show = i % showEvery === 0 || m.current;
+      const text = show ? `${m.label}${m.m === 0 || i === 0 ? ` ${String(m.year).slice(2)}` : ""}` : "&nbsp;";
+      return `<td width="${pct(m.pct)}" bgcolor="${m.current ? "#dbeafe" : "#f8fafc"}" style="width:${pct(m.pct)};background:${m.current ? "#dbeafe" : "#f8fafc"};border-left:1px solid #e2e8f0;padding:6px 0 6px 4px;font-size:10.5px;font-weight:600;color:${m.current ? "#1d4ed8" : "#64748b"};white-space:nowrap;overflow:hidden;">${text}</td>`;
+    })
+    .join("");
+  const todayLeft = ((dayNo(d.today) - r.from) / (r.to - r.from)) * 100;
+  const todayRow = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed;"><tr>${todayLeft > 0.5 ? `<td width="${pct(todayLeft - 0.5)}" style="width:${pct(todayLeft - 0.5)};font-size:0;">&nbsp;</td>` : ""}<td style="font-size:10px;font-weight:700;color:#1d4ed8;white-space:nowrap;line-height:12px;">&#9660; Today</td></tr></table>`;
+
+  const rows: string[] = [];
+  d.milestones.forEach((m, i) => {
+    const bg = i % 2 ? "#fbfcfe" : "#ffffff";
+    const hex = milestoneHex(m);
+    rows.push(`<tr>
+<td width="${LABEL}" bgcolor="${bg}" style="width:${LABEL};background:${bg};padding:9px 10px;border-top:1px solid #eef2f6;vertical-align:top;">
+<div style="font-size:12.5px;font-weight:700;color:#0f172a;line-height:16px;">${link(`/liaison/milestones/${m.id}`, escapeHtml(m.case_no))} <span style="font-weight:600;">${escapeHtml(m.title)}</span></div>
+<div style="font-size:11px;color:#64748b;line-height:15px;margin-top:2px;">${escapeHtml(m.owner)} · ${date(m.start)} – ${date(m.end)}</div>
+</td>
+<td bgcolor="${bg}" style="background:${bg};padding:12px 8px 0 0;border-top:1px solid #eef2f6;vertical-align:top;">${bar(r, m.start, m.end, hex, 14, `${m.case_no} · ${milestoneState(m)}`)}
+<div style="font-size:10.5px;color:${hex};font-weight:600;margin-top:3px;">${escapeHtml(milestoneState(m))}${m.total ? ` · ${m.done} of ${m.total} stages done` : ""}</div></td>
+</tr>`);
+    if (withStages) {
+      for (const x of m.stages) {
+        rows.push(`<tr>
+<td width="${LABEL}" bgcolor="${bg}" style="width:${LABEL};background:${bg};padding:3px 10px 3px 22px;vertical-align:middle;font-size:11.5px;color:#334155;line-height:15px;">${x.seq}. ${escapeHtml(x.name)}${x.late_days ? ` <span style="color:#dc2626;font-weight:600;">${x.late_days}d late</span>` : ""}</td>
+<td bgcolor="${bg}" style="background:${bg};padding:3px 8px 3px 0;vertical-align:middle;">${bar(r, x.start, x.actual_end || x.end, stageHex(x), 8, `${x.name} · ${x.status}`)}</td>
+</tr>`);
+      }
+      if (m.stages.length) rows.push(`<tr><td colspan="2" bgcolor="${bg}" style="background:${bg};height:6px;font-size:0;line-height:0;">&nbsp;</td></tr>`);
+    }
+  });
+
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e8f0;border-radius:10px;border-collapse:separate;overflow:hidden;">
+<tr><td width="${LABEL}" bgcolor="#f8fafc" style="width:${LABEL};background:#f8fafc;padding:6px 10px;font-size:10.5px;font-weight:600;color:#64748b;">Milestone</td>
+<td bgcolor="#f8fafc" style="background:#f8fafc;padding:0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed;"><tr>${head}</tr></table></td></tr>
+<tr><td style="font-size:0;">&nbsp;</td><td style="padding:2px 0 0;">${todayRow}</td></tr>
+${rows.join("\n")}
 </table>`;
+}
+
+function progressBar(done: number, total: number, hex: string): string {
+  if (!total) return "";
+  const p = Math.round((done / total) * 100);
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed;margin-top:8px;"><tr>${p > 0 ? `<td width="${p}%" bgcolor="${hex}" style="width:${p}%;background:${hex};height:6px;border-radius:3px;font-size:0;line-height:0;">&nbsp;</td>` : ""}${p < 100 ? `<td bgcolor="#e2e8f0" style="background:#e2e8f0;height:6px;border-radius:3px;font-size:0;line-height:0;">&nbsp;</td>` : ""}</tr></table>`;
 }
 
 function filtersLine(s: ReportSchedule, projectNames: string[]): string {
   const bits = [
-    projectNames.length ? `Projects: ${projectNames.join(", ")}` : "All projects",
+    projectNames.length ? projectNames.join(", ") : "All projects",
     s.filters.case_ids.length ? `${s.filters.case_ids.length} picked milestone${s.filters.case_ids.length === 1 ? "" : "s"}` : null,
     s.filters.owner_ids.length ? `${s.filters.owner_ids.length} owner${s.filters.owner_ids.length === 1 ? "" : "s"}` : null,
-    s.filters.include_closed ? "closed milestones included" : "milestones in progress",
+    s.filters.include_closed ? "closed included" : "milestones in progress",
   ].filter(Boolean);
   return bits.join(" · ");
 }
 
+function sectionTitle(text: string, sub?: string): string {
+  return `<tr><td style="padding:26px 24px 10px;"><div style="font-size:16px;font-weight:700;color:#0f172a;">${text}</div>${sub ? `<div style="font-size:12px;color:#64748b;margin-top:2px;">${sub}</div>` : ""}</td></tr>`;
+}
+
 export function renderReportHtml(s: ReportSchedule, d: ReportData, site: string, projectNames: string[]): string {
   const link = (path: string, text: string) => `<a href="${site}${path}" style="color:#2563eb;text-decoration:none;">${text}</a>`;
-  const parts: string[] = [];
   const behind = d.milestones.filter((m) => m.behind).length;
+  const done = d.milestones.filter((m) => m.status === "Closed").length;
+  const onTrack = d.milestones.length - behind - done - d.milestones.filter((m) => m.status === "Dropped").length;
   const overdue = d.tasks.filter((t) => t.bucket === "Overdue").length;
+  const out: string[] = [];
 
-  parts.push(`<p style="margin:0 0 4px;font-size:20px;font-weight:700;color:#0f172a;">${escapeHtml(s.name)}</p>
-<p style="margin:0 0 16px;font-size:13px;color:#64748b;">${escapeHtml(formatTenantDate(d.today))} · ${escapeHtml(filtersLine(s, projectNames))}</p>
-<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;"><tr>
-${[
-  ["Milestones", String(d.milestones.length), "#0f172a"],
-  ["Behind plan", String(behind), behind ? "#dc2626" : "#0f172a"],
-  ["Overdue tasks", String(overdue), overdue ? "#dc2626" : "#0f172a"],
-]
-  .map(([k, v, c]) => `<td style="padding:10px 16px;border:1px solid #e2e8f0;border-radius:8px;"><div style="font-size:12px;color:#64748b;">${k}</div><div style="font-size:20px;font-weight:700;color:${c};">${v}</div></td><td style="width:8px;"></td>`)
-  .join("")}
-</tr></table>`);
+  // Header band
+  out.push(`<tr><td bgcolor="#0f172a" style="background:#0f172a;padding:22px 24px;border-radius:14px 14px 0 0;">
+<div style="font-size:11px;letter-spacing:.08em;color:#93c5fd;font-weight:700;">LIAISON TRACKER</div>
+<div style="font-size:22px;font-weight:700;color:#ffffff;margin-top:4px;line-height:28px;">${escapeHtml(s.name)}</div>
+<div style="font-size:12.5px;color:#cbd5e1;margin-top:4px;">${escapeHtml(formatTenantDate(d.today))} · ${escapeHtml(filtersLine(s, projectNames))}</div>
+</td></tr>`);
 
-  if (s.sections.summary) {
-    parts.push(`<p style="margin:20px 0 8px;font-size:16px;font-weight:700;color:#0f172a;">Milestones</p>`);
-    parts.push(
-      d.milestones.length
-        ? table(
-            ["Milestone", "Project", "Owner", "Status", "Start", "Target", "Progress"],
-            d.milestones.map((m) => [
-              `${link(`/liaison/milestones/${m.id}`, escapeHtml(m.case_no))}<br><span style="color:#334155;">${escapeHtml(m.title)}</span>`,
-              escapeHtml(m.project),
-              escapeHtml(m.owner),
-              `${statusPill(m.status)}${m.behind ? `<br>${pill("Behind plan", STATUS_HEX.behind)}` : ""}`,
-              date(m.start),
-              date(m.end),
-              m.total ? `${m.done} of ${m.total} stages` : "No stages",
-            ])
-          )
-        : `<p style="font-size:13px;color:#64748b;">No milestones match this schedule.</p>`
+  // KPI tiles
+  const tile = (label: string, value: number, hex: string) =>
+    `<td class="tile" width="25%" style="width:25%;padding:0 4px;vertical-align:top;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e8f0;border-radius:10px;border-top:3px solid ${hex};"><tr><td style="padding:10px 12px;"><div style="font-size:11.5px;color:#64748b;">${label}</div><div style="font-size:24px;font-weight:800;color:${value && hex !== "#0f172a" ? hex : "#0f172a"};line-height:30px;">${value}</div></td></tr></table></td>`;
+  out.push(`<tr><td style="padding:18px 20px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+${tile("Milestones", d.milestones.length, "#0f172a")}${tile("On track", Math.max(0, onTrack), STATUS_HEX["in-progress"])}${tile("Behind plan", behind, STATUS_HEX.behind)}${tile("Overdue tasks", overdue, STATUS_HEX.behind)}
+</tr></table></td></tr>`);
+
+  const r = timelineRange(d);
+  if (s.sections.summary || s.sections.stages) {
+    out.push(sectionTitle("Milestone timeline", s.sections.stages ? "Each milestone with its stages. Red means behind plan." : "Red means behind plan."));
+    out.push(`<tr><td style="padding:0 24px 8px;">${legend()}</td></tr>`);
+    out.push(
+      `<tr><td style="padding:0 24px;">${
+        d.milestones.length && r ? timelineChart(d, r, s.sections.stages, link) : `<p style="font-size:13px;color:#64748b;margin:0;">${d.milestones.length ? "These milestones have no dates yet." : "No milestones match this schedule."}</p>`
+      }</td></tr>`
     );
   }
 
-  if (s.sections.stages) {
-    const withStages = d.milestones.filter((m) => m.stages.length);
-    if (withStages.length) parts.push(`<p style="margin:24px 0 8px;font-size:16px;font-weight:700;color:#0f172a;">Stages by milestone</p>`);
-    for (const m of withStages) {
-      parts.push(`<p style="margin:16px 0 6px;font-size:14px;font-weight:600;color:#0f172a;">${link(`/liaison/milestones/${m.id}`, escapeHtml(m.case_no))} · ${escapeHtml(m.title)} <span style="font-weight:400;color:#64748b;">· ${escapeHtml(m.owner)}</span></p>`);
-      parts.push(
-        table(
-          ["Step", "Stage", "Owner", "Planned", "Status"],
-          m.stages.map((x) => [
-            String(x.seq),
-            escapeHtml(x.name),
-            escapeHtml(x.owner),
-            `${date(x.start)} – ${date(x.end)}${x.actual_end ? `<br><span style="color:#64748b;">Done ${date(x.actual_end)}</span>` : ""}`,
-            `${statusPill(x.status)}${x.late_days ? `<br><span style="color:#dc2626;font-size:12px;">${x.late_days} day${x.late_days === 1 ? "" : "s"} late</span>` : ""}`,
-          ])
-        )
-      );
-    }
+  if (s.sections.summary && d.milestones.length) {
+    out.push(sectionTitle("Milestones"));
+    const cards = d.milestones.map((m) => {
+      const hex = milestoneHex(m);
+      const next = m.stages.find((x) => x.status !== "Done" && x.status !== "Skipped");
+      return `<tr><td style="padding:0 24px 10px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e8f0;border-left:4px solid ${hex};border-radius:10px;"><tr><td style="padding:12px 14px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+<td style="vertical-align:top;"><div style="font-size:12px;font-weight:700;">${link(`/liaison/milestones/${m.id}`, escapeHtml(m.case_no))} <span style="color:#64748b;font-weight:500;">· ${escapeHtml(m.project)}</span></div>
+<div style="font-size:14.5px;font-weight:700;color:#0f172a;margin-top:2px;line-height:19px;">${escapeHtml(m.title)}</div></td>
+<td style="vertical-align:top;text-align:right;white-space:nowrap;padding-left:8px;">${pill(milestoneState(m), hex)}</td>
+</tr></table>
+<div style="font-size:12px;color:#475569;margin-top:6px;line-height:18px;">Owner <b style="color:#0f172a;">${escapeHtml(m.owner)}</b> &nbsp;·&nbsp; ${date(m.start)} – ${date(m.end)}${m.total ? ` &nbsp;·&nbsp; ${m.done} of ${m.total} stages done` : " &nbsp;·&nbsp; No stages yet"}</div>
+${next ? `<div style="font-size:12px;color:#475569;margin-top:2px;">Now: <b style="color:#0f172a;">${escapeHtml(next.name)}</b>${next.end ? `, due ${date(next.end)}` : ""}${next.late_days ? ` <span style="color:#dc2626;font-weight:600;">· ${next.late_days} day${next.late_days === 1 ? "" : "s"} late</span>` : ""}</div>` : ""}
+${progressBar(m.done, m.total, hex)}
+</td></tr></table></td></tr>`;
+    });
+    out.push(cards.join("\n"));
   }
 
   if (s.sections.tasks) {
-    parts.push(`<p style="margin:24px 0 8px;font-size:16px;font-weight:700;color:#0f172a;">Tasks</p>`);
-    parts.push(
-      d.tasks.length
-        ? table(
-            ["Task", "Milestone", "Owner", "Priority", "Due", "Status"],
-            d.tasks.map((t) => [
-              `${link(`/liaison/tasks/${t.id}`, `T-${t.task_no}`)} ${escapeHtml(t.title)}`,
-              escapeHtml(t.milestone || "—"),
-              escapeHtml(t.owner),
-              pill(t.priority, PRIORITY_HEX[t.priority] || PRIORITY_HEX.Low),
-              `${date(t.due)}${t.bucket === "Overdue" ? `<br><span style="color:#dc2626;font-size:12px;">Overdue</span>` : ""}`,
-              statusPill(t.status),
-            ])
-          )
-        : `<p style="font-size:13px;color:#64748b;">No tasks match this schedule.</p>`
-    );
+    out.push(sectionTitle("Tasks", d.tasks.length ? `${overdue} overdue · ${d.tasks.filter((t) => t.bucket === "Due soon").length} due in the next 7 days` : undefined));
+    if (!d.tasks.length) out.push(`<tr><td style="padding:0 24px;"><p style="font-size:13px;color:#64748b;margin:0;">No tasks match this schedule.</p></td></tr>`);
+    for (const bucket of ["Overdue", "Due soon", "Open"] as const) {
+      const list = d.tasks.filter((t) => t.bucket === bucket);
+      if (!list.length) continue;
+      const hex = bucket === "Overdue" ? STATUS_HEX.behind : bucket === "Due soon" ? STATUS_HEX.waiting : STATUS_HEX["not-started"];
+      out.push(`<tr><td style="padding:4px 24px 12px;">
+<div style="font-size:12px;font-weight:700;color:${hex};margin-bottom:6px;">${bucket === "Due soon" ? "Due in the next 7 days" : bucket === "Open" ? "Other open tasks" : "Overdue"} (${list.length})</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e8f0;border-radius:10px;border-collapse:separate;">
+${list
+  .map(
+    (t, i) => `<tr><td style="padding:9px 12px;${i ? "border-top:1px solid #eef2f6;" : ""}vertical-align:top;">
+<div style="font-size:13px;color:#0f172a;line-height:18px;">${link(`/liaison/tasks/${t.id}`, `T-${t.task_no}`)} <b>${escapeHtml(t.title)}</b></div>
+<div style="font-size:11.5px;color:#64748b;margin-top:2px;">${escapeHtml(t.owner)}${t.milestone ? ` · ${escapeHtml(t.milestone)}` : ""} · Due <span style="color:${bucket === "Overdue" ? "#dc2626" : "#334155"};font-weight:600;">${date(t.due)}</span></div></td>
+<td style="padding:9px 12px;${i ? "border-top:1px solid #eef2f6;" : ""}text-align:right;vertical-align:top;white-space:nowrap;">${pill(t.priority, PRIORITY_HEX[t.priority] || PRIORITY_HEX.Low)} ${statusPill(t.status)}</td></tr>`
+  )
+  .join("\n")}
+</table></td></tr>`);
+    }
   }
 
-  parts.push(`<p style="margin:24px 0 0;font-size:12px;color:#94a3b8;">Sent by Chandak Workspace, Liaison Tracker. ${link("/liaison/timeline", "Open the timeline")} · ${link("/liaison/reports/schedules", "Manage this schedule")}</p>`);
+  out.push(`<tr><td style="padding:22px 24px 24px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#2563eb" style="background:#2563eb;border-radius:8px;"><a href="${site}/liaison/timeline" style="display:inline-block;padding:10px 18px;font-size:13.5px;font-weight:700;color:#ffffff;text-decoration:none;">Open the live timeline</a></td></tr></table>
+<div style="font-size:11.5px;color:#94a3b8;margin-top:14px;">Sent by Chandak Workspace, Liaison Tracker. ${link("/liaison/settings#email-reports", "Manage this schedule")}</div></td></tr>`);
 
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f1f5f9;"><tr><td align="center" style="padding:16px 8px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:960px;background:#ffffff;border-radius:12px;border:1px solid #e2e8f0;"><tr><td style="padding:20px 16px;overflow-x:auto;">
-${parts.join("\n")}
-</td></tr></table></td></tr></table></body></html>`;
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light">
+<style>@media (max-width:600px){.tile{display:inline-block!important;width:50%!important;box-sizing:border-box;padding-bottom:8px!important;}}</style></head>
+<body style="margin:0;padding:0;background:#eef2f7;font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;-webkit-text-size-adjust:100%;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eef2f7" style="background:#eef2f7;"><tr><td align="center" style="padding:20px 8px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="max-width:920px;background:#ffffff;border-radius:14px;border:1px solid #e2e8f0;">
+${out.join("\n")}
+</table></td></tr></table></body></html>`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -445,17 +571,22 @@ export function siteUrl(): string {
   return (process.env.NEXT_PUBLIC_SITE_URL || "https://chandakgroup.tech").replace(/\/+$/, "");
 }
 
+/** The email exactly as it would go out now: subject and HTML body. */
+export async function renderSchedule(s: ReportSchedule): Promise<{ subject: string; html: string }> {
+  const data = await buildReportData(s);
+  let projectNames: string[] = [];
+  if (s.filters.project_ids.length) {
+    const { data: ps } = await supabaseAdmin.from("liaison_projects").select("name").in("id", s.filters.project_ids);
+    projectNames = ((ps || []) as Row[]).map((p) => String(p.name));
+  }
+  return { subject: `${s.name} · ${formatTenantDate(data.today)}`, html: renderReportHtml(s, data, siteUrl(), projectNames) };
+}
+
 /** Builds and sends one schedule's report. Returns null when sent, else the error. */
 export async function sendSchedule(s: ReportSchedule, to: string[], cc: string[]): Promise<string | null> {
   try {
-    const data = await buildReportData(s);
-    let projectNames: string[] = [];
-    if (s.filters.project_ids.length) {
-      const { data: ps } = await supabaseAdmin.from("liaison_projects").select("name").in("id", s.filters.project_ids);
-      projectNames = ((ps || []) as Row[]).map((p) => String(p.name));
-    }
-    const html = renderReportHtml(s, data, siteUrl(), projectNames);
-    return await sendReportEmail(to, cc, `${s.name} · ${formatTenantDate(data.today)}`, html);
+    const { subject, html } = await renderSchedule(s);
+    return await sendReportEmail(to, cc, subject, html);
   } catch (e) {
     return e instanceof Error ? e.message : String(e);
   }

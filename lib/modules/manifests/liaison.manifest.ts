@@ -254,15 +254,6 @@ const liaisonManifest: ModuleManifest = {
           },
         },
         {
-          code: "LIAISON_REPORT_SCHEDULES",
-          name: "Email report schedules",
-          routePath: "/liaison/reports/schedules",
-          actions: {
-            view: ["LIAISON_REPORT_SCHEDULE"],
-            edit: ["LIAISON_REPORT_SCHEDULE"],
-          },
-        },
-        {
           code: "LIAISON_RECYCLE_BIN",
           name: "Recycle bin and permanent purge",
           routePath: "/liaison/recycle-bin",
@@ -299,6 +290,15 @@ const liaisonManifest: ModuleManifest = {
             create: ["LIAISON_MASTERS_CREATE"],
             edit: ["LIAISON_MASTERS"],
             delete: ["LIAISON_MASTERS_DELETE"],
+          },
+        },
+        {
+          code: "LIAISON_REPORT_SCHEDULES",
+          name: "Email report schedules",
+          routePath: "/liaison/settings",
+          actions: {
+            view: ["LIAISON_REPORT_SCHEDULE"],
+            edit: ["LIAISON_REPORT_SCHEDULE"],
           },
         },
         {

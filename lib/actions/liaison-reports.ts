@@ -7,6 +7,7 @@ import {
   cleanEmails,
   nextSend,
   readSchedules,
+  renderSchedule,
   sendSchedule,
   slotToSkip,
   withRun,
@@ -19,7 +20,7 @@ type Result<T> = { success: true; data: T } | { success: false; error: string };
 const ok = <T,>(data: T): Result<T> => ({ success: true, data });
 const fail = <T,>(error: string): Result<T> => ({ success: false, error });
 
-const PATH = "/liaison/reports/schedules";
+const PATH = "/liaison/settings";
 
 async function scheduleContext(): Promise<Result<LiaisonContext>> {
   const res = await getLiaisonContext();
@@ -171,4 +172,45 @@ export async function sendLiaisonReportSchedule(id: string, kind: "test" | "now"
   revalidatePath(PATH);
   if (e) return fail(`The email was not sent: ${e}`);
   return ok({ sentTo: kind === "test" ? to[0] : `${to.length + cc.length} ${to.length + cc.length === 1 ? "person" : "people"}` });
+}
+
+/** Preview of the email for the form as it is now, saved or not. Sends nothing. */
+export async function previewLiaisonReportSchedule(input: ScheduleInput): Promise<Result<{ subject: string; html: string; to: string[]; cc: string[] }>> {
+  const c = await scheduleContext();
+  if (!c.success) return c;
+  const ctx = c.data;
+  if (!input.sections?.summary && !input.sections?.stages && !input.sections?.tasks) return fail("Pick at least one part to include.");
+  const project_ids = (input.filters?.project_ids || []).map(String);
+  if (ctx.projectIds && (!project_ids.length || project_ids.some((id) => !ctx.projectIds!.includes(id)))) return fail("Pick the projects this report covers.");
+  const s: ReportSchedule = {
+    id: input.id || "preview",
+    name: String(input.name || "").trim() || "Liaison report",
+    active: true,
+    to: cleanEmails(input.to),
+    cc: cleanEmails(input.cc),
+    frequency: input.frequency,
+    days: input.days || [],
+    day_of_month: Number(input.day_of_month) || 1,
+    time: input.time || "09:00",
+    filters: {
+      project_ids,
+      owner_ids: (input.filters?.owner_ids || []).map(String),
+      case_ids: (input.filters?.case_ids || []).map(String),
+      include_closed: Boolean(input.filters?.include_closed),
+    },
+    sections: { summary: Boolean(input.sections.summary), stages: Boolean(input.sections.stages), tasks: Boolean(input.sections.tasks) },
+    tasks: { overdue: Boolean(input.tasks?.overdue), due_soon: Boolean(input.tasks?.due_soon), open: Boolean(input.tasks?.open) },
+    created_by: ctx.userId,
+    created_by_name: ctx.name,
+    updated_at: new Date().toISOString(),
+    last_slot: null,
+    last_sent_at: null,
+    history: [],
+  };
+  try {
+    const { subject, html } = await renderSchedule(s);
+    return ok({ subject, html, to: s.to, cc: s.cc });
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : String(e));
+  }
 }
