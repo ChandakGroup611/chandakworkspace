@@ -63,7 +63,14 @@ function expiryState(date?: string | null): { value: string; chip: string; tone:
   return { value: formatDate(date), chip: "Valid", tone: "ok" };
 }
 
-const STATUS_LABEL: Record<string, string> = { IN_STOCK: "Available", IN_SERVICE: "On route", MAINTENANCE: "In workshop", RESERVED: "Reserved" };
+const STATUS_LABEL: Record<string, string> = {
+  IN_STOCK: "Available",
+  IN_SERVICE: "On route",
+  MAINTENANCE: "In workshop",
+  RESERVED: "Reserved",
+  SOLD: "Sold",
+  DISPOSED: "Disposed",
+};
 
 function StatusTile({ label, value, chip, tone }: { label: string; value: string; chip: string; tone: Tone }) {
   return (
@@ -140,7 +147,7 @@ export function VehicleShowroom<T extends ShowroomVehicle>({
             top={
               <div className="flex items-center justify-between gap-2 px-4 pt-3.5">
                 <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium" style={{ background: "rgba(255,255,255,0.7)", color: STAGE_INK.text, border: `1px solid ${STAGE_INK.border}` }}>
-                  <span className="h-1.5 w-1.5 rounded-full" style={{ background: v.status === "MAINTENANCE" ? "#b45309" : v.status === "IN_SERVICE" ? "#15803d" : "#1d4ed8" }} aria-hidden />
+                  <span className="h-1.5 w-1.5 rounded-full" style={{ background: v.status === "SOLD" ? "#dc2626" : v.status === "DISPOSED" ? "#64748b" : v.status === "MAINTENANCE" ? "#b45309" : v.status === "IN_SERVICE" ? "#15803d" : "#1d4ed8" }} aria-hidden />
                   {STATUS_LABEL[v.status || ""] || v.status || "—"}
                 </span>
                 <span className="text-[12px] tabular-nums" style={{ color: STAGE_INK.muted }}>{i + 1} / {count}</span>

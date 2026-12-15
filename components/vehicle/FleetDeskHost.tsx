@@ -1919,6 +1919,15 @@ export default function FleetDeskHost({
   const pdfPreviewSrc = useMemo(() => {
     if (!previewAttachment?.file_url) return "";
     const url = previewAttachment.file_url;
+    const docId = String(previewAttachment.id || "");
+    if (
+      docId &&
+      !docId.startsWith("temp-") &&
+      !docId.startsWith("vdoc-temp-") &&
+      (url.startsWith("http://") || url.startsWith("https://"))
+    ) {
+      return `/api/vehicle/document-content?id=${encodeURIComponent(docId)}&stream=1`;
+    }
     if (url.startsWith("data:application/pdf")) {
       try {
         const parts = url.split(",");
@@ -1935,7 +1944,30 @@ export default function FleetDeskHost({
       }
     }
     return url;
-  }, [previewAttachment?.file_url]);
+  }, [previewAttachment?.file_url, previewAttachment?.id]);
+
+  const getVehicleStatusMeta = (status?: string | null): { label: string; tone: string } => {
+    const code = String(status || "").trim().toUpperCase();
+    switch (code) {
+      case "IN_STOCK":
+        return { label: "Available", tone: "bg-info-soft text-info-text border-info-border" };
+      case "IN_SERVICE":
+        return { label: "On route", tone: "bg-success-soft text-success-text border-success-border" };
+      case "MAINTENANCE":
+        return { label: "In workshop", tone: "bg-warning-soft text-warning-text border-warning-border" };
+      case "RESERVED":
+        return { label: "Reserved", tone: "bg-accent-soft text-accent-soft-text border-border" };
+      case "SOLD":
+        return { label: "Sold", tone: "bg-danger-soft text-danger-text border-danger-border" };
+      case "DISPOSED":
+        return { label: "Disposed", tone: "bg-muted text-muted-foreground border-border" };
+      default:
+        return {
+          label: code ? code.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase()) : "Unknown",
+          tone: "bg-muted text-muted-foreground border-border",
+        };
+    }
+  };
 
   useEffect(() => {
     return () => {
@@ -13459,7 +13491,7 @@ export default function FleetDeskHost({
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-1.5 shrink-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <AppButton
                                 variant="outline"
                                 size="sm"
@@ -14172,15 +14204,14 @@ export default function FleetDeskHost({
                             </div>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
-                              veh.status === "IN_STOCK"
-                                ? "bg-info-soft text-info-text border-info/30"
-                                : veh.status === "IN_SERVICE"
-                                ? "bg-success-soft text-success-text border-success/30"
-                                : "bg-warning-soft text-warning-text border-warning/30"
-                            }`}>
-                              {veh.status === "IN_STOCK" ? "Ready" : veh.status === "IN_SERVICE" ? "On Route" : veh.status}
-                            </span>
+                            {(() => {
+                              const st = getVehicleStatusMeta(veh.status);
+                              return (
+                                <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${st.tone}`}>
+                                  {st.label}
+                                </span>
+                              );
+                            })()}
                             <div className="flex items-center gap-1">
                               <AppButton aria-label="Renew insurance policy"
                                 variant="outline"
@@ -14653,6 +14684,8 @@ export default function FleetDeskHost({
                     <option value="IN_SERVICE">On route / in service</option>
                     <option value="MAINTENANCE">In workshop / maintenance</option>
                     <option value="RESERVED">Reserved</option>
+                    <option value="SOLD">Sold</option>
+                    <option value="DISPOSED">Disposed</option>
                   </select>
                 </div>
               }
@@ -14742,8 +14775,7 @@ export default function FleetDeskHost({
                 {pagedVehicles.map((veh) => {
                   const vDocs = computeVehicleAggregatedDocs(veh, maintenance, parts, trips, drivers);
                   const open = (tab: any) => { setViewingVehicle(veh); setVehicleDossierTab(tab); };
-                  const statusTone = veh.status === "IN_SERVICE" ? "bg-success-soft text-success-text border-success-border" : veh.status === "IN_STOCK" ? "bg-info-soft text-info-text border-info-border" : "bg-warning-soft text-warning-text border-warning-border";
-                  const statusLabel = veh.status === "IN_STOCK" ? "Available" : veh.status === "IN_SERVICE" ? "On route" : veh.status === "RESERVED" ? "Reserved" : "In workshop";
+                  const { label: statusLabel, tone: statusTone } = getVehicleStatusMeta(veh.status);
                   const expiry = (d?: string | null) => {
                     if (!d) return { text: "—", cls: "text-muted" };
                     const days = Math.ceil((new Date(d).getTime() - Date.now()) / 86400000);
@@ -15269,15 +15301,14 @@ export default function FleetDeskHost({
 
                           {/* 9. Operational Status */}
                           <AppTableCell className="p-3.5 text-center">
-                            <span className={`px-2.5 py-1 rounded-full text-xs font-semibold inline-block border ${
-                              veh.status === "IN_STOCK"
-                                ? "bg-info-soft text-info-text border-info/30"
-                                : veh.status === "IN_SERVICE"
-                                ? "bg-success-soft text-success-text border-success/30"
-                                : "bg-warning-soft text-warning-text border-warning/30"
-                            }`}>
-                              {veh.status === "IN_STOCK" ? "Available in Depot" : veh.status === "IN_SERVICE" ? "Active on Route" : "In Workshop"}
-                            </span>
+                            {(() => {
+                              const st = getVehicleStatusMeta(veh.status);
+                              return (
+                                <span className={`px-2.5 py-1 rounded-full text-xs font-semibold inline-block border ${st.tone}`}>
+                                  {st.label}
+                                </span>
+                              );
+                            })()}
                           </AppTableCell>
 
                           {/* 10. Actions Column */}
@@ -16398,7 +16429,7 @@ export default function FleetDeskHost({
                           )}
                         </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           {doc.file_url || (doc as any).has_file ? (
                             <>
                               <AppButton
@@ -19943,6 +19974,8 @@ export default function FleetDeskHost({
                       <option value="IN_SERVICE">On route / in service</option>
                       <option value="MAINTENANCE">In workshop / maintenance</option>
                       <option value="RESERVED">Reserved</option>
+                      <option value="SOLD">Sold</option>
+                      <option value="DISPOSED">Disposed</option>
                     </select>
                   </div>
                   <div>
@@ -22953,7 +22986,7 @@ export default function FleetDeskHost({
                                     </div>
                                   </div>
 
-                                  <div className="flex items-center gap-1.5 shrink-0">
+                                  <div className="flex flex-wrap items-center gap-1.5">
                                     <AppButton
                                       type="button"
                                       variant="outline"
@@ -28331,14 +28364,8 @@ export default function FleetDeskHost({
       {viewingVehicle && !isEditVehicleOpen && !isAddMaintenanceOpen && !isEditMaintenanceOpen && !isDispatchTripOpen && !isAddPartOpen && !isEditPartOpen && !isRenewPartOpen && !isRenewPolicyModalOpen && !isPolicyHistoryModalOpen && !isRenewPucModalOpen && !isPucHistoryModalOpen && !isSpecHistoryModalOpen && !isAddEntitlementModalOpen && !isRedeemEntitlementModalOpen && !isAddDriverOpen && !isEditDriverOpen && !editModalDoc && !isRecordSaleModalOpen && !viewingSale && (
         <WorkingDocumentLayout
           title={`Vehicle Master Dossier: ${viewingVehicle.registration_number}`}
-          badge={viewingVehicle.status}
-          badgeColor={
-            viewingVehicle.status === "IN_STOCK"
-              ? "bg-info-soft text-info-text border-info/30"
-              : viewingVehicle.status === "IN_SERVICE"
-              ? "bg-success-soft text-success-text border-success/30"
-              : "bg-warning-soft text-warning-text border-warning/30"
-          }
+          badge={getVehicleStatusMeta(viewingVehicle.status).label}
+          badgeColor={getVehicleStatusMeta(viewingVehicle.status).tone}
           category="Fleet Operations & Asset Management"
           icon={Car}
           iconBg="bg-accent-soft text-theme-btn-primary border-theme-btn-primary/25"
@@ -28856,15 +28883,14 @@ export default function FleetDeskHost({
                   <div className="p-3.5 rounded-xl border border-border bg-surface space-y-1">
                     <span className="text-xs font-bold text-muted-foreground">Operational Status</span>
                     <div>
-                      <span className={`px-2 py-0.5 rounded text-[11px] font-semibold border inline-block ${
-                        viewingVehicle.status === "IN_STOCK"
-                          ? "bg-info-soft text-info-text border-info/30"
-                          : viewingVehicle.status === "IN_SERVICE"
-                          ? "bg-success-soft text-success-text border-success/30"
-                          : "bg-warning-soft text-warning-text border-warning/30"
-                      }`}>
-                        {viewingVehicle.status}
-                      </span>
+                      {(() => {
+                        const st = getVehicleStatusMeta(viewingVehicle.status);
+                        return (
+                          <span className={`px-2 py-0.5 rounded text-[11px] font-semibold border inline-block ${st.tone}`}>
+                            {st.label}
+                          </span>
+                        );
+                      })()}
                     </div>
                   </div>
                   <div className="p-3.5 rounded-xl border border-border bg-surface space-y-1">
@@ -30100,7 +30126,7 @@ export default function FleetDeskHost({
                                                 <span className="font-medium text-foreground truncate max-w-[110px] text-[11px]" title={att.file_name}>
                                                   {att.file_name}
                                                 </span>
-                                                <div className="flex items-center gap-1.5 shrink-0">
+                                                <div className="flex flex-wrap items-center gap-1.5">
                                                   <button
                                                     type="button"
                                                     onClick={() => handleViewAttachment({
@@ -32382,7 +32408,7 @@ export default function FleetDeskHost({
                                 </div>
                               </div>
 
-                              <div className="flex items-center gap-1.5 shrink-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
                                 <AppButton aria-label="View / preview document"
                                   type="button"
                                   variant="ghost"
@@ -32678,7 +32704,7 @@ export default function FleetDeskHost({
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {previewAttachment.file_type?.startsWith("image/") && (
                   <>
                     <AppButton aria-label="Zoom out"
@@ -32715,6 +32741,20 @@ export default function FleetDeskHost({
                       <RotateCw className="h-3.5 w-3.5" />
                     </AppButton>
                   </>
+                )}
+
+                {previewAttachment.file_url && (
+                  <AppButton
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => window.open(pdfPreviewSrc || previewAttachment.file_url || "", "_blank", "noopener,noreferrer")}
+                    className="gap-1 text-xs h-8 font-semibold"
+                    title="Open in new tab"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Open</span>
+                  </AppButton>
                 )}
 
                 <AppButton

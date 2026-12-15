@@ -150,6 +150,76 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    const isStream = searchParams.get("stream") === "1";
+    const isDownload = searchParams.get("download") === "1" || searchParams.get("download") === "true";
+
+    if (isStream) {
+      const rawUrl = String(docData.file_url || "").trim();
+      if (!rawUrl) {
+        return NextResponse.json({ success: false, error: "File content unavailable" }, { status: 404 });
+      }
+
+      let fileBytes: Uint8Array | null = null;
+      let resolvedMime = resolveMimeFromName(docData.file_name);
+
+      if (rawUrl.startsWith("storage:")) {
+        const parts = rawUrl.replace("storage:", "").split(":");
+        const bucket = parts[0];
+        const storagePath = parts.slice(1).join(":");
+        const { data: blobData, error: dlErr } = await supabaseAdmin.storage.from(bucket).download(storagePath);
+        if (dlErr || !blobData) {
+          return NextResponse.json({ success: false, error: dlErr?.message || "File not found in storage" }, { status: 404 });
+        }
+        fileBytes = new Uint8Array(await blobData.arrayBuffer());
+      } else if (rawUrl.startsWith("data:")) {
+        const commaIdx = rawUrl.indexOf(",");
+        if (commaIdx === -1) {
+          return NextResponse.json({ success: false, error: "Invalid data URI" }, { status: 400 });
+        }
+        const meta = rawUrl.slice(5, commaIdx);
+        const body = rawUrl.slice(commaIdx + 1);
+        const dataMime = meta.split(";")[0]?.trim();
+        if (dataMime && dataMime.includes("/") && !dataMime.includes("octet-stream")) {
+          resolvedMime = dataMime;
+        }
+        fileBytes = new Uint8Array(Buffer.from(body, "base64"));
+      } else if (rawUrl.startsWith("https://")) {
+        let allowedHost = false;
+        try {
+          const parsed = new URL(rawUrl);
+          const host = parsed.hostname.toLowerCase();
+          allowedHost =
+            host.endsWith(".supabase.co") ||
+            host === "chandakgroup.tech" ||
+            host.endsWith(".chandakgroup.com");
+        } catch {
+          allowedHost = false;
+        }
+        if (!allowedHost) {
+          return NextResponse.json({ success: false, error: "Untrusted external file host" }, { status: 403 });
+        }
+        const upstream = await fetch(rawUrl);
+        if (!upstream.ok) {
+          return NextResponse.json({ success: false, error: "Upstream file unavailable" }, { status: 502 });
+        }
+        fileBytes = new Uint8Array(await upstream.arrayBuffer());
+      } else {
+        return NextResponse.json({ success: false, error: "Unsupported file source" }, { status: 404 });
+      }
+
+      const safeFileName = String(docData.file_name || "document.pdf").replace(/[\r\n"\\\/]+/g, "_");
+      return new NextResponse(Buffer.from(fileBytes), {
+        status: 200,
+        headers: {
+          "Content-Type": resolvedMime,
+          "Content-Disposition": `${isDownload ? "attachment" : "inline"}; filename="${safeFileName}"`,
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff",
+          "X-Frame-Options": "SAMEORIGIN",
+        },
+      });
+    }
+
     let resolvedUrl = docData.file_url || "";
     if (resolvedUrl.startsWith("storage:")) {
       const parts = resolvedUrl.replace("storage:", "").split(":");

@@ -136,6 +136,7 @@ const nextConfig = {
               "font-src 'self' data: https://fonts.gstatic.com",
               "img-src 'self' data: blob: https://*.supabase.co https://chandakgroup.tech https://lh3.googleusercontent.com",
               "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://chandakgroup.tech",
+              "frame-src 'self' blob: https://*.supabase.co https://chandakgroup.tech",
               "frame-ancestors 'self'",
               "object-src 'none'",
               "base-uri 'self'",
