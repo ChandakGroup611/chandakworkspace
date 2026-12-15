@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState, useTransition } from "react";
+import React, { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { Eye, Mail, Pause, Pencil, Play, Plus, Send, Trash2, X } from "lucide-react";
@@ -130,33 +130,6 @@ function EmailChips({ label, value, onChange, people }: { label: string; value: 
   );
 }
 
-function Picks({ label, hint, value, onChange, options, allText }: { label: string; hint?: string; value: string[]; onChange: (v: string[]) => void; options: Opt[]; allText: string }) {
-  const left = options.filter((o) => !value.includes(o.id));
-  return (
-    <Field label={label} hint={hint}>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {value.length === 0 && <span className="text-[13px] text-muted">{allText}</span>}
-        {value.map((id) => (
-          <span key={id} className="inline-flex items-center gap-1 rounded-full border border-border bg-sunken py-0.5 pl-3 pr-1 text-[12.5px]">
-            {options.find((o) => o.id === id)?.label || "Removed"}
-            <button type="button" aria-label="Remove" onClick={() => onChange(value.filter((x) => x !== id))} className="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-surface-hover">
-              <X className="h-3 w-3" />
-            </button>
-          </span>
-        ))}
-      </div>
-      {left.length > 0 && (
-        <select aria-label={`Add to ${label}`} className={`${fieldClass} mt-2`} value="" onChange={(e) => e.target.value && onChange([...value, e.target.value])}>
-          <option value="">Add…</option>
-          {left.map((o) => (
-            <option key={o.id} value={o.id}>{o.label}</option>
-          ))}
-        </select>
-      )}
-    </Field>
-  );
-}
-
 function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 text-[13.5px]">
@@ -179,11 +152,6 @@ function ScheduleForm({ initial, lookups, onDone }: { initial: ScheduleInput; lo
       setPreview(res.data);
     });
   const set = (patch: Partial<ScheduleInput>) => setF((x) => ({ ...x, ...patch }));
-  const cases = useMemo(
-    () => lookups.cases.filter((c) => !f.filters.project_ids.length || f.filters.project_ids.includes(c.project_id)),
-    [lookups.cases, f.filters.project_ids]
-  );
-  const owners = lookups.people.map((p) => ({ id: p.id, label: p.name }));
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -252,15 +220,9 @@ function ScheduleForm({ initial, lookups, onDone }: { initial: ScheduleInput; lo
         <p className="text-[12.5px] text-muted">{whenText(f)}</p>
       </div>
 
-      <div className="space-y-3">
-        <p className="text-[13px] font-semibold text-foreground">Which milestones</p>
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Picks label="Projects" value={f.filters.project_ids} onChange={(project_ids) => set({ filters: { ...f.filters, project_ids, case_ids: f.filters.case_ids.filter((id) => !project_ids.length || project_ids.includes(lookups.cases.find((c) => c.id === id)?.project_id || "")) } })} options={lookups.projects} allText="All projects" />
-          <Picks label="Milestone owners" value={f.filters.owner_ids} onChange={(owner_ids) => set({ filters: { ...f.filters, owner_ids } })} options={owners} allText="Any owner" />
-          <Picks label="Only these milestones" value={f.filters.case_ids} onChange={(case_ids) => set({ filters: { ...f.filters, case_ids } })} options={cases} allText="All milestones" />
-        </div>
-        <Check label="Include closed and dropped milestones" checked={f.filters.include_closed} onChange={(include_closed) => set({ filters: { ...f.filters, include_closed } })} />
-      </div>
+      <p className="rounded-lg border border-border bg-sunken/50 p-3 text-[12.5px] text-subtle">
+        The email covers every milestone you can see, closed ones too. People who open it filter by project, owner and status on the linked page.
+      </p>
 
       <div className="space-y-2">
         <p className="text-[13px] font-semibold text-foreground">What the email shows</p>
@@ -356,9 +318,7 @@ export function ReportSchedulesClient({ schedules, me, lookups }: { schedules: S
                   {s.cc.length > 0 && <> · CC {s.cc.join(", ")}</>}
                 </p>
                 <p className="text-[12.5px] text-muted">
-                  {s.filters.project_ids.length ? s.filters.project_ids.map(projectName).join(", ") : "All projects"}
-                  {s.filters.case_ids.length > 0 && ` · ${s.filters.case_ids.length} milestone${s.filters.case_ids.length === 1 ? "" : "s"}`}
-                  {s.filters.owner_ids.length > 0 ? ` · Only milestones owned by ${s.filters.owner_ids.map((id) => lookups.people.find((p) => p.id === id)?.name || "a removed user").join(", ")}` : " · All owners"}
+                  Every milestone, closed too{s.filters.project_ids.length ? ` · ${s.filters.project_ids.map(projectName).join(", ")}` : ""}
                 </p>
                 <p className="text-[12.5px] text-muted">
                   {s.next_send ? `Next: ${fmtDate(s.next_send.slice(0, 10))}, ${to12h(s.next_send.slice(11))}` : "Not scheduled"}
