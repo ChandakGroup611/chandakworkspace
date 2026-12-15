@@ -55,7 +55,7 @@ const blank = (): ScheduleInput => ({
   days: [1],
   day_of_month: 1,
   time: "09:00",
-  filters: { project_ids: [], owner_ids: [], case_ids: [], include_closed: false },
+  filters: { project_ids: [], owner_ids: [], case_ids: [], include_closed: true },
   sections: { summary: true, stages: true, tasks: true },
   tasks: { overdue: true, due_soon: true, open: false },
 });

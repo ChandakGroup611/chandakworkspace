@@ -534,7 +534,8 @@ export function CaseTimelinePanel({ timelines, calendar, title = "Timeline chart
 /** readOnly: a copy opened without a login (email report link): nothing links into the app. */
 export function TimelineExplorer({ timelines, calendar, readOnly = false }: { timelines: CaseTimelineData[]; calendar?: WorkCalendar; readOnly?: boolean }) {
   const [view, setView] = useState<"milestones" | "stages" | "tasks">("milestones");
-  const [caseScope, setCaseScope] = useState<"open" | "all">("open");
+  // Closed milestones show too (in green), so the chart tells the whole story; "In progress only" narrows it.
+  const [caseScope, setCaseScope] = useState<"open" | "all">("all");
   const [project, setProject] = useState("");
   const [owner, setOwner] = useState("");
   const cases = timelines.filter((t) => t.id !== "tasks");
@@ -573,8 +574,8 @@ export function TimelineExplorer({ timelines, calendar, readOnly = false }: { ti
         {view !== "tasks" && (
           <div className="flex flex-wrap gap-2">
             <select aria-label="Milestones" value={caseScope} onChange={(e) => setCaseScope(e.target.value as "open" | "all")} className={fieldCls}>
-              <option value="open">Milestones in progress</option>
               <option value="all">All milestones, closed too</option>
+              <option value="open">Milestones in progress</option>
             </select>
             <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className={fieldCls}>
               <option value="">Any project</option>
