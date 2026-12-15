@@ -158,14 +158,9 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
           ["Open tasks", String(openTasks.length)],
           ["Started", fmtDate(c.start_date as string | null)],
           ["Target", c.target_date ? <DueDateCell key="t" value={c.target_date} done={c.status === "Closed" || c.status === "Dropped"} extension={extractDateExtension(c)} /> : "—"],
+          ...(c.route ? [["Route", <span key="r" className="font-semibold">{String(c.route)}</span>] as [string, React.ReactNode]] : []),
         ]}
-      >
-        {c.route ? (
-          <p className="mt-4 border-t border-border pt-4 text-[13px] text-subtle">
-            Route: <span className="font-semibold text-foreground">{String(c.route)}</span>
-          </p>
-        ) : null}
-      </RecordHero>
+      />
 
       {d.stages.length > 0 && (
         <MilestoneTracker

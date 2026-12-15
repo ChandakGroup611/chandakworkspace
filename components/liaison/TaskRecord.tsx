@@ -230,7 +230,7 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
         ]}
       >
         {detail.can_edit && (
-          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-2.5">
+          <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2">
             <span className="shrink-0 text-[12px] text-muted">Status</span>
             {TASK_STATUSES.map((s) => (
               <button

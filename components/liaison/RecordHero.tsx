@@ -28,39 +28,39 @@ export function RecordHero({
   children?: React.ReactNode;
 }) {
   return (
-    <section className="relative rounded-2xl border border-border bg-surface shadow-xs">
-      <div className="absolute inset-x-0 top-0 h-1 rounded-t-2xl bg-gradient-to-r from-primary via-primary/70 to-accent" aria-hidden />
-      <div className="p-3.5 sm:p-4">
-        <div className="flex flex-wrap items-center gap-3">
-        <BackButton fallback={[...crumbs].reverse().find((c) => c.href)?.href || "/liaison"} />
-        <nav aria-label="Path" className="flex min-w-0 flex-wrap items-center gap-1 text-[12.5px] text-muted">
-          {crumbs.map((c, i) => (
-            <React.Fragment key={`${c.label}-${i}`}>
-              {i > 0 && <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden />}
-              {c.href ? (
-                <Link href={c.href} className="max-w-[16rem] truncate hover:text-foreground hover:underline">
-                  {c.label}
-                </Link>
-              ) : (
-                <span className="max-w-[16rem] truncate font-medium text-subtle">{c.label}</span>
-              )}
-            </React.Fragment>
-          ))}
-        </nav>
-        </div>
-        <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0">
-            <h1 className="text-[22px] font-bold leading-tight text-heading sm:text-[24px]">{title}</h1>
-            {chips && <div className="mt-2 flex flex-wrap items-center gap-2">{chips}</div>}
+    <section className="relative rounded-xl border border-border bg-surface shadow-xs">
+      <div className="absolute inset-x-0 top-0 h-0.5 rounded-t-xl bg-gradient-to-r from-primary via-primary/70 to-accent" aria-hidden />
+      <div className="px-3.5 py-2.5 sm:px-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+            <BackButton fallback={[...crumbs].reverse().find((c) => c.href)?.href || "/liaison"} />
+            <nav aria-label="Path" className="flex min-w-0 flex-wrap items-center gap-1 text-[12.5px] text-muted">
+              {crumbs.map((c, i) => (
+                <React.Fragment key={`${c.label}-${i}`}>
+                  {i > 0 && <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+                  {c.href ? (
+                    <Link href={c.href} className="max-w-[16rem] truncate hover:text-foreground hover:underline">
+                      {c.label}
+                    </Link>
+                  ) : (
+                    <span className="max-w-[16rem] truncate font-medium text-subtle">{c.label}</span>
+                  )}
+                </React.Fragment>
+              ))}
+            </nav>
           </div>
           {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
         </div>
+        <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+          <h1 className="min-w-0 text-[19px] font-bold leading-tight text-heading sm:text-[20px]">{title}</h1>
+          {chips && <div className="flex flex-wrap items-center gap-2">{chips}</div>}
+        </div>
         {facts && facts.length > 0 && (
-          <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-border pt-3 sm:grid-cols-3 lg:grid-cols-5">
+          <dl className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-border pt-2 text-[13px]">
             {facts.map(([k, v]) => (
-              <div key={k} className="min-w-0">
-                <dt className="text-[12px] text-muted">{k}</dt>
-                <dd className="mt-0.5 truncate text-[13.5px] font-medium text-foreground">{v}</dd>
+              <div key={k} className="flex min-w-0 max-w-full items-baseline gap-1.5">
+                <dt className="shrink-0 text-[12px] text-muted">{k}</dt>
+                <dd className="min-w-0 truncate font-medium text-foreground">{v}</dd>
               </div>
             ))}
           </dl>
