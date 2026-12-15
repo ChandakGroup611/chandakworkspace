@@ -1524,7 +1524,7 @@ export function MilestoneTracker({
                                   d.isToday
                                     ? "bg-primary font-bold text-primary-foreground"
                                     : d.isHoliday
-                                      ? "bg-danger-soft text-danger-text"
+                                      ? "bg-warning-soft text-warning-text"
                                       : d.isOff
                                         ? "bg-sunken text-muted"
                                         : "bg-surface text-foreground"

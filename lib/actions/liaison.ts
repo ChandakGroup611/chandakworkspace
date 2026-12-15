@@ -233,6 +233,30 @@ export async function saveLiaisonSettings(patch: Partial<Pick<LiaisonSettings, "
   return ok(after);
 }
 
+/** Open stages whose planned window runs over a holiday from today on: the plan to check after adding a holiday. */
+export async function getLiaisonHolidayImpact(): Promise<Result<{ date: string; case_id: string; case_no: string; seq: number; name: string }[]>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  const settings = await readSettings();
+  const today = todayIST();
+  const upcoming = settings.holidays.filter((h) => h >= today);
+  if (!upcoming.length) return ok([]);
+  const { data, error } = await supabaseAdmin
+    .from("liaison_case_stages")
+    .select("case_id, seq, name, status, planned_start, planned_end, case:liaison_cases!inner(case_no, status, is_deleted)")
+    .not("status", "in", "(Done,Skipped)")
+    .lte("planned_start", upcoming[upcoming.length - 1])
+    .gte("planned_end", upcoming[0]);
+  if (error) return fail(error.message);
+  const out: { date: string; case_id: string; case_no: string; seq: number; name: string }[] = [];
+  for (const r of (data || []) as Record<string, unknown>[]) {
+    const c = (Array.isArray(r.case) ? r.case[0] : r.case) as { case_no: string; status: string; is_deleted: boolean } | null;
+    if (!c || c.is_deleted || c.status === "Closed" || c.status === "Dropped") continue;
+    for (const h of upcoming) if (String(r.planned_start) <= h && h <= String(r.planned_end)) out.push({ date: h, case_id: String(r.case_id), case_no: c.case_no, seq: Number(r.seq), name: String(r.name) });
+  }
+  return ok(out.sort((a, b) => (a.date + a.case_no).localeCompare(b.date + b.case_no) || a.seq - b.seq));
+}
+
 /** True when this task must be approved before it is done: the task asks for it, or settings make approval mandatory. */
 function approvalRequired(task: { needs_approval?: boolean | null }, settings: LiaisonSettings): boolean {
   return settings.approval_mandatory || Boolean(task.needs_approval);
