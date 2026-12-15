@@ -145,6 +145,11 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
                 {d.can_delete_case && <DeleteMilestoneButton caseId={c.id} caseNo={c.case_no} title={c.title} />}
               </MoreMenu>
             )}
+            {d.can_edit_case && d.stages.length > 0 && !["Closed", "Dropped"].includes(c.status) && (
+              <Link href={`/liaison/milestones/${c.id}/edit`} className="inline-flex h-10 items-center gap-2 rounded-md border border-border bg-surface px-3 text-[14px] font-medium text-foreground hover:bg-surface-hover sm:h-9">
+                <Plus className="h-4 w-4" /> Add stage
+              </Link>
+            )}
             {canAddTask && !["Closed", "Dropped"].includes(c.status) && (
               <Link href={`/liaison/tasks/new?project=${c.project_id}&case=${c.id}`} className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
                 <Plus className="h-4 w-4" /> Add task

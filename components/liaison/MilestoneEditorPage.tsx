@@ -585,9 +585,31 @@ export function MilestoneEditorPage({
               <p className="text-[12.5px] text-muted">Each stage becomes a task for the person doing it. A stage that needs approval goes to the approver first, and its task is made once approved.</p>
             </div>
             {d.stages.length === 0 && (
-              <p className="rounded-lg border border-border bg-sunken/50 px-3 py-2.5 text-[13px] text-subtle">
-                No stages yet. You can save the milestone now and add its stages later from Edit stages and plan.
-              </p>
+              <div className="rounded-lg border border-border bg-sunken/50 p-3.5">
+                <p className="text-[13px] text-subtle">
+                  No stages yet. Add your own stages for this case, or fill them from a saved route and change what you need. You can also save now and add stages later.
+                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <AppButton variant="secondary" leftIcon={<Plus className="h-4 w-4" />} onClick={addStage}>
+                    Add stage manually
+                  </AppButton>
+                  {orderedTemplates.length > 0 && (
+                    <select
+                      aria-label="Fill stages from a saved route"
+                      className={`${fieldClass} sm:w-72`}
+                      value=""
+                      onChange={(e) => copyFromTemplate(e.target.value)}
+                    >
+                      <option value="">Or fill from a saved route…</option>
+                      {orderedTemplates.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              </div>
             )}
             <ol className="space-y-2.5">
               {d.stages.map((x, i) => {
@@ -850,9 +872,11 @@ export function MilestoneEditorPage({
                 );
               })}
             </ol>
-            <AppButton className="mt-3" variant="outline" leftIcon={<Plus className="h-4 w-4" />} onClick={addStage}>
-              Add stage
-            </AppButton>
+            {d.stages.length > 0 && (
+              <AppButton className="mt-3" variant="outline" leftIcon={<Plus className="h-4 w-4" />} onClick={addStage}>
+                Add stage
+              </AppButton>
+            )}
           </section>
           )}
 
