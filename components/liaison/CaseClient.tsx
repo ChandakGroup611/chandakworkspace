@@ -925,6 +925,16 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
   const canAddStage = detail.can_add_stage;
   const canDeleteStage = detail.can_delete_stage;
 
+  // "Add stage" in the milestone header links here with ?add=stage, which opens the same dialog.
+  useEffect(() => {
+    if (!canAddStage) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("add") !== "stage") return;
+    setEditing("new");
+    url.searchParams.delete("add");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }, [canAddStage]);
+
   const act = (id: string, patch: { status?: string; approve?: boolean }, msg: string) =>
     start(async () => {
       const res = await updateLiaisonStage(id, patch);

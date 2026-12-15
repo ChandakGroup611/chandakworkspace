@@ -106,7 +106,7 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
                     </div>
                     <div className="flex min-w-0 items-center gap-2">
                       <MiniTrack track={c.track} />
-                      <span className="shrink-0 text-[12px] tabular-nums text-muted">{c.stages_done}/{c.stages_total}</span>
+                      {c.stages_total > 0 && <span className="shrink-0 text-[12px] tabular-nums text-muted">{c.stages_done}/{c.stages_total}</span>}
                     </div>
                     <div className="min-w-0">
                       <p className="truncate text-[13.5px] font-semibold text-foreground">{closed ? `Milestone ${c.status.toLowerCase()}` : c.current_stage ? `Step ${c.current_stage}` : c.stages_total ? "All steps closed" : "No stages yet"}</p>
@@ -144,7 +144,7 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
 
 /** Mini step tracker for a list row: a dot per step, filled up to where the milestone is, ◆ for key milestones. */
 function MiniTrack({ track }: { track: CaseRow["track"] }) {
-  if (!track.length) return <span className="text-[12px] text-muted">No steps</span>;
+  if (!track.length) return <span className="text-[12px] text-muted">—</span>;
   // Long routes: show a window of 8 steps around the current one, with the hidden counts either side.
   const MAX = 8;
   const cur = Math.max(0, track.findIndex((t) => t.current));
