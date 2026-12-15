@@ -155,8 +155,17 @@ export function Gantt({
 
   const off = new Set(calendar?.weekly_off ?? []);
   const holidays = new Set(calendar?.holidays ?? []);
-  const isOff = (d: string) => off.has(new Date(toUTC(d)).getUTCDay()) || holidays.has(d);
-  const holidaysShown = scale === "day" && cols.some((c) => holidays.has(c.start));
+  const isWeeklyOff = (d: string) => off.has(new Date(toUTC(d)).getUTCDay());
+  const isOff = (d: string) => isWeeklyOff(d) || holidays.has(d);
+  // Holidays inside the chart's period, by column, so week and month views can flag them too.
+  const holidaysInView = Array.from(holidays).filter((h) => h >= cols[0].start && h <= cols[cols.length - 1].end).sort();
+  const holidaysIn = (c: { start: string; end: string }) => holidaysInView.filter((h) => h >= c.start && h <= c.end);
+  const holidaysShown = holidaysInView.length > 0;
+  const workingDays = (a: string, b: string) => {
+    let n = 0;
+    for (let d = a; d <= b; d = addDays(d, 1)) if (!isOff(d)) n += 1;
+    return n;
+  };
   const offNames = Array.from(off).sort().map((n) => DAY_NAMES[n]).filter(Boolean);
 
   const top =
@@ -208,14 +217,17 @@ export function Gantt({
             <tr className="bg-sunken text-center text-[11px] tabular-nums">
               {cols.map((c) => {
                 const now = today >= c.start && today <= c.end;
+                const hol = holidaysIn(c);
+                const when = c.days === 1 ? shortY(c.start) : `${shortY(c.start)} to ${shortY(c.end)}`;
                 return (
                   <th
                     key={c.start}
-                    title={c.days === 1 ? shortY(c.start) : `${shortY(c.start)} to ${shortY(c.end)}`}
-                    className={`border-b border-r border-border font-semibold ${now ? "bg-primary text-primary-foreground" : "bg-sunken text-heading"}`}
+                    title={hol.length ? `${when} · Holiday${hol.length > 1 ? "s" : ""}: ${hol.map(shortY).join(", ")}` : when}
+                    className={`relative border-b border-r border-border font-semibold ${now ? "bg-primary text-primary-foreground" : hol.length && scale === "day" ? "bg-warning-soft text-warning-text" : "bg-sunken text-heading"}`}
                     style={{ width: W, minWidth: W, maxWidth: W }}
                   >
                     {scale === "month" ? MONTHS[+c.start.slice(5, 7) - 1] : +c.start.slice(8, 10)}
+                    {hol.length > 0 && scale !== "day" && <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-warning" aria-hidden />}
                   </th>
                 );
               })}
@@ -223,8 +235,8 @@ export function Gantt({
             {scale === "day" && (
               <tr className="bg-sunken text-center text-[11px] text-muted">
                 {cols.map((c) => (
-                  <th key={c.start} className="border-b border-r border-border bg-sunken font-normal" style={{ width: W, minWidth: W, maxWidth: W }}>
-                    {WEEKDAYS[new Date(toUTC(c.start)).getUTCDay()]}
+                  <th key={c.start} className={`border-b border-r border-border font-normal ${holidays.has(c.start) ? "bg-warning-soft text-warning-text" : "bg-sunken"}`} style={{ width: W, minWidth: W, maxWidth: W }}>
+                    {holidays.has(c.start) ? "Hol" : WEEKDAYS[new Date(toUTC(c.start)).getUTCDay()]}
                   </th>
                 ))}
               </tr>
@@ -262,7 +274,7 @@ export function Gantt({
                   <td colSpan={cols.length} className="relative h-10 p-0" style={{ minWidth: chartW }}>
                     <div className="absolute inset-0" aria-hidden>
                       {cols.map((c, i) => (
-                        <span key={c.start} className={`absolute inset-y-0 border-r border-border ${scale === "day" && isOff(c.start) ? "bg-sunken" : ""}`} style={{ left: i * W, width: W }} />
+                        <span key={c.start} className={`absolute inset-y-0 border-r border-border ${scale === "day" ? (holidays.has(c.start) ? "bg-warning-soft/70" : isWeeklyOff(c.start) ? "bg-sunken" : "") : holidaysIn(c).length ? "bg-warning-soft/40" : ""}`} style={{ left: i * W, width: W }} />
                       ))}
                       {todayX !== null && <span className="absolute inset-y-0 w-px bg-primary/70" style={{ left: todayX }} />}
                       {r.marker && <span className="absolute inset-y-1 w-0.5 rounded bg-heading/60" style={{ left: x(r.marker) + dayW(r.marker) / 2 }} title={`Target ${shortY(r.marker)}`} />}
@@ -271,7 +283,7 @@ export function Gantt({
                       (r.milestone && r.start === r.end ? (
                         <span className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rotate-45" style={{ left: (left + right) / 2, background: color }} title={`${r.label}: ${shortY(r.end)}`} />
                       ) : (
-                        <Bar left={left} width={right - left} color={color} late={!!r.late} closed={!!r.closed} progress={r.progress} title={`${r.label}: ${shortY(r.start)} to ${shortY(r.end)}`} href={r.href} />
+                        <Bar left={left} width={right - left} color={color} late={!!r.late} closed={!!r.closed} progress={r.progress} title={`${r.label}: ${shortY(r.start)} to ${shortY(r.end)} · ${workingDays(r.start, r.end)} working days`} href={r.href} />
                       ))}
                   </td>
                 </tr>
@@ -292,9 +304,13 @@ export function Gantt({
         {rows.some((r) => r.progress != null) && <span className="inline-flex items-center gap-1.5"><span className="relative h-2.5 w-5 overflow-hidden rounded-sm bg-subtle/40" aria-hidden><span className="absolute inset-y-0 left-0 w-1/2 bg-subtle" /></span> Share of stages done</span>}
         {rows.some((r) => r.marker) && <span className="inline-flex items-center gap-1.5"><span className="h-3 w-0.5 bg-heading/60" aria-hidden /> Target date</span>}
         {scale === "day" && offNames.length > 0 && (
-          <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 border border-border bg-sunken" aria-hidden /> Weekly off ({offNames.join(", ")}){holidaysShown ? " and holidays" : ""}</span>
+          <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 border border-border bg-sunken" aria-hidden /> Weekly off ({offNames.join(", ")})</span>
         )}
-        {scale === "day" && !offNames.length && holidaysShown && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 border border-border bg-sunken" aria-hidden /> Holiday</span>}
+        {holidaysShown && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-4 border border-warning-border bg-warning-soft" aria-hidden /> Holiday{holidaysInView.length > 1 ? "s" : ""}: {holidaysInView.map(shortY).join(", ")}
+          </span>
+        )}
         {todayX !== null && <span className="inline-flex items-center gap-1.5"><span className="h-3 w-px bg-primary" aria-hidden /> Today</span>}
         {behind > 0 && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-5 rounded-sm ring-2 ring-inset ring-danger" aria-hidden /> Behind plan</span>}
       </div>

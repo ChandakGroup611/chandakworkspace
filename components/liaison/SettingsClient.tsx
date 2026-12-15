@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { Plus, X } from "lucide-react";
@@ -30,7 +31,9 @@ function YesNo({ value, onChange, disabled, label }: { value: boolean; onChange:
   );
 }
 
-export function SettingsClient({ settings, canEdit }: { settings: LiaisonSettings; canEdit: boolean }) {
+export type HolidayImpact = { date: string; case_id: string; case_no: string; seq: number; name: string }[];
+
+export function SettingsClient({ settings, canEdit, impact = [] }: { settings: LiaisonSettings; canEdit: boolean; impact?: HolidayImpact }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [newHoliday, setNewHoliday] = useState("");
@@ -139,6 +142,28 @@ export function SettingsClient({ settings, canEdit }: { settings: LiaisonSetting
             <AppButton type="submit" variant="secondary" disabled={!newHoliday || pending} leftIcon={<Plus className="h-4 w-4" />}>Add</AppButton>
           </form>
         )}
+        <div className="mt-4 rounded-lg border border-border bg-sunken/50 p-3 text-[13px]">
+          <p className="text-subtle">
+            Holidays and weekly off days are skipped when stages are planned or re-planned, and they are shaded on every timeline chart. Stages already planned keep their dates until the milestone is re-planned or the stage is extended.
+          </p>
+          {impact.length > 0 ? (
+            <>
+              <p className="mt-2.5 font-medium text-warning-text">Open stages that run over a holiday ({impact.length})</p>
+              <ul className="mt-1.5 space-y-1">
+                {impact.map((x) => (
+                  <li key={`${x.date}-${x.case_id}-${x.seq}`} className="flex flex-wrap items-baseline gap-x-2">
+                    <span className="tabular-nums text-muted">{fmtDate(x.date)}</span>
+                    <Link href={`/liaison/cases/${x.case_id}`} className="text-primary hover:underline">
+                      {x.case_no} · Stage {x.seq}: {x.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="mt-2 text-muted">No open stage runs over an upcoming holiday.</p>
+          )}
+        </div>
       </Card>
 
       <p className="text-[12.5px] text-muted">
