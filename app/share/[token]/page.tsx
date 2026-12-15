@@ -10,11 +10,11 @@ export const dynamic = "force-dynamic";
  * Liaison email report link (lr-…) opens a read-only copy of the report's timeline, frozen on the
  * day it was sent, until the link expires.
  */
-export default async function SharePage({ params }: { params: Promise<{ token: string }> }) {
-  const { token } = await params;
+export default async function SharePage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ view?: string }> }) {
+  const [{ token }, { view }] = await Promise.all([params, searchParams]);
   if (token.startsWith(SNAPSHOT_PREFIX)) {
     const snap = await readSnapshot(token);
-    return <LiaisonReportSnapshot snapshot={snap} />;
+    return <LiaisonReportSnapshot snapshot={snap} initialView={view} />;
   }
   return <SharePortal token={token} />;
 }

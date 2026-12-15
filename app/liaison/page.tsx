@@ -9,6 +9,7 @@ import type { CaseTimelineData, TaskListRow } from "@/lib/actions/liaison";
 import { todayIST } from "@/lib/utils/date-utils";
 import { CaseTimelinePanel } from "@/components/liaison/CaseTimeline";
 import { DashboardCharts } from "@/components/liaison/DashboardCharts";
+import { CaseProgress } from "@/components/liaison/CaseProgress";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison home · Chandak Workspace" };
@@ -246,42 +247,3 @@ function TaskList({ rows, empty }: { rows: TaskListRow[]; empty: string }) {
 }
 
 /** One row per open case: its stages as a segmented bar (done, current, next) and where it is now. */
-function CaseProgress({ cases }: { cases: CaseTimelineData[] }) {
-  if (!cases.length) return <EmptyState compact title="No milestones in progress" />;
-  const today = todayIST();
-  return (
-    <ul className="divide-y divide-border">
-      {cases.map((c) => {
-        const closed = (st: string) => st === "Done" || st === "Skipped";
-        const done = c.stages.filter((s) => closed(s.status)).length;
-        const cur = c.stages.find((s) => !closed(s.status));
-        const late = c.stages.some((s) => !closed(s.status) && s.planned_end && s.planned_end < today);
-        return (
-          <li key={c.id}>
-            <Link href={`/liaison/cases/${c.id}`} className="flex flex-col gap-2 py-3 hover:bg-surface-hover">
-              <span className="flex items-start justify-between gap-3">
-                <span className="min-w-0">
-                  <span className="block truncate text-[13.5px] font-medium text-foreground">{c.title}</span>
-                  <span className="block truncate text-[12px] text-muted">{c.case_no} · {c.project_name}{c.route ? ` · ${c.route}` : ""}</span>
-                </span>
-                {cur ? <AppBadge variant={late ? "danger" : "info"}>{late ? "Behind plan" : "On plan"}</AppBadge> : <AppBadge variant="success">Stages done</AppBadge>}
-              </span>
-              <span className="flex gap-[3px]" aria-label={`${done} of ${c.stages.length} stages done`}>
-                {c.stages.map((s) => (
-                  <span
-                    key={s.id}
-                    title={`${s.seq}. ${s.name} · ${s.status}`}
-                    className={`h-2 flex-1 rounded-sm ${closed(s.status) ? "bg-primary" : s === cur ? (late ? "bg-surface ring-2 ring-inset ring-danger" : "bg-surface ring-2 ring-inset ring-primary") : "bg-sunken"}`}
-                  />
-                ))}
-              </span>
-              <span className="text-[12px] text-subtle">
-                {cur ? `Stage ${cur.seq} of ${c.stages.length}: ${cur.name}${cur.responsible_party ? ` · with ${cur.responsible_party}` : ""}${cur.planned_end ? ` · planned end ${fmtDate(cur.planned_end)}` : ""}` : `All ${c.stages.length} stages done`}
-              </span>
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}

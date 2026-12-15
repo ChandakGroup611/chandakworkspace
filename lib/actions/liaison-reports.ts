@@ -60,6 +60,7 @@ export interface ScheduleInput {
   filters: ReportSchedule["filters"];
   sections: ReportSchedule["sections"];
   tasks: ReportSchedule["tasks"];
+  link_view?: ReportSchedule["link_view"];
 }
 
 export async function saveLiaisonReportSchedule(input: ScheduleInput): Promise<Result<{ id: string }>> {
@@ -116,6 +117,7 @@ export async function saveLiaisonReportSchedule(input: ScheduleInput): Promise<R
     filters,
     sections: { summary: Boolean(input.sections.summary), stages: Boolean(input.sections.stages), tasks: Boolean(input.sections.tasks) },
     tasks: { overdue: Boolean(input.tasks?.overdue), due_soon: Boolean(input.tasks?.due_soon), open: Boolean(input.tasks?.open) },
+    link_view: input.link_view === "dashboard" || input.link_view === "list" ? input.link_view : "timeline",
     created_by: old?.created_by ?? ctx.userId,
     created_by_name: old?.created_by_name ?? ctx.name,
     updated_at: now,
@@ -206,6 +208,7 @@ export async function previewLiaisonReportSchedule(input: ScheduleInput): Promis
     },
     sections: { summary: Boolean(input.sections.summary), stages: Boolean(input.sections.stages), tasks: Boolean(input.sections.tasks) },
     tasks: { overdue: Boolean(input.tasks?.overdue), due_soon: Boolean(input.tasks?.due_soon), open: Boolean(input.tasks?.open) },
+    link_view: input.link_view === "dashboard" || input.link_view === "list" ? input.link_view : "timeline",
     created_by: ctx.userId,
     created_by_name: ctx.name,
     updated_at: new Date().toISOString(),
