@@ -189,22 +189,53 @@ async function syncSingleModuleLegacyRow(
 
   if (moduleCode === "DESIGN_TRACKING") {
     if (grant) {
+      const rc = String(roleCode || "STANDARD").toUpperCase();
+      const isAdmin = rc === "DESIGN_ADMIN";
+      const isLead = isAdmin || rc === "DESIGN_LEAD";
+      const isContrib = isLead || rc === "STANDARD";
       await supabaseAdmin.from("design_user_access").upsert(
-        { user_id: userId, role_code: roleCode || "STANDARD", is_active: true },
+        {
+          user_id: userId,
+          design_role: rc,
+          project_access_type: "ALL",
+          assigned_project_ids: [],
+          can_matrix_edit: isContrib,
+          can_drawings_upload: isContrib,
+          can_drawings_approve_gfc: isLead,
+          can_transmittals_create: isContrib,
+          can_rfis_manage: isContrib,
+          can_masters_manage: isAdmin,
+          updated_at: new Date().toISOString(),
+        },
         { onConflict: "user_id" }
       );
     } else {
-      await supabaseAdmin.from("design_user_access").update({ is_active: false }).eq("user_id", userId);
+      await supabaseAdmin.from("design_user_access").delete().eq("user_id", userId);
     }
   } else if (moduleCode === "VEHICLE_DESK") {
     if (grant) {
+      const rc = String(roleCode || "STANDARD").toUpperCase();
       await supabaseAdmin.from("fleet_user_access").upsert(
-        { user_id: userId, role_code: roleCode || "STANDARD", is_active: true },
+        {
+          user_id: userId,
+          fleet_role: rc,
+          scope_type: "ALL_VEHICLES",
+          assigned_vehicle_ids: [],
+          can_manage_vehicles: rc === "FLEET_ADMIN",
+          can_manage_drivers: rc === "FLEET_ADMIN" || rc === "FLEET_LEAD",
+          can_dispatch_trips: rc === "FLEET_ADMIN" || rc === "FLEET_LEAD",
+          can_manage_maintenance: rc !== "VIEWER",
+          can_view_reports: true,
+          can_manage_settings: rc === "FLEET_ADMIN",
+          updated_at: new Date().toISOString(),
+        },
         { onConflict: "user_id" }
       );
     } else {
-      await supabaseAdmin.from("fleet_user_access").update({ is_active: false }).eq("user_id", userId);
+      await supabaseAdmin.from("fleet_user_access").delete().eq("user_id", userId);
     }
+  } else if (moduleCode === "ORG_BUDGET" && !grant) {
+    await supabaseAdmin.from("budget_members").delete().eq("user_id", userId);
   }
 }
 

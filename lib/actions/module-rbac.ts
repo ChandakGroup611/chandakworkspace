@@ -120,16 +120,39 @@ export async function getModuleRbacDataAction(moduleCode: string): Promise<Modul
 
     if (rolesError) throw rolesError;
 
-    // 2. Fetch assigned user counts
+    // 2. Fetch assigned active user counts (`scope.type !== "none"` intersected with active `user_master`)
     const { data: accessCounts } = await supabaseAdmin
       .from("user_module_access")
-      .select("role_code")
+      .select("user_id, role_code, scope")
       .eq("module_code", moduleCode);
 
+    const activeAccess = (accessCounts || []).filter(
+      (row: any) => String(row.scope?.type || "all").toLowerCase() !== "none"
+    );
+    const refIds = Array.from(
+      new Set(activeAccess.map((row: any) => String(row.user_id || "")).filter(Boolean))
+    );
+    const activeUserIds = new Set<string>();
+    if (refIds.length > 0) {
+      const { data: umRows } = await supabaseAdmin
+        .from("user_master")
+        .select("id")
+        .in("id", refIds)
+        .eq("is_active", true)
+        .eq("is_deleted", false);
+      for (const u of umRows || []) {
+        activeUserIds.add(String(u.id));
+      }
+    }
+
     const countsMap: Record<string, number> = {};
-    (accessCounts || []).forEach((row) => {
+    const countedUsers = new Set<string>();
+    for (const row of activeAccess) {
+      const uid = String((row as any).user_id || "");
+      if (!activeUserIds.has(uid) || countedUsers.has(uid)) continue;
+      countedUsers.add(uid);
       countsMap[row.role_code] = (countsMap[row.role_code] || 0) + 1;
-    });
+    }
 
     // 3. Normalize roles and prioritize STANDARD role at the top
     const roles: ModuleRoleData[] = (dbRoles || [])

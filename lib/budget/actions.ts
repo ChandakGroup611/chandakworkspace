@@ -764,15 +764,14 @@ export async function saveMember(
     if (m.active) {
       await supabaseAdmin
         .from("user_module_access")
-        .upsert({
-          user_id: m.user_id,
-          module_code: "ORG_BUDGET",
+        .update({
           role_code: moduleRoleCode,
           scope: scopeObj,
-          is_default: false,
           granted_by: user?.id,
           granted_at: new Date().toISOString()
-        }, { onConflict: "user_id,module_code,dashboard_key" });
+        })
+        .eq("user_id", m.user_id)
+        .eq("module_code", "ORG_BUDGET");
     } else {
       await supabaseAdmin
         .from("user_module_access")
