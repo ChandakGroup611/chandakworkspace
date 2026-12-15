@@ -3,13 +3,13 @@ import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback/States";
 import { SettingsClient } from "@/components/liaison/SettingsClient";
-import { getLiaisonHolidayImpact, getLiaisonSettings } from "@/lib/actions/liaison";
+import { getLiaisonHolidayImpact, getLiaisonLookups, getLiaisonSettings } from "@/lib/actions/liaison";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison settings · Chandak Workspace" };
 
 export default async function LiaisonSettingsPage() {
-  const [res, impact] = await Promise.all([getLiaisonSettings(), getLiaisonHolidayImpact()]);
+  const [res, impact, lookups] = await Promise.all([getLiaisonSettings(), getLiaisonHolidayImpact(), getLiaisonLookups()]);
   if (!res.success) return <ErrorState message={res.error} />;
   const { can_edit, ...settings } = res.data;
   return (
@@ -29,7 +29,7 @@ export default async function LiaisonSettingsPage() {
           ) : undefined
         }
       />
-      <SettingsClient settings={settings} canEdit={can_edit} impact={impact.success ? impact.data : []} />
+      <SettingsClient settings={settings} canEdit={can_edit} impact={impact.success ? impact.data : []} projects={lookups.success ? lookups.data.projects.map((p) => ({ id: p.id, name: p.name })) : []} />
     </div>
   );
 }

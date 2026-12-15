@@ -40,7 +40,8 @@ const COL: Record<Scale, number> = { day: 22, week: 28, month: 44 };
 /** Auto scale: the finest one whose chart stays within about this many columns. */
 const MAX_AUTO_COLUMNS = 120;
 
-export type WorkCalendar = { weekly_off: number[]; holidays: string[] };
+/** Days off: weekly off days, all-region holidays, and holiday names by date. */
+export type WorkCalendar = { weekly_off: number[]; holidays: string[]; names?: Record<string, string> };
 
 const toUTC = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -74,6 +75,8 @@ export interface GanttRow {
   closed?: boolean;
   late?: boolean;
   href?: string;
+  /** This row's own holidays (its project's region), shaded on the row only. */
+  holidays?: string[];
 }
 
 type Column = { start: string; end: string; days: number };
@@ -181,6 +184,10 @@ export function Gantt({
   const holidaysInView = Array.from(holidays).filter((h) => h >= cols[0].start && h <= cols[cols.length - 1].end).sort();
   const holidaysIn = (c: { start: string; end: string }) => holidaysInView.filter((h) => h >= c.start && h <= c.end);
   const holidaysShown = holidaysInView.length > 0;
+  const names = calendar?.names || {};
+  const holName = (d: string) => (names[d] ? `${shortY(d)} ${names[d]}` : shortY(d));
+  // Regional holidays: on some rows only, not in the header.
+  const regionalInView = Array.from(new Set(rows.flatMap((r) => (r.holidays || []).filter((h) => !holidays.has(h) && h >= cols[0].start && h <= cols[cols.length - 1].end)))).sort();
   const workingDays = (a: string, b: string) => {
     let n = 0;
     for (let d = a; d <= b; d = addDays(d, 1)) if (!isOff(d)) n += 1;
@@ -245,7 +252,7 @@ export function Gantt({
                 return (
                   <th
                     key={c.start}
-                    title={hol.length ? `${when} · Holiday${hol.length > 1 ? "s" : ""}: ${hol.map(shortY).join(", ")}` : when}
+                    title={hol.length ? `${when} · Holiday${hol.length > 1 ? "s" : ""}: ${hol.map(holName).join(", ")}` : when}
                     className={`relative border-b border-r border-border font-semibold ${now ? "bg-primary text-primary-foreground" : hol.length && scale === "day" ? "bg-warning-soft text-warning-text" : "bg-sunken text-heading"}`}
                     style={{ width: W, minWidth: W, maxWidth: W }}
                   >
@@ -267,6 +274,8 @@ export function Gantt({
           </thead>
           <tbody>
             {rows.map((r) => {
+              const rowHol = new Set(r.holidays || []);
+              const rowHolIn = (c: { start: string; end: string }) => (r.holidays || []).some((h) => h >= c.start && h <= c.end);
               const color = r.tone?.color || colours.get((r.group || "Unassigned").trim()) || PALETTE[0];
               const len = r.start && r.end ? diff(r.start, r.end) + 1 : null;
               const left = r.start ? x(r.start) : 0;
@@ -298,7 +307,7 @@ export function Gantt({
                   <td colSpan={cols.length} className="relative h-10 p-0" style={{ minWidth: chartW }}>
                     <div className="absolute inset-0" aria-hidden>
                       {cols.map((c, i) => (
-                        <span key={c.start} className={`absolute inset-y-0 border-r border-border ${scale === "day" ? (holidays.has(c.start) ? "bg-warning-soft/70" : isWeeklyOff(c.start) ? "bg-sunken" : "") : holidaysIn(c).length ? "bg-warning-soft/40" : ""}`} style={{ left: i * W, width: W }} />
+                        <span key={c.start} className={`absolute inset-y-0 border-r border-border ${scale === "day" ? (holidays.has(c.start) || rowHol.has(c.start) ? "bg-warning-soft/70" : isWeeklyOff(c.start) ? "bg-sunken" : "") : holidaysIn(c).length || rowHolIn(c) ? "bg-warning-soft/40" : ""}`} style={{ left: i * W, width: W }} />
                       ))}
                       {todayX !== null && <span className="absolute inset-y-0 w-px bg-primary/70" style={{ left: todayX }} />}
                       {r.marker && <span className="absolute inset-y-1 w-0.5 rounded bg-heading/60" style={{ left: x(r.marker) + dayW(r.marker) / 2 }} title={`Target ${shortY(r.marker)}`} />}
@@ -338,7 +347,12 @@ export function Gantt({
         )}
         {holidaysShown && (
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-4 border border-warning-border bg-warning-soft" aria-hidden /> Holiday{holidaysInView.length > 1 ? "s" : ""}: {holidaysInView.map(shortY).join(", ")}
+            <span className="h-2.5 w-4 border border-warning-border bg-warning-soft" aria-hidden /> Holiday{holidaysInView.length > 1 ? "s" : ""}: {holidaysInView.map(holName).join(", ")}
+          </span>
+        )}
+        {regionalInView.length > 0 && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-4 border border-warning-border bg-warning-soft/60" aria-hidden /> Regional holiday{regionalInView.length > 1 ? "s" : ""}, on their rows only: {regionalInView.map(holName).join(", ")}
           </span>
         )}
         {todayX !== null && <span className="inline-flex items-center gap-1.5"><span className="h-3 w-px bg-primary" aria-hidden /> Today</span>}
@@ -384,10 +398,12 @@ export function CaseTimeline({ data, calendar, showCaseLink = false }: { data: C
     late: !closedStage(s.status) && !!s.planned_end && s.planned_end < today,
     href: s.href,
   }));
+  // One milestone: its project's holidays, its region's included, are the chart's holidays.
+  const cal = calendar && data.holidays ? { ...calendar, holidays: Array.from(new Set([...calendar.holidays, ...data.holidays])) } : calendar;
   return (
     <Gantt
       rows={rows}
-      calendar={calendar}
+      calendar={cal}
       labelHead={isTasks ? "Task" : "Activity"}
       groupHead={isTasks ? "Owner" : "Responsibility"}
       emptyText="No planned dates on this milestone yet. Stages get dates when a milestone is created from a saved route."
@@ -431,6 +447,7 @@ export function CasesOverviewTimeline({ timelines, calendar }: { timelines: Case
         label: t.title,
         group: t.project_name,
         owner: t.owner_name || null,
+        holidays: t.holidays,
         tone,
         // A milestone without planned stages still shows, from its start date to its target.
         start: starts.sort()[0] || t.start_date || null,

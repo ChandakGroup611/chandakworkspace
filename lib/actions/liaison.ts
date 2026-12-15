@@ -24,6 +24,8 @@ import {
   BIN_LABEL,
   CASE_STATUSES,
   DEFAULT_SETTINGS,
+  projectHolidays,
+  type HolidayEntry,
   EDITABLE_TASK_FIELDS,
   LIAISON_CATEGORIES,
   PRIORITIES,
@@ -175,9 +177,30 @@ export async function getLiaisonContext(): Promise<Result<LiaisonContext>> {
 /* Settings: approval mandatory, email alerts, working days            */
 /* ------------------------------------------------------------------ */
 
-async function readSettings(): Promise<LiaisonSettings> {
+/** Holiday names, regions and each project's region: kept as JSON in core_module_settings (liaison, holiday_calendar). */
+const CALENDAR_KEY = { module_key: "liaison", key: "holiday_calendar" } as const;
+type HolidayCalendar = { holidays: HolidayEntry[]; regions: string[]; project_region: Record<string, string> };
+
+async function readCalendar(legacy: string[]): Promise<HolidayCalendar> {
+  const { data } = await supabaseAdmin.from("core_module_settings").select("value_json").eq("module_key", CALENDAR_KEY.module_key).eq("key", CALENDAR_KEY.key).maybeSingle();
+  const v = (data?.value_json || {}) as Partial<HolidayCalendar>;
+  const list: HolidayEntry[] = (Array.isArray(v.holidays) ? v.holidays : [])
+    .filter((h) => h && DAY_RE.test(String(h.date)))
+    .map((h) => ({ date: String(h.date), name: String(h.name || ""), region: h.region ? String(h.region) : null }));
+  // Dates saved before regions existed apply to all regions.
+  for (const d of legacy) if (!list.some((h) => h.date === d && !h.region)) list.push({ date: d, name: "", region: null });
+  list.sort((a, b) => a.date.localeCompare(b.date) || (a.region || "").localeCompare(b.region || ""));
+  const regions = Array.from(new Set((Array.isArray(v.regions) ? v.regions : []).map((x) => String(x).trim()).filter(Boolean))).sort();
+  const project_region: Record<string, string> = {};
+  for (const [k, x] of Object.entries(v.project_region || {})) if (x && regions.includes(String(x))) project_region[k] = String(x);
+  return { holidays: list, regions, project_region };
+}
+
+/** Settings; with a project, its holidays also take in its region's own. */
+async function readSettings(projectId?: string | null): Promise<LiaisonSettings> {
   const { data, error } = await supabaseAdmin.from("liaison_settings").select("approval_mandatory, email_alerts, weekly_off, holidays, updated_at, updated_by").eq("id", 1).maybeSingle();
   if (error || !data) return { ...DEFAULT_SETTINGS };
+  const cal = await readCalendar(((data.holidays as string[]) || []).map(String));
   let updatedByName: string | null = null;
   if (data.updated_by) {
     const { data: u } = await supabaseAdmin.from("user_master").select("full_name").eq("id", data.updated_by).maybeSingle();
@@ -187,7 +210,10 @@ async function readSettings(): Promise<LiaisonSettings> {
     approval_mandatory: Boolean(data.approval_mandatory),
     email_alerts: Boolean(data.email_alerts),
     weekly_off: ((data.weekly_off as number[]) || []).map(Number),
-    holidays: ((data.holidays as string[]) || []).map(String).sort(),
+    holidays: projectHolidays({ holiday_list: cal.holidays, project_region: cal.project_region }, projectId),
+    holiday_list: cal.holidays,
+    regions: cal.regions,
+    project_region: cal.project_region,
     updated_at: (data.updated_at as string) || null,
     updated_by_name: updatedByName,
   };
@@ -233,26 +259,69 @@ export async function saveLiaisonSettings(patch: Partial<Pick<LiaisonSettings, "
   return ok(after);
 }
 
+/** Saves the holiday list with names and regions, the regions, and each project's region. Liaison admin only. */
+export async function saveLiaisonHolidayCalendar(input: HolidayCalendar): Promise<Result<LiaisonSettings>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_MANAGE")) return fail("Only a Liaison admin can change settings.");
+  const regions = Array.from(new Set((input.regions || []).map((x) => String(x).trim()).filter(Boolean))).sort();
+  if (regions.some((x) => x.length > 60)) return fail("Keep region names under 60 characters.");
+  const seen = new Set<string>();
+  const holidays: HolidayEntry[] = [];
+  for (const h of input.holidays || []) {
+    const date = String(h.date || "");
+    if (!DAY_RE.test(date)) return fail("Enter holidays as dates.");
+    const region = h.region ? String(h.region) : null;
+    if (region && !regions.includes(region)) return fail(`Add the region ${region} first.`);
+    const name = String(h.name || "").trim().slice(0, 80);
+    const k = `${date}|${region || ""}`;
+    if (seen.has(k)) return fail(`${formatTenantDate(date)} is already a holiday ${region ? `in ${region}` : "for all regions"}.`);
+    seen.add(k);
+    holidays.push({ date, name, region });
+  }
+  const project_region: Record<string, string> = {};
+  for (const [k, x] of Object.entries(input.project_region || {})) if (x && regions.includes(String(x))) project_region[k] = String(x);
+  const before = await readSettings();
+  const { error } = await supabaseAdmin
+    .from("core_module_settings")
+    .upsert({ ...CALENDAR_KEY, value_json: { holidays, regions, project_region }, updated_by: ctx.userId, updated_at: new Date().toISOString() }, { onConflict: "module_key,key" });
+  if (error) return fail(error.message);
+  // All-region dates stay in liaison_settings too, for anything that reads them there.
+  const allRegion = Array.from(new Set(holidays.filter((h) => !h.region).map((h) => h.date))).sort();
+  const { error: e2 } = await supabaseAdmin.from("liaison_settings").upsert({ id: 1, holidays: allRegion, updated_by: ctx.userId, updated_at: new Date().toISOString() });
+  if (e2) return fail(e2.message);
+  const after = await readSettings();
+  const show = (xs: HolidayEntry[]) => xs.map((h) => `${formatTenantDate(h.date)}${h.name ? ` ${h.name}` : ""} (${h.region || "All regions"})`).join(", ") || "None";
+  const entries: AuditInput[] = [];
+  if (show(before.holiday_list) !== show(after.holiday_list)) entries.push({ field_label: "Holidays", old_display: show(before.holiday_list), new_display: show(after.holiday_list) });
+  if (before.regions.join() !== after.regions.join()) entries.push({ field_label: "Regions", old_display: before.regions.join(", ") || "None", new_display: after.regions.join(", ") || "None" });
+  if (JSON.stringify(before.project_region) !== JSON.stringify(after.project_region)) entries.push({ field_label: "Project regions", old_display: `${Object.keys(before.project_region).length} projects set`, new_display: `${Object.keys(after.project_region).length} projects set` });
+  await writeAudit(ctx, entries.map((e) => ({ ...e, entity_type: "settings", entity_id: null, case_id: null, action: "Settings changed" })));
+  revalidatePath("/liaison");
+  return ok(after);
+}
+
 /** Open stages whose planned window runs over a holiday from today on: the plan to check after adding a holiday. */
 export async function getLiaisonHolidayImpact(): Promise<Result<{ date: string; case_id: string; case_no: string; seq: number; name: string }[]>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const settings = await readSettings();
   const today = todayIST();
-  const upcoming = settings.holidays.filter((h) => h >= today);
+  const upcoming = Array.from(new Set(settings.holiday_list.map((h) => h.date))).filter((h) => h >= today).sort();
   if (!upcoming.length) return ok([]);
   const { data, error } = await supabaseAdmin
     .from("liaison_case_stages")
-    .select("case_id, seq, name, status, planned_start, planned_end, case:liaison_cases!inner(case_no, status, is_deleted)")
+    .select("case_id, seq, name, status, planned_start, planned_end, case:liaison_cases!inner(case_no, status, is_deleted, project_id)")
     .not("status", "in", "(Done,Skipped)")
     .lte("planned_start", upcoming[upcoming.length - 1])
     .gte("planned_end", upcoming[0]);
   if (error) return fail(error.message);
   const out: { date: string; case_id: string; case_no: string; seq: number; name: string }[] = [];
   for (const r of (data || []) as Record<string, unknown>[]) {
-    const c = (Array.isArray(r.case) ? r.case[0] : r.case) as { case_no: string; status: string; is_deleted: boolean } | null;
-    if (!c || c.is_deleted || c.status === "Closed" || c.status === "Dropped") continue;
-    for (const h of upcoming) if (String(r.planned_start) <= h && h <= String(r.planned_end)) out.push({ date: h, case_id: String(r.case_id), case_no: c.case_no, seq: Number(r.seq), name: String(r.name) });
+    const c = (Array.isArray(r.case) ? r.case[0] : r.case) as { case_no: string; status: string; is_deleted: boolean; project_id: string } | null;
+    if (!c || c.is_deleted || c.status === "Closed" || c.status === "Dropped" || !inScope(ctx, c.project_id)) continue;
+    const mine = new Set(projectHolidays(settings, c.project_id));
+    for (const h of upcoming) if (mine.has(h)) if (String(r.planned_start) <= h && h <= String(r.planned_end)) out.push({ date: h, case_id: String(r.case_id), case_no: c.case_no, seq: Number(r.seq), name: String(r.name) });
   }
   return ok(out.sort((a, b) => (a.date + a.case_no).localeCompare(b.date + b.case_no) || a.seq - b.seq));
 }
@@ -1544,7 +1613,7 @@ export async function createLiaisonCase(input: CaseInput): Promise<Result<{ id: 
   const priority = (PRIORITIES as readonly string[]).includes(String(input.priority)) ? input.priority : "Medium";
   const start = input.start_date || todayIST();
 
-  const settings = await readSettings();
+  const settings = await readSettings(input.project_id);
   const templateStages = input.template_id ? await readTemplateStages(input.template_id) : [];
   const caseUserIds = [
     nullIfBlank(input.owner_id),
@@ -1774,7 +1843,7 @@ export async function replanLiaisonCase(id: string, reason: string): Promise<Res
   if (!c.template_id) return fail("This milestone was not opened from a template. Change stage dates one by one instead.");
   const [tpl, settings, { data: stages }] = await Promise.all([
     readTemplateStages(c.template_id),
-    readSettings(),
+    readSettings(c.project_id),
     supabaseAdmin.from("liaison_case_stages").select("id, seq, planned_start, planned_end").eq("case_id", id),
   ]);
   const planned = planTemplateStages(c.start_date || todayIST(), tpl, settings);
@@ -2084,7 +2153,8 @@ async function rescheduleDependents(ctx: LiaisonContext, caseId: string): Promis
     .eq("case_id", caseId)
     .order("seq");
   if (error || !data?.length) return 0;
-  const settings = await readSettings();
+  const { data: kase } = await supabaseAdmin.from("liaison_cases").select("project_id").eq("id", caseId).maybeSingle();
+  const settings = await readSettings(kase?.project_id ? String(kase.project_id) : null);
   const rows = data.map((r) => ({ ...r, depends_on_stage_ids: Array.isArray(r.depends_on_stage_ids) ? (r.depends_on_stage_ids as string[]) : [] }));
   const byId = new Map(rows.map((r) => [String(r.id), r]));
   const finish = (r: (typeof rows)[number]): string | null => (r.status === "Skipped" ? null : r.status === "Done" ? r.actual_end || r.planned_end : r.planned_end);
@@ -2909,7 +2979,7 @@ export interface LiaisonDashboard {
   timelines: CaseTimelineData[];
   analytics: LiaisonAnalytics;
   /** Working calendar from Settings, used to shade days off on the timeline. */
-  calendar: { weekly_off: number[]; holidays: string[] };
+  calendar: TimelineCalendar;
   /** Base query for task links: "owner=me" on a personal dashboard, "owner=all" otherwise. */
   scope: string;
   /** Lists behind the cards: where "View all" goes. */
@@ -2934,6 +3004,8 @@ export interface CaseTimelineData {
   project_name: string;
   /** The milestone owner's name. */
   owner_name?: string | null;
+  /** Holidays for this milestone's project: all-region ones plus its region's. */
+  holidays?: string[];
   status?: string;
   route: string | null;
   start_date?: string | null;
@@ -3115,7 +3187,7 @@ export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
     insights,
     timelines: [...caseTimelines, ...taskTimeline(personal || viewerOnly ? scopeOpen : open)],
     analytics: buildAnalytics(scopeAll, today),
-    calendar: { weekly_off: settings.weekly_off, holidays: settings.holidays },
+    calendar: calendarOf(settings),
     scope,
     links: {
       mine: tasksHref({ status: "open" }),
@@ -3127,7 +3199,7 @@ export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
 }
 
 /** Everything for the Timeline page: every case this person can see with its stages, their open tasks, and the working calendar. */
-export async function getLiaisonTimeline(): Promise<Result<{ timelines: CaseTimelineData[]; calendar: { weekly_off: number[]; holidays: string[] } }>> {
+export async function getLiaisonTimeline(): Promise<Result<{ timelines: CaseTimelineData[]; calendar: TimelineCalendar }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const viewerOnly = !hasPerm(ctx, "LIAISON_TASK_CREATE") && !hasPerm(ctx, "LIAISON_TASK_EDIT");
@@ -3136,7 +3208,7 @@ export async function getLiaisonTimeline(): Promise<Result<{ timelines: CaseTime
   if (!casesRes.success) return fail(casesRes.error);
   if (!tasksRes.success) return fail(tasksRes.error);
   const cases = await loadTimelines(casesRes.data);
-  return ok({ timelines: [...cases, ...taskTimeline(tasksRes.data)], calendar: { weekly_off: settings.weekly_off, holidays: settings.holidays } });
+  return ok({ timelines: [...cases, ...taskTimeline(tasksRes.data)], calendar: calendarOf(settings) });
 }
 
 function buildAnalytics(tasks: TaskListRow[], today: string): LiaisonAnalytics {
@@ -3225,8 +3297,26 @@ function taskTimeline(tasks: TaskListRow[]): CaseTimelineData[] {
   ];
 }
 
+/** Days off for the charts: weekly off, all-region holidays, and every holiday's name. */
+export interface TimelineCalendar {
+  weekly_off: number[];
+  holidays: string[];
+  /** Holiday names by date, with the region when it is not for all regions. */
+  names?: Record<string, string>;
+}
+
+function calendarOf(settings: LiaisonSettings): TimelineCalendar {
+  const names: Record<string, string> = {};
+  for (const h of settings.holiday_list) {
+    const label = [h.name || "Holiday", h.region ? `(${h.region})` : ""].filter(Boolean).join(" ");
+    names[h.date] = names[h.date] ? `${names[h.date]}, ${label}` : label;
+  }
+  return { weekly_off: settings.weekly_off, holidays: projectHolidays(settings, null), names };
+}
+
 async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
   if (!cases.length) return [];
+  const settings = await readSettings();
   const ids = cases.map((c) => c.id);
   const chunks: string[][] = [];
   for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200));
@@ -3273,6 +3363,7 @@ async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
     title: c.title,
     project_name: c.project_name,
     owner_name: c.owner_name,
+    holidays: projectHolidays(settings, c.project_id),
     status: c.status,
     route: routes.get(c.id) || null,
     start_date: starts.get(c.id) || null,
@@ -3944,7 +4035,7 @@ export interface LiaisonReports {
   risks: { case_id: string; case_no: string; risk: string; impact: string; likelihood: string; status: string; mitigation: string | null }[];
   /** Every case this person can see, with its stages, for the Timeline tab. */
   timelines: CaseTimelineData[];
-  calendar: { weekly_off: number[]; holidays: string[] };
+  calendar: TimelineCalendar;
   can_export: boolean;
   today: string;
 }
@@ -4033,7 +4124,7 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
     followups: (followups.data || []).map((f) => ({ ...f, case_no: cn(f.case_id) })),
     risks: (risks.data || []).map((r) => ({ ...r, case_no: cn(r.case_id) })),
     timelines,
-    calendar: { weekly_off: settings.weekly_off, holidays: settings.holidays },
+    calendar: calendarOf(settings),
   });
 }
 
@@ -4884,7 +4975,7 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
   const saved = new Map(((savedRows || []) as StageRow[]).map((r) => [String(r.id), r]));
 
   // 1. Check every stage before anything is written.
-  const settings = await readSettings();
+  const settings = await readSettings(projectId);
   const people = new Set((await liaisonPeople(projectId)).map((p) => p.id));
   const ownerId = nullIfBlank(input.owner_id) as string | null;
   if (ownerId && !people.has(ownerId)) return fail("Choose a milestone owner who has access to Liaison.");
