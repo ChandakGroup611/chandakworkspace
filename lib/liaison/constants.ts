@@ -43,13 +43,35 @@ export interface LiaisonSettings {
   email_alerts: boolean;
   /** Days of the week with no work, 0 = Sunday. */
   weekly_off: number[];
-  /** Public holidays, YYYY-MM-DD. */
+  /**
+   * Holidays that count, YYYY-MM-DD: those for all regions, plus the project's region's own when
+   * the settings were read for a project.
+   */
   holidays: string[];
+  /** Every holiday with its name and region (null = all regions). */
+  holiday_list: HolidayEntry[];
+  /** Region names, such as Maharashtra or Gujarat. */
+  regions: string[];
+  /** Region of each project, by project id. A project without one follows all-region holidays only. */
+  project_region: Record<string, string>;
   updated_at: string | null;
   updated_by_name: string | null;
 }
 
-export const DEFAULT_SETTINGS: LiaisonSettings = { approval_mandatory: false, email_alerts: false, weekly_off: [0], holidays: [], updated_at: null, updated_by_name: null };
+/** One holiday. region null means it applies everywhere. */
+export interface HolidayEntry {
+  date: string;
+  name: string;
+  region: string | null;
+}
+
+/** Holidays for one project: all-region ones plus its region's. */
+export function projectHolidays(s: Pick<LiaisonSettings, "holiday_list" | "project_region">, projectId: string | null | undefined): string[] {
+  const region = projectId ? s.project_region[projectId] || null : null;
+  return Array.from(new Set(s.holiday_list.filter((h) => !h.region || (region && h.region === region)).map((h) => h.date))).sort();
+}
+
+export const DEFAULT_SETTINGS: LiaisonSettings = { approval_mandatory: false, email_alerts: false, weekly_off: [0], holidays: [], holiday_list: [], regions: [], project_region: {}, updated_at: null, updated_by_name: null };
 
 /** Next date for a repeating task, or null when it does not repeat. */
 export function nextRepeatDate(date: string, rule: string): string | null {

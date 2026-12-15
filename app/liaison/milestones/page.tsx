@@ -106,10 +106,10 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
                     </div>
                     <div className="flex min-w-0 items-center gap-2">
                       <MiniTrack track={c.track} />
-                      <span className="shrink-0 text-[12px] tabular-nums text-muted">{c.stages_done}/{c.stages_total}</span>
+                      {c.stages_total > 0 && <span className="shrink-0 text-[12px] tabular-nums text-muted">{c.stages_done}/{c.stages_total}</span>}
                     </div>
                     <div className="min-w-0">
-                      <p className="truncate text-[13.5px] font-semibold text-foreground">{closed ? `Milestone ${c.status.toLowerCase()}` : c.current_stage ? `Step ${c.current_stage}` : c.stages_total ? "All steps closed" : "No steps planned"}</p>
+                      <p className="truncate text-[13.5px] font-semibold text-foreground">{closed ? `Milestone ${c.status.toLowerCase()}` : c.current_stage ? `Step ${c.current_stage}` : c.stages_total ? "All steps closed" : "No stages yet"}</p>
                       <p className="text-[12px] text-muted">{c.owner_name || "No owner"} · {c.open_tasks} open task{c.open_tasks === 1 ? "" : "s"}</p>
                     </div>
                     <div className="min-w-0">
@@ -144,7 +144,7 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
 
 /** Mini step tracker for a list row: a dot per step, filled up to where the milestone is, ◆ for key milestones. */
 function MiniTrack({ track }: { track: CaseRow["track"] }) {
-  if (!track.length) return <span className="text-[12px] text-muted">No steps</span>;
+  if (!track.length) return <span className="text-[12px] text-muted">—</span>;
   // Long routes: show a window of 8 steps around the current one, with the hidden counts either side.
   const MAX = 8;
   const cur = Math.max(0, track.findIndex((t) => t.current));
@@ -157,17 +157,17 @@ function MiniTrack({ track }: { track: CaseRow["track"] }) {
       {shown.map((t, i) => {
         const closed = t.kind === "done" || t.kind === "skipped";
         const dot = closed
-          ? t.kind === "done" ? "bg-success text-white" : "bg-sunken"
+          ? t.kind === "done" ? "bg-[var(--status-closed)] text-white" : "bg-sunken"
           : t.current
-            ? t.kind === "late" ? "bg-surface ring-[3px] ring-inset ring-danger" : t.kind === "waiting" || t.kind === "approval" ? "bg-surface ring-[3px] ring-inset ring-warning-border" : "bg-surface ring-[3px] ring-inset ring-primary"
+            ? t.kind === "late" ? "bg-surface ring-[3px] ring-inset ring-[var(--status-behind)]" : t.kind === "waiting" || t.kind === "approval" ? "bg-surface ring-[3px] ring-inset ring-[var(--status-waiting)]" : "bg-surface ring-[3px] ring-inset ring-[var(--status-in-progress)]"
             : t.kind === "waiting" || t.kind === "approval"
-              ? "bg-surface ring-2 ring-inset ring-warning-border"
+              ? "bg-surface ring-2 ring-inset ring-[var(--status-waiting)]"
               : t.kind === "late"
-                ? "bg-surface ring-2 ring-inset ring-danger"
+                ? "bg-surface ring-2 ring-inset ring-[var(--status-behind)]"
                 : "bg-surface ring-2 ring-inset ring-border";
         return (
           <li key={i} className="flex items-center" title={t.name}>
-            {i > 0 && <span aria-hidden className={`h-[3px] w-4 ${closed || t.current ? "bg-success" : "bg-border"}`} />}
+            {i > 0 && <span aria-hidden className={`h-[3px] w-4 ${closed || t.current ? "bg-[var(--status-closed)]" : "bg-border"}`} />}
             <span className={`inline-flex h-5 w-5 items-center justify-center rounded-full ${dot}`}>
               {t.key && !closed && <Diamond className="h-2.5 w-2.5 fill-current text-warning-text" aria-hidden />}
               {closed && t.kind === "done" && <Check className="h-3 w-3" aria-hidden />}

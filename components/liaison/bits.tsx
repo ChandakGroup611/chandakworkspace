@@ -1,5 +1,6 @@
 import React from "react";
 import { AppBadge } from "@/components/ui/AppBadge";
+import { priorityBadgeStyle, statusBadgeStyle } from "./statusColors";
 import { formatTenantDate, todayIST } from "@/lib/utils/date-utils";
 import type { DateExtensionInfo } from "@/lib/utils/date-extension";
 
@@ -11,45 +12,21 @@ export function fmtDateTime(d: string | null | undefined): string {
   return d ? formatTenantDate(d, { withTime: true }) : "—";
 }
 
-const STATUS_TONE: Record<string, "success" | "warning" | "danger" | "info" | "neutral" | "accent"> = {
-  Open: "neutral",
-  "In progress": "info",
-  "Waiting on authority": "warning",
-  "On hold": "neutral",
-  Done: "success",
-  "Not started": "neutral",
-  Skipped: "neutral",
-  Closed: "success",
-  Dropped: "neutral",
-  Active: "success",
-  Completed: "success",
-  Archived: "neutral",
-  Replied: "info",
-  Needed: "warning",
-  Collected: "info",
-  Submitted: "info",
-  Accepted: "success",
-  Returned: "danger",
-  Planned: "neutral",
-  Paid: "success",
-  Refunded: "neutral",
-  Watching: "warning",
-  Pending: "warning",
-  Approved: "success",
-  Rejected: "danger",
-};
-
+/** A status as a badge, in its one colour across Liaison (see statusColors). */
 export function StatusBadge({ status }: { status: string }) {
   return (
-    <AppBadge variant={STATUS_TONE[status] || "neutral"} withDot>
+    <AppBadge variant="custom" withDot style={statusBadgeStyle(status)}>
       {status}
     </AppBadge>
   );
 }
 
 export function PriorityBadge({ priority }: { priority: string }) {
-  const v = priority === "High" ? "danger" : priority === "Medium" ? "warning" : "neutral";
-  return <AppBadge variant={v}>{priority}</AppBadge>;
+  return (
+    <AppBadge variant="custom" style={priorityBadgeStyle(priority)}>
+      {priority}
+    </AppBadge>
+  );
 }
 
 /** "Overdue by 3 days", "Due today", "Due in 2 days" or the plain date, plus optional date-extension highlight & hover tooltip. */
@@ -117,16 +94,16 @@ export function DueChip({ due, done, extension }: { due: string; done?: boolean;
   );
 }
 
-export function Card({ title, action, children, className = "" }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
+export function Card({ title, action, children, className = "", id }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string; id?: string }) {
   return (
-    <section className={`rounded-xl border border-border bg-surface shadow-sm ${className}`}>
+    <section id={id} className={`rounded-xl border border-border bg-surface shadow-sm ${className}`}>
       {(title || action) && (
-        <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-          {title && <h2 className="text-[15px] font-semibold text-heading">{title}</h2>}
+        <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
+          {title && <h2 className="text-[14.5px] font-semibold text-heading">{title}</h2>}
           {action}
         </div>
       )}
-      <div className="p-4">{children}</div>
+      <div className="px-4 py-3">{children}</div>
     </section>
   );
 }

@@ -24,10 +24,11 @@ import { TASK_STATUSES } from "@/lib/liaison/constants";
 import { todayIST } from "@/lib/utils/date-utils";
 import { addDaysCalendar, diffDaysCalendar, extractDateExtension } from "@/lib/utils/date-extension";
 import { DueDateCell } from "@/components/ui/data";
-import { Card, DueChip, StatusBadge, fieldClass, fmtDate, fmtDateTime } from "./bits";
+import { DueChip, PriorityBadge, StatusBadge, fieldClass, fmtDate, fmtDateTime } from "./bits";
 import { Avatar, RecordHero, StageDots } from "./RecordHero";
 import { MoreMenu } from "./MoreMenu";
 import { MilestoneCard } from "./MilestoneCard";
+import { showActionError } from "./actionError";
 
 const NEXT_STEP: Record<string, { label: string; status: string } | null> = {
   Open: { label: "Start work", status: "In progress" },
@@ -62,7 +63,7 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
   const run = (fn: () => Promise<{ success: boolean; error?: string }>, msg: string) =>
     start(async () => {
       const res = await fn();
-      if (!res.success) toast.error(res.error || "That did not work. Try again.");
+      if (!res.success) showActionError(res.error);
       else {
         toast.success(msg);
         router.refresh();
@@ -81,14 +82,14 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
       if (!ok) return;
       return start(async () => {
         const res = await setLiaisonTaskStatus(task.id, status);
-        if (!res.success) return void toast.error(res.error);
+        if (!res.success) return void showActionError(res.error);
         toast.success("Task marked done");
         if (res.data.next_task) toast.info(`Next repeat T-${res.data.next_task.task_no} is due ${fmtDate(res.data.next_task.due_date)}`);
         if (res.data.stage_moved) toast.success(`Stage ${res.data.stage_moved.seq} "${res.data.stage_moved.name}" is now ${res.data.stage_moved.status.toLowerCase()}`);
         const sr = res.data.stage_ready;
         if (sr && (await confirmAction({ title: `Mark stage ${sr.seq} done too?`, description: `Every task on "${sr.name}" is now done.`, confirmLabel: "Mark stage done" }))) {
           const st = await updateLiaisonStage(sr.id, { status: "Done" });
-          if (!st.success) toast.error(st.error);
+          if (!st.success) showActionError(st.error);
           else toast.success(`Stage ${sr.seq} marked done`);
         }
         router.refresh();
@@ -223,14 +224,14 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
         }
         facts={[
           ["Owner", <span key="o" className="inline-flex items-center gap-1.5"><Avatar name={display.owner_id || "?"} size={20} />{display.owner_id}</span>],
-          ["Priority", task.priority],
+          ["Priority", <PriorityBadge key="pr" priority={task.priority} />],
           ["Due", <DueDateCell key="due" value={task.due_date} done={done} extension={extInfo} />],
           ["Project", <Link key="p" href={`/liaison/projects/${task.project_id}`} className="hover:underline">{display.project_id}</Link>],
           ["Checklist", task.checklist.length ? `${checklistDone} of ${task.checklist.length} done` : "—"],
         ]}
       >
         {detail.can_edit && (
-          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-2.5">
+          <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2">
             <span className="shrink-0 text-[12px] text-muted">Status</span>
             {TASK_STATUSES.map((s) => (
               <button
@@ -266,7 +267,7 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
         </Link>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div>
         <div className="min-w-0 space-y-4">
           {detail.blocked_by && !done && (
             <div className="rounded-xl border border-border bg-surface px-4 py-3 text-[13.5px] text-subtle">
@@ -312,94 +313,9 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
             </div>
           )}
 
-          <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-xs">
-            <form onSubmit={postComment} className="border-b border-border p-4">
-              <label htmlFor="liaison-update" className="text-[15px] font-semibold text-heading">Post an update</label>
-              <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-end">
-                <textarea
-                  id="liaison-update"
-                  className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[72px] flex-1 resize-none py-2`}
-                  value={comment}
-                  onChange={(e) => setComment(e.target.value)}
-                  placeholder="Met the AGM (Estates). File is with the competent authority; asked to come back Monday."
-                />
-                <AppButton type="submit" disabled={pending || !comment.trim()} className="sm:h-10">Post</AppButton>
-              </div>
-            </form>
-
-            <div role="tablist" className="flex gap-1 overflow-x-auto border-b border-border px-2">
-              {(
-                [
-                  ["activity", `Activity (${timeline.length})`],
-                  ["checklist", `Checklist (${checklistDone}/${task.checklist.length})`],
-                  ["audit", `Changes (${detail.audit.length})`],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === key}
-                  onClick={() => setTab(key)}
-                  className={`shrink-0 border-b-2 px-3 py-3 text-[13.5px] font-medium ${tab === key ? "border-primary text-foreground" : "border-transparent text-muted hover:text-foreground"}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="p-4">
-              {tab === "activity" &&
-                (timeline.length ? (
-                  <ol className="relative space-y-4 before:absolute before:bottom-2 before:left-[13px] before:top-2 before:w-px before:bg-border">
-                    {timeline.map((e) => (
-                      <li key={e.id} className="relative flex gap-3">
-                        {e.kind === "comment" ? (
-                          <span className="relative z-[1]"><Avatar name={e.who} size={28} /></span>
-                        ) : (
-                          <span className="relative z-[1] mt-1.5 flex h-[28px] w-[28px] shrink-0 items-start justify-center"><span className="mt-1 h-2.5 w-2.5 rounded-full border-2 border-surface bg-muted ring-1 ring-border" /></span>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[13px] text-subtle">
-                            <span className="font-semibold text-foreground">{e.who}</span>
-                            {e.kind === "change" ? ` ${e.text}` : " posted an update"}
-                            <span className="text-muted"> · {fmtDateTime(e.at)}</span>
-                          </p>
-                          {e.kind === "comment" ? (
-                            <p className="mt-1 whitespace-pre-wrap rounded-lg bg-sunken px-3 py-2 text-[14px] text-foreground">{e.text}</p>
-                          ) : (
-                            e.sub && <p className="mt-0.5 text-[12.5px] text-muted">{e.sub}</p>
-                          )}
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
-                ) : (
-                  <EmptyState compact title="No activity yet" description="Post what happened at each visit or call, so anyone can pick this up." />
-                ))}
-
-              {tab === "checklist" &&
-                (task.checklist.length ? (
-                  <ul className="space-y-1.5">
-                    {task.checklist.map((c, i) => (
-                      <li key={i}>
-                        <label className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5 text-[14px] hover:bg-surface-hover">
-                          <input type="checkbox" className="h-4 w-4 accent-primary" checked={c.done} disabled={!detail.can_edit || pending} onChange={() => run(() => toggleLiaisonChecklistItem(task.id, i), c.done ? "Item unticked" : "Item ticked")} />
-                          <span className={c.done ? "text-muted line-through" : ""}>{c.text}</span>
-                        </label>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <EmptyState compact title="No checklist" description="Add items when you edit the task." />
-                ))}
-
-              {tab === "audit" && <AuditTable rows={detail.audit} />}
-            </div>
-          </div>
-        </div>
-
-        <aside className="space-y-4">
-          <Card title="People">
+        <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm" aria-label="Task facts">
+          <div className={`grid divide-y divide-border md:divide-x md:divide-y-0 ${(details.length > 0 || task.tags.length > 0 || task.description) ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
+          <FactCol title="People">
             <PeopleList
               rows={[
                 ["Owner", display.owner_id],
@@ -408,8 +324,8 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
                 ["Watchers", display.watcher_ids],
               ]}
             />
-          </Card>
-          <Card title="Schedule">
+          </FactCol>
+          <FactCol title="Schedule">
             <Facts
               rows={[
                 [isAlreadyExtended ? "Original start" : "Start", fmtDate(isAlreadyExtended ? (extInfo?.originalStartDate || task.start_date) : task.start_date)],
@@ -511,9 +427,9 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
                 )}
               </div>
             )}
-          </Card>
+          </FactCol>
           {(details.length > 0 || task.tags.length > 0 || task.description) && (
-            <Card title="Details">
+            <FactCol title="Details">
               {task.description && <p className="mb-3 whitespace-pre-wrap text-[13.5px] text-foreground">{task.description}</p>}
               <Facts rows={details} />
               {task.tags.length > 0 && (
@@ -523,10 +439,97 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
                   ))}
                 </div>
               )}
-            </Card>
+            </FactCol>
           )}
-          <p className="px-1 text-[12px] text-muted">Created {fmtDateTime(task.created_at)} · Updated {fmtDateTime(task.updated_at)}</p>
-        </aside>
+          </div>
+          <p className="border-t border-border bg-sunken/40 px-4 py-2 text-[12px] text-muted">Created {fmtDateTime(task.created_at)} · Updated {fmtDateTime(task.updated_at)}</p>
+        </section>
+          <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-xs">
+            <form onSubmit={postComment} className="border-b border-border p-4">
+              <label htmlFor="liaison-update" className="text-[15px] font-semibold text-heading">Post an update</label>
+              <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-end">
+                <textarea
+                  id="liaison-update"
+                  className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[72px] flex-1 resize-none py-2`}
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  placeholder="Met the AGM (Estates). File is with the competent authority; asked to come back Monday."
+                />
+                <AppButton type="submit" disabled={pending || !comment.trim()} className="sm:h-10">Post</AppButton>
+              </div>
+            </form>
+
+            <div role="tablist" className="flex gap-1 overflow-x-auto border-b border-border px-2">
+              {(
+                [
+                  ["activity", `Activity (${timeline.length})`],
+                  ["checklist", `Checklist (${checklistDone}/${task.checklist.length})`],
+                  ["audit", `Changes (${detail.audit.length})`],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === key}
+                  onClick={() => setTab(key)}
+                  className={`shrink-0 border-b-2 px-3 py-3 text-[13.5px] font-medium ${tab === key ? "border-primary text-foreground" : "border-transparent text-muted hover:text-foreground"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="p-4">
+              {tab === "activity" &&
+                (timeline.length ? (
+                  <ol className="relative space-y-4 before:absolute before:bottom-2 before:left-[13px] before:top-2 before:w-px before:bg-border">
+                    {timeline.map((e) => (
+                      <li key={e.id} className="relative flex gap-3">
+                        {e.kind === "comment" ? (
+                          <span className="relative z-[1]"><Avatar name={e.who} size={28} /></span>
+                        ) : (
+                          <span className="relative z-[1] mt-1.5 flex h-[28px] w-[28px] shrink-0 items-start justify-center"><span className="mt-1 h-2.5 w-2.5 rounded-full border-2 border-surface bg-muted ring-1 ring-border" /></span>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[13px] text-subtle">
+                            <span className="font-semibold text-foreground">{e.who}</span>
+                            {e.kind === "change" ? ` ${e.text}` : " posted an update"}
+                            <span className="text-muted"> · {fmtDateTime(e.at)}</span>
+                          </p>
+                          {e.kind === "comment" ? (
+                            <p className="mt-1 whitespace-pre-wrap rounded-lg bg-sunken px-3 py-2 text-[14px] text-foreground">{e.text}</p>
+                          ) : (
+                            e.sub && <p className="mt-0.5 text-[12.5px] text-muted">{e.sub}</p>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <EmptyState compact title="No activity yet" description="Post what happened at each visit or call, so anyone can pick this up." />
+                ))}
+
+              {tab === "checklist" &&
+                (task.checklist.length ? (
+                  <ul className="space-y-1.5">
+                    {task.checklist.map((c, i) => (
+                      <li key={i}>
+                        <label className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5 text-[14px] hover:bg-surface-hover">
+                          <input type="checkbox" className="h-4 w-4 accent-primary" checked={c.done} disabled={!detail.can_edit || pending} onChange={() => run(() => toggleLiaisonChecklistItem(task.id, i), c.done ? "Item unticked" : "Item ticked")} />
+                          <span className={c.done ? "text-muted line-through" : ""}>{c.text}</span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <EmptyState compact title="No checklist" description="Add items when you edit the task." />
+                ))}
+
+              {tab === "audit" && <AuditTable rows={detail.audit} />}
+            </div>
+          </div>
+        </div>
+
       </div>
 
       {(detail.can_edit || detail.can_delete) && (
@@ -559,30 +562,38 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
   );
 }
 
+/** One column of the task facts panel: a small heading over its rows. */
+function FactCol({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0 px-4 py-3">
+      <h2 className="mb-2.5 text-[14px] font-semibold text-heading">{title}</h2>
+      {children}
+    </div>
+  );
+}
+
 function PeopleList({ rows }: { rows: [string, string | undefined][] }) {
   return (
-    <ul className="space-y-3">
+    <dl className="space-y-2">
       {rows.map(([role, names]) => {
         const list = names && names !== "—" ? names.split(", ") : [];
         return (
-          <li key={role}>
-            <p className="text-[12px] text-muted">{role}</p>
-            {list.length ? (
-              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1.5">
-                {list.map((n) => (
-                  <span key={n} className="inline-flex items-center gap-1.5 text-[13px] text-foreground">
-                    <Avatar name={n} size={22} />
-                    {n}
-                  </span>
-                ))}
-              </div>
-            ) : (
-              <p className="mt-0.5 text-[13px] text-muted">—</p>
-            )}
-          </li>
+          <div key={role} className="flex items-start justify-between gap-3 text-[13px]">
+            <dt className="shrink-0 pt-0.5 text-muted">{role}</dt>
+            <dd className="flex min-w-0 flex-wrap justify-end gap-x-3 gap-y-1 text-right text-foreground">
+              {list.length
+                ? list.map((n) => (
+                    <span key={n} className="inline-flex items-center gap-1.5">
+                      <Avatar name={n} size={20} />
+                      {n}
+                    </span>
+                  ))
+                : <span className="text-muted">—</span>}
+            </dd>
+          </div>
         );
       })}
-    </ul>
+    </dl>
   );
 }
 

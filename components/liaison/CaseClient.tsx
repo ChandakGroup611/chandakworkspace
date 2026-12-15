@@ -39,6 +39,7 @@ import { DueDateCell } from "@/components/ui/data";
 import { Field, StatusBadge, fieldClass, fmtDate, fmtDateTime } from "./bits";
 import { StageDecisionButtons } from "./StageApprovals";
 import { MenuItem, MoreMenu } from "./MoreMenu";
+import { showActionError } from "./actionError";
 
 const opts = (list: { id: string; label: string }[], empty: string) => [<option key="" value="">{empty}</option>, ...list.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)];
 
@@ -681,6 +682,10 @@ type StageRow = CaseDetail["stages"][number];
 function StageDialog({ caseId, stage, stages, lookups, canPlan, canRecord, onClose }: { caseId: string; stage: StageRow | null; stages: StageRow[]; lookups: LiaisonLookups; canPlan: boolean; canRecord: boolean; onClose: () => void }) {
   const router = useRouter();
   const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+  // A milestone in strict order (each stage waits on the one before) keeps it: a new stage waits on the last one.
+  const bySeq = [...stages].sort((a, b) => a.seq - b.seq);
+  const strict = bySeq.length > 1 && bySeq.every((x, i) => i === 0 || (x.depends_on_stage_ids || []).includes(bySeq[i - 1].id));
+  const last = bySeq[bySeq.length - 1];
   const initial = {
     name: str(stage?.name),
     responsible_party: str(stage?.responsible_party),
@@ -693,7 +698,7 @@ function StageDialog({ caseId, stage, stages, lookups, canPlan, canRecord, onClo
     needs_approval: Boolean(stage?.needs_approval),
     remarks: str(stage?.remarks),
     owner_id: str(stage?.owner_id),
-    depends_on_stage_ids: stage?.depends_on_stage_ids || [],
+    depends_on_stage_ids: stage ? stage.depends_on_stage_ids || [] : strict && last ? [last.id] : [],
   };
   // Stages this one can wait on: any other stage of the case.
   const others = stages.filter((x) => x.id !== stage?.id);
@@ -925,10 +930,26 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
   const canAddStage = detail.can_add_stage;
   const canDeleteStage = detail.can_delete_stage;
 
+  // "Add stage" in the milestone header links here with ?add=stage, which opens the same dialog.
+  useEffect(() => {
+    if (!canAddStage) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("add") !== "stage") return;
+    setEditing("new");
+    url.searchParams.delete("add");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }, [canAddStage]);
+  useEffect(() => {
+    if (!canAddStage) return;
+    const open = () => setEditing("new");
+    window.addEventListener("liaison:add-stage", open);
+    return () => window.removeEventListener("liaison:add-stage", open);
+  }, [canAddStage]);
+
   const act = (id: string, patch: { status?: string; approve?: boolean }, msg: string) =>
     start(async () => {
       const res = await updateLiaisonStage(id, patch);
-      if (!res.success) return void toast.error(res.error);
+      if (!res.success) return void showActionError(res.error);
       toast.success(msg);
       router.refresh();
     });
@@ -984,11 +1005,11 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
           const waitingOn = closed ? [] : deps.filter((x) => x.status !== "Done" && x.status !== "Skipped");
           return (
             <li key={s.id} id={`liaison-stage-${s.id}`} className="relative flex scroll-mt-24 gap-3 pb-4">
-              {!last && <span aria-hidden className={`absolute left-[13px] top-7 bottom-0 w-px ${closed ? "bg-success" : "bg-border"}`} />}
+              {!last && <span aria-hidden className={`absolute left-[13px] top-7 bottom-0 w-px ${closed ? "bg-[var(--status-closed)]" : "bg-border"}`} />}
               <span
                 aria-hidden
                 className={`relative z-[1] mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold tabular-nums ${
-                  closed ? "bg-success text-white" : isCurrent ? "bg-primary text-primary-foreground ring-4 ring-primary/15" : late ? "border-2 border-danger-border bg-surface text-danger-text" : "border border-border bg-surface text-muted"
+                  closed ? "bg-[var(--status-closed)] text-white" : isCurrent ? "bg-[var(--status-in-progress)] text-white ring-4 ring-[var(--status-in-progress-border)]" : late ? "border-2 border-[var(--status-behind)] bg-surface text-[var(--status-behind-text)]" : "border border-border bg-surface text-muted"
                 }`}
               >
                 {closed ? <Check className="h-4 w-4" /> : s.seq}
@@ -1183,5 +1204,21 @@ export function CaseHistory({ rows }: { rows: CaseHistoryRow[] }) {
         </button>
       )}
     </div>
+  );
+}
+
+/** Header "Add stage": opens the same Add stage dialog as the Stages and their tasks panel. */
+export function AddStageButton() {
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        document.getElementById("stages")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        window.dispatchEvent(new Event("liaison:add-stage"));
+      }}
+      className="inline-flex h-10 items-center gap-2 rounded-md border border-border bg-surface px-3 text-[14px] font-medium text-foreground hover:bg-surface-hover cursor-pointer sm:h-9"
+    >
+      <Plus className="h-4 w-4" /> Add stage
+    </button>
   );
 }

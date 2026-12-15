@@ -70,7 +70,7 @@ function toDraft(m: MilestoneDetail | null, me: string, projects: Opt[], initial
       : projects.length === 1
         ? projects[0].id
         : "";
-  if (!m) return { title: "", description: "", project_id: defaultProject, sub_project_id: "", liaison_type_id: "", owner_id: me, priority: "Medium", start_date: todayIST(), end_date: "", stages: [blankStage(me)] };
+  if (!m) return { title: "", description: "", project_id: defaultProject, sub_project_id: "", liaison_type_id: "", owner_id: me, priority: "Medium", start_date: todayIST(), end_date: "", stages: [] };
   return {
     title: m.title,
     description: s(m.description),
@@ -226,7 +226,7 @@ export function MilestoneEditorPage({
   const [tried, setTried] = useState(false);
   const [reason, setReason] = useState("");
   const [templateId, setTemplateId] = useState(() => initialTpl?.id || "");
-  const [section, setSection] = useState<"details" | "stages">(milestone ? "stages" : "details");
+  const [section, setSection] = useState<"details" | "stages">("details");
   const bad = (empty: boolean) => (tried && empty ? `${fieldClass.replace("border-border", "border-danger")} ring-1 ring-danger/30` : fieldClass);
   const personName = useMemo(() => new Map(people.map((p) => [p.id, p.name])), [people]);
   const cancelHref = milestone ? `/liaison/cases/${milestone.id}` : "/liaison/milestones";
@@ -270,7 +270,6 @@ export function MilestoneEditorPage({
     if (!d.start_date) out.push({ message: "Choose a start date." });
     if (!d.end_date) out.push({ message: "Choose the end date." });
     else if (d.start_date && d.end_date < d.start_date) out.push({ message: "The end date cannot be before the start date." });
-    if (!d.stages.length) out.push({ message: "Add at least one stage." });
     d.stages.forEach((x, i) => {
       if (x.locked) return;
       const n = i + 1;
@@ -362,6 +361,19 @@ export function MilestoneEditorPage({
     toast.success(`${milestone ? "Milestone saved" : `Milestone ${res.data.case_no} created`}${bits.length ? `. ${bits.join(", ")}.` : ""}`);
     router.push(`/liaison/cases/${res.data.id}`);
     router.refresh();
+  }
+
+  /** Strict order: every stage after the first starts only once the one before it is finished. */
+  const strictOrder = d.stages.length > 1 && d.stages.every((x, i) => i === 0 || x.depends_on.includes(d.stages[i - 1].key));
+  function setStrictOrder(on: boolean) {
+    setD((p) => ({
+      ...p,
+      stages: p.stages.map((x, i) => {
+        if (x.locked || i === 0) return x;
+        const prevKey = p.stages[i - 1].key;
+        return { ...x, depends_on: on ? [prevKey] : x.depends_on.filter((k) => k !== prevKey) };
+      }),
+    }));
   }
 
   function addStage() {
@@ -510,7 +522,7 @@ export function MilestoneEditorPage({
                 <input className={bad(!d.title.trim())} aria-invalid={tried && !d.title.trim()} value={d.title} onChange={(e) => setD((p) => ({ ...p, title: e.target.value }))} placeholder="NOC from BMC for Tower A" />
               </Field>
               <Field label="Project" required>
-                <select className={bad(!d.project_id)} aria-invalid={tried && !d.project_id} value={d.project_id} disabled={Boolean(milestone)} onChange={(e) => setD((p) => ({ ...p, project_id: e.target.value, sub_project_id: "" }))}>
+                <select className={bad(!d.project_id)} aria-invalid={tried && !d.project_id} value={d.project_id} onChange={(e) => setD((p) => ({ ...p, project_id: e.target.value, sub_project_id: "" }))}>
                   <option value="">Choose a project</option>
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -585,6 +597,42 @@ export function MilestoneEditorPage({
               <h2 className="text-[15px] font-semibold text-heading">Stages</h2>
               <p className="text-[12.5px] text-muted">Each stage becomes a task for the person doing it. A stage that needs approval goes to the approver first, and its task is made once approved.</p>
             </div>
+            {d.stages.length > 1 && (
+              <label className="mb-3 flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-sunken/50 p-3">
+                <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary" checked={strictOrder} onChange={(e) => setStrictOrder(e.target.checked)} />
+                <span>
+                  <span className="block text-[13.5px] font-medium text-heading">Strict order</span>
+                  <span className="block text-[12.5px] text-muted">Each stage can be started or finished only after the stage before it is done or skipped. Anyone who tries early sees a popup that stops them.</span>
+                </span>
+              </label>
+            )}
+            {d.stages.length === 0 && (
+              <div className="rounded-lg border border-border bg-sunken/50 p-3.5">
+                <p className="text-[13px] text-subtle">
+                  No stages yet. Add your own stages for this case, or fill them from a saved route and change what you need. You can also save now and add stages later.
+                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <AppButton variant="secondary" leftIcon={<Plus className="h-4 w-4" />} onClick={addStage}>
+                    Add stage manually
+                  </AppButton>
+                  {orderedTemplates.length > 0 && (
+                    <select
+                      aria-label="Fill stages from a saved route"
+                      className={`${fieldClass} sm:w-72`}
+                      value=""
+                      onChange={(e) => copyFromTemplate(e.target.value)}
+                    >
+                      <option value="">Or fill from a saved route…</option>
+                      {orderedTemplates.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              </div>
+            )}
             <ol className="space-y-2.5">
               {d.stages.map((x, i) => {
                 const isOpen = open === x.key;
@@ -833,7 +881,7 @@ export function MilestoneEditorPage({
                           <AppButton size="sm" variant="ghost" leftIcon={<Copy className="h-4 w-4" />} onClick={() => copyStage(x.key)}>
                             Copy stage
                           </AppButton>
-                          <AppButton size="sm" variant="ghost" leftIcon={<Trash2 className="h-4 w-4" />} disabled={d.stages.length === 1 || Boolean(x.task)} onClick={() => removeStage(x.key)}>
+                          <AppButton size="sm" variant="ghost" leftIcon={<Trash2 className="h-4 w-4" />} disabled={Boolean(x.task)} onClick={() => removeStage(x.key)}>
                             Remove stage
                           </AppButton>
                           <AppButton size="sm" variant="secondary" leftIcon={<CheckCircle2 className="h-4 w-4" />} onClick={() => setOpen(null)}>
@@ -846,9 +894,11 @@ export function MilestoneEditorPage({
                 );
               })}
             </ol>
-            <AppButton className="mt-3" variant="outline" leftIcon={<Plus className="h-4 w-4" />} onClick={addStage}>
-              Add stage
-            </AppButton>
+            {d.stages.length > 0 && (
+              <AppButton className="mt-3" variant="outline" leftIcon={<Plus className="h-4 w-4" />} onClick={addStage}>
+                Add stage
+              </AppButton>
+            )}
           </section>
           )}
 

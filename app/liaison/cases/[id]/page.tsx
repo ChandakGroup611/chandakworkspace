@@ -2,8 +2,8 @@ import React from "react";
 import Link from "next/link";
 import { Flag, Plus } from "lucide-react";
 import { ErrorState, EmptyState } from "@/components/ui/feedback/States";
-import { CaseEditButton, CaseHistory, CaseStatusSelect, DeleteMilestoneButton, ReplanButton, StageList } from "@/components/liaison/CaseClient";
-import { Card, DueChip, StatusBadge, fmtDate } from "@/components/liaison/bits";
+import { AddStageButton, CaseEditButton, CaseHistory, CaseStatusSelect, DeleteMilestoneButton, ReplanButton, StageList } from "@/components/liaison/CaseClient";
+import { Card, DueChip, PriorityBadge, StatusBadge, fmtDate } from "@/components/liaison/bits";
 import { DueDateCell } from "@/components/ui/data";
 import { extractDateExtension } from "@/lib/utils/date-extension";
 import { Avatar, RecordHero } from "@/components/liaison/RecordHero";
@@ -12,6 +12,7 @@ import { addDays, buildTracker } from "@/lib/liaison/tracker";
 import { MoreMenu } from "@/components/liaison/MoreMenu";
 import { todayIST } from "@/lib/utils/date-utils";
 import { CaseTimeline } from "@/components/liaison/CaseTimeline";
+import { projectHolidays } from "@/lib/liaison/constants";
 import { getCaseRegisters, getLiaisonCase, getLiaisonContext, getLiaisonLookups, getLiaisonSettings } from "@/lib/actions/liaison";
 import { CaseRegisters, ExportCaseButton, type RegisterLookups } from "@/components/liaison/CaseRegisters";
 
@@ -27,6 +28,8 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
   if (!res.success) return <ErrorState title="Couldn't open this milestone" message={res.error} />;
   const d = res.data;
   const c = d.case;
+  // Days off for this milestone: its project's region's holidays count too.
+  const calendar = settings.success ? { weekly_off: settings.data.weekly_off, holidays: projectHolidays(settings.data, c.project_id) } : undefined;
   const canAddTask = ctx.success && (ctx.data.permissions.includes("LIAISON_TASK_CREATE") || ctx.data.permissions.includes("LIAISON_MANAGE"));
   const done = d.stages.filter((s) => s.status === "Done" || s.status === "Skipped").length;
   const unstaged = d.tasks.filter((t) => !t.stage_id || !d.stages.some((s) => s.id === t.stage_id));
@@ -126,6 +129,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
         chips={
           <>
             <StatusBadge status={c.status} />
+            {c.priority && <PriorityBadge priority={String(c.priority)} />}
             {d.type_name && <span className="rounded-full bg-sunken px-2.5 py-0.5 text-[12px] text-subtle">{d.type_name}</span>}
           </>
         }
@@ -145,6 +149,9 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
                 {d.can_delete_case && <DeleteMilestoneButton caseId={c.id} caseNo={c.case_no} title={c.title} />}
               </MoreMenu>
             )}
+            {d.can_add_stage && !["Closed", "Dropped"].includes(c.status) && (
+              <AddStageButton />
+            )}
             {canAddTask && !["Closed", "Dropped"].includes(c.status) && (
               <Link href={`/liaison/tasks/new?project=${c.project_id}&case=${c.id}`} className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
                 <Plus className="h-4 w-4" /> Add task
@@ -158,21 +165,16 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
           ["Open tasks", String(openTasks.length)],
           ["Started", fmtDate(c.start_date as string | null)],
           ["Target", c.target_date ? <DueDateCell key="t" value={c.target_date} done={c.status === "Closed" || c.status === "Dropped"} extension={extractDateExtension(c)} /> : "—"],
+          ...(c.route ? [["Route", <span key="r" className="font-semibold">{String(c.route)}</span>] as [string, React.ReactNode]] : []),
         ]}
-      >
-        {c.route ? (
-          <p className="mt-4 border-t border-border pt-4 text-[13px] text-subtle">
-            Route: <span className="font-semibold text-foreground">{String(c.route)}</span>
-          </p>
-        ) : null}
-      </RecordHero>
+      />
 
       {d.stages.length > 0 && (
         <MilestoneTracker
           summary={tracker}
           panels={panels}
           today={today}
-          calendar={settings.success ? { weekly_off: settings.data.weekly_off, holidays: settings.data.holidays } : undefined}
+          calendar={calendar}
           startLabel={c.start_date ? fmtDate(c.start_date as string) : d.stages[0].planned_start ? fmtDate(d.stages[0].planned_start) : null}
           plannedEndLabel={tracker.plannedEnd ? fmtDate(tracker.plannedEnd) : null}
           forecastLabel={tracker.forecastEnd ? fmtDate(tracker.forecastEnd) : null}
@@ -187,7 +189,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
           </summary>
           <div className="border-t border-border p-4">
             <CaseTimeline
-              calendar={settings.success ? { weekly_off: settings.data.weekly_off, holidays: settings.data.holidays } : undefined}
+              calendar={calendar}
               data={{
                 id: c.id,
                 case_no: c.case_no,
@@ -204,7 +206,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0">
-          <Card title="Stages and their tasks">
+          <Card title="Stages and their tasks" className="scroll-mt-20" id="stages">
             {lookups.success ? <StageList detail={d} canAddTask={canAddTask} lookups={lookups.data} /> : <ErrorState title="Couldn't load the stage lists" message={lookups.error} />}
           </Card>
         </div>

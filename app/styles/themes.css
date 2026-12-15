@@ -957,3 +957,52 @@
     min-width: 0;
   }
 }
+
+/*
+ * Status colours for Liaison: timeline bars, status badges and the stage tracker. Fixed on purpose: themes reorder the chart series, and a
+ * milestone's status must look the same in every theme. No two states share a colour.
+ */
+:root {
+  --status-not-started: #94a3b8;
+  --status-in-progress: #2563eb;
+  --status-waiting: #d97706;
+  --status-on-hold: #7c3aed;
+  --status-behind: #dc2626;
+  --status-closed: #16a34a;
+  --status-dropped: #db2777;
+  /* Priority: its own colours, the same in every theme. */
+  --priority-high: #dc2626;
+  --priority-medium: #ea580c;
+  --priority-low: #0d9488;
+  --priority-high-soft: color-mix(in srgb, var(--priority-high) 12%, var(--bg-surface));
+  --priority-high-border: color-mix(in srgb, var(--priority-high) 40%, transparent);
+  --priority-high-text: color-mix(in srgb, var(--priority-high) 78%, var(--text-primary));
+  --priority-medium-soft: color-mix(in srgb, var(--priority-medium) 12%, var(--bg-surface));
+  --priority-medium-border: color-mix(in srgb, var(--priority-medium) 40%, transparent);
+  --priority-medium-text: color-mix(in srgb, var(--priority-medium) 78%, var(--text-primary));
+  --priority-low-soft: color-mix(in srgb, var(--priority-low) 12%, var(--bg-surface));
+  --priority-low-border: color-mix(in srgb, var(--priority-low) 40%, transparent);
+  --priority-low-text: color-mix(in srgb, var(--priority-low) 78%, var(--text-primary));
+  /* Badge shades of the same colours: soft fill, border and text. */
+  --status-not-started-soft: color-mix(in srgb, var(--status-not-started) 12%, var(--bg-surface));
+  --status-not-started-border: color-mix(in srgb, var(--status-not-started) 40%, transparent);
+  --status-not-started-text: color-mix(in srgb, var(--status-not-started) 78%, var(--text-primary));
+  --status-in-progress-soft: color-mix(in srgb, var(--status-in-progress) 12%, var(--bg-surface));
+  --status-in-progress-border: color-mix(in srgb, var(--status-in-progress) 40%, transparent);
+  --status-in-progress-text: color-mix(in srgb, var(--status-in-progress) 78%, var(--text-primary));
+  --status-waiting-soft: color-mix(in srgb, var(--status-waiting) 12%, var(--bg-surface));
+  --status-waiting-border: color-mix(in srgb, var(--status-waiting) 40%, transparent);
+  --status-waiting-text: color-mix(in srgb, var(--status-waiting) 78%, var(--text-primary));
+  --status-on-hold-soft: color-mix(in srgb, var(--status-on-hold) 12%, var(--bg-surface));
+  --status-on-hold-border: color-mix(in srgb, var(--status-on-hold) 40%, transparent);
+  --status-on-hold-text: color-mix(in srgb, var(--status-on-hold) 78%, var(--text-primary));
+  --status-behind-soft: color-mix(in srgb, var(--status-behind) 12%, var(--bg-surface));
+  --status-behind-border: color-mix(in srgb, var(--status-behind) 40%, transparent);
+  --status-behind-text: color-mix(in srgb, var(--status-behind) 78%, var(--text-primary));
+  --status-closed-soft: color-mix(in srgb, var(--status-closed) 12%, var(--bg-surface));
+  --status-closed-border: color-mix(in srgb, var(--status-closed) 40%, transparent);
+  --status-closed-text: color-mix(in srgb, var(--status-closed) 78%, var(--text-primary));
+  --status-dropped-soft: color-mix(in srgb, var(--status-dropped) 12%, var(--bg-surface));
+  --status-dropped-border: color-mix(in srgb, var(--status-dropped) 40%, transparent);
+  --status-dropped-text: color-mix(in srgb, var(--status-dropped) 78%, var(--text-primary));
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import { showActionError } from "./actionError";
 import React, { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -241,7 +242,7 @@ export function TaskBoard({ rows }: { rows: TaskListRow[] }) {
       const res = await setLiaisonTaskStatus(id, to, reason);
       if (!res.success) {
         setLocal(before);
-        return void toast.error(res.error);
+        return void showActionError(res.error);
       }
       toast.success(`T-${task.task_no} moved to ${to.toLowerCase()}`);
       router.refresh();

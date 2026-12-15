@@ -6,6 +6,7 @@ import { Check } from "lucide-react";
 import type { CaseTimelineData } from "@/lib/actions/liaison";
 import { todayIST } from "@/lib/utils/date-utils";
 import { SERIES } from "@/components/ui/charts/chartTheme";
+import { TONE_INFO } from "./statusColors";
 
 /*
  * One Gantt for every timeline in Liaison: a case's stages, open tasks, and all cases side by side.
@@ -16,6 +17,17 @@ import { SERIES } from "@/components/ui/charts/chartTheme";
 
 /* Colours come from the theme's chart series, in the printed chart's order: blue, amber, teal, then plum. */
 const PALETTE = [SERIES[1], SERIES[3], SERIES[2], SERIES[0], SERIES[5], SERIES[4]];
+/** A milestone's bar colour by where it stands: the same colours as status badges everywhere in Liaison. */
+const TONES = {
+  notStarted: TONE_INFO["not-started"],
+  onTrack: TONE_INFO["in-progress"],
+  waiting: TONE_INFO.waiting,
+  onHold: TONE_INFO["on-hold"],
+  behind: TONE_INFO.behind,
+  done: TONE_INFO.closed,
+  dropped: TONE_INFO.dropped,
+};
+const TONE_ORDER = Object.values(TONES).map((t) => t.label);
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
@@ -26,7 +38,8 @@ const COL: Record<Scale, number> = { day: 22, week: 28, month: 44 };
 /** Auto scale: the finest one whose chart stays within about this many columns. */
 const MAX_AUTO_COLUMNS = 120;
 
-export type WorkCalendar = { weekly_off: number[]; holidays: string[] };
+/** Days off: weekly off days, all-region holidays, and holiday names by date. */
+export type WorkCalendar = { weekly_off: number[]; holidays: string[]; names?: Record<string, string> };
 
 const toUTC = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -53,9 +66,15 @@ export interface GanttRow {
   /** A date to mark on the row with a small tick, such as a case's target date. */
   marker?: string | null;
   milestone?: boolean;
+  /** Third column, when the chart has one: the person who answers for the row. */
+  owner?: string | null;
+  /** Fixed bar colour and its legend name, such as a status. Without it the bar takes its group's colour. */
+  tone?: { label: string; color: string };
   closed?: boolean;
   late?: boolean;
   href?: string;
+  /** This row's own holidays (its project's region), shaded on the row only. */
+  holidays?: string[];
 }
 
 type Column = { start: string; end: string; days: number };
@@ -110,6 +129,7 @@ export function Gantt({
   labelHead,
   groupHead,
   groupLegend = true,
+  ownerHead,
   summary,
   emptyText,
 }: {
@@ -117,6 +137,7 @@ export function Gantt({
   calendar?: WorkCalendar;
   labelHead: string;
   groupHead: string;
+  ownerHead?: string;
   groupLegend?: boolean;
   summary?: React.ReactNode;
   emptyText: string;
@@ -155,8 +176,21 @@ export function Gantt({
 
   const off = new Set(calendar?.weekly_off ?? []);
   const holidays = new Set(calendar?.holidays ?? []);
-  const isOff = (d: string) => off.has(new Date(toUTC(d)).getUTCDay()) || holidays.has(d);
-  const holidaysShown = scale === "day" && cols.some((c) => holidays.has(c.start));
+  const isWeeklyOff = (d: string) => off.has(new Date(toUTC(d)).getUTCDay());
+  const isOff = (d: string) => isWeeklyOff(d) || holidays.has(d);
+  // Holidays inside the chart's period, by column, so week and month views can flag them too.
+  const holidaysInView = Array.from(holidays).filter((h) => h >= cols[0].start && h <= cols[cols.length - 1].end).sort();
+  const holidaysIn = (c: { start: string; end: string }) => holidaysInView.filter((h) => h >= c.start && h <= c.end);
+  const holidaysShown = holidaysInView.length > 0;
+  const names = calendar?.names || {};
+  const holName = (d: string) => (names[d] ? `${shortY(d)} ${names[d]}` : shortY(d));
+  // Regional holidays: on some rows only, not in the header.
+  const regionalInView = Array.from(new Set(rows.flatMap((r) => (r.holidays || []).filter((h) => !holidays.has(h) && h >= cols[0].start && h <= cols[cols.length - 1].end)))).sort();
+  const workingDays = (a: string, b: string) => {
+    let n = 0;
+    for (let d = a; d <= b; d = addDays(d, 1)) if (!isOff(d)) n += 1;
+    return n;
+  };
   const offNames = Array.from(off).sort().map((n) => DAY_NAMES[n]).filter(Boolean);
 
   const top =
@@ -164,13 +198,15 @@ export function Gantt({
       ? groupHeader(cols, (c) => c.start.slice(0, 4))
       : groupHeader(cols, (c) => `${MONTHS[+c.start.slice(5, 7) - 1]} ${c.start.slice(0, 4)}`);
   const behind = rows.filter((r) => r.late).length;
+  // Status colours in the legend, in a fixed order, only those on the chart.
+  const tones = Array.from(new Map(rows.filter((r) => r.tone).map((r) => [r.tone!.label, r.tone!])).values()).sort((a, b) => TONE_ORDER.indexOf(a.label) - TONE_ORDER.indexOf(b.label));
   const chartW = cols.length * W;
 
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12.5px] text-subtle">
         <span>
-          <span className="text-muted">Period</span> {diff(first, last) + 1} days, {shortY(first)} to {shortY(last)}
+          <span className="text-muted">Period</span> {diff(first, last) + 1} {diff(first, last) === 0 ? "day" : "days"}, {shortY(first)} to {shortY(last)}
         </span>
         {summary}
         {behind > 0 && <span className="text-danger-text">{behind} behind plan</span>}
@@ -197,6 +233,7 @@ export function Gantt({
               <th rowSpan={scale === "day" ? 3 : 2} className="sticky left-0 z-[2] w-10 border-b border-r border-border bg-sunken px-2 py-1.5 font-medium">#</th>
               <th rowSpan={scale === "day" ? 3 : 2} className="sticky left-10 z-[2] min-w-[150px] max-w-[170px] border-b border-r border-border bg-sunken px-2 py-1.5 font-medium sm:min-w-[220px] sm:max-w-[260px]">{labelHead}</th>
               <th rowSpan={scale === "day" ? 3 : 2} className="hidden whitespace-nowrap border-b border-r border-border bg-sunken px-2 py-1.5 font-medium sm:table-cell">{groupHead}</th>
+              {ownerHead && <th rowSpan={scale === "day" ? 3 : 2} className="hidden whitespace-nowrap border-b border-r border-border bg-sunken px-2 py-1.5 font-medium sm:table-cell">{ownerHead}</th>}
               <th rowSpan={scale === "day" ? 3 : 2} className="hidden whitespace-nowrap border-b border-r border-border bg-sunken px-2 py-1.5 font-medium sm:table-cell">Dates</th>
               <th rowSpan={scale === "day" ? 3 : 2} className="hidden border-b border-r border-border bg-sunken px-2 py-1.5 font-medium sm:table-cell">Days</th>
               {top.map((m, i) => (
@@ -208,14 +245,17 @@ export function Gantt({
             <tr className="bg-sunken text-center text-[11px] tabular-nums">
               {cols.map((c) => {
                 const now = today >= c.start && today <= c.end;
+                const hol = holidaysIn(c);
+                const when = c.days === 1 ? shortY(c.start) : `${shortY(c.start)} to ${shortY(c.end)}`;
                 return (
                   <th
                     key={c.start}
-                    title={c.days === 1 ? shortY(c.start) : `${shortY(c.start)} to ${shortY(c.end)}`}
-                    className={`border-b border-r border-border font-semibold ${now ? "bg-primary text-primary-foreground" : "bg-sunken text-heading"}`}
+                    title={hol.length ? `${when} · Holiday${hol.length > 1 ? "s" : ""}: ${hol.map(holName).join(", ")}` : when}
+                    className={`relative border-b border-r border-border font-semibold ${now ? "bg-primary text-primary-foreground" : hol.length && scale === "day" ? "bg-warning-soft text-warning-text" : "bg-sunken text-heading"}`}
                     style={{ width: W, minWidth: W, maxWidth: W }}
                   >
                     {scale === "month" ? MONTHS[+c.start.slice(5, 7) - 1] : +c.start.slice(8, 10)}
+                    {hol.length > 0 && scale !== "day" && <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-warning" aria-hidden />}
                   </th>
                 );
               })}
@@ -223,8 +263,8 @@ export function Gantt({
             {scale === "day" && (
               <tr className="bg-sunken text-center text-[11px] text-muted">
                 {cols.map((c) => (
-                  <th key={c.start} className="border-b border-r border-border bg-sunken font-normal" style={{ width: W, minWidth: W, maxWidth: W }}>
-                    {WEEKDAYS[new Date(toUTC(c.start)).getUTCDay()]}
+                  <th key={c.start} className={`border-b border-r border-border font-normal ${holidays.has(c.start) ? "bg-warning-soft text-warning-text" : "bg-sunken"}`} style={{ width: W, minWidth: W, maxWidth: W }}>
+                    {holidays.has(c.start) ? "Hol" : WEEKDAYS[new Date(toUTC(c.start)).getUTCDay()]}
                   </th>
                 ))}
               </tr>
@@ -232,7 +272,9 @@ export function Gantt({
           </thead>
           <tbody>
             {rows.map((r) => {
-              const color = colours.get((r.group || "Unassigned").trim()) || PALETTE[0];
+              const rowHol = new Set(r.holidays || []);
+              const rowHolIn = (c: { start: string; end: string }) => (r.holidays || []).some((h) => h >= c.start && h <= c.end);
+              const color = r.tone?.color || colours.get((r.group || "Unassigned").trim()) || PALETTE[0];
               const len = r.start && r.end ? diff(r.start, r.end) + 1 : null;
               const left = r.start ? x(r.start) : 0;
               const right = r.end ? x(r.end) + dayW(r.end) : 0;
@@ -253,16 +295,17 @@ export function Gantt({
                   </td>
                   <td className="hidden whitespace-nowrap border-r border-border px-2 py-1.5 text-subtle sm:table-cell">
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} aria-hidden />
+                      {!r.tone && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} aria-hidden />}
                       {r.group || "—"}
                     </span>
                   </td>
+                  {ownerHead && <td className="hidden whitespace-nowrap border-r border-border px-2 py-1.5 text-subtle sm:table-cell">{r.owner || "—"}</td>}
                   <td className="hidden whitespace-nowrap border-r border-border px-2 py-1.5 tabular-nums text-subtle sm:table-cell">{range(r.start, r.end)}</td>
                   <td className="hidden border-r border-border px-2 py-1.5 text-center tabular-nums text-subtle sm:table-cell">{len ?? "—"}</td>
                   <td colSpan={cols.length} className="relative h-10 p-0" style={{ minWidth: chartW }}>
                     <div className="absolute inset-0" aria-hidden>
                       {cols.map((c, i) => (
-                        <span key={c.start} className={`absolute inset-y-0 border-r border-border ${scale === "day" && isOff(c.start) ? "bg-sunken" : ""}`} style={{ left: i * W, width: W }} />
+                        <span key={c.start} className={`absolute inset-y-0 border-r border-border ${scale === "day" ? (holidays.has(c.start) || rowHol.has(c.start) ? "bg-warning-soft/70" : isWeeklyOff(c.start) ? "bg-sunken" : "") : holidaysIn(c).length || rowHolIn(c) ? "bg-warning-soft/40" : ""}`} style={{ left: i * W, width: W }} />
                       ))}
                       {todayX !== null && <span className="absolute inset-y-0 w-px bg-primary/70" style={{ left: todayX }} />}
                       {r.marker && <span className="absolute inset-y-1 w-0.5 rounded bg-heading/60" style={{ left: x(r.marker) + dayW(r.marker) / 2 }} title={`Target ${shortY(r.marker)}`} />}
@@ -271,7 +314,7 @@ export function Gantt({
                       (r.milestone && r.start === r.end ? (
                         <span className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rotate-45" style={{ left: (left + right) / 2, background: color }} title={`${r.label}: ${shortY(r.end)}`} />
                       ) : (
-                        <Bar left={left} width={right - left} color={color} late={!!r.late} closed={!!r.closed} progress={r.progress} title={`${r.label}: ${shortY(r.start)} to ${shortY(r.end)}`} href={r.href} />
+                        <Bar left={left} width={right - left} color={color} late={!!r.late} closed={!!r.closed} progress={r.progress} title={`${r.label}: ${shortY(r.start)} to ${shortY(r.end)} · ${workingDays(r.start, r.end)} working days`} href={r.href} />
                       ))}
                   </td>
                 </tr>
@@ -282,7 +325,13 @@ export function Gantt({
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-subtle">
+        {tones.map((t) => (
+          <span key={t.label} className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-5 rounded-sm" style={{ background: t.color }} aria-hidden /> {t.label}
+          </span>
+        ))}
         {groupLegend &&
+          !tones.length &&
           Array.from(colours.entries()).map(([name, color]) => (
             <span key={name} className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-5 rounded-sm" style={{ background: color }} aria-hidden /> {name}
@@ -292,9 +341,18 @@ export function Gantt({
         {rows.some((r) => r.progress != null) && <span className="inline-flex items-center gap-1.5"><span className="relative h-2.5 w-5 overflow-hidden rounded-sm bg-subtle/40" aria-hidden><span className="absolute inset-y-0 left-0 w-1/2 bg-subtle" /></span> Share of stages done</span>}
         {rows.some((r) => r.marker) && <span className="inline-flex items-center gap-1.5"><span className="h-3 w-0.5 bg-heading/60" aria-hidden /> Target date</span>}
         {scale === "day" && offNames.length > 0 && (
-          <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 border border-border bg-sunken" aria-hidden /> Weekly off ({offNames.join(", ")}){holidaysShown ? " and holidays" : ""}</span>
+          <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 border border-border bg-sunken" aria-hidden /> Weekly off ({offNames.join(", ")})</span>
         )}
-        {scale === "day" && !offNames.length && holidaysShown && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 border border-border bg-sunken" aria-hidden /> Holiday</span>}
+        {holidaysShown && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-4 border border-warning-border bg-warning-soft" aria-hidden /> Holiday{holidaysInView.length > 1 ? "s" : ""}: {holidaysInView.map(holName).join(", ")}
+          </span>
+        )}
+        {regionalInView.length > 0 && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-4 border border-warning-border bg-warning-soft/60" aria-hidden /> Regional holiday{regionalInView.length > 1 ? "s" : ""}, on their rows only: {regionalInView.map(holName).join(", ")}
+          </span>
+        )}
         {todayX !== null && <span className="inline-flex items-center gap-1.5"><span className="h-3 w-px bg-primary" aria-hidden /> Today</span>}
         {behind > 0 && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-5 rounded-sm ring-2 ring-inset ring-danger" aria-hidden /> Behind plan</span>}
       </div>
@@ -338,10 +396,12 @@ export function CaseTimeline({ data, calendar, showCaseLink = false }: { data: C
     late: !closedStage(s.status) && !!s.planned_end && s.planned_end < today,
     href: s.href,
   }));
+  // One milestone: its project's holidays, its region's included, are the chart's holidays.
+  const cal = calendar && data.holidays ? { ...calendar, holidays: Array.from(new Set([...calendar.holidays, ...data.holidays])) } : calendar;
   return (
     <Gantt
       rows={rows}
-      calendar={calendar}
+      calendar={cal}
       labelHead={isTasks ? "Task" : "Activity"}
       groupHead={isTasks ? "Owner" : "Responsibility"}
       emptyText="No planned dates on this milestone yet. Stages get dates when a milestone is created from a saved route."
@@ -369,17 +429,31 @@ export function CasesOverviewTimeline({ timelines, calendar }: { timelines: Case
       const ends = t.stages.flatMap((s) => [s.planned_end, s.actual_end]).filter(Boolean) as string[];
       const done = t.stages.filter((s) => closedStage(s.status)).length;
       const caseClosed = !!t.status && !(t.status !== "Closed" && t.status !== "Dropped");
+      const late = !caseClosed && (t.stages.some((s) => !closedStage(s.status) && !!s.planned_end && s.planned_end < today) || (!!t.target_date && t.target_date < today));
+      const started = t.stages.some((s) => s.status !== "Not started");
+      const tone =
+        t.status === "Closed" ? TONES.done
+        : t.status === "Dropped" ? TONES.dropped
+        : late ? TONES.behind
+        : t.status === "On hold" ? TONES.onHold
+        : t.status === "Waiting on authority" || t.stages.some((s) => s.status === "Waiting on authority") ? TONES.waiting
+        : started ? TONES.onTrack
+        : TONES.notStarted;
       return {
         id: t.id,
         seq: t.case_no,
         label: t.title,
         group: t.project_name,
-        start: starts.sort()[0] || null,
-        end: ends.sort()[ends.length - 1] || null,
+        owner: t.owner_name || null,
+        holidays: t.holidays,
+        tone,
+        // A milestone without planned stages still shows, from its start date to its target.
+        start: starts.sort()[0] || t.start_date || null,
+        end: ends.sort()[ends.length - 1] || t.target_date || null,
         progress: t.stages.length ? done / t.stages.length : null,
         marker: t.target_date,
         closed: caseClosed,
-        late: !caseClosed && t.stages.some((s) => !closedStage(s.status) && !!s.planned_end && s.planned_end < today),
+        late,
         href: `/liaison/cases/${t.id}`,
       };
     })
@@ -389,12 +463,13 @@ export function CasesOverviewTimeline({ timelines, calendar }: { timelines: Case
     <Gantt
       rows={rows}
       calendar={calendar}
-      labelHead="Case"
+      labelHead="Milestone"
       groupHead="Project"
+      ownerHead="Owner"
       emptyText="No milestone has planned stage dates yet. Create a milestone from a saved route to plan its stages."
       summary={
         <>
-          <span><span className="text-muted">Cases</span> {rows.length}</span>
+          <span><span className="text-muted">Milestones</span> {rows.length}</span>
           {unplanned > 0 && <span>{unplanned} without planned dates</span>}
         </>
       }
@@ -403,11 +478,12 @@ export function CasesOverviewTimeline({ timelines, calendar }: { timelines: Case
 }
 
 const ALL = "__all__";
+const NO_OWNER = "__none__";
 
 /** Card with a picker: all cases side by side, one case's stages, or open tasks. */
 export function CaseTimelinePanel({ timelines, calendar, title = "Timeline chart", moreHref }: { timelines: CaseTimelineData[]; calendar?: WorkCalendar; title?: string; moreHref?: string }) {
   const cases = timelines.filter((t) => t.id !== "tasks");
-  const [id, setId] = useState(cases.length > 1 ? ALL : timelines[0]?.id || "");
+  const [id, setId] = useState(cases.length > 0 ? ALL : timelines[0]?.id || "");
   const current = id === ALL ? null : timelines.find((t) => t.id === id) || timelines[0];
   if (!timelines.length) {
     return (
@@ -427,19 +503,19 @@ export function CaseTimelinePanel({ timelines, calendar, title = "Timeline chart
         <div className="min-w-0">
           <h2 className="text-[15px] font-semibold text-heading">{title}</h2>
           <p className="truncate text-[12.5px] text-muted">
-            {!current ? `All ${cases.length} cases, one bar each` : current.id === "tasks" ? `${current.title} · ${current.project_name}` : `${current.case_no} · ${current.title} · ${current.project_name}`}
+            {!current ? `All ${cases.length} milestones, one bar each` : current.id === "tasks" ? `${current.title} · ${current.project_name}` : `${current.case_no} · ${current.title} · ${current.project_name}${current.owner_name ? ` · Owner ${current.owner_name}` : ""}`}
           </p>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           {moreHref && <Link href={moreHref} className="text-[13px] font-medium text-primary hover:underline">Open full timeline</Link>}
-          {timelines.length > 1 && (
+          {(timelines.length > 1 || cases.length > 0) && (
             <select
               aria-label="What to show"
               value={current ? current.id : ALL}
               onChange={(e) => setId(e.target.value)}
               className="h-10 w-full rounded-md border border-border bg-surface px-3 text-[16px] sm:h-9 sm:w-72 sm:text-[13.5px]"
             >
-              {cases.length > 1 && <option value={ALL}>All milestones ({cases.length})</option>}
+              {cases.length > 0 && <option value={ALL}>Milestone timeline (all {cases.length})</option>}
               {timelines.map((t) => (
                 <option key={t.id} value={t.id}>{t.id === "tasks" ? t.title : `${t.case_no} · ${t.title}`}</option>
               ))}
@@ -452,40 +528,90 @@ export function CaseTimelinePanel({ timelines, calendar, title = "Timeline chart
   );
 }
 
-/** Timeline page and Reports tab: filter by case status and project, then the panel above. */
+/** Timeline page and Reports tab: one view switch (milestones, one milestone's stages, my tasks), then filters. */
 export function TimelineExplorer({ timelines, calendar }: { timelines: CaseTimelineData[]; calendar?: WorkCalendar }) {
+  const [view, setView] = useState<"milestones" | "stages" | "tasks">("milestones");
   const [caseScope, setCaseScope] = useState<"open" | "all">("open");
   const [project, setProject] = useState("");
+  const [owner, setOwner] = useState("");
   const cases = timelines.filter((t) => t.id !== "tasks");
-  const tasks = timelines.filter((t) => t.id === "tasks");
+  const tasks = timelines.find((t) => t.id === "tasks") || null;
   const projects = Array.from(new Set(cases.map((t) => t.project_name))).sort();
-  const shown = cases.filter(
-    (t) =>
-      t.stages.some((s) => s.planned_start && s.planned_end) &&
-      (caseScope === "all" || (t.status !== "Closed" && t.status !== "Dropped")) &&
-      (!project || t.project_name === project)
+  const owners = Array.from(new Set(cases.map((t) => t.owner_name).filter(Boolean) as string[])).sort();
+  const inScope = cases.filter(
+    (t) => (caseScope === "all" || (t.status !== "Closed" && t.status !== "Dropped")) && (!project || t.project_name === project) && (!owner || (owner === NO_OWNER ? !t.owner_name : t.owner_name === owner))
   );
+  const withStages = inScope.filter((t) => t.stages.some((s) => s.planned_start && s.planned_end));
+  const [picked, setPicked] = useState("");
+  const current = withStages.find((t) => t.id === picked) || withStages[0] || null;
   const fieldCls = "h-10 rounded-md border border-border bg-surface px-3 text-[16px] sm:h-9 sm:text-[13.5px]";
+  const views: { id: "milestones" | "stages" | "tasks"; label: string; note: string }[] = [
+    { id: "milestones", label: "Milestone timeline", note: "Every milestone as one bar, from its first planned start to its last planned or actual end. Click a bar to open it." },
+    { id: "stages", label: "Stage timeline", note: "One milestone's stages, phase by phase, with who is responsible." },
+    ...(tasks ? [{ id: "tasks" as const, label: "My tasks", note: "Your open tasks by due date." }] : []),
+  ];
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[13px] text-muted">
-          All cases on one chart, from each case&apos;s first planned start to its last planned or actual end. Pick a case to see its stages, or your open tasks. Days off follow Settings.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <select aria-label="Milestones" value={caseScope} onChange={(e) => setCaseScope(e.target.value as "open" | "all")} className={fieldCls}>
-            <option value="open">Milestones in progress</option>
-            <option value="all">All milestones, closed too</option>
-          </select>
-          <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className={fieldCls}>
-            <option value="">Any project</option>
-            {projects.map((p) => (
-              <option key={p} value={p}>{p}</option>
-            ))}
-          </select>
+        <div role="tablist" aria-label="Timeline view" className="inline-flex rounded-lg border border-border bg-surface p-0.5 shadow-xs">
+          {views.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              role="tab"
+              aria-selected={view === v.id}
+              onClick={() => setView(v.id)}
+              className={`h-9 rounded-md px-3 text-[13.5px] font-medium cursor-pointer ${view === v.id ? "bg-primary text-primary-foreground" : "text-subtle hover:bg-surface-hover hover:text-foreground"}`}
+            >
+              {v.label}
+            </button>
+          ))}
         </div>
+        {view !== "tasks" && (
+          <div className="flex flex-wrap gap-2">
+            <select aria-label="Milestones" value={caseScope} onChange={(e) => setCaseScope(e.target.value as "open" | "all")} className={fieldCls}>
+              <option value="open">Milestones in progress</option>
+              <option value="all">All milestones, closed too</option>
+            </select>
+            <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className={fieldCls}>
+              <option value="">Any project</option>
+              {projects.map((p) => (
+                <option key={p} value={p}>{p}</option>
+              ))}
+            </select>
+            <select aria-label="Milestone owner" value={owner} onChange={(e) => setOwner(e.target.value)} className={fieldCls}>
+              <option value="">Any owner</option>
+              {owners.map((o) => (
+                <option key={o} value={o}>{o}</option>
+              ))}
+              {cases.some((t) => !t.owner_name) && <option value={NO_OWNER}>No owner</option>}
+            </select>
+            {view === "stages" && withStages.length > 0 && (
+              <select aria-label="Milestone" value={current?.id || ""} onChange={(e) => setPicked(e.target.value)} className={`${fieldCls} sm:w-72`}>
+                {withStages.map((t) => (
+                  <option key={t.id} value={t.id}>{`${t.case_no} · ${t.title}`}</option>
+                ))}
+              </select>
+            )}
+          </div>
+        )}
       </div>
-      <CaseTimelinePanel key={`${caseScope}-${project}`} timelines={[...shown, ...tasks]} calendar={calendar} title="Timeline" />
+      <p className="text-[12.5px] text-muted">{views.find((v) => v.id === view)?.note} Days off follow Settings.</p>
+      <section className="rounded-xl border border-border bg-surface p-4 shadow-sm">
+        {view === "milestones" &&
+          (inScope.length ? (
+            <CasesOverviewTimeline timelines={inScope} calendar={calendar} />
+          ) : (
+            <p className="text-[13.5px] text-muted">No milestones match these filters.</p>
+          ))}
+        {view === "stages" &&
+          (current ? (
+            <CaseTimeline data={current} calendar={calendar} showCaseLink />
+          ) : (
+            <p className="text-[13.5px] text-muted">No milestone here has planned stages yet. Add stages with dates to see them phase by phase.</p>
+          ))}
+        {view === "tasks" && tasks && <CaseTimeline data={tasks} calendar={calendar} />}
+      </section>
     </div>
   );
 }
