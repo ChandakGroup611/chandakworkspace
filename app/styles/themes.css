@@ -957,3 +957,17 @@
     min-width: 0;
   }
 }
+
+/*
+ * Status colours for timeline bars. Fixed on purpose: themes reorder the chart series, and a
+ * milestone's status must look the same in every theme. No two states share a colour.
+ */
+:root {
+  --status-not-started: #94a3b8;
+  --status-in-progress: #2563eb;
+  --status-waiting: #d97706;
+  --status-on-hold: #7c3aed;
+  --status-behind: #dc2626;
+  --status-closed: #16a34a;
+  --status-dropped: #db2777;
+}

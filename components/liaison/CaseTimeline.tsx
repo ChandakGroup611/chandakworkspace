@@ -16,15 +16,18 @@ import { SERIES } from "@/components/ui/charts/chartTheme";
 
 /* Colours come from the theme's chart series, in the printed chart's order: blue, amber, teal, then plum. */
 const PALETTE = [SERIES[1], SERIES[3], SERIES[2], SERIES[0], SERIES[5], SERIES[4]];
-/** A milestone's bar colour by where it stands. Each state has its own colour, so no two read alike. */
+/**
+ * A milestone's bar colour by where it stands. Fixed colours (themes.css), not the theme's chart series: themes
+ * reorder those, and a status must look the same in every theme. No two states share a colour.
+ */
 const TONES = {
-  notStarted: { label: "Not started", color: "var(--chart-5)" },
-  onTrack: { label: "In progress", color: "var(--chart-2)" },
-  waiting: { label: "Waiting on authority", color: "var(--chart-4)" },
-  onHold: { label: "On hold", color: "var(--chart-1)" },
-  behind: { label: "Behind plan", color: "var(--danger)" },
-  done: { label: "Closed", color: "var(--success)" },
-  dropped: { label: "Dropped", color: "var(--chart-6)" },
+  notStarted: { label: "Not started", color: "var(--status-not-started)" },
+  onTrack: { label: "In progress", color: "var(--status-in-progress)" },
+  waiting: { label: "Waiting on authority", color: "var(--status-waiting)" },
+  onHold: { label: "On hold", color: "var(--status-on-hold)" },
+  behind: { label: "Behind plan", color: "var(--status-behind)" },
+  done: { label: "Closed", color: "var(--status-closed)" },
+  dropped: { label: "Dropped", color: "var(--status-dropped)" },
 };
 const TONE_ORDER = Object.values(TONES).map((t) => t.label);
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
