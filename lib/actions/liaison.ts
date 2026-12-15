@@ -2906,6 +2906,7 @@ export interface CaseTimelineData {
   project_name: string;
   status?: string;
   route: string | null;
+  start_date?: string | null;
   target_date: string | null;
   stages: { id: string; seq: number; name: string; responsible_party: string | null; planned_start: string | null; planned_end: string | null; actual_end: string | null; status: string; is_milestone: boolean; href?: string }[];
 }
@@ -3211,19 +3212,23 @@ async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
             .order("seq")
             .range(from, to)
         ),
-        supabaseAdmin.from("liaison_cases").select("id, route").in("id", part),
+        supabaseAdmin.from("liaison_cases").select("id, route, start_date").in("id", part),
       ])
     )
   );
   const stagesByCase = new Map<string, Record<string, unknown>[]>();
   const routes = new Map<string, string | null>();
+  const starts = new Map<string, string | null>();
   for (const [st, extra] of parts) {
     for (const r of st.data) {
       const list = stagesByCase.get(String(r.case_id)) || [];
       list.push(r);
       stagesByCase.set(String(r.case_id), list);
     }
-    for (const r of extra.data || []) routes.set(r.id as string, (r.route as string) || null);
+    for (const r of extra.data || []) {
+      routes.set(r.id as string, (r.route as string) || null);
+      starts.set(r.id as string, (r.start_date as string) || null);
+    }
   }
   // Responsibility on the chart: the stage's responsible party, else its owner's name.
   const ownerIds = Array.from(new Set(Array.from(stagesByCase.values()).flat().map((r) => r.owner_id).filter(Boolean).map(String)));
@@ -3239,6 +3244,7 @@ async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
     project_name: c.project_name,
     status: c.status,
     route: routes.get(c.id) || null,
+    start_date: starts.get(c.id) || null,
     target_date: c.target_date,
     stages: (stagesByCase.get(c.id) || [])
       .sort((a, b) => Number(a.seq) - Number(b.seq))
