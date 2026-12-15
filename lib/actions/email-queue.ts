@@ -279,6 +279,8 @@ export async function dispatchEmail(item: any, provider: any) {
         from: `"${senderName}" <${effectiveFrom}>`,
         replyTo: replyToEmail,
         to: item.recipient_email,
+        ...(item.cc ? { cc: item.cc } : {}),
+        ...(item.attachments ? { attachments: item.attachments } : {}),
         subject: item.subject || "System Notification",
         text: textContent,
         html: htmlContent

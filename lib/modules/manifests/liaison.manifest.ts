@@ -40,6 +40,7 @@ const ALL = [
   "LIAISON_RISK_DELETE",
   // Governance, masters & templates
   "LIAISON_EXPORT",
+  "LIAISON_REPORT_SCHEDULE",
   "LIAISON_DELETE",
   "LIAISON_PURGE",
   "LIAISON_TEMPLATE_CREATE",
@@ -120,6 +121,7 @@ const liaisonManifest: ModuleManifest = {
 
     // Reports, recycle bin & setup
     { code: "LIAISON_EXPORT", name: "Export reports", category: "EXPORT" },
+    { code: "LIAISON_REPORT_SCHEDULE", name: "Manage email report schedules", category: "CONFIGURE", description: "Create, change and send scheduled email reports, and pick who gets them" },
     { code: "LIAISON_DELETE", name: "Access recycle bin and restore", category: "DELETE", isSensitive: true },
     { code: "LIAISON_PURGE", name: "Permanently delete from recycle bin", category: "DELETE", isSensitive: true },
     { code: "LIAISON_TEMPLATE_CREATE", name: "Create saved routes (templates)", category: "CREATE" },
@@ -252,6 +254,15 @@ const liaisonManifest: ModuleManifest = {
           },
         },
         {
+          code: "LIAISON_REPORT_SCHEDULES",
+          name: "Email report schedules",
+          routePath: "/liaison/reports/schedules",
+          actions: {
+            view: ["LIAISON_REPORT_SCHEDULE"],
+            edit: ["LIAISON_REPORT_SCHEDULE"],
+          },
+        },
+        {
           code: "LIAISON_RECYCLE_BIN",
           name: "Recycle bin and permanent purge",
           routePath: "/liaison/recycle-bin",
@@ -342,6 +353,7 @@ const liaisonManifest: ModuleManifest = {
       "LIAISON_RISK_CREATE",
       "LIAISON_RISK_EDIT",
       "LIAISON_EXPORT",
+      "LIAISON_REPORT_SCHEDULE",
     ],
     LIAISON_MANAGEMENT: ALL,
     LIAISON_ADMIN: ALL,

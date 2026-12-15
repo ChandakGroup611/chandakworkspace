@@ -45,6 +45,9 @@ async function tick() {
     // Liaison Tracker: one reminder per person per day (overdue, due soon, stages behind plan)
     const { runLiaisonDailyReminders } = await import("@/lib/liaison/reminders");
     await runLiaisonDailyReminders().catch((e) => console.warn("[meet-scheduler] liaison reminders failed:", e));
+    // Liaison Tracker: scheduled email reports (each schedule once per slot, India time)
+    const { runDueReportSchedules } = await import("@/lib/liaison/report-schedules");
+    await runDueReportSchedules().catch((e) => console.warn("[meet-scheduler] liaison report schedules failed:", e));
     // Recurring Tasks & Sub-tasks: spawn any due occurrences up to end_date
     const { processDueRecurringTasks } = await import("@/lib/tasks/recurrence");
     await processDueRecurringTasks().catch((e) =>
