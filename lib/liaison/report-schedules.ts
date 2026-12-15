@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { addDaysYYYYMMDD, formatTenantDate, todayIST } from "@/lib/utils/date-utils";
 import { escapeHtml } from "@/lib/email/email-renderer";
+import { statusTone } from "@/components/liaison/statusColors";
 
 /*
  * Liaison scheduled email reports.
@@ -297,21 +298,14 @@ const STATUS_HEX: Record<string, string> = {
   closed: "#16a34a",
   dropped: "#db2777",
 };
-const STATUS_TONE: Record<string, string> = {
-  Open: "not-started", "Not started": "not-started", Planned: "not-started",
-  "In progress": "in-progress", Submitted: "in-progress",
-  "Waiting on authority": "waiting", Pending: "waiting",
-  "On hold": "on-hold",
-  Returned: "behind", Rejected: "behind",
-  Done: "closed", Closed: "closed", Completed: "closed", Approved: "closed",
-  Dropped: "dropped", Skipped: "dropped",
-};
+/* Same status → colour mapping as the app (components/liaison/statusColors.ts). */
+const toneOf = (status: string): string => statusTone(status);
 const PRIORITY_HEX: Record<string, string> = { High: "#dc2626", Medium: "#ea580c", Low: "#0d9488" };
 
 function pill(text: string, hex: string): string {
   return `<span style="display:inline-block;padding:2px 8px;border-radius:6px;border:1px solid ${hex}66;background:${hex}1f;color:${hex};font-size:12px;font-weight:600;white-space:nowrap;">${escapeHtml(text)}</span>`;
 }
-const statusPill = (s: string) => pill(s, STATUS_HEX[STATUS_TONE[s] || "not-started"]);
+const statusPill = (s: string) => pill(s, STATUS_HEX[toneOf(s)]);
 const date = (d: string | null) => (d ? formatTenantDate(d) : "—");
 
 /* Timeline maths: dates as day numbers, the chart from the 1st of the first month to the end of the last. */
@@ -367,30 +361,32 @@ function bar(r: Range, start: string | null, end: string | null, hex: string, he
 
 function stageHex(x: ReportData["milestones"][number]["stages"][number]): string {
   if (x.late_days > 0) return STATUS_HEX.behind;
-  return STATUS_HEX[STATUS_TONE[x.status] || "not-started"];
+  return STATUS_HEX[toneOf(x.status)];
 }
 
-function milestoneHex(m: ReportData["milestones"][number]): string {
-  if (m.behind) return STATUS_HEX.behind;
-  if (m.status === "Open" && m.done > 0) return STATUS_HEX["in-progress"];
-  return STATUS_HEX[STATUS_TONE[m.status] || "not-started"];
+/** A milestone's colour and state name: the same rules as the app's Milestone timeline (components/liaison/CaseTimeline.tsx). */
+function milestoneTone(m: ReportData["milestones"][number]): { hex: string; label: string } {
+  const t = (k: string, label: string) => ({ hex: STATUS_HEX[k], label });
+  if (m.status === "Closed") return t("closed", "Closed");
+  if (m.status === "Dropped") return t("dropped", "Dropped");
+  if (m.behind) return t("behind", "Behind plan");
+  if (m.status === "On hold") return t("on-hold", "On hold");
+  if (m.status === "Waiting on authority" || m.stages.some((x) => x.status === "Waiting on authority")) return t("waiting", "Waiting on authority");
+  if (m.stages.some((x) => x.status !== "Not started")) return t("in-progress", "In progress");
+  return t("not-started", "Not started");
 }
-
-function milestoneState(m: ReportData["milestones"][number]): string {
-  if (m.behind) return "Behind plan";
-  if (m.status === "Open" && m.done > 0) return "In progress";
-  if (m.status === "Open") return "Not started";
-  return m.status;
-}
+const milestoneHex = (m: ReportData["milestones"][number]) => milestoneTone(m).hex;
+const milestoneState = (m: ReportData["milestones"][number]) => milestoneTone(m).label;
 
 function legend(): string {
   const items: [string, string][] = [
     ["Not started", STATUS_HEX["not-started"]],
     ["In progress", STATUS_HEX["in-progress"]],
-    ["Waiting", STATUS_HEX.waiting],
+    ["Waiting on authority", STATUS_HEX.waiting],
     ["On hold", STATUS_HEX["on-hold"]],
     ["Behind plan", STATUS_HEX.behind],
-    ["Done", STATUS_HEX.closed],
+    ["Closed", STATUS_HEX.closed],
+    ["Dropped", STATUS_HEX.dropped],
   ];
   return items
     .map(([t, c]) => `<span style="display:inline-block;margin:0 12px 4px 0;font-size:11.5px;color:#475569;white-space:nowrap;"><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${c};vertical-align:-1px;"></span>&nbsp;${t}</span>`)
