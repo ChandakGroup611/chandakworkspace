@@ -312,7 +312,7 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
             </div>
           )}
 
-        <aside className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3" aria-label="Task facts">
+        <aside className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" aria-label="Task facts">
           <Card title="People">
             <PeopleList
               rows={[
