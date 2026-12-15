@@ -1,3 +1,4 @@
+import { randomBytes } from "crypto";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { addDaysYYYYMMDD, formatTenantDate, todayIST } from "@/lib/utils/date-utils";
 import { escapeHtml } from "@/lib/email/email-renderer";
@@ -171,14 +172,18 @@ export interface ReportData {
     case_no: string;
     title: string;
     project: string;
+    project_id: string;
     owner: string;
     status: string;
+    route: string | null;
+    start_date: string | null;
+    target_date: string | null;
     start: string | null;
     end: string | null;
     done: number;
     total: number;
     behind: boolean;
-    stages: { seq: number; name: string; owner: string; start: string | null; end: string | null; actual_end: string | null; status: string; late_days: number }[];
+    stages: { id: string; responsible_party: string | null; is_milestone: boolean; seq: number; name: string; owner: string; start: string | null; end: string | null; actual_end: string | null; status: string; late_days: number }[];
   }[];
   tasks: { id: string; task_no: number; title: string; milestone: string; owner: string; priority: string; due: string | null; status: string; bucket: "Overdue" | "Due soon" | "Open" }[];
 }
@@ -210,7 +215,7 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
   const [{ data: stages }, { data: tasks }, { data: projects }] = await Promise.all([
     supabaseAdmin
       .from("liaison_case_stages")
-      .select("case_id, seq, name, owner_id, planned_start, planned_end, actual_end, status")
+      .select("id, case_id, seq, name, responsible_party, is_milestone, owner_id, planned_start, planned_end, actual_end, status")
       .in("case_id", caseIds.length ? caseIds : none)
       .order("seq"),
     wantTasks ? tq : Promise.resolve({ data: [] as Row[] }),
@@ -231,6 +236,9 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
       const end = (x.planned_end as string) || null;
       const open = !closedStage(String(x.status));
       return {
+        id: String(x.id),
+        responsible_party: (x.responsible_party as string) || null,
+        is_milestone: Boolean(x.is_milestone),
         seq: Number(x.seq),
         name: String(x.name),
         owner: nameOf.get(String(x.owner_id)) || "—",
@@ -250,8 +258,12 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
       case_no: String(c.case_no),
       title: String(c.title),
       project: projectOf.get(String(c.project_id)) || "—",
+      project_id: String(c.project_id),
       owner: nameOf.get(String(c.owner_id)) || "—",
       status: String(c.status),
+      route: (c.route as string) || null,
+      start_date: (c.start_date as string) || null,
+      target_date: (c.target_date as string) || (c.end_date as string) || null,
       start: starts.sort()[0] || (c.start_date as string) || null,
       end: ends.sort()[ends.length - 1] || target,
       done: st.filter((x) => closedStage(x.status)).length,
@@ -457,7 +469,7 @@ function sectionTitle(text: string, sub?: string): string {
   return `<tr><td style="padding:26px 24px 10px;"><div style="font-size:16px;font-weight:700;color:#0f172a;">${text}</div>${sub ? `<div style="font-size:12px;color:#64748b;margin-top:2px;">${sub}</div>` : ""}</td></tr>`;
 }
 
-export function renderReportHtml(s: ReportSchedule, d: ReportData, site: string, projectNames: string[], ownerNames: string[] = []): string {
+export function renderReportHtml(s: ReportSchedule, d: ReportData, site: string, projectNames: string[], ownerNames: string[] = [], snapshotUrl: string | null = null): string {
   const link = (path: string, text: string) => `<a href="${site}${path}" style="color:#2563eb;text-decoration:none;">${text}</a>`;
   const behind = d.milestones.filter((m) => m.behind).length;
   const done = d.milestones.filter((m) => m.status === "Closed").length;
@@ -531,7 +543,8 @@ ${list
     }
   }
 
-  out.push(`<tr><td style="padding:22px 24px 24px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#2563eb" style="background:#2563eb;border-radius:8px;"><a href="${site}/liaison/timeline" style="display:inline-block;padding:10px 18px;font-size:13.5px;font-weight:700;color:#ffffff;text-decoration:none;">Open the live timeline</a></td></tr></table>
+  out.push(`<tr><td style="padding:22px 24px 24px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#2563eb" style="background:#2563eb;border-radius:8px;"><a href="${snapshotUrl || `${site}/liaison/timeline`}" style="display:inline-block;padding:10px 18px;font-size:13.5px;font-weight:700;color:#ffffff;text-decoration:none;">${snapshotUrl ? "View full timeline" : "Open the live timeline"}</a></td></tr></table>
+${snapshotUrl ? `<div style="font-size:11.5px;color:#64748b;margin-top:8px;">Opens the same Timeline view as the app, read only and as of ${escapeHtml(formatTenantDate(d.today))}. No login needed. The link works for ${SNAPSHOT_DAYS} days.</div>` : ""}
 <div style="font-size:11.5px;color:#94a3b8;margin-top:14px;">Sent by Chandak Workspace, Liaison Tracker. ${link("/liaison/settings#email-reports", "Manage this schedule")}</div></td></tr>`);
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light">
@@ -568,8 +581,12 @@ export function siteUrl(): string {
 }
 
 /** The email exactly as it would go out now: subject and HTML body. */
-export async function renderSchedule(s: ReportSchedule): Promise<{ subject: string; html: string }> {
+export async function renderSchedule(s: ReportSchedule, opts: { snapshotDays?: number } = {}): Promise<{ subject: string; html: string; snapshotUrl: string | null }> {
   const data = await buildReportData(s);
+  const snapshotUrl = await saveSnapshot(s, data, opts.snapshotDays ?? SNAPSHOT_DAYS).catch((e) => {
+    console.warn("[liaison-reports] snapshot not saved:", e);
+    return null;
+  });
   let projectNames: string[] = [];
   if (s.filters.project_ids.length) {
     const { data: ps } = await supabaseAdmin.from("liaison_projects").select("name").in("id", s.filters.project_ids);
@@ -580,7 +597,7 @@ export async function renderSchedule(s: ReportSchedule): Promise<{ subject: stri
     const { data: us } = await supabaseAdmin.from("user_master").select("full_name").in("id", s.filters.owner_ids);
     ownerNames = ((us || []) as Row[]).map((u) => String(u.full_name || "")).filter(Boolean);
   }
-  return { subject: `${s.name} · ${formatTenantDate(data.today)}`, html: renderReportHtml(s, data, siteUrl(), projectNames, ownerNames) };
+  return { subject: `${s.name} · ${formatTenantDate(data.today)}`, html: renderReportHtml(s, data, siteUrl(), projectNames, ownerNames, snapshotUrl), snapshotUrl };
 }
 
 /** Builds and sends one schedule's report. Returns null when sent, else the error. */
@@ -595,6 +612,7 @@ export async function sendSchedule(s: ReportSchedule, to: string[], cc: string[]
 
 /** Job loop: sends every schedule that is due now, once per slot. */
 export async function runDueReportSchedules(now = new Date()): Promise<{ sent: number; failed: number }> {
+  if (now.getUTCMinutes() < 10) await purgeExpiredSnapshots().catch(() => undefined);
   const list = await readSchedules();
   const due = list.map((s) => ({ s, slot: dueSlot(s, now) })).filter((x) => x.slot);
   if (!due.length) return { sent: 0, failed: 0 };
@@ -624,4 +642,126 @@ export async function runDueReportSchedules(now = new Date()): Promise<{ sent: n
     null
   );
   return { sent, failed };
+}
+
+/* ------------------------------------------------------------------ */
+/* Read-only timeline links (no login)                                 */
+/* ------------------------------------------------------------------ */
+
+/** Each sent report saves a frozen copy of its timeline; the email's button opens it without a login. */
+export const SNAPSHOT_DAYS = 30;
+const SNAPSHOT_MODULE = "liaison_report_snapshot";
+export const SNAPSHOT_PREFIX = "lr-";
+
+export interface SnapshotStage {
+  id: string;
+  seq: number;
+  name: string;
+  responsible_party: string | null;
+  planned_start: string | null;
+  planned_end: string | null;
+  actual_end: string | null;
+  status: string;
+  is_milestone: boolean;
+}
+export interface SnapshotTimeline {
+  id: string;
+  case_no: string;
+  title: string;
+  project_name: string;
+  owner_name: string | null;
+  holidays: string[];
+  status: string;
+  route: string | null;
+  start_date: string | null;
+  target_date: string | null;
+  stages: SnapshotStage[];
+}
+export interface ReportSnapshot {
+  name: string;
+  as_of: string;
+  created_at: string;
+  expires_at: string;
+  calendar: { weekly_off: number[]; holidays: string[]; names: Record<string, string> };
+  timelines: SnapshotTimeline[];
+}
+
+type HolidayRow = { date: string; name: string; region: string | null };
+
+/** Weekly off days and holidays as Settings has them (all-region ones, plus each project's region). */
+async function readWorkCalendar(): Promise<{ weekly_off: number[]; list: HolidayRow[]; project_region: Record<string, string> }> {
+  const [{ data: st }, { data: cal }] = await Promise.all([
+    supabaseAdmin.from("liaison_settings").select("weekly_off, holidays").eq("id", 1).maybeSingle(),
+    supabaseAdmin.from("core_module_settings").select("value_json").eq("module_key", "liaison").eq("key", "holiday_calendar").maybeSingle(),
+  ]);
+  const v = (cal?.value_json || {}) as { holidays?: HolidayRow[]; project_region?: Record<string, string> };
+  const list: HolidayRow[] = (Array.isArray(v.holidays) ? v.holidays : [])
+    .filter((h) => h && /^\d{4}-\d{2}-\d{2}$/.test(String(h.date)))
+    .map((h) => ({ date: String(h.date), name: String(h.name || ""), region: h.region ? String(h.region) : null }));
+  for (const d of ((st?.holidays as string[]) || []).map(String)) if (!list.some((h) => h.date === d && !h.region)) list.push({ date: d, name: "", region: null });
+  return { weekly_off: ((st?.weekly_off as number[]) || [0]).map(Number), list, project_region: v.project_region || {} };
+}
+
+async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Promise<string> {
+  const cal = await readWorkCalendar();
+  const names: Record<string, string> = {};
+  for (const h of cal.list) {
+    const label = [h.name || "Holiday", h.region ? `(${h.region})` : ""].filter(Boolean).join(" ");
+    names[h.date] = names[h.date] ? `${names[h.date]}, ${label}` : label;
+  }
+  const holidaysFor = (projectId: string) => {
+    const region = cal.project_region[projectId] || null;
+    return Array.from(new Set(cal.list.filter((h) => !h.region || (region && h.region === region)).map((h) => h.date))).sort();
+  };
+  const now = new Date();
+  const snap: ReportSnapshot = {
+    name: s.name,
+    as_of: d.today,
+    created_at: now.toISOString(),
+    expires_at: new Date(now.getTime() + days * 86400000).toISOString(),
+    calendar: { weekly_off: cal.weekly_off, holidays: Array.from(new Set(cal.list.filter((h) => !h.region).map((h) => h.date))).sort(), names },
+    timelines: d.milestones.map((m) => ({
+      id: m.id,
+      case_no: m.case_no,
+      title: m.title,
+      project_name: m.project,
+      owner_name: m.owner === "—" ? null : m.owner,
+      holidays: holidaysFor(m.project_id),
+      status: m.status,
+      route: m.route,
+      start_date: m.start_date,
+      target_date: m.target_date,
+      stages: m.stages.map((x) => ({
+        id: x.id,
+        seq: x.seq,
+        name: x.name,
+        responsible_party: x.responsible_party,
+        planned_start: x.start,
+        planned_end: x.end,
+        actual_end: x.actual_end,
+        status: x.status,
+        is_milestone: x.is_milestone,
+      })),
+    })),
+  };
+  const token = `${SNAPSHOT_PREFIX}${randomBytes(24).toString("base64url")}`;
+  const { error } = await supabaseAdmin
+    .from("core_module_settings")
+    .insert({ module_key: SNAPSHOT_MODULE, key: token, value_json: snap, updated_by: null, updated_at: snap.created_at });
+  if (error) throw new Error(error.message);
+  return `${siteUrl()}/share/${token}`;
+}
+
+/** The frozen copy behind a link, or null when the link is unknown or has expired. */
+export async function readSnapshot(token: string): Promise<ReportSnapshot | null> {
+  if (!token.startsWith(SNAPSHOT_PREFIX) || token.length > 80) return null;
+  const { data } = await supabaseAdmin.from("core_module_settings").select("value_json").eq("module_key", SNAPSHOT_MODULE).eq("key", token).maybeSingle();
+  const snap = (data?.value_json || null) as ReportSnapshot | null;
+  if (!snap || !snap.expires_at || Date.parse(snap.expires_at) < Date.now()) return null;
+  return snap;
+}
+
+/** Removes copies whose links have expired. */
+export async function purgeExpiredSnapshots(): Promise<void> {
+  await supabaseAdmin.from("core_module_settings").delete().eq("module_key", SNAPSHOT_MODULE).lt("value_json->>expires_at", new Date().toISOString());
 }

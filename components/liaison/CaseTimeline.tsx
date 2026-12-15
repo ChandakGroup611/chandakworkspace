@@ -420,7 +420,7 @@ export function CaseTimeline({ data, calendar, showCaseLink = false }: { data: C
 }
 
 /** Every case as one bar: first planned start to last planned (or actual) end, filled by the share of stages done. */
-export function CasesOverviewTimeline({ timelines, calendar }: { timelines: CaseTimelineData[]; calendar?: WorkCalendar }) {
+export function CasesOverviewTimeline({ timelines, calendar, readOnly = false }: { timelines: CaseTimelineData[]; calendar?: WorkCalendar; readOnly?: boolean }) {
   const today = todayIST();
   const rows: GanttRow[] = timelines
     .filter((t) => t.id !== "tasks")
@@ -454,7 +454,7 @@ export function CasesOverviewTimeline({ timelines, calendar }: { timelines: Case
         marker: t.target_date,
         closed: caseClosed,
         late,
-        href: `/liaison/cases/${t.id}`,
+        href: readOnly ? undefined : `/liaison/cases/${t.id}`,
       };
     })
     .sort((a, b) => ((a.start || "9") < (b.start || "9") ? -1 : (a.start || "9") > (b.start || "9") ? 1 : String(a.seq).localeCompare(String(b.seq))));
@@ -529,7 +529,8 @@ export function CaseTimelinePanel({ timelines, calendar, title = "Timeline chart
 }
 
 /** Timeline page and Reports tab: one view switch (milestones, one milestone's stages, my tasks), then filters. */
-export function TimelineExplorer({ timelines, calendar }: { timelines: CaseTimelineData[]; calendar?: WorkCalendar }) {
+/** readOnly: a copy opened without a login (email report link): nothing links into the app. */
+export function TimelineExplorer({ timelines, calendar, readOnly = false }: { timelines: CaseTimelineData[]; calendar?: WorkCalendar; readOnly?: boolean }) {
   const [view, setView] = useState<"milestones" | "stages" | "tasks">("milestones");
   const [caseScope, setCaseScope] = useState<"open" | "all">("open");
   const [project, setProject] = useState("");
@@ -546,7 +547,7 @@ export function TimelineExplorer({ timelines, calendar }: { timelines: CaseTimel
   const current = withStages.find((t) => t.id === picked) || withStages[0] || null;
   const fieldCls = "h-10 rounded-md border border-border bg-surface px-3 text-[16px] sm:h-9 sm:text-[13.5px]";
   const views: { id: "milestones" | "stages" | "tasks"; label: string; note: string }[] = [
-    { id: "milestones", label: "Milestone timeline", note: "Every milestone as one bar, from its first planned start to its last planned or actual end. Click a bar to open it." },
+    { id: "milestones", label: "Milestone timeline", note: `Every milestone as one bar, from its first planned start to its last planned or actual end.${readOnly ? "" : " Click a bar to open it."}` },
     { id: "stages", label: "Stage timeline", note: "One milestone's stages, phase by phase, with who is responsible." },
     ...(tasks ? [{ id: "tasks" as const, label: "My tasks", note: "Your open tasks by due date." }] : []),
   ];
@@ -600,13 +601,13 @@ export function TimelineExplorer({ timelines, calendar }: { timelines: CaseTimel
       <section className="rounded-xl border border-border bg-surface p-4 shadow-sm">
         {view === "milestones" &&
           (inScope.length ? (
-            <CasesOverviewTimeline timelines={inScope} calendar={calendar} />
+            <CasesOverviewTimeline timelines={inScope} calendar={calendar} readOnly={readOnly} />
           ) : (
             <p className="text-[13.5px] text-muted">No milestones match these filters.</p>
           ))}
         {view === "stages" &&
           (current ? (
-            <CaseTimeline data={current} calendar={calendar} showCaseLink />
+            <CaseTimeline data={current} calendar={calendar} showCaseLink={!readOnly} />
           ) : (
             <p className="text-[13.5px] text-muted">No milestone here has planned stages yet. Add stages with dates to see them phase by phase.</p>
           ))}
