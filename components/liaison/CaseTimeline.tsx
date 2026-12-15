@@ -374,8 +374,9 @@ export function CasesOverviewTimeline({ timelines, calendar }: { timelines: Case
         seq: t.case_no,
         label: t.title,
         group: t.project_name,
-        start: starts.sort()[0] || null,
-        end: ends.sort()[ends.length - 1] || null,
+        // A milestone without planned stages still shows, from its start date to its target.
+        start: starts.sort()[0] || t.start_date || null,
+        end: ends.sort()[ends.length - 1] || t.target_date || null,
         progress: t.stages.length ? done / t.stages.length : null,
         marker: t.target_date,
         closed: caseClosed,
@@ -389,12 +390,12 @@ export function CasesOverviewTimeline({ timelines, calendar }: { timelines: Case
     <Gantt
       rows={rows}
       calendar={calendar}
-      labelHead="Case"
+      labelHead="Milestone"
       groupHead="Project"
       emptyText="No milestone has planned stage dates yet. Create a milestone from a saved route to plan its stages."
       summary={
         <>
-          <span><span className="text-muted">Cases</span> {rows.length}</span>
+          <span><span className="text-muted">Milestones</span> {rows.length}</span>
           {unplanned > 0 && <span>{unplanned} without planned dates</span>}
         </>
       }
@@ -407,7 +408,7 @@ const ALL = "__all__";
 /** Card with a picker: all cases side by side, one case's stages, or open tasks. */
 export function CaseTimelinePanel({ timelines, calendar, title = "Timeline chart", moreHref }: { timelines: CaseTimelineData[]; calendar?: WorkCalendar; title?: string; moreHref?: string }) {
   const cases = timelines.filter((t) => t.id !== "tasks");
-  const [id, setId] = useState(cases.length > 1 ? ALL : timelines[0]?.id || "");
+  const [id, setId] = useState(cases.length > 0 ? ALL : timelines[0]?.id || "");
   const current = id === ALL ? null : timelines.find((t) => t.id === id) || timelines[0];
   if (!timelines.length) {
     return (
@@ -427,19 +428,19 @@ export function CaseTimelinePanel({ timelines, calendar, title = "Timeline chart
         <div className="min-w-0">
           <h2 className="text-[15px] font-semibold text-heading">{title}</h2>
           <p className="truncate text-[12.5px] text-muted">
-            {!current ? `All ${cases.length} cases, one bar each` : current.id === "tasks" ? `${current.title} · ${current.project_name}` : `${current.case_no} · ${current.title} · ${current.project_name}`}
+            {!current ? `All ${cases.length} milestones, one bar each` : current.id === "tasks" ? `${current.title} · ${current.project_name}` : `${current.case_no} · ${current.title} · ${current.project_name}`}
           </p>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           {moreHref && <Link href={moreHref} className="text-[13px] font-medium text-primary hover:underline">Open full timeline</Link>}
-          {timelines.length > 1 && (
+          {(timelines.length > 1 || cases.length > 0) && (
             <select
               aria-label="What to show"
               value={current ? current.id : ALL}
               onChange={(e) => setId(e.target.value)}
               className="h-10 w-full rounded-md border border-border bg-surface px-3 text-[16px] sm:h-9 sm:w-72 sm:text-[13.5px]"
             >
-              {cases.length > 1 && <option value={ALL}>All milestones ({cases.length})</option>}
+              {cases.length > 0 && <option value={ALL}>Milestone timeline (all {cases.length})</option>}
               {timelines.map((t) => (
                 <option key={t.id} value={t.id}>{t.id === "tasks" ? t.title : `${t.case_no} · ${t.title}`}</option>
               ))}
@@ -452,40 +453,79 @@ export function CaseTimelinePanel({ timelines, calendar, title = "Timeline chart
   );
 }
 
-/** Timeline page and Reports tab: filter by case status and project, then the panel above. */
+/** Timeline page and Reports tab: one view switch (milestones, one milestone's stages, my tasks), then filters. */
 export function TimelineExplorer({ timelines, calendar }: { timelines: CaseTimelineData[]; calendar?: WorkCalendar }) {
+  const [view, setView] = useState<"milestones" | "stages" | "tasks">("milestones");
   const [caseScope, setCaseScope] = useState<"open" | "all">("open");
   const [project, setProject] = useState("");
   const cases = timelines.filter((t) => t.id !== "tasks");
-  const tasks = timelines.filter((t) => t.id === "tasks");
+  const tasks = timelines.find((t) => t.id === "tasks") || null;
   const projects = Array.from(new Set(cases.map((t) => t.project_name))).sort();
-  const shown = cases.filter(
-    (t) =>
-      t.stages.some((s) => s.planned_start && s.planned_end) &&
-      (caseScope === "all" || (t.status !== "Closed" && t.status !== "Dropped")) &&
-      (!project || t.project_name === project)
-  );
+  const inScope = cases.filter((t) => (caseScope === "all" || (t.status !== "Closed" && t.status !== "Dropped")) && (!project || t.project_name === project));
+  const withStages = inScope.filter((t) => t.stages.some((s) => s.planned_start && s.planned_end));
+  const [picked, setPicked] = useState("");
+  const current = withStages.find((t) => t.id === picked) || withStages[0] || null;
   const fieldCls = "h-10 rounded-md border border-border bg-surface px-3 text-[16px] sm:h-9 sm:text-[13.5px]";
+  const views: { id: "milestones" | "stages" | "tasks"; label: string; note: string }[] = [
+    { id: "milestones", label: "Milestone timeline", note: "Every milestone as one bar, from its first planned start to its last planned or actual end. Click a bar to open it." },
+    { id: "stages", label: "Stage timeline", note: "One milestone's stages, phase by phase, with who is responsible." },
+    ...(tasks ? [{ id: "tasks" as const, label: "My tasks", note: "Your open tasks by due date." }] : []),
+  ];
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[13px] text-muted">
-          All milestones on one chart, from each milestone&apos;s first planned start to its last planned or actual end. Pick a milestone to see its stages, or your open tasks. Days off follow Settings.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <select aria-label="Milestones" value={caseScope} onChange={(e) => setCaseScope(e.target.value as "open" | "all")} className={fieldCls}>
-            <option value="open">Milestones in progress</option>
-            <option value="all">All milestones, closed too</option>
-          </select>
-          <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className={fieldCls}>
-            <option value="">Any project</option>
-            {projects.map((p) => (
-              <option key={p} value={p}>{p}</option>
-            ))}
-          </select>
+        <div role="tablist" aria-label="Timeline view" className="inline-flex rounded-lg border border-border bg-surface p-0.5 shadow-xs">
+          {views.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              role="tab"
+              aria-selected={view === v.id}
+              onClick={() => setView(v.id)}
+              className={`h-9 rounded-md px-3 text-[13.5px] font-medium cursor-pointer ${view === v.id ? "bg-primary text-primary-foreground" : "text-subtle hover:bg-surface-hover hover:text-foreground"}`}
+            >
+              {v.label}
+            </button>
+          ))}
         </div>
+        {view !== "tasks" && (
+          <div className="flex flex-wrap gap-2">
+            <select aria-label="Milestones" value={caseScope} onChange={(e) => setCaseScope(e.target.value as "open" | "all")} className={fieldCls}>
+              <option value="open">Milestones in progress</option>
+              <option value="all">All milestones, closed too</option>
+            </select>
+            <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className={fieldCls}>
+              <option value="">Any project</option>
+              {projects.map((p) => (
+                <option key={p} value={p}>{p}</option>
+              ))}
+            </select>
+            {view === "stages" && withStages.length > 0 && (
+              <select aria-label="Milestone" value={current?.id || ""} onChange={(e) => setPicked(e.target.value)} className={`${fieldCls} sm:w-72`}>
+                {withStages.map((t) => (
+                  <option key={t.id} value={t.id}>{`${t.case_no} · ${t.title}`}</option>
+                ))}
+              </select>
+            )}
+          </div>
+        )}
       </div>
-      <CaseTimelinePanel key={`${caseScope}-${project}`} timelines={[...shown, ...tasks]} calendar={calendar} title="Timeline" />
+      <p className="text-[12.5px] text-muted">{views.find((v) => v.id === view)?.note} Days off follow Settings.</p>
+      <section className="rounded-xl border border-border bg-surface p-4 shadow-sm">
+        {view === "milestones" &&
+          (inScope.length ? (
+            <CasesOverviewTimeline timelines={inScope} calendar={calendar} />
+          ) : (
+            <p className="text-[13.5px] text-muted">No milestones match these filters.</p>
+          ))}
+        {view === "stages" &&
+          (current ? (
+            <CaseTimeline data={current} calendar={calendar} showCaseLink />
+          ) : (
+            <p className="text-[13.5px] text-muted">No milestone here has planned stages yet. Add stages with dates to see them phase by phase.</p>
+          ))}
+        {view === "tasks" && tasks && <CaseTimeline data={tasks} calendar={calendar} />}
+      </section>
     </div>
   );
 }
