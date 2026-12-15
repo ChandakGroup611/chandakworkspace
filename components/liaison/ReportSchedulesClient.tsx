@@ -351,7 +351,7 @@ export function ReportSchedulesClient({ schedules, me, lookups }: { schedules: S
                 <p className="text-[12.5px] text-muted">
                   {s.filters.project_ids.length ? s.filters.project_ids.map(projectName).join(", ") : "All projects"}
                   {s.filters.case_ids.length > 0 && ` · ${s.filters.case_ids.length} milestone${s.filters.case_ids.length === 1 ? "" : "s"}`}
-                  {s.filters.owner_ids.length > 0 && ` · ${s.filters.owner_ids.length} owner${s.filters.owner_ids.length === 1 ? "" : "s"}`}
+                  {s.filters.owner_ids.length > 0 ? ` · Only milestones owned by ${s.filters.owner_ids.map((id) => lookups.people.find((p) => p.id === id)?.name || "a removed user").join(", ")}` : " · All owners"}
                 </p>
                 <p className="text-[12.5px] text-muted">
                   {s.next_send ? `Next: ${fmtDate(s.next_send.slice(0, 10))}, ${to12h(s.next_send.slice(11))}` : "Not scheduled"}
