@@ -74,6 +74,12 @@ export async function saveLiaisonReportSchedule(input: ScheduleInput): Promise<R
   if (!to.length) return fail("Add at least one person in To.");
   const bad = badEmails([...to, ...cc]);
   if (bad.length) return fail(`These emails don't look right: ${bad.join(", ")}`);
+  const { evaluateEmailRecipients } = await import("@/lib/email/recipient-policy");
+  const emailCheck = await evaluateEmailRecipients([...to, ...cc]);
+  if (emailCheck.blocked.length > 0) {
+    const details = emailCheck.blocked.map((b) => `${b.email} (${b.reason})`).join("; ");
+    return fail(`Ineligible recipient(s): ${details}`);
+  }
   if (to.length + cc.length > 50) return fail("A schedule can go to at most 50 people.");
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(input.time))) return fail("Pick a time of day.");
   if (input.frequency === "weekly" && !(input.days || []).length) return fail("Pick at least one day of the week.");

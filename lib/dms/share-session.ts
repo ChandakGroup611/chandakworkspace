@@ -169,10 +169,18 @@ export function watermarkLine(email: string, ip: string): string {
   return `${email} · ${ip} · ${when} IST · Confidential, Chandak Group`;
 }
 
-/** Queue an email through the shared email queue and kick the sender. */
+/** Queue an email through the shared email queue and kick the sender (external shares permitted). */
 export async function queueShareEmail(to: string, subject: string, html: string) {
+  const { DMS_EXTERNAL_SHARE_MODULE, evaluateEmailRecipients } = await import("@/lib/email/recipient-policy");
+  const { allowed, blocked } = await evaluateEmailRecipients([to], { allowExternalShare: true });
+  if (allowed.length === 0) {
+    console.warn("[queueShareEmail] Blocked recipient:", to, blocked[0]?.reason);
+    return;
+  }
   const { error } = await supabaseAdmin.from("email_queue").insert({
-    recipient_email: to,
+    recipient_email: allowed[0],
+    module: DMS_EXTERNAL_SHARE_MODULE,
+    event: "EXTERNAL_SHARE",
     subject,
     body_template: html,
     is_sent: false,

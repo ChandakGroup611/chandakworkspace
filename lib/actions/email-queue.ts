@@ -1,4 +1,9 @@
 import { supabaseAdmin } from "@/lib/supabase/service_role";
+import {
+  DMS_EXTERNAL_SHARE_MODULE,
+  evaluateEmailRecipients,
+  isPermanentRecipientSmtpError,
+} from "@/lib/email/recipient-policy";
 
 // Progressive backoff intervals in milliseconds: 1 min, 5 min, 15 min, 60 min
 const RETRY_BACKOFF_MS = [
@@ -72,19 +77,45 @@ export async function processEmailQueueAsync(maxBatches = 5, budgetMs = 40000) {
       // 3. Process each claimed item
       for (const item of queueItems) {
         totalProcessed++;
+
+        // Hard recipient policy gate before attempting any SMTP/provider delivery
+        const allowExternalShare = String(item.module || "") === DMS_EXTERNAL_SHARE_MODULE;
+        const recipientEval = await evaluateEmailRecipients(item.recipient_email, { allowExternalShare });
+        if (recipientEval.allowed.length === 0) {
+          const skipReason = recipientEval.blocked[0]?.reason || "Blocked by recipient policy";
+          console.warn(`[Queue Processor] Skipping queue item ${item.id} (${item.recipient_email}): ${skipReason}`);
+          await supabaseAdmin.from("email_queue").update({
+            is_sent: false,
+            status: "SKIPPED",
+            error_message: skipReason,
+            processed_at: new Date().toISOString(),
+            next_retry_at: null,
+          }).eq("id", item.id);
+          continue;
+        }
+
+        const filteredCc = item.cc
+          ? (await evaluateEmailRecipients(item.cc, { allowExternalShare })).allowed
+          : [];
+        const dispatchItem = {
+          ...item,
+          recipient_email: recipientEval.allowed.join(", "),
+          cc: filteredCc.length > 0 ? filteredCc.join(", ") : undefined,
+        };
+
         let delivered = false;
         let lastError = "";
 
         for (const provider of providers) {
           try {
             console.log(`[Queue Processor] Attempting to send ${item.id} via ${provider.provider_name}`);
-            const success = await dispatchEmail(item, provider);
+            const success = await dispatchEmail(dispatchItem, provider);
 
             if (success) {
               delivered = true;
               await supabaseAdmin.from("email_delivery_logs").insert({
                 queue_id: item.id,
-                recipient_email: item.recipient_email,
+                recipient_email: dispatchItem.recipient_email,
                 status: "DELIVERED",
                 provider_id: provider.id
               });
@@ -101,19 +132,33 @@ export async function processEmailQueueAsync(maxBatches = 5, budgetMs = 40000) {
           } catch (err: any) {
             lastError = err.message;
             console.error(`[Queue Processor] Provider ${provider.provider_name} failed:`, err.message);
+            if (isPermanentRecipientSmtpError(err)) {
+              break;
+            }
           }
         }
 
         if (!delivered) {
           await supabaseAdmin.from("email_delivery_logs").insert({
             queue_id: item.id,
-            recipient_email: item.recipient_email,
+            recipient_email: dispatchItem.recipient_email,
             status: "FAILED"
           });
 
           const currentAttempts = (item.attempts || item.retry_count || 0) + 1;
+          const permanentRecipientFailure = isPermanentRecipientSmtpError(lastError);
 
-          if (currentAttempts >= 5) {
+          if (permanentRecipientFailure) {
+            await supabaseAdmin.from("email_queue").update({
+              is_sent: false,
+              status: "SKIPPED",
+              attempts: currentAttempts,
+              retry_count: currentAttempts,
+              error_message: lastError || "Permanent recipient failure: mailbox unavailable or blocked by policy.",
+              processed_at: new Date().toISOString(),
+              next_retry_at: null
+            }).eq("id", item.id);
+          } else if (currentAttempts >= 5) {
             await supabaseAdmin.from("email_queue").update({
               is_sent: false,
               status: "FAILED",
@@ -223,6 +268,19 @@ async function alertAdminOnPoisonEmail(item: any, attempts: number, errorMsg: st
 
 export async function dispatchEmail(item: any, provider: any) {
   if (!provider.config) throw new Error("Invalid provider configuration.");
+
+  const allowExternalShare = String(item.module || "") === DMS_EXTERNAL_SHARE_MODULE;
+  const toEval = await evaluateEmailRecipients(item.recipient_email, { allowExternalShare });
+  if (toEval.allowed.length === 0) {
+    throw new Error(
+      `Blocked by recipient policy: ${toEval.blocked[0]?.reason || "No eligible recipients"}`
+    );
+  }
+  const ccEval = item.cc
+    ? await evaluateEmailRecipients(item.cc, { allowExternalShare })
+    : { allowed: [], blocked: [] };
+  const safeToHeader = toEval.allowed.join(", ");
+  const safeCcHeader = ccEval.allowed.length > 0 ? ccEval.allowed.join(", ") : undefined;
   
   if (provider.provider_name === "SMTP" || provider.provider_name === "Microsoft 365" || provider.provider_name === "Resend" || provider.provider_name === "SendGrid") {
     // Note: the original codebase didn't support Resend via API, it just threw an error. 
@@ -278,8 +336,8 @@ export async function dispatchEmail(item: any, provider: any) {
       await transporter.sendMail({
         from: `"${senderName}" <${effectiveFrom}>`,
         replyTo: replyToEmail,
-        to: item.recipient_email,
-        ...(item.cc ? { cc: item.cc } : {}),
+        to: safeToHeader,
+        ...(safeCcHeader ? { cc: safeCcHeader } : {}),
         ...(item.attachments ? { attachments: item.attachments } : {}),
         subject: item.subject || "System Notification",
         text: textContent,
@@ -297,7 +355,9 @@ export async function dispatchEmail(item: any, provider: any) {
         await transporter.sendMail({
           from: `"${senderName}" <${authUser}>`,
           replyTo: replyToEmail,
-          to: item.recipient_email,
+          to: safeToHeader,
+          ...(safeCcHeader ? { cc: safeCcHeader } : {}),
+          ...(item.attachments ? { attachments: item.attachments } : {}),
           subject: item.subject || "System Notification",
           text: textContent,
           html: htmlContent

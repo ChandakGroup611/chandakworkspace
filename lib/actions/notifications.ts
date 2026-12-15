@@ -694,6 +694,7 @@ export async function clearAllQueueNotifications() {
 // Nodemailer will be dynamically imported in dispatchNotification
 
 import { fetchSpecificEventConfig, fetchSystemEmailConfig } from "./email-config";
+import { evaluateEmailRecipients } from "@/lib/email/recipient-policy";
 
 export async function dispatchNotification(
   userId: string, 
@@ -910,9 +911,16 @@ export async function dispatchNotification(
 
   // 2. Email Delivery Phase
   if (isEmailEnabled) {
-    // Fetch User Email
-    const { data: user } = await supabaseAdmin.from("user_master").select("email, full_name").eq("id", userId).single();
-    if (!user?.email) return;
+    // Fetch active, non-deleted User Email and enforce corporate Microsoft policy
+    const { data: user } = await supabaseAdmin
+      .from("user_master")
+      .select("email, full_name, is_active, is_deleted")
+      .eq("id", userId)
+      .maybeSingle();
+    if (!user?.email || user.is_active !== true || user.is_deleted !== false) return;
+
+    const { allowed } = await evaluateEmailRecipients([user.email]);
+    if (allowed.length === 0) return;
 
     // Build absolute URL for emails from configured tenant site URL
     const { getTenantConfig } = await import('@/lib/config/tenant');
@@ -1002,6 +1010,7 @@ export async function dispatchNotification(
 
       await supabaseAdmin.from('email_queue').insert([{
         recipient_email: user.email,
+        recipient_user_id: userId,
         subject: finalSubject,
         body_template: finalBody,
         is_sent: false
@@ -1048,7 +1057,7 @@ export async function handleMentions(
     if (ticket) {
       entityLabel = ticket.code ? `Ticket #${ticket.code}` : (ticket.title || 'Ticket');
       if (isAll && ticket.department_id) {
-        const { data: deptUsers } = await supabaseAdmin.from("user_master").select("id").eq("department_id", ticket.department_id).eq("is_active", true);
+        const { data: deptUsers } = await supabaseAdmin.from("user_master").select("id").eq("department_id", ticket.department_id).eq("is_active", true).eq("is_deleted", false);
         deptUsers?.forEach(u => targetUserIds.add(u.id));
       }
     }

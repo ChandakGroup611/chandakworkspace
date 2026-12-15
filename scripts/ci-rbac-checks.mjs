@@ -468,6 +468,43 @@ assertAbsent(
   "saveAuditUserAccessAction must never silently onboard unassigned users into AUDIT_LENS"
 );
 
+// 11. Email Recipient Policy (active user_master + @chandakgroup.com + Microsoft 365 account guard)
+assertPresent(
+  "lib/email/recipient-policy.ts",
+  /CORPORATE_EMAIL_DOMAIN\s*=\s*["']@chandakgroup\.com["']/,
+  "recipient-policy must enforce @chandakgroup.com corporate email domain"
+);
+assertPresent(
+  "lib/email/recipient-policy.ts",
+  /export async function evaluateEmailRecipients/,
+  "recipient-policy must export evaluateEmailRecipients"
+);
+assertPresent(
+  "lib/actions/notification-engine.ts",
+  /evaluateEmailRecipients/,
+  "notification-engine must filter email recipients via evaluateEmailRecipients"
+);
+assertPresent(
+  "lib/actions/notification-engine.ts",
+  /\.from\(["']user_master["']\)[\s\S]{0,180}\.eq\(["']is_active["'],\s*true\)[\s\S]{0,80}\.eq\(["']is_deleted["'],\s*false\)/,
+  "notification-engine must filter recipients by is_active = true and is_deleted = false"
+);
+assertPresent(
+  "lib/actions/notifications.ts",
+  /evaluateEmailRecipients/,
+  "notifications triggerExternalNotification must enforce evaluateEmailRecipients"
+);
+assertPresent(
+  "lib/actions/email-queue.ts",
+  /evaluateEmailRecipients/,
+  "email-queue dispatcher must enforce evaluateEmailRecipients before SMTP delivery"
+);
+assertPresent(
+  "lib/liaison/report-schedules.ts",
+  /evaluateEmailRecipients/,
+  "liaison scheduled report mailer must enforce evaluateEmailRecipients"
+);
+
 if (failures > 0) {
   console.error(`\n[RBAC CI Check] FAILED with ${failures} violation(s).`);
   process.exit(1);

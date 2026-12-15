@@ -102,18 +102,21 @@ export async function sendMeetSmtpTestEmail(): Promise<{ success: boolean; to?: 
     const auth = await admin();
     const c = await readMeetSmtp();
     if (!c?.host) return { success: false, error: "Save the mail server first." };
-    const { data: me } = await supabaseAdmin.from("user_master").select("email, full_name").eq("id", auth.userId).maybeSingle();
-    if (!me?.email) return { success: false, error: "Your account has no email address." };
+    const { data: me } = await supabaseAdmin.from("user_master").select("email, full_name, is_active, is_deleted").eq("id", auth.userId).maybeSingle();
+    if (!me?.email || me.is_active !== true || me.is_deleted !== false) return { success: false, error: "Your account is inactive or has no email address." };
+    const { evaluateEmailRecipients } = await import("@/lib/email/recipient-policy");
+    const { allowed, blocked } = await evaluateEmailRecipients([me.email]);
+    if (!allowed.length) return { success: false, error: blocked[0]?.reason || "Your email is not eligible to receive workspace emails." };
     const { dispatchEmail } = await import("@/lib/actions/email-queue");
     await dispatchEmail(
       {
-        recipient_email: me.email,
+        recipient_email: allowed[0],
         subject: "[Test] Chandak Meet mail server",
         body_template: `<p>Dear ${me.full_name || ""},</p><p>This test email was sent by Chandak Meet through its own mail server (${c.host}). If you can read this, Meet emails will be delivered.</p><p>Chandak Meet</p>`,
       },
       asProvider(c)
     );
-    return { success: true, to: me.email };
+    return { success: true, to: allowed[0] };
   } catch (err: any) {
     return { success: false, error: `Sending failed: ${String(err?.message || err).slice(0, 200)}` };
   }

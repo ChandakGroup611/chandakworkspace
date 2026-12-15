@@ -569,13 +569,25 @@ ${out.join("\n")}
 /* ------------------------------------------------------------------ */
 
 export async function sendReportEmail(to: string[], cc: string[], subject: string, html: string): Promise<string | null> {
+  const { evaluateEmailRecipients } = await import("@/lib/email/recipient-policy");
+  const [toEval, ccEval] = await Promise.all([
+    evaluateEmailRecipients(to),
+    evaluateEmailRecipients(cc),
+  ]);
+  const allowedTo = toEval.allowed;
+  const toSet = new Set(allowedTo);
+  const allowedCc = ccEval.allowed.filter((e) => !toSet.has(e));
+  if (!allowedTo.length) {
+    return "Skipped: no active @chandakgroup.com recipients remain on this schedule.";
+  }
+
   const { data: providers } = await supabaseAdmin.from("email_providers").select("*").eq("is_active", true).order("priority_level", { ascending: true });
   if (!providers?.length) return "No email provider is set up. Add one in the system email settings.";
   const { dispatchEmail } = await import("@/lib/actions/email-queue");
   let last = "";
   for (const p of providers) {
     try {
-      await dispatchEmail({ recipient_email: to.join(", "), cc: cc.length ? cc.join(", ") : undefined, subject, html_body: html, body_template: html }, p);
+      await dispatchEmail({ recipient_email: allowedTo.join(", "), cc: allowedCc.length ? allowedCc.join(", ") : undefined, subject, html_body: html, body_template: html }, p);
       return null;
     } catch (e) {
       last = e instanceof Error ? e.message : String(e);

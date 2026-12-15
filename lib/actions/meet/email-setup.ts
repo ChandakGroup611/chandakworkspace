@@ -170,16 +170,19 @@ const SAMPLE: Record<string, string> = {
 export async function sendMeetTestEmail(input: { subject: string; body: string }): Promise<{ success: boolean; to?: string; error?: string }> {
   const auth = await requireMeet("MEET_VIEW");
   if (!(auth.isSuperAdmin || auth.isMeetAdmin)) return { success: false, error: "Only a Meet admin can send tests." };
-  const { data: me } = await supabaseAdmin.from("user_master").select("email, full_name").eq("id", auth.userId).maybeSingle();
-  if (!me?.email) return { success: false, error: "Your account has no email address." };
+  const { data: me } = await supabaseAdmin.from("user_master").select("email, full_name, is_active, is_deleted").eq("id", auth.userId).maybeSingle();
+  if (!me?.email || me.is_active !== true || me.is_deleted !== false) return { success: false, error: "Your account is inactive or has no email address." };
+  const { evaluateEmailRecipients } = await import("@/lib/email/recipient-policy");
+  const { allowed, blocked } = await evaluateEmailRecipients([me.email]);
+  if (!allowed.length) return { success: false, error: blocked[0]?.reason || "Your email is not eligible to receive workspace emails." };
   const fill = (t: string) => String(t || "").replace(/{{\s*([a-z_]+)\s*}}/gi, (_m, k) => (k === "recipient_name" ? me.full_name || SAMPLE.recipient_name : SAMPLE[k.toLowerCase()] ?? ""));
-  const row = { recipient_email: me.email, subject: `[Test] ${fill(input.subject) || "Meet email"}`.slice(0, 250), body_template: toHtml(fill(input.body)) };
+  const row = { recipient_email: allowed[0], subject: `[Test] ${fill(input.subject) || "Meet email"}`.slice(0, 250), body_template: toHtml(fill(input.body)) };
   const { sendMeetRows } = await import("@/lib/utils/meet-smtp");
-  if (await sendMeetRows([row]).catch(() => false)) return { success: true, to: me.email };
+  if (await sendMeetRows([row]).catch(() => false)) return { success: true, to: allowed[0] };
   const { error } = await supabaseAdmin.from("email_queue").insert({ ...row, is_sent: false });
   if (error) return { success: false, error: error.message };
   import("@/lib/actions/email-queue").then((m) => m.processEmailQueueAsync().catch(() => null)).catch(() => null);
-  return { success: true, to: me.email };
+  return { success: true, to: allowed[0] };
 }
 
 

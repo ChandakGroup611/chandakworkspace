@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase/service_role";
+import { evaluateEmailRecipients } from "@/lib/email/recipient-policy";
 
 /**
  * Chandak Meet's own outgoing mail server (Meet › Settings › Email sending).
@@ -47,12 +48,18 @@ export function asProvider(c: MeetSmtp) {
  * off or the rows couldn't be queued this way, so the caller queues them the normal way.
  */
 export async function sendMeetRows(rows: { recipient_email: string; subject: string; body_template: string }[]): Promise<boolean> {
+  if (!rows.length) return false;
+  const { allowed } = await evaluateEmailRecipients(rows.map((r) => r.recipient_email));
+  const allowedSet = new Set(allowed);
+  const eligibleRows = rows.filter((r) => allowedSet.has(String(r.recipient_email || "").trim().toLowerCase()));
+  if (!eligibleRows.length) return true; // All recipients ineligible; do not queue via fallback
+
   const c = await readMeetSmtp();
-  if (!c?.active || !c.host || !rows.length) return false;
+  if (!c?.active || !c.host) return false;
   // Held out of the Workspace queue (is_sent + SENDING) while Meet's server sends them
   const { data: inserted, error } = await supabaseAdmin
     .from("email_queue")
-    .insert(rows.map((r) => ({ ...r, is_sent: true, status: "SENDING" })))
+    .insert(eligibleRows.map((r) => ({ ...r, is_sent: true, status: "SENDING" })))
     .select("id, recipient_email, subject, body_template");
   if (error || !inserted) return false;
   const { dispatchEmail } = await import("@/lib/actions/email-queue");

@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { stripHtmlToText } from "@/lib/email/email-renderer";
+import { evaluateEmailRecipients } from "@/lib/email/recipient-policy";
 
 type NotificationPayload = {
   entity_id: string;
@@ -150,11 +151,13 @@ export async function queueBusinessEvent(moduleName: string, eventName: string, 
 
     if (recipientUserIds.size === 0) return;
 
-    // 4. Resolve exact email addresses
+    // 4. Resolve exact email addresses (strictly active, non-deleted users only)
     const { data: users } = await supabaseAdmin
       .from("user_master")
       .select("id, email, full_name")
-      .in("id", Array.from(recipientUserIds));
+      .in("id", Array.from(recipientUserIds))
+      .eq("is_active", true)
+      .eq("is_deleted", false);
 
     if (!users || users.length === 0) return;
 
@@ -228,7 +231,15 @@ export async function queueBusinessEvent(moduleName: string, eventName: string, 
 
     if (candidateUsers.length === 0) return;
 
-    const queueInserts = candidateUsers.map(user => {
+    const emailEval = await evaluateEmailRecipients(
+      candidateUsers.map((u) => String(u.email || ""))
+    );
+    const allowedEmailSet = new Set(emailEval.allowed);
+    const emailCandidateUsers = candidateUsers.filter((u) =>
+      allowedEmailSet.has(u.email.trim().toLowerCase())
+    );
+
+    const queueInserts = emailCandidateUsers.map(user => {
       const userDirectLink = createDirectActivityUrl(
         user.id,
         user.email,
@@ -292,6 +303,9 @@ export async function queueBusinessEvent(moduleName: string, eventName: string, 
 
       return {
         recipient_email: user.email,
+        recipient_user_id: user.id,
+        module: moduleName,
+        event: eventName,
         subject: subject,
         body_template: finalHtmlBody,
         is_sent: false
@@ -301,24 +315,26 @@ export async function queueBusinessEvent(moduleName: string, eventName: string, 
     // 6. Async Batch Insert into Queue (valid columns only).
     //    Chandak Meet can have its own mail server: when it's on, Meet emails go out through it
     //    (falling back to this queue if it fails).
-    let sentByMeet = false;
-    if (String(moduleName).toLowerCase() === "meet" && queueInserts.length) {
-      try {
-        const { sendMeetRows } = await import("@/lib/utils/meet-smtp");
-        sentByMeet = await sendMeetRows(queueInserts as any[]);
-      } catch (e) {
-        console.error("[NotificationEngine] Meet mail server failed, using the Workspace queue", e);
+    if (queueInserts.length > 0) {
+      let sentByMeet = false;
+      if (String(moduleName).toLowerCase() === "meet") {
+        try {
+          const { sendMeetRows } = await import("@/lib/utils/meet-smtp");
+          sentByMeet = await sendMeetRows(queueInserts as any[]);
+        } catch (e) {
+          console.error("[NotificationEngine] Meet mail server failed, using the Workspace queue", e);
+        }
       }
-    }
-    const { error } = sentByMeet ? { error: null } : await supabaseAdmin.from("email_queue").insert(queueInserts);
-    
-    if (sentByMeet) {
-      // already sent (or handed to the queue for retry) by the Meet mail server
-    } else if (error) {
-      console.error("[NotificationEngine] Failed to insert into queue", error);
-    } else {
-      // Trigger background processor asynchronously (fire and forget)
-      triggerBackgroundProcessor();
+      const { error } = sentByMeet ? { error: null } : await supabaseAdmin.from("email_queue").insert(queueInserts);
+      
+      if (sentByMeet) {
+        // already sent (or handed to the queue for retry) by the Meet mail server
+      } else if (error) {
+        console.error("[NotificationEngine] Failed to insert into queue", error);
+      } else {
+        // Trigger background processor asynchronously (fire and forget)
+        triggerBackgroundProcessor();
+      }
     }
 
     // 6.1 Real-Time In-App Notification Stream insertion (notification_queue & task_notifications)
