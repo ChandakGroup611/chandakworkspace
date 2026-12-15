@@ -109,7 +109,7 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
                       <span className="shrink-0 text-[12px] tabular-nums text-muted">{c.stages_done}/{c.stages_total}</span>
                     </div>
                     <div className="min-w-0">
-                      <p className="truncate text-[13.5px] font-semibold text-foreground">{closed ? `Milestone ${c.status.toLowerCase()}` : c.current_stage ? `Step ${c.current_stage}` : c.stages_total ? "All steps closed" : "No steps planned"}</p>
+                      <p className="truncate text-[13.5px] font-semibold text-foreground">{closed ? `Milestone ${c.status.toLowerCase()}` : c.current_stage ? `Step ${c.current_stage}` : c.stages_total ? "All steps closed" : "No stages yet"}</p>
                       <p className="text-[12px] text-muted">{c.owner_name || "No owner"} · {c.open_tasks} open task{c.open_tasks === 1 ? "" : "s"}</p>
                     </div>
                     <div className="min-w-0">

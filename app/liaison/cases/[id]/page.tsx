@@ -162,6 +162,20 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
         ]}
       />
 
+      {d.stages.length === 0 && (
+        <section className="flex flex-col gap-3 rounded-xl border border-border bg-surface px-4 py-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-[15px] font-semibold text-heading">No stages yet</h2>
+            <p className="mt-0.5 text-[13px] text-subtle">Add the stages this milestone goes through. Each stage gets an owner, a due date and its own task.</p>
+          </div>
+          {d.can_edit_case && !["Closed", "Dropped"].includes(c.status) && (
+            <Link href={`/liaison/milestones/${c.id}/edit`} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
+              <Flag className="h-4 w-4" /> Add stages
+            </Link>
+          )}
+        </section>
+      )}
+
       {d.stages.length > 0 && (
         <MilestoneTracker
           summary={tracker}

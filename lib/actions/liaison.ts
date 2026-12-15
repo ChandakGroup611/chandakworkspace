@@ -4829,8 +4829,8 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
   const people = new Set((await liaisonPeople(projectId)).map((p) => p.id));
   const ownerId = nullIfBlank(input.owner_id) as string | null;
   if (ownerId && !people.has(ownerId)) return fail("Choose a milestone owner who has access to Liaison.");
+  // Stages are optional: a milestone can be opened first and its stages added later.
   const list = Array.isArray(input.stages) ? input.stages : [];
-  if (!list.length) return fail("Add at least one stage.");
   const keys = new Set<string>();
   for (const st of list) {
     if (!st.key || keys.has(st.key)) return fail("Two stages have the same key. Reload the page and try again.");
