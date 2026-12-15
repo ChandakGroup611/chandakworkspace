@@ -24,7 +24,7 @@ import { TASK_STATUSES } from "@/lib/liaison/constants";
 import { todayIST } from "@/lib/utils/date-utils";
 import { addDaysCalendar, diffDaysCalendar, extractDateExtension } from "@/lib/utils/date-extension";
 import { DueDateCell } from "@/components/ui/data";
-import { Card, DueChip, StatusBadge, fieldClass, fmtDate, fmtDateTime } from "./bits";
+import { DueChip, StatusBadge, fieldClass, fmtDate, fmtDateTime } from "./bits";
 import { Avatar, RecordHero, StageDots } from "./RecordHero";
 import { MoreMenu } from "./MoreMenu";
 import { MilestoneCard } from "./MilestoneCard";
@@ -312,8 +312,9 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
             </div>
           )}
 
-        <aside className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" aria-label="Task facts">
-          <Card title="People">
+        <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm" aria-label="Task facts">
+          <div className={`grid divide-y divide-border md:divide-x md:divide-y-0 ${(details.length > 0 || task.tags.length > 0 || task.description) ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
+          <FactCol title="People">
             <PeopleList
               rows={[
                 ["Owner", display.owner_id],
@@ -322,8 +323,8 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
                 ["Watchers", display.watcher_ids],
               ]}
             />
-          </Card>
-          <Card title="Schedule">
+          </FactCol>
+          <FactCol title="Schedule">
             <Facts
               rows={[
                 [isAlreadyExtended ? "Original start" : "Start", fmtDate(isAlreadyExtended ? (extInfo?.originalStartDate || task.start_date) : task.start_date)],
@@ -425,9 +426,9 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
                 )}
               </div>
             )}
-          </Card>
+          </FactCol>
           {(details.length > 0 || task.tags.length > 0 || task.description) && (
-            <Card title="Details">
+            <FactCol title="Details">
               {task.description && <p className="mb-3 whitespace-pre-wrap text-[13.5px] text-foreground">{task.description}</p>}
               <Facts rows={details} />
               {task.tags.length > 0 && (
@@ -437,10 +438,11 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
                   ))}
                 </div>
               )}
-            </Card>
+            </FactCol>
           )}
-          <p className="px-1 text-[12px] text-muted md:col-span-2 xl:col-span-3">Created {fmtDateTime(task.created_at)} · Updated {fmtDateTime(task.updated_at)}</p>
-        </aside>
+          </div>
+          <p className="border-t border-border bg-sunken/40 px-4 py-2 text-[12px] text-muted">Created {fmtDateTime(task.created_at)} · Updated {fmtDateTime(task.updated_at)}</p>
+        </section>
           <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-xs">
             <form onSubmit={postComment} className="border-b border-border p-4">
               <label htmlFor="liaison-update" className="text-[15px] font-semibold text-heading">Post an update</label>
@@ -555,6 +557,16 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** One column of the task facts panel: a small heading over its rows. */
+function FactCol({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0 px-4 py-3">
+      <h2 className="mb-2.5 text-[14px] font-semibold text-heading">{title}</h2>
+      {children}
     </div>
   );
 }
