@@ -448,32 +448,66 @@ export async function getAccess(sb: Db) {
     supabaseAdmin.from("user_module_access").select("user_id, role_code, scope").eq("module_code", "ORG_BUDGET")
   ]);
   const rpRows = must(rp) as { role_id: number; permission: string }[];
-  const memberList = (must(members) as { user_id: string; role_id: number; project_ids: number[] | null; department_ids: number[] | null; active: boolean; added_at: string }[]);
+
+  // Strict module-assigned-only listing: use user_module_access (`scope.type !== "none"`) + active user_master
+  const activeUmaRows = (uma.data || []).filter(
+    (u: any) => String(u.scope?.type || "all").toLowerCase() !== "none"
+  );
+  const activeUmaIds = Array.from(new Set(activeUmaRows.map((u: any) => String(u.user_id || "")).filter(Boolean)));
+  const validUserIds = new Set<string>();
+  if (activeUmaIds.length > 0) {
+    const { data: activeUsers } = await supabaseAdmin
+      .from("user_master")
+      .select("id")
+      .in("id", activeUmaIds)
+      .eq("is_active", true)
+      .eq("is_deleted", false);
+    for (const u of activeUsers || []) {
+      validUserIds.add(String(u.id));
+    }
+  }
+
+  const memberList = (
+    must(members) as {
+      user_id: string;
+      role_id: number;
+      project_ids: number[] | null;
+      department_ids: number[] | null;
+      active: boolean;
+      added_at: string;
+    }[]
+  ).filter((m) => validUserIds.has(m.user_id));
   const existingUserIds = new Set(memberList.map((m) => m.user_id));
 
-  // Synthesize member list from user_module_access if not in budget_members
-  if (uma.data) {
-    for (const u of uma.data) {
-      if (!existingUserIds.has(u.user_id)) {
-        let roleId = 4; // Viewer / Management
-        if (u.role_code === "BUDGET_ADMIN") roleId = 1;
-        else if (u.role_code === "PREPARER") roleId = 2;
-        else if (u.role_code === "DEPT_EDITOR") roleId = 3;
-        else if (u.role_code === "APPROVER") roleId = 2;
+  // Synthesize member list from active user_module_access if not in budget_members yet
+  for (const u of activeUmaRows) {
+    if (!validUserIds.has(u.user_id) || existingUserIds.has(u.user_id)) continue;
+    existingUserIds.add(u.user_id);
 
-        const projIds = u.scope?.type === "projects" ? (u.scope.project_ids || []).map(Number) : null;
-        const deptIds = u.scope?.type === "departments" ? (u.scope.department_ids || []).map(Number) : null;
+    let roleId = 4; // Viewer / Management
+    if (u.role_code === "BUDGET_ADMIN") roleId = 1;
+    else if (u.role_code === "PREPARER") roleId = 2;
+    else if (u.role_code === "DEPT_EDITOR") roleId = 3;
+    else if (u.role_code === "APPROVER") roleId = 2;
 
-        memberList.push({
-          user_id: u.user_id,
-          role_id: roleId,
-          project_ids: projIds && projIds.length > 0 ? projIds : null,
-          department_ids: deptIds && deptIds.length > 0 ? deptIds : null,
-          active: true,
-          added_at: new Date().toISOString()
-        });
-      }
-    }
+    const scType = String(u.scope?.type || "all").toLowerCase();
+    const projIds =
+      scType === "projects" || scType === "departments_projects"
+        ? (u.scope.project_ids || []).map(Number).filter((n: number) => !Number.isNaN(n))
+        : null;
+    const deptIds =
+      scType === "departments" || scType === "departments_projects"
+        ? (u.scope.department_ids || []).map(Number).filter((n: number) => !Number.isNaN(n))
+        : null;
+
+    memberList.push({
+      user_id: u.user_id,
+      role_id: roleId,
+      project_ids: projIds && projIds.length > 0 ? projIds : null,
+      department_ids: deptIds && deptIds.length > 0 ? deptIds : null,
+      active: true,
+      added_at: new Date().toISOString(),
+    });
   }
 
   return {

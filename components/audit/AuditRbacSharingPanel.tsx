@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { UserPlus, Trash2, CheckCircle2, AlertCircle, Shield } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import {
@@ -30,7 +31,14 @@ export default function AuditRbacSharingPanel({
   moduleRoles,
   initialAccessRows,
 }: AuditRbacSharingPanelProps) {
-  const [accessRows, setAccessRows] = useState(initialAccessRows);
+  const allowedUserIds = useMemo(() => new Set(users.map((u) => u.id)), [users]);
+  const [accessRows, setAccessRows] = useState(() =>
+    initialAccessRows.filter(
+      (r) =>
+        allowedUserIds.has(r.user_id) &&
+        String(r.scope?.type || "all").toLowerCase() !== "none"
+    )
+  );
   const [selectedUserId, setSelectedUserId] = useState(users[0]?.id || "");
   const [roleCode, setRoleCode] = useState("STANDARD");
   const [scopeType, setScopeType] = useState<"all" | "departments" | "projects" | "departments_projects">("all");
@@ -148,17 +156,22 @@ export default function AuditRbacSharingPanel({
         <form onSubmit={handleSave} className="space-y-4">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-foreground">Enterprise User</label>
+              <label className="mb-1 block text-xs font-medium text-foreground">Assigned Audit Lens user</label>
               <select
                 value={selectedUserId}
                 onChange={(e) => setSelectedUserId(e.target.value)}
-                className="w-full min-h-11 sm:min-h-9 rounded-lg border border-border bg-surface px-3 text-xs text-foreground"
+                disabled={users.length === 0}
+                className="w-full min-h-11 sm:min-h-9 rounded-lg border border-border bg-surface px-3 text-xs text-foreground disabled:opacity-50"
               >
-                {users.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name} ({u.email})
-                  </option>
-                ))}
+                {users.length === 0 ? (
+                  <option value="">No users assigned to Audit Lens</option>
+                ) : (
+                  users.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name} ({u.email})
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 
@@ -248,15 +261,28 @@ export default function AuditRbacSharingPanel({
             </div>
           )}
 
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {users.length === 0 ? (
+              <Link
+                href="/masters/module-users?module=AUDIT_LENS"
+                className="text-xs font-medium text-primary hover:underline"
+              >
+                Grant Audit Lens module access in Module User Master →
+              </Link>
+            ) : (
+              <span className="text-xs text-muted">
+                Showing only the {users.length} active {users.length === 1 ? "user" : "users"} assigned to Chandak Audit Lens.
+              </span>
+            )}
             <AppButton
               type="submit"
               variant="primary"
               size="md"
+              disabled={users.length === 0}
               isLoading={isPending}
               leftIcon={<UserPlus className="h-4 w-4" />}
             >
-              Grant / Update Access
+              Update scope
             </AppButton>
           </div>
         </form>

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient, getEffectiveClient } from "./supabase";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { invalidateModuleAccessCache } from "@/lib/permissions/module-access";
+import { assertUsersHaveModuleAccess } from "@/lib/permissions/module-users";
 import type { CustomField, Entity } from "./data";
 import { checkFormula, type FieldDef } from "./formula";
 import BudgetImporter, { type CostRow, type ImportPayload } from "./importer";
@@ -724,13 +725,12 @@ export async function saveMember(
   m: { user_id: string; role_id: number; project_ids: number[] | null; department_ids: number[] | null; active: boolean },
   isNew: boolean
 ): Promise<Result> {
-  const { data: targetUser } = await supabaseAdmin
-    .from("user_master")
-    .select("id, is_active, is_deleted")
-    .eq("id", m.user_id)
-    .maybeSingle();
-  if (!targetUser || targetUser.is_deleted || !targetUser.is_active) {
-    return fail("Selected user is inactive or removed and cannot be granted Budget access.");
+  if (isNew) {
+    return fail("Direct user onboarding is disabled in Organization Budget RBAC. Grant module access first in User Master (/users) or Module User Master (/masters/module-users).");
+  }
+  const modCheck = await assertUsersHaveModuleAccess("ORG_BUDGET", [m.user_id], { label: "Budget member" });
+  if (!modCheck.ok) {
+    return fail(`${modCheck.error} Grant Organization Budget access first in User Master or Module User Master.`);
   }
   const { sb, user } = await getEffectiveClient();
   const row = {
@@ -738,10 +738,8 @@ export async function saveMember(
     project_ids: m.project_ids?.length ? m.project_ids : null,
     department_ids: m.department_ids?.length ? m.department_ids : null,
   };
-  const res = isNew
-    ? await sb.from("budget_members").insert(row).select("user_id")
-    : await sb.from("budget_members").update(row).eq("user_id", m.user_id).select("user_id");
-  if (res.error) return res.error.code === "23505" ? fail("That person is already a member") : noRight(res.error);
+  const res = await sb.from("budget_members").upsert(row, { onConflict: "user_id" }).select("user_id");
+  if (res.error) return noRight(res.error);
   if (!res.data?.length) return fail("You do not have the right to manage access");
 
   // Sync to user_module_access table

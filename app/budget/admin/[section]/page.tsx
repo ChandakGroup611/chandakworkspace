@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import * as D from "@/lib/budget/data";
+import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { AccessSettings, FieldSettings } from "../../_components/admin";
 import { MastersSettings } from "../../_components/masters";
 import { loadSession } from "../../_components/page-data";
@@ -30,11 +31,23 @@ export default async function Settings({ params, searchParams }: { params: Promi
   if (section === "access") {
     if (!D.can(me, "access.manage")) body = <Notice>You do not have the right to manage access.</Notice>;
     else {
-      const [access, directory, depts, names] = await Promise.all([D.getAccess(sb), D.getWorkspaceUsers(sb), D.getDepartments(sb), D.getMemberNames(sb)]);
-      const email = new Map(directory.map((u) => [u.user_id, u.email]));
-      const members = access.members.map((m) => ({ ...m, name: names[m.user_id] ?? "Member", email: email.get(m.user_id) ?? null }))
+      const [access, depts, names] = await Promise.all([D.getAccess(sb), D.getDepartments(sb), D.getMemberNames(sb)]);
+      const memberIds = Array.from(new Set(access.members.map((m) => m.user_id).filter(Boolean)));
+      const { data: assignedProfiles } = memberIds.length
+        ? await supabaseAdmin.from("user_master").select("id, full_name, email").in("id", memberIds)
+        : { data: [] as { id: string; full_name: string | null; email: string | null }[] };
+      const profileById = new Map((assignedProfiles || []).map((u) => [u.id, u]));
+      const members = access.members
+        .map((m) => {
+          const prof = profileById.get(m.user_id);
+          return {
+            ...m,
+            name: names[m.user_id] ?? prof?.full_name ?? "Member",
+            email: prof?.email ?? null,
+          };
+        })
         .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
-      body = <AccessSettings permissions={access.permissions} roles={access.roles} members={members} directory={directory}
+      body = <AccessSettings permissions={access.permissions} roles={access.roles} members={members}
         projects={projects.map((p) => ({ id: p.id, name: p.name }))} departments={depts.map((d) => ({ id: d.id, name: d.name }))} me={me.user_id} isSuperAdmin={Boolean(me.is_super_admin || me.role === 'Super Administrator' || me.role_id === 1)} />;
     }
   } else if (section === "masters") {

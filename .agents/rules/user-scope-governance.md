@@ -11,7 +11,7 @@
 ### Law 1 — Strict Module Boundary (Zero Global `user_master` Pickers)
 - **NEVER** query `user_master` directly without module scoping for any operational dropdown, assignee selector, watcher/executor picker, approver selector, owner selector, or `@mention` autocomplete.
 - Every operational user list **MUST** derive from `getModuleScopedUsers(moduleCode, scope?)`, using `user_module_access` (`scope.type !== "none"`) as the single authoritative source for active (`is_active = true`, `is_deleted = false`) employees.
-- Global `user_master` queries are permitted **only** inside dedicated IAM / User Master administration and Module RBAC Access Grant screens (`SUPER_ADMIN` / IAM admins granting access).
+- Global `user_master` queries are permitted **only** inside central **User Master (`/users`)** and **Module User Master (`/masters/module-users`)** for onboarding employees into modules — **NEVER** inside any module's RBAC / Access & Roles screen (`UniversalRbacConsole`, `UserAccessAssignmentPanel`, `/<module>/settings/rbac`, or any future module). Every module's RBAC screen **MUST** fetch and list strictly the active users already assigned to that module in `user_module_access` (`scope.type !== "none"`), and **MUST** reject any module-level write trying to silently onboard an unassigned user.
 
 ### Law 2 — Zero Cross-Scope Visibility
 - A user granted access to **Module A** (or **Project A**, **Department A**, **Workspace A**) **MUST NEVER** appear in pickers, selectors, notifications, or transactions for **Module B** (or **Project B**, **Department B**, **Workspace B**).
@@ -50,7 +50,7 @@ No new functionality and **no new main module** may be implemented or merged unl
 
 1. **Manifest & Scope Registration:** Declare the module code and valid `supportedScopes` in `lib/modules/manifests/<module>.manifest.ts`.
 2. **Verified RBAC Scope Target Queries:** Verify every target table/column mapping in `lib/actions/module-rbac.ts` matches real database schema columns (no broken queries like `workspaces.name` or stale table names).
-3. **Zero Raw `user_master` Pickers:** All UI dropdowns, modals, filters, approvers, and `@mention` pickers use `getModuleScopedUsers(moduleCode, scope)` or a direct parent-entity fetcher — never raw `user_master`.
+3. **Zero Raw `user_master` Pickers & Strict Module RBAC Listing:** All operational UI dropdowns, modals, filters, approvers, `@mention` pickers, **and Module RBAC / Access & Roles user lists** (`/<module>/settings/rbac`, `UniversalRbacConsole`, or any bespoke access panel) read ONLY active users already assigned to that `moduleCode` in `user_module_access` (`scope.type !== "none"`) — never raw `user_master` or unassigned company users. Onboarding new users to a module belongs strictly in `/users` or `/masters/module-users`.
 4. **Strict Top-Down Narrowing:** Every parent → child hierarchy strictly narrows user pools top-down; zero upward unions across parent records.
 5. **Zero Fallback Bypasses:** No UI picker falls back to `allUsers`, and no admin/super-admin bypass widens member lists when scoped inside a parent entity (sub-workspace, task, sub-task, project).
 6. **Backend Write Enforcement:** Every create/update/reassign/bulk mutation validates all target user IDs server-side against active status + module grant + entity scope + parent membership.

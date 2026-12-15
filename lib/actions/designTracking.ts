@@ -107,32 +107,36 @@ export async function fetchFullDesignTrackingState() {
         : supabase.from("user_module_access").select("user_id, role_code, scope").eq("module_code", "DESIGN_TRACKING").eq("user_id", viewer.id)
     ]);
 
-    const userAccessList = [...(userAccessRes.data || [])];
+    const activeUmaRows = (umaRes.data || []).filter(
+      (r: any) => String(r.scope?.type || "all").toLowerCase() !== "none"
+    );
+    const activeUmaIds = new Set(activeUmaRows.map((r: any) => String(r.user_id || "")).filter(Boolean));
+    const userAccessList = (userAccessRes.data || []).filter((r: any) =>
+      activeUmaIds.has(String(r.user_id || ""))
+    );
     const existingUserIds = new Set(userAccessList.map((r: any) => r.user_id));
 
-    if (umaRes.data) {
-      for (const uma of umaRes.data) {
-        if (!existingUserIds.has(uma.user_id)) {
-          const isDesignAdmin = uma.role_code === "DESIGN_ADMIN";
-          const isDesignLead = uma.role_code === "DESIGN_LEAD";
-          const isContributor = uma.role_code === "CONTRIBUTOR" || uma.role_code === "STANDARD";
-          const projScope = uma.scope?.type === "projects" ? (uma.scope.project_ids || []) : [];
-          userAccessList.push({
-            id: `uma-${uma.user_id}`,
-            user_id: uma.user_id,
-            design_role: isDesignAdmin ? "DESIGN_ADMIN" : isDesignLead ? "DESIGN_LEAD" : isContributor ? "DESIGN_COORDINATOR" : "VIEWER",
-            project_access_type: projScope.length > 0 ? "SPECIFIC" : "ALL",
-            assigned_project_ids: projScope,
-            can_matrix_edit: isDesignAdmin || isDesignLead || isContributor,
-            can_drawings_upload: isDesignAdmin || isDesignLead || isContributor,
-            can_drawings_approve_gfc: isDesignAdmin || isDesignLead,
-            can_transmittals_create: isDesignAdmin || isDesignLead || isContributor,
-            can_rfis_manage: isDesignAdmin || isDesignLead || isContributor,
-            can_masters_manage: isDesignAdmin,
-            updated_at: new Date().toISOString(),
-            updated_by: "Module RBAC"
-          });
-        }
+    for (const uma of activeUmaRows) {
+      if (!existingUserIds.has(uma.user_id)) {
+        const isDesignAdmin = uma.role_code === "DESIGN_ADMIN";
+        const isDesignLead = uma.role_code === "DESIGN_LEAD";
+        const isContributor = uma.role_code === "CONTRIBUTOR" || uma.role_code === "STANDARD";
+        const projScope = uma.scope?.type === "projects" ? (uma.scope.project_ids || []) : [];
+        userAccessList.push({
+          id: `uma-${uma.user_id}`,
+          user_id: uma.user_id,
+          design_role: isDesignAdmin ? "DESIGN_ADMIN" : isDesignLead ? "DESIGN_LEAD" : isContributor ? "DESIGN_COORDINATOR" : "VIEWER",
+          project_access_type: projScope.length > 0 ? "SPECIFIC" : "ALL",
+          assigned_project_ids: projScope,
+          can_matrix_edit: isDesignAdmin || isDesignLead || isContributor,
+          can_drawings_upload: isDesignAdmin || isDesignLead || isContributor,
+          can_drawings_approve_gfc: isDesignAdmin || isDesignLead,
+          can_transmittals_create: isDesignAdmin || isDesignLead || isContributor,
+          can_rfis_manage: isDesignAdmin || isDesignLead || isContributor,
+          can_masters_manage: isDesignAdmin,
+          updated_at: new Date().toISOString(),
+          updated_by: "Module RBAC"
+        });
       }
     }
 
@@ -1429,38 +1433,65 @@ export async function fetchDesignWorkspaceUsersAction(): Promise<{
     const isAccessAdmin = await requireDesign("admin").then(() => true, () => false);
     const supabase = await getSupabase();
 
+    const { data: umaRaw, error: umaErr } = await supabase
+      .from("user_module_access")
+      .select("user_id, role_code, scope, granted_by, granted_at")
+      .eq("module_code", "DESIGN_TRACKING");
+    if (umaErr) throw umaErr;
+
+    const activeUmaRows = (umaRaw || []).filter(
+      (row: any) => String(row.scope?.type || "all").toLowerCase() !== "none"
+    );
+    const assignedUserIds = Array.from(
+      new Set(activeUmaRows.map((row: any) => String(row.user_id || "")).filter(Boolean))
+    );
+    if (assignedUserIds.length === 0) {
+      return { success: true, users: [] };
+    }
+
+    const grantedByIds = Array.from(
+      new Set(activeUmaRows.map((row: any) => String(row.granted_by || "")).filter(Boolean))
+    );
+
     const [
       usersRes,
+      grantorsRes,
       deptRes,
       desigRes,
       rolesRes,
-      modulesRes,
-      userModulesRes,
-      userModuleAccessRes,
       designAccessRes,
       inviteLogsRes
     ] = await Promise.all([
       supabase
         .from("user_master")
         .select("id, full_name, email, user_code, profile_photo, is_active, last_login_at, role_id, department_id, designation_id")
+        .in("id", assignedUserIds)
+        .eq("is_active", true)
         .eq("is_deleted", false)
         .order("full_name", { ascending: true }),
+      grantedByIds.length > 0
+        ? supabase.from("user_master").select("id, full_name, email").in("id", grantedByIds)
+        : Promise.resolve({ data: [] as any[] }),
       supabase.from("design_departments").select("id, code, name").eq("is_deleted", false).eq("is_active", true),
       supabase.from("designations").select("id, code, name").eq("is_deleted", false),
       supabase.from("roles").select("id, code, name").eq("is_deleted", false),
-      supabase.from("modules_master").select("id, code").eq("code", "DESIGN_TRACKING").maybeSingle(),
-      supabase.from("user_modules").select("user_id, module_id"),
-      supabase.from("user_module_access").select("user_id, role_code, scope, granted_by, granted_at").eq("module_code", "DESIGN_TRACKING"),
-      supabase.from("design_user_access").select("*"),
+      supabase.from("design_user_access").select("*").in("user_id", assignedUserIds),
       supabaseAdmin
         .from("user_master_audit_logs")
         .select("user_id, operation, created_at")
+        .in("user_id", assignedUserIds)
         .in("operation", ["INVITE", "DESIGN_ACCESS_REVOKED"])
         .order("created_at", { ascending: false })
     ]);
 
     const usersData = usersRes.data || [];
-    const userNameById = new Map(usersData.map((u: any) => [u.id, u.full_name || u.email || u.id]));
+    const userNameById = new Map<string, string>();
+    for (const u of usersData) {
+      userNameById.set(u.id, u.full_name || u.email || u.id);
+    }
+    for (const g of grantorsRes.data || []) {
+      if (!userNameById.has(g.id)) userNameById.set(g.id, g.full_name || g.email || g.id);
+    }
     const deptMap = new Map((deptRes.data || []).map(d => [d.id, d.name]));
     const desigMap = new Map((desigRes.data || []).map(d => [d.id, d.name]));
     const roleMap = new Map((rolesRes.data || []).map(r => [r.id, { name: r.name, code: r.code }]));
@@ -1472,18 +1503,13 @@ export async function fetchDesignWorkspaceUsersAction(): Promise<{
       if (log.operation === "DESIGN_ACCESS_REVOKED") revokedSet.add(log.user_id);
     }
 
-    const umaMap = new Map<string, any>((userModuleAccessRes.data || []).map((u: any) => [u.user_id, u]));
-
-    const designModuleId = modulesRes.data?.id;
-    const usersWithModuleAccess = new Set<string>(
-      (userModulesRes.data || [])
-        .filter(um => designModuleId && um.module_id === designModuleId)
-        .map(um => um.user_id)
-    );
+    const umaMap = new Map<string, any>(activeUmaRows.map((u: any) => [u.user_id, u]));
+    const assignedIdSet = new Set(assignedUserIds);
 
     const accessMap = new Map<string, DesignUserAccessRecord>();
     if (designAccessRes.data) {
       for (const row of designAccessRes.data) {
+        if (!assignedIdSet.has(row.user_id)) continue;
         accessMap.set(row.user_id, {
           id: row.id,
           userId: row.user_id,
@@ -1504,32 +1530,29 @@ export async function fetchDesignWorkspaceUsersAction(): Promise<{
       }
     }
 
-    if (userModuleAccessRes.data) {
-      for (const uma of userModuleAccessRes.data) {
-        usersWithModuleAccess.add(uma.user_id);
-        if (!accessMap.has(uma.user_id)) {
-          const isDesignAdmin = uma.role_code === "DESIGN_ADMIN";
-          const isDesignLead = uma.role_code === "DESIGN_LEAD";
-          const isContributor = uma.role_code === "CONTRIBUTOR" || uma.role_code === "STANDARD";
-          const projScope = uma.scope?.type === "projects" ? (uma.scope.project_ids || []) : [];
-          const subProjScope = uma.scope?.type === "projects" ? (uma.scope.sub_project_ids || []) : [];
-          accessMap.set(uma.user_id, {
-            id: `uma-${uma.user_id}`,
-            userId: uma.user_id,
-            designRole: (isDesignAdmin ? "DESIGN_ADMIN" : isDesignLead ? "DESIGN_LEAD" : isContributor ? "DESIGN_COORDINATOR" : "VIEWER") as DesignRoleCode,
-            projectAccessType: (projScope.length > 0 ? "SPECIFIC" : "ALL") as DesignProjectAccessType,
-            assignedProjectIds: projScope,
-            assignedSubProjectIds: subProjScope,
-            canMatrixEdit: isDesignAdmin || isDesignLead || isContributor,
-            canDrawingsUpload: isDesignAdmin || isDesignLead || isContributor,
-            canDrawingsApproveGfc: isDesignAdmin || isDesignLead,
-            canTransmittalsCreate: isDesignAdmin || isDesignLead || isContributor,
-            canRfisManage: isDesignAdmin || isDesignLead || isContributor,
-            canMastersManage: isDesignAdmin,
-            updatedAt: uma.granted_at || new Date().toISOString(),
-            updatedBy: uma.granted_by ? userNameById.get(uma.granted_by) || "Module RBAC" : "Module RBAC"
-          });
-        }
+    for (const uma of activeUmaRows) {
+      if (!accessMap.has(uma.user_id)) {
+        const isDesignAdmin = uma.role_code === "DESIGN_ADMIN";
+        const isDesignLead = uma.role_code === "DESIGN_LEAD";
+        const isContributor = uma.role_code === "CONTRIBUTOR" || uma.role_code === "STANDARD";
+        const projScope = uma.scope?.type === "projects" ? (uma.scope.project_ids || []) : [];
+        const subProjScope = uma.scope?.type === "projects" ? (uma.scope.sub_project_ids || []) : [];
+        accessMap.set(uma.user_id, {
+          id: `uma-${uma.user_id}`,
+          userId: uma.user_id,
+          designRole: (isDesignAdmin ? "DESIGN_ADMIN" : isDesignLead ? "DESIGN_LEAD" : isContributor ? "DESIGN_COORDINATOR" : "VIEWER") as DesignRoleCode,
+          projectAccessType: (projScope.length > 0 ? "SPECIFIC" : "ALL") as DesignProjectAccessType,
+          assignedProjectIds: projScope,
+          assignedSubProjectIds: subProjScope,
+          canMatrixEdit: isDesignAdmin || isDesignLead || isContributor,
+          canDrawingsUpload: isDesignAdmin || isDesignLead || isContributor,
+          canDrawingsApproveGfc: isDesignAdmin || isDesignLead,
+          canTransmittalsCreate: isDesignAdmin || isDesignLead || isContributor,
+          canRfisManage: isDesignAdmin || isDesignLead || isContributor,
+          canMastersManage: isDesignAdmin,
+          updatedAt: uma.granted_at || new Date().toISOString(),
+          updatedBy: uma.granted_by ? userNameById.get(uma.granted_by) || "Module RBAC" : "Module RBAC"
+        });
       }
     }
 
@@ -1555,18 +1578,12 @@ export async function fetchDesignWorkspaceUsersAction(): Promise<{
     }
 
     const mergedUsers: DesignWorkspaceUser[] = usersData
-      .filter(u => {
-        const role = u.role_id ? roleMap.get(u.role_id) : undefined;
-        const isGlobalAdmin = role?.code === "SUPER_ADMIN" || role?.code === "ROLE_SUPER_ADMIN";
-        return isGlobalAdmin || usersWithModuleAccess.has(u.id) || accessMap.has(u.id);
-      })
+      .filter(u => assignedIdSet.has(u.id))
       .map(u => {
       const role = u.role_id ? roleMap.get(u.role_id) : undefined;
-      const isGlobalAdmin = role?.code === "SUPER_ADMIN" || role?.code === "ROLE_SUPER_ADMIN";
-      const hasModule = isGlobalAdmin || usersWithModuleAccess.has(u.id);
       const access = accessMap.get(u.id) || null;
       const uma = umaMap.get(u.id);
-      const hasAccess = hasModule || !!access;
+      const hasAccess = assignedIdSet.has(u.id);
       const resolvedDesignDeptId = designDeptByUser.get(u.id) || (u.department_id ? designDeptByCoreId.get(u.department_id) : undefined);
 
       let inviteStatus: "PENDING_INVITE" | "ACTIVE" | "DEACTIVATED" | "REVOKED" = "ACTIVE";

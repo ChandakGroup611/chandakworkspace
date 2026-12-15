@@ -2,6 +2,7 @@
 import { confirmAction, promptAction } from "@/components/ui/feedback/confirm";
 
 import { Fragment, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   Crown,
   ShieldCheck,
@@ -301,40 +302,31 @@ function MemberRow({
 }
 
 export function AccessSettings({
-  permissions,
-  roles,
   members,
-  directory,
+  roles,
   projects,
   departments,
   me,
-  isSuperAdmin = false,
 }: {
-  permissions: { code: string; area: string; label: string }[];
+  permissions?: { code: string; area: string; label: string }[];
   roles: RoleRow[];
   members: Member[];
-  directory: { user_id: string; email: string | null; full_name: string | null; member: boolean }[];
+  directory?: { user_id: string; email: string | null; full_name: string | null; member: boolean }[];
   projects: Opt[];
   departments: Opt[];
   me: string;
   isSuperAdmin?: boolean;
 }) {
-  const { pending, run, banner, setNotice } = useAction();
-  const [search, setSearch] = useState("");
-  const candidates = directory.filter(
-    (u) =>
-      !u.member &&
-      (!search || `${u.full_name} ${u.email}`.toLowerCase().includes(search.toLowerCase()))
-  );
+  const { banner } = useAction();
 
   const memberScopePanel = (
     <section className="panel">
       <div className="panel-head">
         <div className="flex items-center gap-2">
           <Users className="h-4 w-4 text-primary" />
-          <h2>Budget members</h2>
+          <h2>Budget members ({members.length})</h2>
         </div>
-        <span className="sub">Assign Chandak Workspace users to roles and department / project scopes</span>
+        <span className="sub">Configure roles and department or project scopes for users assigned to Organization Budget</span>
       </div>
       <div className="scroll">
         <table>
@@ -349,72 +341,35 @@ export function AccessSettings({
             </tr>
           </thead>
           <tbody>
-            {members.map((m) => (
-              <MemberRow
-                key={`${m.user_id}-${m.role_id}-${m.active}-${m.project_ids}-${m.department_ids}`}
-                m={m}
-                roles={roles}
-                projects={projects}
-                departments={departments}
-                me={me}
-              />
-            ))}
+            {members.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="note">
+                  No users are assigned to Organization Budget yet.
+                </td>
+              </tr>
+            ) : (
+              members.map((m) => (
+                <MemberRow
+                  key={`${m.user_id}-${m.role_id}-${m.active}-${m.project_ids}-${m.department_ids}`}
+                  m={m}
+                  roles={roles}
+                  projects={projects}
+                  departments={departments}
+                  me={me}
+                />
+              ))
+            )}
           </tbody>
         </table>
       </div>
 
-      <div className="pt-2 border-t border-line">
-        <h3 className="text-sm font-semibold text-heading mb-2">Add a Chandak Workspace user</h3>
-        <div className="row">
-          <label style={{ minWidth: 200 }}>
-            Search
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.currentTarget.value)}
-              placeholder="Name or email"
-            />
-          </label>
-          <label style={{ flex: 1, minWidth: 240 }}>
-            User
-            <select id="nm-user">
-              {candidates.map((u) => (
-                <option key={u.user_id} value={u.user_id}>
-                  {u.full_name} Â· {u.email}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Role
-            <select id="nm-role">
-              {roles.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            className="primary"
-            disabled={pending || !candidates.length}
-            onClick={() => {
-              const user = (document.getElementById("nm-user") as HTMLSelectElement).value;
-              const role = Number((document.getElementById("nm-role") as HTMLSelectElement).value);
-              run(
-                () =>
-                  A.saveMember(
-                    { user_id: user, role_id: role, project_ids: null, department_ids: null, active: true },
-                    true
-                  ),
-                () => setNotice("User added as budget member.")
-              );
-            }}
-          >
-            Add member
-          </button>
-        </div>
-        {!candidates.length && <p className="note">All matching workspace users are already budget members.</p>}
+      <div className="pt-3 border-t border-line flex flex-wrap items-center justify-between gap-2">
+        <p className="note">
+          Only users granted Organization Budget access appear here. To add a new user, grant module access first in Module User Master.
+        </p>
+        <Link href="/masters/module-users?module=ORG_BUDGET" className="btn-action">
+          Manage module users
+        </Link>
       </div>
     </section>
   );

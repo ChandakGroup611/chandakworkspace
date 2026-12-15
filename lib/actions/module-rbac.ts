@@ -50,6 +50,7 @@ const MODULE_ADMIN_PERMISSIONS: Record<string, string[]> = {
   DASHBOARDS: ["DASH_ADMIN"],
   AMC: ["AMC_MANAGE"],
   AUDIT_LENS: ["AUDIT_SETTINGS"],
+  LIAISON: ["LIAISON_MANAGE"],
   CHANDAK_MESSENGER: ["MESSENGER_GROUP_MANAGE"],
 };
 
@@ -387,10 +388,29 @@ export async function getAllModulesRbacSummaryAction(): Promise<{
       .from("module_roles")
       .select("module_code, role_code, is_customized");
 
-    // Fetch all user counts
+    // Fetch strictly active module assignments (`scope.type !== "none"`) and intersect with active user_master rows
     const { data: allAccess } = await supabaseAdmin
       .from("user_module_access")
-      .select("module_code");
+      .select("user_id, module_code, scope");
+
+    const activeAccessRows = (allAccess || []).filter(
+      (a: any) => String(a.scope?.type || "all").toLowerCase() !== "none"
+    );
+    const referencedUserIds = Array.from(
+      new Set(activeAccessRows.map((a: any) => String(a.user_id || "")).filter(Boolean))
+    );
+    const activeUserIdSet = new Set<string>();
+    if (referencedUserIds.length > 0) {
+      const { data: activeUsers } = await supabaseAdmin
+        .from("user_master")
+        .select("id")
+        .in("id", referencedUserIds)
+        .eq("is_active", true)
+        .eq("is_deleted", false);
+      for (const u of activeUsers || []) {
+        activeUserIdSet.add(String(u.id));
+      }
+    }
 
     const rolesByModule: Record<string, any[]> = {};
     (allRoles || []).forEach((r) => {
@@ -398,10 +418,20 @@ export async function getAllModulesRbacSummaryAction(): Promise<{
       rolesByModule[r.module_code].push(r);
     });
 
+    const accessUserSetsByModule: Record<string, Set<string>> = {};
+    for (const a of activeAccessRows) {
+      const uid = String((a as any).user_id || "");
+      if (!activeUserIdSet.has(uid)) continue;
+      if (!accessUserSetsByModule[a.module_code]) {
+        accessUserSetsByModule[a.module_code] = new Set<string>();
+      }
+      accessUserSetsByModule[a.module_code].add(uid);
+    }
+
     const accessCountsByModule: Record<string, number> = {};
-    (allAccess || []).forEach((a) => {
-      accessCountsByModule[a.module_code] = (accessCountsByModule[a.module_code] || 0) + 1;
-    });
+    for (const [modCode, set] of Object.entries(accessUserSetsByModule)) {
+      accessCountsByModule[modCode] = set.size;
+    }
 
     const summaries: ModuleSummaryData[] = manifests.map((m) => {
       const modRoles = rolesByModule[m.code] || [];
@@ -475,7 +505,6 @@ export async function getUniversalModuleRbacAction(
     const [
       rolesRes,
       umaRes,
-      usersRes,
       logsRes,
       projectsRes,
       deptsRes,
@@ -492,12 +521,6 @@ export async function getUniversalModuleRbacAction(
         .from("user_module_access")
         .select("user_id, role_code, scope, is_default, dashboard_key")
         .eq("module_code", moduleCode),
-      supabaseAdmin
-        .from("user_master")
-        .select("id, full_name, email, is_active")
-        .eq("is_active", true)
-        .eq("is_deleted", false)
-        .order("full_name"),
       supabaseAdmin
         .from("rbac_sync_audit_logs")
         .select("*")
@@ -530,7 +553,28 @@ export async function getUniversalModuleRbacAction(
     if (rolesRes.error) throw rolesRes.error;
     if (umaRes.error) throw umaRes.error;
 
-    const usersList = (usersRes.data || []).map((u: any) => ({
+    // Strict module-assigned-only user listing: fetch ONLY active users explicitly assigned to this module (`scope.type !== "none"`).
+    const activeUmaRows = (umaRes.data || []).filter(
+      (row: any) => String(row.scope?.type || "all").toLowerCase() !== "none"
+    );
+    const assignedUserIds = Array.from(
+      new Set(activeUmaRows.map((row: any) => String(row.user_id || "")).filter(Boolean))
+    );
+
+    const assignedUsersData =
+      assignedUserIds.length > 0
+        ? (
+            await supabaseAdmin
+              .from("user_master")
+              .select("id, full_name, email, is_active")
+              .in("id", assignedUserIds)
+              .eq("is_active", true)
+              .eq("is_deleted", false)
+              .order("full_name")
+          ).data || []
+        : [];
+
+    const usersList = assignedUsersData.map((u: any) => ({
       id: u.id,
       full_name: u.full_name || u.email,
       email: u.email || "",
@@ -541,12 +585,12 @@ export async function getUniversalModuleRbacAction(
     const countsMap: Record<string, number> = {};
     const assignmentsMap = new Map<string, UniversalUserAssignmentRow>();
 
-    for (const row of umaRes.data || []) {
+    for (const row of activeUmaRows) {
       const uid = String(row.user_id);
       const u = userMap.get(uid);
       if (!u) continue;
-      countsMap[row.role_code] = (countsMap[row.role_code] || 0) + 1;
       if (!assignmentsMap.has(uid)) {
+        countsMap[row.role_code] = (countsMap[row.role_code] || 0) + 1;
         assignmentsMap.set(uid, {
           user_id: uid,
           full_name: u.full_name,
@@ -790,37 +834,30 @@ export async function saveUniversalModuleRbacBatchAction(input: {
 
       const { data: existingUma } = await supabaseAdmin
         .from("user_module_access")
-        .select("id")
+        .select("id, scope")
         .eq("user_id", ua.userId)
         .eq("module_code", moduleCode)
         .limit(1);
 
-      if (existingUma && existingUma.length > 0) {
-        const { error: uErr } = await supabaseAdmin
-          .from("user_module_access")
-          .update({
-            role_code: ua.roleCode,
-            scope: ua.scope,
-            granted_by: actorId,
-            granted_at: new Date().toISOString(),
-          })
-          .eq("user_id", ua.userId)
-          .eq("module_code", moduleCode);
-        if (uErr) throw uErr;
-      } else {
-        const { error: iErr } = await supabaseAdmin
-          .from("user_module_access")
-          .insert({
-            user_id: ua.userId,
-            module_code: moduleCode,
-            role_code: ua.roleCode,
-            scope: ua.scope,
-            is_default: false,
-            granted_by: actorId,
-            granted_at: new Date().toISOString(),
-          });
-        if (iErr) throw iErr;
+      const existingRow = existingUma?.[0];
+      const existingScopeType = String(existingRow?.scope?.type || "all").toLowerCase();
+      if (!existingRow || existingScopeType === "none") {
+        throw new Error(
+          `User is not assigned to ${manifest.name}. Grant module access first in User Master (/users) or Module User Master (/masters/module-users).`
+        );
       }
+
+      const { error: uErr } = await supabaseAdmin
+        .from("user_module_access")
+        .update({
+          role_code: ua.roleCode,
+          scope: ua.scope,
+          granted_by: actorId,
+          granted_at: new Date().toISOString(),
+        })
+        .eq("user_id", ua.userId)
+        .eq("module_code", moduleCode);
+      if (uErr) throw uErr;
 
       if (modRow?.id) {
         await supabaseAdmin

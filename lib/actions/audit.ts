@@ -1317,30 +1317,30 @@ export async function saveAuditUserAccessAction(input: {
 
   const { data: existingAccess } = await supabaseAdmin
     .from("user_module_access")
-    .select("id")
+    .select("id, scope")
     .eq("user_id", input.targetUserId)
     .eq("module_code", "AUDIT_LENS")
     .is("dashboard_key", null)
     .maybeSingle();
 
-  const { error } = existingAccess?.id
-    ? await supabaseAdmin
-        .from("user_module_access")
-        .update({
-          role_code: input.roleCode,
-          scope: input.scope,
-          granted_by: auth.userId,
-          granted_at: new Date().toISOString(),
-        })
-        .eq("id", existingAccess.id)
-    : await supabaseAdmin.from("user_module_access").insert({
-        user_id: input.targetUserId,
-        module_code: "AUDIT_LENS",
-        role_code: input.roleCode,
-        scope: input.scope,
-        granted_by: auth.userId,
-        granted_at: new Date().toISOString(),
-      });
+  const existingScopeType = String((existingAccess?.scope as any)?.type || "all").toLowerCase();
+  if (!existingAccess?.id || existingScopeType === "none") {
+    return {
+      success: false,
+      error:
+        "User does not have Chandak Audit Lens module access. Grant module access first in User Master (/users) or Module User Master (/masters/module-users).",
+    };
+  }
+
+  const { error } = await supabaseAdmin
+    .from("user_module_access")
+    .update({
+      role_code: input.roleCode,
+      scope: input.scope,
+      granted_by: auth.userId,
+      granted_at: new Date().toISOString(),
+    })
+    .eq("id", existingAccess.id);
   if (error) return { success: false, error: error.message };
 
   // Also sync user_modules legacy entry if present

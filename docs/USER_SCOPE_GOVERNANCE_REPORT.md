@@ -171,3 +171,12 @@ Once remediation is approved, CI Gate 4 (`scripts/ci-rbac-checks.mjs`) will perm
    - Enforce project-scoped pickers + backend validation in Liaison (`createLiaisonCase`, `saveCaseRegisterEntry`, `saveLiaisonMaster`, `liaisonPeople`) and Budget (`budget_member_names` + `saveSignoffLevel` + `saveMember` + custom-field scope).
    - Enforce `CHANDAK_MEET`, `AMC`, and `VEHICLE_DESK` backend target-user validation (removing silent meeting auto-add in Meet).
    - Generate an actionable cleanup list for the **9 sub-tasks** and **2 tasks** currently containing out-of-scope legacy participants in production so the owner can approve cleaning or keeping each one.
+
+---
+
+## 7. Addendum (15 Dec 2026) — Strict Module-Assigned-Only User Listing in RBAC Screens
+
+Following owner review on `/liaison/settings/rbac`, **Law 1** and **Law 7** were tightened across every current and future module:
+- **No Unassigned Users in Any Module RBAC Screen:** If a module has access shared with $N$ users (e.g., 3 users in Design & Drawing Tracking or 2 users in Liaison Tracker), that module's RBAC (`UniversalRbacConsole`, `UserAccessAssignmentPanel`, Organization Budget Access, Chandak Audit Lens Sharing, and all future module RBAC pages) **MUST** fetch and list strictly those $N$ active assigned users (`user_module_access` where `scope.type !== "none"` intersected with active `user_master`).
+- **Centralized Module Onboarding Only:** Granting module access to brand-new company employees happens strictly in central **User Master (`/users`)** or **Module User Master (`/masters/module-users`)**; module RBAC write actions (`saveUniversalModuleRbacBatchAction`, `budget/actions.ts#saveMember`, `audit.ts#saveAuditUserAccessAction`) reject silent onboarding of unassigned users.
+- **Automated Regression Lock (`scripts/ci-rbac-checks.mjs`):** CI checks permanently block unbounded `user_master` fetches, silent `user_module_access.insert(...)` onboarding in module RBAC actions, `unassigned` filter modes in `UserAccessAssignmentPanel.tsx`, Budget's legacy workspace directory onboarding block, and legacy Design/Fleet user resurrection.

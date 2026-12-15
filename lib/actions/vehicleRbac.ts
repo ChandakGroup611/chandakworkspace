@@ -54,29 +54,41 @@ export async function fetchFleetWorkspaceUsersAction(): Promise<{
 }> {
   try {
     await verifyAdminOrFleetLead();
+
+    const { data: umaRaw, error: umaErr } = await supabaseAdmin
+      .from("user_module_access")
+      .select("user_id, role_code, scope")
+      .eq("module_code", "VEHICLE_DESK");
+    if (umaErr) throw umaErr;
+
+    const activeUmaRows = (umaRaw || []).filter(
+      (uma: any) => String(uma.scope?.type || "all").toLowerCase() !== "none"
+    );
+    const assignedUserIds = Array.from(
+      new Set(activeUmaRows.map((uma: any) => String(uma.user_id || "")).filter(Boolean))
+    );
+    if (assignedUserIds.length === 0) {
+      return { success: true, users: [] };
+    }
+
     const [
       usersRes,
       deptRes,
       desigRes,
       rolesRes,
-      modulesRes,
-      userModulesRes,
-      userModuleAccessRes,
       fleetAccessRes
     ] = await Promise.all([
       supabaseAdmin
         .from("user_master")
         .select("id, full_name, email, user_code, profile_photo, is_active, role_id, department_id, designation_id") // user_master has no platform_role column
+        .in("id", assignedUserIds)
         .eq("is_active", true)
         .eq("is_deleted", false)
         .order("full_name", { ascending: true }),
       supabaseAdmin.from("departments").select("id, code, name").eq("is_deleted", false),
       supabaseAdmin.from("designations").select("id, code, name").eq("is_deleted", false),
       supabaseAdmin.from("roles").select("id, code, name").eq("is_deleted", false),
-      supabaseAdmin.from("modules_master").select("id, code").eq("code", "VEHICLE_DESK").maybeSingle(),
-      supabaseAdmin.from("user_modules").select("user_id, module_id"),
-      supabaseAdmin.from("user_module_access").select("user_id, role_code, scope").eq("module_code", "VEHICLE_DESK"),
-      supabaseAdmin.from("fleet_user_access").select("*")
+      supabaseAdmin.from("fleet_user_access").select("*").in("user_id", assignedUserIds)
     ]);
 
     const usersData = usersRes.data || [];
@@ -84,18 +96,8 @@ export async function fetchFleetWorkspaceUsersAction(): Promise<{
     const desigMap = new Map((desigRes.data || []).map(d => [d.id, d.name]));
     const roleMap = new Map((rolesRes.data || []).map(r => [r.id, { name: r.name, code: r.code }]));
 
-    const vehicleModuleId = modulesRes.data?.id;
-    const usersWithModuleAccess = new Set<string>();
-
-    (userModulesRes.data || []).forEach(um => {
-      if (vehicleModuleId && um.module_id === vehicleModuleId) {
-        usersWithModuleAccess.add(um.user_id);
-      }
-    });
-
     const umaMap = new Map<string, any>();
-    (userModuleAccessRes.data || []).forEach((uma: any) => {
-      usersWithModuleAccess.add(uma.user_id);
+    activeUmaRows.forEach((uma: any) => {
       umaMap.set(uma.user_id, uma);
     });
 
@@ -143,8 +145,6 @@ export async function fetchFleetWorkspaceUsersAction(): Promise<{
 
     const workspaceUsers: FleetWorkspaceUser[] = usersData.map((u: any) => {
       const globalRole = roleMap.get(u.role_id);
-      const isGlobalAdmin = globalRole?.code === "SUPER_ADMIN" || globalRole?.code === "ROLE_SUPER_ADMIN";
-      const hasAccess = isGlobalAdmin || usersWithModuleAccess.has(u.id);
 
       return {
         id: u.id,
@@ -156,7 +156,7 @@ export async function fetchFleetWorkspaceUsersAction(): Promise<{
         departmentName: u.department_id ? deptMap.get(u.department_id) : undefined,
         designationName: u.designation_id ? desigMap.get(u.designation_id) : undefined,
         globalRoleCode: globalRole?.code,
-        hasModuleAccess: hasAccess,
+        hasModuleAccess: true,
         fleetAccess: fleetAccessMap.get(u.id)
       };
     });

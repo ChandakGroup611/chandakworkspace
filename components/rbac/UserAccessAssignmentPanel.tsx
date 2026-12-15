@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Search, UserCheck, UserX } from "lucide-react";
+import Link from "next/link";
+import { Search, UserCheck, UserPlus, UserX } from "lucide-react";
 import type { ModuleManifest } from "@/lib/modules/types";
 import {
   DATA_SCOPE_OPTIONS,
@@ -39,7 +40,6 @@ export function UserAccessAssignmentPanel({
   readOnly = false,
 }: UserAccessAssignmentPanelProps) {
   const [search, setSearch] = useState("");
-  const [filterMode, setFilterMode] = useState<"all" | "assigned" | "unassigned">("all");
   const [expandedUserId, setExpandedUserId] = useState<string | null>(null);
 
   const scopeChoices = useMemo(() => {
@@ -47,15 +47,15 @@ export function UserAccessAssignmentPanel({
     return DATA_SCOPE_OPTIONS.filter((opt) => supported.has(opt.value));
   }, [manifest]);
 
+  const activeCount = useMemo(
+    () => assignments.filter((a) => a.enabled && a.scopeType !== "none").length,
+    [assignments]
+  );
+  const pendingRemovalCount = assignments.length - activeCount;
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return assignments.filter((row) => {
-      if (filterMode === "assigned" && (!row.enabled || row.scopeType === "none")) {
-        return false;
-      }
-      if (filterMode === "unassigned" && row.enabled && row.scopeType !== "none") {
-        return false;
-      }
       if (!q) return true;
       return (
         row.fullName.toLowerCase().includes(q) ||
@@ -63,7 +63,7 @@ export function UserAccessAssignmentPanel({
         row.roleCode.toLowerCase().includes(q)
       );
     });
-  }, [assignments, filterMode, search]);
+  }, [assignments, search]);
 
   const updateUser = (
     userId: string,
@@ -111,7 +111,7 @@ export function UserAccessAssignmentPanel({
 
   return (
     <div className="space-y-3">
-      {/* Search & Filter Controls */}
+      {/* Search & Assigned User Summary Controls */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface p-3">
         <div className="relative flex-1 min-w-[200px] max-w-sm">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -119,26 +119,27 @@ export function UserAccessAssignmentPanel({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter users by name, email, or role..."
-            className="w-full min-h-10 rounded-md border border-border bg-background pl-8 pr-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-theme-btn-primary"
+            placeholder="Filter assigned users by name, email, or role..."
+            className="w-full min-h-11 sm:min-h-10 rounded-md border border-border bg-background pl-8 pr-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-theme-btn-primary"
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(["all", "assigned", "unassigned"] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => setFilterMode(mode)}
-              className={`min-h-10 sm:min-h-0 rounded-md border px-2.5 py-1.5 text-xs font-medium capitalize ${
-                filterMode === mode
-                  ? "border-theme-btn-primary bg-theme-btn-primary text-theme-btn-primary-text"
-                  : "border-border bg-elevated text-foreground hover:bg-muted"
-              }`}
-            >
-              {mode}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center rounded-md border border-border bg-elevated px-2.5 py-1.5 text-xs font-medium text-foreground tabular-nums">
+            {activeCount} {activeCount === 1 ? "user" : "users"} assigned
+            {pendingRemovalCount > 0 && (
+              <span className="ml-1.5 text-warning-text">
+                · {pendingRemovalCount} pending removal
+              </span>
+            )}
+          </span>
+          <Link
+            href={`/masters/module-users?module=${encodeURIComponent(manifest.code)}`}
+            className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
+          >
+            <UserPlus className="h-3.5 w-3.5" />
+            <span>Manage module users</span>
+          </Link>
         </div>
       </div>
 
@@ -146,19 +147,34 @@ export function UserAccessAssignmentPanel({
       <div className="overflow-x-auto rounded-lg border border-border bg-surface">
         <table className="w-full min-w-[700px] border-collapse text-left text-sm">
           <thead>
-            <tr className="border-b border-border bg-elevated text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <tr className="border-b border-border bg-elevated text-xs font-semibold text-muted-foreground">
               <th className="px-3 py-2.5 w-16 text-center">Access</th>
               <th className="px-3 py-2.5">User</th>
-              <th className="px-3 py-2.5 w-48">Module Role</th>
-              <th className="px-3 py-2.5 w-48">Data Scope</th>
-              <th className="px-3 py-2.5 w-36 text-right">Scope Targets</th>
+              <th className="px-3 py-2.5 w-48">Module role</th>
+              <th className="px-3 py-2.5 w-48">Data scope</th>
+              <th className="px-3 py-2.5 w-36 text-right">Scope targets</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {filtered.length === 0 ? (
               <tr>
                 <td colSpan={5} className="px-4 py-8 text-center text-sm text-muted-foreground">
-                  No users match the selected filter.
+                  {assignments.length === 0 ? (
+                    <div className="flex flex-col items-center gap-2">
+                      <p>
+                        No users are assigned to {manifest.name} yet. Grant module access first in Module User Master or User Master.
+                      </p>
+                      <Link
+                        href={`/masters/module-users?module=${encodeURIComponent(manifest.code)}`}
+                        className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 rounded-md border border-border bg-elevated px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
+                      >
+                        <UserPlus className="h-3.5 w-3.5" />
+                        <span>Open module user master</span>
+                      </Link>
+                    </div>
+                  ) : (
+                    "No assigned users match your search."
+                  )}
                 </td>
               </tr>
             ) : (
@@ -171,7 +187,7 @@ export function UserAccessAssignmentPanel({
                   <React.Fragment key={row.userId}>
                     <tr className={active ? "hover:bg-elevated/60" : "bg-surface/40 text-muted-foreground"}>
                       <td className="px-3 py-2.5 text-center">
-                        <label className="inline-flex min-h-10 min-w-10 sm:min-h-0 sm:min-w-0 cursor-pointer items-center justify-center">
+                        <label className="inline-flex min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 cursor-pointer items-center justify-center">
                           <input
                             type="checkbox"
                             aria-label={`Enable ${manifest.name} for ${row.fullName}`}
@@ -267,15 +283,15 @@ export function UserAccessAssignmentPanel({
                             onClick={() =>
                               setExpandedUserId(isExpanded ? null : row.userId)
                             }
-                            className="min-h-9 rounded-md border border-border bg-elevated px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted"
+                            className="min-h-11 sm:min-h-9 rounded-md border border-border bg-elevated px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted"
                           >
                             {isExpanded
-                              ? "Hide Targets"
-                              : `${row.entityIds.length} Selected`}
+                              ? "Hide targets"
+                              : `${row.entityIds.length} selected`}
                           </button>
                         ) : (
                           <span className="text-xs text-muted-foreground">
-                            {active ? "All Active" : "No Access"}
+                            {active ? "All active" : "Pending removal"}
                           </span>
                         )}
                       </td>

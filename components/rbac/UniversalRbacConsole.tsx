@@ -142,32 +142,33 @@ export function UniversalRbacConsole({
         res.roles!.some((r) => r.role_code === prev) ? prev : defaultSelected
       );
 
-      const assignMap = new Map(
-        (res.userAssignments || []).map((a) => [a.user_id, a])
-      );
-      const userDrafts: DraftUserModuleAssignment[] = (res.users || []).map((u) => {
-        const existing = assignMap.get(u.id);
-        const sc = existing?.scope || { type: "none" };
-        const st = String(sc.type || (existing ? "all" : "none")).toLowerCase();
-        const ids: string[] = [
-          ...(Array.isArray(sc.project_ids) ? sc.project_ids : []),
-          ...(Array.isArray(sc.department_ids) ? sc.department_ids : []),
-          ...(Array.isArray(sc.vehicle_ids) ? sc.vehicle_ids : []),
-          ...(Array.isArray(sc.workspace_ids) ? sc.workspace_ids : []),
-          ...(Array.isArray(sc.company_ids) ? sc.company_ids : []),
-        ].map(String);
+      const userDrafts: DraftUserModuleAssignment[] = (res.userAssignments || [])
+        .filter((existing) => {
+          const scType = String(existing.scope?.type || "all").toLowerCase();
+          return scType !== "none";
+        })
+        .map((existing) => {
+          const sc = existing.scope || { type: "all" };
+          const st = String(sc.type || "all").toLowerCase();
+          const ids: string[] = [
+            ...(Array.isArray(sc.project_ids) ? sc.project_ids : []),
+            ...(Array.isArray(sc.department_ids) ? sc.department_ids : []),
+            ...(Array.isArray(sc.vehicle_ids) ? sc.vehicle_ids : []),
+            ...(Array.isArray(sc.workspace_ids) ? sc.workspace_ids : []),
+            ...(Array.isArray(sc.company_ids) ? sc.company_ids : []),
+          ].map(String);
 
-        return {
-          userId: u.id,
-          fullName: u.full_name,
-          email: u.email,
-          isActive: u.is_active,
-          enabled: Boolean(existing) && st !== "none",
-          roleCode: existing?.role_code || "STANDARD",
-          scopeType: existing ? st : "none",
-          entityIds: ids,
-        };
-      });
+          return {
+            userId: existing.user_id,
+            fullName: existing.full_name,
+            email: existing.email,
+            isActive: existing.is_active,
+            enabled: true,
+            roleCode: existing.role_code || "STANDARD",
+            scopeType: st,
+            entityIds: ids,
+          };
+        });
 
       setBaselineUsers(userDrafts);
       setPendingUsers(userDrafts);

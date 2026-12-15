@@ -432,6 +432,41 @@ assertAbsent(
   /\.from\(["']workspaces["']\)\.select\(["']id,\s*name["']\)/,
   "module-rbac scope target lookup must select workspaces.workspace_name (workspaces.name does not exist)"
 );
+assertPresent(
+  "lib/actions/module-rbac.ts",
+  /\.from\(["']user_master["']\)[\s\S]{0,160}\.in\(["']id["']/,
+  "module-rbac must scope user_master queries strictly to assigned user_module_access IDs"
+);
+assertAbsent(
+  "lib/actions/module-rbac.ts",
+  /\.from\(["']user_module_access["']\)\s*\.insert\(/,
+  "module-rbac batch save must never silently onboard unassigned users into a module"
+);
+assertAbsent(
+  "components/rbac/UserAccessAssignmentPanel.tsx",
+  /filterMode\s*===\s*["']unassigned["']/,
+  "UserAccessAssignmentPanel must never display an unassigned company-directory filter mode inside module RBAC"
+);
+assertAbsent(
+  "app/budget/_components/admin.tsx",
+  /Add a Chandak Workspace user/,
+  "Budget AccessSettings must never list unassigned company users inside module RBAC"
+);
+assertAbsent(
+  "lib/actions/designTracking.ts",
+  /isGlobalAdmin\s*\|\|\s*usersWithModuleAccess\.has\(u\.id\)/,
+  "fetchDesignWorkspaceUsersAction must never resurrect unassigned users via legacy tables or global roles"
+);
+assertAbsent(
+  "lib/actions/vehicleRbac.ts",
+  /isGlobalAdmin\s*\|\|\s*usersWithModuleAccess\.has\(u\.id\)/,
+  "fetchFleetWorkspaceUsersAction must never resurrect unassigned users via legacy tables or global roles"
+);
+assertAbsent(
+  "lib/actions/audit.ts",
+  /\.from\(["']user_module_access["']\)\.insert\(/,
+  "saveAuditUserAccessAction must never silently onboard unassigned users into AUDIT_LENS"
+);
 
 if (failures > 0) {
   console.error(`\n[RBAC CI Check] FAILED with ${failures} violation(s).`);
