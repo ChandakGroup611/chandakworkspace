@@ -39,6 +39,7 @@ import { DueDateCell } from "@/components/ui/data";
 import { Field, StatusBadge, fieldClass, fmtDate, fmtDateTime } from "./bits";
 import { StageDecisionButtons } from "./StageApprovals";
 import { MenuItem, MoreMenu } from "./MoreMenu";
+import { showActionError } from "./actionError";
 
 const opts = (list: { id: string; label: string }[], empty: string) => [<option key="" value="">{empty}</option>, ...list.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)];
 
@@ -681,6 +682,10 @@ type StageRow = CaseDetail["stages"][number];
 function StageDialog({ caseId, stage, stages, lookups, canPlan, canRecord, onClose }: { caseId: string; stage: StageRow | null; stages: StageRow[]; lookups: LiaisonLookups; canPlan: boolean; canRecord: boolean; onClose: () => void }) {
   const router = useRouter();
   const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+  // A milestone in strict order (each stage waits on the one before) keeps it: a new stage waits on the last one.
+  const bySeq = [...stages].sort((a, b) => a.seq - b.seq);
+  const strict = bySeq.length > 1 && bySeq.every((x, i) => i === 0 || (x.depends_on_stage_ids || []).includes(bySeq[i - 1].id));
+  const last = bySeq[bySeq.length - 1];
   const initial = {
     name: str(stage?.name),
     responsible_party: str(stage?.responsible_party),
@@ -693,7 +698,7 @@ function StageDialog({ caseId, stage, stages, lookups, canPlan, canRecord, onClo
     needs_approval: Boolean(stage?.needs_approval),
     remarks: str(stage?.remarks),
     owner_id: str(stage?.owner_id),
-    depends_on_stage_ids: stage?.depends_on_stage_ids || [],
+    depends_on_stage_ids: stage ? stage.depends_on_stage_ids || [] : strict && last ? [last.id] : [],
   };
   // Stages this one can wait on: any other stage of the case.
   const others = stages.filter((x) => x.id !== stage?.id);
@@ -944,7 +949,7 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
   const act = (id: string, patch: { status?: string; approve?: boolean }, msg: string) =>
     start(async () => {
       const res = await updateLiaisonStage(id, patch);
-      if (!res.success) return void toast.error(res.error);
+      if (!res.success) return void showActionError(res.error);
       toast.success(msg);
       router.refresh();
     });

@@ -28,6 +28,7 @@ import { DueChip, StatusBadge, fieldClass, fmtDate, fmtDateTime } from "./bits";
 import { Avatar, RecordHero, StageDots } from "./RecordHero";
 import { MoreMenu } from "./MoreMenu";
 import { MilestoneCard } from "./MilestoneCard";
+import { showActionError } from "./actionError";
 
 const NEXT_STEP: Record<string, { label: string; status: string } | null> = {
   Open: { label: "Start work", status: "In progress" },
@@ -62,7 +63,7 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
   const run = (fn: () => Promise<{ success: boolean; error?: string }>, msg: string) =>
     start(async () => {
       const res = await fn();
-      if (!res.success) toast.error(res.error || "That did not work. Try again.");
+      if (!res.success) showActionError(res.error);
       else {
         toast.success(msg);
         router.refresh();
@@ -81,14 +82,14 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
       if (!ok) return;
       return start(async () => {
         const res = await setLiaisonTaskStatus(task.id, status);
-        if (!res.success) return void toast.error(res.error);
+        if (!res.success) return void showActionError(res.error);
         toast.success("Task marked done");
         if (res.data.next_task) toast.info(`Next repeat T-${res.data.next_task.task_no} is due ${fmtDate(res.data.next_task.due_date)}`);
         if (res.data.stage_moved) toast.success(`Stage ${res.data.stage_moved.seq} "${res.data.stage_moved.name}" is now ${res.data.stage_moved.status.toLowerCase()}`);
         const sr = res.data.stage_ready;
         if (sr && (await confirmAction({ title: `Mark stage ${sr.seq} done too?`, description: `Every task on "${sr.name}" is now done.`, confirmLabel: "Mark stage done" }))) {
           const st = await updateLiaisonStage(sr.id, { status: "Done" });
-          if (!st.success) toast.error(st.error);
+          if (!st.success) showActionError(st.error);
           else toast.success(`Stage ${sr.seq} marked done`);
         }
         router.refresh();
