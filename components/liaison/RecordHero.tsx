@@ -93,7 +93,7 @@ export function StageDots({ stages }: { stages: { seq: number; name: string; sta
     <ol className="flex items-center gap-1" aria-label="Milestone stages">
       {stages.map((s) => {
         const done = s.status === "Done" || s.status === "Skipped";
-        const cls = done ? "bg-success" : s.is_current ? "bg-primary ring-2 ring-primary/30" : "bg-sunken border border-border";
+        const cls = done ? "bg-[var(--status-closed)]" : s.is_current ? "bg-[var(--status-in-progress)] ring-2 ring-[var(--status-in-progress-border)]" : "bg-sunken border border-border";
         return (
           <li key={s.seq} title={`${s.seq}. ${s.name} · ${s.status}`} className="flex items-center">
             <span className={`block h-2.5 rounded-full ${s.is_linked ? "w-5" : "w-2.5"} ${cls}`} />

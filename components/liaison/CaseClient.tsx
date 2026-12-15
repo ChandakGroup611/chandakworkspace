@@ -1005,11 +1005,11 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
           const waitingOn = closed ? [] : deps.filter((x) => x.status !== "Done" && x.status !== "Skipped");
           return (
             <li key={s.id} id={`liaison-stage-${s.id}`} className="relative flex scroll-mt-24 gap-3 pb-4">
-              {!last && <span aria-hidden className={`absolute left-[13px] top-7 bottom-0 w-px ${closed ? "bg-success" : "bg-border"}`} />}
+              {!last && <span aria-hidden className={`absolute left-[13px] top-7 bottom-0 w-px ${closed ? "bg-[var(--status-closed)]" : "bg-border"}`} />}
               <span
                 aria-hidden
                 className={`relative z-[1] mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold tabular-nums ${
-                  closed ? "bg-success text-white" : isCurrent ? "bg-primary text-primary-foreground ring-4 ring-primary/15" : late ? "border-2 border-danger-border bg-surface text-danger-text" : "border border-border bg-surface text-muted"
+                  closed ? "bg-[var(--status-closed)] text-white" : isCurrent ? "bg-[var(--status-in-progress)] text-white ring-4 ring-[var(--status-in-progress-border)]" : late ? "border-2 border-[var(--status-behind)] bg-surface text-[var(--status-behind-text)]" : "border border-border bg-surface text-muted"
                 }`}
               >
                 {closed ? <Check className="h-4 w-4" /> : s.seq}
