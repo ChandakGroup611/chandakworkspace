@@ -318,3 +318,4 @@ All changes to the Chandak Workspace application will be documented in this file
 - `2026-12-10` · Organization Budget version labels updated so initial budget displays as `Original` (`Original budget`) and revisions begin at `R1` (`Revision 1 (R1)`) across all views and exports without altering DB data.
 - `2026-12-10` · Placed Organization Budget Project Areas (Total Carpet Area For Sale, % Sold, Available, % Available) inline inside the top Project areas input grid.
 - `2026-12-15` · Liaison Milestone Tracker upgraded to Today-first Control Tower + exact Day/Week/Month calendar with click-to-date stage details, visible Stage Owner & Task Owner(s), What-If preview, and mobile Stages/Calendar responsiveness.
+- `2026-12-15` · Connected Saved Routes directly with Create Milestone (`template_id` persistence, auto-filled end date & risks/general docs, `?project=`/`?template=` URL pre-fill, and "Use saved route" action on route cards).
