@@ -983,7 +983,7 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
           const deps = detail.stages.filter((x) => s.depends_on_stage_ids.includes(x.id));
           const waitingOn = closed ? [] : deps.filter((x) => x.status !== "Done" && x.status !== "Skipped");
           return (
-            <li key={s.id} className="relative flex gap-3 pb-4">
+            <li key={s.id} id={`liaison-stage-${s.id}`} className="relative flex scroll-mt-24 gap-3 pb-4">
               {!last && <span aria-hidden className={`absolute left-[13px] top-7 bottom-0 w-px ${closed ? "bg-success" : "bg-border"}`} />}
               <span
                 aria-hidden

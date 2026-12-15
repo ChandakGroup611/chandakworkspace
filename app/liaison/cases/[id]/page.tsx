@@ -84,12 +84,30 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
     panels[s.id] = {
       authority: s.plan_status === "Pending" ? (s.approver_name ? `Approver ${s.approver_name}` : "Needs approval") : s.authority_name,
       owner: s.owner_name || s.responsible_party,
+      stageOwner: s.owner_name || null,
       primaryOwner: s.owner_name || d.owner_name || null,
+      responsibleParty: s.responsible_party || null,
       plan,
       actual,
       actualLate,
       since: t.since ? fmtDate(t.since) : null,
+      plannedStart: s.planned_start || null,
+      plannedEnd: s.planned_end || null,
+      actualStart: s.actual_start || null,
+      actualEnd: s.actual_end || null,
+      dependsOnIds: s.depends_on_stage_ids || [],
+      remarks: s.remarks || null,
       checks: checksFor(s.id),
+      tasks: d.tasks
+        .filter((task) => task.stage_id === s.id)
+        .map((task) => ({
+          id: task.id,
+          taskNo: task.task_no,
+          title: task.title,
+          status: task.status,
+          ownerName: task.owner_name || null,
+          dueDate: task.due_date ? fmtDate(task.due_date) : null,
+        })),
       taskHref: s.task_id ? `/liaison/tasks/${s.task_id}` : null,
       reviewHref: s.plan_status === "Pending" && d.can_stage_approve && s.approver_id === d.me ? `/liaison/approvals?review=stage:${s.id}` : null,
     };
@@ -153,6 +171,8 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
         <MilestoneTracker
           summary={tracker}
           panels={panels}
+          today={today}
+          calendar={settings.success ? { weekly_off: settings.data.weekly_off, holidays: settings.data.holidays } : undefined}
           startLabel={c.start_date ? fmtDate(c.start_date as string) : d.stages[0].planned_start ? fmtDate(d.stages[0].planned_start) : null}
           plannedEndLabel={tracker.plannedEnd ? fmtDate(tracker.plannedEnd) : null}
           forecastLabel={tracker.forecastEnd ? fmtDate(tracker.forecastEnd) : null}
