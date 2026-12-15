@@ -70,7 +70,7 @@ function toDraft(m: MilestoneDetail | null, me: string, projects: Opt[], initial
       : projects.length === 1
         ? projects[0].id
         : "";
-  if (!m) return { title: "", description: "", project_id: defaultProject, sub_project_id: "", liaison_type_id: "", owner_id: me, priority: "Medium", start_date: todayIST(), end_date: "", stages: [blankStage(me)] };
+  if (!m) return { title: "", description: "", project_id: defaultProject, sub_project_id: "", liaison_type_id: "", owner_id: me, priority: "Medium", start_date: todayIST(), end_date: "", stages: [] };
   return {
     title: m.title,
     description: s(m.description),
@@ -270,7 +270,6 @@ export function MilestoneEditorPage({
     if (!d.start_date) out.push({ message: "Choose a start date." });
     if (!d.end_date) out.push({ message: "Choose the end date." });
     else if (d.start_date && d.end_date < d.start_date) out.push({ message: "The end date cannot be before the start date." });
-    if (!d.stages.length) out.push({ message: "Add at least one stage." });
     d.stages.forEach((x, i) => {
       if (x.locked) return;
       const n = i + 1;
@@ -585,6 +584,11 @@ export function MilestoneEditorPage({
               <h2 className="text-[15px] font-semibold text-heading">Stages</h2>
               <p className="text-[12.5px] text-muted">Each stage becomes a task for the person doing it. A stage that needs approval goes to the approver first, and its task is made once approved.</p>
             </div>
+            {d.stages.length === 0 && (
+              <p className="rounded-lg border border-border bg-sunken/50 px-3 py-2.5 text-[13px] text-subtle">
+                No stages yet. You can save the milestone now and add its stages later from Edit stages and plan.
+              </p>
+            )}
             <ol className="space-y-2.5">
               {d.stages.map((x, i) => {
                 const isOpen = open === x.key;
@@ -833,7 +837,7 @@ export function MilestoneEditorPage({
                           <AppButton size="sm" variant="ghost" leftIcon={<Copy className="h-4 w-4" />} onClick={() => copyStage(x.key)}>
                             Copy stage
                           </AppButton>
-                          <AppButton size="sm" variant="ghost" leftIcon={<Trash2 className="h-4 w-4" />} disabled={d.stages.length === 1 || Boolean(x.task)} onClick={() => removeStage(x.key)}>
+                          <AppButton size="sm" variant="ghost" leftIcon={<Trash2 className="h-4 w-4" />} disabled={Boolean(x.task)} onClick={() => removeStage(x.key)}>
                             Remove stage
                           </AppButton>
                           <AppButton size="sm" variant="secondary" leftIcon={<CheckCircle2 className="h-4 w-4" />} onClick={() => setOpen(null)}>
