@@ -208,7 +208,8 @@ export async function previewLiaisonReportSchedule(input: ScheduleInput): Promis
     history: [],
   };
   try {
-    const { subject, html } = await renderSchedule(s);
+    // A preview's read-only link works for a day only.
+    const { subject, html } = await renderSchedule(s, { snapshotDays: 1 });
     return ok({ subject, html, to: s.to, cc: s.cc });
   } catch (e) {
     return fail(e instanceof Error ? e.message : String(e));
