@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Flag, Plus } from "lucide-react";
 import { ErrorState, EmptyState } from "@/components/ui/feedback/States";
 import { AddStageButton, CaseEditButton, CaseHistory, CaseStatusSelect, DeleteMilestoneButton, ReplanButton, StageList } from "@/components/liaison/CaseClient";
-import { Card, DueChip, StatusBadge, fmtDate } from "@/components/liaison/bits";
+import { Card, DueChip, PriorityBadge, StatusBadge, fmtDate } from "@/components/liaison/bits";
 import { DueDateCell } from "@/components/ui/data";
 import { extractDateExtension } from "@/lib/utils/date-extension";
 import { Avatar, RecordHero } from "@/components/liaison/RecordHero";
@@ -129,6 +129,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
         chips={
           <>
             <StatusBadge status={c.status} />
+            {c.priority && <PriorityBadge priority={String(c.priority)} />}
             {d.type_name && <span className="rounded-full bg-sunken px-2.5 py-0.5 text-[12px] text-subtle">{d.type_name}</span>}
           </>
         }

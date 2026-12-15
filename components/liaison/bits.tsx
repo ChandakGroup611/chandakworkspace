@@ -1,6 +1,6 @@
 import React from "react";
 import { AppBadge } from "@/components/ui/AppBadge";
-import { statusBadgeStyle } from "./statusColors";
+import { priorityBadgeStyle, statusBadgeStyle } from "./statusColors";
 import { formatTenantDate, todayIST } from "@/lib/utils/date-utils";
 import type { DateExtensionInfo } from "@/lib/utils/date-extension";
 
@@ -22,8 +22,11 @@ export function StatusBadge({ status }: { status: string }) {
 }
 
 export function PriorityBadge({ priority }: { priority: string }) {
-  const v = priority === "High" ? "danger" : priority === "Medium" ? "warning" : "neutral";
-  return <AppBadge variant={v}>{priority}</AppBadge>;
+  return (
+    <AppBadge variant="custom" style={priorityBadgeStyle(priority)}>
+      {priority}
+    </AppBadge>
+  );
 }
 
 /** "Overdue by 3 days", "Due today", "Due in 2 days" or the plain date, plus optional date-extension highlight & hover tooltip. */

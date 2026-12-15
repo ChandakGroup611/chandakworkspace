@@ -63,3 +63,9 @@ export function statusBadgeStyle(status: string): { color: string; backgroundCol
   const t = statusTone(status);
   return { color: `var(--status-${t}-text)`, backgroundColor: `var(--status-${t}-soft)`, borderColor: `var(--status-${t}-border)` };
 }
+
+/** Priority badge look: High red, Medium orange, Low teal, the same in every theme. */
+export function priorityBadgeStyle(priority: string): { color: string; backgroundColor: string; borderColor: string } {
+  const p = priority === "High" ? "high" : priority === "Medium" ? "medium" : "low";
+  return { color: `var(--priority-${p}-text)`, backgroundColor: `var(--priority-${p}-soft)`, borderColor: `var(--priority-${p}-border)` };
+}
