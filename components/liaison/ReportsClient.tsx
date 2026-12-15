@@ -180,10 +180,10 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
             className="h-10 w-full rounded-md border border-border bg-surface pl-8 pr-3 text-[13.5px] text-foreground focus:border-primary focus:outline-none sm:h-9"
           />
         </label>
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="text-[12.5px] text-muted">{TITLES[tab].note}</p>
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-3 gap-y-1">
+          <p className="min-w-0 text-[12.5px] text-muted">{TITLES[tab].note}</p>
           {tab === "stages" && (
-            <label className="flex flex-wrap items-center gap-2 text-[13px] sm:shrink-0">
+            <label className="flex shrink-0 items-center gap-2 whitespace-nowrap text-[13px]">
               <input type="checkbox" className="h-4 w-4 accent-primary" checked={onlyLate} onChange={(e) => setOnlyLate(e.target.checked)} /> Only stages behind plan
             </label>
           )}

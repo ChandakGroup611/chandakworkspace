@@ -170,7 +170,7 @@ export function Gantt({
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12.5px] text-subtle">
         <span>
-          <span className="text-muted">Period</span> {diff(first, last) + 1} days, {shortY(first)} to {shortY(last)}
+          <span className="text-muted">Period</span> {diff(first, last) + 1} {diff(first, last) === 0 ? "day" : "days"}, {shortY(first)} to {shortY(last)}
         </span>
         {summary}
         {behind > 0 && <span className="text-danger-text">{behind} behind plan</span>}
@@ -470,7 +470,7 @@ export function TimelineExplorer({ timelines, calendar }: { timelines: CaseTimel
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[13px] text-muted">
-          All cases on one chart, from each case&apos;s first planned start to its last planned or actual end. Pick a case to see its stages, or your open tasks. Days off follow Settings.
+          All milestones on one chart, from each milestone&apos;s first planned start to its last planned or actual end. Pick a milestone to see its stages, or your open tasks. Days off follow Settings.
         </p>
         <div className="flex flex-wrap gap-2">
           <select aria-label="Milestones" value={caseScope} onChange={(e) => setCaseScope(e.target.value as "open" | "all")} className={fieldCls}>
