@@ -1,5 +1,6 @@
 import { randomBytes } from "crypto";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
+import { loadCaseRows, type CaseRow } from "@/lib/liaison/case-rows";
 import { addDaysYYYYMMDD, formatTenantDate, todayIST } from "@/lib/utils/date-utils";
 import { escapeHtml } from "@/lib/email/email-renderer";
 import { milestoneTone as appMilestoneTone, stageTone, statusTone } from "@/components/liaison/statusColors";
@@ -18,6 +19,8 @@ const STORE = { module_key: "liaison", key: "report_schedules" } as const;
 const MAX_HISTORY = 20;
 
 export type Frequency = "daily" | "weekly" | "monthly";
+/** Which app view the email's button opens (read-only copy, no login). */
+export type LinkView = "timeline" | "dashboard" | "list";
 
 export interface ReportRun {
   at: string;
@@ -43,6 +46,7 @@ export interface ReportSchedule {
   filters: { project_ids: string[]; owner_ids: string[]; case_ids: string[]; include_closed: boolean };
   sections: { summary: boolean; stages: boolean; tasks: boolean };
   tasks: { overdue: boolean; due_soon: boolean; open: boolean };
+  link_view: LinkView;
   created_by: string | null;
   created_by_name: string | null;
   updated_at: string;
@@ -99,6 +103,7 @@ function normalise(s: Partial<ReportSchedule>): ReportSchedule {
     },
     sections: { summary: s.sections?.summary !== false, stages: s.sections?.stages !== false, tasks: s.sections?.tasks !== false },
     tasks: { overdue: s.tasks?.overdue !== false, due_soon: s.tasks?.due_soon !== false, open: Boolean(s.tasks?.open) },
+    link_view: s.link_view === "dashboard" || s.link_view === "list" ? s.link_view : "timeline",
     created_by: s.created_by ?? null,
     created_by_name: s.created_by_name ?? null,
     updated_at: String(s.updated_at || new Date().toISOString()),
@@ -551,8 +556,8 @@ ${list
     }
   }
 
-  out.push(`<tr><td style="padding:22px 24px 24px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#2563eb" style="background:#2563eb;border-radius:8px;"><a href="${snapshotUrl || `${site}/liaison/timeline`}" style="display:inline-block;padding:10px 18px;font-size:13.5px;font-weight:700;color:#ffffff;text-decoration:none;">${snapshotUrl ? "View full timeline" : "Open the live timeline"}</a></td></tr></table>
-${snapshotUrl ? `<div style="font-size:11.5px;color:#64748b;margin-top:8px;">Opens the same Timeline view as the app, read only and as of ${escapeHtml(formatTenantDate(d.today))}. No login needed. The link works for ${SNAPSHOT_DAYS} days.</div>` : ""}
+  out.push(`<tr><td style="padding:22px 24px 24px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#2563eb" style="background:#2563eb;border-radius:8px;"><a href="${snapshotUrl || `${site}/liaison/timeline`}" style="display:inline-block;padding:10px 18px;font-size:13.5px;font-weight:700;color:#ffffff;text-decoration:none;">${snapshotUrl ? (s.link_view === "dashboard" ? "View dashboard" : s.link_view === "list" ? "View milestones list" : "View full timeline") : "Open the live timeline"}</a></td></tr></table>
+${snapshotUrl ? `<div style="font-size:11.5px;color:#64748b;margin-top:8px;">Opens the same ${s.link_view === "dashboard" ? "dashboard" : s.link_view === "list" ? "Milestones list" : "Timeline view"} as the app (with Dashboard, Milestones and Timeline tabs), read only and as of ${escapeHtml(formatTenantDate(d.today))}. No login needed. The link works for ${SNAPSHOT_DAYS} days.</div>` : ""}
 <div style="font-size:11.5px;color:#94a3b8;margin-top:14px;">Sent by Chandak Workspace, Liaison Tracker. ${link("/liaison/settings#email-reports", "Manage this schedule")}</div></td></tr>`);
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light">
@@ -705,6 +710,9 @@ export interface ReportSnapshot {
   expires_at: string;
   calendar: { weekly_off: number[]; holidays: string[]; names: Record<string, string> };
   timelines: SnapshotTimeline[];
+  /** Milestones list rows, as the app's Milestones page shows them. */
+  rows?: CaseRow[];
+  view?: LinkView;
 }
 
 type HolidayRow = { date: string; name: string; region: string | null };
@@ -734,9 +742,12 @@ async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Pro
     const region = cal.project_region[projectId] || null;
     return Array.from(new Set(cal.list.filter((h) => !h.region || (region && h.region === region)).map((h) => h.date))).sort();
   };
+  const caseRows = await loadCaseRows(null, d.milestones.map((m) => m.id));
   const now = new Date();
   const snap: ReportSnapshot = {
     name: s.name,
+    view: s.link_view,
+    rows: caseRows.rows,
     as_of: d.today,
     created_at: now.toISOString(),
     expires_at: new Date(now.getTime() + days * 86400000).toISOString(),
@@ -771,7 +782,7 @@ async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Pro
     .from("core_module_settings")
     .insert({ module_key: SNAPSHOT_MODULE, key: token, value_json: snap, updated_by: null, updated_at: snap.created_at });
   if (error) throw new Error(error.message);
-  return `${siteUrl()}/share/${token}`;
+  return `${siteUrl()}/share/${token}${s.link_view && s.link_view !== "timeline" ? `?view=${s.link_view}` : ""}`;
 }
 
 /** The frozen copy behind a link, or null when the link is unknown or has expired. */

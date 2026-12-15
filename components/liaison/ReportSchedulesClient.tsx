@@ -58,6 +58,7 @@ const blank = (): ScheduleInput => ({
   filters: { project_ids: [], owner_ids: [], case_ids: [], include_closed: true },
   sections: { summary: true, stages: true, tasks: true },
   tasks: { overdue: true, due_soon: true, open: false },
+  link_view: "timeline",
 });
 
 function to12h(t: string): string {
@@ -275,7 +276,13 @@ function ScheduleForm({ initial, lookups, onDone }: { initial: ScheduleInput; lo
             <Check label="All other open tasks" checked={f.tasks.open} onChange={(open) => set({ tasks: { ...f.tasks, open } })} />
           </div>
         )}
-        <p className="text-[12.5px] text-muted">The email is a page that fits phones and computers. The timeline chart, PDF and Excel come next.</p>
+        <Field label="The email's button opens" hint="A read-only copy of that app page as of the send date. No login needed; the link works for 30 days. It has Dashboard, Milestones and Timeline tabs.">
+          <select className={`${fieldClass} sm:w-72`} value={f.link_view || "timeline"} onChange={(e) => set({ link_view: e.target.value as ScheduleInput["link_view"] })}>
+            <option value="timeline">Timeline</option>
+            <option value="dashboard">Dashboard</option>
+            <option value="list">Milestones list</option>
+          </select>
+        </Field>
       </div>
 
       <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
