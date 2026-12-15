@@ -48,8 +48,14 @@ function blankStage(owner = ""): StageDraft {
   return { key: newKey(), id: null, name: "", owner_id: owner, authority_id: "", task_type: "Other", planned_start: "", planned_end: "", depends_on: [], is_milestone: false, needs_approval: false, approver_id: "", documents: [], docInput: "", status: null, plan_status: null, plan_note: null, task: null, locked: false, dates_locked: false };
 }
 
-function toDraft(m: MilestoneDetail | null, me: string, projects: Opt[]): Draft {
-  if (!m) return { title: "", description: "", project_id: projects.length === 1 ? projects[0].id : "", sub_project_id: "", liaison_type_id: "", owner_id: me, priority: "Medium", start_date: todayIST(), end_date: "", stages: [blankStage(me)] };
+function toDraft(m: MilestoneDetail | null, me: string, projects: Opt[], initialProject?: string): Draft {
+  const defaultProject =
+    initialProject && projects.some((p) => p.id === initialProject)
+      ? initialProject
+      : projects.length === 1
+        ? projects[0].id
+        : "";
+  if (!m) return { title: "", description: "", project_id: defaultProject, sub_project_id: "", liaison_type_id: "", owner_id: me, priority: "Medium", start_date: todayIST(), end_date: "", stages: [blankStage(me)] };
   return {
     title: m.title,
     description: s(m.description),
@@ -117,10 +123,56 @@ function stageOutcome(x: StageDraft, approverName: string | undefined): { text: 
   return { text: "Task made on save", tone: "success" };
 }
 
+function buildDraftFromTemplate(base: Draft, t: TemplateDetail): { draft: Draft; count: number } | null {
+  const start = base.start_date || todayIST();
+  const keyBySeq = new Map<number, string>();
+  const endByKey = new Map<string, string>();
+  let last = "";
+  const stages: StageDraft[] = t.stages
+    .filter((x) => !x.unscheduled)
+    .map((x) => {
+      const st = blankStage(s(x.default_owner_id) || base.owner_id);
+      keyBySeq.set(x.seq, st.key);
+      const deps = (x.depends_on_seqs || []).map((q) => keyBySeq.get(q)).filter((k): k is string => !!k);
+      const after = deps.length ? deps.map((k) => endByKey.get(k) || "").reduce((m, v) => (v > m ? v : m), "") : last;
+      const ps = x.start_offset_days !== null && x.start_offset_days !== undefined ? addDaysYYYYMMDD(start, Number(x.start_offset_days)) || start : after ? addDaysYYYYMMDD(after, 1) || after : start;
+      const pe = addDaysYYYYMMDD(ps, Math.max(1, Number(x.default_days) || 1) - 1) || ps;
+      endByKey.set(st.key, pe);
+      if (!last || pe > last) last = pe;
+      return {
+        ...st,
+        name: x.name,
+        authority_id: s(x.authority_id),
+        planned_start: ps,
+        planned_end: pe,
+        depends_on: deps,
+        is_milestone: Boolean(x.is_milestone),
+        needs_approval: Boolean(x.needs_approval),
+        approver_id: x.needs_approval ? s(x.default_approver_id) : "",
+        documents: t.documents.filter((doc) => doc.stage_seq === x.seq).map((doc) => ({ key: newKey(), id: null, name: doc.name, status: null, files: [], pending: [] })),
+      };
+    });
+  if (!stages.length) return null;
+  return {
+    count: stages.length,
+    draft: {
+      ...base,
+      title: base.title || t.name,
+      description: base.description || s(t.description),
+      liaison_type_id: base.liaison_type_id || s(t.liaison_type_id),
+      end_date: last || base.end_date,
+      stages,
+    },
+  };
+}
+
 /** Create or change a milestone: its details, then its stages, each with who does it, dates, documents and approval. */
 export function MilestoneEditorPage({
   milestone,
   me,
+  initialProject,
+  initialTemplate,
+  canManageTemplates = false,
   projects,
   subProjects,
   types,
@@ -130,6 +182,9 @@ export function MilestoneEditorPage({
 }: {
   milestone: MilestoneDetail | null;
   me: string;
+  initialProject?: string;
+  initialTemplate?: string;
+  canManageTemplates?: boolean;
   projects: Opt[];
   subProjects: { id: string; project_id: string; name: string }[];
   types: Opt[];
@@ -138,13 +193,24 @@ export function MilestoneEditorPage({
   templates: TemplateDetail[];
 }) {
   const router = useRouter();
-  const [d, setD] = useState<Draft>(() => toDraft(milestone, me, projects));
-  const [open, setOpen] = useState<string | null>(() => (milestone ? null : d.stages[0]?.key ?? null));
+  const initialTpl = useMemo(
+    () => (!milestone && initialTemplate ? templates.find((t) => t.id === initialTemplate) || null : null),
+    [milestone, initialTemplate, templates]
+  );
+  const [d, setD] = useState<Draft>(() => {
+    const base = toDraft(milestone, me, projects, initialProject);
+    if (initialTpl) {
+      const built = buildDraftFromTemplate(base, initialTpl);
+      if (built) return built.draft;
+    }
+    return base;
+  });
+  const [open, setOpen] = useState<string | null>(() => (milestone || initialTpl ? null : d.stages[0]?.key ?? null));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [tried, setTried] = useState(false);
   const [reason, setReason] = useState("");
-  const [templateId, setTemplateId] = useState("");
+  const [templateId, setTemplateId] = useState(() => initialTpl?.id || "");
   const [section, setSection] = useState<"details" | "stages">(milestone ? "stages" : "details");
   const bad = (empty: boolean) => (tried && empty ? `${fieldClass.replace("border-border", "border-danger")} ring-1 ring-danger/30` : fieldClass);
   const personName = useMemo(() => new Map(people.map((p) => [p.id, p.name])), [people]);
@@ -228,6 +294,7 @@ export function MilestoneEditorPage({
         start_date: d.start_date,
         end_date: d.end_date,
         reason,
+        template_id: !milestone && templateId ? templateId : null,
         stages: d.stages.map((x) => ({
           id: x.id,
           key: x.key,
@@ -311,44 +378,30 @@ export function MilestoneEditorPage({
     setStage(key, { documents: [...st.documents, { key: newKey(), id: null, name, status: null, files: [], pending: [] }], docInput: "" });
   }
 
-  /** Fills the stages from a saved route: dates follow one after another from the start date (calendar days; adjust as needed). */
+  /** Fills the stages, target end date, and metadata from a saved route. */
   function copyFromTemplate(id: string) {
     setTemplateId(id);
+    if (!id) return;
     const t = templates.find((x) => x.id === id);
     if (!t) return;
-    const start = d.start_date || todayIST();
-    const keyBySeq = new Map<number, string>();
-    const endByKey = new Map<string, string>();
-    let last = "";
-    const stages: StageDraft[] = t.stages
-      .filter((x) => !x.unscheduled)
-      .map((x) => {
-        const st = blankStage(s(x.default_owner_id) || d.owner_id);
-        keyBySeq.set(x.seq, st.key);
-        const deps = (x.depends_on_seqs || []).map((q) => keyBySeq.get(q)).filter((k): k is string => !!k);
-        const after = deps.length ? deps.map((k) => endByKey.get(k) || "").reduce((m, v) => (v > m ? v : m), "") : last;
-        const ps = x.start_offset_days !== null && x.start_offset_days !== undefined ? addDaysYYYYMMDD(start, Number(x.start_offset_days)) || start : after ? addDaysYYYYMMDD(after, 1) || after : start;
-        const pe = addDaysYYYYMMDD(ps, Math.max(1, Number(x.default_days) || 1) - 1) || ps;
-        endByKey.set(st.key, pe);
-        if (!last || pe > last) last = pe;
-        return {
-          ...st,
-          name: x.name,
-          authority_id: s(x.authority_id),
-          planned_start: ps,
-          planned_end: pe,
-          depends_on: deps,
-          is_milestone: Boolean(x.is_milestone),
-          needs_approval: Boolean(x.needs_approval),
-          approver_id: x.needs_approval ? s(x.default_approver_id) : "",
-          documents: t.documents.filter((doc) => doc.stage_seq === x.seq).map((doc) => ({ key: newKey(), id: null, name: doc.name, status: null, files: [], pending: [] })),
-        };
-      });
-    if (!stages.length) return;
-    setD((p) => ({ ...p, title: p.title || t.name, liaison_type_id: p.liaison_type_id || s(t.liaison_type_id), stages }));
+    const built = buildDraftFromTemplate(d, t);
+    if (!built) {
+      toast.info(`"${t.name}" has no scheduled stages yet.`);
+      return;
+    }
+    setD(built.draft);
     setOpen(null);
-    toast.info(`${stages.length} stages filled from "${t.name}". Change anything you need before you save.`);
+    toast.info(`${built.count} stages filled from "${t.name}". Change anything you need before you save.`);
   }
+
+  const orderedTemplates = useMemo(() => {
+    if (!d.liaison_type_id) return templates;
+    return [...templates].sort((a, b) => {
+      const aMatch = a.liaison_type_id === d.liaison_type_id ? 0 : 1;
+      const bMatch = b.liaison_type_id === d.liaison_type_id ? 0 : 1;
+      return aMatch - bMatch;
+    });
+  }, [templates, d.liaison_type_id]);
 
   const subs = subProjects.filter((x) => x.project_id === d.project_id);
 
@@ -392,6 +445,53 @@ export function MilestoneEditorPage({
               </p>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
+              {!milestone && (
+                <div className="rounded-lg border border-primary/25 bg-primary/[0.04] p-3.5 sm:col-span-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <span className="text-[13px] font-semibold text-heading">Saved route template</span>
+                    {templateId && (
+                      <button
+                        type="button"
+                        onClick={() => copyFromTemplate(templateId)}
+                        className="text-[12px] font-semibold text-primary hover:underline cursor-pointer"
+                      >
+                        Re-apply dates from start date
+                      </button>
+                    )}
+                  </div>
+                  {orderedTemplates.length > 0 ? (
+                    <Field
+                      label="Start from a saved route"
+                      hint="Optional. Fills stages, planned dates, documents and risks automatically."
+                    >
+                      <select
+                        className={fieldClass}
+                        value={templateId}
+                        onChange={(e) => copyFromTemplate(e.target.value)}
+                      >
+                        <option value="">Start from blank (add stages manually)</option>
+                        {orderedTemplates.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name} ({t.stages.length} stage{t.stages.length === 1 ? "" : "s"}
+                            {t.risks.length ? ` · ${t.risks.length} risk${t.risks.length === 1 ? "" : "s"}` : ""})
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  ) : (
+                    <p className="text-[12.5px] text-muted">
+                      No active saved routes yet.{" "}
+                      {canManageTemplates ? (
+                        <Link href="/liaison/masters/templates/new" className="font-semibold text-primary hover:underline">
+                          Create a saved route →
+                        </Link>
+                      ) : (
+                        "Add stages below or ask your admin to create a saved route."
+                      )}
+                    </p>
+                  )}
+                </div>
+              )}
               <Field label="Milestone name" required className="sm:col-span-2">
                 <input className={bad(!d.title.trim())} aria-invalid={tried && !d.title.trim()} value={d.title} onChange={(e) => setD((p) => ({ ...p, title: e.target.value }))} placeholder="NOC from BMC for Tower A" />
               </Field>
@@ -450,18 +550,6 @@ export function MilestoneEditorPage({
               <Field label="What it delivers" className="sm:col-span-2">
                 <textarea className={`${fieldClass} h-20 resize-none py-2`} value={d.description} onChange={(e) => setD((p) => ({ ...p, description: e.target.value }))} placeholder="Signed NOC from BMC, needed before the plinth inspection" />
               </Field>
-              {!milestone && templates.length > 0 && (
-                <Field label="Copy stages from a saved route" hint="Optional. Fills the stages below; you can change everything." className="sm:col-span-2">
-                  <select className={fieldClass} value={templateId} onChange={(e) => copyFromTemplate(e.target.value)}>
-                    <option value="">Start from blank</option>
-                    {templates.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name} ({t.stages.length} stages)
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              )}
             </div>
           </section>
 

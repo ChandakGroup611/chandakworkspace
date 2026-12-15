@@ -4,7 +4,7 @@ import React, { useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { confirmAction } from "@/components/ui/feedback/confirm";
@@ -77,7 +77,17 @@ export function TemplatesClient({ templates, canCreate, canEdit, canArchive, typ
                   {t.stages.slice(0, 5).map((x) => <li key={x.seq}>{x.name}</li>)}
                   {t.stages.length > 5 && <li className="list-none text-muted">and {t.stages.length - 5} more</li>}
                 </ol>
-                <p className="text-[12px] text-muted">{t.cases_using ? `Used by ${t.cases_using} case${t.cases_using > 1 ? "s" : ""}` : "Not used yet"}</p>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[12px] text-muted">
+                  <span>{t.cases_using ? `Used by ${t.cases_using} case${t.cases_using > 1 ? "s" : ""}` : "Not used yet"}</span>
+                  {t.is_active && (
+                    <Link
+                      href={`/liaison/milestones/new?template=${t.id}`}
+                      className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
+                    >
+                      Use saved route <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                    </Link>
+                  )}
+                </div>
               </li>
             );
           })}

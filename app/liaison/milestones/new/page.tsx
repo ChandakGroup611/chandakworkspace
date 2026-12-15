@@ -8,13 +8,19 @@ import { getLiaisonContext, getLiaisonLookups, listLiaisonTemplates } from "@/li
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Create milestone · Liaison · Chandak Workspace" };
 
-export default async function NewLiaisonMilestonePage() {
+export default async function NewLiaisonMilestonePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ project?: string; template?: string }>;
+}) {
+  const sp = await searchParams;
   const [ctx, lookups, templates] = await Promise.all([getLiaisonContext(), getLiaisonLookups(), listLiaisonTemplates()]);
   if (!ctx.success) return <ErrorState message={ctx.error} />;
   if (!lookups.success) return <ErrorState message={lookups.error} />;
   const perms = ctx.data.permissions;
   if (!perms.includes("LIAISON_CASE_CREATE") && !perms.includes("LIAISON_MANAGE")) return <EmptyState kind="empty" title="Your role cannot create milestones" description="Ask your liaison admin for “Create milestones and cases”." />;
   if (!lookups.data.projects.length) return <EmptyState kind="empty" title="No projects yet" description="Add a project in Masters first." />;
+  const canManageTemplates = perms.includes("LIAISON_TEMPLATE_CREATE") || perms.includes("LIAISON_MANAGE");
   return (
     <div className="mx-auto max-w-6xl space-y-4">
       <BackButton fallback="/liaison/milestones" />
@@ -22,6 +28,9 @@ export default async function NewLiaisonMilestonePage() {
       <MilestoneEditorPage
         milestone={null}
         me={ctx.data.userId}
+        initialProject={sp.project}
+        initialTemplate={sp.template}
+        canManageTemplates={canManageTemplates}
         projects={lookups.data.projects.filter((p) => p.status === "Active").map((p) => ({ id: p.id, name: p.name }))}
         subProjects={lookups.data.subProjects}
         types={lookups.data.types.map((t) => ({ id: t.id, name: t.name }))}

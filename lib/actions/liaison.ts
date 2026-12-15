@@ -4593,6 +4593,8 @@ export interface MilestoneInput {
   stages: MilestoneStageInput[];
   /** Needed when a saved stage's dates move. */
   reason?: string | null;
+  /** Optional saved route (process template) this milestone was built from. */
+  template_id?: string | null;
 }
 
 export interface MilestoneStageDetail {
@@ -4899,6 +4901,17 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
   }
 
   // 3. The milestone itself.
+  let templateId: string | null = null;
+  if (!existing && input.template_id && UUID_RE.test(String(input.template_id))) {
+    const { data: tpl } = await supabaseAdmin
+      .from("liaison_process_templates")
+      .select("id")
+      .eq("id", String(input.template_id))
+      .eq("is_deleted", false)
+      .eq("is_active", true)
+      .maybeSingle();
+    if (tpl) templateId = String(tpl.id);
+  }
   const lastStage = clean.reduce<string | null>((m, c) => (!m || c.planned_end > m ? c.planned_end : m), null);
   const target = lastStage && lastStage > endDate ? lastStage : endDate;
   let caseId: string;
@@ -4911,6 +4924,7 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
         project_id: projectId,
         sub_project_id: nullIfBlank(input.sub_project_id),
         liaison_type_id: nullIfBlank(input.liaison_type_id),
+        template_id: templateId,
         owner_id: ownerId || ctx.userId,
         start_date: start,
         end_date: endDate,
@@ -5135,6 +5149,24 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
   await rescheduleDependents(ctx, caseId);
   await syncStageTaskDependencies(caseId);
   await syncCaseTarget(caseId);
+  if (!existing && templateId) {
+    const [tplDocs, tplRisks] = await Promise.all([
+      supabaseAdmin.from("liaison_template_documents").select("name, stage_seq").eq("template_id", templateId).is("stage_seq", null).order("seq"),
+      supabaseAdmin.from("liaison_template_risks").select("risk, mitigation, impact").eq("template_id", templateId).order("seq"),
+    ]);
+    if (tplDocs.data?.length) {
+      const { error } = await supabaseAdmin
+        .from("liaison_case_documents")
+        .insert(tplDocs.data.map((d) => ({ case_id: caseId, stage_id: null, name: d.name, status: "Needed", needed_by: null, created_by: ctx.userId })));
+      if (error) console.warn("[liaison] general template documents not copied:", error.message);
+    }
+    if (tplRisks.data?.length) {
+      const { error } = await supabaseAdmin
+        .from("liaison_case_risks")
+        .insert(tplRisks.data.map((r) => ({ case_id: caseId, risk: r.risk, mitigation: r.mitigation, impact: r.impact, created_by: ctx.userId })));
+      if (error) console.warn("[liaison] template risks not copied:", error.message);
+    }
+  }
   await writeAudit(ctx, [...caseAudit, ...audit]);
   revalidatePath("/liaison");
   if (problems.length) return fail(`The milestone was saved, but ${problems.length === 1 ? "a task was" : "some tasks were"} not made: ${problems.join("; ")}`);
