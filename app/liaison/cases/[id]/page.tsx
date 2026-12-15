@@ -57,10 +57,10 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
     const r = regs.data;
     const mine = (rows: Record<string, unknown>[]) => rows.filter((x) => x.stage_id === stageId);
     return [
-      ...mine(r.documents).map((x) => ({ label: `${str(x.name) || "Document"}${str(x.status) ? ` · ${x.status}` : ""}`, kind: "Document", ok: ["Collected", "Submitted", "Accepted"].includes(String(x.status)) })),
-      ...mine(r.letters).map((x) => ({ label: `${x.direction === "In" || x.direction === "Inward" ? "Letter received" : "Letter sent"}: ${str(x.subject) || str(x.ref_no) || "untitled"}`, kind: "Letter", ok: true })),
-      ...mine(r.payments).map((x) => ({ label: `${str(x.purpose) || "Payment"}${x.amount ? ` ₹${Number(x.amount).toLocaleString("en-IN")}` : ""}`, kind: "Payment", ok: x.status === "Paid" })),
-      ...mine(r.followups).map((x) => ({ label: `${str(x.kind) || "Visit"}${x.held_on ? ` on ${fmtDate(String(x.held_on))}` : ""}${str(x.outcome) ? `: ${x.outcome}` : ""}`, kind: "Follow-up", ok: true })),
+      ...mine(r.documents).map((x) => ({ label: str(x.name) || "Document", kind: "Document", status: str(x.status) || "Needed", ok: ["Collected", "Submitted", "Accepted"].includes(String(x.status)) })),
+      ...mine(r.letters).map((x) => ({ label: `${x.direction === "In" || x.direction === "Inward" ? "Letter received" : "Letter sent"}: ${str(x.subject) || str(x.ref_no) || "untitled"}`, kind: "Letter", status: str(x.status) || "Logged", ok: true })),
+      ...mine(r.payments).map((x) => ({ label: `${str(x.purpose) || "Payment"}${x.amount ? ` ₹${Number(x.amount).toLocaleString("en-IN")}` : ""}`, kind: "Payment", status: str(x.status) || "Planned", ok: x.status === "Paid" })),
+      ...mine(r.followups).map((x) => ({ label: `${str(x.kind) || "Visit"}${x.held_on ? ` on ${fmtDate(String(x.held_on))}` : ""}${str(x.outcome) ? `: ${x.outcome}` : ""}`, kind: "Follow-up", status: "Logged", ok: true })),
     ];
   };
   const panels: Record<string, StepPanel> = {};
