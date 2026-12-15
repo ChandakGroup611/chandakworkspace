@@ -92,7 +92,7 @@ export function DueChip({ due, done, extension }: { due: string; done?: boolean;
   return (
     <span tabIndex={0} title={tip} className="group relative inline-flex items-center gap-1 focus:outline-none">
       {chip}
-      <span className="rounded border border-warning-border bg-warning-soft px-1 py-0.2 text-[10.5px] font-semibold text-warning-text tabular-nums">
+      <span className="rounded border border-warning-border bg-warning-soft px-1 py-0.2 text-[11px] font-semibold text-warning-text tabular-nums">
         +{extension.extendedDays}d
       </span>
       <span

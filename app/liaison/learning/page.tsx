@@ -27,9 +27,9 @@ const STEPS: Step[] = [
     title: "Give people access",
     purpose: "Each person sees only the projects and actions their role allows.",
     who: "Liaison admin",
-    links: [{ label: "Open Access & roles", href: "/liaison/settings/rbac" }],
+    links: [{ label: "Open Access and roles", href: "/liaison/settings/rbac" }],
     how: [
-      "Open Access & roles and pick the person.",
+      "Open Access and roles and pick the person.",
       "Choose a role: Liaison viewer, Liaison executive, Liaison manager, Management or Liaison admin.",
       "Choose the projects they work on, or all projects.",
       "Save. The person sees the Liaison Tracker the next time they open the app.",
@@ -254,7 +254,7 @@ export default function LiaisonLearningPage() {
               key={s.id}
               id={s.id}
               data-learning-step
-              className="scroll-mt-20 rounded-xl border border-border bg-surface p-4 shadow-sm transition-[border-color,box-shadow] sm:p-5 data-[active=true]:border-primary data-[active=true]:ring-1 data-[active=true]:ring-primary/25"
+              className="scroll-mt-4 rounded-xl border border-border bg-surface p-4 shadow-sm transition-[border-color,box-shadow] sm:p-5 data-[active=true]:border-primary data-[active=true]:ring-1 data-[active=true]:ring-primary/25"
             >
               <div className="flex gap-3">
                 <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-[13px] font-semibold text-primary-foreground tabular-nums">

@@ -175,7 +175,15 @@ export default function MobileBottomNav({ onOpenMobileMenu }: { onOpenMobileMenu
   const showCreate = key === "task" && createItems.length > 0;
   // On a task or requirement page, phones show that record's own action bar at the bottom instead (1 Dec 2026)
   const segs = pathname.split("/");
-  const onRecord = segs.length === 3 && (segs[1] === "tasks" || (segs[1] === "tickets" && !["reports", "dashboard", "automations"].includes(segs[2])) || (segs[1] === "requirements" && !["reports", "approvals", "grooming"].includes(segs[2])));
+  const onLiaisonRecordOrForm =
+    segs[1] === "liaison" &&
+    ((segs[2] === "tasks" && segs.length >= 4) ||
+      (segs[2] === "cases" && segs.length === 4) ||
+      (segs[2] === "milestones" && segs.length >= 4) ||
+      (segs[2] === "masters" && segs[3] === "templates" && segs.length === 5));
+  const onRecord =
+    onLiaisonRecordOrForm ||
+    (segs.length === 3 && (segs[1] === "tasks" || (segs[1] === "tickets" && !["reports", "dashboard", "automations"].includes(segs[2])) || (segs[1] === "requirements" && !["reports", "approvals", "grooming"].includes(segs[2]))));
   const renderTab = (t: Tab) => {
     const on = t.match(pathname);
     const Icon = t.icon;
@@ -193,7 +201,7 @@ export default function MobileBottomNav({ onOpenMobileMenu }: { onOpenMobileMenu
     <>
     <nav
       aria-label="Quick navigation"
-      className={cn("fixed inset-x-0 bottom-0 z-[var(--z-mobile-nav)] border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(16,24,40,0.06)] md:hidden", onRecord && "max-sm:hidden")}
+      className={cn("fixed inset-x-0 bottom-0 z-[var(--z-mobile-nav)] border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(16,24,40,0.06)] md:hidden", onRecord && "hidden")}
     >
       <div className="mx-auto flex h-16 max-w-lg items-stretch gap-1 px-2">
         {(showCreate ? tabs.slice(0, half) : tabs).map(renderTab)}

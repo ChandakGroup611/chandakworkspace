@@ -8,7 +8,12 @@ import { getLiaisonProject } from "@/lib/actions/liaison";
 import { todayIST } from "@/lib/utils/date-utils";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Liaison project · Chandak Workspace" };
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const res = await getLiaisonProject(id);
+  const name = res.success ? `${res.data.project.code} · ${res.data.project.name}` : "Liaison project";
+  return { title: `${name} · Chandak Workspace` };
+}
 
 export default async function LiaisonProjectPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -28,7 +33,6 @@ export default async function LiaisonProjectPage({ params }: { params: Promise<{
         chips={
           <>
             <StatusBadge status={p.status} />
-            {p.location && <span className="rounded-full bg-sunken px-2.5 py-0.5 text-[12px] text-subtle">{p.location}</span>}
           </>
         }
         actions={
@@ -95,7 +99,7 @@ export default async function LiaisonProjectPage({ params }: { params: Promise<{
                         <span className="block truncate text-[13.5px] font-medium text-foreground">{t.title}</span>
                         <span className="text-[12px] text-muted">T-{t.task_no}{t.case_no ? ` · ${t.case_no}` : ""} · {t.owner_name}</span>
                       </span>
-                      <span className="flex shrink-0 items-center gap-2">
+                      <span className="flex flex-wrap items-center gap-2 sm:shrink-0">
                         <StatusBadge status={t.status} />
                         <DueChip due={t.due_date} done={false} />
                       </span>
@@ -109,7 +113,7 @@ export default async function LiaisonProjectPage({ params }: { params: Promise<{
           </Card>
         </div>
 
-        <aside className="space-y-4">
+        <aside className="min-w-0 space-y-4">
           <Card title={`Sub-projects (${subProjects.length})`}>
             {subProjects.length ? (
               <ul className="space-y-2">
@@ -127,16 +131,13 @@ export default async function LiaisonProjectPage({ params }: { params: Promise<{
               <p className="text-[13px] text-muted">No sub-projects. Add them in Masters.</p>
             )}
           </Card>
-          <Card title="Project">
+          <Card title="Project details">
             <dl className="space-y-2 text-[13px]">
               {(
                 [
                   ["Code", p.code],
-                  ["Company", p.company_name],
-                  ["Developer", p.developer],
                   ["Location", p.location],
                   ["Started", fmtDate(p.start_date)],
-                  ["Target", fmtDate(p.target_date)],
                 ] as [string, string | null][]
               )
                 .filter(([, v]) => v && v !== "—")

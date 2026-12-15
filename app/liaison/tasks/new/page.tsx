@@ -20,9 +20,12 @@ export default async function NewLiaisonTaskPage({ searchParams }: { searchParam
     return <EmptyState title="No projects yet" description="Add a project in Masters first, or ask to be given access to one." />;
   }
   return (
-    <div className="mx-auto max-w-6xl space-y-4">
-      <BackButton fallback={"/liaison/tasks"} />
-      <PageHeader title="New task" breadcrumbs={[{ label: "Tasks", href: "/liaison/tasks" }, { label: "New task" }]} />
+    <div className="mx-auto max-w-6xl space-y-3 pb-6">
+      <PageHeader
+        title="New task"
+        breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Tasks", href: "/liaison/tasks" }, { label: "New task" }]}
+        actions={<BackButton fallback="/liaison/tasks" />}
+      />
       <TaskForm
         lookups={lookups.data}
         task={null}

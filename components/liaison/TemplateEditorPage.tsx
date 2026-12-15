@@ -213,8 +213,8 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
     <div className="pb-24 lg:pb-0">
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
-          <div role="tablist" aria-label="Saved route sections" className="flex gap-1 overflow-x-auto border-b border-border px-2 sm:px-3">
-            {SECTIONS.map((sec, i) => {
+          <div role="tablist" aria-label="Saved route sections" className="flex flex-wrap gap-1 border-b border-border px-2 sm:px-3">
+            {SECTIONS.map((sec) => {
               const active = sec.id === section;
               const bad = problemSections.has(sec.id) && error;
               return (
@@ -224,9 +224,9 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
                   role="tab"
                   aria-selected={active}
                   onClick={() => setSection(sec.id)}
-                  className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-[13.5px] font-medium ${active ? "border-primary text-foreground" : "border-transparent text-muted hover:text-foreground"}`}
+                  className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-[13.5px] font-medium ${active ? "border-primary text-foreground" : "border-transparent text-muted hover:text-foreground"}`}
                 >
-                  <span className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] tabular-nums ${active ? "bg-primary text-primary-foreground" : bad ? "bg-danger-soft text-danger-text" : "bg-sunken text-subtle"}`}>{i + 1}</span>
+                  {bad && <span className="h-1.5 w-1.5 rounded-full bg-danger" aria-hidden />}
                   {sec.label}
                   {counts[sec.id] !== null && <span className="text-[12px] tabular-nums text-muted">({counts[sec.id]})</span>}
                 </button>
@@ -265,7 +265,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
                   <Toggle checked={d.is_active} onChange={(v) => setD((p) => ({ ...p, is_active: v }))} label="Offer on new milestones" hint="Untick to stop offering it without archiving it." />
                 </div>
                 <Field label="Description" className="sm:col-span-2">
-                  <textarea className={`${fieldClass} h-24 resize-none py-2`} value={d.description} onChange={(e) => setD((p) => ({ ...p, description: e.target.value }))} placeholder="What this approval covers and the route it takes" />
+                  <textarea className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[88px] py-2`} value={d.description} onChange={(e) => setD((p) => ({ ...p, description: e.target.value }))} placeholder="What this approval covers and the route it takes" />
                 </Field>
               </div>
             )}
@@ -304,7 +304,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
                               )}
                             </span>
                           </button>
-                          <span className="flex shrink-0 items-center gap-0.5">
+                          <span className="flex flex-wrap items-center gap-0.5 sm:shrink-0">
                             <AppButton size="icon" variant="ghost" aria-label={`Move stage ${i + 1} up`} disabled={i === 0} onClick={() => setD((p) => ({ ...p, stages: move(p.stages, i, -1) }))}>
                               <ArrowUp className="h-4 w-4" />
                             </AppButton>
@@ -527,7 +527,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
         </aside>
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur lg:hidden" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}>
+      <div className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-border bg-surface px-4 py-3 lg:hidden" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}>
         <AppButton variant="secondary" className="flex-1" onClick={() => router.push("/liaison/masters/templates")}>
           Cancel
         </AppButton>

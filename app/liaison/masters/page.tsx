@@ -24,8 +24,20 @@ export default async function LiaisonMastersPage() {
   const canArchive = has("LIAISON_MASTERS_DELETE");
 
   return (
-    <div className="space-y-4 pb-6">
-      <PageHeader title="Masters" breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Masters" }]} description="Projects, sub-projects, authorities, their contacts and liaison types." actions={<Link href="/liaison/masters/templates" className="text-[13.5px] font-medium text-primary hover:underline">Saved routes</Link>} />
+    <div className="space-y-3 pb-6">
+      <PageHeader
+        title="Masters"
+        breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Masters" }]}
+        description="Projects, sub-projects, authorities, contacts and liaison types."
+        actions={
+          <Link
+            href="/liaison/masters/templates"
+            className="inline-flex h-10 items-center rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium text-foreground hover:bg-surface-hover sm:h-9"
+          >
+            Saved routes
+          </Link>
+        }
+      />
       <MastersClient data={data} lookups={lookups.data} canCreate={canCreate} canEdit={canEdit} canArchive={canArchive} />
     </div>
   );

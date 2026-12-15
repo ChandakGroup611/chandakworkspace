@@ -3,7 +3,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { redirect } from "next/navigation";
-import { ChevronRight, Diamond, Plus } from "lucide-react";
+import { Check, ChevronRight, Diamond, Plus } from "lucide-react";
 import { QuickFilters } from "@/components/liaison/TaskViews";
 import type { CaseRow } from "@/lib/actions/liaison";
 import { PriorityBadge, StatusBadge, fmtDate } from "@/components/liaison/bits";
@@ -35,10 +35,10 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
   );
 
   return (
-    <div className="space-y-4 pb-6">
+    <div className="space-y-3 pb-6">
       <PageHeader
         title="Milestones"
-        description="Each approval or permission with an authority, planned stage by stage. Each stage becomes a task, after approval where it needs one."
+        description="Stage-by-stage approvals and authority permissions."
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Milestones" }]}
         actions={
           canCreate && lookups.success && lookups.data.projects.length ? (
@@ -124,7 +124,7 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
                       {c.forecast_end || c.target_date ? (
                         <>
                           <p className={`text-[13.5px] font-semibold tabular-nums ${late ? "text-danger-text" : "text-foreground"}`}>{fmtDate(c.forecast_end || c.target_date)}</p>
-                          <p className="text-[12px] text-muted">{late ? `${c.slip_days} day${c.slip_days === 1 ? "" : "s"} behind plan` : closed ? c.status : "On plan"}</p>
+                          <p className="text-[12px] text-muted">{late ? `${c.slip_days} day${c.slip_days === 1 ? "" : "s"} behind plan` : closed ? "Target date" : "On plan"}</p>
                         </>
                       ) : (
                         <span className="text-[12px] text-muted">No dates</span>
@@ -170,7 +170,7 @@ function MiniTrack({ track }: { track: CaseRow["track"] }) {
             {i > 0 && <span aria-hidden className={`h-[3px] w-4 ${closed || t.current ? "bg-success" : "bg-border"}`} />}
             <span className={`inline-flex h-5 w-5 items-center justify-center rounded-full ${dot}`}>
               {t.key && !closed && <Diamond className="h-2.5 w-2.5 fill-current text-warning-text" aria-hidden />}
-              {closed && t.kind === "done" && <span className="text-[10px] font-bold">✓</span>}
+              {closed && t.kind === "done" && <Check className="h-3 w-3" aria-hidden />}
             </span>
             <span className="sr-only">{t.name}</span>
           </li>

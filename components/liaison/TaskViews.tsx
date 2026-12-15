@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useMemo, useState, useTransition } from "react";
+import React, { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { ChevronLeft, ChevronRight, Download, List, Columns3, CalendarDays, GanttChart } from "lucide-react";
 import { DndContext, PointerSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { AppButton } from "@/components/ui/AppButton";
+import { EmptyState } from "@/components/ui/feedback/States";
 import { confirmAction, promptAction } from "@/components/ui/feedback/confirm";
 import { restoreLiaisonTask, setLiaisonTaskStatus, type DeletedTaskRow, type TaskListRow } from "@/lib/actions/liaison";
 import { TASK_STATUSES } from "@/lib/liaison/constants";
@@ -204,6 +205,9 @@ export function TaskBoard({ rows }: { rows: TaskListRow[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [local, setLocal] = useState(rows);
+  useEffect(() => {
+    setLocal(rows);
+  }, [rows]);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } }));
 
   const columns = useMemo(
@@ -299,9 +303,9 @@ export function TaskCalendar({ rows, month, query }: { rows: TaskListRow[]; mont
       <header className="flex items-center justify-between border-b border-border px-4 py-3">
         <h2 className="text-[15px] font-semibold text-heading">{MONTHS[m - 1]} {y}</h2>
         <div className="flex items-center gap-1">
-          <Link href={shift(-1)} aria-label="Previous month" className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border hover:bg-surface-hover"><ChevronLeft className="h-4 w-4" /></Link>
-          <Link href={monthHref(today.slice(0, 7))} className="inline-flex h-8 items-center rounded-md border border-border px-3 text-[13px] hover:bg-surface-hover">Today</Link>
-          <Link href={shift(1)} aria-label="Next month" className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border hover:bg-surface-hover"><ChevronRight className="h-4 w-4" /></Link>
+          <Link href={shift(-1)} aria-label="Previous month" className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border hover:bg-surface-hover sm:h-8 sm:w-8"><ChevronLeft className="h-4 w-4" /></Link>
+          <Link href={monthHref(today.slice(0, 7))} className="inline-flex h-10 items-center rounded-md border border-border px-3 text-[13px] hover:bg-surface-hover sm:h-8">Today</Link>
+          <Link href={shift(1)} aria-label="Next month" className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border hover:bg-surface-hover sm:h-8 sm:w-8"><ChevronRight className="h-4 w-4" /></Link>
         </div>
       </header>
 
@@ -379,7 +383,13 @@ export function TaskCalendar({ rows, month, query }: { rows: TaskListRow[]; mont
 export function DeletedTasks({ rows }: { rows: DeletedTaskRow[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  if (!rows.length) return <p className="rounded-xl border border-border bg-surface p-6 text-center text-[13.5px] text-muted">No deleted tasks.</p>;
+  if (!rows.length) {
+    return (
+      <div className="rounded-xl border border-border bg-surface">
+        <EmptyState compact title="No deleted tasks" description="Tasks moved to the recycle bin appear here." />
+      </div>
+    );
+  }
   return (
     <ul className="divide-y divide-border rounded-xl border border-border bg-surface shadow-sm">
       {rows.map((t) => (

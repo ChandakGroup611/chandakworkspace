@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { ArrowDown, ArrowUp, CheckCircle2, ChevronDown, ChevronUp, Copy, Diamond, FileText, Lock, Paperclip, Plus, ShieldCheck, Trash2, UserRound, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CheckCircle2, ChevronDown, ChevronUp, Copy, Diamond, Download, Eye, FileText, Lock, Paperclip, Plus, ShieldCheck, Trash2, UserRound, X } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { InlineAlert } from "@/components/ui/feedback/States";
@@ -43,6 +43,21 @@ type Draft = { title: string; description: string; project_id: string; sub_proje
 let keySeed = 0;
 const newKey = () => `n${Date.now().toString(36)}${(keySeed++).toString(36)}`;
 const s = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+
+function openPendingFile(file: File, download: boolean) {
+  const url = URL.createObjectURL(file);
+  if (download) {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } else {
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
 
 function blankStage(owner = ""): StageDraft {
   return { key: newKey(), id: null, name: "", owner_id: owner, authority_id: "", task_type: "Other", planned_start: "", planned_end: "", depends_on: [], is_milestone: false, needs_approval: false, approver_id: "", documents: [], docInput: "", status: null, plan_status: null, plan_note: null, task: null, locked: false, dates_locked: false };
@@ -411,13 +426,13 @@ export function MilestoneEditorPage({
         <div className="min-w-0 space-y-4">
           {shownError && <InlineAlert tone="danger">{shownError}</InlineAlert>}
 
-          <div role="tablist" aria-label="Milestone sections" className="flex gap-1 overflow-x-auto rounded-xl border border-border bg-surface px-2 shadow-sm sm:px-3">
+          <div role="tablist" aria-label="Milestone sections" className="flex flex-wrap gap-1 rounded-xl border border-border bg-surface px-2 shadow-sm sm:px-3">
             {(
               [
                 ["details", "Milestone", null],
                 ["stages", "Stages", d.stages.length],
               ] as const
-            ).map(([id, label, count], i) => {
+            ).map(([id, label, count]) => {
               const active = section === id;
               return (
                 <button
@@ -426,9 +441,8 @@ export function MilestoneEditorPage({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setSection(id)}
-                  className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-[13.5px] font-medium ${active ? "border-primary text-foreground" : "border-transparent text-muted hover:text-foreground"}`}
+                  className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-[13.5px] font-medium ${active ? "border-primary text-foreground" : "border-transparent text-muted hover:text-foreground"}`}
                 >
-                  <span className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] tabular-nums ${active ? "bg-primary text-primary-foreground" : "bg-sunken text-subtle"}`}>{i + 1}</span>
                   {label}
                   {count !== null && <span className="text-[12px] tabular-nums text-muted">({count})</span>}
                 </button>
@@ -534,21 +548,23 @@ export function MilestoneEditorPage({
                   ))}
                 </select>
               </Field>
-              <Field label="Start date" required>
-                <input type="date" className={bad(!d.start_date)} aria-invalid={tried && !d.start_date} value={d.start_date} onChange={(e) => setD((p) => ({ ...p, start_date: e.target.value }))} />
-              </Field>
-              <Field label="End date" required hint="When it must be achieved. Every stage is due on or before it.">
-                <input type="date" min={d.start_date || undefined} className={bad(!d.end_date)} aria-invalid={tried && !d.end_date} value={d.end_date} onChange={(e) => setD((p) => ({ ...p, end_date: e.target.value }))} />
-              </Field>
-              <Field label="Priority">
-                <select className={fieldClass} value={d.priority} onChange={(e) => setD((p) => ({ ...p, priority: e.target.value }))}>
-                  {PRIORITIES.map((p) => (
-                    <option key={p}>{p}</option>
-                  ))}
-                </select>
-              </Field>
+              <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3">
+                <Field label="Start date" required>
+                  <input type="date" className={bad(!d.start_date)} aria-invalid={tried && !d.start_date} value={d.start_date} onChange={(e) => setD((p) => ({ ...p, start_date: e.target.value }))} />
+                </Field>
+                <Field label="End date" required hint="When it must be achieved. Every stage is due on or before it.">
+                  <input type="date" min={d.start_date || undefined} className={bad(!d.end_date)} aria-invalid={tried && !d.end_date} value={d.end_date} onChange={(e) => setD((p) => ({ ...p, end_date: e.target.value }))} />
+                </Field>
+                <Field label="Priority">
+                  <select className={fieldClass} value={d.priority} onChange={(e) => setD((p) => ({ ...p, priority: e.target.value }))}>
+                    {PRIORITIES.map((p) => (
+                      <option key={p}>{p}</option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
               <Field label="What it delivers" className="sm:col-span-2">
-                <textarea className={`${fieldClass} h-20 resize-none py-2`} value={d.description} onChange={(e) => setD((p) => ({ ...p, description: e.target.value }))} placeholder="Signed NOC from BMC, needed before the plinth inspection" />
+                <textarea className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[84px] py-2`} value={d.description} onChange={(e) => setD((p) => ({ ...p, description: e.target.value }))} placeholder="Signed NOC from BMC, needed before the plinth inspection" />
               </Field>
             </div>
           </section>
@@ -580,7 +596,7 @@ export function MilestoneEditorPage({
                     <div className="flex items-center gap-3 px-3 py-2.5 sm:px-4">
                       <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold tabular-nums ${x.is_milestone ? "bg-accent-soft text-accent-soft-text" : "bg-sunken text-subtle"}`}>{i + 1}</span>
                       <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setOpen(isOpen ? null : x.key)} aria-expanded={isOpen}>
-                        <span className="flex items-center gap-2">
+                        <span className="flex flex-wrap items-center gap-2">
                           <span className="truncate text-[14px] font-semibold text-foreground">{x.name || <span className="font-normal text-muted">Unnamed stage</span>}</span>
                           <AppBadge variant={outcome.tone}>{outcome.text}</AppBadge>
                         </span>
@@ -609,7 +625,7 @@ export function MilestoneEditorPage({
                           )}
                         </span>
                       </button>
-                      <span className="flex shrink-0 items-center gap-0.5">
+                      <span className="flex flex-wrap items-center gap-0.5 sm:shrink-0">
                         <AppButton size="icon" variant="ghost" aria-label={`Move stage ${i + 1} up`} disabled={i === 0} onClick={() => setD((p) => ({ ...p, stages: move(p.stages, i, -1) }))}>
                           <ArrowUp className="h-4 w-4" />
                         </AppButton>
@@ -736,17 +752,36 @@ export function MilestoneEditorPage({
                                       </button>
                                     </div>
                                     {(doc.files.length > 0 || doc.pending.length > 0) && (
-                                      <ul className="mt-1.5 flex flex-wrap gap-1.5 pl-6">
+                                      <ul className="mt-1.5 space-y-1 pl-6">
                                         {doc.files.map((f) => (
-                                          <li key={f.id} className="inline-flex items-center gap-1 rounded-full bg-sunken px-2.5 py-0.5 text-[12px] text-subtle">
-                                            <Paperclip className="h-3 w-3" aria-hidden /> {f.file_name}
+                                          <li key={f.id} className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px]">
+                                            <span className="inline-flex min-w-0 items-center gap-1 text-subtle">
+                                              <Paperclip className="h-3 w-3 shrink-0" aria-hidden />
+                                              <span className="truncate">{f.file_name}</span>
+                                            </span>
+                                            <a href={`/api/liaison/files/${f.id}`} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center gap-1 font-medium text-primary hover:underline">
+                                              <Eye className="h-3 w-3" /> View
+                                            </a>
+                                            <a href={`/api/liaison/files/${f.id}?download=1`} className="inline-flex min-h-8 items-center gap-1 font-medium text-primary hover:underline">
+                                              <Download className="h-3 w-3" /> Download
+                                            </a>
                                           </li>
                                         ))}
                                         {doc.pending.map((f, k) => (
-                                          <li key={`${f.name}-${k}`} className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/[0.04] py-0.5 pl-2.5 pr-1 text-[12px] text-foreground">
-                                            <Paperclip className="h-3 w-3" aria-hidden /> {f.name} <span className="text-muted">· uploads on save</span>
-                                            <button type="button" className="rounded-full p-0.5 text-muted hover:text-foreground" aria-label={`Remove ${f.name}`} onClick={() => setDoc({ pending: doc.pending.filter((_, j) => j !== k) })}>
-                                              <X className="h-3 w-3" />
+                                          <li key={`${f.name}-${k}`} className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px]">
+                                            <span className="inline-flex min-w-0 items-center gap-1 text-foreground">
+                                              <Paperclip className="h-3 w-3 shrink-0" aria-hidden />
+                                              <span className="truncate">{f.name}</span>
+                                              <span className="text-muted">· not saved yet</span>
+                                            </span>
+                                            <button type="button" onClick={() => openPendingFile(f, false)} className="inline-flex min-h-8 items-center gap-1 font-medium text-primary hover:underline">
+                                              <Eye className="h-3 w-3" /> View
+                                            </button>
+                                            <button type="button" onClick={() => openPendingFile(f, true)} className="inline-flex min-h-8 items-center gap-1 font-medium text-primary hover:underline">
+                                              <Download className="h-3 w-3" /> Download
+                                            </button>
+                                            <button type="button" className="inline-flex min-h-8 items-center gap-1 text-muted hover:text-danger-text" aria-label={`Remove ${f.name}`} onClick={() => setDoc({ pending: doc.pending.filter((_, j) => j !== k) })}>
+                                              <X className="h-3 w-3" /> Remove
                                             </button>
                                           </li>
                                         ))}
@@ -866,7 +901,7 @@ export function MilestoneEditorPage({
         </aside>
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur lg:hidden" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}>
+      <div className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-border bg-surface px-4 py-3 lg:hidden" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}>
         <AppButton variant="secondary" className="flex-1" onClick={() => router.push(cancelHref)}>
           Cancel
         </AppButton>

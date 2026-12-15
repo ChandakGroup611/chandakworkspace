@@ -951,7 +951,7 @@ export function MilestoneTracker({
             </div>
 
             {calStart && (
-              <>
+              <div className={`flex-wrap items-center gap-2 ${mobileView === "calendar" ? "flex" : "hidden sm:flex"}`}>
                 <button
                   type="button"
                   onClick={() => setShowPlanGhost((v) => !v)}
@@ -995,7 +995,7 @@ export function MilestoneTracker({
                     );
                   })}
                 </div>
-              </>
+              </div>
             )}
           </div>
         </div>
@@ -1122,8 +1122,8 @@ export function MilestoneTracker({
                 {/* Calendar Header Row */}
                 <div className="flex border-b border-border bg-sunken/80">
                   <div className="sticky left-0 z-20 flex w-[150px] shrink-0 flex-col justify-center border-r border-border bg-sunken px-2.5 py-2 sm:w-[270px] lg:w-[340px] lg:px-3.5">
-                    <span className="text-[12px] font-semibold text-heading">Stage, Stage Owner &amp; Task Owner</span>
-                    <span className="text-[11.5px] text-muted">
+                    <span className="truncate text-[12px] font-semibold text-heading">Stage &amp; owners</span>
+                    <span className="hidden text-[11.5px] text-muted sm:block">
                       Click any stage to center dates &amp; open details
                     </span>
                   </div>
@@ -1259,10 +1259,10 @@ export function MilestoneTracker({
                                   <Diamond className="h-3 w-3 shrink-0 fill-current text-warning-text" aria-label="Key milestone" />
                                 )}
                               </div>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-3.5 text-[11.5px] text-subtle">
-                                <span className="inline-flex items-center gap-1 truncate">
+                              <div className="mt-0.5 flex flex-col gap-0.5 pl-3.5 text-[11px] leading-tight text-subtle">
+                                <span className="inline-flex min-w-0 items-center gap-1">
                                   {item.stageOwner && (
-                                    <span className="hidden h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[9.5px] font-bold text-primary sm:inline-flex">
+                                    <span className="hidden h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[9px] font-bold text-primary sm:inline-flex">
                                       {initialsOf(item.stageOwner)}
                                     </span>
                                   )}
@@ -1270,8 +1270,8 @@ export function MilestoneTracker({
                                     Stage: <strong className="font-medium text-foreground">{item.stageOwner || "—"}</strong>
                                   </span>
                                 </span>
-                                <span className="hidden truncate sm:inline">
-                                  · Task:{" "}
+                                <span className="hidden truncate sm:block">
+                                  Task:{" "}
                                   <strong className="font-medium text-foreground">
                                     {item.taskOwners.length ? item.taskOwners.join(", ") : "None"}
                                   </strong>

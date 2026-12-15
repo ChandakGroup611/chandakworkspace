@@ -26,6 +26,7 @@ import { addDaysCalendar, diffDaysCalendar, extractDateExtension } from "@/lib/u
 import { DueDateCell } from "@/components/ui/data";
 import { Card, DueChip, StatusBadge, fieldClass, fmtDate, fmtDateTime } from "./bits";
 import { Avatar, RecordHero, StageDots } from "./RecordHero";
+import { MoreMenu } from "./MoreMenu";
 import { MilestoneCard } from "./MilestoneCard";
 
 const NEXT_STEP: Record<string, { label: string; status: string } | null> = {
@@ -203,15 +204,19 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
         }
         actions={
           <div className="hidden items-center gap-2 lg:flex">
-            {detail.can_edit && (
-              <Link href={`/liaison/tasks/${task.id}/edit`} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border-active bg-surface px-3 text-[13.5px] font-semibold hover:bg-surface-hover">
-                <Pencil className="h-4 w-4" /> Edit
-              </Link>
-            )}
-            {detail.can_delete && (
-              <AppButton variant="ghost" onClick={remove} disabled={pending} aria-label="Delete task" leftIcon={<Trash2 className="h-4 w-4" />}>
-                Delete
-              </AppButton>
+            {(detail.can_edit || detail.can_delete) && (
+              <MoreMenu label="More">
+                {detail.can_edit && (
+                  <Link href={`/liaison/tasks/${task.id}/edit`} className="inline-flex h-9 items-center gap-2 rounded-md px-2.5 text-[13.5px] font-medium text-foreground hover:bg-surface-hover">
+                    <Pencil className="h-4 w-4" /> Edit
+                  </Link>
+                )}
+                {detail.can_delete && (
+                  <button type="button" onClick={remove} disabled={pending} className="inline-flex h-9 items-center gap-2 rounded-md px-2.5 text-[13.5px] font-medium text-danger-text hover:bg-danger-soft/40">
+                    <Trash2 className="h-4 w-4" /> Delete
+                  </button>
+                )}
+              </MoreMenu>
             )}
             {primary}
           </div>
@@ -225,7 +230,7 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
         ]}
       >
         {detail.can_edit && (
-          <div className="mt-4 flex items-center gap-2 overflow-x-auto border-t border-border pt-3">
+          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-2.5">
             <span className="shrink-0 text-[12px] text-muted">Status</span>
             {TASK_STATUSES.map((s) => (
               <button
@@ -233,7 +238,7 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
                 type="button"
                 disabled={pending || s === task.status}
                 onClick={() => changeStatus(s)}
-                className={`shrink-0 rounded-full border px-3 py-1 text-[12.5px] ${s === task.status ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-subtle hover:bg-surface-hover"}`}
+                className={`rounded-full border px-3 py-1 text-[12.5px] sm:shrink-0 ${s === task.status ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-subtle hover:bg-surface-hover"}`}
               >
                 {s}
               </button>
@@ -313,7 +318,7 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
               <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-end">
                 <textarea
                   id="liaison-update"
-                  className={`${fieldClass} h-[72px] flex-1 resize-none py-2`}
+                  className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[72px] flex-1 resize-none py-2`}
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}
                   placeholder="Met the AGM (Estates). File is with the competent authority; asked to come back Monday."
@@ -327,11 +332,12 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
                 [
                   ["activity", `Activity (${timeline.length})`],
                   ["checklist", `Checklist (${checklistDone}/${task.checklist.length})`],
-                  ["audit", `Audit log (${detail.audit.length})`],
+                  ["audit", `Changes (${detail.audit.length})`],
                 ] as const
               ).map(([key, label]) => (
                 <button
                   key={key}
+                  type="button"
                   role="tab"
                   aria-selected={tab === key}
                   onClick={() => setTab(key)}
@@ -524,7 +530,10 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
       </div>
 
       {(detail.can_edit || detail.can_delete) && (
-        <div className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-border bg-surface p-3 lg:hidden">
+        <div
+          className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t border-border bg-surface p-3 lg:hidden"
+          style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}
+        >
           {detail.can_edit && (
             <Link href={`/liaison/tasks/${task.id}/edit`} className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-md border border-border-active text-[14px] font-semibold">
               <Pencil className="h-4 w-4" /> Edit
@@ -538,6 +547,11 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
           )}
           {!detail.can_edit && detail.can_delete && (
             <AppButton className="h-11 flex-1" variant="secondary" onClick={remove} disabled={pending}>Delete</AppButton>
+          )}
+          {detail.can_edit && detail.can_delete && (
+            <AppButton size="icon" variant="outline" className="h-11 w-11 shrink-0 text-danger-text" aria-label="Delete task" onClick={remove} disabled={pending}>
+              <Trash2 className="h-4 w-4" />
+            </AppButton>
           )}
         </div>
       )}

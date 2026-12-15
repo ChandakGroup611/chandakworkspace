@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { CheckCircle2, FileText, Undo2 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
-import { promptAction } from "@/components/ui/feedback/confirm";
+import { confirmAction, promptAction } from "@/components/ui/feedback/confirm";
 import { decideLiaisonStagePlan, decideLiaisonTaskApproval, type StageApprovalRow } from "@/lib/actions/liaison";
 import { fmtDate } from "./bits";
 
@@ -14,7 +14,13 @@ import { fmtDate } from "./bits";
 export function StageDecisionButtons({ stageId, name, compact }: { stageId: string; name: string; compact?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  function approve() {
+  async function approve() {
+    const ok = await confirmAction({
+      title: `Approve stage "${name}"?`,
+      description: "Approving creates the task for the stage owner.",
+      confirmLabel: "Approve",
+    });
+    if (!ok) return;
     start(async () => {
       const res = await decideLiaisonStagePlan(stageId, true);
       if (!res.success) return void toast.error(res.error);
@@ -33,7 +39,7 @@ export function StageDecisionButtons({ stageId, name, compact }: { stageId: stri
     });
   }
   return (
-    <span className="flex gap-2">
+    <span className="flex flex-wrap gap-2">
       <AppButton size={compact ? "sm" : "md"} variant="secondary" leftIcon={<Undo2 className="h-4 w-4" />} onClick={sendBack} disabled={pending}>
         Send back
       </AppButton>
@@ -105,7 +111,7 @@ export function StageApprovals({ mine, sentBack }: { mine: StageApprovalRow[]; s
                     {r.approver_name || "The approver"}: {r.plan_note || "No reason given"}
                   </p>
                 </div>
-                <Link href={`/liaison/milestones/${r.case_id}/edit`} className="inline-flex h-9 items-center rounded-md border border-border px-3 text-[13.5px] font-medium text-foreground hover:bg-sunken">
+                <Link href={`/liaison/milestones/${r.case_id}/edit`} className="inline-flex h-10 items-center rounded-md border border-border px-3 text-[13.5px] font-medium text-foreground hover:bg-sunken sm:h-9">
                   Change and send again
                 </Link>
               </li>
@@ -121,7 +127,13 @@ export function StageApprovals({ mine, sentBack }: { mine: StageApprovalRow[]; s
 export function TaskDecisionButtons({ taskId, title }: { taskId: string; title: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  function approve() {
+  async function approve() {
+    const ok = await confirmAction({
+      title: `Approve task "${title}"?`,
+      description: "Approving lets the owner mark this task done.",
+      confirmLabel: "Approve",
+    });
+    if (!ok) return;
     start(async () => {
       const res = await decideLiaisonTaskApproval(taskId, "Approved");
       if (!res.success) return void toast.error(res.error);
@@ -140,7 +152,7 @@ export function TaskDecisionButtons({ taskId, title }: { taskId: string; title: 
     });
   }
   return (
-    <span className="flex gap-2">
+    <span className="flex flex-wrap gap-2">
       <AppButton size="sm" variant="secondary" leftIcon={<Undo2 className="h-4 w-4" />} onClick={reject} disabled={pending}>
         Reject
       </AppButton>

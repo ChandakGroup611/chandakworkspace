@@ -13,12 +13,21 @@ export default async function LiaisonSettingsPage() {
   if (!res.success) return <ErrorState message={res.error} />;
   const { can_edit, ...settings } = res.data;
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-4 pb-6">
+    <div className="w-full max-w-4xl space-y-3 pb-6">
       <PageHeader
         title="Settings"
         description="Rules that apply to every Liaison project."
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Settings" }]}
-        actions={can_edit ? <Link href="/liaison/settings/rbac" className="text-[13.5px] font-medium text-primary hover:underline">Access and roles</Link> : undefined}
+        actions={
+          can_edit ? (
+            <Link
+              href="/liaison/settings/rbac"
+              className="inline-flex h-10 items-center rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium text-foreground hover:bg-surface-hover sm:h-9"
+            >
+              Access and roles
+            </Link>
+          ) : undefined
+        }
       />
       <SettingsClient settings={settings} canEdit={can_edit} />
     </div>

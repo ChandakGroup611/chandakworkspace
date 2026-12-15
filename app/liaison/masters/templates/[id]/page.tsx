@@ -20,12 +20,15 @@ export default async function EditLiaisonTemplatePage({ params }: { params: Prom
   if (!res.success) return <ErrorState message={res.error} />;
   if (!lookups.success) return <ErrorState message={lookups.error} />;
   const t = res.data.templates.find((x) => x.id === id);
-  if (!t) return <EmptyState title="Template not found" description="It may have been archived." />;
+  if (!t) return <EmptyState title="Saved route not found" description="It may have been archived." />;
   if (!res.data.can_edit) return <EmptyState kind="empty" title="Your role cannot change saved routes" description="Ask your liaison admin to change it." />;
   return (
-    <div className="mx-auto max-w-6xl space-y-4">
-      <BackButton fallback="/liaison/masters/templates" />
-      <PageHeader title={t.name} breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Masters", href: "/liaison/masters" }, { label: "Saved routes", href: "/liaison/masters/templates" }, { label: t.name }]} />
+    <div className="mx-auto max-w-6xl space-y-3 pb-6">
+      <PageHeader
+        title={t.name}
+        breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Masters", href: "/liaison/masters" }, { label: "Saved routes", href: "/liaison/masters/templates" }, { label: t.name }]}
+        actions={<BackButton fallback="/liaison/masters/templates" />}
+      />
       <TemplateEditorPage
         template={t}
         types={lookups.data.types.map((x) => ({ id: x.id, name: x.name }))}

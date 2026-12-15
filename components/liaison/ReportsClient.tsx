@@ -4,8 +4,9 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { RowLink } from "./RowLink";
 import { toast } from "react-toastify";
-import { Download } from "lucide-react";
+import { Download, Search } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
+import { EmptyState } from "@/components/ui/feedback/States";
 import type { LiaisonReports } from "@/lib/actions/liaison";
 import { DueDateCell } from "@/components/ui/data";
 import { extractDateExtension } from "@/lib/utils/date-extension";
@@ -105,8 +106,18 @@ const TITLES: Record<Key, { tab: string; note: string; file: string }> = {
 export function ReportsClient({ data, initialTab }: { data: LiaisonReports; initialTab?: string }) {
   const [tab, setTab] = useState<Tab>(initialTab === "timeline" || (initialTab && initialTab in TITLES) ? (initialTab as Tab) : "stages");
   const [onlyLate, setOnlyLate] = useState(true);
+  const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const cols = columns(data.today);
+
+  const selectTab = (next: Tab) => {
+    setTab(next);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", next);
+      window.history.replaceState(null, "", url.toString());
+    }
+  };
 
   const rowsFor = (k: Key): Record<string, unknown>[] => {
     if (k === "stages") return onlyLate ? data.stages.filter((r) => (r.delay_days ?? 0) > 0) : data.stages;
@@ -114,8 +125,12 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
     if (k === "risks") return [...data.risks].sort((a, b) => (a.status === "Closed" ? 1 : 0) - (b.status === "Closed" ? 1 : 0));
     return data[k] as unknown as Record<string, unknown>[];
   };
-  const rows = tab === "timeline" ? [] : rowsFor(tab);
+  const allRows = tab === "timeline" ? [] : rowsFor(tab);
   const c = (tab === "timeline" ? [] : cols[tab]) as unknown as Col<Record<string, unknown>>[];
+  const query = q.trim().toLowerCase();
+  const rows = query
+    ? allRows.filter((r) => c.some((col) => String(col.value(r) ?? "").toLowerCase().includes(query)))
+    : allRows;
 
   async function exportAll() {
     setBusy(true);
@@ -135,13 +150,13 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
   return (
     <div className="space-y-3">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div role="tablist" className="flex gap-1 overflow-x-auto">
+        <div role="tablist" className="flex gap-1 overflow-x-auto pb-0.5">
           {(Object.keys(TITLES) as Key[]).map((k) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`min-h-[44px] shrink-0 rounded-full border px-4 text-[13px] sm:min-h-[36px] ${tab === k ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-subtle hover:bg-surface-hover"}`}>
+            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => selectTab(k)} className={`min-h-[40px] shrink-0 rounded-full border px-3.5 text-[13px] font-medium sm:min-h-[36px] ${tab === k ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-subtle hover:bg-surface-hover"}`}>
               {TITLES[k].tab} ({rowsFor(k).length})
             </button>
           ))}
-          <button type="button" role="tab" aria-selected={tab === "timeline"} onClick={() => setTab("timeline")} className={`min-h-[44px] shrink-0 rounded-full border px-4 text-[13px] sm:min-h-[36px] ${tab === "timeline" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-subtle hover:bg-surface-hover"}`}>
+          <button type="button" role="tab" aria-selected={tab === "timeline"} onClick={() => selectTab("timeline")} className={`min-h-[40px] shrink-0 rounded-full border px-3.5 text-[13px] font-medium sm:min-h-[36px] ${tab === "timeline" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-subtle hover:bg-surface-hover"}`}>
             Timeline
           </button>
         </div>
@@ -153,33 +168,92 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
         <TimelineExplorer timelines={data.timelines} calendar={data.calendar} />
       ) : (
       <>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[13px] text-muted">{TITLES[tab].note}</p>
-        {tab === "stages" && (
-          <label className="flex shrink-0 items-center gap-2 whitespace-nowrap text-[13px]">
-            <input type="checkbox" className="h-4 w-4" checked={onlyLate} onChange={(e) => setOnlyLate(e.target.checked)} /> Only stages behind plan
-          </label>
-        )}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface p-2.5 shadow-xs">
+        <label className="relative min-w-0 flex-1 sm:max-w-xs">
+          <span className="sr-only">Search report rows</span>
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={`Search ${TITLES[tab].tab.toLowerCase()}...`}
+            className="h-10 w-full rounded-md border border-border bg-surface pl-8 pr-3 text-[13.5px] text-foreground focus:border-primary focus:outline-none sm:h-9"
+          />
+        </label>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-[12.5px] text-muted">{TITLES[tab].note}</p>
+          {tab === "stages" && (
+            <label className="flex flex-wrap items-center gap-2 text-[13px] sm:shrink-0">
+              <input type="checkbox" className="h-4 w-4 accent-primary" checked={onlyLate} onChange={(e) => setOnlyLate(e.target.checked)} /> Only stages behind plan
+            </label>
+          )}
+        </div>
       </div>
       {!rows.length ? (
-        <p className="rounded-xl border border-border bg-surface p-6 text-center text-[13.5px] text-muted">Nothing to show.</p>
-      ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-surface shadow-sm">
-          <table className="w-full min-w-[720px] text-left text-[13px]">
-            <thead className="text-[12px] text-muted">
-              <tr className="border-b border-border">
-                {c.map((x) => <th key={x.header} className={`px-3 py-2.5 font-medium ${x.num ? "text-right" : ""}`}>{x.header}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, i) => (
-                <RowLink key={i} href={rowHref(r)} className="border-b border-border align-top last:border-0">
-                  {c.map((x) => <td key={x.header} className={`px-3 py-2 ${x.num ? "text-right tabular-nums" : ""}`}>{x.cell ? x.cell(r) : x.value(r) || "—"}</td>)}
-                </RowLink>
-              ))}
-            </tbody>
-          </table>
+        <div className="rounded-xl border border-border bg-surface">
+          <EmptyState
+            compact
+            title={query ? "No matching report rows" : `No ${TITLES[tab].tab.toLowerCase()} to show`}
+            description={tab === "stages" && onlyLate && !query ? "Every milestone stage is currently on plan." : undefined}
+            action={
+              tab === "stages" && onlyLate && !query ? (
+                <AppButton size="sm" variant="secondary" onClick={() => setOnlyLate(false)}>
+                  Show all stages
+                </AppButton>
+              ) : undefined
+            }
+          />
         </div>
+      ) : (
+        <>
+          <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface shadow-sm md:block">
+            <table className="w-full text-left text-[13px]">
+              <thead className="text-[12px] text-muted">
+                <tr className="border-b border-border">
+                  {c.map((x) => <th key={x.header} className={`px-3 py-2.5 font-medium ${x.num ? "text-right" : ""}`}>{x.header}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r, i) => (
+                  <RowLink key={i} href={rowHref(r)} className="border-b border-border align-top last:border-0">
+                    {c.map((x) => <td key={x.header} className={`px-3 py-2 ${x.num ? "text-right tabular-nums" : ""}`}>{x.cell ? x.cell(r) : x.value(r) || "—"}</td>)}
+                  </RowLink>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <ul className="space-y-2 md:hidden">
+            {rows.map((r, i) => (
+              <li key={i} className="rounded-xl border border-border bg-surface p-3 shadow-xs">
+                <Link href={rowHref(r)} className="block space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted">
+                    <span className="font-semibold text-primary">{String(c[0]?.value(r) || "—")}</span>
+                    {c[c.length - 1] && (
+                      <span className="font-medium text-foreground">
+                        {c[c.length - 1].cell ? c[c.length - 1].cell!(r) : c[c.length - 1].value(r) || "—"}
+                      </span>
+                    )}
+                  </div>
+                  {c[1] && (
+                    <p className="text-[13.5px] font-semibold text-heading">
+                      {c[2]?.value(r) ? `${c[1].value(r)} · ${c[2].value(r)}` : String(c[1].value(r) || "—")}
+                    </p>
+                  )}
+                  <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-[12px]">
+                    {c.slice(3, -1).map((col) => (
+                      <div key={col.header} className="min-w-0">
+                        <dt className="text-muted">{col.header}</dt>
+                        <dd className="truncate font-medium text-foreground tabular-nums">
+                          {col.cell ? col.cell(r) : col.value(r) || "—"}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       </>
       )}

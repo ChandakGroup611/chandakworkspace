@@ -233,7 +233,7 @@ function TaskList({ rows, empty }: { rows: TaskListRow[]; empty: string }) {
                 {t.authority_name ? ` · ${t.authority_name}` : ""}
               </span>
             </span>
-            <span className="flex shrink-0 items-center gap-2">
+            <span className="flex flex-wrap items-center gap-2 sm:shrink-0">
               {t.priority === "High" && <PriorityBadge priority={t.priority} />}
               {t.status !== "Open" && <StatusBadge status={t.status} />}
               <DueChip due={t.due_date} done={t.status === "Done"} />

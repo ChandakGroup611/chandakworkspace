@@ -181,7 +181,7 @@ export function Gantt({
               type="button"
               onClick={() => setPicked(k)}
               aria-pressed={picked === k}
-              className={`min-h-[32px] px-2.5 text-[12px] ${picked === k ? "bg-primary text-primary-foreground" : "bg-surface text-subtle hover:bg-surface-hover"}`}
+              className={`min-h-10 px-2.5 text-[12px] sm:min-h-8 ${picked === k ? "bg-primary text-primary-foreground" : "bg-surface text-subtle hover:bg-surface-hover"}`}
             >
               {k === "auto" ? `Auto (${auto === "day" ? "days" : auto === "week" ? "weeks" : "months"})` : k === "day" ? "Days" : k === "week" ? "Weeks" : "Months"}
             </button>
@@ -221,7 +221,7 @@ export function Gantt({
               })}
             </tr>
             {scale === "day" && (
-              <tr className="bg-sunken text-center text-[10.5px] text-muted">
+              <tr className="bg-sunken text-center text-[11px] text-muted">
                 {cols.map((c) => (
                   <th key={c.start} className="border-b border-r border-border bg-sunken font-normal" style={{ width: W, minWidth: W, maxWidth: W }}>
                     {WEEKDAYS[new Date(toUTC(c.start)).getUTCDay()]}

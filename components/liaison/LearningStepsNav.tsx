@@ -41,7 +41,7 @@ export function LearningStepsNav({ steps, variant }: { steps: StepLink[]; varian
               onClick={(e) => go(e, s.id)}
               aria-current={on ? "step" : undefined}
               className={cn(
-                "shrink-0 rounded-full border px-3 py-1.5 text-[13px]",
+                "inline-flex min-h-10 shrink-0 items-center rounded-full border px-3 py-1.5 text-[13px] sm:min-h-8",
                 on ? "border-primary bg-accent-soft font-medium text-accent-soft-text" : "border-border bg-surface text-subtle hover:bg-surface-hover",
               )}
             >
@@ -54,7 +54,7 @@ export function LearningStepsNav({ steps, variant }: { steps: StepLink[]; varian
   }
 
   return (
-    <nav aria-label="Steps" className="sticky top-20 rounded-xl border border-border bg-surface p-3 shadow-sm">
+    <nav aria-label="Steps" className="sticky top-4 rounded-xl border border-border bg-surface p-3 shadow-sm">
       <p className="px-2 pb-2 text-[13px] font-semibold text-heading">Steps</p>
       <ol className="space-y-0.5">
         {steps.map((s, i) => {

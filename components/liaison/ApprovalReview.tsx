@@ -11,10 +11,11 @@ import React, { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { CheckCircle2, ChevronRight, ExternalLink, FileText, Undo2 } from "lucide-react";
+import { CheckCircle2, ChevronRight, Download, ExternalLink, Eye, FileText, Undo2 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { confirmAction } from "@/components/ui/feedback/confirm";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import { useIsDesktop } from "@/hooks/useMediaQuery";
 import {
@@ -67,7 +68,7 @@ export function ApprovalReview({ items, selected }: { items: ReviewItem[]; selec
                     <span className="truncate">
                       {i.label} · {i.code}
                     </span>
-                    {i.sent_at && <AppBadge variant={i.late ? "danger" : "neutral"}>{ago(i.sent_at)}</AppBadge>}
+                    {i.sent_at && <AppBadge variant={i.late ? "danger" : "neutral"}>{i.late ? `Overdue · ${ago(i.sent_at)}` : ago(i.sent_at)}</AppBadge>}
                   </span>
                   <span className="mt-1 block text-[14.5px] font-semibold text-foreground">{i.title}</span>
                   <span className="mt-0.5 block truncate text-[12.5px] text-subtle">{i.sub}</span>
@@ -81,7 +82,7 @@ export function ApprovalReview({ items, selected }: { items: ReviewItem[]; selec
 
       {desktop ? (
         current ? (
-          <section className="sticky top-20 rounded-xl border border-border-active bg-surface shadow-sm" aria-label="Review">
+          <section className="sticky top-4 rounded-xl border border-border-active bg-surface shadow-sm" aria-label="Review">
             <ReviewBody item={current} onDone={close} />
           </section>
         ) : null
@@ -125,11 +126,19 @@ function ReviewBody({ item, onDone }: { item: ReviewItem; onDone: () => void }) 
     };
   }, [item.kind, item.id]);
 
-  function decide(approve: boolean) {
+  async function decide(approve: boolean) {
     const note = comment.trim();
     if (!approve && !note) {
       toast.error("Write what needs to change before sending it back.");
       return;
+    }
+    if (approve) {
+      const ok = await confirmAction({
+        title: `Approve ${item.kind === "stage" ? "stage" : "task"} ${item.code}?`,
+        description: item.kind === "stage" ? "Approving creates the task for the stage owner." : "Approving lets the owner mark this task done.",
+        confirmLabel: "Approve",
+      });
+      if (!ok) return;
     }
     start(async () => {
       if (item.kind === "stage") {
@@ -190,21 +199,25 @@ function ReviewBody({ item, onDone }: { item: ReviewItem; onDone: () => void }) 
             {v.files.length ? (
               <ul className="mt-2 space-y-2">
                 {v.files.map((f) => {
-                  const inner = (
-                    <>
+                  const dlHref = f.href
+                    ? f.href.includes("/api/liaison/files/")
+                      ? `${f.href}${f.href.includes("?") ? "&" : "?"}download=1`
+                      : f.href
+                    : undefined;
+                  return (
+                    <li key={f.name} className="flex flex-wrap items-center gap-2 rounded-lg border border-border px-3 py-2 text-[13.5px] text-foreground">
                       <FileText className="h-4 w-4 shrink-0 text-muted" aria-hidden />
                       <span className="min-w-0 flex-1 truncate">{f.name}</span>
                       {f.status && <span className="text-[12px] text-muted">{f.status}</span>}
-                    </>
-                  );
-                  return (
-                    <li key={f.name}>
-                      {f.href ? (
-                        <a href={f.href} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-[13.5px] text-foreground hover:bg-surface-hover">
-                          {inner}
-                        </a>
-                      ) : (
-                        <span className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-[13.5px] text-foreground">{inner}</span>
+                      {f.href && (
+                        <span className="flex flex-wrap items-center gap-2 sm:shrink-0">
+                          <a href={f.href} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-1 font-medium text-primary hover:underline sm:min-h-7">
+                            <Eye className="h-3.5 w-3.5" /> View
+                          </a>
+                          <a href={dlHref} download className="inline-flex min-h-9 items-center gap-1 font-medium text-primary hover:underline sm:min-h-7">
+                            <Download className="h-3.5 w-3.5" /> Download
+                          </a>
+                        </span>
                       )}
                     </li>
                   );

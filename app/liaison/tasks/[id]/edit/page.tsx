@@ -6,7 +6,12 @@ import { TaskForm } from "@/components/liaison/TaskForm";
 import { getLiaisonContext, getLiaisonLookups, getLiaisonTask, listLiaisonTasks, getLiaisonSettings } from "@/lib/actions/liaison";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Edit liaison task · Chandak Workspace" };
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const res = await getLiaisonTask(id);
+  const label = res.success ? `T-${res.data.task.task_no} · Edit` : "Edit task";
+  return { title: `${label} · Liaison · Chandak Workspace` };
+}
 
 export default async function EditLiaisonTaskPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -17,9 +22,12 @@ export default async function EditLiaisonTaskPage({ params }: { params: Promise<
   if (!res.data.can_edit) return <ErrorState title="You cannot edit this task" message="Only its owner, co-owners, creator or a liaison manager can edit it." />;
   const t = res.data.task;
   return (
-    <div className="mx-auto max-w-6xl space-y-4">
-      <BackButton fallback={`/liaison/tasks/${t.id}`} />
-      <PageHeader title="Edit task" breadcrumbs={[{ label: "Tasks", href: "/liaison/tasks" }, { label: `T-${t.task_no}`, href: `/liaison/tasks/${t.id}` }, { label: "Edit" }]} />
+    <div className="mx-auto max-w-6xl space-y-3 pb-6">
+      <PageHeader
+        title="Edit task"
+        breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Tasks", href: "/liaison/tasks" }, { label: `T-${t.task_no}`, href: `/liaison/tasks/${t.id}` }, { label: "Edit" }]}
+        actions={<BackButton fallback={`/liaison/tasks/${t.id}`} />}
+      />
       <TaskForm
         lookups={lookups.data}
         task={t}

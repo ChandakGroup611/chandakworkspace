@@ -34,7 +34,7 @@ export function MoreMenu({ label, children, align = "end" }: { label?: string; c
         className={
           label
             ? "inline-flex h-10 items-center gap-1.5 rounded-md border border-border bg-surface px-3.5 text-[14px] font-medium text-foreground hover:bg-surface-hover sm:h-9"
-            : "inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-surface text-muted hover:bg-surface-hover hover:text-foreground"
+            : "inline-flex h-10 w-10 items-center justify-center rounded-md border border-border bg-surface text-muted hover:bg-surface-hover hover:text-foreground sm:h-9 sm:w-9"
         }
       >
         {label ? (

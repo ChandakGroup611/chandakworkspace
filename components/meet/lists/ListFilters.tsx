@@ -61,13 +61,13 @@ export default function ListFilters({
     return q ? `${action}?${q}` : action;
   };
   return (
-    <form action={action} method="get" className="theme-card-structural flex flex-wrap items-end gap-2.5 p-3">
+    <form action={action} method="get" className={`theme-card-structural flex flex-wrap items-end ${compact ? "gap-2 p-2.5" : "gap-2.5 p-3"}`}>
       {Object.entries(hidden).map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}
       <label className="relative min-w-0 flex-[1_1_180px] sm:min-w-[200px] sm:flex-[1_1_220px]">
-        <span className="mb-1 hidden text-[12px] font-medium text-muted sm:block">Search</span>
-        <Search className="pointer-events-none absolute bottom-2.5 left-2.5 h-4 w-4 text-muted" aria-hidden />
+        <span className={compact ? "sr-only" : "mb-1 hidden text-[12px] font-medium text-muted sm:block"}>Search</span>
+        <Search className={`pointer-events-none absolute left-2.5 h-4 w-4 text-muted ${compact ? "top-1/2 -translate-y-1/2" : "bottom-2.5"}`} aria-hidden />
         <input type="search" name="q" defaultValue={search} placeholder={searchPlaceholder} aria-label="Search" className={`${input} h-10 w-full pl-8 sm:h-9`} />
       </label>
       {fields.length > 0 && (
@@ -75,14 +75,14 @@ export default function ListFilters({
           type="button"
           onClick={() => setSheetOpen((o) => (compact ? !o : true))}
           aria-expanded={sheetOpen}
-          className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md border px-3 text-[13.5px] font-semibold ${inUse.length ? "border-primary bg-primary/10 text-primary" : "border-border bg-surface text-foreground"} ${compact ? "sm:self-end" : "sm:hidden"}`}
+          className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md border px-3 text-[13.5px] font-semibold ${compact ? "sm:h-9" : ""} ${inUse.length ? "border-primary bg-primary/10 text-primary" : "border-border bg-surface text-foreground"} ${compact ? "sm:self-end" : "sm:hidden"}`}
         >
           <SlidersHorizontal className="h-4 w-4" aria-hidden />
           Filters{inUse.length ? ` · ${inUse.length}` : ""}
         </button>
       )}
       {inUse.length > 0 && (
-        <div className={`-mx-1 flex basis-full gap-1.5 overflow-x-auto px-1 pb-0.5 ${compact ? "" : "sm:hidden"}`}>
+        <div className={`-mx-1 flex basis-full flex-wrap items-center gap-1.5 px-1 pb-0.5 ${compact ? "" : "sm:hidden"}`}>
           {inUse.map((f) => (
             <Link
               key={f.name}
@@ -94,9 +94,10 @@ export default function ListFilters({
               <X className="h-3.5 w-3.5" aria-hidden />
             </Link>
           ))}
-          <Link href={action + (hidden.tab ? `?tab=${hidden.tab}` : "")} className="inline-flex h-8 shrink-0 items-center rounded-full border border-border px-3 text-[12.5px] font-medium text-muted">
+          <Link href={action + (hidden.tab ? `?tab=${hidden.tab}` : "")} className="inline-flex h-8 shrink-0 items-center rounded-full border border-border px-3 text-[12.5px] font-medium text-muted hover:text-foreground">
             Reset
           </Link>
+          {compact && resultLabel && <span className="ml-auto text-[12.5px] text-muted">{resultLabel}</span>}
         </div>
       )}
 
@@ -149,15 +150,15 @@ export default function ListFilters({
         )}
       </div>
 
-      <div className={`hidden items-center gap-2 ${compact && !sheetOpen && !active ? "" : "sm:flex"}`}>
+      <div className={`hidden items-center gap-2 ${compact && !sheetOpen && (!active || inUse.length > 0) ? "" : "sm:flex"}`}>
         {(!compact || sheetOpen) && <button type="submit" className="h-9 rounded-md border border-border bg-surface px-3 text-[13.5px] font-semibold text-foreground hover:bg-surface-hover">Apply</button>}
-        {active && (
+        {active && (!compact || inUse.length === 0) && (
           <Link href={action + (hidden.tab ? `?tab=${hidden.tab}` : "")} className="inline-flex h-9 items-center gap-1 px-2 text-[13px] font-medium text-muted hover:text-danger">
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Reset filters
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Reset
           </Link>
         )}
       </div>
-      {resultLabel && <p className="basis-full text-[12.5px] text-muted">{resultLabel}</p>}
+      {resultLabel && (!compact || inUse.length === 0) && <p className={compact ? "text-[12.5px] text-muted sm:ml-auto sm:self-center" : "basis-full text-[12.5px] text-muted"}>{resultLabel}</p>}
     </form>
   );
 }

@@ -23,12 +23,12 @@ export default async function EditLiaisonMilestonePage({ params }: { params: Pro
   if (!perms.includes("LIAISON_CASE_EDIT") && !perms.includes("LIAISON_MANAGE")) return <EmptyState kind="empty" title="Your role cannot edit milestones" description="Ask your liaison admin for “Edit milestones, cases and their stages”." />;
   const m = res.data;
   return (
-    <div className="mx-auto max-w-6xl space-y-4">
-      <BackButton fallback={`/liaison/cases/${m.id}`} />
+    <div className="mx-auto max-w-6xl space-y-3 pb-6">
       <PageHeader
         title={`Edit ${m.case_no}`}
         description={m.title}
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Milestones", href: "/liaison/milestones" }, { label: m.case_no, href: `/liaison/cases/${m.id}` }, { label: "Edit" }]}
+        actions={<BackButton fallback={`/liaison/cases/${m.id}`} />}
       />
       <MilestoneEditorPage
         milestone={m}

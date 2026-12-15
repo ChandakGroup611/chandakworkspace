@@ -112,7 +112,7 @@ export function SettingsClient({ settings, canEdit }: { settings: LiaisonSetting
               <li key={h} className="inline-flex items-center gap-1 rounded-full border border-border bg-sunken py-1 pl-3 pr-1 text-[13px]">
                 {fmtDate(h)}
                 {canEdit && (
-                  <button type="button" aria-label={`Remove ${fmtDate(h)}`} disabled={pending} onClick={() => save({ holidays: settings.holidays.filter((x) => x !== h) }, "Holiday removed")} className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-surface-hover">
+                  <button type="button" aria-label={`Remove ${fmtDate(h)}`} disabled={pending} onClick={() => save({ holidays: settings.holidays.filter((x) => x !== h) }, "Holiday removed")} className="flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-surface-hover sm:h-8 sm:w-8">
                     <X className="h-3.5 w-3.5" />
                   </button>
                 )}

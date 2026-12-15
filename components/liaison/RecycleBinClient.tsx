@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { RotateCcw, Search, Trash2 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
+import { EmptyState } from "@/components/ui/feedback/States";
 import { confirmAction, promptAction } from "@/components/ui/feedback/confirm";
 import { purgeRecycleItems, restoreRecycleItems, type BinItem, type BinOutcome, type BinRow } from "@/lib/actions/liaison";
 import { BIN_LABEL, type BinKind } from "@/lib/liaison/constants";
@@ -104,7 +105,11 @@ export function RecycleBinClient({ rows, canPurge }: { rows: BinRow[]; canPurge:
 
   return (
     <div className="space-y-3">
-      <div className="space-y-3 rounded-xl border border-border bg-surface p-3 shadow-sm">
+      <div className="space-y-2.5 rounded-xl border border-border bg-surface p-2.5 shadow-sm">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, milestone, project or reason" aria-label="Search the recycle bin" className={`${fieldClass} pl-9`} />
+        </div>
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Record type">
           {(["all", ...kinds] as (BinKind | "all")[]).map((k) => (
             <button
@@ -113,25 +118,25 @@ export function RecycleBinClient({ rows, canPurge }: { rows: BinRow[]; canPurge:
               role="tab"
               aria-selected={kind === k}
               onClick={() => setKind(k)}
-              className={`rounded-full border px-3 py-1 text-[13px] font-medium ${kind === k ? "border-primary bg-primary text-white" : "border-border bg-surface text-subtle hover:bg-surface-hover"}`}
+              className={`min-h-9 rounded-full border px-3 py-1 text-[12.5px] font-medium sm:min-h-8 ${kind === k ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-subtle hover:bg-surface-hover"}`}
             >
               {k === "all" ? "All" : BIN_LABEL[k]} ({k === "all" ? rows.length : counts.get(k)})
             </button>
           ))}
         </div>
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, milestone, project or reason" aria-label="Search the recycle bin" className={`${fieldClass} pl-9`} />
-        </div>
       </div>
 
       {shown.length === 0 ? (
-        <p className="rounded-xl border border-border bg-surface p-6 text-center text-[13.5px] text-muted">
-          {rows.length ? "Nothing matches the filter." : "The recycle bin is empty. Removed tasks, letters, documents, payments, visits, risks, files, templates and masters show up here."}
-        </p>
+        <div className="rounded-xl border border-border bg-surface">
+          <EmptyState
+            compact
+            title={rows.length ? "Nothing matches the filter" : "The recycle bin is empty"}
+            description={rows.length ? "Clear the search or type filter to see items." : "Removed tasks, letters, documents, payments, visits, risks, files and masters show up here."}
+          />
+        </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
-          <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-border bg-elevated px-3 py-2">
+        <div className="overflow-x-clip rounded-xl border border-border bg-surface shadow-sm">
+          <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-t-xl border-b border-border bg-elevated px-3 py-2">
             <label className="flex items-center gap-2 text-[13px] text-subtle">
               <input type="checkbox" className="h-4 w-4" checked={allPicked} onChange={toggleAll} aria-label="Select all shown" />
               {shownPicked.length ? `${shownPicked.length} selected` : `Select all ${shown.length}`}
@@ -170,7 +175,7 @@ export function RecycleBinClient({ rows, canPurge }: { rows: BinRow[]; canPurge:
                       ) : null}
                     </p>
                   </div>
-                  <div className="flex shrink-0 gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
                     <AppButton size="sm" variant="ghost" disabled={pending} onClick={() => restore([{ kind: r.kind, id: r.id }])} aria-label={`Restore ${r.title}`}>
                       Restore
                     </AppButton>

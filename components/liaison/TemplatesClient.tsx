@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useTransition } from "react";
+import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { ArrowRight, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowRight, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { confirmAction } from "@/components/ui/feedback/confirm";
@@ -15,7 +15,12 @@ type Opt = { id: string; name: string };
 export function TemplatesClient({ templates, canCreate, canEdit, canArchive, types }: { templates: TemplateDetail[]; canCreate: boolean; canEdit: boolean; canArchive: boolean; types: Opt[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const [q, setQ] = useState("");
   const typeName = new Map(types.map((t) => [t.id, t.name]));
+  const query = q.trim().toLowerCase();
+  const shown = query
+    ? templates.filter((t) => `${t.name} ${t.description || ""} ${t.liaison_type_id ? typeName.get(t.liaison_type_id) || "" : ""}`.toLowerCase().includes(query))
+    : templates;
 
   async function archive(t: TemplateDetail) {
     const ok = await confirmAction({ title: `Archive "${t.name}"?`, description: t.cases_using ? `It is no longer offered on new cases. The ${t.cases_using} case${t.cases_using > 1 ? "s" : ""} using it keep their stages.` : "It is no longer offered on new cases.", tone: "danger", confirmLabel: "Archive" });
@@ -30,20 +35,45 @@ export function TemplatesClient({ templates, canCreate, canEdit, canArchive, typ
 
   return (
     <div className="space-y-3">
-      {canCreate && (
-        <div className="flex justify-end">
-          <Link href="/liaison/masters/templates/new" className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-medium text-primary-foreground hover:bg-primary/90">
-            <Plus className="h-4 w-4" aria-hidden /> New saved route
-          </Link>
+      {templates.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface p-2.5 shadow-xs">
+          <label className="relative min-w-0 flex-1 sm:max-w-sm">
+            <span className="sr-only">Search saved routes</span>
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
+            <input
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search saved routes or type"
+              className="h-10 w-full rounded-md border border-border bg-surface pl-8 pr-3 text-[13.5px] text-foreground focus:border-primary focus:outline-none sm:h-9"
+            />
+          </label>
+          <span className="text-[12.5px] text-muted tabular-nums">
+            {shown.length} of {templates.length} route{templates.length === 1 ? "" : "s"}
+          </span>
         </div>
       )}
       {!templates.length ? (
         <div className="rounded-xl border border-border bg-surface">
-          <EmptyState title="No saved routes yet" description={canCreate ? "Save the stages an approval usually goes through. On Create milestone, pick it to fill the stages in one go." : "Ask your liaison admin to add one."} />
+          <EmptyState
+            title="No saved routes yet"
+            description={canCreate ? "Save the stages an approval usually goes through. On Create milestone, pick it to fill the stages in one go." : "Ask your liaison admin to add one."}
+            action={
+              canCreate ? (
+                <Link href="/liaison/masters/templates/new" className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
+                  <Plus className="h-4 w-4" aria-hidden /> New saved route
+                </Link>
+              ) : undefined
+            }
+          />
+        </div>
+      ) : !shown.length ? (
+        <div className="rounded-xl border border-border bg-surface">
+          <EmptyState compact title="No saved routes match" description="Try another search term." />
         </div>
       ) : (
         <ul className="grid gap-3 md:grid-cols-2">
-          {templates.map((t) => {
+          {shown.map((t) => {
             const days = t.stages.reduce((n, x) => n + (x.unscheduled ? 0 : Number(x.default_days) || 0), 0);
             return (
               <li key={t.id} className="flex flex-col gap-2 rounded-xl border border-border bg-surface p-4 shadow-sm">
@@ -60,9 +90,9 @@ export function TemplatesClient({ templates, canCreate, canEdit, canArchive, typ
                       {[t.liaison_type_id ? typeName.get(t.liaison_type_id) : "Any type", t.is_active ? null : "Not offered"].filter(Boolean).join(" · ")}
                     </p>
                   </div>
-                  <div className="flex shrink-0 gap-1">
+                  <div className="flex flex-wrap items-center gap-1 sm:shrink-0">
                     {canEdit && (
-                      <Link href={`/liaison/masters/templates/${t.id}`} aria-label={`Edit ${t.name}`} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-surface-hover hover:text-foreground">
+                      <Link href={`/liaison/masters/templates/${t.id}`} aria-label={`Edit ${t.name}`} className="inline-flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-surface-hover hover:text-foreground sm:h-9 sm:w-9">
                         <Pencil className="h-4 w-4" />
                       </Link>
                     )}

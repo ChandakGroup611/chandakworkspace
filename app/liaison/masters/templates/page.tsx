@@ -1,4 +1,6 @@
 import React from "react";
+import Link from "next/link";
+import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback/States";
 import { TemplatesClient } from "@/components/liaison/TemplatesClient";
@@ -12,11 +14,21 @@ export default async function LiaisonTemplatesPage() {
   if (!ctx.success) return <ErrorState message={ctx.error} />;
   if (!res.success) return <ErrorState message={res.error} />;
   return (
-    <div className="space-y-4 pb-6">
+    <div className="space-y-3 pb-6">
       <PageHeader
         title="Saved routes"
-        description="The stages, documents and risks a new milestone starts with."
+        description="Reusable stage, document and risk blueprints for milestones."
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Masters", href: "/liaison/masters" }, { label: "Saved routes" }]}
+        actions={
+          res.data.can_create ? (
+            <Link
+              href="/liaison/masters/templates/new"
+              className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9"
+            >
+              <Plus className="h-4 w-4" aria-hidden /> New saved route
+            </Link>
+          ) : undefined
+        }
       />
       <TemplatesClient
         templates={res.data.templates}

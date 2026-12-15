@@ -11,8 +11,8 @@ export default async function LiaisonReportsPage({ searchParams }: { searchParam
   const [{ tab }, res] = await Promise.all([searchParams, getLiaisonReports()]);
   if (!res.success) return <ErrorState message={res.error} />;
   return (
-    <div className="w-full space-y-4 pb-6">
-      <PageHeader title="Reports" description="Delays, letters, payments, visits, risks and the milestone timeline across the milestones you can see." breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Reports" }]} />
+    <div className="w-full space-y-3 pb-6">
+      <PageHeader title="Reports" description="Stage delays, letters, payments, visits, risks and timelines." breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Reports" }]} />
       <ReportsClient data={res.data} initialTab={tab} />
     </div>
   );

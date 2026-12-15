@@ -181,27 +181,34 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
       )}
 
       {d.stages.some((s) => s.planned_start && s.planned_end) && (
-        <Card title="Timeline chart">
-          <CaseTimeline
-            calendar={settings.success ? { weekly_off: settings.data.weekly_off, holidays: settings.data.holidays } : undefined}
-            data={{
-              id: c.id,
-              case_no: c.case_no,
-              title: c.title,
-              project_name: d.project_name,
-              route: (c.route as string) || null,
-              target_date: (c.target_date as string) || null,
-              stages: d.stages.map((s) => ({ id: s.id, seq: s.seq, name: s.name, responsible_party: s.responsible_party || s.owner_name, planned_start: s.planned_start, planned_end: s.planned_end, actual_end: s.actual_end, status: s.status, is_milestone: s.is_milestone })),
-            }}
-          />
-        </Card>
+        <details className="rounded-xl border border-border bg-surface shadow-xs">
+          <summary className="cursor-pointer list-none px-4 py-3 text-[14px] font-semibold text-heading hover:bg-surface-hover">
+            Classic timeline chart
+          </summary>
+          <div className="border-t border-border p-4">
+            <CaseTimeline
+              calendar={settings.success ? { weekly_off: settings.data.weekly_off, holidays: settings.data.holidays } : undefined}
+              data={{
+                id: c.id,
+                case_no: c.case_no,
+                title: c.title,
+                project_name: d.project_name,
+                route: (c.route as string) || null,
+                target_date: (c.target_date as string) || null,
+                stages: d.stages.map((s) => ({ id: s.id, seq: s.seq, name: s.name, responsible_party: s.responsible_party || s.owner_name, planned_start: s.planned_start, planned_end: s.planned_end, actual_end: s.actual_end, status: s.status, is_milestone: s.is_milestone })),
+              }}
+            />
+          </div>
+        </details>
       )}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <Card title={`Stages and their tasks`}>
-          {lookups.success ? <StageList detail={d} canAddTask={canAddTask} lookups={lookups.data} /> : <ErrorState title="Couldn't load the stage lists" message={lookups.error} />}
-        </Card>
-        <aside className="space-y-4">
+        <div className="min-w-0">
+          <Card title="Stages and their tasks">
+            {lookups.success ? <StageList detail={d} canAddTask={canAddTask} lookups={lookups.data} /> : <ErrorState title="Couldn't load the stage lists" message={lookups.error} />}
+          </Card>
+        </div>
+        <aside className="min-w-0 space-y-4">
           <Card title={`Open tasks (${openTasks.length})`}>
             {openTasks.length ? (
               <ul className="-mx-1 divide-y divide-border">

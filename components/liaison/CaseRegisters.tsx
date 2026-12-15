@@ -6,7 +6,7 @@ import { toast } from "react-toastify";
 import { Download, Eye, ExternalLink, FileText, Paperclip, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AppButton } from "@/components/ui/AppButton";
-import { InlineAlert } from "@/components/ui/feedback/States";
+import { EmptyState, InlineAlert } from "@/components/ui/feedback/States";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { deleteCaseRegisterEntry, deleteLiaisonFile, saveCaseRegisterEntry, uploadLiaisonFile, type CaseRegisters as Registers, type LiaisonFileRow, type RegisterKind } from "@/lib/actions/liaison";
 import { RISK_LEVELS, RISK_STATUSES } from "@/lib/liaison/constants";
@@ -130,14 +130,14 @@ function FileList({ files, canRemove, onRemove }: { files: LiaisonFileRow[]; can
             <span className="truncate">{f.file_name}</span>
             <span className="text-muted">· {typeText(f.file_name, f.mime_type)}{f.size_bytes !== null ? ` · ${sizeText(f.size_bytes)}` : ""}</span>
           </span>
-          <a href={`/api/liaison/files/${f.id}`} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center gap-1 font-medium text-primary hover:underline">
+          <a href={`/api/liaison/files/${f.id}`} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1 font-medium text-primary hover:underline sm:min-h-8">
             <Eye className="h-3.5 w-3.5" /> View
           </a>
-          <a href={`/api/liaison/files/${f.id}?download=1`} className="inline-flex min-h-8 items-center gap-1 font-medium text-primary hover:underline">
+          <a href={`/api/liaison/files/${f.id}?download=1`} className="inline-flex min-h-10 items-center gap-1 font-medium text-primary hover:underline sm:min-h-8">
             <Download className="h-3.5 w-3.5" /> Download
           </a>
           {canRemove(f) && (
-            <button type="button" onClick={() => onRemove(f)} className="inline-flex min-h-8 items-center gap-1 text-muted hover:text-danger-text" aria-label={`Remove ${f.file_name}`}>
+            <button type="button" onClick={() => onRemove(f)} className="inline-flex min-h-10 items-center gap-1 text-muted hover:text-danger-text sm:min-h-8" aria-label={`Remove ${f.file_name}`}>
               <X className="h-3.5 w-3.5" /> Remove
             </button>
           )}
@@ -267,9 +267,9 @@ function EntryDialog({ kind, caseId, lk, row, files, canUpload, onClose }: { kin
                         <span className="truncate">{s.file.name}</span>
                         <span className="text-muted">· {typeText(s.file.name, s.file.type)} · {sizeText(s.file.size)} · not saved yet</span>
                       </span>
-                      <a href={s.url} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center gap-1 font-medium text-primary hover:underline"><Eye className="h-3.5 w-3.5" /> View</a>
-                      <a href={s.url} download={s.file.name} className="inline-flex min-h-8 items-center gap-1 font-medium text-primary hover:underline"><Download className="h-3.5 w-3.5" /> Download</a>
-                      <button type="button" className="inline-flex min-h-8 items-center gap-1 text-muted hover:text-danger-text" onClick={() => { URL.revokeObjectURL(s.url); setStaged((p) => p.filter((_, j) => j !== i)); }}>
+                      <a href={s.url} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1 font-medium text-primary hover:underline sm:min-h-8"><Eye className="h-3.5 w-3.5" /> View</a>
+                      <a href={s.url} download={s.file.name} className="inline-flex min-h-10 items-center gap-1 font-medium text-primary hover:underline sm:min-h-8"><Download className="h-3.5 w-3.5" /> Download</a>
+                      <button type="button" className="inline-flex min-h-10 items-center gap-1 text-muted hover:text-danger-text sm:min-h-8" onClick={() => { URL.revokeObjectURL(s.url); setStaged((p) => p.filter((_, j) => j !== i)); }}>
                         <X className="h-3.5 w-3.5" /> Remove
                       </button>
                     </li>
@@ -345,7 +345,7 @@ export function CaseRegisters({ caseId, data, lk, me }: { caseId: string; data: 
   }
 
   const rowActions = (kind: RegisterKind, row: Row) => (
-    <span className="flex shrink-0 items-center gap-1">
+    <span className="flex flex-wrap items-center gap-1 sm:shrink-0">
       {data.can[kind].edit && (
         <AppButton size="icon" variant="ghost" aria-label="Edit" onClick={() => setEditing({ kind, row })}>
           <Pencil className="h-4 w-4" />
@@ -371,7 +371,7 @@ export function CaseRegisters({ caseId, data, lk, me }: { caseId: string; data: 
           ["Visits and calls", `${data.followups.length}`, data.followups[0] ? `last ${fmtDate(String(data.followups[0].held_on))}` : "none yet"],
           ["Open risks", `${openRisks.length}`, `${openRisks.filter((r) => r.impact === "High").length} high impact`],
         ].map(([k, v, h], i) => (
-          <div key={k} className="bg-surface px-4 py-3">
+          <div key={k} className={`bg-surface px-4 py-3 ${i === 4 ? "col-span-2 sm:col-span-1" : ""}`}>
             <p className="text-[12px] text-muted">{k}</p>
             <p className="text-[18px] font-bold tabular-nums text-heading">{v}</p>
             <p className={`text-[12px] ${i === 0 && repliesDue ? "text-danger-text" : "text-muted"}`}>{h}</p>
@@ -441,7 +441,7 @@ export function CaseRegisters({ caseId, data, lk, me }: { caseId: string; data: 
                   })}
                 </ul>
               ) : (
-                <p className="py-6 text-center text-[13px] text-muted">No letters yet. Log each one with its inward or outward number so anyone can trace it.</p>
+                <EmptyState compact title="No letters yet" description="Log each inward or outward letter so anyone can trace it." />
               ))}
 
             {tab === "documents" &&
@@ -470,7 +470,7 @@ export function CaseRegisters({ caseId, data, lk, me }: { caseId: string; data: 
                   })}
                 </ul>
               ) : (
-                <p className="py-6 text-center text-[13px] text-muted">No documents listed. Add what the authority needs, then tick them off as they are collected and submitted.</p>
+                <EmptyState compact title="No documents listed" description="Add what the authority needs, then tick them off as they are collected and submitted." />
               ))}
 
             {tab === "payments" &&
@@ -503,16 +503,16 @@ export function CaseRegisters({ caseId, data, lk, me }: { caseId: string; data: 
                   ))}
                 </ul>
               ) : (
-                <p className="py-6 text-center text-[13px] text-muted">No payments yet. Record deposits, fees and stamp duty here with their UTR or receipt numbers.</p>
+                <EmptyState compact title="No payments yet" description="Record deposits, fees and stamp duty here with their UTR or receipt numbers." />
               ))}
 
             {tab === "followups" &&
               (data.followups.length ? (
-                <ol className="space-y-3">
+                <ol className="divide-y divide-border">
                   {data.followups.map((v) => {
                     const due = v.next_date && String(v.next_date) < today;
                     return (
-                      <li key={String(v.id)} className="flex items-start justify-between gap-3 rounded-lg border border-border p-3">
+                      <li key={String(v.id)} className="flex items-start justify-between gap-3 py-3">
                         <div className="min-w-0">
                           <p className="text-[12px] text-muted">
                             <span className="font-semibold text-foreground">{String(v.kind)}</span> · {fmtDate(String(v.held_on))}
@@ -533,7 +533,7 @@ export function CaseRegisters({ caseId, data, lk, me }: { caseId: string; data: 
                   })}
                 </ol>
               ) : (
-                <p className="py-6 text-center text-[13px] text-muted">No visits or calls logged. Log each one with what happened and the next step.</p>
+                <EmptyState compact title="No visits or calls logged" description="Log each one with what happened and the next step." />
               ))}
             {tab === "risks" &&
               (data.risks.length ? (
@@ -555,7 +555,7 @@ export function CaseRegisters({ caseId, data, lk, me }: { caseId: string; data: 
                   ))}
                 </ul>
               ) : (
-                <p className="py-6 text-center text-[13px] text-muted">No risks logged. Add what could stall this milestone and what you will do about it.</p>
+                <EmptyState compact title="No risks logged" description="Add what could stall this milestone and what you will do about it." />
               ))}
           </>
         )}

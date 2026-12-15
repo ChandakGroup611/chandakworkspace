@@ -28,9 +28,9 @@ export function RecordHero({
   children?: React.ReactNode;
 }) {
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-border bg-surface shadow-xs">
-      <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary via-primary/70 to-accent" aria-hidden />
-      <div className="p-4 sm:p-5">
+    <section className="relative rounded-2xl border border-border bg-surface shadow-xs">
+      <div className="absolute inset-x-0 top-0 h-1 rounded-t-2xl bg-gradient-to-r from-primary via-primary/70 to-accent" aria-hidden />
+      <div className="p-3.5 sm:p-4">
         <div className="flex flex-wrap items-center gap-3">
         <BackButton fallback={[...crumbs].reverse().find((c) => c.href)?.href || "/liaison"} />
         <nav aria-label="Path" className="flex min-w-0 flex-wrap items-center gap-1 text-[12.5px] text-muted">
@@ -56,7 +56,7 @@ export function RecordHero({
           {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
         </div>
         {facts && facts.length > 0 && (
-          <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border pt-4 sm:grid-cols-3 lg:grid-cols-5">
+          <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-border pt-3 sm:grid-cols-3 lg:grid-cols-5">
             {facts.map(([k, v]) => (
               <div key={k} className="min-w-0">
                 <dt className="text-[12px] text-muted">{k}</dt>

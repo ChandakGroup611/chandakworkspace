@@ -16,10 +16,10 @@ import { Field, fieldClass, fmtDate } from "./bits";
 type SectionId = "basic" | "where" | "people" | "schedule" | "details";
 const SECTIONS: { id: SectionId; label: string }[] = [
   { id: "basic", label: "Basic information" },
-  { id: "where", label: "Where it belongs" },
+  { id: "where", label: "Location" },
   { id: "people", label: "People" },
   { id: "schedule", label: "Schedule" },
-  { id: "details", label: "Checklist and documents" },
+  { id: "details", label: "Checklist & files" },
 ];
 
 function Panel({ children }: { children: React.ReactNode }) {
@@ -188,8 +188,8 @@ export function TaskForm({
     <form onSubmit={save} className="pb-24 lg:pb-0" noValidate>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
-          <div role="tablist" aria-label="Task sections" className="flex gap-1 overflow-x-auto border-b border-border px-2 sm:px-3">
-            {SECTIONS.map((sec, i) => {
+          <div role="tablist" aria-label="Task sections" className="flex flex-wrap gap-1 border-b border-border px-2 sm:px-3">
+            {SECTIONS.map((sec) => {
               const active = sec.id === section;
               const bad = problemSections.has(sec.id) && error;
               return (
@@ -199,9 +199,9 @@ export function TaskForm({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setSection(sec.id)}
-                  className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-[13.5px] font-medium ${active ? "border-primary text-foreground" : "border-transparent text-muted hover:text-foreground"}`}
+                  className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-[13.5px] font-medium ${active ? "border-primary text-foreground" : "border-transparent text-muted hover:text-foreground"}`}
                 >
-                  <span className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] tabular-nums ${active ? "bg-primary text-primary-foreground" : bad ? "bg-danger-soft text-danger-text" : "bg-sunken text-subtle"}`}>{i + 1}</span>
+                  {bad && <span className="h-1.5 w-1.5 rounded-full bg-danger" aria-hidden />}
                   {sec.label}
                 </button>
               );
@@ -229,7 +229,7 @@ export function TaskForm({
             </Field>
           )}
           <Field label="Description" className="sm:col-span-2">
-            <textarea className={`${fieldClass} h-24 py-2`} value={f.description || ""} onChange={(e) => set("description", e.target.value)} placeholder="What needs to happen, and anything the person visiting should know" />
+            <textarea className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[88px] py-2`} value={f.description || ""} onChange={(e) => set("description", e.target.value)} placeholder="What needs to happen, and anything the person visiting should know" />
           </Field>
           <Field label="Expected outcome" className="sm:col-span-2" hint="What counts as done, such as 'Signed acknowledgement of the request letter'">
             <input className={fieldClass} value={f.expected_outcome || ""} onChange={(e) => set("expected_outcome", e.target.value)} />
@@ -283,7 +283,7 @@ export function TaskForm({
 
       {section === "schedule" && (
       <Panel>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <Field label={isAlreadyExtended ? "Original start date" : "Start date"}>
             <input
               type="date"
@@ -373,12 +373,12 @@ export function TaskForm({
       )}
           </div>
 
-          <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t border-border bg-surface p-3 lg:static lg:rounded-b-xl lg:px-5">
+          <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t border-border bg-surface p-3 lg:static lg:rounded-b-xl lg:px-5 lg:!pb-3" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}>
             <AppButton type="button" variant="outline" className="h-10" disabled={sectionIndex === 0} onClick={() => setSection(SECTIONS[Math.max(0, sectionIndex - 1)].id)} leftIcon={<ArrowLeft className="h-4 w-4" />}>
               <span className="hidden sm:inline">Back</span>
             </AppButton>
             <div className="flex-1" />
-            <Link href={task ? `/liaison/tasks/${task.id}` : "/liaison/tasks"} className="hidden h-10 items-center justify-center rounded-md border border-border-active bg-surface px-4 text-[13.5px] font-semibold text-foreground sm:inline-flex">
+            <Link href={task ? `/liaison/tasks/${task.id}` : "/liaison/tasks"} className="inline-flex h-10 items-center justify-center rounded-md border border-border-active bg-surface px-3 text-[13.5px] font-semibold text-foreground sm:px-4">
               Cancel
             </Link>
             {sectionIndex < SECTIONS.length - 1 && (
@@ -420,13 +420,29 @@ export function TaskForm({
 
 function PeoplePicker({ label, ids, people, onToggle }: { label: string; ids: string[]; people: { id: string; name: string; department: string | null }[]; onToggle: (id: string) => void }) {
   const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
   const shown = people.filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase())).slice(0, 30);
   return (
-    <div className="flex flex-col gap-1">
+    <div
+      className="flex flex-col gap-1"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false);
+      }}
+    >
       <span className="text-[12px] font-medium text-subtle">{label}</span>
       <Chips items={people.filter((p) => ids.includes(p.id)).map((p) => p.name)} onRemove={(name) => { const p = people.find((x) => x.name === name); if (p) onToggle(p.id); }} />
-      <input className={fieldClass} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people" aria-label={`Search ${label.toLowerCase()}`} />
-      {q && (
+      <input
+        className={fieldClass}
+        value={q}
+        onFocus={() => setOpen(true)}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setOpen(true);
+        }}
+        placeholder="Search or pick people"
+        aria-label={`Search ${label.toLowerCase()}`}
+      />
+      {(open || q) && (
         <ul className="max-h-40 overflow-y-auto rounded-md border border-border">
           {shown.length === 0 && <li className="px-3 py-2 text-[13px] text-muted">No one matches</li>}
           {shown.map((p) => (

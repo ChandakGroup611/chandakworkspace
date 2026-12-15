@@ -70,10 +70,11 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
   const query = new URLSearchParams(Object.entries(sp).filter(([, v]) => typeof v === "string" && v) as [string, string][]).toString();
 
   return (
-    <div className="w-full space-y-4 pb-6">
+    <div className="w-full space-y-3 pb-6">
       <PageHeader
         title="Tasks"
-        description="Every visit, letter, follow-up and payment with an authority."
+        description="Visits, letters, follow-ups and payments with an authority."
+        breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Tasks" }]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {canExport && <ExportButton rows={rows} />}
