@@ -87,16 +87,9 @@ export async function saveLiaisonReportSchedule(input: ScheduleInput): Promise<R
   if (!input.sections?.summary && !input.sections?.stages && !input.sections?.tasks) return fail("Pick at least one part to include.");
   if (input.sections?.tasks && !input.tasks?.overdue && !input.tasks?.due_soon && !input.tasks?.open) return fail("Pick which tasks to include.");
 
-  const filters = {
-    project_ids: (input.filters?.project_ids || []).map(String),
-    owner_ids: (input.filters?.owner_ids || []).map(String),
-    case_ids: (input.filters?.case_ids || []).map(String),
-    include_closed: Boolean(input.filters?.include_closed),
-  };
-  if (ctx.projectIds) {
-    if (!filters.project_ids.length) return fail("Pick the projects this report covers.");
-    if (filters.project_ids.some((id) => !ctx.projectIds!.includes(id))) return fail("You can only report on your own projects.");
-  }
+  // No filters: every milestone, closed too. People limited to some projects report on those projects.
+  const filters = { project_ids: ctx.projectIds ? [...ctx.projectIds] : [], owner_ids: [] as string[], case_ids: [] as string[], include_closed: true };
+  if (ctx.projectIds && !filters.project_ids.length) return fail("You have no projects to report on.");
 
   const list = await readSchedules();
   const old = input.id ? list.find((s) => s.id === input.id) : undefined;
@@ -188,8 +181,7 @@ export async function previewLiaisonReportSchedule(input: ScheduleInput): Promis
   if (!c.success) return c;
   const ctx = c.data;
   if (!input.sections?.summary && !input.sections?.stages && !input.sections?.tasks) return fail("Pick at least one part to include.");
-  const project_ids = (input.filters?.project_ids || []).map(String);
-  if (ctx.projectIds && (!project_ids.length || project_ids.some((id) => !ctx.projectIds!.includes(id)))) return fail("Pick the projects this report covers.");
+  const project_ids = ctx.projectIds ? [...ctx.projectIds] : [];
   const s: ReportSchedule = {
     id: input.id || "preview",
     name: String(input.name || "").trim() || "Liaison report",
@@ -200,12 +192,7 @@ export async function previewLiaisonReportSchedule(input: ScheduleInput): Promis
     days: input.days || [],
     day_of_month: Number(input.day_of_month) || 1,
     time: input.time || "09:00",
-    filters: {
-      project_ids,
-      owner_ids: (input.filters?.owner_ids || []).map(String),
-      case_ids: (input.filters?.case_ids || []).map(String),
-      include_closed: Boolean(input.filters?.include_closed),
-    },
+    filters: { project_ids, owner_ids: [], case_ids: [], include_closed: true },
     sections: { summary: Boolean(input.sections.summary), stages: Boolean(input.sections.stages), tasks: Boolean(input.sections.tasks) },
     tasks: { overdue: Boolean(input.tasks?.overdue), due_soon: Boolean(input.tasks?.due_soon), open: Boolean(input.tasks?.open) },
     link_view: input.link_view === "dashboard" || input.link_view === "list" ? input.link_view : "timeline",
