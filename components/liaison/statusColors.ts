@@ -69,3 +69,42 @@ export function priorityBadgeStyle(priority: string): { color: string; backgroun
   const p = priority === "High" ? "high" : priority === "Medium" ? "medium" : "low";
   return { color: `var(--priority-${p}-text)`, backgroundColor: `var(--priority-${p}-soft)`, borderColor: `var(--priority-${p}-border)` };
 }
+
+/**
+ * A stage's colour from the stage and its tasks together, the same in the stage timeline, the
+ * milestone timeline and the email report:
+ * Done → Closed, Skipped → Dropped; open past its planned end → Behind plan; every task done →
+ * Closed; a stage or task waiting on authority → Waiting; any task moving or done → In progress;
+ * tasks only on hold → On hold; otherwise Not started.
+ */
+export function stageTone(
+  stage: { status: string; planned_end?: string | null; task_statuses?: string[] | null },
+  today: string
+): StatusTone {
+  if (stage.status === "Done") return "closed";
+  if (stage.status === "Skipped") return "dropped";
+  if (stage.planned_end && stage.planned_end < today) return "behind";
+  const tasks = stage.task_statuses || [];
+  if (tasks.length && tasks.every((t) => t === "Done")) return "closed";
+  if (stage.status === "On hold") return "on-hold";
+  if (stage.status === "Waiting on authority" || tasks.includes("Waiting on authority")) return "waiting";
+  if (stage.status === "In progress" || tasks.some((t) => t === "In progress" || t === "Done")) return "in-progress";
+  if (tasks.length && tasks.every((t) => t === "On hold")) return "on-hold";
+  return "not-started";
+}
+
+/** A milestone's colour from its own status and its stages' colours (stageTone). */
+export function milestoneTone(
+  m: { status?: string; target_date?: string | null; stages: { status: string; planned_end?: string | null; task_statuses?: string[] | null }[] },
+  today: string
+): StatusTone {
+  if (m.status === "Closed") return "closed";
+  if (m.status === "Dropped") return "dropped";
+  const tones = m.stages.map((s) => stageTone(s, today));
+  if (tones.includes("behind") || (!!m.target_date && m.target_date < today)) return "behind";
+  if (m.status === "On hold") return "on-hold";
+  if (m.status === "Waiting on authority" || tones.includes("waiting")) return "waiting";
+  if (tones.some((t) => t === "in-progress" || t === "closed")) return "in-progress";
+  if (tones.length && tones.every((t) => t === "on-hold")) return "on-hold";
+  return "not-started";
+}

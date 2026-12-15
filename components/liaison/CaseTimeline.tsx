@@ -6,7 +6,7 @@ import { Check } from "lucide-react";
 import type { CaseTimelineData } from "@/lib/actions/liaison";
 import { todayIST } from "@/lib/utils/date-utils";
 import { SERIES } from "@/components/ui/charts/chartTheme";
-import { TONE_INFO } from "./statusColors";
+import { milestoneTone, stageTone, TONE_INFO } from "./statusColors";
 
 /*
  * One Gantt for every timeline in Liaison: a case's stages, open tasks, and all cases side by side.
@@ -394,6 +394,9 @@ export function CaseTimeline({ data, calendar, showCaseLink = false }: { data: C
     milestone: s.is_milestone,
     closed: closedStage(s.status),
     late: !closedStage(s.status) && !!s.planned_end && s.planned_end < today,
+    // Bars by status, the same colours as status badges everywhere in Liaison; late open work is "Behind plan".
+    // Colour from the stage and its tasks together (see stageTone), the same as the milestone timeline.
+    tone: TONE_INFO[stageTone(s, today)],
     href: s.href,
   }));
   // One milestone: its project's holidays, its region's included, are the chart's holidays.
@@ -431,14 +434,7 @@ export function CasesOverviewTimeline({ timelines, calendar, readOnly = false }:
       const caseClosed = !!t.status && !(t.status !== "Closed" && t.status !== "Dropped");
       const late = !caseClosed && (t.stages.some((s) => !closedStage(s.status) && !!s.planned_end && s.planned_end < today) || (!!t.target_date && t.target_date < today));
       const started = t.stages.some((s) => s.status !== "Not started");
-      const tone =
-        t.status === "Closed" ? TONES.done
-        : t.status === "Dropped" ? TONES.dropped
-        : late ? TONES.behind
-        : t.status === "On hold" ? TONES.onHold
-        : t.status === "Waiting on authority" || t.stages.some((s) => s.status === "Waiting on authority") ? TONES.waiting
-        : started ? TONES.onTrack
-        : TONES.notStarted;
+      const tone = TONE_INFO[milestoneTone(t, today)];
       return {
         id: t.id,
         seq: t.case_no,
@@ -532,7 +528,8 @@ export function CaseTimelinePanel({ timelines, calendar, title = "Timeline chart
 /** readOnly: a copy opened without a login (email report link): nothing links into the app. */
 export function TimelineExplorer({ timelines, calendar, readOnly = false }: { timelines: CaseTimelineData[]; calendar?: WorkCalendar; readOnly?: boolean }) {
   const [view, setView] = useState<"milestones" | "stages" | "tasks">("milestones");
-  const [caseScope, setCaseScope] = useState<"open" | "all">("open");
+  // Closed milestones show too (in green), so the chart tells the whole story; "In progress only" narrows it.
+  const [caseScope, setCaseScope] = useState<"open" | "all">("all");
   const [project, setProject] = useState("");
   const [owner, setOwner] = useState("");
   const cases = timelines.filter((t) => t.id !== "tasks");
@@ -571,8 +568,8 @@ export function TimelineExplorer({ timelines, calendar, readOnly = false }: { ti
         {view !== "tasks" && (
           <div className="flex flex-wrap gap-2">
             <select aria-label="Milestones" value={caseScope} onChange={(e) => setCaseScope(e.target.value as "open" | "all")} className={fieldCls}>
-              <option value="open">Milestones in progress</option>
               <option value="all">All milestones, closed too</option>
+              <option value="open">Milestones in progress</option>
             </select>
             <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className={fieldCls}>
               <option value="">Any project</option>

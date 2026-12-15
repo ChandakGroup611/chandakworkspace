@@ -2,7 +2,7 @@ import { randomBytes } from "crypto";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { addDaysYYYYMMDD, formatTenantDate, todayIST } from "@/lib/utils/date-utils";
 import { escapeHtml } from "@/lib/email/email-renderer";
-import { statusTone } from "@/components/liaison/statusColors";
+import { milestoneTone as appMilestoneTone, stageTone, statusTone } from "@/components/liaison/statusColors";
 
 /*
  * Liaison scheduled email reports.
@@ -183,7 +183,7 @@ export interface ReportData {
     done: number;
     total: number;
     behind: boolean;
-    stages: { id: string; responsible_party: string | null; is_milestone: boolean; seq: number; name: string; owner: string; start: string | null; end: string | null; actual_end: string | null; status: string; late_days: number }[];
+    stages: { id: string; task_statuses: string[]; responsible_party: string | null; is_milestone: boolean; seq: number; name: string; owner: string; start: string | null; end: string | null; actual_end: string | null; status: string; late_days: number }[];
   }[];
   tasks: { id: string; task_no: number; title: string; milestone: string; owner: string; priority: string; due: string | null; status: string; bucket: "Overdue" | "Due soon" | "Open" }[];
 }
@@ -212,7 +212,7 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
   if (s.filters.case_ids.length || s.filters.owner_ids.length) tq = tq.in("case_id", caseIds.length ? caseIds : none);
   else if (s.filters.project_ids.length) tq = tq.in("project_id", s.filters.project_ids);
 
-  const [{ data: stages }, { data: tasks }, { data: projects }] = await Promise.all([
+  const [{ data: stages }, { data: tasks }, { data: projects }, { data: stageTasks }] = await Promise.all([
     supabaseAdmin
       .from("liaison_case_stages")
       .select("id, case_id, seq, name, responsible_party, is_milestone, owner_id, planned_start, planned_end, actual_end, status")
@@ -220,7 +220,14 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
       .order("seq"),
     wantTasks ? tq : Promise.resolve({ data: [] as Row[] }),
     supabaseAdmin.from("liaison_projects").select("id, name"),
+    supabaseAdmin.from("liaison_tasks").select("stage_id, status").in("case_id", caseIds.length ? caseIds : none).eq("is_deleted", false).not("stage_id", "is", null).limit(10000),
   ]);
+  const taskStatuses = new Map<string, string[]>();
+  for (const t of (stageTasks || []) as Row[]) {
+    const list = taskStatuses.get(String(t.stage_id)) || [];
+    list.push(String(t.status));
+    taskStatuses.set(String(t.stage_id), list);
+  }
   const stageRows = (stages || []) as Row[];
   const taskRows = (tasks || []) as Row[];
 
@@ -237,6 +244,7 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
       const open = !closedStage(String(x.status));
       return {
         id: String(x.id),
+        task_statuses: taskStatuses.get(String(x.id)) || [],
         responsible_party: (x.responsible_party as string) || null,
         is_milestone: Boolean(x.is_milestone),
         seq: Number(x.seq),
@@ -371,24 +379,24 @@ function bar(r: Range, start: string | null, end: string | null, hex: string, he
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed;"><tr>${gap(left)}<td width="${pct(width)}" bgcolor="${hex}" title="${escapeHtml(title)}" style="width:${pct(width)};background:${hex};height:${height}px;border-radius:${Math.min(5, height / 2)}px;font-size:0;line-height:0;">&nbsp;</td>${gap(rest)}</tr></table>`;
 }
 
-function stageHex(x: ReportData["milestones"][number]["stages"][number]): string {
-  if (x.late_days > 0) return STATUS_HEX.behind;
-  return STATUS_HEX[toneOf(x.status)];
+/* Stage and milestone colours: the same rules as the app's timelines (components/liaison/statusColors.ts). */
+function stageHex(x: ReportData["milestones"][number]["stages"][number], today: string): string {
+  return STATUS_HEX[stageTone({ status: x.status, planned_end: x.end, task_statuses: x.task_statuses }, today)];
 }
 
-/** A milestone's colour and state name: the same rules as the app's Milestone timeline (components/liaison/CaseTimeline.tsx). */
-function milestoneTone(m: ReportData["milestones"][number]): { hex: string; label: string } {
-  const t = (k: string, label: string) => ({ hex: STATUS_HEX[k], label });
-  if (m.status === "Closed") return t("closed", "Closed");
-  if (m.status === "Dropped") return t("dropped", "Dropped");
-  if (m.behind) return t("behind", "Behind plan");
-  if (m.status === "On hold") return t("on-hold", "On hold");
-  if (m.status === "Waiting on authority" || m.stages.some((x) => x.status === "Waiting on authority")) return t("waiting", "Waiting on authority");
-  if (m.stages.some((x) => x.status !== "Not started")) return t("in-progress", "In progress");
-  return t("not-started", "Not started");
+const TONE_LABEL: Record<string, string> = {
+  "not-started": "Not started",
+  "in-progress": "In progress",
+  waiting: "Waiting on authority",
+  "on-hold": "On hold",
+  behind: "Behind plan",
+  closed: "Closed",
+  dropped: "Dropped",
+};
+function milestoneTone(m: ReportData["milestones"][number], today: string): { hex: string; label: string } {
+  const t = appMilestoneTone({ status: m.status, target_date: m.target_date, stages: m.stages.map((x) => ({ status: x.status, planned_end: x.end, task_statuses: x.task_statuses })) }, today);
+  return { hex: STATUS_HEX[t], label: TONE_LABEL[t] };
 }
-const milestoneHex = (m: ReportData["milestones"][number]) => milestoneTone(m).hex;
-const milestoneState = (m: ReportData["milestones"][number]) => milestoneTone(m).label;
 
 function legend(): string {
   const items: [string, string][] = [
@@ -421,20 +429,20 @@ function timelineChart(d: ReportData, r: Range, withStages: boolean, link: (p: s
   const rows: string[] = [];
   d.milestones.forEach((m, i) => {
     const bg = i % 2 ? "#fbfcfe" : "#ffffff";
-    const hex = milestoneHex(m);
+    const hex = milestoneTone(m, d.today).hex;
     rows.push(`<tr>
 <td width="${LABEL}" bgcolor="${bg}" style="width:${LABEL};background:${bg};padding:9px 10px;border-top:1px solid #eef2f6;vertical-align:top;">
 <div style="font-size:12.5px;font-weight:700;color:#0f172a;line-height:16px;">${link(`/liaison/milestones/${m.id}`, escapeHtml(m.case_no))} <span style="font-weight:600;">${escapeHtml(m.title)}</span></div>
 <div style="font-size:11px;color:#64748b;line-height:15px;margin-top:2px;">${escapeHtml(m.owner)} · ${date(m.start)} – ${date(m.end)}</div>
 </td>
-<td bgcolor="${bg}" style="background:${bg};padding:12px 8px 0 0;border-top:1px solid #eef2f6;vertical-align:top;">${bar(r, m.start, m.end, hex, 14, `${m.case_no} · ${milestoneState(m)}`)}
-<div style="font-size:10.5px;color:${hex};font-weight:600;margin-top:3px;">${escapeHtml(milestoneState(m))}${m.total ? ` · ${m.done} of ${m.total} stages done` : ""}</div></td>
+<td bgcolor="${bg}" style="background:${bg};padding:12px 8px 0 0;border-top:1px solid #eef2f6;vertical-align:top;">${bar(r, m.start, m.end, hex, 14, `${m.case_no} · ${milestoneTone(m, d.today).label}`)}
+<div style="font-size:10.5px;color:${hex};font-weight:600;margin-top:3px;">${escapeHtml(milestoneTone(m, d.today).label)}${m.total ? ` · ${m.done} of ${m.total} stages done` : ""}</div></td>
 </tr>`);
     if (withStages) {
       for (const x of m.stages) {
         rows.push(`<tr>
 <td width="${LABEL}" bgcolor="${bg}" style="width:${LABEL};background:${bg};padding:3px 10px 3px 22px;vertical-align:middle;font-size:11.5px;color:#334155;line-height:15px;">${x.seq}. ${escapeHtml(x.name)}${x.late_days ? ` <span style="color:#dc2626;font-weight:600;">${x.late_days}d late</span>` : ""}</td>
-<td bgcolor="${bg}" style="background:${bg};padding:3px 8px 3px 0;vertical-align:middle;">${bar(r, x.start, x.actual_end || x.end, stageHex(x), 8, `${x.name} · ${x.status}`)}</td>
+<td bgcolor="${bg}" style="background:${bg};padding:3px 8px 3px 0;vertical-align:middle;">${bar(r, x.start, x.actual_end || x.end, stageHex(x, d.today), 8, `${x.name} · ${x.status}`)}</td>
 </tr>`);
       }
       if (m.stages.length) rows.push(`<tr><td colspan="2" bgcolor="${bg}" style="background:${bg};height:6px;font-size:0;line-height:0;">&nbsp;</td></tr>`);
@@ -505,13 +513,13 @@ ${tile("Milestones", d.milestones.length, "#0f172a")}${tile("On track", Math.max
   if (s.sections.summary && d.milestones.length) {
     out.push(sectionTitle("Milestones"));
     const cards = d.milestones.map((m) => {
-      const hex = milestoneHex(m);
+      const hex = milestoneTone(m, d.today).hex;
       const next = m.stages.find((x) => x.status !== "Done" && x.status !== "Skipped");
       return `<tr><td style="padding:0 24px 10px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e8f0;border-left:4px solid ${hex};border-radius:10px;"><tr><td style="padding:12px 14px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
 <td style="vertical-align:top;"><div style="font-size:12px;font-weight:700;">${link(`/liaison/milestones/${m.id}`, escapeHtml(m.case_no))} <span style="color:#64748b;font-weight:500;">· ${escapeHtml(m.project)}</span></div>
 <div style="font-size:14.5px;font-weight:700;color:#0f172a;margin-top:2px;line-height:19px;">${escapeHtml(m.title)}</div></td>
-<td style="vertical-align:top;text-align:right;white-space:nowrap;padding-left:8px;">${pill(milestoneState(m), hex)}</td>
+<td style="vertical-align:top;text-align:right;white-space:nowrap;padding-left:8px;">${pill(milestoneTone(m, d.today).label, hex)}</td>
 </tr></table>
 <div style="font-size:12px;color:#475569;margin-top:6px;line-height:18px;">Owner <b style="color:#0f172a;">${escapeHtml(m.owner)}</b> &nbsp;·&nbsp; ${date(m.start)} – ${date(m.end)}${m.total ? ` &nbsp;·&nbsp; ${m.done} of ${m.total} stages done` : " &nbsp;·&nbsp; No stages yet"}</div>
 ${next ? `<div style="font-size:12px;color:#475569;margin-top:2px;">Now: <b style="color:#0f172a;">${escapeHtml(next.name)}</b>${next.end ? `, due ${date(next.end)}` : ""}${next.late_days ? ` <span style="color:#dc2626;font-weight:600;">· ${next.late_days} day${next.late_days === 1 ? "" : "s"} late</span>` : ""}</div>` : ""}
@@ -663,6 +671,7 @@ export interface SnapshotStage {
   actual_end: string | null;
   status: string;
   is_milestone: boolean;
+  task_statuses: string[];
 }
 export interface SnapshotTimeline {
   id: string;
@@ -741,6 +750,7 @@ async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Pro
         actual_end: x.actual_end,
         status: x.status,
         is_milestone: x.is_milestone,
+        task_statuses: x.task_statuses,
       })),
     })),
   };
