@@ -23,7 +23,7 @@ export function TemplatesClient({ templates, canCreate, canEdit, canArchive, typ
     : templates;
 
   async function archive(t: TemplateDetail) {
-    const ok = await confirmAction({ title: `Archive "${t.name}"?`, description: t.cases_using ? `It is no longer offered on new cases. The ${t.cases_using} case${t.cases_using > 1 ? "s" : ""} using it keep their stages.` : "It is no longer offered on new cases.", tone: "danger", confirmLabel: "Archive" });
+    const ok = await confirmAction({ title: `Archive "${t.name}"?`, description: t.cases_using ? `It is no longer offered on new milestones. The ${t.cases_using} milestone${t.cases_using > 1 ? "s" : ""} using it keep their stages.` : "It is no longer offered on new milestones.", tone: "danger", confirmLabel: "Archive" });
     if (!ok) return;
     start(async () => {
       const res = await archiveLiaisonTemplate(t.id);
@@ -108,7 +108,7 @@ export function TemplatesClient({ templates, canCreate, canEdit, canArchive, typ
                   {t.stages.length > 5 && <li className="list-none text-muted">and {t.stages.length - 5} more</li>}
                 </ol>
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[12px] text-muted">
-                  <span>{t.cases_using ? `Used by ${t.cases_using} case${t.cases_using > 1 ? "s" : ""}` : "Not used yet"}</span>
+                  <span>{t.cases_using ? `Used by ${t.cases_using} milestone${t.cases_using > 1 ? "s" : ""}` : "Not used yet"}</span>
                   {t.is_active && (
                     <Link
                       href={`/liaison/milestones/new?template=${t.id}`}
