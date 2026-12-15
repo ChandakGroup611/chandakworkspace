@@ -1428,9 +1428,15 @@ export async function listLiaisonCases(): Promise<Result<CaseRow[]>> {
   const ids = (data || []).map((c) => c.id);
   const none = ["00000000-0000-0000-0000-000000000000"];
   const [stages, tasks] = await Promise.all([
-    supabaseAdmin.from("liaison_case_stages").select("id, case_id, seq, name, status, planned_start, planned_end, actual_start, actual_end, is_milestone, plan_status, responsible_party, authority:liaison_authorities(name)").in("case_id", ids.length ? ids : none).order("seq"),
+    supabaseAdmin.from("liaison_case_stages").select("id, case_id, seq, name, status, planned_start, planned_end, actual_start, actual_end, is_milestone, plan_status, responsible_party, owner_id, authority:liaison_authorities(name)").in("case_id", ids.length ? ids : none).order("seq"),
     supabaseAdmin.from("liaison_tasks").select("case_id, status").eq("is_deleted", false).in("case_id", ids.length ? ids : none),
   ]);
+  const stageOwnerIds = Array.from(new Set((stages.data || []).map((s: any) => s?.owner_id).filter(Boolean)));
+  const stageOwners = new Map<string, string>();
+  if (stageOwnerIds.length) {
+    const { data: so } = await supabaseAdmin.from("user_master").select("id, full_name").in("id", stageOwnerIds);
+    (so || []).forEach((u: any) => u?.id && u?.full_name && stageOwners.set(String(u.id), String(u.full_name)));
+  }
   const today = todayIST();
   const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
   return ok(
@@ -1442,7 +1448,7 @@ export async function listLiaisonCases(): Promise<Result<CaseRow[]>> {
         st.map((s) => ({
           id: String(s.id), seq: Number(s.seq), name: String(s.name), status: String(s.status), is_milestone: Boolean(s.is_milestone),
           planned_start: s.planned_start || null, planned_end: s.planned_end || null, actual_start: s.actual_start || null, actual_end: s.actual_end || null,
-          owner_name: null, responsible_party: s.responsible_party || null, authority_name: one(s.authority as { name: string } | { name: string }[] | null)?.name || null,
+          owner_name: (s.owner_id && stageOwners.get(String(s.owner_id))) || null, responsible_party: s.responsible_party || null, authority_name: one(s.authority as { name: string } | { name: string }[] | null)?.name || null,
           approver_name: null, plan_status: s.plan_status || null, depends_on_stage_ids: [],
         })),
         today

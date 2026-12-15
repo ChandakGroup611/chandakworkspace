@@ -230,7 +230,7 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
         ]}
       >
         {detail.can_edit && (
-          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-2.5">
+          <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2">
             <span className="shrink-0 text-[12px] text-muted">Status</span>
             {TASK_STATUSES.map((s) => (
               <button
@@ -398,7 +398,7 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
           </div>
         </div>
 
-        <aside className="space-y-4">
+        <aside className="space-y-3">
           <Card title="People">
             <PeopleList
               rows={[
@@ -561,28 +561,26 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
 
 function PeopleList({ rows }: { rows: [string, string | undefined][] }) {
   return (
-    <ul className="space-y-3">
+    <dl className="space-y-2">
       {rows.map(([role, names]) => {
         const list = names && names !== "—" ? names.split(", ") : [];
         return (
-          <li key={role}>
-            <p className="text-[12px] text-muted">{role}</p>
-            {list.length ? (
-              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1.5">
-                {list.map((n) => (
-                  <span key={n} className="inline-flex items-center gap-1.5 text-[13px] text-foreground">
-                    <Avatar name={n} size={22} />
-                    {n}
-                  </span>
-                ))}
-              </div>
-            ) : (
-              <p className="mt-0.5 text-[13px] text-muted">—</p>
-            )}
-          </li>
+          <div key={role} className="flex items-start justify-between gap-3 text-[13px]">
+            <dt className="shrink-0 pt-0.5 text-muted">{role}</dt>
+            <dd className="flex min-w-0 flex-wrap justify-end gap-x-3 gap-y-1 text-right text-foreground">
+              {list.length
+                ? list.map((n) => (
+                    <span key={n} className="inline-flex items-center gap-1.5">
+                      <Avatar name={n} size={20} />
+                      {n}
+                    </span>
+                  ))
+                : <span className="text-muted">—</span>}
+            </dd>
+          </div>
         );
       })}
-    </ul>
+    </dl>
   );
 }
 

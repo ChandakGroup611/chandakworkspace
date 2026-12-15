@@ -51,7 +51,7 @@ export default async function LiaisonProjectPage({ params }: { params: Promise<{
         ]}
       >
         {(p.company_name || p.developer) && (
-          <p className="mt-3 text-[12.5px] text-subtle">{[p.company_name, p.developer && `Developer: ${p.developer}`].filter(Boolean).join(" · ")}</p>
+          <p className="mt-1.5 text-[12.5px] text-subtle">{[p.company_name, p.developer && `Developer: ${p.developer}`].filter(Boolean).join(" · ")}</p>
         )}
       </RecordHero>
 

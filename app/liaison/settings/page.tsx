@@ -13,7 +13,7 @@ export default async function LiaisonSettingsPage() {
   if (!res.success) return <ErrorState message={res.error} />;
   const { can_edit, ...settings } = res.data;
   return (
-    <div className="w-full max-w-4xl space-y-3 pb-6">
+    <div className="w-full space-y-3 pb-6">
       <PageHeader
         title="Settings"
         description="Rules that apply to every Liaison project."

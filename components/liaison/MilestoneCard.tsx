@@ -40,48 +40,48 @@ export function MilestoneCard({ m }: { m: TaskMilestoneCard }) {
         </div>
       </div>
       {st ? (
-        <dl className="grid gap-x-4 gap-y-2 px-4 py-2.5 text-[13px] sm:grid-cols-2 lg:grid-cols-4">
+        <dl className="flex flex-wrap items-baseline gap-x-5 gap-y-1.5 px-4 py-2 text-[13px] [&>div]:flex [&>div]:min-w-0 [&>div]:items-baseline [&>div]:gap-1.5 [&_dt]:shrink-0 [&_dt]:text-[12px] [&_dt]:text-muted">
           <div>
-            <dt className="text-[11.5px] text-muted">This task is stage</dt>
+            <dt>Stage</dt>
             <dd className="font-medium text-foreground">
               {st.seq}. {st.name}
               {st.is_milestone && <Diamond className="ml-1 inline h-3.5 w-3.5 text-accent-soft-text" aria-label="Key milestone" />}
             </dd>
           </div>
           <div>
-            <dt className="text-[11.5px] text-muted">Milestone target</dt>
+            <dt>Target</dt>
             <dd className="font-medium tabular-nums text-foreground">
               {fmtDate(m.target_date)}
-              {m.original_target && m.original_target !== m.target_date && <span className="block text-[11.5px] font-normal text-muted">First planned {fmtDate(m.original_target)}</span>}
+              {m.original_target && m.original_target !== m.target_date && <span className="ml-1 text-[11.5px] font-normal text-muted">First planned {fmtDate(m.original_target)}</span>}
             </dd>
           </div>
           <div>
-            <dt className="text-[11.5px] text-muted">Stage status</dt>
-            <dd className="mt-0.5 flex flex-wrap items-center gap-1.5">
+            <dt>Stage status</dt>
+            <dd className="flex flex-wrap items-center gap-1.5">
               <StatusBadge status={st.status} />
               {moved && <span className="text-[11.5px] text-muted">First planned {fmtDate(st.original_end)}</span>}
             </dd>
           </div>
           <div>
-            <dt className="text-[11.5px] text-muted">Where it stands</dt>
+            <dt>Where it stands</dt>
             <dd className="text-foreground">{m.health_reason}</dd>
           </div>
-          <div className="sm:col-span-2">
-            <dt className="text-[11.5px] text-muted">Starts after</dt>
+          <div>
+            <dt>Starts after</dt>
             <dd className="text-foreground">
               {m.waits_on.length
                 ? m.waits_on.map((w) => `${w.seq}. ${w.name} (${w.status.toLowerCase()})`).join(" · ")
                 : "Nothing"}
             </dd>
           </div>
-          <div className="sm:col-span-2">
-            <dt className="text-[11.5px] text-muted">Next stage</dt>
+          <div>
+            <dt>Next stage</dt>
             <dd className="text-foreground">{m.next ? `${m.next.seq}. ${m.next.name}` : "This is the last stage"}</dd>
           </div>
           {m.documents.length > 0 && (
-            <div className="sm:col-span-2">
-              <dt className="text-[12px] text-muted">Documents for this stage</dt>
-              <dd className="mt-1 flex flex-wrap gap-1.5">
+            <div>
+              <dt>Documents</dt>
+              <dd className="flex flex-wrap gap-1.5">
                 {m.documents.map((d, i) => (
                   <span key={i} className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-0.5 text-[12.5px]">
                     {d.name} <span className="text-muted">· {d.status.toLowerCase()}</span>

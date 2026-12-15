@@ -121,12 +121,12 @@ export function Card({ title, action, children, className = "" }: { title?: stri
   return (
     <section className={`rounded-xl border border-border bg-surface shadow-sm ${className}`}>
       {(title || action) && (
-        <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-          {title && <h2 className="text-[15px] font-semibold text-heading">{title}</h2>}
+        <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
+          {title && <h2 className="text-[14.5px] font-semibold text-heading">{title}</h2>}
           {action}
         </div>
       )}
-      <div className="p-4">{children}</div>
+      <div className="px-4 py-3">{children}</div>
     </section>
   );
 }
