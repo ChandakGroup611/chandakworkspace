@@ -443,11 +443,11 @@ function progressBar(done: number, total: number, hex: string): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed;margin-top:8px;"><tr>${p > 0 ? `<td width="${p}%" bgcolor="${hex}" style="width:${p}%;background:${hex};height:6px;border-radius:3px;font-size:0;line-height:0;">&nbsp;</td>` : ""}${p < 100 ? `<td bgcolor="#e2e8f0" style="background:#e2e8f0;height:6px;border-radius:3px;font-size:0;line-height:0;">&nbsp;</td>` : ""}</tr></table>`;
 }
 
-function filtersLine(s: ReportSchedule, projectNames: string[]): string {
+function filtersLine(s: ReportSchedule, projectNames: string[], ownerNames: string[] = []): string {
   const bits = [
     projectNames.length ? projectNames.join(", ") : "All projects",
     s.filters.case_ids.length ? `${s.filters.case_ids.length} picked milestone${s.filters.case_ids.length === 1 ? "" : "s"}` : null,
-    s.filters.owner_ids.length ? `${s.filters.owner_ids.length} owner${s.filters.owner_ids.length === 1 ? "" : "s"}` : null,
+    s.filters.owner_ids.length ? `Owner: ${ownerNames.length ? ownerNames.join(", ") : `${s.filters.owner_ids.length} picked`}` : null,
     s.filters.include_closed ? "closed included" : "milestones in progress",
   ].filter(Boolean);
   return bits.join(" · ");
@@ -457,7 +457,7 @@ function sectionTitle(text: string, sub?: string): string {
   return `<tr><td style="padding:26px 24px 10px;"><div style="font-size:16px;font-weight:700;color:#0f172a;">${text}</div>${sub ? `<div style="font-size:12px;color:#64748b;margin-top:2px;">${sub}</div>` : ""}</td></tr>`;
 }
 
-export function renderReportHtml(s: ReportSchedule, d: ReportData, site: string, projectNames: string[]): string {
+export function renderReportHtml(s: ReportSchedule, d: ReportData, site: string, projectNames: string[], ownerNames: string[] = []): string {
   const link = (path: string, text: string) => `<a href="${site}${path}" style="color:#2563eb;text-decoration:none;">${text}</a>`;
   const behind = d.milestones.filter((m) => m.behind).length;
   const done = d.milestones.filter((m) => m.status === "Closed").length;
@@ -469,7 +469,7 @@ export function renderReportHtml(s: ReportSchedule, d: ReportData, site: string,
   out.push(`<tr><td bgcolor="#0f172a" style="background:#0f172a;padding:22px 24px;border-radius:14px 14px 0 0;">
 <div style="font-size:11px;letter-spacing:.08em;color:#93c5fd;font-weight:700;">LIAISON TRACKER</div>
 <div style="font-size:22px;font-weight:700;color:#ffffff;margin-top:4px;line-height:28px;">${escapeHtml(s.name)}</div>
-<div style="font-size:12.5px;color:#cbd5e1;margin-top:4px;">${escapeHtml(formatTenantDate(d.today))} · ${escapeHtml(filtersLine(s, projectNames))}</div>
+<div style="font-size:12.5px;color:#cbd5e1;margin-top:4px;">${escapeHtml(formatTenantDate(d.today))} · ${escapeHtml(filtersLine(s, projectNames, ownerNames))}</div>
 </td></tr>`);
 
   // KPI tiles
@@ -575,7 +575,12 @@ export async function renderSchedule(s: ReportSchedule): Promise<{ subject: stri
     const { data: ps } = await supabaseAdmin.from("liaison_projects").select("name").in("id", s.filters.project_ids);
     projectNames = ((ps || []) as Row[]).map((p) => String(p.name));
   }
-  return { subject: `${s.name} · ${formatTenantDate(data.today)}`, html: renderReportHtml(s, data, siteUrl(), projectNames) };
+  let ownerNames: string[] = [];
+  if (s.filters.owner_ids.length) {
+    const { data: us } = await supabaseAdmin.from("user_master").select("full_name").in("id", s.filters.owner_ids);
+    ownerNames = ((us || []) as Row[]).map((u) => String(u.full_name || "")).filter(Boolean);
+  }
+  return { subject: `${s.name} · ${formatTenantDate(data.today)}`, html: renderReportHtml(s, data, siteUrl(), projectNames, ownerNames) };
 }
 
 /** Builds and sends one schedule's report. Returns null when sent, else the error. */
