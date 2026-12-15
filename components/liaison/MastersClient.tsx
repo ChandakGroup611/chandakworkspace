@@ -36,7 +36,7 @@ export function MastersClient({ data, lookups, canCreate, canEdit, canArchive }:
       singular: "project",
       cols: [
         { key: "code", label: "Code", required: true, list: true },
-        { key: "name", label: "Name", required: true, list: true, show: (r) => <Link href={`/liaison/projects/${r.id}`} className="font-medium hover:underline">{String(r.name ?? "")}</Link> },
+        { key: "name", label: "Name", required: true, list: true, show: (r) => <Link href={`/liaison/projects/${r.id}`} className="font-medium text-primary hover:underline">{String(r.name ?? "")}</Link> },
         { key: "location", label: "Location", list: true },
         { key: "company_name", label: "Company" },
         { key: "developer", label: "Developer" },
@@ -160,8 +160,9 @@ export function MastersClient({ data, lookups, canCreate, canEdit, canArchive }:
                 {rows.map((r) => (
                   <tr
                     key={r.id}
-                    className={`border-b border-border last:border-0 ${canEdit ? "cursor-pointer hover:bg-surface-hover" : ""}`}
-                    onClick={canEdit ? (e) => { if (!(e.target as Element).closest("button,a")) openForm(r); } : undefined}
+                    className={`border-b border-border last:border-0 ${canEdit || tab === "projects" ? "cursor-pointer hover:bg-surface-hover" : ""}`}
+                    // A project opens its own page (milestones, tasks, people); other masters open their edit form.
+                    onClick={tab === "projects" ? (e) => { if (!(e.target as Element).closest("button,a")) router.push(`/liaison/projects/${r.id}`); } : canEdit ? (e) => { if (!(e.target as Element).closest("button,a")) openForm(r); } : undefined}
                   >
                     {listCols.map((c) => <td key={c.key} className="px-4 py-2.5 text-foreground">{c.show ? c.show(r) || "—" : String(r[c.key] ?? "") || "—"}</td>)}
                     {(canEdit || canArchive) && (

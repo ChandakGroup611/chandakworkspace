@@ -861,7 +861,7 @@ export function MilestoneTracker({
                   ? `Step ${curStep?.seq ?? activeStepItem.step.seq} is +${activeWhatIfSlip}d behind plan (with ${curStep?.ball || activeStepItem.stageOwner || "owner"}), pushing ${downstreamShifted} downstream stages.`
                   : `All stages running on planned SLA. ${summary.done} of ${summary.total} steps closed cleanly.`)}
               {roleMode === "management" &&
-                `${summary.keyDone} of ${summary.keyTotal} key milestones closed. Planned end ${plannedEndLabel || "—"}, live forecast ${displayForecastEnd ? fmtFullIso(displayForecastEnd) : forecastLabel || "—"}. Next key milestone: ${nextKeyLabel || "None left"}.`}
+                `${summary.keyTotal ? `${summary.keyDone} of ${summary.keyTotal} key milestones closed` : "None marked as key milestone"}. Planned end ${plannedEndLabel || "—"}, live forecast ${displayForecastEnd ? fmtFullIso(displayForecastEnd) : forecastLabel || "—"}. Next key milestone: ${nextKeyLabel || (summary.keyTotal ? "None left" : "—")}.`}
             </span>
           </div>
           <span className="text-[12px] font-medium text-muted tabular-nums">

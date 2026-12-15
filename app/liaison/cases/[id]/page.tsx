@@ -191,7 +191,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
               project_name: d.project_name,
               route: (c.route as string) || null,
               target_date: (c.target_date as string) || null,
-              stages: d.stages.map((s) => ({ id: s.id, seq: s.seq, name: s.name, responsible_party: s.responsible_party, planned_start: s.planned_start, planned_end: s.planned_end, actual_end: s.actual_end, status: s.status, is_milestone: s.is_milestone })),
+              stages: d.stages.map((s) => ({ id: s.id, seq: s.seq, name: s.name, responsible_party: s.responsible_party || s.owner_name, planned_start: s.planned_start, planned_end: s.planned_end, actual_end: s.actual_end, status: s.status, is_milestone: s.is_milestone })),
             }}
           />
         </Card>
