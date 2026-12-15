@@ -2932,6 +2932,8 @@ export interface CaseTimelineData {
   case_no: string;
   title: string;
   project_name: string;
+  /** The milestone owner's name. */
+  owner_name?: string | null;
   status?: string;
   route: string | null;
   start_date?: string | null;
@@ -3270,6 +3272,7 @@ async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
     case_no: c.case_no,
     title: c.title,
     project_name: c.project_name,
+    owner_name: c.owner_name,
     status: c.status,
     route: routes.get(c.id) || null,
     start_date: starts.get(c.id) || null,
