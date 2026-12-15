@@ -145,8 +145,8 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
                 {d.can_delete_case && <DeleteMilestoneButton caseId={c.id} caseNo={c.case_no} title={c.title} />}
               </MoreMenu>
             )}
-            {d.can_edit_case && d.stages.length > 0 && !["Closed", "Dropped"].includes(c.status) && (
-              <Link href={`/liaison/milestones/${c.id}/edit`} className="inline-flex h-10 items-center gap-2 rounded-md border border-border bg-surface px-3 text-[14px] font-medium text-foreground hover:bg-surface-hover sm:h-9">
+            {d.can_add_stage && !["Closed", "Dropped"].includes(c.status) && (
+              <Link href={`/liaison/cases/${c.id}?add=stage#stages`} className="inline-flex h-10 items-center gap-2 rounded-md border border-border bg-surface px-3 text-[14px] font-medium text-foreground hover:bg-surface-hover sm:h-9">
                 <Plus className="h-4 w-4" /> Add stage
               </Link>
             )}
@@ -166,20 +166,6 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
           ...(c.route ? [["Route", <span key="r" className="font-semibold">{String(c.route)}</span>] as [string, React.ReactNode]] : []),
         ]}
       />
-
-      {d.stages.length === 0 && (
-        <section className="flex flex-col gap-3 rounded-xl border border-border bg-surface px-4 py-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-[15px] font-semibold text-heading">No stages yet</h2>
-            <p className="mt-0.5 text-[13px] text-subtle">Add the stages this milestone goes through. Each stage gets an owner, a due date and its own task.</p>
-          </div>
-          {d.can_edit_case && !["Closed", "Dropped"].includes(c.status) && (
-            <Link href={`/liaison/milestones/${c.id}/edit`} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
-              <Flag className="h-4 w-4" /> Add stages
-            </Link>
-          )}
-        </section>
-      )}
 
       {d.stages.length > 0 && (
         <MilestoneTracker
@@ -218,7 +204,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0">
-          <Card title="Stages and their tasks">
+          <Card title="Stages and their tasks" className="scroll-mt-20" id="stages">
             {lookups.success ? <StageList detail={d} canAddTask={canAddTask} lookups={lookups.data} /> : <ErrorState title="Couldn't load the stage lists" message={lookups.error} />}
           </Card>
         </div>

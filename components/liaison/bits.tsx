@@ -117,9 +117,9 @@ export function DueChip({ due, done, extension }: { due: string; done?: boolean;
   );
 }
 
-export function Card({ title, action, children, className = "" }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
+export function Card({ title, action, children, className = "", id }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string; id?: string }) {
   return (
-    <section className={`rounded-xl border border-border bg-surface shadow-sm ${className}`}>
+    <section id={id} className={`rounded-xl border border-border bg-surface shadow-sm ${className}`}>
       {(title || action) && (
         <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
           {title && <h2 className="text-[14.5px] font-semibold text-heading">{title}</h2>}
