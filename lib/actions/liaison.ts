@@ -2298,10 +2298,26 @@ export async function addLiaisonStage(caseId: string, input: StageInput): Promis
   if (linkErr) return fail(linkErr);
   const { data: last } = await supabaseAdmin.from("liaison_case_stages").select("seq").eq("case_id", caseId).order("seq", { ascending: false }).limit(1).maybeSingle();
   const seq = (Number(last?.seq) || 0) + 1;
-  const { data, error } = await supabaseAdmin.from("liaison_case_stages").insert({ ...v, case_id: caseId, seq }).select("id").single();
+  const { data, error } = await supabaseAdmin.from("liaison_case_stages").insert({ ...v, case_id: caseId, seq }).select("*").single();
   if (error) return fail(error.message);
   await syncCaseTarget(caseId);
-  await writeAudit(ctx, [{ entity_type: "stage", entity_id: data.id, case_id: caseId, action: "Stage added", field_label: `Stage ${seq}`, new_display: String(v.name) }]);
+  const audit: AuditInput[] = [{ entity_type: "stage", entity_id: data.id, case_id: caseId, action: "Stage added", field_label: `Stage ${seq}`, new_display: String(v.name) }];
+  // A stage added later works like one planned at the start: it goes for approval when it needs it,
+  // otherwise its owner gets a task straight away.
+  const row = data as StageRow;
+  if (row.owner_id) {
+    const { data: kase } = await supabaseAdmin.from("liaison_cases").select("id, case_no, title, project_id, sub_project_id, owner_id, priority, target_date").eq("id", caseId).maybeSingle();
+    if (kase) {
+      if (row.needs_approval && row.approver_id) {
+        await sendStageForApproval(ctx, kase, row.id, row.approver_id, row.name, false);
+        audit.push({ entity_type: "stage", entity_id: row.id, case_id: caseId, action: "Sent for approval", field_label: `Stage ${seq}: ${row.name}`, new_display: "Waiting for approval" });
+      } else {
+        const made = await createStageTask(ctx, kase, { ...row, plan_status: null }, await readSettings());
+        if (typeof made !== "string") audit.push({ entity_type: "stage", entity_id: row.id, case_id: caseId, action: "Task made", field_label: `Stage ${seq}: ${row.name}`, new_display: `T-${made.task_no}` });
+      }
+    }
+  }
+  await writeAudit(ctx, audit);
   await rescheduleDependents(ctx, caseId);
   await syncStageTaskDependencies(caseId);
   revalidatePath(`/liaison/cases/${caseId}`);
