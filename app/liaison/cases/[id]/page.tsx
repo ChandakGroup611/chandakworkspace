@@ -2,7 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { Flag, Plus } from "lucide-react";
 import { ErrorState, EmptyState } from "@/components/ui/feedback/States";
-import { CaseEditButton, CaseHistory, CaseStatusSelect, DeleteMilestoneButton, ReplanButton, StageList } from "@/components/liaison/CaseClient";
+import { AddStageButton, CaseEditButton, CaseHistory, CaseStatusSelect, DeleteMilestoneButton, ReplanButton, StageList } from "@/components/liaison/CaseClient";
 import { Card, DueChip, StatusBadge, fmtDate } from "@/components/liaison/bits";
 import { DueDateCell } from "@/components/ui/data";
 import { extractDateExtension } from "@/lib/utils/date-extension";
@@ -146,9 +146,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
               </MoreMenu>
             )}
             {d.can_add_stage && !["Closed", "Dropped"].includes(c.status) && (
-              <Link href={`/liaison/cases/${c.id}?add=stage#stages`} className="inline-flex h-10 items-center gap-2 rounded-md border border-border bg-surface px-3 text-[14px] font-medium text-foreground hover:bg-surface-hover sm:h-9">
-                <Plus className="h-4 w-4" /> Add stage
-              </Link>
+              <AddStageButton />
             )}
             {canAddTask && !["Closed", "Dropped"].includes(c.status) && (
               <Link href={`/liaison/tasks/new?project=${c.project_id}&case=${c.id}`} className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
