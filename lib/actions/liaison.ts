@@ -4857,7 +4857,13 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
     if (!input.project_id || !inScope(ctx, input.project_id)) return fail("Choose a project you can work in.");
     if (!(await canLiaison(ctx.userId, "LIAISON_CASE_CREATE", { project_id: input.project_id }))) return fail("Your role cannot create milestones.");
   }
-  const projectId = existing ? String(existing.project_id) : input.project_id;
+  let projectId = existing ? String(existing.project_id) : input.project_id;
+  // Moving a milestone to another project: the person must be able to edit milestones there too.
+  if (existing && input.project_id && input.project_id !== projectId) {
+    if (!inScope(ctx, input.project_id)) return fail("Choose a project you can work in.");
+    if (!(await canLiaison(ctx.userId, "LIAISON_CASE_EDIT", { project_id: input.project_id }))) return fail("Your role cannot move milestones to that project.");
+    projectId = input.project_id;
+  }
   const priority = (PRIORITIES as readonly string[]).includes(String(input.priority)) ? String(input.priority) : "Medium";
   const start = input.start_date && DAY_RE.test(input.start_date) ? input.start_date : existing?.start_date || todayIST();
   if (input.sub_project_id) {
@@ -5008,6 +5014,7 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
     const next: Record<string, unknown> = {
       title,
       description: nullIfBlank(String(input.description || "").trim()),
+      project_id: projectId,
       sub_project_id: nullIfBlank(input.sub_project_id),
       liaison_type_id: nullIfBlank(input.liaison_type_id),
       owner_id: ownerId || existing.owner_id,
@@ -5015,7 +5022,7 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
       start_date: start,
       end_date: endDate,
     };
-    const labels: Record<string, string> = { title: "Name", description: "Description", sub_project_id: "Sub-project", liaison_type_id: "Liaison type", owner_id: "Owner", priority: "Priority", start_date: "Start date", end_date: "End date" };
+    const labels: Record<string, string> = { title: "Name", description: "Description", project_id: "Project", sub_project_id: "Sub-project", liaison_type_id: "Liaison type", owner_id: "Owner", priority: "Priority", start_date: "Start date", end_date: "End date" };
     for (const k of Object.keys(next)) if (!sameValue(next[k], k === "end_date" ? savedEnd : existing[k])) patch[k] = next[k];
     if (patch.end_date && !existing.original_end_date) patch.original_end_date = savedEnd || endDate;
     if (Object.keys(patch).length) {
@@ -5025,10 +5032,14 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
         ({ error } = await supabaseAdmin.from("liaison_cases").update({ ...rest, target_date: endOnly, updated_at: new Date().toISOString() }).eq("id", caseId));
       }
       if (error) return fail(error.message);
-      const resolve = await displayResolver([existing, patch].map((x) => ({ sub_project_id: x.sub_project_id, owner_id: x.owner_id })));
+      // The milestone's tasks follow it to its project and sub-project.
+      if ("project_id" in patch || "sub_project_id" in patch) {
+        await supabaseAdmin.from("liaison_tasks").update({ project_id: projectId, sub_project_id: next.sub_project_id, updated_at: new Date().toISOString() }).eq("case_id", caseId);
+      }
+      const resolve = await displayResolver([existing, patch].map((x) => ({ project_id: x.project_id, sub_project_id: x.sub_project_id, owner_id: x.owner_id })));
       for (const k of Object.keys(patch)) {
         if (k === "original_end_date") continue;
-        const show = (v: unknown) => (k === "start_date" || k === "end_date" ? (v ? formatTenantDate(String(v)) : "—") : k === "sub_project_id" || k === "owner_id" ? resolve(k, v) : v ? String(v) : "—");
+        const show = (v: unknown) => (k === "start_date" || k === "end_date" ? (v ? formatTenantDate(String(v)) : "—") : k === "project_id" || k === "sub_project_id" || k === "owner_id" ? resolve(k, v) : v ? String(v) : "—");
         caseAudit.push({ entity_type: "case", entity_id: caseId, case_id: caseId, action: "Milestone updated", field_label: labels[k], old_display: show(k === "end_date" ? savedEnd : existing[k]), new_display: show(patch[k]), reason: k === "end_date" ? why || null : null });
       }
     }

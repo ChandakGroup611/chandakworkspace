@@ -226,7 +226,7 @@ export function MilestoneEditorPage({
   const [tried, setTried] = useState(false);
   const [reason, setReason] = useState("");
   const [templateId, setTemplateId] = useState(() => initialTpl?.id || "");
-  const [section, setSection] = useState<"details" | "stages">(milestone ? "stages" : "details");
+  const [section, setSection] = useState<"details" | "stages">("details");
   const bad = (empty: boolean) => (tried && empty ? `${fieldClass.replace("border-border", "border-danger")} ring-1 ring-danger/30` : fieldClass);
   const personName = useMemo(() => new Map(people.map((p) => [p.id, p.name])), [people]);
   const cancelHref = milestone ? `/liaison/cases/${milestone.id}` : "/liaison/milestones";
@@ -522,7 +522,7 @@ export function MilestoneEditorPage({
                 <input className={bad(!d.title.trim())} aria-invalid={tried && !d.title.trim()} value={d.title} onChange={(e) => setD((p) => ({ ...p, title: e.target.value }))} placeholder="NOC from BMC for Tower A" />
               </Field>
               <Field label="Project" required>
-                <select className={bad(!d.project_id)} aria-invalid={tried && !d.project_id} value={d.project_id} disabled={Boolean(milestone)} onChange={(e) => setD((p) => ({ ...p, project_id: e.target.value, sub_project_id: "" }))}>
+                <select className={bad(!d.project_id)} aria-invalid={tried && !d.project_id} value={d.project_id} onChange={(e) => setD((p) => ({ ...p, project_id: e.target.value, sub_project_id: "" }))}>
                   <option value="">Choose a project</option>
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
