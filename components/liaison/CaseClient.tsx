@@ -934,6 +934,12 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
     url.searchParams.delete("add");
     window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   }, [canAddStage]);
+  useEffect(() => {
+    if (!canAddStage) return;
+    const open = () => setEditing("new");
+    window.addEventListener("liaison:add-stage", open);
+    return () => window.removeEventListener("liaison:add-stage", open);
+  }, [canAddStage]);
 
   const act = (id: string, patch: { status?: string; approve?: boolean }, msg: string) =>
     start(async () => {
@@ -1193,5 +1199,21 @@ export function CaseHistory({ rows }: { rows: CaseHistoryRow[] }) {
         </button>
       )}
     </div>
+  );
+}
+
+/** Header "Add stage": opens the same Add stage dialog as the Stages and their tasks panel. */
+export function AddStageButton() {
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        document.getElementById("stages")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        window.dispatchEvent(new Event("liaison:add-stage"));
+      }}
+      className="inline-flex h-10 items-center gap-2 rounded-md border border-border bg-surface px-3 text-[14px] font-medium text-foreground hover:bg-surface-hover cursor-pointer sm:h-9"
+    >
+      <Plus className="h-4 w-4" /> Add stage
+    </button>
   );
 }
