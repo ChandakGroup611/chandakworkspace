@@ -3,18 +3,42 @@
 import React, { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { Mail, Pause, Pencil, Play, Plus, Send, Trash2, X } from "lucide-react";
+import { Eye, Mail, Pause, Pencil, Play, Plus, Send, Trash2, X } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import {
   deleteLiaisonReportSchedule,
+  previewLiaisonReportSchedule,
   saveLiaisonReportSchedule,
   sendLiaisonReportSchedule,
   setLiaisonReportScheduleActive,
   type ScheduleInput,
   type ScheduleRow,
 } from "@/lib/actions/liaison-reports";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, fieldClass, fmtDate, fmtDateTime } from "./bits";
+
+type Preview = { subject: string; html: string; to: string[]; cc: string[] };
+
+/** The email as it will look, in a frame so its own styles stay apart from the app's. */
+function PreviewDialog({ preview, onClose }: { preview: Preview; onClose: () => void }) {
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="flex max-h-[92vh] w-[96vw] max-w-5xl flex-col gap-0 overflow-hidden border-border bg-surface p-0">
+        <DialogHeader className="border-b border-border px-4 py-3">
+          <DialogTitle>Email preview</DialogTitle>
+          <div className="space-y-0.5 text-[12.5px] text-subtle">
+            <p><span className="text-muted">Subject</span> {preview.subject}</p>
+            <p><span className="text-muted">To</span> {preview.to.length ? preview.to.join(", ") : "No one yet"}</p>
+            {preview.cc.length > 0 && <p><span className="text-muted">CC</span> {preview.cc.join(", ")}</p>}
+          </div>
+        </DialogHeader>
+        <iframe title="Email preview" srcDoc={preview.html} sandbox="allow-popups allow-popups-to-escape-sandbox" className="h-[70vh] w-full flex-1 border-0 bg-sunken" />
+        <p className="border-t border-border px-4 py-2 text-[12px] text-muted">Built from today&apos;s data. Nothing was sent.</p>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 type Opt = { id: string; label: string };
 type Lookups = { people: { id: string; name: string; email: string | null }[]; projects: Opt[]; cases: (Opt & { project_id: string })[] };
@@ -145,6 +169,14 @@ function ScheduleForm({ initial, lookups, onDone }: { initial: ScheduleInput; lo
   const router = useRouter();
   const [pending, start] = useTransition();
   const [f, setF] = useState<ScheduleInput>(initial);
+  const [previewing, startPreview] = useTransition();
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const showPreview = () =>
+    startPreview(async () => {
+      const res = await previewLiaisonReportSchedule(f);
+      if (!res.success) return void toast.error(res.error);
+      setPreview(res.data);
+    });
   const set = (patch: Partial<ScheduleInput>) => setF((x) => ({ ...x, ...patch }));
   const cases = useMemo(
     () => lookups.cases.filter((c) => !f.filters.project_ids.length || f.filters.project_ids.includes(c.project_id)),
@@ -248,8 +280,10 @@ function ScheduleForm({ initial, lookups, onDone }: { initial: ScheduleInput; lo
 
       <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
         <AppButton type="button" variant="ghost" onClick={onDone} disabled={pending}>Cancel</AppButton>
+        <AppButton type="button" variant="secondary" onClick={showPreview} isLoading={previewing} disabled={pending} leftIcon={<Eye className="h-4 w-4" />}>Preview email</AppButton>
         <AppButton type="submit" isLoading={pending}>{f.id ? "Save schedule" : "Add schedule"}</AppButton>
       </div>
+      {preview && <PreviewDialog preview={preview} onClose={() => setPreview(null)} />}
     </form>
   );
 }
@@ -259,6 +293,7 @@ export function ReportSchedulesClient({ schedules, me, lookups }: { schedules: S
   const [pending, start] = useTransition();
   const [editing, setEditing] = useState<ScheduleInput | null>(null);
   const [historyOf, setHistoryOf] = useState<string | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
 
   const run = (fn: () => Promise<{ success: boolean; error?: string }>, msg: string) =>
     start(async () => {
@@ -331,6 +366,21 @@ export function ReportSchedulesClient({ schedules, me, lookups }: { schedules: S
                 </p>
               </div>
               <div className="flex flex-wrap gap-2 lg:justify-end">
+                <AppButton
+                  size="sm"
+                  variant="secondary"
+                  disabled={pending}
+                  leftIcon={<Eye className="h-3.5 w-3.5" />}
+                  onClick={() =>
+                    start(async () => {
+                      const res = await previewLiaisonReportSchedule({ ...s });
+                      if (!res.success) return void toast.error(res.error);
+                      setPreview(res.data);
+                    })
+                  }
+                >
+                  Preview
+                </AppButton>
                 <AppButton size="sm" variant="secondary" disabled={pending} leftIcon={<Send className="h-3.5 w-3.5" />} onClick={() => run(() => sendLiaisonReportSchedule(s.id, "test"), `Test sent to ${me.email}`)}>
                   Send test to me
                 </AppButton>
@@ -400,6 +450,7 @@ export function ReportSchedulesClient({ schedules, me, lookups }: { schedules: S
           </div>
         );
       })}
+      {preview && <PreviewDialog preview={preview} onClose={() => setPreview(null)} />}
     </div>
   );
 }

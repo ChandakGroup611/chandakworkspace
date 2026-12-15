@@ -445,17 +445,22 @@ export function siteUrl(): string {
   return (process.env.NEXT_PUBLIC_SITE_URL || "https://chandakgroup.tech").replace(/\/+$/, "");
 }
 
+/** The email exactly as it would go out now: subject and HTML body. */
+export async function renderSchedule(s: ReportSchedule): Promise<{ subject: string; html: string }> {
+  const data = await buildReportData(s);
+  let projectNames: string[] = [];
+  if (s.filters.project_ids.length) {
+    const { data: ps } = await supabaseAdmin.from("liaison_projects").select("name").in("id", s.filters.project_ids);
+    projectNames = ((ps || []) as Row[]).map((p) => String(p.name));
+  }
+  return { subject: `${s.name} · ${formatTenantDate(data.today)}`, html: renderReportHtml(s, data, siteUrl(), projectNames) };
+}
+
 /** Builds and sends one schedule's report. Returns null when sent, else the error. */
 export async function sendSchedule(s: ReportSchedule, to: string[], cc: string[]): Promise<string | null> {
   try {
-    const data = await buildReportData(s);
-    let projectNames: string[] = [];
-    if (s.filters.project_ids.length) {
-      const { data: ps } = await supabaseAdmin.from("liaison_projects").select("name").in("id", s.filters.project_ids);
-      projectNames = ((ps || []) as Row[]).map((p) => String(p.name));
-    }
-    const html = renderReportHtml(s, data, siteUrl(), projectNames);
-    return await sendReportEmail(to, cc, `${s.name} · ${formatTenantDate(data.today)}`, html);
+    const { subject, html } = await renderSchedule(s);
+    return await sendReportEmail(to, cc, subject, html);
   } catch (e) {
     return e instanceof Error ? e.message : String(e);
   }
