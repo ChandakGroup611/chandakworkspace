@@ -1,8 +1,14 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAudit } from '../../context/AuditContext';
 import { RiskBadge } from '../common/Badge';
 import { useAuditSearchParamSync, useAuditUrlSubTab } from '../../hooks/useAuditSearchParamSync';
+import {
+  getAuditAutomationHealthAction,
+  triggerAuditDueTestsAction,
+  type AuditAutomationHealth,
+} from '@/lib/actions/audit-auto';
+import { formatTenantDate } from '@/lib/utils/date-utils';
 
 const ADMIN_SECTIONS = ['ENTITIES', 'RBAC', 'AI_GOVERNANCE', 'SECURITY', 'RETENTION'] as const;
 import {
@@ -78,6 +84,56 @@ export const Administration: React.FC = () => {
     EVIDENCE_CONTRIB: { maskPan: true, viewPayroll: false, approveScope: false, overrideDoa: false, signFinalReport: false, triggerAdhoc: false, exportRawWorkpapers: false },
     EXTERNAL_AUDITOR: { maskPan: true, viewPayroll: false, approveScope: false, overrideDoa: false, signFinalReport: false, triggerAdhoc: false, exportRawWorkpapers: true }
   });
+
+  // Automation Health State (Phase 1)
+  const [automationHealth, setAutomationHealth] = useState<AuditAutomationHealth | null>(null);
+  const [healthLoading, setHealthLoading] = useState(false);
+  const [healthError, setHealthError] = useState<string | null>(null);
+  const [isRunningDueTests, setIsRunningDueTests] = useState(false);
+
+  const loadAutomationHealth = useCallback(async () => {
+    setHealthLoading(true);
+    setHealthError(null);
+    try {
+      const data = await getAuditAutomationHealthAction();
+      setAutomationHealth(data);
+    } catch (err) {
+      setHealthError(err instanceof Error ? err.message : 'Unable to load automation health.');
+    } finally {
+      setHealthLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === 'AI_GOVERNANCE' && !automationHealth && !healthLoading) {
+      void loadAutomationHealth();
+    }
+  }, [activeTab, automationHealth, healthLoading, loadAutomationHealth]);
+
+  const handleRunDueTests = async () => {
+    if (!canAdminSettings) {
+      addToast('Permission Denied', 'AUDIT_SETTINGS permission required to run scheduled checks.', 'ERROR');
+      return;
+    }
+    setIsRunningDueTests(true);
+    try {
+      const res = await triggerAuditDueTestsAction();
+      if (res.success) {
+        addToast(
+          'Automated checks finished',
+          `${res.executedCount} executed, ${res.failedCount} failed.`,
+          res.failedCount > 0 ? 'WARNING' : 'SUCCESS'
+        );
+      } else {
+        addToast('Run failed', res.error || 'Could not execute due checks.', 'ERROR');
+      }
+      await loadAutomationHealth();
+    } catch (err) {
+      addToast('Run failed', err instanceof Error ? err.message : 'Unable to execute due checks.', 'ERROR');
+    } finally {
+      setIsRunningDueTests(false);
+    }
+  };
 
   // Cryptographic Ledger Verification State
   const [isVerifyingLedger, setIsVerifyingLedger] = useState(false);
@@ -236,7 +292,7 @@ export const Administration: React.FC = () => {
           onClick={() => selectAdminTab('AI_GOVERNANCE')}
         >
           <Sparkles size={14} style={{ display: 'inline', marginRight: 6 }} />
-          AI Model & Prompt Governance
+          AI model &amp; automation health
         </button>
         <button
           className={`filter-pill ${activeTab === 'SECURITY' ? 'active' : ''}`}
@@ -579,9 +635,195 @@ export const Administration: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 3: AI MODEL & PROMPT GOVERNANCE */}
+      {/* TAB 3: AI MODEL & AUTOMATION HEALTH */}
       {activeTab === 'AI_GOVERNANCE' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="space-y-6">
+          {/* Phase 1 Automation Health Card */}
+          <div className="cal-card">
+            <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+              <div>
+                <h3 style={{ fontSize: '1rem', fontWeight: 700, margin: 0 }}>
+                  Automation health
+                </h3>
+                <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', margin: '4px 0 0' }}>
+                  Hourly automated checks across all {automationHealth?.approvedTestsCount ?? 30} seeded IN4 and Salesforce controls.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void loadAutomationHealth()}
+                  disabled={healthLoading || isRunningDueTests}
+                  className="btn btn-ghost min-h-10"
+                >
+                  <RefreshCw size={14} className={healthLoading ? 'animate-spin' : ''} />
+                  Refresh
+                </button>
+                {canAdminSettings && (
+                  <button
+                    type="button"
+                    onClick={() => void handleRunDueTests()}
+                    disabled={isRunningDueTests}
+                    className="btn btn-primary min-h-10"
+                  >
+                    <RefreshCw size={14} className={isRunningDueTests ? 'animate-spin' : ''} />
+                    {isRunningDueTests ? 'Running due checks…' : 'Run due checks now'}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {healthError ? (
+              <div
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: 8,
+                  background: 'var(--status-fail-subtle, rgba(225,29,72,0.08))',
+                  color: 'var(--status-fail, #be123c)',
+                  fontSize: '0.8125rem',
+                }}
+                className="flex flex-wrap items-center justify-between gap-2"
+              >
+                <span>{healthError}</span>
+                <button
+                  type="button"
+                  onClick={() => void loadAutomationHealth()}
+                  className="btn btn-ghost btn-sm"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
+                  <div
+                    style={{
+                      background: 'var(--bg-surface-elevated)',
+                      border: '1px solid var(--border-subtle, var(--border-color, rgba(148,163,184,0.2)))',
+                      borderRadius: 10,
+                      padding: '12px 14px',
+                    }}
+                  >
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+                      Last cron run
+                    </div>
+                    <div
+                      className="tabular-nums"
+                      style={{ fontSize: '0.9375rem', fontWeight: 700, marginTop: 4 }}
+                    >
+                      {healthLoading && !automationHealth
+                        ? 'Loading…'
+                        : automationHealth?.lastRunAt
+                          ? formatTenantDate(automationHealth.lastRunAt, { withTime: true })
+                          : 'Not run yet'}
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                      {automationHealth?.lastRunAt
+                        ? `${automationHealth.lastExecutedCount} executed · Trigger: ${automationHealth.lastTriggeredBy || 'Cron'}`
+                        : 'Awaiting first hourly run'}
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      background: 'var(--bg-surface-elevated)',
+                      border: '1px solid var(--border-subtle, var(--border-color, rgba(148,163,184,0.2)))',
+                      borderRadius: 10,
+                      padding: '12px 14px',
+                    }}
+                  >
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+                      Checks due now
+                    </div>
+                    <div
+                      className="tabular-nums"
+                      style={{ fontSize: '1.25rem', fontWeight: 700, marginTop: 4 }}
+                    >
+                      {healthLoading && !automationHealth ? '—' : automationHealth?.dueTestsCount ?? 0}{' '}
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+                        / {automationHealth?.approvedTestsCount ?? 30} approved
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                      Hourly cadence
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      background: 'var(--bg-surface-elevated)',
+                      border: '1px solid var(--border-subtle, var(--border-color, rgba(148,163,184,0.2)))',
+                      borderRadius: 10,
+                      padding: '12px 14px',
+                    }}
+                  >
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+                      Checks failed
+                    </div>
+                    <div
+                      className="tabular-nums"
+                      style={{
+                        fontSize: '1.25rem',
+                        fontWeight: 700,
+                        marginTop: 4,
+                        color:
+                          (automationHealth?.failedRunsCount ?? 0) > 0
+                            ? 'var(--status-fail, #b91c1c)'
+                            : 'var(--status-pass, #15803d)',
+                      }}
+                    >
+                      {healthLoading && !automationHealth ? '—' : automationHealth?.failedRunsCount ?? 0}
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                      Open exceptions: {automationHealth?.openExceptionsCount ?? 0} · Total runs:{' '}
+                      {automationHealth?.totalRunsCount ?? 0}
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      background: 'var(--bg-surface-elevated)',
+                      border: '1px solid var(--border-subtle, var(--border-color, rgba(148,163,184,0.2)))',
+                      borderRadius: 10,
+                      padding: '12px 14px',
+                    }}
+                  >
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+                      AI provider in use
+                    </div>
+                    <div style={{ marginTop: 6 }}>
+                      <span
+                        className={`badge ${
+                          automationHealth?.aiProvider === 'none' ? 'badge-gold' : 'badge-pass'
+                        }`}
+                      >
+                        {healthLoading && !automationHealth
+                          ? 'Checking…'
+                          : automationHealth?.aiProvider ?? 'none'}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>
+                      Model: {automationHealth?.aiModel ?? 'none'} · PII masked
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  className="flex flex-wrap items-center justify-between gap-2 pt-3"
+                  style={{
+                    borderTop: '1px solid var(--border-subtle, var(--border-color, rgba(148,163,184,0.2)))',
+                    fontSize: '0.75rem',
+                    color: 'var(--text-muted)',
+                  }}
+                >
+                  <span>Endpoint: /api/cron/audit-auto-run · Hourly schedule</span>
+                  <span>Read-only IN4 (up to 2h lag) &amp; Salesforce</span>
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="cal-card">
             <h3 style={{ fontSize: '1.1rem', marginBottom: 12, fontWeight: 700 }}>
               Governed AI Improvement Loop (Zero Self-Training on Confidential Data)
@@ -628,6 +870,7 @@ export const Administration: React.FC = () => {
               </div>
             </div>
           </div>
+        </div>
         </div>
       )}
 

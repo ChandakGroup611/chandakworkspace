@@ -25,7 +25,8 @@ function computePeriodBounds(lookback: string): { from: string; to: string } {
 
 function computeNextRunAt(frequency: string, fromDate = new Date()): string {
   const d = new Date(fromDate.getTime());
-  if (frequency === "WEEKLY") d.setUTCDate(d.getUTCDate() + 7);
+  if (frequency === "HOURLY") d.setUTCHours(d.getUTCHours() + 1);
+  else if (frequency === "WEEKLY") d.setUTCDate(d.getUTCDate() + 7);
   else if (frequency === "MONTHLY") d.setUTCMonth(d.getUTCMonth() + 1);
   else if (frequency === "QUARTERLY") d.setUTCMonth(d.getUTCMonth() + 3);
   else d.setUTCDate(d.getUTCDate() + 1);

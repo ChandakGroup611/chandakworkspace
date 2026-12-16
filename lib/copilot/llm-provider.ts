@@ -72,7 +72,7 @@ export async function streamLLMResponse(params: StreamLLMParams): Promise<Stream
   // 1. Google Gemini Provider (Primary)
   if (geminiKey) {
     try {
-      const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+      const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${geminiKey}`;
 
       // Build Gemini contents array: map past history + current prompt

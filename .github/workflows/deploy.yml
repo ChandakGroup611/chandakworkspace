@@ -458,7 +458,12 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID=${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_AI_TOKEN=${{ secrets.CLOUDFLARE_AI_TOKEN }}
           VEHICLE_AI_IMAGE_MODEL=@cf/black-forest-labs/flux-2-klein-9b
+          GEMINI_MODEL=gemini-3.5-flash-lite
           EOF
+          [ -n "${{ secrets.GEMINI_API_KEY }}" ] && echo "GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}" >> .next/standalone/.env
+          [ -n "${{ secrets.CRON_SECRET }}" ] && echo "CRON_SECRET=${{ secrets.CRON_SECRET }}" >> .next/standalone/.env
+          [ -n "${{ secrets.DASHBOARD_ENGINE_URL_AUDIT }}" ] && echo "DASHBOARD_ENGINE_URL_AUDIT=${{ secrets.DASHBOARD_ENGINE_URL_AUDIT }}" >> .next/standalone/.env
+          [ -n "${{ secrets.DASHBOARD_PROXY_SECRET }}" ] && echo "DASHBOARD_PROXY_SECRET=${{ secrets.DASHBOARD_PROXY_SECRET }}" >> .next/standalone/.env
 
           # Prepend thread bounds directly to standalone server.js
           sed -i '1s/^/process.env.UV_THREADPOOL_SIZE = "1"; process.env.TOKIO_WORKER_THREADS = "1"; process.env.DOTENV_CONFIG_QUIET = "true";\n/' .next/standalone/server.js

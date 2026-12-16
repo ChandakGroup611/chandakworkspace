@@ -1064,3 +1064,140 @@ export async function runAutomativeSopAnalysisAction(sopId: string): Promise<{
     results,
   };
 }
+
+export interface AuditAutomationHealth {
+  lastRunAt: string | null;
+  lastTriggeredBy: string | null;
+  lastExecutedCount: number;
+  lastFailedCount: number;
+  approvedTestsCount: number;
+  dueTestsCount: number;
+  totalRunsCount: number;
+  failedRunsCount: number;
+  openExceptionsCount: number;
+  aiProvider: "gemini" | "openai" | "none";
+  aiModel: string;
+}
+
+export async function getAuditAutomationHealthAction(): Promise<AuditAutomationHealth> {
+  await requireAudit("AUDIT_VIEW");
+  const nowIso = new Date().toISOString();
+
+  const [cronMetaRes, approvedRes, dueRes, runsRes, failedRunsRes, openExcRes] = await Promise.all([
+    supabaseAdmin
+      .from("core_module_settings")
+      .select("value_json, updated_at")
+      .eq("module_key", "audit_lens")
+      .eq("key", "cron_health")
+      .maybeSingle(),
+    supabaseAdmin
+      .from("audit_control_tests")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "APPROVED"),
+    supabaseAdmin
+      .from("audit_control_tests")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "APPROVED")
+      .or(`next_run_at.is.null,next_run_at.lte.${nowIso}`),
+    supabaseAdmin.from("audit_test_runs").select("id", { count: "exact", head: true }),
+    supabaseAdmin
+      .from("audit_test_runs")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "FAILED"),
+    supabaseAdmin
+      .from("audit_exceptions")
+      .select("id", { count: "exact", head: true })
+      .eq("state", "OPEN"),
+  ]);
+
+  const cronVal = (cronMetaRes.data?.value_json || {}) as {
+    last_run_at?: string;
+    triggered_by?: string;
+    executed_count?: number;
+    failed_count?: number;
+  };
+  const aiProvider: AuditAutomationHealth["aiProvider"] = process.env.GEMINI_API_KEY
+    ? "gemini"
+    : process.env.OPENAI_API_KEY
+      ? "openai"
+      : "none";
+  const aiModel =
+    aiProvider === "gemini"
+      ? process.env.GEMINI_MODEL || "gemini-3.5-flash-lite"
+      : aiProvider === "openai"
+        ? process.env.OPENAI_MODEL || "gpt-4o-mini"
+        : "none";
+
+  return {
+    lastRunAt: cronVal.last_run_at || cronMetaRes.data?.updated_at || null,
+    lastTriggeredBy: cronVal.triggered_by || null,
+    lastExecutedCount: Number(cronVal.executed_count || 0),
+    lastFailedCount: Number(cronVal.failed_count || 0),
+    approvedTestsCount: Number(approvedRes.count || 0),
+    dueTestsCount: Number(dueRes.count || 0),
+    totalRunsCount: Number(runsRes.count || 0),
+    failedRunsCount: Number(failedRunsRes.count || 0),
+    openExceptionsCount: Number(openExcRes.count || 0),
+    aiProvider,
+    aiModel,
+  };
+}
+
+export async function triggerAuditDueTestsAction(): Promise<{
+  success: boolean;
+  executedCount: number;
+  failedCount: number;
+  error?: string;
+}> {
+  const auth = await requireAudit("AUDIT_SETTINGS");
+  const nowIso = new Date().toISOString();
+  const { data: dueTests, error } = await supabaseAdmin
+    .from("audit_control_tests")
+    .select("id, rule_key")
+    .eq("status", "APPROVED")
+    .or(`next_run_at.is.null,next_run_at.lte.${nowIso}`)
+    .order("next_run_at", { ascending: true, nullsFirst: true })
+    .limit(100);
+
+  if (error) {
+    return { success: false, executedCount: 0, failedCount: 0, error: error.message };
+  }
+
+  let executed = 0;
+  let failed = 0;
+  for (const t of dueTests || []) {
+    const res = await executeApprovedControlTest(t.id, "MANUAL_HEALTH", {
+      id: auth.userId,
+      email: auth.email || `${auth.userId}@chandakgroup.local`,
+      name: auth.fullName,
+    });
+    executed += 1;
+    if (!res.ok) failed += 1;
+  }
+
+  const finishIso = new Date().toISOString();
+  await supabaseAdmin
+    .from("core_module_settings")
+    .upsert(
+      {
+        module_key: "audit_lens",
+        key: "cron_health",
+        value_json: {
+          last_run_at: finishIso,
+          triggered_by: "MANUAL_HEALTH",
+          executed_count: executed,
+          failed_count: failed,
+          ai_provider: process.env.GEMINI_API_KEY
+            ? "gemini"
+            : process.env.OPENAI_API_KEY
+              ? "openai"
+              : "none",
+        },
+        updated_at: finishIso,
+      },
+      { onConflict: "module_key,key" }
+    )
+    .then(() => undefined, () => undefined);
+
+  return { success: true, executedCount: executed, failedCount: failed };
+}

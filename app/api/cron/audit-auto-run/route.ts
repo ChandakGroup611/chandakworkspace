@@ -26,7 +26,7 @@ export async function GET(request: Request) {
     .eq("status", "APPROVED")
     .or(`next_run_at.is.null,next_run_at.lte.${nowIso}`)
     .order("next_run_at", { ascending: true, nullsFirst: true })
-    .limit(20);
+    .limit(100);
 
   if (error) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
@@ -38,9 +38,35 @@ export async function GET(request: Request) {
     results.push({ testId: t.id, ruleKey: t.rule_key, ...res });
   }
 
+  const failedCount = results.filter((r) => !r.ok).length;
+  await supabaseAdmin
+    .from("core_module_settings")
+    .upsert(
+      {
+        module_key: "audit_lens",
+        key: "cron_health",
+        value_json: {
+          last_run_at: nowIso,
+          triggered_by: "CRON",
+          executed_count: results.length,
+          failed_count: failedCount,
+          ai_provider: process.env.GEMINI_API_KEY
+            ? "gemini"
+            : process.env.OPENAI_API_KEY
+              ? "openai"
+              : "none",
+          sample_errors: results.filter((r) => !r.ok).slice(0, 5).map((r) => ({ ruleKey: r.ruleKey, error: r.error })),
+        },
+        updated_at: nowIso,
+      },
+      { onConflict: "module_key,key" }
+    )
+    .then(() => undefined, () => undefined);
+
   return NextResponse.json({
     success: true,
     executedCount: results.length,
+    failedCount,
     results,
   });
 }
