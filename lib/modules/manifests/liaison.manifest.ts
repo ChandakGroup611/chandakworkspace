@@ -17,11 +17,16 @@ const ALL = [
   "LIAISON_STAGE_UPDATE",
   "LIAISON_STAGE_DELETE",
   "LIAISON_STAGE_APPROVE",
-  // Tasks
+  // Tasks & Daily tracker
   "LIAISON_TASK_CREATE",
   "LIAISON_TASK_EDIT",
   "LIAISON_TASK_DELETE",
   "LIAISON_TASK_APPROVE",
+  "LIAISON_DAILY_TRACKER_VIEW",
+  "LIAISON_DAILY_TRACKER_CREATE",
+  "LIAISON_DAILY_TRACKER_APPROVE",
+  "LIAISON_EXTENSION_APPROVE",
+  "LIAISON_PERFORMANCE_VIEW",
   // Case registers
   "LIAISON_LETTER_CREATE",
   "LIAISON_LETTER_EDIT",
@@ -93,6 +98,13 @@ const liaisonManifest: ModuleManifest = {
     { code: "LIAISON_TASK_EDIT", name: "Edit tasks", category: "EDIT", description: "Executives edit tasks they own or co-own; others edit any task in scope" },
     { code: "LIAISON_TASK_DELETE", name: "Delete tasks", category: "DELETE", description: "Archive a task with a reason", isSensitive: true },
     { code: "LIAISON_TASK_APPROVE", name: "Approve tasks", category: "APPROVE", description: "Approve or reject tasks awaiting reviewer sign-off", isSensitive: true },
+
+    // Daily tracker, extensions & user performance
+    { code: "LIAISON_DAILY_TRACKER_VIEW", name: "View daily work tracker", category: "VIEW" },
+    { code: "LIAISON_DAILY_TRACKER_CREATE", name: "Log daily work and sub-tasks", category: "CREATE" },
+    { code: "LIAISON_DAILY_TRACKER_APPROVE", name: "Approve daily work sheets", category: "APPROVE", isSensitive: true },
+    { code: "LIAISON_EXTENSION_APPROVE", name: "Approve due date extension requests", category: "APPROVE", isSensitive: true },
+    { code: "LIAISON_PERFORMANCE_VIEW", name: "View user performance and workload", category: "VIEW" },
 
     // Letters register
     { code: "LIAISON_LETTER_CREATE", name: "Add letters", category: "CREATE" },
@@ -172,6 +184,25 @@ const liaisonManifest: ModuleManifest = {
             edit: ["LIAISON_TASK_EDIT"],
             delete: ["LIAISON_TASK_DELETE"],
             approve: ["LIAISON_TASK_APPROVE"],
+          },
+        },
+        {
+          code: "LIAISON_DAILY_TRACKER",
+          name: "Daily work tracker and due date extensions",
+          routePath: "/liaison/daily-tracker",
+          actions: {
+            view: ["LIAISON_DAILY_TRACKER_VIEW"],
+            create: ["LIAISON_DAILY_TRACKER_CREATE"],
+            edit: ["LIAISON_TASK_EDIT"],
+            approve: ["LIAISON_DAILY_TRACKER_APPROVE", "LIAISON_EXTENSION_APPROVE"],
+          },
+        },
+        {
+          code: "LIAISON_PERFORMANCE",
+          name: "User performance and workload",
+          routePath: "/liaison/performance",
+          actions: {
+            view: ["LIAISON_PERFORMANCE_VIEW"],
           },
         },
       ],
@@ -315,9 +346,11 @@ const liaisonManifest: ModuleManifest = {
     },
   ],
   defaultPolicies: {
-    STANDARD: ["LIAISON_VIEW"],
+    STANDARD: ["LIAISON_VIEW", "LIAISON_DAILY_TRACKER_VIEW"],
     LIAISON_EXECUTIVE: [
       "LIAISON_VIEW",
+      "LIAISON_DAILY_TRACKER_VIEW",
+      "LIAISON_DAILY_TRACKER_CREATE",
       "LIAISON_TASK_CREATE",
       "LIAISON_TASK_EDIT",
       "LIAISON_STAGE_UPDATE",
@@ -332,6 +365,11 @@ const liaisonManifest: ModuleManifest = {
     ],
     LIAISON_MANAGER: [
       "LIAISON_VIEW",
+      "LIAISON_DAILY_TRACKER_VIEW",
+      "LIAISON_DAILY_TRACKER_CREATE",
+      "LIAISON_DAILY_TRACKER_APPROVE",
+      "LIAISON_EXTENSION_APPROVE",
+      "LIAISON_PERFORMANCE_VIEW",
       "LIAISON_CASE_CREATE",
       "LIAISON_CASE_EDIT",
       "LIAISON_APPROVE",

@@ -505,6 +505,33 @@ assertPresent(
   "liaison scheduled report mailer must enforce evaluateEmailRecipients"
 );
 
+// 12. Liaison Daily Tracker, Global Status/Priority Masters & Performance Scope Guardrails
+assertPresent(
+  "lib/actions/liaison-daily.ts",
+  /getModuleScopedUsers\(["']LIAISON["']/,
+  "liaison-daily actions must resolve users strictly through LIAISON module scope"
+);
+assertAbsent(
+  "lib/actions/liaison-daily.ts",
+  /\.from\(["'](workspaces|sub_workspaces|tasks|subtasks)["']\)/,
+  "liaison-daily must never query TASK_WORKFLOW workspaces or tasks tables"
+);
+assertAbsent(
+  "lib/actions/liaison-daily.ts",
+  /\.from\(["']user_master["']\)(?![^\n]*\.eq\(["']id["'],\s*user\.id\))/,
+  "liaison-daily must never query global user_master pickers outside signed-in self lookup"
+);
+assertPresent(
+  "lib/actions/liaison-daily.ts",
+  /if\s*\(\s*!input\.extendOptIn\s*\)/,
+  "requestLiaisonDateExtension must enforce explicit extendOptIn checkbox"
+);
+assertPresent(
+  "lib/modules/manifests/liaison.manifest.ts",
+  /LIAISON_DAILY_TRACKER_VIEW[\s\S]*LIAISON_PERFORMANCE_VIEW/,
+  "liaison manifest must register LIAISON_DAILY_TRACKER_VIEW and LIAISON_PERFORMANCE_VIEW"
+);
+
 if (failures > 0) {
   console.error(`\n[RBAC CI Check] FAILED with ${failures} violation(s).`);
   process.exit(1);

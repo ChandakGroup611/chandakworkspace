@@ -1,0 +1,2230 @@
+"use server";
+
+/**
+ * Liaison Tracker: Daily Work Tracker, Sub-tasks, Global Status & Priority Masters,
+ * Approval Workflows, Approval-Gated Due Date Extensions, Extended Settings &
+ * Start-to-Due User Performance Scorecard.
+ *
+ * Strictly scoped to LIAISON (zero shared tables/code/scope with TASK_WORKFLOW).
+ * Existing Milestones & Timeline stay completely untouched; Daily Tracker links to them by ID.
+ */
+
+import { revalidatePath } from "next/cache";
+import { supabaseAdmin } from "@/lib/supabase/service_role";
+import { getSessionUser } from "@/lib/permissions/authorize";
+import { getModuleRole, isSuperAdmin } from "@/lib/permissions/module-access";
+import { getModuleScopedUsers } from "@/lib/permissions/module-users";
+import { canLiaison, type LiaisonPermission } from "@/lib/permissions/modules/liaison";
+import { addDaysYYYYMMDD, formatTenantDate, todayIST } from "@/lib/utils/date-utils";
+import { computeDateExtensionPayload } from "@/lib/utils/date-extension";
+import {
+  DEFAULT_EXTENDED_SETTINGS,
+  TASK_TYPES,
+  computeDateSla,
+  computeWorkloadBand,
+  diffCalendarDays,
+  type LiaisonApprovalRequest,
+  type LiaisonApprovalWorkflow,
+  type LiaisonDailyWorkRow,
+  type LiaisonExtendedSettings,
+  type LiaisonSubtaskRow,
+  type LiaisonTaskPriorityMaster,
+  type LiaisonTaskStatusMaster,
+  type MasterColorKey,
+  type StatusCategory,
+  type UserPerformanceRow,
+  type WorkflowApproverType,
+  type WorkflowTriggerType,
+} from "@/lib/liaison/constants";
+
+type Result<T = undefined> = { success: true; data: T } | { success: false; error: string };
+const ok = <T,>(data: T): Result<T> => ({ success: true, data });
+const fail = (error: string): Result<never> => ({ success: false, error });
+
+const EXT_SETTINGS_KEY = { module_key: "liaison", key: "extended_config" } as const;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const DAILY_PERMS: LiaisonPermission[] = [
+  "LIAISON_VIEW",
+  "LIAISON_DAILY_TRACKER_VIEW",
+  "LIAISON_DAILY_TRACKER_CREATE",
+  "LIAISON_DAILY_TRACKER_APPROVE",
+  "LIAISON_EXTENSION_APPROVE",
+  "LIAISON_PERFORMANCE_VIEW",
+  "LIAISON_TASK_CREATE",
+  "LIAISON_TASK_EDIT",
+  "LIAISON_TASK_APPROVE",
+  "LIAISON_CASE_EDIT",
+  "LIAISON_APPROVE",
+  "LIAISON_MASTERS_CREATE",
+  "LIAISON_MASTERS",
+  "LIAISON_MASTERS_DELETE",
+  "LIAISON_MANAGE",
+];
+
+interface DailyCtx {
+  userId: string;
+  name: string;
+  email: string;
+  roleName: string;
+  permissions: LiaisonPermission[];
+  projectIds: string[] | null;
+}
+
+async function loadDailyCtx(): Promise<DailyCtx | null> {
+  const user = await getSessionUser();
+  if (!user) return null;
+
+  const [role, superAdmin, profile] = await Promise.all([
+    getModuleRole(user.id, "LIAISON"),
+    isSuperAdmin(user.id),
+    supabaseAdmin.from("user_master").select("full_name, email").eq("id", user.id).maybeSingle(),
+  ]);
+  if (!role && !superAdmin) return null;
+  if (role?.scope?.type === "none") return null;
+
+  const granted: LiaisonPermission[] = [];
+  for (const p of DAILY_PERMS) {
+    if (await canLiaison(user.id, p)) granted.push(p);
+  }
+  if (!granted.includes("LIAISON_VIEW")) return null;
+
+  const scope = role?.scope;
+  const projectIds =
+    superAdmin || !scope || scope.type === "all" || !Array.isArray(scope.project_ids)
+      ? null
+      : scope.project_ids.map(String);
+
+  return {
+    userId: user.id,
+    name: (profile.data?.full_name as string) || user.email,
+    email: (profile.data?.email as string) || user.email,
+    roleName: role?.role_name || (superAdmin ? "Super admin" : "Liaison viewer"),
+    permissions: granted,
+    projectIds,
+  };
+}
+
+function hasPerm(ctx: DailyCtx, p: LiaisonPermission): boolean {
+  return ctx.permissions.includes(p) || ctx.permissions.includes("LIAISON_MANAGE");
+}
+
+function inScope(ctx: DailyCtx, projectId: string | null | undefined): boolean {
+  if (!projectId) return false;
+  return ctx.projectIds === null || ctx.projectIds.includes(String(projectId));
+}
+
+async function notifyDaily(
+  userIds: (string | null | undefined)[],
+  actorId: string,
+  title: string,
+  message: string,
+  link: string,
+  eventCode: string
+) {
+  const to = Array.from(new Set(userIds.filter((u): u is string => !!u && u !== actorId)));
+  if (!to.length) return;
+  try {
+    const [{ dispatchNotification }, { data: s }] = await Promise.all([
+      import("@/lib/actions/notifications"),
+      supabaseAdmin.from("liaison_settings").select("email_alerts").eq("id", 1).maybeSingle(),
+    ]);
+    const emailAlerts = Boolean(s?.email_alerts);
+    await Promise.all(
+      to.map((u) => dispatchNotification(u, title, message, link, "LIAISON", eventCode, { _disableEmail: !emailAlerts }))
+    );
+  } catch (e) {
+    console.warn("[liaison-daily] notification not sent:", e);
+  }
+}
+
+async function readExtendedSettingsRaw(): Promise<LiaisonExtendedSettings> {
+  const { data } = await supabaseAdmin
+    .from("core_module_settings")
+    .select("value_json")
+    .eq("module_key", EXT_SETTINGS_KEY.module_key)
+    .eq("key", EXT_SETTINGS_KEY.key)
+    .maybeSingle();
+  const raw = (data?.value_json || {}) as Partial<LiaisonExtendedSettings>;
+  return {
+    require_extension_approval: raw.require_extension_approval ?? DEFAULT_EXTENDED_SETTINGS.require_extension_approval,
+    require_daily_signoff: raw.require_daily_signoff ?? DEFAULT_EXTENDED_SETTINGS.require_daily_signoff,
+    user_capacity: Math.max(1, Math.min(25, Number(raw.user_capacity || DEFAULT_EXTENDED_SETTINGS.user_capacity))),
+    exclude_off_days_from_sla: raw.exclude_off_days_from_sla ?? DEFAULT_EXTENDED_SETTINGS.exclude_off_days_from_sla,
+    lock_baseline_dates: raw.lock_baseline_dates ?? DEFAULT_EXTENDED_SETTINGS.lock_baseline_dates,
+    daily_reminder: raw.daily_reminder ?? DEFAULT_EXTENDED_SETTINGS.daily_reminder,
+    daily_cutoff: String(raw.daily_cutoff || DEFAULT_EXTENDED_SETTINGS.daily_cutoff),
+    sla_breach_alerts: raw.sla_breach_alerts ?? DEFAULT_EXTENDED_SETTINGS.sla_breach_alerts,
+  };
+}
+
+export async function getLiaisonExtendedSettings(): Promise<Result<LiaisonExtendedSettings>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  return ok(await readExtendedSettingsRaw());
+}
+
+export async function saveLiaisonExtendedSettings(
+  patch: Partial<LiaisonExtendedSettings>
+): Promise<Result<LiaisonExtendedSettings>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_MANAGE")) return fail("Only a Liaison admin can update settings.");
+
+  const cur = await readExtendedSettingsRaw();
+  const next: LiaisonExtendedSettings = {
+    require_extension_approval:
+      patch.require_extension_approval !== undefined ? Boolean(patch.require_extension_approval) : cur.require_extension_approval,
+    require_daily_signoff:
+      patch.require_daily_signoff !== undefined ? Boolean(patch.require_daily_signoff) : cur.require_daily_signoff,
+    user_capacity:
+      patch.user_capacity !== undefined ? Math.max(1, Math.min(25, Math.round(Number(patch.user_capacity) || 4))) : cur.user_capacity,
+    exclude_off_days_from_sla:
+      patch.exclude_off_days_from_sla !== undefined ? Boolean(patch.exclude_off_days_from_sla) : cur.exclude_off_days_from_sla,
+    lock_baseline_dates:
+      patch.lock_baseline_dates !== undefined ? Boolean(patch.lock_baseline_dates) : cur.lock_baseline_dates,
+    daily_reminder: patch.daily_reminder !== undefined ? Boolean(patch.daily_reminder) : cur.daily_reminder,
+    daily_cutoff: patch.daily_cutoff ? String(patch.daily_cutoff).slice(0, 5) : cur.daily_cutoff,
+    sla_breach_alerts: patch.sla_breach_alerts !== undefined ? Boolean(patch.sla_breach_alerts) : cur.sla_breach_alerts,
+  };
+
+  const { error } = await supabaseAdmin
+    .from("core_module_settings")
+    .upsert(
+      { ...EXT_SETTINGS_KEY, value_json: next, updated_by: ctx.userId, updated_at: new Date().toISOString() },
+      { onConflict: "module_key,key" }
+    );
+  if (error) return fail(error.message);
+
+  revalidatePath("/liaison/settings");
+  revalidatePath("/liaison/performance");
+  revalidatePath("/liaison/daily-tracker");
+  return ok(next);
+}
+
+/* ------------------------------------------------------------------ */
+/* Global Status & Priority Masters                                    */
+/* ------------------------------------------------------------------ */
+
+export async function listLiaisonStatusMaster(): Promise<Result<LiaisonTaskStatusMaster[]>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  const { data, error } = await supabaseAdmin
+    .from("liaison_task_statuses")
+    .select("*")
+    .eq("is_deleted", false)
+    .order("sort_order", { ascending: true })
+    .order("name", { ascending: true });
+  if (error) return fail(error.message);
+  return ok((data || []) as LiaisonTaskStatusMaster[]);
+}
+
+export async function saveLiaisonStatusMaster(
+  input: {
+    name: string;
+    code?: string;
+    category: StatusCategory;
+    color: MasterColorKey;
+    sort_order?: number;
+    is_default?: boolean;
+    is_active?: boolean;
+  },
+  id?: string
+): Promise<Result<{ id: string }>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, id ? "LIAISON_MASTERS" : "LIAISON_MASTERS_CREATE")) {
+    return fail("Your role cannot change masters.");
+  }
+
+  const name = String(input.name || "").trim();
+  if (!name) return fail("Add a status name.");
+  const code = String(input.code || name)
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  if (!code) return fail("Add a valid status code.");
+
+  const validCats: StatusCategory[] = ["Open", "In progress", "Waiting", "On hold", "Done", "Dropped"];
+  const validColors: MasterColorKey[] = ["slate", "sky", "amber", "indigo", "rose", "emerald"];
+  if (!validCats.includes(input.category)) return fail("Choose a valid category.");
+  if (!validColors.includes(input.color)) return fail("Choose a valid color.");
+
+  if (input.is_default) {
+    await supabaseAdmin.from("liaison_task_statuses").update({ is_default: false }).eq("is_deleted", false);
+  }
+
+  const row = {
+    name,
+    code,
+    category: input.category,
+    color: input.color,
+    sort_order: Math.max(1, Number(input.sort_order || 1)),
+    is_default: Boolean(input.is_default),
+    is_active: input.is_active !== false,
+    updated_at: new Date().toISOString(),
+  };
+
+  if (id) {
+    const { data: existing } = await supabaseAdmin
+      .from("liaison_task_statuses")
+      .select("name")
+      .eq("id", id)
+      .eq("is_deleted", false)
+      .maybeSingle();
+    const { error } = await supabaseAdmin.from("liaison_task_statuses").update(row).eq("id", id).eq("is_deleted", false);
+    if (error) return fail(error.code === "23505" ? "Status name or code already exists." : error.message);
+    if (existing && existing.name !== name) {
+      await Promise.all([
+        supabaseAdmin.from("liaison_tasks").update({ status: name }).eq("status_id", id),
+        supabaseAdmin.from("liaison_daily_work_logs").update({ status: name }).eq("status_id", id),
+      ]);
+    }
+    revalidatePath("/liaison");
+    return ok({ id });
+  }
+
+  const { data, error } = await supabaseAdmin
+    .from("liaison_task_statuses")
+    .insert({ ...row, created_by: ctx.userId })
+    .select("id")
+    .single();
+  if (error) return fail(error.code === "23505" ? "Status name or code already exists." : error.message);
+  revalidatePath("/liaison");
+  return ok({ id: data.id });
+}
+
+export async function archiveLiaisonStatusMaster(id: string): Promise<Result<{ id: string }>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_MASTERS_DELETE")) return fail("Your role cannot archive masters.");
+  const { count } = await supabaseAdmin
+    .from("liaison_tasks")
+    .select("id", { count: "exact", head: true })
+    .eq("status_id", id)
+    .eq("is_deleted", false);
+  if ((count || 0) > 0) return fail(`This status is used by ${count} active task(s).`);
+
+  const { error } = await supabaseAdmin
+    .from("liaison_task_statuses")
+    .update({ is_deleted: true, is_active: false, updated_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) return fail(error.message);
+  revalidatePath("/liaison");
+  return ok({ id });
+}
+
+export async function listLiaisonPriorityMaster(): Promise<Result<LiaisonTaskPriorityMaster[]>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  const { data, error } = await supabaseAdmin
+    .from("liaison_task_priorities")
+    .select("*")
+    .eq("is_deleted", false)
+    .order("sort_order", { ascending: true })
+    .order("name", { ascending: true });
+  if (error) return fail(error.message);
+  return ok((data || []) as LiaisonTaskPriorityMaster[]);
+}
+
+export async function saveLiaisonPriorityMaster(
+  input: {
+    name: string;
+    code?: string;
+    color: MasterColorKey;
+    default_sla_days: number;
+    sort_order?: number;
+    is_default?: boolean;
+    is_active?: boolean;
+  },
+  id?: string
+): Promise<Result<{ id: string }>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, id ? "LIAISON_MASTERS" : "LIAISON_MASTERS_CREATE")) {
+    return fail("Your role cannot change masters.");
+  }
+
+  const name = String(input.name || "").trim();
+  if (!name) return fail("Add a priority name.");
+  const code = String(input.code || name)
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  const slaDays = Math.max(1, Math.min(365, Math.round(Number(input.default_sla_days || 5))));
+  const validColors: MasterColorKey[] = ["slate", "sky", "amber", "indigo", "rose", "emerald"];
+  if (!validColors.includes(input.color)) return fail("Choose a valid color.");
+
+  if (input.is_default) {
+    await supabaseAdmin.from("liaison_task_priorities").update({ is_default: false }).eq("is_deleted", false);
+  }
+
+  const row = {
+    name,
+    code,
+    color: input.color,
+    default_sla_days: slaDays,
+    sort_order: Math.max(1, Number(input.sort_order || 1)),
+    is_default: Boolean(input.is_default),
+    is_active: input.is_active !== false,
+    updated_at: new Date().toISOString(),
+  };
+
+  if (id) {
+    const { data: existing } = await supabaseAdmin
+      .from("liaison_task_priorities")
+      .select("name")
+      .eq("id", id)
+      .eq("is_deleted", false)
+      .maybeSingle();
+    const { error } = await supabaseAdmin.from("liaison_task_priorities").update(row).eq("id", id).eq("is_deleted", false);
+    if (error) return fail(error.code === "23505" ? "Priority name or code already exists." : error.message);
+    if (existing && existing.name !== name) {
+      await Promise.all([
+        supabaseAdmin.from("liaison_tasks").update({ priority: name }).eq("priority_id", id),
+        supabaseAdmin.from("liaison_daily_work_logs").update({ priority: name }).eq("priority_id", id),
+      ]);
+    }
+    revalidatePath("/liaison");
+    return ok({ id });
+  }
+
+  const { data, error } = await supabaseAdmin
+    .from("liaison_task_priorities")
+    .insert({ ...row, created_by: ctx.userId })
+    .select("id")
+    .single();
+  if (error) return fail(error.code === "23505" ? "Priority name or code already exists." : error.message);
+  revalidatePath("/liaison");
+  return ok({ id: data.id });
+}
+
+export async function archiveLiaisonPriorityMaster(id: string): Promise<Result<{ id: string }>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_MASTERS_DELETE")) return fail("Your role cannot archive masters.");
+  const { count } = await supabaseAdmin
+    .from("liaison_tasks")
+    .select("id", { count: "exact", head: true })
+    .eq("priority_id", id)
+    .eq("is_deleted", false);
+  if ((count || 0) > 0) return fail(`This priority is used by ${count} active task(s).`);
+
+  const { error } = await supabaseAdmin
+    .from("liaison_task_priorities")
+    .update({ is_deleted: true, is_active: false, updated_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) return fail(error.message);
+  revalidatePath("/liaison");
+  return ok({ id });
+}
+
+/* ------------------------------------------------------------------ */
+/* Approval Workflows                                                  */
+/* ------------------------------------------------------------------ */
+
+export async function listLiaisonWorkflows(): Promise<Result<LiaisonApprovalWorkflow[]>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+
+  const { data: wfs, error } = await supabaseAdmin
+    .from("liaison_approval_workflows")
+    .select("*, project:liaison_projects(name)")
+    .eq("is_deleted", false)
+    .order("created_at", { ascending: true });
+  if (error) return fail(error.message);
+
+  const ids = (wfs || []).map((w) => String(w.id));
+  const { data: steps } = ids.length
+    ? await supabaseAdmin
+        .from("liaison_approval_workflow_steps")
+        .select("*, specific_user:user_master(full_name)")
+        .in("workflow_id", ids)
+        .order("seq", { ascending: true })
+    : { data: [] as Record<string, unknown>[] };
+
+  const stepMap = new Map<string, LiaisonApprovalWorkflow["steps"]>();
+  for (const s of (steps || []) as Record<string, unknown>[]) {
+    const wid = String(s.workflow_id);
+    const list = stepMap.get(wid) || [];
+    const su = Array.isArray(s.specific_user) ? s.specific_user[0] : s.specific_user;
+    list.push({
+      id: String(s.id),
+      seq: Number(s.seq),
+      approver_type: s.approver_type as WorkflowApproverType,
+      specific_user_id: s.specific_user_id ? String(s.specific_user_id) : null,
+      specific_user_name: (su as { full_name?: string } | null)?.full_name || null,
+      step_label: String(s.step_label),
+    });
+    stepMap.set(wid, list);
+  }
+
+  return ok(
+    (wfs || [])
+      .filter((w) => !w.project_id || inScope(ctx, String(w.project_id)))
+      .map((w) => {
+        const proj = Array.isArray(w.project) ? w.project[0] : w.project;
+        return {
+          id: String(w.id),
+          name: String(w.name),
+          trigger_type: w.trigger_type as WorkflowTriggerType,
+          project_id: w.project_id ? String(w.project_id) : null,
+          project_name: (proj as { name?: string } | null)?.name || null,
+          is_active: Boolean(w.is_active),
+          steps: stepMap.get(String(w.id)) || [],
+        };
+      })
+  );
+}
+
+export async function saveLiaisonWorkflow(
+  input: {
+    name: string;
+    trigger_type: WorkflowTriggerType;
+    project_id?: string | null;
+    steps: { approver_type: WorkflowApproverType; specific_user_id?: string | null; step_label?: string }[];
+  },
+  id?: string
+): Promise<Result<{ id: string }>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_MANAGE")) return fail("Only a Liaison admin can change approval workflows.");
+
+  const name = String(input.name || "").trim();
+  if (!name) return fail("Add a workflow name.");
+  if (!["DUE_DATE_EXTENSION", "TASK_COMPLETION", "DAILY_SIGNOFF"].includes(input.trigger_type)) {
+    return fail("Choose a workflow trigger.");
+  }
+  if (!input.steps?.length) return fail("Add at least one approval step.");
+
+  const projectId = input.project_id && UUID_RE.test(input.project_id) ? input.project_id : null;
+  if (projectId && !inScope(ctx, projectId)) return fail("Invalid project scope.");
+
+  // Enforce strict LIAISON user scope on specific_user_id approvers
+  const specificIds = input.steps
+    .filter((s) => s.approver_type === "SPECIFIC_USER" && s.specific_user_id)
+    .map((s) => String(s.specific_user_id));
+  if (specificIds.length) {
+    const allowed = new Set(
+      (await getModuleScopedUsers("LIAISON", { includeSuperAdmins: true, entityScope: projectId ? { projectId } : undefined })).map((u) => u.id)
+    );
+    if (specificIds.some((uid) => !allowed.has(uid))) {
+      return fail("Specific approver must have active Liaison access for this project.");
+    }
+  }
+
+  let workflowId = id;
+  if (workflowId) {
+    const { error } = await supabaseAdmin
+      .from("liaison_approval_workflows")
+      .update({ name, trigger_type: input.trigger_type, project_id: projectId, updated_at: new Date().toISOString() })
+      .eq("id", workflowId)
+      .eq("is_deleted", false);
+    if (error) return fail(error.message);
+    await supabaseAdmin.from("liaison_approval_workflow_steps").delete().eq("workflow_id", workflowId);
+  } else {
+    const { data, error } = await supabaseAdmin
+      .from("liaison_approval_workflows")
+      .insert({ name, trigger_type: input.trigger_type, project_id: projectId, created_by: ctx.userId })
+      .select("id")
+      .single();
+    if (error) return fail(error.message);
+    workflowId = data.id;
+  }
+
+  const labelFallback: Record<WorkflowApproverType, string> = {
+    LIAISON_MANAGER: "Liaison manager",
+    PROJECT_HEAD: "Project head",
+    LIAISON_MANAGEMENT: "Management",
+    SPECIFIC_USER: "Named approver",
+  };
+  const stepRows = input.steps.map((s, idx) => ({
+    workflow_id: workflowId!,
+    seq: idx + 1,
+    approver_type: s.approver_type,
+    specific_user_id: s.approver_type === "SPECIFIC_USER" && s.specific_user_id ? s.specific_user_id : null,
+    step_label: (s.step_label || "").trim() || `L${idx + 1} · ${labelFallback[s.approver_type]}`,
+  }));
+  const { error: stepErr } = await supabaseAdmin.from("liaison_approval_workflow_steps").insert(stepRows);
+  if (stepErr) return fail(stepErr.message);
+
+  revalidatePath("/liaison/settings");
+  return ok({ id: workflowId! });
+}
+
+export async function archiveLiaisonWorkflow(id: string): Promise<Result<{ id: string }>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_MANAGE")) return fail("Only a Liaison admin can remove workflows.");
+  const { error } = await supabaseAdmin
+    .from("liaison_approval_workflows")
+    .update({ is_deleted: true, is_active: false, updated_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) return fail(error.message);
+  revalidatePath("/liaison/settings");
+  return ok({ id });
+}
+
+/** Resolves the active workflow + first concrete approver for a trigger and project. */
+async function resolveWorkflowAndSteps(trigger: WorkflowTriggerType, projectId: string | null) {
+  const { data: candidates } = await supabaseAdmin
+    .from("liaison_approval_workflows")
+    .select("*")
+    .eq("trigger_type", trigger)
+    .eq("is_deleted", false)
+    .eq("is_active", true)
+    .order("created_at", { ascending: false });
+
+  const exact = projectId ? (candidates || []).find((w) => w.project_id === projectId) : null;
+  const fallback = (candidates || []).find((w) => !w.project_id);
+  const wf = exact || fallback || null;
+
+  if (!wf) {
+    return {
+      workflowId: null,
+      steps: [{ seq: 1, approver_type: "LIAISON_MANAGER" as WorkflowApproverType, specific_user_id: null, step_label: "L1 · Liaison manager" }],
+    };
+  }
+  const { data: stepRows } = await supabaseAdmin
+    .from("liaison_approval_workflow_steps")
+    .select("*")
+    .eq("workflow_id", wf.id)
+    .order("seq", { ascending: true });
+
+  const steps = (stepRows || []).length
+    ? (stepRows || []).map((s) => ({
+        seq: Number(s.seq),
+        approver_type: s.approver_type as WorkflowApproverType,
+        specific_user_id: s.specific_user_id ? String(s.specific_user_id) : null,
+        step_label: String(s.step_label),
+      }))
+    : [{ seq: 1, approver_type: "LIAISON_MANAGER" as WorkflowApproverType, specific_user_id: null, step_label: "L1 · Liaison manager" }];
+
+  return { workflowId: String(wf.id), steps };
+}
+
+async function resolveApproverUserId(
+  approverType: WorkflowApproverType,
+  specificUserId: string | null,
+  projectId: string | null,
+  requesterId: string
+): Promise<string | null> {
+  if (approverType === "SPECIFIC_USER" && specificUserId) return specificUserId;
+  if (approverType === "PROJECT_HEAD" && projectId) {
+    const { data: proj } = await supabaseAdmin
+      .from("liaison_projects")
+      .select("project_head_id")
+      .eq("id", projectId)
+      .maybeSingle();
+    if (proj?.project_head_id && proj.project_head_id !== requesterId) return String(proj.project_head_id);
+  }
+  const scoped = await getModuleScopedUsers("LIAISON", {
+    includeSuperAdmins: true,
+    entityScope: projectId ? { projectId } : undefined,
+  });
+  const targetRole = approverType === "LIAISON_MANAGEMENT" ? "LIAISON_MANAGEMENT" : "LIAISON_MANAGER";
+  const match = scoped.find((u) => u.role_code === targetRole && u.id !== requesterId);
+  if (match) return match.id;
+  const fallbackAdmin = scoped.find((u) => ["LIAISON_ADMIN", "LIAISON_MANAGEMENT", "LIAISON_MANAGER"].includes(u.role_code || "") && u.id !== requesterId);
+  return fallbackAdmin?.id || null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Daily Work Tracker & Sub-Tasks                                      */
+/* ------------------------------------------------------------------ */
+
+export interface DailyTrackerData {
+  today: string;
+  selectedDate: string;
+  logs: LiaisonDailyWorkRow[];
+  statuses: LiaisonTaskStatusMaster[];
+  priorities: LiaisonTaskPriorityMaster[];
+  projects: { id: string; code: string; name: string }[];
+  subProjects: { id: string; project_id: string; name: string }[];
+  people: { id: string; name: string; roleCode: string | null; projectIds: string[] | null }[];
+  canCreate: boolean;
+  canApproveDaily: boolean;
+  canApproveExtension: boolean;
+}
+
+export async function getDailyTrackerData(dateParam?: string): Promise<Result<DailyTrackerData>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_VIEW")) return fail("Your role cannot view Daily Tracker.");
+
+  const today = todayIST();
+  const selectedDate = dateParam && DATE_RE.test(dateParam) ? dateParam : today;
+
+  let projQ = supabaseAdmin.from("liaison_projects").select("id, code, name").eq("is_deleted", false).order("name");
+  if (ctx.projectIds) projQ = projQ.in("id", ctx.projectIds.length ? ctx.projectIds : ["00000000-0000-0000-0000-000000000000"]);
+
+  const [{ data: projRows }, statusesRes, prioritiesRes, scopedUsers] = await Promise.all([
+    projQ,
+    listLiaisonStatusMaster(),
+    listLiaisonPriorityMaster(),
+    getModuleScopedUsers("LIAISON", { includeSuperAdmins: true }),
+  ]);
+
+  const projects = (projRows || []) as { id: string; code: string; name: string }[];
+  const projectIds = projects.map((p) => p.id);
+  const statuses = statusesRes.success ? statusesRes.data : [];
+  const priorities = prioritiesRes.success ? prioritiesRes.data : [];
+
+  const none = ["00000000-0000-0000-0000-000000000000"];
+  const [{ data: subRows }, { data: rawLogs }, { data: activeTasks }, { data: pendingExts }] = await Promise.all([
+    supabaseAdmin.from("liaison_sub_projects").select("id, project_id, name").eq("is_deleted", false).in("project_id", projectIds.length ? projectIds : none).order("name"),
+    supabaseAdmin
+      .from("liaison_daily_work_logs")
+      .select(
+        "*, user:user_master!liaison_daily_work_logs_user_id_fkey(full_name), project:liaison_projects(name), sub_project:liaison_sub_projects(name), task:liaison_tasks(task_no, status, status_id, priority, priority_id, start_date, due_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, completed_at), kase:liaison_cases(case_no), stage:liaison_case_stages(seq, name)"
+      )
+      .eq("is_deleted", false)
+      .eq("log_date", selectedDate)
+      .in("project_id", projectIds.length ? projectIds : none)
+      .order("created_at", { ascending: false }),
+    // Also surface open tasks scheduled on selectedDate that don't have a manual log entry yet (zero double work)
+    supabaseAdmin
+      .from("liaison_tasks")
+      .select(
+        "id, task_no, title, task_type, status, status_id, priority, priority_id, project_id, sub_project_id, case_id, stage_id, owner_id, co_owner_ids, created_by, start_date, due_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, completed_at, approval_status, parent_task_id, owner:user_master!liaison_tasks_owner_id_fkey(full_name), project:liaison_projects(name), sub_project:liaison_sub_projects(name), kase:liaison_cases(case_no), stage:liaison_case_stages(seq, name)"
+      )
+      .eq("is_deleted", false)
+      .is("parent_task_id", null)
+      .in("project_id", projectIds.length ? projectIds : none)
+      .order("due_date", { ascending: true })
+      .limit(500),
+    supabaseAdmin
+      .from("liaison_approval_requests")
+      .select("task_id")
+      .eq("request_type", "DUE_DATE_EXTENSION")
+      .eq("status", "Pending"),
+  ]);
+
+  const statusById = new Map(statuses.map((s) => [s.id, s]));
+  const statusByName = new Map(statuses.map((s) => [s.name.toLowerCase(), s]));
+  const prioById = new Map(priorities.map((p) => [p.id, p]));
+  const prioByName = new Map(priorities.map((p) => [p.name.toLowerCase(), p]));
+  const pendingExtTaskIds = new Set((pendingExts || []).map((r) => String(r.task_id)).filter(Boolean));
+
+  // Sub-task counts across visible parent tasks
+  const parentTaskIds = Array.from(
+    new Set([
+      ...((rawLogs || []).map((l) => l.task_id).filter(Boolean) as string[]),
+      ...((activeTasks || []).map((t) => String(t.id))),
+    ])
+  );
+  const { data: childSubtasks } = parentTaskIds.length
+    ? await supabaseAdmin
+        .from("liaison_tasks")
+        .select("parent_task_id, status")
+        .eq("is_deleted", false)
+        .in("parent_task_id", parentTaskIds)
+    : { data: [] as { parent_task_id: string; status: string }[] };
+
+  const subCountMap = new Map<string, { total: number; done: number }>();
+  for (const st of (childSubtasks || []) as { parent_task_id: string; status: string }[]) {
+    const pid = String(st.parent_task_id);
+    const cur = subCountMap.get(pid) || { total: 0, done: 0 };
+    cur.total += 1;
+    if (st.status === "Done" || statusByName.get(st.status.toLowerCase())?.category === "Done") cur.done += 1;
+    subCountMap.set(pid, cur);
+  }
+
+  const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
+  const canEditAny = hasPerm(ctx, "LIAISON_CASE_EDIT") || hasPerm(ctx, "LIAISON_MANAGE");
+  const canEditOwn = hasPerm(ctx, "LIAISON_TASK_EDIT") || hasPerm(ctx, "LIAISON_DAILY_TRACKER_CREATE");
+
+  const loggedTaskIds = new Set<string>();
+  const rows: LiaisonDailyWorkRow[] = [];
+
+  for (const r of (rawLogs || []) as Record<string, unknown>[]) {
+    const tid = r.task_id ? String(r.task_id) : null;
+    if (tid) loggedTaskIds.add(tid);
+
+    const linkedTask = one<Record<string, unknown>>(r.task as Record<string, unknown> | Record<string, unknown>[] | null);
+    const effStatus = String((linkedTask?.status as string) || r.status || "Open");
+    const effStatusId = (linkedTask?.status_id as string) || (r.status_id as string) || null;
+    const effPrio = String((linkedTask?.priority as string) || r.priority || "Medium");
+    const effPrioId = (linkedTask?.priority_id as string) || (r.priority_id as string) || null;
+
+    const stMeta = (effStatusId ? statusById.get(effStatusId) : null) || statusByName.get(effStatus.toLowerCase());
+    const prMeta = (effPrioId ? prioById.get(effPrioId) : null) || prioByName.get(effPrio.toLowerCase());
+    const isDone = stMeta?.category === "Done" || effStatus === "Done";
+
+    const startDate = String((linkedTask?.start_date as string) || r.start_date || selectedDate);
+    const dueDate = String((linkedTask?.due_date as string) || r.due_date || selectedDate);
+    const origEnd = (linkedTask?.original_end_date as string | null) ?? (r.original_end_date as string | null);
+    const extDays = Number((linkedTask?.extended_days as number) ?? r.extended_days ?? 0);
+    const compAt = ((linkedTask?.completed_at as string | null) ?? (r.completed_at as string | null))?.slice(0, 10) || null;
+
+    const sla = computeDateSla({
+      startDate,
+      dueDate,
+      originalEndDate: origEnd,
+      extendedDays: extDays,
+      completedDate: compAt,
+      isDone,
+      today,
+    });
+    const subStats = tid ? subCountMap.get(tid) || { total: 0, done: 0 } : { total: 0, done: 0 };
+    const uObj = one(r.user as { full_name?: string } | null);
+    const pObj = one(r.project as { name?: string } | null);
+    const spObj = one(r.sub_project as { name?: string } | null);
+    const kObj = one(r.kase as { case_no?: string } | null);
+    const sgObj = one(r.stage as { seq?: number; name?: string } | null);
+    const ownerId = String(r.user_id);
+
+    rows.push({
+      id: String(r.id),
+      log_no: Number(r.log_no || 0),
+      log_date: String(r.log_date),
+      user_id: ownerId,
+      user_name: uObj?.full_name || "—",
+      project_id: String(r.project_id),
+      project_name: pObj?.name || "—",
+      sub_project_id: r.sub_project_id ? String(r.sub_project_id) : null,
+      sub_project_name: spObj?.name || null,
+      task_id: tid,
+      task_no: linkedTask?.task_no ? Number(linkedTask.task_no) : null,
+      case_id: r.case_id ? String(r.case_id) : null,
+      case_no: kObj?.case_no || null,
+      stage_id: r.stage_id ? String(r.stage_id) : null,
+      stage_seq: sgObj?.seq !== undefined ? Number(sgObj.seq) : null,
+      stage_name: sgObj?.name || null,
+      activity_title: String(r.activity_title),
+      activity_type: String(r.activity_type || "Other"),
+      status: stMeta?.name || effStatus,
+      status_id: stMeta?.id || effStatusId,
+      status_color: stMeta?.color || "slate",
+      status_category: stMeta?.category || "Open",
+      priority: prMeta?.name || effPrio,
+      priority_id: prMeta?.id || effPrioId,
+      priority_color: prMeta?.color || "amber",
+      start_date: startDate,
+      due_date: dueDate,
+      original_start_date: (linkedTask?.original_start_date as string | null) ?? (r.original_start_date as string | null),
+      original_end_date: origEnd,
+      extended_start_date: (linkedTask?.extended_start_date as string | null) ?? (r.extended_start_date as string | null),
+      extended_end_date: (linkedTask?.extended_end_date as string | null) ?? (r.extended_end_date as string | null),
+      extended_days: extDays,
+      extension_count: Number((linkedTask?.extension_count as number) ?? r.extension_count ?? 0),
+      completed_at: compAt,
+      approval_status: (r.approval_status as LiaisonDailyWorkRow["approval_status"]) || "Draft",
+      approval_request_id: r.approval_request_id ? String(r.approval_request_id) : null,
+      notes: r.notes ? String(r.notes) : null,
+      subtask_count: subStats.total,
+      subtask_done_count: subStats.done,
+      sla_label: sla.label,
+      tat_days: sla.tatDays,
+      plan_days: sla.planDays,
+      can_edit: canEditAny || (canEditOwn && ownerId === ctx.userId),
+      has_pending_extension: tid ? pendingExtTaskIds.has(tid) : false,
+    });
+  }
+
+  // Surface active Liaison tasks active across selectedDate (or overdue on today) so milestone tasks connect automatically
+  for (const t of (activeTasks || []) as Record<string, unknown>[]) {
+    const tid = String(t.id);
+    if (loggedTaskIds.has(tid)) continue;
+
+    const stStr = String(t.status || "Open");
+    const stMeta = (t.status_id ? statusById.get(String(t.status_id)) : null) || statusByName.get(stStr.toLowerCase());
+    const prMeta = (t.priority_id ? prioById.get(String(t.priority_id)) : null) || prioByName.get(String(t.priority || "Medium").toLowerCase());
+    const isDone = stMeta?.category === "Done" || stStr === "Done";
+
+    const startStr = String(t.start_date || t.due_date);
+    const dueStr = String(t.due_date);
+    const compDate = t.completed_at ? String(t.completed_at).slice(0, 10) : null;
+
+    const isRelevantOnDate = isDone
+      ? compDate === selectedDate
+      : (startStr <= selectedDate && dueStr >= selectedDate) || (selectedDate === today && dueStr < today);
+    if (!isRelevantOnDate) continue;
+
+    const ownerId = String(t.owner_id);
+    const coOwners = Array.isArray(t.co_owner_ids) ? (t.co_owner_ids as string[]) : [];
+    const sla = computeDateSla({
+      startDate: startStr,
+      dueDate: dueStr,
+      originalEndDate: t.original_end_date ? String(t.original_end_date) : null,
+      extendedDays: Number(t.extended_days || 0),
+      completedDate: compDate,
+      isDone,
+      today,
+    });
+    const subStats = subCountMap.get(tid) || { total: 0, done: 0 };
+    const uObj = one(t.owner as { full_name?: string } | null);
+    const pObj = one(t.project as { name?: string } | null);
+    const spObj = one(t.sub_project as { name?: string } | null);
+    const kObj = one(t.kase as { case_no?: string } | null);
+    const sgObj = one(t.stage as { seq?: number; name?: string } | null);
+
+    rows.push({
+      id: `task:${tid}`,
+      log_no: Number(t.task_no || 0),
+      log_date: selectedDate,
+      user_id: ownerId,
+      user_name: uObj?.full_name || "—",
+      project_id: String(t.project_id),
+      project_name: pObj?.name || "—",
+      sub_project_id: t.sub_project_id ? String(t.sub_project_id) : null,
+      sub_project_name: spObj?.name || null,
+      task_id: tid,
+      task_no: Number(t.task_no),
+      case_id: t.case_id ? String(t.case_id) : null,
+      case_no: kObj?.case_no || null,
+      stage_id: t.stage_id ? String(t.stage_id) : null,
+      stage_seq: sgObj?.seq !== undefined ? Number(sgObj.seq) : null,
+      stage_name: sgObj?.name || null,
+      activity_title: String(t.title),
+      activity_type: String(t.task_type || "Other"),
+      status: stMeta?.name || stStr,
+      status_id: stMeta?.id || (t.status_id ? String(t.status_id) : null),
+      status_color: stMeta?.color || "slate",
+      status_category: stMeta?.category || "Open",
+      priority: prMeta?.name || String(t.priority || "Medium"),
+      priority_id: prMeta?.id || (t.priority_id ? String(t.priority_id) : null),
+      priority_color: prMeta?.color || "amber",
+      start_date: startStr,
+      due_date: dueStr,
+      original_start_date: t.original_start_date ? String(t.original_start_date) : null,
+      original_end_date: t.original_end_date ? String(t.original_end_date) : null,
+      extended_start_date: t.extended_start_date ? String(t.extended_start_date) : null,
+      extended_end_date: t.extended_end_date ? String(t.extended_end_date) : null,
+      extended_days: Number(t.extended_days || 0),
+      extension_count: Number(t.extension_count || 0),
+      completed_at: compDate,
+      approval_status: (t.approval_status as LiaisonDailyWorkRow["approval_status"]) || "Draft",
+      approval_request_id: null,
+      notes: null,
+      subtask_count: subStats.total,
+      subtask_done_count: subStats.done,
+      sla_label: sla.label,
+      tat_days: sla.tatDays,
+      plan_days: sla.planDays,
+      can_edit: canEditAny || (canEditOwn && (ownerId === ctx.userId || t.created_by === ctx.userId || coOwners.includes(ctx.userId))),
+      has_pending_extension: pendingExtTaskIds.has(tid),
+    });
+  }
+
+  return ok({
+    today,
+    selectedDate,
+    logs: rows,
+    statuses,
+    priorities,
+    projects,
+    subProjects: ((subRows || []) as { id: string; project_id: string; name: string }[]),
+    people: scopedUsers.map((u) => {
+      const st = String(u.scope?.type || "all").toLowerCase();
+      return {
+        id: u.id,
+        name: u.full_name,
+        roleCode: u.role_code,
+        projectIds: st === "projects" && Array.isArray(u.scope?.project_ids) ? u.scope.project_ids.map(String) : null,
+      };
+    }),
+    canCreate: hasPerm(ctx, "LIAISON_DAILY_TRACKER_CREATE") || hasPerm(ctx, "LIAISON_TASK_CREATE"),
+    canApproveDaily: hasPerm(ctx, "LIAISON_DAILY_TRACKER_APPROVE") || hasPerm(ctx, "LIAISON_APPROVE"),
+    canApproveExtension: hasPerm(ctx, "LIAISON_EXTENSION_APPROVE") || hasPerm(ctx, "LIAISON_APPROVE"),
+  });
+}
+
+export async function createDailyActivity(input: {
+  title: string;
+  description?: string;
+  task_type: string;
+  project_id: string;
+  sub_project_id?: string | null;
+  case_id?: string | null;
+  stage_id?: string | null;
+  authority_id?: string | null;
+  owner_id: string;
+  co_owner_id?: string | null;
+  status_id?: string | null;
+  priority_id?: string | null;
+  start_date: string;
+  due_date: string;
+  log_date?: string;
+  subtasks?: { title: string; owner_id: string }[];
+}): Promise<Result<{ task_id: string; task_no: number; log_id: string }>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_CREATE") && !hasPerm(ctx, "LIAISON_TASK_CREATE")) {
+    return fail("Your role cannot log daily activities.");
+  }
+
+  const title = String(input.title || "").trim();
+  if (!title) return fail("Enter an activity title.");
+  if (!(TASK_TYPES as readonly string[]).includes(input.task_type)) return fail("Choose a valid activity type.");
+  if (!inScope(ctx, input.project_id)) return fail("You cannot log activities in this project.");
+  if (!DATE_RE.test(input.start_date) || !DATE_RE.test(input.due_date)) return fail("Enter valid start and due dates.");
+  if (input.due_date < input.start_date) return fail("Due date cannot be before start date.");
+
+  // Strict LIAISON project-scoped validation for Owner, Co-owner, Sub-task owners
+  const targetUserIds = Array.from(
+    new Set(
+      [input.owner_id, input.co_owner_id, ...(input.subtasks || []).map((s) => s.owner_id)].filter(Boolean) as string[]
+    )
+  );
+  const allowedUsers = new Set(
+    (await getModuleScopedUsers("LIAISON", { includeSuperAdmins: true, entityScope: { projectId: input.project_id } })).map((u) => u.id)
+  );
+  if (!targetUserIds.length || targetUserIds.some((uid) => !allowedUsers.has(uid))) {
+    return fail("All assignees must have Liaison Tracker access for this project.");
+  }
+
+  // Validate relational links belong to project
+  if (input.sub_project_id) {
+    const { data: sp } = await supabaseAdmin.from("liaison_sub_projects").select("project_id").eq("id", input.sub_project_id).maybeSingle();
+    if (!sp || sp.project_id !== input.project_id) return fail("Sub-project belongs to another project.");
+  }
+  if (input.case_id) {
+    const { data: cs } = await supabaseAdmin.from("liaison_cases").select("project_id").eq("id", input.case_id).maybeSingle();
+    if (!cs || cs.project_id !== input.project_id) return fail("Milestone belongs to another project.");
+  }
+  if (input.stage_id) {
+    const { data: sg } = await supabaseAdmin.from("liaison_case_stages").select("case_id").eq("id", input.stage_id).maybeSingle();
+    if (!sg || !input.case_id || sg.case_id !== input.case_id) return fail("Stage does not belong to the linked milestone.");
+  }
+
+  const [{ data: statusRow }, { data: prioRow }] = await Promise.all([
+    input.status_id
+      ? supabaseAdmin.from("liaison_task_statuses").select("id, name, category").eq("id", input.status_id).eq("is_deleted", false).maybeSingle()
+      : supabaseAdmin.from("liaison_task_statuses").select("id, name, category").eq("is_default", true).eq("is_deleted", false).maybeSingle(),
+    input.priority_id
+      ? supabaseAdmin.from("liaison_task_priorities").select("id, name").eq("id", input.priority_id).eq("is_deleted", false).maybeSingle()
+      : supabaseAdmin.from("liaison_task_priorities").select("id, name").eq("is_default", true).eq("is_deleted", false).maybeSingle(),
+  ]);
+
+  const statusName = statusRow?.name || "Open";
+  const priorityName = prioRow?.name || "Medium";
+  const nowIso = new Date().toISOString();
+  const isDone = statusRow?.category === "Done" || statusName === "Done";
+
+  const { data: task, error: taskErr } = await supabaseAdmin
+    .from("liaison_tasks")
+    .insert({
+      title,
+      description: input.description?.trim() || null,
+      task_type: input.task_type,
+      priority: priorityName,
+      priority_id: prioRow?.id ?? null,
+      status: statusName,
+      status_id: statusRow?.id ?? null,
+      project_id: input.project_id,
+      sub_project_id: input.sub_project_id || null,
+      case_id: input.case_id || null,
+      stage_id: input.stage_id || null,
+      authority_id: input.authority_id || null,
+      owner_id: input.owner_id,
+      co_owner_ids: input.co_owner_id ? [input.co_owner_id] : [],
+      start_date: input.start_date,
+      due_date: input.due_date,
+      completed_at: isDone ? nowIso : null,
+      completed_by: isDone ? ctx.userId : null,
+      created_by: ctx.userId,
+      updated_by: ctx.userId,
+    })
+    .select("id, task_no")
+    .single();
+  if (taskErr) return fail(taskErr.message);
+
+  // Create initial sub-tasks if supplied
+  const validSubs = (input.subtasks || []).filter((s) => s.title?.trim() && s.owner_id);
+  if (validSubs.length) {
+    const subRows = validSubs.map((s) => ({
+      parent_task_id: task.id,
+      title: s.title.trim(),
+      task_type: input.task_type,
+      priority: priorityName,
+      priority_id: prioRow?.id ?? null,
+      status: "Open",
+      status_id: statusRow?.id ?? null,
+      project_id: input.project_id,
+      sub_project_id: input.sub_project_id || null,
+      case_id: input.case_id || null,
+      stage_id: input.stage_id || null,
+      owner_id: s.owner_id,
+      start_date: input.start_date,
+      due_date: input.due_date,
+      created_by: ctx.userId,
+      updated_by: ctx.userId,
+    }));
+    await supabaseAdmin.from("liaison_tasks").insert(subRows);
+  }
+
+  // Create Daily Work Tracker entry
+  const logDate = input.log_date && DATE_RE.test(input.log_date) ? input.log_date : todayIST();
+  const { data: logRow, error: logErr } = await supabaseAdmin
+    .from("liaison_daily_work_logs")
+    .insert({
+      log_date: logDate,
+      user_id: input.owner_id,
+      project_id: input.project_id,
+      sub_project_id: input.sub_project_id || null,
+      task_id: task.id,
+      case_id: input.case_id || null,
+      stage_id: input.stage_id || null,
+      activity_title: title,
+      activity_type: input.task_type,
+      status: statusName,
+      status_id: statusRow?.id ?? null,
+      priority: priorityName,
+      priority_id: prioRow?.id ?? null,
+      start_date: input.start_date,
+      due_date: input.due_date,
+      completed_at: isDone ? nowIso : null,
+      approval_status: "Draft",
+      notes: input.description?.trim() || null,
+      created_by: ctx.userId,
+      updated_by: ctx.userId,
+    })
+    .select("id")
+    .single();
+  if (logErr) return fail(logErr.message);
+
+  await supabaseAdmin.from("liaison_task_audit_logs").insert({
+    task_id: task.id,
+    task_no: task.task_no,
+    action: "Created",
+    field_label: "Daily activity",
+    new_display: `${title} · Start ${formatTenantDate(input.start_date)} → Due ${formatTenantDate(input.due_date)}`,
+    actor_id: ctx.userId,
+    actor_name: ctx.name,
+    actor_email: ctx.email,
+    actor_role: ctx.roleName,
+    source: "Web",
+  });
+
+  await notifyDaily(
+    [input.owner_id, input.co_owner_id],
+    ctx.userId,
+    `Liaison activity assigned: T-${task.task_no}`,
+    `${ctx.name} assigned "${title}", due ${formatTenantDate(input.due_date)}.`,
+    `/liaison/daily-tracker`,
+    "LIAISON_TASK_ASSIGNED"
+  );
+
+  revalidatePath("/liaison/daily-tracker");
+  revalidatePath("/liaison/tasks");
+  revalidatePath("/liaison");
+  return ok({ task_id: task.id, task_no: Number(task.task_no), log_id: logRow.id });
+}
+
+export async function updateDailyTrackerStatus(
+  rowId: string,
+  statusId: string,
+  logDate?: string
+): Promise<Result<{ status: string }>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+
+  const { data: statusRow } = await supabaseAdmin
+    .from("liaison_task_statuses")
+    .select("*")
+    .eq("id", statusId)
+    .eq("is_deleted", false)
+    .maybeSingle();
+  if (!statusRow) return fail("Status not found.");
+
+  const statusName = String(statusRow.name);
+  const isDone = statusRow.category === "Done" || statusName === "Done";
+  const nowIso = new Date().toISOString();
+  const effectiveDate = logDate && DATE_RE.test(logDate) ? logDate : todayIST();
+
+  const isVirtualTask = rowId.startsWith("task:");
+  const taskId = isVirtualTask ? rowId.slice(5) : null;
+
+  let targetTaskId = taskId;
+  let logRow: Record<string, unknown> | null = null;
+
+  if (!isVirtualTask) {
+    const { data } = await supabaseAdmin
+      .from("liaison_daily_work_logs")
+      .select("*")
+      .eq("id", rowId)
+      .eq("is_deleted", false)
+      .maybeSingle();
+    if (!data || !inScope(ctx, String(data.project_id))) return fail("Activity not found.");
+    logRow = data;
+    targetTaskId = data.task_id ? String(data.task_id) : null;
+  }
+
+  if (targetTaskId) {
+    const { data: task } = await supabaseAdmin
+      .from("liaison_tasks")
+      .select("*")
+      .eq("id", targetTaskId)
+      .eq("is_deleted", false)
+      .maybeSingle();
+    if (!task || !inScope(ctx, String(task.project_id))) return fail("Task not found.");
+
+    const canAny = hasPerm(ctx, "LIAISON_CASE_EDIT") || hasPerm(ctx, "LIAISON_MANAGE");
+    const isOwner = task.owner_id === ctx.userId || task.created_by === ctx.userId || ((task.co_owner_ids as string[]) || []).includes(ctx.userId);
+    if (!hasPerm(ctx, "LIAISON_TASK_EDIT") && !hasPerm(ctx, "LIAISON_DAILY_TRACKER_CREATE")) {
+      return fail("Your role cannot update activity status.");
+    }
+    if (!canAny && !isOwner) return fail("You can only update activities you own or co-own.");
+
+    const prevStatus = String(task.status);
+    await supabaseAdmin
+      .from("liaison_tasks")
+      .update({
+        status: statusName,
+        status_id: statusId,
+        completed_at: isDone ? nowIso : null,
+        completed_by: isDone ? ctx.userId : null,
+        updated_by: ctx.userId,
+        updated_at: nowIso,
+      })
+      .eq("id", targetTaskId);
+
+    if (prevStatus !== statusName) {
+      await supabaseAdmin.from("liaison_task_audit_logs").insert({
+        task_id: targetTaskId,
+        task_no: task.task_no,
+        action: "Status changed",
+        field_name: "status",
+        field_label: "Status",
+        old_display: prevStatus,
+        new_display: statusName,
+        actor_id: ctx.userId,
+        actor_name: ctx.name,
+        actor_email: ctx.email,
+        actor_role: ctx.roleName,
+        source: "Web",
+      });
+    }
+
+    if (logRow) {
+      await supabaseAdmin
+        .from("liaison_daily_work_logs")
+        .update({ status: statusName, status_id: statusId, completed_at: isDone ? nowIso : null, updated_by: ctx.userId, updated_at: nowIso })
+        .eq("id", rowId);
+    } else {
+      // Materialize a daily log snapshot when user updates a virtual task row from Daily Tracker
+      await supabaseAdmin.from("liaison_daily_work_logs").insert({
+        log_date: effectiveDate,
+        user_id: task.owner_id,
+        project_id: task.project_id,
+        sub_project_id: task.sub_project_id || null,
+        task_id: targetTaskId,
+        case_id: task.case_id || null,
+        stage_id: task.stage_id || null,
+        activity_title: task.title,
+        activity_type: task.task_type,
+        status: statusName,
+        status_id: statusId,
+        priority: task.priority,
+        priority_id: task.priority_id || null,
+        start_date: task.start_date || task.due_date,
+        due_date: task.due_date,
+        original_start_date: task.original_start_date || null,
+        original_end_date: task.original_end_date || null,
+        extended_start_date: task.extended_start_date || null,
+        extended_end_date: task.extended_end_date || null,
+        extended_days: Number(task.extended_days || 0),
+        extension_count: Number(task.extension_count || 0),
+        completed_at: isDone ? nowIso : null,
+        approval_status: "Draft",
+        created_by: ctx.userId,
+        updated_by: ctx.userId,
+      });
+    }
+  } else if (logRow) {
+    await supabaseAdmin
+      .from("liaison_daily_work_logs")
+      .update({ status: statusName, status_id: statusId, completed_at: isDone ? nowIso : null, updated_by: ctx.userId, updated_at: nowIso })
+      .eq("id", rowId);
+  }
+
+  revalidatePath("/liaison/daily-tracker");
+  revalidatePath("/liaison/tasks");
+  revalidatePath("/liaison");
+  return ok({ status: statusName });
+}
+
+export async function listDailyTaskSubtasks(parentTaskId: string): Promise<Result<LiaisonSubtaskRow[]>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+
+  const { data: parent } = await supabaseAdmin
+    .from("liaison_tasks")
+    .select("project_id")
+    .eq("id", parentTaskId)
+    .eq("is_deleted", false)
+    .maybeSingle();
+  if (!parent || !inScope(ctx, String(parent.project_id))) return fail("Parent task not found.");
+
+  const { data, error } = await supabaseAdmin
+    .from("liaison_tasks")
+    .select("id, task_no, parent_task_id, title, status, priority, owner_id, start_date, due_date, owner:user_master!liaison_tasks_owner_id_fkey(full_name)")
+    .eq("parent_task_id", parentTaskId)
+    .eq("is_deleted", false)
+    .order("created_at", { ascending: true });
+  if (error) return fail(error.message);
+
+  return ok(
+    ((data || []) as Record<string, unknown>[]).map((r) => {
+      const o = Array.isArray(r.owner) ? r.owner[0] : r.owner;
+      return {
+        id: String(r.id),
+        task_no: Number(r.task_no),
+        parent_task_id: String(r.parent_task_id),
+        title: String(r.title),
+        status: String(r.status),
+        priority: String(r.priority),
+        owner_id: String(r.owner_id),
+        owner_name: (o as { full_name?: string } | null)?.full_name || "—",
+        start_date: r.start_date ? String(r.start_date) : null,
+        due_date: String(r.due_date),
+      };
+    })
+  );
+}
+
+export async function addDailyTaskSubtask(
+  parentTaskId: string,
+  title: string,
+  ownerId: string
+): Promise<Result<LiaisonSubtaskRow>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_CREATE") && !hasPerm(ctx, "LIAISON_TASK_CREATE")) {
+    return fail("Your role cannot add sub-tasks.");
+  }
+
+  const cleanTitle = String(title || "").trim();
+  if (!cleanTitle) return fail("Enter sub-task title.");
+
+  const { data: parent } = await supabaseAdmin
+    .from("liaison_tasks")
+    .select("*")
+    .eq("id", parentTaskId)
+    .eq("is_deleted", false)
+    .maybeSingle();
+  if (!parent || !inScope(ctx, String(parent.project_id))) return fail("Parent task not found.");
+
+  const allowed = new Set(
+    (await getModuleScopedUsers("LIAISON", { includeSuperAdmins: true, entityScope: { projectId: String(parent.project_id) } })).map((u) => u.id)
+  );
+  if (!allowed.has(ownerId)) return fail("Owner must have Liaison Tracker access for this project.");
+
+  const { data, error } = await supabaseAdmin
+    .from("liaison_tasks")
+    .insert({
+      parent_task_id: parentTaskId,
+      title: cleanTitle,
+      task_type: parent.task_type,
+      priority: parent.priority,
+      priority_id: parent.priority_id,
+      status: "Open",
+      status_id: parent.status_id,
+      project_id: parent.project_id,
+      sub_project_id: parent.sub_project_id,
+      case_id: parent.case_id,
+      stage_id: parent.stage_id,
+      owner_id: ownerId,
+      start_date: parent.start_date || todayIST(),
+      due_date: parent.due_date,
+      created_by: ctx.userId,
+      updated_by: ctx.userId,
+    })
+    .select("id, task_no, parent_task_id, title, status, priority, owner_id, start_date, due_date, owner:user_master!liaison_tasks_owner_id_fkey(full_name)")
+    .single();
+  if (error) return fail(error.message);
+
+  const o = Array.isArray(data.owner) ? data.owner[0] : data.owner;
+  revalidatePath("/liaison/daily-tracker");
+  return ok({
+    id: String(data.id),
+    task_no: Number(data.task_no),
+    parent_task_id: String(data.parent_task_id),
+    title: String(data.title),
+    status: String(data.status),
+    priority: String(data.priority),
+    owner_id: String(data.owner_id),
+    owner_name: (o as { full_name?: string } | null)?.full_name || "—",
+    start_date: data.start_date ? String(data.start_date) : null,
+    due_date: String(data.due_date),
+  });
+}
+
+export async function toggleDailyTaskSubtask(subtaskId: string): Promise<Result<{ status: string }>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+
+  const { data: st } = await supabaseAdmin
+    .from("liaison_tasks")
+    .select("*")
+    .eq("id", subtaskId)
+    .eq("is_deleted", false)
+    .maybeSingle();
+  if (!st || !inScope(ctx, String(st.project_id))) return fail("Sub-task not found.");
+
+  const nextDone = st.status !== "Done";
+  const nextStatus = nextDone ? "Done" : "Open";
+  const nowIso = new Date().toISOString();
+  const { error } = await supabaseAdmin
+    .from("liaison_tasks")
+    .update({
+      status: nextStatus,
+      completed_at: nextDone ? nowIso : null,
+      completed_by: nextDone ? ctx.userId : null,
+      updated_by: ctx.userId,
+      updated_at: nowIso,
+    })
+    .eq("id", subtaskId);
+  if (error) return fail(error.message);
+
+  revalidatePath("/liaison/daily-tracker");
+  return ok({ status: nextStatus });
+}
+
+/* ------------------------------------------------------------------ */
+/* Approval-Gated Due Date Extension + Daily Sheet Submit              */
+/* ------------------------------------------------------------------ */
+
+export async function getLiaisonTaskForExtension(taskId: string): Promise<
+  Result<{
+    id: string;
+    task_no: number;
+    title: string;
+    project_id: string;
+    project_name: string;
+    start_date: string;
+    due_date: string;
+    original_start_date: string | null;
+    original_end_date: string | null;
+    extended_start_date: string | null;
+    extended_end_date: string | null;
+    extended_days: number;
+    extension_count: number;
+    status: string;
+    today: string;
+    workflow_steps: { seq: number; step_label: string }[];
+    pending_request_id: string | null;
+  }>
+> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+
+  const { data: t, error } = await supabaseAdmin
+    .from("liaison_tasks")
+    .select("*, project:liaison_projects(name)")
+    .eq("id", taskId)
+    .eq("is_deleted", false)
+    .maybeSingle();
+  if (error) return fail(error.message);
+  if (!t || !inScope(ctx, String(t.project_id))) return fail("Task not found.");
+
+  const [{ steps }, { data: pendingReq }] = await Promise.all([
+    resolveWorkflowAndSteps("DUE_DATE_EXTENSION", String(t.project_id)),
+    supabaseAdmin
+      .from("liaison_approval_requests")
+      .select("id")
+      .eq("task_id", taskId)
+      .eq("request_type", "DUE_DATE_EXTENSION")
+      .eq("status", "Pending")
+      .maybeSingle(),
+  ]);
+  const proj = Array.isArray(t.project) ? t.project[0] : t.project;
+
+  return ok({
+    id: String(t.id),
+    task_no: Number(t.task_no),
+    title: String(t.title),
+    project_id: String(t.project_id),
+    project_name: (proj as { name?: string } | null)?.name || "—",
+    start_date: String(t.start_date || t.due_date),
+    due_date: String(t.due_date),
+    original_start_date: t.original_start_date ? String(t.original_start_date) : null,
+    original_end_date: t.original_end_date ? String(t.original_end_date) : null,
+    extended_start_date: t.extended_start_date ? String(t.extended_start_date) : null,
+    extended_end_date: t.extended_end_date ? String(t.extended_end_date) : null,
+    extended_days: Number(t.extended_days || 0),
+    extension_count: Number(t.extension_count || 0),
+    status: String(t.status),
+    today: todayIST(),
+    workflow_steps: steps.map((s) => ({ seq: s.seq, step_label: s.step_label })),
+    pending_request_id: pendingReq?.id ? String(pendingReq.id) : null,
+  });
+}
+
+export async function requestLiaisonDateExtension(input: {
+  taskId: string;
+  extendOptIn: boolean;
+  requestedDueDate: string;
+  reason: string;
+}): Promise<Result<{ request_id: string; auto_approved: boolean }>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!input.extendOptIn) return fail("Tick \"Extend due / end date\" before requesting an extension.");
+
+  const reason = String(input.reason || "").trim();
+  if (!reason) return fail("Enter a reason for the extension request.");
+
+  const { data: task } = await supabaseAdmin
+    .from("liaison_tasks")
+    .select("*")
+    .eq("id", input.taskId)
+    .eq("is_deleted", false)
+    .maybeSingle();
+  if (!task || !inScope(ctx, String(task.project_id))) return fail("Task not found.");
+  if (task.status === "Done") return fail("Cannot extend due date on a finished task.");
+
+  const canAny = hasPerm(ctx, "LIAISON_CASE_EDIT") || hasPerm(ctx, "LIAISON_MANAGE");
+  const isOwner = task.owner_id === ctx.userId || task.created_by === ctx.userId || ((task.co_owner_ids as string[]) || []).includes(ctx.userId);
+  if (!canAny && !isOwner) return fail("You can only extend activities you own or co-own.");
+
+  const computed = computeDateExtensionPayload({
+    todayStr: todayIST(),
+    newExtendedEndDate: input.requestedDueDate,
+    currentStartDate: task.start_date,
+    currentEndDate: task.due_date,
+    existingOriginalStart: task.original_start_date,
+    existingOriginalEnd: task.original_end_date,
+    existingExtensionCount: task.extension_count,
+  });
+  if ("error" in computed && computed.error) return fail(computed.error);
+  const ext = computed as Exclude<typeof computed, { error: string }>;
+
+  const extSettings = await readExtendedSettingsRaw();
+  if (!extSettings.require_extension_approval) {
+    // Immediate application only when Settings explicitly disables extension approval
+    const nowIso = new Date().toISOString();
+    await supabaseAdmin
+      .from("liaison_tasks")
+      .update({
+        due_date: ext.extended_end_date,
+        original_start_date: ext.original_start_date,
+        original_end_date: ext.original_end_date,
+        extended_start_date: ext.extended_start_date,
+        extended_end_date: ext.extended_end_date,
+        extended_days: ext.extended_days,
+        extension_count: ext.extension_count,
+        last_extended_at: nowIso,
+        last_extended_by: ctx.userId,
+        updated_by: ctx.userId,
+        updated_at: nowIso,
+      })
+      .eq("id", task.id);
+    revalidatePath("/liaison/daily-tracker");
+    return ok({ request_id: "direct", auto_approved: true });
+  }
+
+  const { data: existingPending } = await supabaseAdmin
+    .from("liaison_approval_requests")
+    .select("id")
+    .eq("task_id", task.id)
+    .eq("request_type", "DUE_DATE_EXTENSION")
+    .eq("status", "Pending")
+    .maybeSingle();
+  if (existingPending) return fail("A due date extension request is already pending approval for this task.");
+
+  const { workflowId, steps } = await resolveWorkflowAndSteps("DUE_DATE_EXTENSION", String(task.project_id));
+  const firstApprover = await resolveApproverUserId(steps[0].approver_type, steps[0].specific_user_id, String(task.project_id), ctx.userId);
+
+  const { data: reqRow, error: reqErr } = await supabaseAdmin
+    .from("liaison_approval_requests")
+    .insert({
+      request_type: "DUE_DATE_EXTENSION",
+      workflow_id: workflowId,
+      project_id: task.project_id,
+      task_id: task.id,
+      requester_id: ctx.userId,
+      title: `T-${task.task_no} · ${task.title}`,
+      reason,
+      payload_json: {
+        original_start_date: ext.original_start_date,
+        original_end_date: ext.original_end_date,
+        current_due_date: task.due_date,
+        extended_start_date: ext.extended_start_date,
+        extended_end_date: ext.extended_end_date,
+        extended_days: ext.extended_days,
+        added_days: ext.added_days,
+        next_extension_count: ext.extension_count,
+      },
+      current_step_seq: 1,
+      total_steps: steps.length,
+      current_approver_id: firstApprover,
+      status: "Pending",
+    })
+    .select("id, request_no")
+    .single();
+  if (reqErr) return fail(reqErr.message);
+
+  const stepLogs = await Promise.all(
+    steps.map(async (s, i) => ({
+      request_id: reqRow.id,
+      step_seq: s.seq,
+      step_label: s.step_label,
+      approver_type: s.approver_type,
+      approver_id: i === 0 ? firstApprover : await resolveApproverUserId(s.approver_type, s.specific_user_id, String(task.project_id), ctx.userId),
+      decision: i === 0 ? "Pending" : "Waiting",
+    }))
+  );
+  await supabaseAdmin.from("liaison_approval_step_logs").insert(stepLogs);
+
+  await supabaseAdmin.from("liaison_task_audit_logs").insert({
+    task_id: task.id,
+    task_no: task.task_no,
+    action: "Extension requested",
+    field_name: "due_date",
+    field_label: "Due date extension",
+    old_display: formatTenantDate(String(task.due_date)),
+    new_display: `Requested ${formatTenantDate(ext.extended_end_date)} (+${ext.added_days}d)`,
+    reason,
+    actor_id: ctx.userId,
+    actor_name: ctx.name,
+    actor_email: ctx.email,
+    actor_role: ctx.roleName,
+    source: "Web",
+  });
+
+  if (firstApprover) {
+    await notifyDaily(
+      [firstApprover],
+      ctx.userId,
+      `Due date extension request: T-${task.task_no}`,
+      `${ctx.name} requested extension to ${formatTenantDate(ext.extended_end_date)} (+${ext.added_days}d). Reason: ${reason}`,
+      `/liaison/approvals`,
+      "LIAISON_EXTENSION_REQUESTED"
+    );
+  }
+
+  revalidatePath("/liaison/daily-tracker");
+  revalidatePath("/liaison/approvals");
+  return ok({ request_id: String(reqRow.id), auto_approved: false });
+}
+
+export async function submitDailyWorkForApproval(logDate?: string): Promise<Result<{ count: number; request_id: string }>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+
+  const date = logDate && DATE_RE.test(logDate) ? logDate : todayIST();
+  const { data: draftLogs } = await supabaseAdmin
+    .from("liaison_daily_work_logs")
+    .select("*")
+    .eq("is_deleted", false)
+    .eq("log_date", date)
+    .eq("user_id", ctx.userId)
+    .eq("approval_status", "Draft");
+
+  const drafts = (draftLogs || []).filter((l) => inScope(ctx, String(l.project_id)));
+  if (!drafts.length) return fail(`No draft daily activities found for ${formatTenantDate(date)}.`);
+
+  const primaryProjectId = String(drafts[0].project_id);
+  const { workflowId, steps } = await resolveWorkflowAndSteps("DAILY_SIGNOFF", primaryProjectId);
+  const firstApprover = await resolveApproverUserId(steps[0].approver_type, steps[0].specific_user_id, primaryProjectId, ctx.userId);
+
+  const { data: reqRow, error: reqErr } = await supabaseAdmin
+    .from("liaison_approval_requests")
+    .insert({
+      request_type: "DAILY_SIGNOFF",
+      workflow_id: workflowId,
+      project_id: primaryProjectId,
+      daily_log_date: date,
+      requester_id: ctx.userId,
+      title: `Daily work sheet · ${formatTenantDate(date)} (${drafts.length} ${drafts.length === 1 ? "entry" : "entries"})`,
+      reason: `End-of-day submission by ${ctx.name}`,
+      payload_json: {
+        log_date: date,
+        daily_log_ids: drafts.map((d) => d.id),
+        entry_count: drafts.length,
+      },
+      current_step_seq: 1,
+      total_steps: steps.length,
+      current_approver_id: firstApprover,
+      status: "Pending",
+    })
+    .select("id")
+    .single();
+  if (reqErr) return fail(reqErr.message);
+
+  const stepLogs = await Promise.all(
+    steps.map(async (s, i) => ({
+      request_id: reqRow.id,
+      step_seq: s.seq,
+      step_label: s.step_label,
+      approver_type: s.approver_type,
+      approver_id: i === 0 ? firstApprover : await resolveApproverUserId(s.approver_type, s.specific_user_id, primaryProjectId, ctx.userId),
+      decision: i === 0 ? "Pending" : "Waiting",
+    }))
+  );
+  await supabaseAdmin.from("liaison_approval_step_logs").insert(stepLogs);
+
+  await supabaseAdmin
+    .from("liaison_daily_work_logs")
+    .update({ approval_status: "Pending", approval_request_id: reqRow.id, updated_by: ctx.userId, updated_at: new Date().toISOString() })
+    .in("id", drafts.map((d) => d.id));
+
+  if (firstApprover) {
+    await notifyDaily(
+      [firstApprover],
+      ctx.userId,
+      `Daily work sign-off needed · ${formatTenantDate(date)}`,
+      `${ctx.name} submitted ${drafts.length} daily work entries for approval.`,
+      `/liaison/approvals`,
+      "LIAISON_DAILY_SIGNOFF_NEEDED"
+    );
+  }
+
+  revalidatePath("/liaison/daily-tracker");
+  revalidatePath("/liaison/approvals");
+  return ok({ count: drafts.length, request_id: String(reqRow.id) });
+}
+
+/* ------------------------------------------------------------------ */
+/* Workflow Approval Requests Inbox & Decisions                        */
+/* ------------------------------------------------------------------ */
+
+export async function listWorkflowApprovalRequests(
+  statusFilter: "Pending" | "All" = "Pending"
+): Promise<Result<LiaisonApprovalRequest[]>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+
+  let q = supabaseAdmin
+    .from("liaison_approval_requests")
+    .select(
+      "*, project:liaison_projects(name), requester:user_master!liaison_approval_requests_requester_id_fkey(full_name), task:liaison_tasks(task_no, title)"
+    )
+    .order("created_at", { ascending: false })
+    .limit(200);
+  if (statusFilter === "Pending") q = q.eq("status", "Pending");
+
+  const { data: reqs, error } = await q;
+  if (error) return fail(error.message);
+
+  const visible = (reqs || []).filter((r) => !r.project_id || inScope(ctx, String(r.project_id)));
+  const ids = visible.map((r) => String(r.id));
+
+  const { data: stepRows } = ids.length
+    ? await supabaseAdmin
+        .from("liaison_approval_step_logs")
+        .select("*, approver:user_master!liaison_approval_step_logs_approver_id_fkey(full_name)")
+        .in("request_id", ids)
+        .order("step_seq", { ascending: true })
+    : { data: [] as Record<string, unknown>[] };
+
+  const stepMap = new Map<string, LiaisonApprovalRequest["steps"]>();
+  for (const s of (stepRows || []) as Record<string, unknown>[]) {
+    const rid = String(s.request_id);
+    const list = stepMap.get(rid) || [];
+    const ap = Array.isArray(s.approver) ? s.approver[0] : s.approver;
+    list.push({
+      id: String(s.id),
+      step_seq: Number(s.step_seq),
+      step_label: String(s.step_label),
+      approver_type: s.approver_type as WorkflowApproverType,
+      approver_id: s.approver_id ? String(s.approver_id) : null,
+      approver_name: (ap as { full_name?: string } | null)?.full_name || null,
+      decision: s.decision as "Pending" | "Approved" | "Rejected" | "Waiting",
+      note: s.note ? String(s.note) : null,
+      decided_at: s.decided_at ? String(s.decided_at) : null,
+    });
+    stepMap.set(rid, list);
+  }
+
+  const isAdmin = hasPerm(ctx, "LIAISON_MANAGE");
+  const canApproveExt = isAdmin || hasPerm(ctx, "LIAISON_EXTENSION_APPROVE") || hasPerm(ctx, "LIAISON_APPROVE");
+  const canApproveDaily = isAdmin || hasPerm(ctx, "LIAISON_DAILY_TRACKER_APPROVE") || hasPerm(ctx, "LIAISON_APPROVE");
+  const canApproveTask = isAdmin || hasPerm(ctx, "LIAISON_TASK_APPROVE") || hasPerm(ctx, "LIAISON_APPROVE");
+
+  const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
+
+  return ok(
+    visible.map((r) => {
+      const pObj = one(r.project as { name?: string } | null);
+      const rqObj = one(r.requester as { full_name?: string } | null);
+      const tObj = one(r.task as { task_no?: number; title?: string } | null);
+      const reqType = r.request_type as WorkflowTriggerType;
+      const hasRolePerm =
+        reqType === "DUE_DATE_EXTENSION"
+          ? canApproveExt
+          : reqType === "DAILY_SIGNOFF"
+          ? canApproveDaily
+          : canApproveTask;
+      const canAct =
+        r.status === "Pending" &&
+        hasRolePerm &&
+        (isAdmin || (r.requester_id !== ctx.userId && (!r.current_approver_id || r.current_approver_id === ctx.userId)));
+
+      return {
+        id: String(r.id),
+        request_no: String(r.request_no),
+        request_type: reqType,
+        project_id: r.project_id ? String(r.project_id) : null,
+        project_name: pObj?.name || null,
+        task_id: r.task_id ? String(r.task_id) : null,
+        task_no: tObj?.task_no !== undefined ? Number(tObj.task_no) : null,
+        task_title: tObj?.title || null,
+        daily_log_date: r.daily_log_date ? String(r.daily_log_date) : null,
+        requester_id: String(r.requester_id),
+        requester_name: rqObj?.full_name || "—",
+        title: String(r.title),
+        reason: r.reason ? String(r.reason) : null,
+        payload_json: (r.payload_json || {}) as Record<string, unknown>,
+        current_step_seq: Number(r.current_step_seq),
+        total_steps: Number(r.total_steps),
+        current_approver_id: r.current_approver_id ? String(r.current_approver_id) : null,
+        status: r.status as LiaisonApprovalRequest["status"],
+        decision_note: r.decision_note ? String(r.decision_note) : null,
+        decided_at: r.decided_at ? String(r.decided_at) : null,
+        created_at: String(r.created_at),
+        can_act: canAct,
+        steps: stepMap.get(String(r.id)) || [],
+      };
+    })
+  );
+}
+
+export async function decideWorkflowApprovalRequest(
+  requestId: string,
+  decision: "Approved" | "Rejected",
+  note?: string
+): Promise<Result<{ status: string }>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+
+  const { data: reqRow } = await supabaseAdmin
+    .from("liaison_approval_requests")
+    .select("*")
+    .eq("id", requestId)
+    .maybeSingle();
+  if (!reqRow) return fail("Approval request not found.");
+  if (reqRow.project_id && !inScope(ctx, String(reqRow.project_id))) return fail("Out of project scope.");
+  if (reqRow.status !== "Pending") return fail("This request is already decided.");
+
+  const reqType = reqRow.request_type as WorkflowTriggerType;
+  const isAdmin = hasPerm(ctx, "LIAISON_MANAGE");
+  const permOk =
+    isAdmin ||
+    (reqType === "DUE_DATE_EXTENSION" && (hasPerm(ctx, "LIAISON_EXTENSION_APPROVE") || hasPerm(ctx, "LIAISON_APPROVE"))) ||
+    (reqType === "DAILY_SIGNOFF" && (hasPerm(ctx, "LIAISON_DAILY_TRACKER_APPROVE") || hasPerm(ctx, "LIAISON_APPROVE"))) ||
+    (reqType === "TASK_COMPLETION" && (hasPerm(ctx, "LIAISON_TASK_APPROVE") || hasPerm(ctx, "LIAISON_APPROVE")));
+  if (!permOk) return fail("Your role cannot approve this request.");
+  if (!isAdmin && reqRow.requester_id === ctx.userId) return fail("You cannot approve your own request.");
+
+  const cleanNote = String(note || "").trim();
+  if (decision === "Rejected" && !cleanNote) return fail("Enter a reason when sending a request back.");
+
+  const nowIso = new Date().toISOString();
+  const { data: steps } = await supabaseAdmin
+    .from("liaison_approval_step_logs")
+    .select("*")
+    .eq("request_id", requestId)
+    .order("step_seq", { ascending: true });
+
+  const curSeq = Number(reqRow.current_step_seq);
+  const curStep = (steps || []).find((s) => Number(s.step_seq) === curSeq);
+
+  if (curStep) {
+    await supabaseAdmin
+      .from("liaison_approval_step_logs")
+      .update({ decision, note: cleanNote || null, decided_by: ctx.userId, decided_at: nowIso })
+      .eq("id", curStep.id);
+  }
+
+  if (decision === "Rejected") {
+    await supabaseAdmin
+      .from("liaison_approval_requests")
+      .update({ status: "Rejected", decision_note: cleanNote, decided_by: ctx.userId, decided_at: nowIso, updated_at: nowIso })
+      .eq("id", requestId);
+
+    if (reqType === "DAILY_SIGNOFF") {
+      const logIds = Array.isArray((reqRow.payload_json as Record<string, unknown>)?.daily_log_ids)
+        ? ((reqRow.payload_json as Record<string, unknown>).daily_log_ids as string[])
+        : [];
+      if (logIds.length) {
+        await supabaseAdmin.from("liaison_daily_work_logs").update({ approval_status: "Rejected", updated_at: nowIso }).in("id", logIds);
+      }
+    }
+    if (reqRow.task_id) {
+      await supabaseAdmin.from("liaison_task_audit_logs").insert({
+        task_id: reqRow.task_id,
+        action: "Request sent back",
+        field_name: reqType === "DUE_DATE_EXTENSION" ? "due_date" : "approval_status",
+        field_label: reqType === "DUE_DATE_EXTENSION" ? "Due date extension" : "Workflow approval",
+        new_display: "Rejected",
+        reason: cleanNote,
+        actor_id: ctx.userId,
+        actor_name: ctx.name,
+        actor_email: ctx.email,
+        actor_role: ctx.roleName,
+        source: "Web",
+      });
+    }
+
+    await notifyDaily(
+      [String(reqRow.requester_id)],
+      ctx.userId,
+      `Sent back: ${reqRow.request_no}`,
+      `${ctx.name} sent back "${reqRow.title}": ${cleanNote}`,
+      `/liaison/daily-tracker`,
+      "LIAISON_WORKFLOW_REJECTED"
+    );
+
+    revalidatePath("/liaison/approvals");
+    revalidatePath("/liaison/daily-tracker");
+    return ok({ status: "Rejected" });
+  }
+
+  // Approved current step — check if next step exists
+  const nextStep = (steps || []).find((s) => Number(s.step_seq) === curSeq + 1);
+  if (nextStep) {
+    await supabaseAdmin
+      .from("liaison_approval_step_logs")
+      .update({ decision: "Pending" })
+      .eq("id", nextStep.id);
+
+    await supabaseAdmin
+      .from("liaison_approval_requests")
+      .update({
+        current_step_seq: curSeq + 1,
+        current_approver_id: nextStep.approver_id || null,
+        updated_at: nowIso,
+      })
+      .eq("id", requestId);
+
+    if (nextStep.approver_id) {
+      await notifyDaily(
+        [String(nextStep.approver_id)],
+        ctx.userId,
+        `Approval step L${curSeq + 1}: ${reqRow.request_no}`,
+        `${ctx.name} approved L${curSeq}. "${reqRow.title}" is ready for your decision.`,
+        `/liaison/approvals`,
+        "LIAISON_APPROVAL_NEEDED"
+      );
+    }
+    revalidatePath("/liaison/approvals");
+    return ok({ status: `Pending L${curSeq + 1}` });
+  }
+
+  // Final step approved! Execute side effects atomically
+  await supabaseAdmin
+    .from("liaison_approval_requests")
+    .update({ status: "Approved", decision_note: cleanNote || "Approved", decided_by: ctx.userId, decided_at: nowIso, updated_at: nowIso })
+    .eq("id", requestId);
+
+  const payload = (reqRow.payload_json || {}) as Record<string, unknown>;
+  if (reqType === "DUE_DATE_EXTENSION" && reqRow.task_id && payload.extended_end_date) {
+    const extEnd = String(payload.extended_end_date);
+    const extStart = String(payload.extended_start_date || todayIST());
+    const origStart = String(payload.original_start_date);
+    const origEnd = String(payload.original_end_date);
+    const extDays = Number(payload.extended_days || 0);
+    const nextCount = Number(payload.next_extension_count || 1);
+
+    await supabaseAdmin
+      .from("liaison_tasks")
+      .update({
+        due_date: extEnd,
+        original_start_date: origStart,
+        original_end_date: origEnd,
+        extended_start_date: extStart,
+        extended_end_date: extEnd,
+        extended_days: extDays,
+        extension_count: nextCount,
+        last_extended_at: nowIso,
+        last_extended_by: ctx.userId,
+        updated_by: ctx.userId,
+        updated_at: nowIso,
+      })
+      .eq("id", reqRow.task_id);
+
+    await supabaseAdmin
+      .from("liaison_daily_work_logs")
+      .update({
+        due_date: extEnd,
+        original_start_date: origStart,
+        original_end_date: origEnd,
+        extended_start_date: extStart,
+        extended_end_date: extEnd,
+        extended_days: extDays,
+        extension_count: nextCount,
+        updated_at: nowIso,
+      })
+      .eq("task_id", reqRow.task_id)
+      .eq("is_deleted", false);
+
+    await supabaseAdmin.from("liaison_task_audit_logs").insert({
+      task_id: reqRow.task_id,
+      action: "Due date extended",
+      field_name: "due_date",
+      field_label: "Due date",
+      old_display: formatTenantDate(origEnd),
+      new_display: `${formatTenantDate(extEnd)} (+${extDays}d approved)`,
+      reason: reqRow.reason || cleanNote || null,
+      actor_id: ctx.userId,
+      actor_name: ctx.name,
+      actor_email: ctx.email,
+      actor_role: ctx.roleName,
+      source: "Web",
+    });
+  } else if (reqType === "DAILY_SIGNOFF") {
+    const logIds = Array.isArray(payload.daily_log_ids) ? (payload.daily_log_ids as string[]) : [];
+    if (logIds.length) {
+      await supabaseAdmin.from("liaison_daily_work_logs").update({ approval_status: "Approved", updated_at: nowIso }).in("id", logIds);
+    }
+  } else if (reqType === "TASK_COMPLETION" && reqRow.task_id) {
+    await supabaseAdmin
+      .from("liaison_tasks")
+      .update({ approval_status: "Approved", updated_by: ctx.userId, updated_at: nowIso })
+      .eq("id", reqRow.task_id);
+  }
+
+  await notifyDaily(
+    [String(reqRow.requester_id)],
+    ctx.userId,
+    `Approved: ${reqRow.request_no}`,
+    `${ctx.name} gave final approval for "${reqRow.title}".`,
+    `/liaison/daily-tracker`,
+    "LIAISON_WORKFLOW_APPROVED"
+  );
+
+  revalidatePath("/liaison/approvals");
+  revalidatePath("/liaison/daily-tracker");
+  revalidatePath("/liaison/tasks");
+  revalidatePath("/liaison/performance");
+  return ok({ status: "Approved" });
+}
+
+/* ------------------------------------------------------------------ */
+/* User Performance Scorecard + Workload Justification                 */
+/* ------------------------------------------------------------------ */
+
+export async function getLiaisonUserPerformance(filters?: {
+  projectId?: string;
+  userId?: string;
+  range?: "month" | "quarter";
+}): Promise<
+  Result<{
+    today: string;
+    capacity: number;
+    projects: { id: string; name: string }[];
+    people: { id: string; name: string }[];
+    rows: UserPerformanceRow[];
+  }>
+> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_PERFORMANCE_VIEW") && !hasPerm(ctx, "LIAISON_VIEW")) {
+    return fail("Your role cannot view performance.");
+  }
+
+  const today = todayIST();
+  const rangeDays = filters?.range === "quarter" ? 90 : 30;
+  const fromDate = addDaysYYYYMMDD(today, -rangeDays) || today;
+
+  let projQ = supabaseAdmin.from("liaison_projects").select("id, name").eq("is_deleted", false).order("name");
+  if (ctx.projectIds) projQ = projQ.in("id", ctx.projectIds.length ? ctx.projectIds : ["00000000-0000-0000-0000-000000000000"]);
+
+  const [extSettings, scopedUsers, { data: projRows }] = await Promise.all([
+    readExtendedSettingsRaw(),
+    getModuleScopedUsers("LIAISON", { includeSuperAdmins: true }),
+    projQ,
+  ]);
+
+  const projects = (projRows || []) as { id: string; name: string }[];
+  const visibleProjectIds =
+    filters?.projectId && inScope(ctx, filters.projectId) ? [filters.projectId] : projects.map((p) => p.id);
+  const none = ["00000000-0000-0000-0000-000000000000"];
+
+  const [{ data: tasks }, { data: dailyLogs }, { data: rejections }] = await Promise.all([
+    supabaseAdmin
+      .from("liaison_tasks")
+      .select(
+        "id, task_no, title, status, priority, project_id, sub_project_id, case_id, owner_id, start_date, due_date, original_end_date, extended_days, extension_count, completed_at, approval_status, parent_task_id, project:liaison_projects(name), sub_project:liaison_sub_projects(name), kase:liaison_cases(case_no)"
+      )
+      .eq("is_deleted", false)
+      .is("parent_task_id", null)
+      .in("project_id", visibleProjectIds.length ? visibleProjectIds : none),
+    supabaseAdmin
+      .from("liaison_daily_work_logs")
+      .select("user_id, log_date, approval_status")
+      .eq("is_deleted", false)
+      .gte("log_date", fromDate)
+      .in("project_id", visibleProjectIds.length ? visibleProjectIds : none),
+    supabaseAdmin
+      .from("liaison_approval_requests")
+      .select("requester_id, status")
+      .eq("status", "Rejected")
+      .gte("created_at", `${fromDate}T00:00:00Z`),
+  ]);
+
+  const weekEnd = addDaysYYYYMMDD(today, 7) || today;
+  const capacity = extSettings.user_capacity;
+  const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
+
+  const rejectedByUser = new Map<string, number>();
+  for (const r of (rejections || []) as { requester_id: string }[]) {
+    rejectedByUser.set(String(r.requester_id), (rejectedByUser.get(String(r.requester_id)) || 0) + 1);
+  }
+
+  const logDatesByUser = new Map<string, Set<string>>();
+  for (const dl of (dailyLogs || []) as { user_id: string; log_date: string }[]) {
+    const uid = String(dl.user_id);
+    if (!logDatesByUser.has(uid)) logDatesByUser.set(uid, new Set());
+    logDatesByUser.get(uid)!.add(String(dl.log_date));
+  }
+
+  const eligibleUsers = scopedUsers.filter((u) => {
+    if (filters?.userId && u.id !== filters.userId) return false;
+    if (filters?.projectId) {
+      const st = String(u.scope?.type || "all").toLowerCase();
+      if (st === "projects" && Array.isArray(u.scope?.project_ids)) {
+        return u.scope.project_ids.map(String).includes(filters.projectId);
+      }
+    }
+    return true;
+  });
+
+  const rows: UserPerformanceRow[] = [];
+  for (const u of eligibleUsers) {
+    const userTasks = ((tasks || []) as Record<string, unknown>[]).filter((t) => String(t.owner_id) === u.id);
+    const activeTasks = userTasks.filter((t) => String(t.status) !== "Done");
+    const closedTasks = userTasks.filter((t) => {
+      if (String(t.status) !== "Done") return false;
+      const compDate = t.completed_at ? String(t.completed_at).slice(0, 10) : String(t.due_date);
+      return compDate >= fromDate;
+    });
+
+    if (!userTasks.length && (u.role_code === "STANDARD" || filters?.userId !== u.id)) {
+      if (!activeTasks.length && !closedTasks.length) continue;
+    }
+
+    const highCount = activeTasks.filter((t) => String(t.priority) === "High").length;
+    const overdueCount = activeTasks.filter((t) => String(t.due_date) < today).length;
+    const dueWeekCount = activeTasks.filter((t) => String(t.due_date) >= today && String(t.due_date) <= weekEnd).length;
+    const workload = computeWorkloadBand(activeTasks.length, overdueCount, capacity);
+
+    let origOnTime = 0;
+    let apprOnTime = 0;
+    let sumTat = 0;
+    let sumSla = 0;
+    let extCount = 0;
+    let extDays = 0;
+    const projectMap = new Map<
+      string,
+      { name: string; closed: number; orig: number; ext: number; breached: number; tat: number; sla: number }
+    >();
+    const projectNames = new Set<string>();
+
+    for (const t of userTasks) {
+      const pn = one(t.project as { name?: string } | null)?.name;
+      if (pn) projectNames.add(pn);
+    }
+
+    for (const t of closedTasks) {
+      const pid = String(t.project_id);
+      const pn = one(t.project as { name?: string } | null)?.name || "—";
+      const start = String(t.start_date || t.due_date);
+      const due = String(t.due_date);
+      const origEnd = t.original_end_date ? String(t.original_end_date) : due;
+      const comp = t.completed_at ? String(t.completed_at).slice(0, 10) : due;
+      const eCount = Number(t.extension_count || 0);
+      const eDays = Number(t.extended_days || 0);
+
+      const sla = computeDateSla({
+        startDate: start,
+        dueDate: due,
+        originalEndDate: origEnd,
+        extendedDays: eDays,
+        completedDate: comp,
+        isDone: true,
+        today,
+      });
+      if (sla.label === "On time") origOnTime += 1;
+      if (sla.label !== "Breached") apprOnTime += 1;
+      sumTat += sla.tatDays;
+      sumSla += sla.planDays;
+      extCount += eCount;
+      extDays += eDays;
+
+      const cur = projectMap.get(pid) || { name: pn, closed: 0, orig: 0, ext: 0, breached: 0, tat: 0, sla: 0 };
+      cur.closed += 1;
+      if (sla.label === "On time") cur.orig += 1;
+      else if (sla.label === "Extended") cur.ext += 1;
+      else cur.breached += 1;
+      cur.tat += sla.tatDays;
+      cur.sla += sla.planDays;
+      projectMap.set(pid, cur);
+    }
+
+    const totalClosed = closedTasks.length;
+    const origSlaPct = totalClosed ? Math.round((origOnTime / totalClosed) * 100) : 100;
+    const approvedSlaPct = totalClosed ? Math.round((apprOnTime / totalClosed) * 100) : 100;
+    const avgTat = totalClosed ? Number((sumTat / totalClosed).toFixed(1)) : 0;
+    const avgSla = totalClosed ? Number((sumSla / totalClosed).toFixed(1)) : 0;
+    const rejCount = rejectedByUser.get(u.id) || 0;
+    const firstPassPct = totalClosed + rejCount > 0 ? Math.round((totalClosed / (totalClosed + rejCount)) * 100) : 100;
+    const workingWindow = Math.max(1, Math.round((rangeDays * 5) / 7));
+    const loggedDays = logDatesByUser.get(u.id)?.size || 0;
+    const dailyLogPct = Math.min(100, Math.round((loggedDays / workingWindow) * 100));
+
+    const band: UserPerformanceRow["band"] =
+      approvedSlaPct >= 90 && origSlaPct >= 80
+        ? "Exceeds"
+        : approvedSlaPct >= 70
+        ? "On track"
+        : "Needs attention";
+
+    rows.push({
+      user_id: u.id,
+      user_name: u.full_name,
+      role_name: u.role_code || "Liaison user",
+      projects_label: Array.from(projectNames).join(", ") || "—",
+      active_count: activeTasks.length,
+      capacity,
+      high_count: highCount,
+      overdue_count: overdueCount,
+      due_week_count: dueWeekCount,
+      workload,
+      completed: totalClosed,
+      orig_sla_pct: origSlaPct,
+      approved_sla_pct: approvedSlaPct,
+      avg_tat: avgTat,
+      avg_sla: avgSla,
+      ext_count: extCount,
+      ext_days: extDays,
+      first_pass_pct: firstPassPct,
+      daily_log_pct: dailyLogPct,
+      band,
+      active_tasks: activeTasks.map((at) => ({
+        id: String(at.id),
+        code: `T-${at.task_no}`,
+        title: String(at.title),
+        project_name: one(at.project as { name?: string } | null)?.name || "—",
+        sub_project_name: one(at.sub_project as { name?: string } | null)?.name || null,
+        case_no: one(at.kase as { case_no?: string } | null)?.case_no || null,
+        priority: String(at.priority),
+        due_date: String(at.due_date),
+        status: String(at.status),
+      })),
+      breakdown: Array.from(projectMap.entries()).map(([pid, v]) => ({
+        project_id: pid,
+        project_name: v.name,
+        closed: v.closed,
+        orig_on_time: v.orig,
+        extended: v.ext,
+        breached: v.breached,
+        avg_tat: v.closed ? Number((v.tat / v.closed).toFixed(1)) : 0,
+        avg_sla: v.closed ? Number((v.sla / v.closed).toFixed(1)) : 0,
+      })),
+    });
+  }
+
+  return ok({
+    today,
+    capacity,
+    projects,
+    people: scopedUsers.map((u) => ({ id: u.id, name: u.full_name })),
+    rows: rows.sort((a, b) => b.active_count - a.active_count || b.completed - a.completed),
+  });
+}

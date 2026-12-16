@@ -67,6 +67,11 @@ const ALL_PERMISSIONS: LiaisonPermission[] = [
   "LIAISON_TASK_EDIT",
   "LIAISON_TASK_DELETE",
   "LIAISON_TASK_APPROVE",
+  "LIAISON_DAILY_TRACKER_VIEW",
+  "LIAISON_DAILY_TRACKER_CREATE",
+  "LIAISON_DAILY_TRACKER_APPROVE",
+  "LIAISON_EXTENSION_APPROVE",
+  "LIAISON_PERFORMANCE_VIEW",
   "LIAISON_LETTER_CREATE",
   "LIAISON_LETTER_EDIT",
   "LIAISON_LETTER_DELETE",
@@ -710,8 +715,8 @@ function cleanTaskInput(input: Partial<TaskInput>): { values: Record<string, unk
     else if ((v.title as string).length > 200) errors.push("Keep the title under 200 characters.");
   }
   if ("task_type" in v && !(TASK_TYPES as readonly string[]).includes(String(v.task_type))) errors.push("Choose a task type.");
-  if ("priority" in v && !(PRIORITIES as readonly string[]).includes(String(v.priority))) errors.push("Choose a priority.");
-  if ("status" in v && !(TASK_STATUSES as readonly string[]).includes(String(v.status))) errors.push("Choose a status.");
+  if ("priority" in v && !String(v.priority || "").trim()) errors.push("Choose a priority.");
+  if ("status" in v && !String(v.status || "").trim()) errors.push("Choose a status.");
   if ("reminder" in v && !(REMINDERS as readonly string[]).includes(String(v.reminder))) errors.push("Choose a reminder.");
   if ("repeat_rule" in v && !(REPEAT_RULES as readonly string[]).includes(String(v.repeat_rule))) errors.push("Choose a repeat option.");
   if ("project_id" in v && !v.project_id) errors.push("Choose a project.");
@@ -1053,13 +1058,23 @@ export async function createLiaisonTask(input: TaskInput): Promise<Result<{ id: 
   }
 
   const now = new Date().toISOString();
+  const [{ data: statusRow }, { data: priorityRow }] = await Promise.all([
+    supabaseAdmin.from("liaison_task_statuses").select("id, name, category").ilike("name", String(values.status || "Open")).eq("is_deleted", false).maybeSingle(),
+    supabaseAdmin.from("liaison_task_priorities").select("id, name").ilike("name", String(values.priority || "Medium")).eq("is_deleted", false).maybeSingle(),
+  ]);
+  const resolvedStatus = statusRow?.name || String(values.status || "Open");
+  const resolvedPriority = priorityRow?.name || String(values.priority || "Medium");
   const row = {
     ...values,
+    status: resolvedStatus,
+    priority: resolvedPriority,
+    status_id: statusRow?.id ?? null,
+    priority_id: priorityRow?.id ?? null,
     approval_status: needs ? "Pending" : null,
     created_by: ctx.userId,
     updated_by: ctx.userId,
-    completed_at: values.status === "Done" ? now : null,
-    completed_by: values.status === "Done" ? ctx.userId : null,
+    completed_at: resolvedStatus === "Done" || statusRow?.category === "Done" ? now : null,
+    completed_by: resolvedStatus === "Done" || statusRow?.category === "Done" ? ctx.userId : null,
   };
   const { data, error } = await supabaseAdmin.from("liaison_tasks").insert(row).select("id, task_no").single();
   if (error) return fail(error.message);
@@ -1161,9 +1176,22 @@ export async function updateLiaisonTask(id: string, patch: Partial<TaskInput>, r
 
   const update: Record<string, unknown> = { updated_by: ctx.userId, updated_at: new Date().toISOString() };
   for (const k of changed) update[k] = values[k];
+  if (changed.includes("priority") && values.priority) {
+    const { data: prRow } = await supabaseAdmin.from("liaison_task_priorities").select("id, name").ilike("name", String(values.priority)).eq("is_deleted", false).maybeSingle();
+    if (prRow) {
+      update.priority = prRow.name;
+      update.priority_id = prRow.id;
+    }
+  }
   if (changed.includes("status")) {
-    update.completed_at = values.status === "Done" ? new Date().toISOString() : null;
-    update.completed_by = values.status === "Done" ? ctx.userId : null;
+    const { data: stRow } = await supabaseAdmin.from("liaison_task_statuses").select("id, name, category").ilike("name", String(values.status)).eq("is_deleted", false).maybeSingle();
+    if (stRow) {
+      update.status = stRow.name;
+      update.status_id = stRow.id;
+    }
+    const isDoneCat = values.status === "Done" || stRow?.category === "Done";
+    update.completed_at = isDoneCat ? new Date().toISOString() : null;
+    update.completed_by = isDoneCat ? ctx.userId : null;
   }
   if (changed.includes("needs_approval")) update.approval_status = needs ? "Pending" : null;
   else if (needs && !current.approval_status) update.approval_status = "Pending";

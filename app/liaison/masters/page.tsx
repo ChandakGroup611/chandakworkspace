@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback/States";
 import { MastersClient } from "@/components/liaison/MastersClient";
 import { getLiaisonContext, getLiaisonLookups, listLiaisonMaster, type MasterKind } from "@/lib/actions/liaison";
+import { listLiaisonPriorityMaster, listLiaisonStatusMaster } from "@/lib/actions/liaison-daily";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison masters · Chandak Workspace" };
@@ -11,7 +12,13 @@ export const metadata = { title: "Liaison masters · Chandak Workspace" };
 const KINDS: MasterKind[] = ["projects", "sub_projects", "authorities", "contacts", "types"];
 
 export default async function LiaisonMastersPage() {
-  const [ctx, lookups, ...lists] = await Promise.all([getLiaisonContext(), getLiaisonLookups(), ...KINDS.map((k) => listLiaisonMaster(k))]);
+  const [ctx, lookups, statusesRes, prioritiesRes, ...lists] = await Promise.all([
+    getLiaisonContext(),
+    getLiaisonLookups(),
+    listLiaisonStatusMaster(),
+    listLiaisonPriorityMaster(),
+    ...KINDS.map((k) => listLiaisonMaster(k)),
+  ]);
   if (!ctx.success) return <ErrorState message={ctx.error} />;
   if (!lookups.success) return <ErrorState message={lookups.error} />;
   const failed = lists.find((l) => !l.success);
@@ -38,7 +45,15 @@ export default async function LiaisonMastersPage() {
           </Link>
         }
       />
-      <MastersClient data={data} lookups={lookups.data} canCreate={canCreate} canEdit={canEdit} canArchive={canArchive} />
+      <MastersClient
+        data={data}
+        lookups={lookups.data}
+        statuses={statusesRes.success ? statusesRes.data : []}
+        priorities={prioritiesRes.success ? prioritiesRes.data : []}
+        canCreate={canCreate}
+        canEdit={canEdit}
+        canArchive={canArchive}
+      />
     </div>
   );
 }

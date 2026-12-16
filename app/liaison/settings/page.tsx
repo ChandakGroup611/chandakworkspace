@@ -4,22 +4,40 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback/States";
 import { SettingsClient } from "@/components/liaison/SettingsClient";
 import { ReportSchedulesClient } from "@/components/liaison/ReportSchedulesClient";
-import { Card } from "@/components/liaison/bits";
 import { getLiaisonHolidayImpact, getLiaisonLookups, getLiaisonSettings } from "@/lib/actions/liaison";
+import { getLiaisonExtendedSettings, listLiaisonWorkflows } from "@/lib/actions/liaison-daily";
+import { DEFAULT_EXTENDED_SETTINGS } from "@/lib/liaison/constants";
 import { listLiaisonReportSchedules } from "@/lib/actions/liaison-reports";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison settings · Chandak Workspace" };
 
 export default async function LiaisonSettingsPage() {
-  const [res, impact, lookups, reports] = await Promise.all([getLiaisonSettings(), getLiaisonHolidayImpact(), getLiaisonLookups(), listLiaisonReportSchedules()]);
+  const [res, extRes, wfRes, impact, lookups, reports] = await Promise.all([
+    getLiaisonSettings(),
+    getLiaisonExtendedSettings(),
+    listLiaisonWorkflows(),
+    getLiaisonHolidayImpact(),
+    getLiaisonLookups(),
+    listLiaisonReportSchedules(),
+  ]);
   if (!res.success) return <ErrorState message={res.error} />;
   const { can_edit, ...settings } = res.data;
+  const projects = lookups.success ? lookups.data.projects.map((p) => ({ id: p.id, name: p.name })) : [];
+  const people = lookups.success ? lookups.data.people.map((p) => ({ id: p.id, name: p.name, email: p.email })) : [];
+  const reportLookups = lookups.success
+    ? {
+        people,
+        projects: lookups.data.projects.map((p) => ({ id: p.id, label: p.name })),
+        cases: lookups.data.cases.map((c) => ({ id: c.id, label: `${c.case_no} · ${c.title}`, project_id: c.project_id })),
+      }
+    : undefined;
+
   return (
     <div className="w-full space-y-3 pb-6">
       <PageHeader
         title="Settings"
-        description="Rules that apply to every Liaison project."
+        description="Rules, approval workflows, capacity targets, working days and alerts for Liaison Tracker."
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Settings" }]}
         actions={
           can_edit ? (
@@ -32,20 +50,20 @@ export default async function LiaisonSettingsPage() {
           ) : undefined
         }
       />
-      <SettingsClient settings={settings} canEdit={can_edit} impact={impact.success ? impact.data : []} projects={lookups.success ? lookups.data.projects.map((p) => ({ id: p.id, name: p.name })) : []} />
-      {reports.success && lookups.success && (
-        <Card title="Email reports" id="email-reports">
-          <ReportSchedulesClient
-            schedules={reports.data.schedules}
-            me={reports.data.me}
-            lookups={{
-              people: lookups.data.people.map((p) => ({ id: p.id, name: p.name, email: p.email })),
-              projects: lookups.data.projects.map((p) => ({ id: p.id, label: p.name })),
-              cases: lookups.data.cases.map((c) => ({ id: c.id, label: `${c.case_no} · ${c.title}`, project_id: c.project_id })),
-            }}
-          />
-        </Card>
-      )}
+      <SettingsClient
+        settings={settings}
+        extendedSettings={extRes.success ? extRes.data : DEFAULT_EXTENDED_SETTINGS}
+        workflows={wfRes.success ? wfRes.data : []}
+        canEdit={can_edit}
+        impact={impact.success ? impact.data : []}
+        projects={projects}
+        people={people}
+        emailReportsNode={
+          reports.success && reportLookups ? (
+            <ReportSchedulesClient schedules={reports.data.schedules} me={reports.data.me} lookups={reportLookups} />
+          ) : null
+        }
+      />
     </div>
   );
 }

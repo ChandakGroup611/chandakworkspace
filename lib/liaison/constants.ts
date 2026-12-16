@@ -245,3 +245,282 @@ export function stageHealth(st: { status: string; planned_end: string | null }, 
   }
   return "On track";
 }
+
+/* ------------------------------------------------------------------ */
+/* Global Status/Priority Masters, Workflows, Daily Tracker & SLA      */
+/* ------------------------------------------------------------------ */
+
+export type MasterColorKey = "slate" | "sky" | "amber" | "indigo" | "rose" | "emerald";
+export type StatusCategory = "Open" | "In progress" | "Waiting" | "On hold" | "Done" | "Dropped";
+export type WorkflowTriggerType = "DUE_DATE_EXTENSION" | "TASK_COMPLETION" | "DAILY_SIGNOFF";
+export type WorkflowApproverType = "LIAISON_MANAGER" | "PROJECT_HEAD" | "LIAISON_MANAGEMENT" | "SPECIFIC_USER";
+export type WorkloadBand = "Available" | "Loaded" | "Overloaded";
+export type SlaHealthLabel = "On time" | "Extended" | "Breached";
+
+export interface LiaisonTaskStatusMaster {
+  id: string;
+  code: string;
+  name: string;
+  category: StatusCategory;
+  color: MasterColorKey;
+  sort_order: number;
+  is_default: boolean;
+  is_active: boolean;
+}
+
+export interface LiaisonTaskPriorityMaster {
+  id: string;
+  code: string;
+  name: string;
+  color: MasterColorKey;
+  default_sla_days: number;
+  sort_order: number;
+  is_default: boolean;
+  is_active: boolean;
+}
+
+export interface LiaisonExtendedSettings {
+  require_extension_approval: boolean;
+  require_daily_signoff: boolean;
+  user_capacity: number;
+  exclude_off_days_from_sla: boolean;
+  lock_baseline_dates: boolean;
+  daily_reminder: boolean;
+  daily_cutoff: string;
+  sla_breach_alerts: boolean;
+}
+
+export const DEFAULT_EXTENDED_SETTINGS: LiaisonExtendedSettings = {
+  require_extension_approval: true,
+  require_daily_signoff: true,
+  user_capacity: 4,
+  exclude_off_days_from_sla: true,
+  lock_baseline_dates: true,
+  daily_reminder: true,
+  daily_cutoff: "18:30",
+  sla_breach_alerts: true,
+};
+
+export interface LiaisonApprovalWorkflowStep {
+  id?: string;
+  seq: number;
+  approver_type: WorkflowApproverType;
+  specific_user_id: string | null;
+  specific_user_name?: string | null;
+  step_label: string;
+}
+
+export interface LiaisonApprovalWorkflow {
+  id: string;
+  name: string;
+  trigger_type: WorkflowTriggerType;
+  project_id: string | null;
+  project_name: string | null;
+  is_active: boolean;
+  steps: LiaisonApprovalWorkflowStep[];
+}
+
+export interface LiaisonApprovalStepLog {
+  id: string;
+  step_seq: number;
+  step_label: string;
+  approver_type: WorkflowApproverType;
+  approver_id: string | null;
+  approver_name: string | null;
+  decision: "Pending" | "Approved" | "Rejected" | "Waiting";
+  note: string | null;
+  decided_at: string | null;
+}
+
+export interface LiaisonApprovalRequest {
+  id: string;
+  request_no: string;
+  request_type: WorkflowTriggerType;
+  project_id: string | null;
+  project_name: string | null;
+  task_id: string | null;
+  task_no: number | null;
+  task_title: string | null;
+  daily_log_date: string | null;
+  requester_id: string;
+  requester_name: string;
+  title: string;
+  reason: string | null;
+  payload_json: Record<string, unknown>;
+  current_step_seq: number;
+  total_steps: number;
+  current_approver_id: string | null;
+  status: "Pending" | "Approved" | "Rejected" | "Cancelled";
+  decision_note: string | null;
+  decided_at: string | null;
+  created_at: string;
+  can_act: boolean;
+  steps: LiaisonApprovalStepLog[];
+}
+
+export interface LiaisonSubtaskRow {
+  id: string;
+  task_no: number;
+  parent_task_id: string;
+  title: string;
+  status: string;
+  priority: string;
+  owner_id: string;
+  owner_name: string;
+  start_date: string | null;
+  due_date: string;
+}
+
+export interface LiaisonDailyWorkRow {
+  id: string;
+  log_no: number;
+  log_date: string;
+  user_id: string;
+  user_name: string;
+  project_id: string;
+  project_name: string;
+  sub_project_id: string | null;
+  sub_project_name: string | null;
+  task_id: string | null;
+  task_no: number | null;
+  case_id: string | null;
+  case_no: string | null;
+  stage_id: string | null;
+  stage_seq: number | null;
+  stage_name: string | null;
+  activity_title: string;
+  activity_type: string;
+  status: string;
+  status_id: string | null;
+  status_color: MasterColorKey;
+  status_category: StatusCategory;
+  priority: string;
+  priority_id: string | null;
+  priority_color: MasterColorKey;
+  start_date: string;
+  due_date: string;
+  original_start_date: string | null;
+  original_end_date: string | null;
+  extended_start_date: string | null;
+  extended_end_date: string | null;
+  extended_days: number;
+  extension_count: number;
+  completed_at: string | null;
+  approval_status: "Draft" | "Pending" | "Approved" | "Rejected";
+  approval_request_id: string | null;
+  notes: string | null;
+  subtask_count: number;
+  subtask_done_count: number;
+  sla_label: SlaHealthLabel;
+  tat_days: number;
+  plan_days: number;
+  can_edit: boolean;
+  has_pending_extension: boolean;
+}
+
+export interface UserPerformanceActiveTask {
+  id: string;
+  code: string;
+  title: string;
+  project_name: string;
+  sub_project_name: string | null;
+  case_no: string | null;
+  priority: string;
+  due_date: string;
+  status: string;
+}
+
+export interface UserPerformanceBreakdownRow {
+  project_id: string;
+  project_name: string;
+  closed: number;
+  orig_on_time: number;
+  extended: number;
+  breached: number;
+  avg_tat: number;
+  avg_sla: number;
+}
+
+export interface UserPerformanceRow {
+  user_id: string;
+  user_name: string;
+  role_name: string;
+  projects_label: string;
+  active_count: number;
+  capacity: number;
+  high_count: number;
+  overdue_count: number;
+  due_week_count: number;
+  workload: WorkloadBand;
+  completed: number;
+  orig_sla_pct: number;
+  approved_sla_pct: number;
+  avg_tat: number;
+  avg_sla: number;
+  ext_count: number;
+  ext_days: number;
+  first_pass_pct: number;
+  daily_log_pct: number;
+  band: "Exceeds" | "On track" | "Needs attention";
+  active_tasks: UserPerformanceActiveTask[];
+  breakdown: UserPerformanceBreakdownRow[];
+}
+
+export const MASTER_COLOR_HEX: Record<MasterColorKey, string> = {
+  slate: "#94a3b8",
+  sky: "#2563eb",
+  amber: "#d97706",
+  indigo: "#7c3aed",
+  rose: "#dc2626",
+  emerald: "#16a34a",
+};
+
+export function masterColorBadgeVariant(color: MasterColorKey | string | null | undefined): "neutral" | "info" | "warning" | "accent" | "danger" | "success" {
+  switch (color) {
+    case "emerald": return "success";
+    case "sky": return "info";
+    case "amber": return "warning";
+    case "indigo": return "accent";
+    case "rose": return "danger";
+    default: return "neutral";
+  }
+}
+
+export function diffCalendarDays(a: string, b: string): number {
+  const t1 = Date.parse(`${a.slice(0, 10)}T12:00:00Z`);
+  const t2 = Date.parse(`${b.slice(0, 10)}T12:00:00Z`);
+  if (Number.isNaN(t1) || Number.isNaN(t2)) return 0;
+  return Math.round((t2 - t1) / 86400000);
+}
+
+/** Date-based Start Date -> Due Date SLA calculation (no live clock). */
+export function computeDateSla(input: {
+  startDate: string;
+  dueDate: string;
+  originalEndDate?: string | null;
+  extendedDays?: number;
+  completedDate?: string | null;
+  isDone: boolean;
+  today: string;
+}): { label: SlaHealthLabel; tatDays: number; planDays: number } {
+  const baselineDue = input.originalEndDate || input.dueDate;
+  const planDays = Math.max(1, diffCalendarDays(input.startDate, baselineDue) + 1);
+  const endRef = input.isDone ? (input.completedDate || input.today) : input.today;
+  const tatDays = Math.max(1, diffCalendarDays(input.startDate, endRef) + 1);
+
+  if (input.isDone) {
+    if (endRef <= baselineDue) return { label: "On time", tatDays, planDays };
+    if (endRef <= input.dueDate && (input.extendedDays || 0) > 0) return { label: "Extended", tatDays, planDays };
+    return { label: "Breached", tatDays, planDays };
+  }
+  if (input.today > input.dueDate) return { label: "Breached", tatDays, planDays };
+  if ((input.extendedDays || 0) > 0 && input.today > baselineDue) return { label: "Extended", tatDays, planDays };
+  return { label: "On time", tatDays, planDays };
+}
+
+export function computeWorkloadBand(activeCount: number, overdueCount: number, capacity: number): WorkloadBand {
+  const cap = Math.max(1, capacity || 4);
+  if (activeCount > cap || overdueCount >= 2) return "Overloaded";
+  if (activeCount > Math.floor(cap * 0.5)) return "Loaded";
+  return "Available";
+}
