@@ -41,7 +41,7 @@ export const RbapCapacityPlannerModal: React.FC<RbapCapacityPlannerModalProps> =
 
   return (
     <div className="modal-backdrop">
-      <div className="modal-card" style={{ width: 1040, maxHeight: '92vh' }}>
+      <div className="modal-card" style={{ width: '100%', maxWidth: 1040, maxHeight: '92dvh' }}>
         {/* Header */}
         <div style={{
           padding: '20px 24px',
@@ -166,7 +166,13 @@ export const RbapCapacityPlannerModal: React.FC<RbapCapacityPlannerModalProps> =
                 </tr>
               </thead>
               <tbody>
-                {filteredSchedules.map(item => (
+                {filteredSchedules.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>
+                      No annual audit schedule entries recorded yet. Schedule an engagement from Annual Audit Plan to track mandays here.
+                    </td>
+                  </tr>
+                ) : filteredSchedules.map(item => (
                   <tr key={item.id} style={{ cursor: 'pointer' }} onClick={() => setSelectedAudit(item)}>
                     <td>
                       <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{item.auditTitle}</div>

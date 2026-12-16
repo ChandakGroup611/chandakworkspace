@@ -135,7 +135,11 @@ export const AuditCommitteePackView: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {auditCommitteeKams.map(kam => (
+          {auditCommitteeKams.length === 0 ? (
+            <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+              No Key Audit Matters recorded yet. Escalate critical findings or live automated exceptions to populate the committee dossier.
+            </div>
+          ) : auditCommitteeKams.map(kam => (
             <div
               key={kam.id}
               style={{
@@ -235,8 +239,12 @@ export const AuditCommitteePackView: React.FC = () => {
           </span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(440px, 1fr))', gap: 16 }}>
-          {rootCauseItems.map(rca => (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 16 }}>
+          {rootCauseItems.length === 0 ? (
+            <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem', gridColumn: '1 / -1' }}>
+              No root-cause analyses recorded yet. Add a 5-Whys analysis inside Findings Management to include chronic trends here.
+            </div>
+          ) : rootCauseItems.map(rca => (
             <div
               key={rca.id}
               style={{

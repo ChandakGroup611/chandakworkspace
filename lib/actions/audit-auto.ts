@@ -2,13 +2,24 @@
 
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { requireAudit } from "@/lib/permissions/modules/audit";
-import { writeAuditTrail } from "@/lib/audit/trail";
+import { isAuditRecordInScope, writeAuditTrail } from "@/lib/audit/trail";
 import {
   callAuditEngine,
   STARTER_RULES_FALLBACK,
   type AuditEngineStatus,
   type AuditRuleDescriptor,
 } from "@/lib/audit/engine";
+import { sanitizeExceptionRecordForAi } from "@/lib/audit/ai";
+import {
+  isAuditExceptionInUserScope,
+  isHighRiskRuleSummary,
+  normalizeAuditSource,
+  normalizeRiskRating,
+  type AuditLiveRuleSummary,
+  type AuditLiveSummaryResult,
+  type AuditProjectMatcher,
+  type AuditRuleExceptionDetail,
+} from "@/lib/audit/live-summary";
 import {
   analyzeSopForAutomativeAuditAI,
   extractSopClausesAndParamsAI,
@@ -1200,4 +1211,448 @@ export async function triggerAuditDueTestsAction(): Promise<{
     .then(() => undefined, () => undefined);
 
   return { success: true, executedCount: executed, failedCount: failed };
+}
+
+async function loadPermittedAuditProjects(): Promise<AuditProjectMatcher[]> {
+  const [auditProjRes, designProjRes] = await Promise.all([
+    supabaseAdmin.from("audit_projects").select("id, code, name").eq("is_deleted", false).limit(400),
+    supabaseAdmin.from("design_projects").select("id, code, name").limit(400),
+  ]);
+  const combined: AuditProjectMatcher[] = [];
+  const seen = new Set<string>();
+  for (const row of [...(auditProjRes.data || []), ...(designProjRes.data || [])]) {
+    const id = String(row.id);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    combined.push({ id, code: String(row.code || ""), name: String(row.name || "") });
+  }
+  return combined;
+}
+
+/**
+ * Shared Phase 2 summary feed: aggregates latest automated run per rule and
+ * open exceptions from Supabase, scoped strictly to the signed-in user's permitted projects.
+ */
+export async function getAuditLiveSummaryAction(): Promise<AuditLiveSummaryResult> {
+  const auth = await requireAudit("AUDIT_VIEW");
+  const scope = auth.moduleRole?.scope;
+  const bypassScope = auth.isAuditAdmin;
+  const isScopeFiltered =
+    !bypassScope &&
+    Boolean(scope) &&
+    scope?.type !== "all" &&
+    ((scope?.project_ids?.length || 0) > 0 || (scope?.department_ids?.length || 0) > 0);
+
+  const [controlsRes, testsRes, runsRes, exceptionsRes, permittedProjects, engineStatusRes] =
+    await Promise.all([
+      supabaseAdmin
+        .from("audit_controls")
+        .select("id, code, title, objective, description, inherent_risk")
+        .limit(500),
+      supabaseAdmin
+        .from("audit_control_tests")
+        .select("id, control_id, rule_key, source, status, last_run_at, department_id, project_id")
+        .limit(500),
+      supabaseAdmin
+        .from("audit_test_runs")
+        .select("id, test_id, rule_key, status, population_count, exception_count, exception_amount_inr, error, started_at, finished_at")
+        .order("started_at", { ascending: false })
+        .limit(600),
+      supabaseAdmin
+        .from("audit_exceptions")
+        .select("id, test_id, department_id, project_id, project, amount_inr, state, ai_triage, finding_id, updated_at")
+        .eq("state", "OPEN")
+        .limit(5000),
+      loadPermittedAuditProjects(),
+      callAuditEngine<AuditEngineStatus>("/api/status", auth, { timeoutMs: 3500 }).catch(() => ({
+        ok: false as const,
+        status: 503,
+        error: "Engine unreachable",
+      })),
+    ]);
+
+  const controlById = new Map<string, any>();
+  const controlByAutoCode = new Map<string, any>();
+  for (const c of controlsRes.data || []) {
+    controlById.set(c.id, c);
+    if (String(c.code || "").startsWith("CTL-AUTO-")) {
+      controlByAutoCode.set(String(c.code).slice("CTL-AUTO-".length), c);
+    }
+  }
+
+  const scopedTests = (testsRes.data || []).filter((t: any) =>
+    isAuditRecordInScope(scope, { department_id: t.department_id, project_id: t.project_id }, bypassScope)
+  );
+  const testById = new Map<string, any>();
+  const testByRuleKey = new Map<string, any>();
+  for (const t of scopedTests) {
+    testById.set(t.id, t);
+    if (!testByRuleKey.has(t.rule_key)) {
+      testByRuleKey.set(t.rule_key, t);
+    }
+  }
+
+  // Latest run per rule_key across scoped tests
+  const latestRunByRule = new Map<string, any>();
+  for (const run of runsRes.data || []) {
+    if (!testById.has(run.test_id) && testById.size > 0) continue;
+    if (!latestRunByRule.has(run.rule_key)) {
+      latestRunByRule.set(run.rule_key, run);
+    }
+  }
+
+  // Scoped OPEN exceptions grouped by rule_key
+  const scopedExcStats = new Map<
+    string,
+    { count: number; exposureInr: number; highRiskCount: number; latestAt: string | null }
+  >();
+  for (const exc of exceptionsRes.data || []) {
+    const test = testById.get(exc.test_id);
+    if (!test) continue;
+    if (!isAuditExceptionInUserScope(exc, scope, permittedProjects, bypassScope)) continue;
+
+    const prev = scopedExcStats.get(test.rule_key) || {
+      count: 0,
+      exposureInr: 0,
+      highRiskCount: 0,
+      latestAt: null,
+    };
+    const ctrl = controlById.get(test.control_id) || controlByAutoCode.get(test.rule_key);
+    const risk = normalizeRiskRating(ctrl?.inherent_risk);
+    const isHighExc =
+      risk === "CRITICAL" || risk === "HIGH" || exc.ai_triage === "LIKELY_BREACH";
+    prev.count += 1;
+    prev.exposureInr += Number(exc.amount_inr || 0);
+    if (isHighExc) prev.highRiskCount += 1;
+    if (exc.updated_at && (!prev.latestAt || exc.updated_at > prev.latestAt)) {
+      prev.latestAt = exc.updated_at;
+    }
+    scopedExcStats.set(test.rule_key, prev);
+  }
+
+  // Build ordered rule keys: union of seeded controls, control tests, and starter fallback
+  const ruleKeysSet = new Set<string>();
+  for (const t of scopedTests) ruleKeysSet.add(t.rule_key);
+  for (const key of controlByAutoCode.keys()) ruleKeysSet.add(key);
+
+  const rules: AuditLiveRuleSummary[] = [];
+  let maxDataTimestamp: string | null = null;
+
+  for (const ruleKey of ruleKeysSet) {
+    const test = testByRuleKey.get(ruleKey);
+    const ctrl =
+      (test ? controlById.get(test.control_id) : null) ||
+      controlByAutoCode.get(ruleKey);
+    const fallback = STARTER_RULES_FALLBACK.find((f) => f.rule_key === ruleKey);
+    const latestRun = latestRunByRule.get(ruleKey);
+    const excStat = scopedExcStats.get(ruleKey) || {
+      count: 0,
+      exposureInr: 0,
+      highRiskCount: 0,
+      latestAt: null,
+    };
+
+    const lastRunAt: string | null =
+      latestRun?.finished_at || latestRun?.started_at || test?.last_run_at || null;
+    if (lastRunAt && (!maxDataTimestamp || lastRunAt > maxDataTimestamp)) {
+      maxDataTimestamp = lastRunAt;
+    }
+
+    const openCount = excStat.count;
+    let runStatus: AuditLiveRuleSummary["runStatus"] = "PENDING";
+    if (latestRun) {
+      if (latestRun.status === "FAILED") runStatus = "FAILED";
+      else if (openCount > 0 || (!isScopeFiltered && Number(latestRun.exception_count || 0) > 0)) {
+        runStatus = openCount > 0 ? "EXCEPTIONS" : "CLEAR";
+      } else {
+        runStatus = "CLEAR";
+      }
+    }
+
+    rules.push({
+      ruleKey,
+      controlId: ctrl?.id || test?.control_id || null,
+      controlCode: ctrl?.code || `CTL-AUTO-${ruleKey}`,
+      title: ctrl?.title || fallback?.title || ruleKey.replace(/_/g, " "),
+      description: ctrl?.objective || ctrl?.description || fallback?.description || "",
+      source: normalizeAuditSource(test?.source || fallback?.source),
+      riskRating: normalizeRiskRating(ctrl?.inherent_risk),
+      lastRunId: latestRun?.id || null,
+      lastRunAt,
+      runStatus,
+      populationCount: Number(latestRun?.population_count || 0),
+      openExceptionsCount: openCount,
+      highRiskExceptionsCount: excStat.highRiskCount,
+      exposureInr: excStat.exposureInr,
+      lastError: latestRun?.error || null,
+    });
+  }
+
+  // Order rules: SFDC together after IN4, highest exposure & open exceptions first within groups
+  rules.sort((a, b) => {
+    if (a.openExceptionsCount !== b.openExceptionsCount) {
+      return b.openExceptionsCount - a.openExceptionsCount;
+    }
+    if (a.exposureInr !== b.exposureInr) {
+      return b.exposureInr - a.exposureInr;
+    }
+    return a.ruleKey.localeCompare(b.ruleKey);
+  });
+
+  const engineStatus = engineStatusRes.ok ? engineStatusRes.data : null;
+  const freshnessCandidates = [
+    engineStatus?.sfdc_refreshed_at,
+    engineStatus?.in4_refreshed_at,
+    maxDataTimestamp,
+  ].filter(Boolean) as string[];
+  freshnessCandidates.sort();
+  const dataAsOf = freshnessCandidates.length > 0 ? freshnessCandidates[freshnessCandidates.length - 1] : null;
+
+  const totalOpenExceptions = rules.reduce((s, r) => s + r.openExceptionsCount, 0);
+  const totalExposureInr = rules.reduce((s, r) => s + r.exposureInr, 0);
+  const highRiskRulesCount = rules.filter((r) => isHighRiskRuleSummary(r)).length;
+  const highRiskExceptionsCount = rules.reduce((s, r) => s + r.highRiskExceptionsCount, 0);
+  const rulesClearCount = rules.filter((r) => r.runStatus === "CLEAR").length;
+  const rulesWithExceptionsCount = rules.filter((r) => r.runStatus === "EXCEPTIONS").length;
+  const rulesFailedCount = rules.filter((r) => r.runStatus === "FAILED").length;
+  const rulesExecutedCount = rules.filter((r) => r.runStatus !== "PENDING").length;
+
+  return {
+    dataAsOf,
+    engineReachable: Boolean(engineStatusRes.ok),
+    in4Ready: Boolean(engineStatus?.in4_ready),
+    sfdcReady: Boolean(engineStatus?.sfdc_ready),
+    in4RefreshedAt: engineStatus?.in4_refreshed_at || null,
+    sfdcRefreshedAt: engineStatus?.sfdc_refreshed_at || null,
+    in4Error: engineStatus?.in4_error || null,
+    sfdcError: engineStatus?.sfdc_error || null,
+    totalOpenExceptions,
+    totalExposureInr,
+    highRiskRulesCount,
+    highRiskExceptionsCount,
+    rulesExecutedCount,
+    rulesClearCount,
+    rulesWithExceptionsCount,
+    rulesFailedCount,
+    totalRulesCount: rules.length,
+    scopeFiltered: isScopeFiltered,
+    rules,
+  };
+}
+
+export async function getAuditRuleExceptionsAction(ruleKey: string): Promise<{
+  ok: boolean;
+  ruleKey: string;
+  exceptions: AuditRuleExceptionDetail[];
+  dataAsOf: string | null;
+  error?: string;
+}> {
+  const auth = await requireAudit("AUDIT_VIEW");
+  const cleanKey = String(ruleKey || "").trim();
+  if (!cleanKey) {
+    return { ok: false, ruleKey: "", exceptions: [], dataAsOf: null, error: "Rule key is required." };
+  }
+
+  const scope = auth.moduleRole?.scope;
+  const bypassScope = auth.isAuditAdmin;
+
+  const [testsRes, permittedProjects] = await Promise.all([
+    supabaseAdmin
+      .from("audit_control_tests")
+      .select("id, last_run_at, department_id, project_id")
+      .eq("rule_key", cleanKey),
+    loadPermittedAuditProjects(),
+  ]);
+
+  const matchingTests = (testsRes.data || []).filter((t: any) =>
+    isAuditRecordInScope(scope, { department_id: t.department_id, project_id: t.project_id }, bypassScope)
+  );
+  if (matchingTests.length === 0) {
+    return { ok: true, ruleKey: cleanKey, exceptions: [], dataAsOf: null };
+  }
+
+  const testIds = matchingTests.map((t: any) => t.id);
+  const { data: excRows, error } = await supabaseAdmin
+    .from("audit_exceptions")
+    .select("*")
+    .in("test_id", testIds)
+    .eq("state", "OPEN")
+    .order("amount_inr", { ascending: false })
+    .order("updated_at", { ascending: false })
+    .limit(250);
+
+  if (error) {
+    return { ok: false, ruleKey: cleanKey, exceptions: [], dataAsOf: null, error: error.message };
+  }
+
+  const scopedRows = (excRows || []).filter((row: any) =>
+    isAuditExceptionInUserScope(row, scope, permittedProjects, bypassScope)
+  );
+
+  const findingIds = Array.from(new Set(scopedRows.map((r: any) => r.finding_id).filter(Boolean))) as string[];
+  const findingCodeById = new Map<string, string>();
+  if (findingIds.length > 0) {
+    const { data: fRows } = await supabaseAdmin
+      .from("audit_findings")
+      .select("id, finding_code")
+      .in("id", findingIds);
+    for (const f of fRows || []) {
+      findingCodeById.set(f.id, String(f.finding_code || f.id));
+    }
+  }
+
+  let dataAsOf: string | null = null;
+  for (const t of matchingTests) {
+    if (t.last_run_at && (!dataAsOf || t.last_run_at > dataAsOf)) {
+      dataAsOf = t.last_run_at;
+    }
+  }
+
+  const exceptions: AuditRuleExceptionDetail[] = scopedRows.map((row: any) => {
+    if (row.updated_at && (!dataAsOf || row.updated_at > dataAsOf)) {
+      dataAsOf = row.updated_at;
+    }
+    return {
+      id: row.id,
+      ruleKey: cleanKey,
+      runId: row.run_id,
+      testId: row.test_id,
+      recordKey: String(row.record_key || row.id),
+      partyName: String(row.party_name || ""),
+      project: String(row.project || ""),
+      projectId: row.project_id || null,
+      departmentId: row.department_id || null,
+      company: String(row.company || ""),
+      txnDate: row.txn_date || null,
+      amountInr: Number(row.amount_inr || 0),
+      state: row.state === "CLEARED" ? "CLEARED" : "OPEN",
+      aiTriage: row.ai_triage || null,
+      aiReason: row.ai_reason || null,
+      auditorDecision: row.auditor_decision || null,
+      findingId: row.finding_id || null,
+      findingCode: row.finding_id ? findingCodeById.get(row.finding_id) || null : null,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      record: sanitizeExceptionRecordForAi((row.record || {}) as Record<string, unknown>),
+    };
+  });
+
+  return { ok: true, ruleKey: cleanKey, exceptions, dataAsOf };
+}
+
+export async function raiseFindingFromExceptionAction(exceptionId: string): Promise<{
+  success: boolean;
+  findingId?: string;
+  findingCode?: string;
+  error?: string;
+}> {
+  const { data: exc } = await supabaseAdmin
+    .from("audit_exceptions")
+    .select("*")
+    .eq("id", exceptionId)
+    .maybeSingle();
+
+  if (!exc) return { success: false, error: "Exception record not found." };
+
+  const auth = await requireAudit("AUDIT_FINDINGS_MANAGE", {
+    department_id: exc.department_id || null,
+    project_id: exc.project_id || null,
+  });
+
+  const permittedProjects = await loadPermittedAuditProjects();
+  if (!isAuditExceptionInUserScope(exc, auth.moduleRole?.scope, permittedProjects, auth.isAuditAdmin)) {
+    return { success: false, error: "This exception is outside your permitted project scope." };
+  }
+
+  if (exc.finding_id) {
+    const { data: existing } = await supabaseAdmin
+      .from("audit_findings")
+      .select("id, finding_code")
+      .eq("id", exc.finding_id)
+      .maybeSingle();
+    if (existing) {
+      return { success: true, findingId: existing.id, findingCode: existing.finding_code };
+    }
+  }
+
+  const { data: test } = await supabaseAdmin
+    .from("audit_control_tests")
+    .select("id, control_id, rule_key, source")
+    .eq("id", exc.test_id)
+    .maybeSingle();
+  const control = test?.control_id
+    ? (
+        await supabaseAdmin
+          .from("audit_controls")
+          .select("id, code, title, objective, inherent_risk, department_id")
+          .eq("id", test.control_id)
+          .maybeSingle()
+      ).data
+    : null;
+
+  const ruleKey = test?.rule_key || "AUTO_RULE";
+  const ruleTitle = control?.title || ruleKey;
+  const exposure = Math.abs(Number(exc.amount_inr || 0));
+  const riskRating = normalizeRiskRating(control?.inherent_risk);
+  const sanitized = sanitizeExceptionRecordForAi((exc.record || {}) as Record<string, unknown>);
+  const detailSnippet = Object.entries(sanitized)
+    .slice(0, 8)
+    .map(([k, v]) => `${k}: ${v ?? "—"}`)
+    .join(" | ");
+
+  const findingCode = `FND-${ruleKey.slice(0, 8)}-${Date.now().toString().slice(-4)}`;
+  const nowIso = new Date().toISOString();
+
+  const { data: created, error: createErr } = await supabaseAdmin
+    .from("audit_findings")
+    .insert({
+      finding_code: findingCode,
+      department_id: exc.department_id || control?.department_id || null,
+      project_id: exc.project_id || null,
+      title: `${ruleTitle}: ${exc.record_key}${exc.party_name ? ` (${exc.party_name})` : ""}`,
+      risk_rating: riskRating,
+      criteria: `${control?.code || ruleKey} — ${control?.objective || ruleTitle}`,
+      condition: `Automated ${test?.source || "ERP"} check flagged ${exc.record_key}${exc.project ? ` on project ${exc.project}` : ""}. ${detailSnippet}`,
+      cause: exc.ai_reason || `Transaction breached automated rule ${ruleKey}.`,
+      consequence:
+        exposure > 0
+          ? `Recorded exposure of ₹${exposure.toLocaleString("en-IN")}.`
+          : "Control deviation requiring process remediation.",
+      corrective_action:
+        "Review underlying transaction in source system, recover or regularize variance, and attach supporting evidence.",
+      financial_exposure_inr: exposure,
+      action_owner_name: "Department Head",
+      finding_status: "FINALIZED",
+      is_ai_generated_proposal: Boolean(exc.ai_triage),
+      created_by: auth.userId,
+    })
+    .select("id, finding_code")
+    .single();
+
+  if (createErr || !created) {
+    return { success: false, error: createErr?.message || "Failed to create audit finding." };
+  }
+
+  await supabaseAdmin
+    .from("audit_exceptions")
+    .update({
+      finding_id: created.id,
+      auditor_decision: "CONFIRMED",
+      decided_by: auth.userId,
+      decided_at: nowIso,
+      updated_at: nowIso,
+    })
+    .eq("id", exc.id);
+
+  await writeAuditTrail({
+    actorId: auth.userId,
+    actorName: auth.fullName,
+    actorRole: auth.roleCode,
+    action: "CREATE",
+    entityType: "FINDING",
+    entityId: created.id,
+    entityTitle: `Raised finding ${created.finding_code} from exception ${exc.record_key} (${ruleKey})`,
+  });
+
+  return { success: true, findingId: created.id, findingCode: created.finding_code };
 }

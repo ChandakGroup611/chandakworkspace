@@ -38,7 +38,9 @@ import {
   type RealEstateSubledgerDomain,
   type FrameworkRecordType,
 } from "@/lib/actions/audit-phase2";
-import {
+import { getAuditLiveSummaryAction } from "@/lib/actions/audit-auto";
+import type { AuditLiveSummaryResult } from "@/lib/audit/live-summary";
+import type {
   RoleType,
   UserProfile,
   Department,
@@ -81,13 +83,6 @@ import {
   AuditExceptionRecord,
   AuditReraAccountItem,
 } from "../types";
-import {
-  INITIAL_RBAP_SCHEDULE,
-  INITIAL_RACM_MATRIX,
-  INITIAL_AUDIT_COMMITTEE_KAMS,
-  INITIAL_ROOT_CAUSE_ANALYSIS,
-} from "../data/internalAuditData";
-import { INITIAL_FY_DRAFT_REPORT } from "../data/fyAuditScopeData";
 
 export type NavigationTab =
   | "EXECUTIVE_DASHBOARD"
@@ -315,7 +310,7 @@ interface AuditContextType {
   scopeItems: DepartmentAuditScopeItem[];
   addScopeItem: (item: Omit<DepartmentAuditScopeItem, "id">) => void;
   updateScopeItem: (id: string, updates: Partial<DepartmentAuditScopeItem>) => void;
-  draftReport: FYAuditReportDraft;
+  draftReport: FYAuditReportDraft | null;
   updateDraftReport: (updates: Partial<FYAuditReportDraft>) => void;
   finalizeAuditReport: (signedBy: string) => void;
 
@@ -410,6 +405,11 @@ interface AuditContextType {
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
   unreadCount: number;
+
+  liveSummary: AuditLiveSummaryResult | null;
+  liveSummaryLoading: boolean;
+  liveSummaryError: string | null;
+  refreshLiveSummary: () => Promise<void>;
 }
 
 const AuditContext = createContext<AuditContextType | undefined>(undefined);
@@ -597,7 +597,7 @@ export const AuditProvider: React.FC<{
   const [commercialLeases, setCommercialLeases] = useState<CommercialLeaseCamAudit[]>(initialBootstrap.commercialLeases || []);
   const [form3Simulations, setForm3Simulations] = useState<MahaReraForm3Calculation[]>(initialBootstrap.form3Simulations || []);
   const [scopeItems, setScopeItems] = useState<DepartmentAuditScopeItem[]>(initialBootstrap.scopeItems || []);
-  const [draftReport, setDraftReport] = useState<FYAuditReportDraft>(initialBootstrap.draftReport || INITIAL_FY_DRAFT_REPORT);
+  const [draftReport, setDraftReport] = useState<FYAuditReportDraft | null>(initialBootstrap.draftReport || null);
   const [userKras, setUserKras] = useState<UserKRARecord[]>(
     initialBootstrap.kraEntries.map((k: any) => ({
       id: k.id,
@@ -617,30 +617,43 @@ export const AuditProvider: React.FC<{
   );
 
   const [rbapSchedules, setRbapSchedules] = useState<RBAPScheduleItem[]>(
-    initialBootstrap.rbapSchedules && initialBootstrap.rbapSchedules.length > 0
-      ? initialBootstrap.rbapSchedules
-      : INITIAL_RBAP_SCHEDULE
+    initialBootstrap.rbapSchedules || []
   );
   const [racmMatrix, setRacmMatrix] = useState<RACMControlMatrixItem[]>(
-    initialBootstrap.racmMatrix && initialBootstrap.racmMatrix.length > 0
-      ? initialBootstrap.racmMatrix
-      : INITIAL_RACM_MATRIX
+    initialBootstrap.racmMatrix || []
   );
   const [auditCommitteeKams, setAuditCommitteeKams] = useState<AuditCommitteeKAM[]>(
-    initialBootstrap.auditCommitteeKams && initialBootstrap.auditCommitteeKams.length > 0
-      ? initialBootstrap.auditCommitteeKams
-      : INITIAL_AUDIT_COMMITTEE_KAMS
+    initialBootstrap.auditCommitteeKams || []
   );
   const [rootCauseItems] = useState<RootCauseAnalysisItem[]>(
-    initialBootstrap.rootCauseItems && initialBootstrap.rootCauseItems.length > 0
-      ? initialBootstrap.rootCauseItems
-      : INITIAL_ROOT_CAUSE_ANALYSIS
+    initialBootstrap.rootCauseItems || []
   );
   const [controlTests, setControlTests] = useState<AuditControlTest[]>(initialBootstrap.controlTests || []);
   const [testRuns, setTestRuns] = useState<AuditTestRun[]>(initialBootstrap.testRuns || []);
   const [auditExceptions, setAuditExceptions] = useState<AuditExceptionRecord[]>(initialBootstrap.auditExceptions || []);
   const [reraAccounts, setReraAccounts] = useState<AuditReraAccountItem[]>(initialBootstrap.reraAccounts || []);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [liveSummary, setLiveSummary] = useState<AuditLiveSummaryResult | null>(null);
+  const [liveSummaryLoading, setLiveSummaryLoading] = useState<boolean>(true);
+  const [liveSummaryError, setLiveSummaryError] = useState<string | null>(null);
+
+  const refreshLiveSummary = useCallback(async () => {
+    setLiveSummaryLoading(true);
+    setLiveSummaryError(null);
+    try {
+      const summary = await getAuditLiveSummaryAction();
+      setLiveSummary(summary);
+    } catch (err) {
+      setLiveSummaryError(err instanceof Error ? err.message : "Failed to load live tracking summary.");
+    } finally {
+      setLiveSummaryLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshLiveSummary();
+  }, [refreshLiveSummary]);
+
   const [isCopilotOpen, setIsCopilotOpen] = useState(false);
   const [copilotMessages, setCopilotMessages] = useState<CopilotMessage[]>([
     {
@@ -1604,7 +1617,23 @@ export const AuditProvider: React.FC<{
         },
         draftReport,
         updateDraftReport: (u) => {
-          const nextDraft = { ...draftReport, ...u };
+          const baseDraft: FYAuditReportDraft = draftReport || {
+            id: "FY-REP-DRAFT",
+            reportNumber: "CAL/IAD/FY26-27/DRAFT",
+            financialYear: "FY 2026-27",
+            title: "Internal Audit Review & Process Assurance Draft",
+            version: "0.1 Draft",
+            status: "DRAFT_UNDER_REVIEW",
+            overallOpinion: "SATISFACTORY",
+            executiveSummary: "",
+            totalCheckpointsAudited: 0,
+            gapsIdentifiedCount: 0,
+            totalFinancialExposureINR: 0,
+            positiveObservations: [],
+            departmentSummaries: [],
+            generatedAt: new Date().toISOString(),
+          };
+          const nextDraft: FYAuditReportDraft = { ...baseDraft, ...u };
           setDraftReport(nextDraft);
           void saveAuditFrameworkRecordAction("FY_DRAFT_REPORT", nextDraft).then((res) => {
             if (!res.success) addToast("Draft Report Save Failed", res.error || "Could not save draft.", "ERROR");
@@ -1616,8 +1645,24 @@ export const AuditProvider: React.FC<{
             return;
           }
           const prevDraft = draftReport;
+          const baseDraft: FYAuditReportDraft = draftReport || {
+            id: "FY-REP-DRAFT",
+            reportNumber: "CAL/IAD/FY26-27/FINAL",
+            financialYear: "FY 2026-27",
+            title: "Internal Audit Assurance Report",
+            version: "1.0 Final",
+            status: "FINAL_LOCKED",
+            overallOpinion: "SATISFACTORY",
+            executiveSummary: "",
+            totalCheckpointsAudited: 0,
+            gapsIdentifiedCount: 0,
+            totalFinancialExposureINR: 0,
+            positiveObservations: [],
+            departmentSummaries: [],
+            generatedAt: new Date().toISOString(),
+          };
           const nextDraft: FYAuditReportDraft = {
-            ...draftReport,
+            ...baseDraft,
             status: "FINAL_LOCKED",
             finalSignedBy: signedBy,
             finalSignedDate: new Date().toISOString().slice(0, 10),
@@ -1629,7 +1674,7 @@ export const AuditProvider: React.FC<{
               addToast("Final Sign-Off Failed", res.error || "Could not lock draft report.", "ERROR");
             } else {
               const seal = res.data?.payload?.sha256Seal;
-              if (seal) setDraftReport((prev) => ({ ...prev, sha256Seal: seal }));
+              if (seal) setDraftReport((prev) => (prev ? { ...prev, sha256Seal: seal } : prev));
               addToast("Consolidated Audit Report Locked", "Signed and frozen in Supabase.", "SUCCESS");
             }
           });
@@ -1742,6 +1787,10 @@ export const AuditProvider: React.FC<{
         markNotificationRead: (id) => setNotifications((p) => p.map((n) => (n.id === id ? { ...n, isRead: true } : n))),
         markAllNotificationsRead: () => setNotifications((p) => p.map((n) => ({ ...n, isRead: true }))),
         unreadCount: notifications.filter((n) => !n.isRead).length,
+        liveSummary,
+        liveSummaryLoading,
+        liveSummaryError,
+        refreshLiveSummary,
       }}
     >
       {children}

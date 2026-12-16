@@ -1,748 +1,843 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
-  Database,
-  RefreshCw,
-  ShieldCheck,
-  Search,
-  Download,
-  Camera,
   AlertTriangle,
   CheckCircle2,
-  XCircle,
-  Lock,
+  ChevronRight,
+  ExternalLink,
+  FileWarning,
   Loader2,
-  Eye,
+  RefreshCw,
+  ShieldCheck,
   X,
-  Server,
+  XCircle,
 } from "lucide-react";
 import { useAudit } from "../../context/AuditContext";
 import {
-  fetchAuditEngineCatalogAction,
-  queryAuditEngineAction,
-  saveAuditEvidenceSnapshotAction,
-  listAuditEvidenceSnapshotsAction,
-  refreshAuditEngineAction,
-  testAuditEngineConnectionAction,
-} from "@/lib/actions/audit-engine";
-import type {
-  AuditCatalogItem,
-  AuditEngineStatus,
-  AuditQueryResult,
-} from "@/lib/audit/engine";
+  getAuditRuleExceptionsAction,
+  raiseFindingFromExceptionAction,
+} from "@/lib/actions/audit-auto";
+import {
+  formatAuditExposureInr,
+  isHighRiskRuleSummary,
+  type AuditLiveRuleSummary,
+  type AuditRuleExceptionDetail,
+} from "@/lib/audit/live-summary";
+import { formatTenantDate } from "@/lib/utils/date-utils";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
-interface EvidenceSnapshotRow {
-  id: string;
-  source: "IN4" | "SFDC";
-  query_key: string;
-  query_title: string;
-  row_count: number;
-  sha256_hash: string;
-  fetched_at: string;
-  fetched_by_name: string;
-  finding_id?: string | null;
-  engagement_id?: string | null;
-  summary?: Record<string, unknown>;
-  result_data?: Record<string, unknown>[];
+function formatRecordKeyLabel(key: string): string {
+  return key
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function formatCellValue(v: unknown): string {
-  if (v === null || v === undefined || v === "") return "—";
-  if (typeof v === "boolean") return v ? "Yes" : "No";
-  if (typeof v === "number") return v.toLocaleString("en-IN", { maximumFractionDigits: 2 });
-  return String(v);
+function formatRecordValue(val: unknown): string {
+  if (val === null || val === undefined || val === "") return "—";
+  if (typeof val === "boolean") return val ? "Yes" : "No";
+  if (typeof val === "number") return val.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  if (typeof val === "object") return JSON.stringify(val);
+  return String(val);
+}
+
+function formatExactInr(amount: number): string {
+  const safe = Number.isFinite(amount) ? Math.abs(amount) : 0;
+  return `₹${safe.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+}
+
+function StatusPill({ status }: { status: AuditLiveRuleSummary["runStatus"] }) {
+  if (status === "CLEAR") {
+    return <span className="badge badge-pass">Clear</span>;
+  }
+  if (status === "EXCEPTIONS") {
+    return <span className="badge badge-critical">Exceptions</span>;
+  }
+  if (status === "FAILED") {
+    return <span className="badge badge-high">Failed</span>;
+  }
+  return <span className="badge badge-gold">Awaiting run</span>;
+}
+
+function RiskLabel({ risk }: { risk: AuditLiveRuleSummary["riskRating"] }) {
+  if (risk === "CRITICAL") return "Critical risk";
+  if (risk === "HIGH") return "High risk";
+  if (risk === "MEDIUM") return "Medium risk";
+  return "Low risk";
 }
 
 export const LiveDataFeeds: React.FC = () => {
   const {
+    liveSummary,
+    liveSummaryLoading,
+    liveSummaryError,
+    refreshLiveSummary,
+    refreshAuditData,
     hasAuditPermission,
-    engagements,
-    findings,
-    projects,
-    createFinding,
     setActiveTab,
     addToast,
   } = useAudit();
 
-  const canQueryData = hasAuditPermission("AUDIT_DATA_ACCESS");
-  const canQueryHr = hasAuditPermission("AUDIT_HR_DATA_ACCESS");
   const canManageFindings = hasAuditPermission("AUDIT_FINDINGS_MANAGE");
-  const isAuditAdmin = hasAuditPermission("AUDIT_SETTINGS");
 
-  const [catalog, setCatalog] = useState<AuditCatalogItem[]>([]);
-  const [engineStatus, setEngineStatus] = useState<AuditEngineStatus | null>(null);
-  const [engineError, setEngineError] = useState<string | null>(null);
-  const [loadingCatalog, setLoadingCatalog] = useState(false);
+  const [selectedRule, setSelectedRule] = useState<AuditLiveRuleSummary | null>(null);
+  const [exceptions, setExceptions] = useState<AuditRuleExceptionDetail[]>([]);
+  const [exceptionsAsOf, setExceptionsAsOf] = useState<string | null>(null);
+  const [loadingExceptions, setLoadingExceptions] = useState(false);
+  const [exceptionsError, setExceptionsError] = useState<string | null>(null);
 
-  const [sourceFilter, setSourceFilter] = useState<"ALL" | "SFDC" | "IN4">("ALL");
-  const [selectedQueryKey, setSelectedQueryKey] = useState<string>("sfdc.summary");
-  const [projectFilter, setProjectFilter] = useState<string>("ALL");
-  const [searchInput, setSearchInput] = useState<string>("");
-  const [fromDate, setFromDate] = useState<string>("2026-04-01");
-  const [toDate, setToDate] = useState<string>("2027-03-31");
+  const [selectedTransaction, setSelectedTransaction] = useState<AuditRuleExceptionDetail | null>(null);
+  const [raisingExceptionId, setRaisingExceptionId] = useState<string | null>(null);
 
-  const [queryResult, setQueryResult] = useState<AuditQueryResult | null>(null);
-  const [runningQuery, setRunningQuery] = useState(false);
+  const exceptionsPanelRef = useRef<HTMLDivElement | null>(null);
 
-  const [snapshots, setSnapshots] = useState<EvidenceSnapshotRow[]>([]);
-  const [savingSnapshot, setSavingSnapshot] = useState(false);
-  const [targetEngagementId, setTargetEngagementId] = useState<string>(engagements[0]?.id || "");
-  const [targetFindingId, setTargetFindingId] = useState<string>("");
-  const [previewSnapshot, setPreviewSnapshot] = useState<EvidenceSnapshotRow | null>(null);
-
-  const [testingConn, setTestingConn] = useState(false);
-  const [refreshingSource, setRefreshingSource] = useState<string | null>(null);
-
-  const loadCatalogAndSnapshots = useCallback(async () => {
-    if (!canQueryData) return;
-    setLoadingCatalog(true);
-    setEngineError(null);
-    try {
-      const [catRes, snapRes] = await Promise.all([
-        fetchAuditEngineCatalogAction(),
-        listAuditEvidenceSnapshotsAction(40),
-      ]);
-      if (catRes.ok) {
-        setCatalog(catRes.items);
-        setEngineStatus(catRes.status);
-        if (catRes.items.length > 0 && !catRes.items.some((i) => i.query_key === selectedQueryKey)) {
-          setSelectedQueryKey(catRes.items[0].query_key);
+  const handleSelectRule = useCallback(
+    async (rule: AuditLiveRuleSummary) => {
+      setSelectedRule(rule);
+      setLoadingExceptions(true);
+      setExceptionsError(null);
+      try {
+        const res = await getAuditRuleExceptionsAction(rule.ruleKey);
+        if (!res.ok) {
+          setExceptions([]);
+          setExceptionsError(res.error || "Could not load exceptions for this rule.");
+        } else {
+          setExceptions(res.exceptions);
+          setExceptionsAsOf(res.dataAsOf);
         }
-      } else {
-        setEngineError(catRes.error || "Audit Lens Data Engine is unreachable.");
+      } catch (err) {
+        setExceptions([]);
+        setExceptionsError(err instanceof Error ? err.message : "Could not load exceptions.");
+      } finally {
+        setLoadingExceptions(false);
+        setTimeout(() => {
+          exceptionsPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }, 60);
       }
-      if (snapRes.success) {
-        setSnapshots((snapRes.items || []) as EvidenceSnapshotRow[]);
-      }
-    } catch (err: unknown) {
-      setEngineError(err instanceof Error ? err.message : "Failed to load Audit Lens Data Engine.");
-    } finally {
-      setLoadingCatalog(false);
-    }
-  }, [canQueryData, selectedQueryKey]);
-
-  useEffect(() => {
-    void loadCatalogAndSnapshots();
-  }, [loadCatalogAndSnapshots]);
-
-  const visibleCatalog = useMemo(() => {
-    return catalog.filter((c) => {
-      if (c.requires_hr && !canQueryHr) return false;
-      if (sourceFilter !== "ALL" && c.source !== sourceFilter) return false;
-      return true;
-    });
-  }, [catalog, canQueryHr, sourceFilter]);
-
-  const activeCatalogItem = useMemo(
-    () => catalog.find((c) => c.query_key === selectedQueryKey) || visibleCatalog[0] || null,
-    [catalog, selectedQueryKey, visibleCatalog]
+    },
+    []
   );
 
-  const handleRunQuery = async (overrideKey?: string) => {
-    const key = overrideKey || selectedQueryKey;
-    if (!key) return;
-    setRunningQuery(true);
-    try {
-      const res = await queryAuditEngineAction(key, {
-        project: projectFilter === "ALL" ? undefined : projectFilter,
-        search: searchInput.trim() || undefined,
-        from_date: key === "sfdc.summary" ? fromDate : undefined,
-        to_date: key === "sfdc.summary" ? toDate : undefined,
-        limit: 250,
-      });
-      if (!res.ok || !res.data) {
-        addToast("Query Failed", res.error || "Could not fetch data from engine.", "ERROR");
+  const handleRefreshAll = useCallback(async () => {
+    await refreshLiveSummary();
+    if (selectedRule) {
+      await handleSelectRule(selectedRule);
+    }
+  }, [refreshLiveSummary, selectedRule, handleSelectRule]);
+
+  const handleRaiseFinding = useCallback(
+    async (exc: AuditRuleExceptionDetail) => {
+      if (!canManageFindings) {
+        addToast("Permission Denied", "AUDIT_FINDINGS_MANAGE permission is required to raise findings.", "ERROR");
         return;
       }
-      setQueryResult(res.data);
-      addToast(
-        `${res.data.source} Data Loaded`,
-        `${res.data.returned_rows} of ${res.data.total_rows} row(s) returned (${res.data.sha256_hash.slice(0, 14)}…).`,
-        "SUCCESS"
-      );
-    } finally {
-      setRunningQuery(false);
-    }
-  };
-
-  const handleSaveSnapshot = async () => {
-    if (!queryResult) return;
-    setSavingSnapshot(true);
-    try {
-      const res = await saveAuditEvidenceSnapshotAction({
-        source: queryResult.source,
-        queryKey: queryResult.query_key,
-        queryTitle: activeCatalogItem?.title || queryResult.query_key,
-        params: {
-          project: projectFilter,
-          search: searchInput.trim(),
-          from_date: fromDate,
-          to_date: toDate,
-        },
-        summary: queryResult.summary,
-        rows: queryResult.rows,
-        engagementId: targetEngagementId || null,
-        findingId: targetFindingId || null,
-      });
-      if (!res.success || !res.data) {
-        addToast("Snapshot Failed", res.error || "Could not persist evidence snapshot.", "ERROR");
-        return;
+      setRaisingExceptionId(exc.id);
+      try {
+        const res = await raiseFindingFromExceptionAction(exc.id);
+        if (!res.success || !res.findingId) {
+          addToast("Raise Finding Failed", res.error || "Could not create finding from exception.", "ERROR");
+          return;
+        }
+        const updatedFields = {
+          findingId: res.findingId,
+          findingCode: res.findingCode || res.findingId,
+          auditorDecision: "CONFIRMED" as const,
+        };
+        setExceptions((prev) => prev.map((item) => (item.id === exc.id ? { ...item, ...updatedFields } : item)));
+        setSelectedTransaction((prev) => (prev && prev.id === exc.id ? { ...prev, ...updatedFields } : prev));
+        addToast(
+          "Finding raised",
+          `${res.findingCode || "Finding"} linked to transaction ${exc.recordKey}.`,
+          "SUCCESS"
+        );
+        void refreshAuditData();
+      } catch (err) {
+        addToast("Raise Finding Failed", err instanceof Error ? err.message : "Failed to raise finding.", "ERROR");
+      } finally {
+        setRaisingExceptionId(null);
       }
-      setSnapshots((prev) => [res.data as EvidenceSnapshotRow, ...prev]);
-      addToast("Evidence Snapshot Saved", `Immutable ${queryResult.source} snapshot stored with SHA-256 hash.`, "SUCCESS");
-    } finally {
-      setSavingSnapshot(false);
-    }
-  };
+    },
+    [canManageFindings, addToast, refreshAuditData]
+  );
 
-  const handleExportCsv = () => {
-    if (!queryResult || queryResult.rows.length === 0) return;
-    const cols = queryResult.columns;
-    const escape = (val: unknown) => `"${String(val ?? "").replace(/"/g, '""')}"`;
-    const lines = [
-      cols.map(escape).join(","),
-      ...queryResult.rows.map((r) => cols.map((c) => escape(r[c])).join(",")),
-    ];
-    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${queryResult.query_key.replace(/\./g, "_")}_${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  };
+  const { in4Rules, sfdcRules } = useMemo(() => {
+    const all = liveSummary?.rules || [];
+    return {
+      in4Rules: all.filter((r) => r.source === "IN4" || r.source === "IN4+SFDC"),
+      sfdcRules: all.filter((r) => r.source === "SFDC"),
+    };
+  }, [liveSummary]);
 
-  const handlePromoteRow = async (row: Record<string, unknown>) => {
-    const title =
-      String(row.title || row.booking_no || row.cert_no || row.expense_no || row.receipt_no || queryResult?.query_key || "Live Source Exception");
-    const exposure = Number(row.exposure_inr ?? row.in4_variance_inr ?? row.gross_amount ?? row.amount ?? row.agreement_value ?? 0) || 0;
-    const ok = await createFinding({
-      title: `[${queryResult?.source || "LIVE"}] ${title}`,
-      riskRating: String(row.severity || "HIGH").toUpperCase() === "CRITICAL" ? "CRITICAL" : "HIGH",
-      criteria: `Live ${queryResult?.source || "ERP/CRM"} reconciliation check (${queryResult?.query_key}).`,
-      condition: JSON.stringify(row).slice(0, 800),
-      cause: `Exception identified during live ${queryResult?.source} query (${queryResult?.sha256_hash}).`,
-      consequence: exposure > 0 ? `Potential financial exposure of ₹${exposure.toLocaleString("en-IN")}.` : "Control or reconciliation exception.",
-      correctiveAction: "Verify source transaction in IN4 / Salesforce and record management remediation.",
-      financialExposureINR: Math.abs(exposure),
-    });
-    if (ok) {
-      setActiveTab("FINDINGS_MANAGER");
-    }
-  };
+  const dataAsOfLabel = liveSummary?.dataAsOf
+    ? `${formatTenantDate(liveSummary.dataAsOf, { withTime: true })} · IN4 may lag up to 2 hours`
+    : "Awaiting first hourly run · IN4 may lag up to 2 hours";
 
-  const handleTestConnections = async () => {
-    setTestingConn(true);
-    try {
-      const res = await testAuditEngineConnectionAction();
-      if (!res.success || !res.result) {
-        addToast("Connection Check Failed", res.error || "Engine unreachable.", "ERROR");
-        return;
-      }
-      const sfdcMsg = res.result.sfdc ? `SFDC: ${res.result.sfdc.ok ? "OK" : res.result.sfdc.message}` : "";
-      const in4Msg = res.result.in4 ? `IN4: ${res.result.in4.ok ? "OK" : res.result.in4.message}` : "";
-      addToast("Engine Connection Check", [sfdcMsg, in4Msg].filter(Boolean).join(" | "), res.result.sfdc?.ok || res.result.in4?.ok ? "SUCCESS" : "WARNING");
-    } finally {
-      setTestingConn(false);
-    }
-  };
-
-  const handleRefreshEngine = async (source: "all" | "sfdc" | "in4") => {
-    setRefreshingSource(source);
-    try {
-      const res = await refreshAuditEngineAction(source, false);
-      if (!res.success) {
-        addToast("Refresh Failed", res.error || "Could not trigger refresh.", "ERROR");
-        return;
-      }
-      addToast("Refresh Started", res.message || `Refreshing ${source.toUpperCase()} cache.`, "INFO");
-      setTimeout(() => void loadCatalogAndSnapshots(), 2500);
-    } finally {
-      setRefreshingSource(null);
-    }
-  };
-
-  if (!canQueryData) {
-    return (
-      <div className="cal-card" style={{ padding: 32, textAlign: "center" }}>
-        <Lock size={36} style={{ margin: "0 auto 12px", opacity: 0.6 }} />
-        <h3 style={{ margin: "0 0 8px" }}>Data Access Permission Required</h3>
-        <p style={{ color: "var(--text-secondary)", maxWidth: 460, margin: "0 auto" }}>
-          Your Audit Lens role does not include <code>AUDIT_DATA_ACCESS</code> to query live IN4 ERP or Salesforce feeds.
-        </p>
-      </div>
+  const transactionExtraEntries = useMemo(() => {
+    if (!selectedTransaction?.record) return [];
+    return Object.entries(selectedTransaction.record).filter(
+      ([, v]) => v !== null && v !== undefined && String(v).trim() !== ""
     );
-  }
+  }, [selectedTransaction]);
 
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
+  const renderRuleGroup = (title: string, subtitle: string, rules: AuditLiveRuleSummary[]) => (
+    <div className="cal-card" style={{ padding: 0, overflow: "hidden" }}>
+      <div
+        className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-5"
+        style={{
+          background: "var(--bg-surface-elevated)",
+          borderBottom: "1px solid var(--border-subtle, var(--border-color, rgba(148,163,184,0.2)))",
+        }}
+      >
         <div>
-          <div className="flex flex-wrap items-center gap-2 mb-1">
-            <span className="badge badge-gold">
-              <Database size={12} /> Read-Only Live Feeds
-            </span>
-            <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-              Signed Portal Tunnel · IN4 (auditlens_reader) &amp; Salesforce (auditlens.reader)
-            </span>
-          </div>
-          <h2 style={{ fontSize: "1.5rem", margin: 0 }}>Live IN4 ERP &amp; Salesforce Audit Feeds</h2>
+          <h3 style={{ margin: 0, fontSize: "0.9375rem", fontWeight: 700 }}>
+            {title} ({rules.length})
+          </h3>
+          <p style={{ margin: "2px 0 0", fontSize: "0.75rem", color: "var(--text-muted)" }}>{subtitle}</p>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm min-h-11 sm:min-h-0"
-            onClick={() => void loadCatalogAndSnapshots()}
-            disabled={loadingCatalog}
-          >
-            <RefreshCw size={14} className={loadingCatalog ? "spin" : ""} />
-            <span>Reload Status</span>
-          </button>
-          {isAuditAdmin && (
-            <>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm min-h-11 sm:min-h-0"
-                onClick={handleTestConnections}
-                disabled={testingConn}
-              >
-                <Server size={14} />
-                <span>{testingConn ? "Testing..." : "Test Connections"}</span>
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm min-h-11 sm:min-h-0"
-                onClick={() => void handleRefreshEngine("sfdc")}
-                disabled={refreshingSource !== null}
-              >
-                <RefreshCw size={14} className={refreshingSource === "sfdc" ? "spin" : ""} />
-                <span>Refresh SFDC</span>
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm min-h-11 sm:min-h-0"
-                onClick={() => void handleRefreshEngine("in4")}
-                disabled={refreshingSource !== null}
-              >
-                <RefreshCw size={14} className={refreshingSource === "in4" ? "spin" : ""} />
-                <span>Refresh IN4</span>
-              </button>
-            </>
-          )}
-        </div>
+        <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+          Click any rule to open its transactions
+        </span>
       </div>
 
-      {/* Engine Connection Status Strip */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="cal-card" style={{ padding: 16 }}>
-          <div className="flex items-center justify-between gap-2 mb-1">
-            <strong style={{ fontSize: "0.9rem" }}>Salesforce Production (chandak-group)</strong>
-            {engineStatus?.sfdc_ready ? (
-              <span className="badge badge-pass"><CheckCircle2 size={12} /> Ready</span>
-            ) : (
-              <span className="badge badge-critical"><XCircle size={12} /> Offline / Pending</span>
-            )}
-          </div>
-          <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
-            {engineStatus?.sfdc_ready
-              ? `Bookings: ${(engineStatus.sfdc_counts?.sfdc_bookings ?? 0).toLocaleString("en-IN")} · Receipts: ${(engineStatus.sfdc_counts?.sfdc_receipts ?? 0).toLocaleString("en-IN")} · Updated: ${engineStatus.sfdc_refreshed_at?.slice(0, 19).replace("T", " ") || "—"}`
-              : engineStatus?.sfdc_error || engineError || "Waiting for Audit Lens Data Engine (port 8087)."}
-          </div>
+      {rules.length === 0 ? (
+        <div className="p-6 text-center" style={{ fontSize: "0.875rem", color: "var(--text-muted)" }}>
+          No rules configured in this group yet.
         </div>
-
-        <div className="cal-card" style={{ padding: 16 }}>
-          <div className="flex items-center justify-between gap-2 mb-1">
-            <strong style={{ fontSize: "0.9rem" }}>IN4 ERP SQL Server (INTERNAL_WORK)</strong>
-            {engineStatus?.in4_ready ? (
-              <span className="badge badge-pass"><CheckCircle2 size={12} /> Ready</span>
-            ) : (
-              <span className="badge badge-critical"><XCircle size={12} /> Offline / Pending</span>
-            )}
-          </div>
-          <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
-            {engineStatus?.in4_ready
-              ? `RA Certs: ${(engineStatus.in4_counts?.in4_engg_certificates ?? 0).toLocaleString("en-IN")} · Expense Bills: ${(engineStatus.in4_counts?.in4_expense_bills ?? 0).toLocaleString("en-IN")} · Updated: ${engineStatus.in4_refreshed_at?.slice(0, 19).replace("T", " ") || "—"}`
-              : engineStatus?.in4_error || engineError || "Waiting for Audit Lens Data Engine (port 8087)."}
-          </div>
-        </div>
-      </div>
-
-      {engineError && (
-        <div
-          className="cal-card"
-          style={{
-            padding: 14,
-            borderColor: "var(--risk-high)",
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            fontSize: "0.85rem",
-          }}
-        >
-          <AlertTriangle size={18} color="var(--risk-high)" className="shrink-0" />
-          <span>{engineError}</span>
-        </div>
-      )}
-
-      {/* Query Builder */}
-      <div className="cal-card" style={{ padding: 18 }}>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
-          <div>
-            <label className="form-label">Source</label>
-            <select
-              className="form-select"
-              value={sourceFilter}
-              onChange={(e) => {
-                const next = e.target.value as "ALL" | "SFDC" | "IN4";
-                setSourceFilter(next);
-                const first = catalog.find((c) => (!c.requires_hr || canQueryHr) && (next === "ALL" || c.source === next));
-                if (first) setSelectedQueryKey(first.query_key);
-              }}
-            >
-              <option value="ALL">All Sources (SFDC + IN4)</option>
-              <option value="SFDC">Salesforce</option>
-              <option value="IN4">IN4 ERP</option>
-            </select>
-          </div>
-
-          <div className="lg:col-span-2">
-            <label className="form-label">Audit Dataset / Check</label>
-            <select
-              className="form-select"
-              value={selectedQueryKey}
-              onChange={(e) => setSelectedQueryKey(e.target.value)}
-            >
-              {visibleCatalog.length === 0 ? (
-                <option value={selectedQueryKey}>
-                  {selectedQueryKey} (connect engine to load full catalog)
-                </option>
-              ) : (
-                visibleCatalog.map((item) => (
-                  <option key={item.query_key} value={item.query_key}>
-                    [{item.source}] {item.title}
-                  </option>
-                ))
-              )}
-            </select>
-          </div>
-
-          <div>
-            <label className="form-label">Project Filter</label>
-            <select
-              className="form-select"
-              value={projectFilter}
-              onChange={(e) => setProjectFilter(e.target.value)}
-            >
-              <option value="ALL">All Projects</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.name}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="flex-1 min-w-[200px]">
-            <label className="form-label">Search Text</label>
-            <input
-              type="text"
-              className="form-input"
-              placeholder="Booking no, vendor, contractor, bill no..."
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-            />
-          </div>
-
-          {selectedQueryKey === "sfdc.summary" && (
-            <>
-              <div>
-                <label className="form-label">From Date</label>
-                <input
-                  type="date"
-                  className="form-input"
-                  value={fromDate}
-                  onChange={(e) => setFromDate(e.target.value)}
-                />
-              </div>
-              <div>
-                <label className="form-label">To Date</label>
-                <input
-                  type="date"
-                  className="form-input"
-                  value={toDate}
-                  onChange={(e) => setToDate(e.target.value)}
-                />
-              </div>
-            </>
-          )}
-
-          <button
-            type="button"
-            className="btn btn-primary min-h-11 sm:min-h-0"
-            onClick={() => void handleRunQuery()}
-            disabled={runningQuery}
-          >
-            {runningQuery ? <Loader2 size={15} className="spin" /> : <Search size={15} />}
-            <span>{runningQuery ? "Fetching..." : "Pull Live Data"}</span>
-          </button>
-        </div>
-
-        {activeCatalogItem && (
-          <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", margin: "10px 0 0" }}>
-            {activeCatalogItem.description}
-          </p>
-        )}
-      </div>
-
-      {/* Live Query Output */}
-      {queryResult && (
-        <div className="cal-card" style={{ padding: 18 }}>
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="badge badge-gold">{queryResult.source}</span>
-                <strong>{queryResult.query_key}</strong>
-                <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                  Showing {queryResult.returned_rows} of {queryResult.total_rows.toLocaleString("en-IN")} rows
-                </span>
-              </div>
-              <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: 4 }}>
-                Integrity Hash: <code>{queryResult.sha256_hash}</code> · Fetched {queryResult.fetched_at.slice(0, 19).replace("T", " ")} UTC
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                className="form-select"
-                style={{ width: "auto", minWidth: 160 }}
-                value={targetEngagementId}
-                onChange={(e) => setTargetEngagementId(e.target.value)}
-                aria-label="Link engagement"
-              >
-                <option value="">No Engagement Link</option>
-                {engagements.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.engagementCode}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                className="form-select"
-                style={{ width: "auto", minWidth: 160 }}
-                value={targetFindingId}
-                onChange={(e) => setTargetFindingId(e.target.value)}
-                aria-label="Link finding"
-              >
-                <option value="">No Finding Link</option>
-                {findings.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.findingCode}
-                  </option>
-                ))}
-              </select>
-
-              <button
-                type="button"
-                className="btn btn-primary btn-sm min-h-11 sm:min-h-0"
-                onClick={handleSaveSnapshot}
-                disabled={savingSnapshot}
-              >
-                <Camera size={14} />
-                <span>{savingSnapshot ? "Saving..." : "Save Evidence Snapshot"}</span>
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm min-h-11 sm:min-h-0"
-                onClick={handleExportCsv}
-                disabled={queryResult.rows.length === 0}
-              >
-                <Download size={14} />
-                <span>Export CSV</span>
-              </button>
-            </div>
-          </div>
-
-          {Object.keys(queryResult.summary || {}).length > 0 && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-4">
-              {Object.entries(queryResult.summary).map(([k, v]) => (
-                <div
-                  key={k}
-                  style={{
-                    padding: "10px 12px",
-                    borderRadius: "var(--radius-sm)",
-                    border: "1px solid var(--border-subtle)",
-                    background: "var(--bg-elevated)",
-                  }}
-                >
-                  <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
-                    {k.replace(/_/g, " ")}
-                  </div>
-                  <div style={{ fontSize: "1rem", fontWeight: 700, marginTop: 2 }}>{formatCellValue(v)}</div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="overflow-x-auto">
-            <table className="cal-table" style={{ width: "100%", fontSize: "0.8rem" }}>
+      ) : (
+        <>
+          {/* Desktop table (lg+ so 820px tablet with sidebar uses card layout cleanly) */}
+          <div className="hidden lg:block overflow-x-auto">
+            <table className="cal-table" style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead>
                 <tr>
-                  {queryResult.columns.slice(0, 10).map((col) => (
-                    <th key={col} style={{ textAlign: "left", whiteSpace: "nowrap" }}>
-                      {col}
-                    </th>
-                  ))}
-                  {canManageFindings && <th style={{ textAlign: "right" }}>Action</th>}
+                  <th>Rule</th>
+                  <th>Last run</th>
+                  <th>Status</th>
+                  <th style={{ textAlign: "right" }}>Open exceptions</th>
+                  <th style={{ textAlign: "right" }}>Exposure</th>
+                  <th style={{ textAlign: "right" }}>Action</th>
                 </tr>
               </thead>
               <tbody>
-                {queryResult.rows.length === 0 ? (
-                  <tr>
-                    <td colSpan={Math.min(10, queryResult.columns.length) + (canManageFindings ? 1 : 0)} style={{ textAlign: "center", padding: 24 }}>
-                      No matching records found.
-                    </td>
-                  </tr>
-                ) : (
-                  queryResult.rows.slice(0, 100).map((row, idx) => (
-                    <tr key={idx}>
-                      {queryResult.columns.slice(0, 10).map((col) => (
-                        <td key={col} style={{ maxWidth: 240, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          {formatCellValue(row[col])}
-                        </td>
-                      ))}
-                      {canManageFindings && (
-                        <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => handlePromoteRow(row)}
-                          >
-                            Log Finding
-                          </button>
-                        </td>
-                      )}
+                {rules.map((rule) => {
+                  const isActive = selectedRule?.ruleKey === rule.ruleKey;
+                  return (
+                    <tr
+                      key={rule.ruleKey}
+                      onClick={() => void handleSelectRule(rule)}
+                      style={{
+                        cursor: "pointer",
+                        background: isActive ? "color-mix(in srgb, var(--accent-teal, #0f766e) 8%, transparent)" : undefined,
+                      }}
+                    >
+                      <td>
+                        <div style={{ fontWeight: 600, fontSize: "0.875rem" }}>{rule.title}</div>
+                        <div
+                          style={{
+                            fontFamily: "monospace",
+                            fontSize: "0.75rem",
+                            color: "var(--text-muted)",
+                            marginTop: 2,
+                          }}
+                        >
+                          {rule.ruleKey} · {RiskLabel({ risk: rule.riskRating })}
+                          {rule.source === "IN4+SFDC" ? " · Cross-source" : ""}
+                        </div>
+                      </td>
+                      <td style={{ fontSize: "0.8125rem", color: "var(--text-secondary)", whiteSpace: "nowrap" }}>
+                        {rule.lastRunAt ? formatTenantDate(rule.lastRunAt, { withTime: true }) : "Not run yet"}
+                      </td>
+                      <td>
+                        <StatusPill status={rule.runStatus} />
+                      </td>
+                      <td className="tabular-nums" style={{ textAlign: "right", fontWeight: rule.openExceptionsCount > 0 ? 700 : 500 }}>
+                        {rule.openExceptionsCount}
+                      </td>
+                      <td className="tabular-nums" style={{ textAlign: "right", fontWeight: rule.exposureInr > 0 ? 700 : 500 }}>
+                        {formatAuditExposureInr(rule.exposureInr)}
+                      </td>
+                      <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleSelectRule(rule);
+                          }}
+                          className="btn btn-ghost btn-sm"
+                        >
+                          {rule.openExceptionsCount > 0 ? "View exceptions" : "Inspect"}
+                          <ChevronRight size={14} />
+                        </button>
+                      </td>
                     </tr>
-                  ))
-                )}
+                  );
+                })}
               </tbody>
             </table>
           </div>
-        </div>
-      )}
 
-      {/* Immutable Saved Evidence Snapshots */}
-      <div className="cal-card" style={{ padding: 18 }}>
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-2">
-            <ShieldCheck size={18} color="var(--accent-teal)" />
-            <h3 style={{ margin: 0, fontSize: "1.05rem" }}>Saved IN4 &amp; Salesforce Evidence Snapshots ({snapshots.length})</h3>
+          {/* Mobile & portrait tablet card list (< 1024px) */}
+          <div className="lg:hidden divide-y" style={{ borderColor: "var(--border-subtle, rgba(148,163,184,0.2))" }}>
+            {rules.map((rule) => {
+              const isActive = selectedRule?.ruleKey === rule.ruleKey;
+              return (
+                <div
+                  key={rule.ruleKey}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => void handleSelectRule(rule)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      void handleSelectRule(rule);
+                    }
+                  }}
+                  className="p-4 flex flex-col gap-2.5 cursor-pointer"
+                  style={{
+                    background: isActive ? "color-mix(in srgb, var(--accent-teal, #0f766e) 8%, transparent)" : undefined,
+                  }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <StatusPill status={rule.runStatus} />
+                    <span className="tabular-nums font-bold" style={{ fontSize: "0.9375rem" }}>
+                      {formatAuditExposureInr(rule.exposureInr)}
+                    </span>
+                  </div>
+                  <div style={{ fontWeight: 600, fontSize: "0.9375rem", lineHeight: 1.35 }}>{rule.title}</div>
+                  <div className="flex flex-wrap items-center justify-between gap-2" style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                    <span style={{ fontFamily: "monospace" }}>{rule.ruleKey}</span>
+                    <span className="tabular-nums">{rule.openExceptionsCount} open</span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                      {rule.lastRunAt ? formatTenantDate(rule.lastRunAt, { withTime: true }) : "Not run yet"}
+                    </span>
+                    <span
+                      className="inline-flex items-center gap-1 font-semibold"
+                      style={{ fontSize: "0.8125rem", color: "var(--accent-gold, #0f766e)" }}
+                    >
+                      {rule.openExceptionsCount > 0 ? "View exceptions" : "Inspect"}
+                      <ChevronRight size={14} />
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
           </div>
-          <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-            Immutable point-in-time extracts anchored in Supabase
-          </span>
+        </>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col gap-5 pb-16 lg:pb-6">
+      {/* Header & Source Freshness */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 style={{ fontSize: "1.5rem", fontWeight: 700, margin: 0 }}>Live tracking</h2>
+          <p style={{ fontSize: "0.875rem", color: "var(--text-secondary)", margin: "4px 0 0" }}>
+            Always-on hourly controls across IN4 and Salesforce
+            {liveSummary?.scopeFiltered ? " · Scoped to your permitted projects" : ""}.
+          </p>
+          <p style={{ fontSize: "0.75rem", color: "var(--text-muted)", margin: "4px 0 0" }}>
+            Data as of {dataAsOfLabel}
+          </p>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="cal-table" style={{ width: "100%", fontSize: "0.8rem" }}>
-            <thead>
-              <tr>
-                <th>Source</th>
-                <th>Query</th>
-                <th>Rows</th>
-                <th>SHA-256 Hash</th>
-                <th>Pulled By</th>
-                <th>Fetched At</th>
-                <th style={{ textAlign: "right" }}>Inspect</th>
-              </tr>
-            </thead>
-            <tbody>
-              {snapshots.length === 0 ? (
-                <tr>
-                  <td colSpan={7} style={{ textAlign: "center", padding: 20, color: "var(--text-muted)" }}>
-                    No evidence snapshots saved yet. Pull a live query above and click Save Evidence Snapshot.
-                  </td>
-                </tr>
-              ) : (
-                snapshots.map((snap) => (
-                  <tr key={snap.id}>
-                    <td>
-                      <span className="badge badge-gold">{snap.source}</span>
-                    </td>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{snap.query_title || snap.query_key}</div>
-                      <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{snap.query_key}</div>
-                    </td>
-                    <td>{snap.row_count}</td>
-                    <td>
-                      <code>{snap.sha256_hash}</code>
-                    </td>
-                    <td>{snap.fetched_by_name}</td>
-                    <td>{String(snap.fetched_at || "").slice(0, 19).replace("T", " ")}</td>
-                    <td style={{ textAlign: "right" }}>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => setPreviewSnapshot(snap)}
-                      >
-                        <Eye size={13} /> View
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={`badge ${liveSummary?.in4Ready ? "badge-pass" : "badge-gold"}`}>
+            {liveSummary?.in4Ready ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
+            <span>
+              IN4{" "}
+              {liveSummary?.in4Ready
+                ? liveSummary.in4RefreshedAt
+                  ? `ready · ${formatTenantDate(liveSummary.in4RefreshedAt, { withTime: true })}`
+                  : "ready"
+                : liveSummary?.engineReachable
+                  ? "not ready"
+                  : "offline"}
+            </span>
+          </span>
+          <span className={`badge ${liveSummary?.sfdcReady ? "badge-pass" : "badge-gold"}`}>
+            {liveSummary?.sfdcReady ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
+            <span>
+              Salesforce{" "}
+              {liveSummary?.sfdcReady
+                ? liveSummary.sfdcRefreshedAt
+                  ? `ready · ${formatTenantDate(liveSummary.sfdcRefreshedAt, { withTime: true })}`
+                  : "ready"
+                : liveSummary?.engineReachable
+                  ? "not ready"
+                  : "offline"}
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={() => void handleRefreshAll()}
+            disabled={liveSummaryLoading}
+            className="btn btn-primary min-h-11 sm:min-h-9"
+          >
+            <RefreshCw size={14} className={liveSummaryLoading ? "animate-spin" : ""} />
+            <span>Refresh</span>
+          </button>
         </div>
       </div>
 
-      {/* Snapshot Preview Modal */}
-      {previewSnapshot && (
+      {liveSummaryError && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55"
+          className="cal-card flex flex-wrap items-center justify-between gap-2"
+          style={{
+            borderColor: "var(--status-fail, #dc2626)",
+            background: "color-mix(in srgb, var(--status-fail, #dc2626) 8%, transparent)",
+          }}
         >
-          <div
-            className="cal-card"
-            style={{
-              width: "100%",
-              maxWidth: 920,
-              maxHeight: "calc(100dvh - 2rem)",
-              overflowY: "auto",
-              padding: 20,
-            }}
-          >
-            <div className="flex items-start justify-between gap-2 mb-3">
-              <div>
-                <h3 style={{ margin: 0 }}>{previewSnapshot.query_title}</h3>
-                <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 4 }}>
-                  {previewSnapshot.source} · {previewSnapshot.row_count} rows · <code>{previewSnapshot.sha256_hash}</code>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm min-h-11 min-w-11 sm:min-h-0 sm:min-w-0"
-                onClick={() => setPreviewSnapshot(null)}
-                aria-label="Close snapshot preview"
-              >
-                <X size={15} />
-              </button>
-            </div>
-            <div className="overflow-x-auto">
-              <pre style={{ fontSize: "0.75rem", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-                {JSON.stringify((previewSnapshot.result_data || []).slice(0, 25), null, 2)}
-              </pre>
-            </div>
-          </div>
+          <span style={{ fontSize: "0.875rem", color: "var(--status-fail, #dc2626)" }}>{liveSummaryError}</span>
+          <button type="button" onClick={() => void handleRefreshAll()} className="btn btn-secondary btn-sm">
+            Retry
+          </button>
         </div>
       )}
+
+      {/* 4 KPI Tiles (2 cols mobile, 4 cols desktop) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="cal-card" style={{ padding: "14px 16px" }}>
+          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 500 }}>Open exceptions</div>
+          <div
+            className="tabular-nums"
+            style={{
+              fontSize: "1.5rem",
+              fontWeight: 700,
+              marginTop: 4,
+              color: (liveSummary?.totalOpenExceptions ?? 0) > 0 ? "var(--status-fail, #b91c1c)" : "var(--status-pass, #15803d)",
+            }}
+          >
+            {liveSummaryLoading && !liveSummary ? "—" : liveSummary?.totalOpenExceptions ?? 0}
+          </div>
+          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
+            {liveSummary?.scopeFiltered ? "In your permitted projects" : "Across all controls"}
+          </div>
+        </div>
+
+        <div className="cal-card" style={{ padding: "14px 16px" }}>
+          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 500 }}>Exposure</div>
+          <div className="tabular-nums" style={{ fontSize: "1.5rem", fontWeight: 700, marginTop: 4 }}>
+            {liveSummaryLoading && !liveSummary
+              ? "—"
+              : formatAuditExposureInr(liveSummary?.totalExposureInr ?? 0)}
+          </div>
+          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
+            Open exception value
+          </div>
+        </div>
+
+        <div className="cal-card" style={{ padding: "14px 16px" }}>
+          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 500 }}>High-risk rules</div>
+          <div
+            className="tabular-nums"
+            style={{
+              fontSize: "1.5rem",
+              fontWeight: 700,
+              marginTop: 4,
+              color: (liveSummary?.highRiskRulesCount ?? 0) > 0 ? "var(--status-warn, #b45309)" : "var(--text-primary)",
+            }}
+          >
+            {liveSummaryLoading && !liveSummary ? "—" : liveSummary?.highRiskRulesCount ?? 0}
+          </div>
+          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
+            {liveSummary?.highRiskExceptionsCount ?? 0} high-risk exceptions
+          </div>
+        </div>
+
+        <div className="cal-card" style={{ padding: "14px 16px" }}>
+          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 500 }}>Rules checked</div>
+          <div className="tabular-nums" style={{ fontSize: "1.5rem", fontWeight: 700, marginTop: 4 }}>
+            {liveSummaryLoading && !liveSummary
+              ? "—"
+              : `${liveSummary?.rulesExecutedCount ?? 0} / ${liveSummary?.totalRulesCount ?? 30}`}
+          </div>
+          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
+            {liveSummary?.rulesClearCount ?? 0} clear · {liveSummary?.rulesWithExceptionsCount ?? 0} flagged
+          </div>
+        </div>
+      </div>
+
+      {/* Grouped Rule Tables / Mobile Cards */}
+      {liveSummaryLoading && !liveSummary ? (
+        <div className="cal-card p-8 flex items-center justify-center gap-2" style={{ color: "var(--text-muted)" }}>
+          <Loader2 size={18} className="animate-spin" />
+          <span>Loading live checks…</span>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-5">
+          {renderRuleGroup(
+            "IN4 controls",
+            "Payables, DoA, SoD, engineering RA bills, RERA escrow, bank payments, and IN4 vs SFDC checks",
+            in4Rules
+          )}
+          {renderRuleGroup(
+            "Salesforce controls",
+            "Bookings, cancellations, collections, channel partners, and agreement registration",
+            sfdcRules
+          )}
+        </div>
+      )}
+
+      {/* Selected Rule Exception List */}
+      {selectedRule && (
+        <div
+          ref={exceptionsPanelRef}
+          className="cal-card"
+          style={{
+            padding: 0,
+            overflow: "hidden",
+            borderColor: "var(--accent-teal, #0f766e)",
+            borderWidth: 2,
+          }}
+        >
+          <div
+            className="flex flex-wrap items-start justify-between gap-3 px-4 py-3.5 sm:px-5"
+            style={{
+              background: "var(--bg-surface-elevated)",
+              borderBottom: "1px solid var(--border-subtle, rgba(148,163,184,0.2))",
+            }}
+          >
+            <div>
+              <h3 style={{ margin: 0, fontSize: "1rem", fontWeight: 700 }}>
+                Exceptions · {selectedRule.title}
+              </h3>
+              <p style={{ margin: "3px 0 0", fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                {selectedRule.ruleKey} · Click any transaction row to inspect full details
+                {exceptionsAsOf ? ` · Data as of ${formatTenantDate(exceptionsAsOf, { withTime: true })}` : ""}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedRule(null)}
+              className="btn btn-ghost btn-sm min-h-10 sm:min-h-8"
+            >
+              <X size={14} />
+              <span>Close</span>
+            </button>
+          </div>
+
+          {loadingExceptions ? (
+            <div className="p-8 flex items-center justify-center gap-2" style={{ color: "var(--text-muted)" }}>
+              <Loader2 size={18} className="animate-spin" />
+              <span>Loading rule exceptions…</span>
+            </div>
+          ) : exceptionsError ? (
+            <div className="p-5 flex flex-wrap items-center justify-between gap-2" style={{ color: "var(--status-fail, #b91c1c)" }}>
+              <span style={{ fontSize: "0.875rem" }}>{exceptionsError}</span>
+              <button
+                type="button"
+                onClick={() => void handleSelectRule(selectedRule)}
+                className="btn btn-secondary btn-sm"
+              >
+                Retry
+              </button>
+            </div>
+          ) : exceptions.length === 0 ? (
+            <div className="p-8 text-center flex flex-col items-center gap-2">
+              <ShieldCheck size={28} style={{ color: "var(--status-pass, #15803d)", opacity: 0.8 }} />
+              <div style={{ fontSize: "0.875rem", fontWeight: 600 }}>No open exceptions for this rule</div>
+              <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", maxWidth: 420 }}>
+                {selectedRule.runStatus === "PENDING"
+                  ? "This hourly check has not run yet. Once the automated cron executes against IN4 and Salesforce, flagged transactions in your projects will appear here."
+                  : "All transactions checked in your permitted projects passed this control."}
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Desktop exception table (lg+) */}
+              <div className="hidden lg:block overflow-x-auto">
+                <table className="cal-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+                  <thead>
+                    <tr>
+                      <th>Transaction / record</th>
+                      <th>Party</th>
+                      <th>Project</th>
+                      <th>Date</th>
+                      <th style={{ textAlign: "right" }}>Exposure</th>
+                      <th style={{ textAlign: "right" }}>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {exceptions.map((exc) => {
+                      const isRaising = raisingExceptionId === exc.id;
+                      return (
+                        <tr
+                          key={exc.id}
+                          onClick={() => setSelectedTransaction(exc)}
+                          style={{ cursor: "pointer" }}
+                        >
+                          <td>
+                            <div style={{ fontFamily: "monospace", fontWeight: 700, fontSize: "0.8125rem", color: "var(--accent-gold, #0f766e)" }}>
+                              {exc.recordKey}
+                            </div>
+                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                              Click row to open transaction details
+                            </div>
+                          </td>
+                          <td style={{ fontSize: "0.8125rem" }}>{exc.partyName || "—"}</td>
+                          <td style={{ fontSize: "0.8125rem" }}>{exc.project || exc.company || "—"}</td>
+                          <td style={{ fontSize: "0.8125rem", whiteSpace: "nowrap" }}>
+                            {exc.txnDate ? formatTenantDate(exc.txnDate) : "—"}
+                          </td>
+                          <td className="tabular-nums" style={{ textAlign: "right", fontWeight: 700 }}>
+                            {formatAuditExposureInr(exc.amountInr)}
+                          </td>
+                          <td
+                            style={{ textAlign: "right", whiteSpace: "nowrap" }}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {exc.findingId ? (
+                              <button
+                                type="button"
+                                onClick={() => setActiveTab("FINDINGS_MANAGER")}
+                                className="badge badge-pass cursor-pointer"
+                              >
+                                <CheckCircle2 size={12} />
+                                <span>{exc.findingCode || "Finding raised"}</span>
+                                <ExternalLink size={11} />
+                              </button>
+                            ) : canManageFindings ? (
+                              <button
+                                type="button"
+                                disabled={isRaising}
+                                onClick={() => void handleRaiseFinding(exc)}
+                                className="btn btn-primary btn-sm"
+                              >
+                                {isRaising ? <Loader2 size={13} className="animate-spin" /> : <FileWarning size={13} />}
+                                <span>{isRaising ? "Raising…" : "Raise finding"}</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedTransaction(exc)}
+                                className="btn btn-ghost btn-sm"
+                              >
+                                View
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile & portrait tablet exception card list (< 1024px) */}
+              <div className="lg:hidden divide-y" style={{ borderColor: "var(--border-subtle, rgba(148,163,184,0.2))" }}>
+                {exceptions.map((exc) => {
+                  const isRaising = raisingExceptionId === exc.id;
+                  return (
+                    <div
+                      key={exc.id}
+                      onClick={() => setSelectedTransaction(exc)}
+                      className="p-4 flex flex-col gap-2 cursor-pointer"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span style={{ fontFamily: "monospace", fontWeight: 700, fontSize: "0.875rem", color: "var(--accent-gold, #0f766e)" }}>
+                          {exc.recordKey}
+                        </span>
+                        <span className="tabular-nums font-bold" style={{ fontSize: "0.9375rem" }}>
+                          {formatAuditExposureInr(exc.amountInr)}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: "0.875rem" }}>
+                        {exc.partyName || "—"} · {exc.project || exc.company || "—"}
+                      </div>
+                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                        {exc.txnDate ? formatTenantDate(exc.txnDate) : "No transaction date"} · Tap card for full transaction
+                      </div>
+                      <div className="pt-1 flex flex-wrap gap-2" onClick={(e) => e.stopPropagation()}>
+                        {exc.findingId ? (
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab("FINDINGS_MANAGER")}
+                            className="btn btn-secondary btn-sm w-full min-h-11"
+                          >
+                            <CheckCircle2 size={14} />
+                            <span>View finding {exc.findingCode || ""}</span>
+                          </button>
+                        ) : canManageFindings ? (
+                          <button
+                            type="button"
+                            disabled={isRaising}
+                            onClick={() => void handleRaiseFinding(exc)}
+                            className="btn btn-primary btn-sm w-full min-h-11"
+                          >
+                            {isRaising ? <Loader2 size={14} className="animate-spin" /> : <FileWarning size={14} />}
+                            <span>{isRaising ? "Raising finding…" : "Raise finding"}</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedTransaction(exc)}
+                            className="btn btn-secondary btn-sm w-full min-h-11"
+                          >
+                            <span>Open transaction details</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Responsive Transaction Detail Modal / Mobile Bottom Sheet */}
+      <Dialog open={Boolean(selectedTransaction)} onOpenChange={(open) => !open && setSelectedTransaction(null)}>
+        <DialogContent className="max-w-2xl">
+          {selectedTransaction && (
+            <>
+              <DialogHeader>
+                <div className="flex flex-wrap items-center gap-2 mb-1">
+                  <span className="badge badge-critical">{selectedTransaction.ruleKey}</span>
+                  {selectedTransaction.findingId && (
+                    <span className="badge badge-pass">
+                      Finding · {selectedTransaction.findingCode || selectedTransaction.findingId}
+                    </span>
+                  )}
+                </div>
+                <DialogTitle>Transaction {selectedTransaction.recordKey}</DialogTitle>
+                <DialogDescription>
+                  {selectedTransaction.partyName || "Party not specified"} ·{" "}
+                  {selectedTransaction.project || selectedTransaction.company || "Project not specified"} · Data as of{" "}
+                  {exceptionsAsOf
+                    ? formatTenantDate(exceptionsAsOf, { withTime: true })
+                    : dataAsOfLabel}
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 my-2">
+                <div className="p-3 rounded-lg border" style={{ background: "var(--bg-surface-elevated)", borderColor: "var(--border-subtle, rgba(148,163,184,0.2))" }}>
+                  <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Exposure amount</div>
+                  <div className="tabular-nums font-bold mt-0.5" style={{ fontSize: "1rem", color: "var(--status-fail, #b91c1c)" }}>
+                    {formatAuditExposureInr(selectedTransaction.amountInr)} ({formatExactInr(selectedTransaction.amountInr)})
+                  </div>
+                </div>
+                <div className="p-3 rounded-lg border" style={{ background: "var(--bg-surface-elevated)", borderColor: "var(--border-subtle, rgba(148,163,184,0.2))" }}>
+                  <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Transaction date</div>
+                  <div className="font-semibold mt-0.5" style={{ fontSize: "0.875rem" }}>
+                    {selectedTransaction.txnDate ? formatTenantDate(selectedTransaction.txnDate) : "—"}
+                  </div>
+                </div>
+                <div className="p-3 rounded-lg border" style={{ background: "var(--bg-surface-elevated)", borderColor: "var(--border-subtle, rgba(148,163,184,0.2))" }}>
+                  <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Project &amp; company</div>
+                  <div className="font-semibold mt-0.5 break-words" style={{ fontSize: "0.875rem" }}>
+                    {[selectedTransaction.project, selectedTransaction.company].filter(Boolean).join(" · ") || "—"}
+                  </div>
+                </div>
+                <div className="p-3 rounded-lg border" style={{ background: "var(--bg-surface-elevated)", borderColor: "var(--border-subtle, rgba(148,163,184,0.2))" }}>
+                  <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Party</div>
+                  <div className="font-semibold mt-0.5 break-words" style={{ fontSize: "0.875rem" }}>
+                    {selectedTransaction.partyName || "—"}
+                  </div>
+                </div>
+              </div>
+
+              {selectedTransaction.aiReason && (
+                <div
+                  className="p-3 rounded-lg border flex items-start gap-2"
+                  style={{
+                    background: "color-mix(in srgb, var(--accent-gold, #b45309) 8%, transparent)",
+                    borderColor: "color-mix(in srgb, var(--accent-gold, #b45309) 30%, transparent)",
+                    fontSize: "0.8125rem",
+                  }}
+                >
+                  <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+                  <div>
+                    <div className="font-semibold">Triage summary</div>
+                    <div style={{ color: "var(--text-secondary)", marginTop: 2 }}>{selectedTransaction.aiReason}</div>
+                  </div>
+                </div>
+              )}
+
+              {transactionExtraEntries.length > 0 && (
+                <div>
+                  <div style={{ fontSize: "0.75rem", fontWeight: 600, color: "var(--text-muted)", marginBottom: 8 }}>
+                    Source transaction fields
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {transactionExtraEntries.map(([key, val]) => (
+                      <div
+                        key={key}
+                        className="p-2.5 rounded-lg border"
+                        style={{
+                          background: "var(--bg-surface-elevated)",
+                          borderColor: "var(--border-subtle, rgba(148,163,184,0.2))",
+                        }}
+                      >
+                        <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                          {formatRecordKeyLabel(key)}
+                        </div>
+                        <div className="font-medium mt-0.5 break-words" style={{ fontSize: "0.8125rem" }}>
+                          {formatRecordValue(val)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <DialogFooter className="pt-3 border-t" style={{ borderColor: "var(--border-subtle, rgba(148,163,184,0.2))" }}>
+                <button
+                  type="button"
+                  onClick={() => setSelectedTransaction(null)}
+                  className="btn btn-secondary min-h-11 sm:min-h-9"
+                >
+                  Close
+                </button>
+                {selectedTransaction.findingId ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedTransaction(null);
+                      setActiveTab("FINDINGS_MANAGER");
+                    }}
+                    className="btn btn-primary min-h-11 sm:min-h-9"
+                  >
+                    <ExternalLink size={14} />
+                    <span>Open in Findings &amp; CAPA</span>
+                  </button>
+                ) : (
+                  canManageFindings && (
+                    <button
+                      type="button"
+                      disabled={raisingExceptionId === selectedTransaction.id}
+                      onClick={() => void handleRaiseFinding(selectedTransaction)}
+                      className="btn btn-primary min-h-11 sm:min-h-9"
+                    >
+                      {raisingExceptionId === selectedTransaction.id ? (
+                        <Loader2 size={14} className="animate-spin" />
+                      ) : (
+                        <FileWarning size={14} />
+                      )}
+                      <span>
+                        {raisingExceptionId === selectedTransaction.id
+                          ? "Raising finding…"
+                          : "Raise finding from transaction"}
+                      </span>
+                    </button>
+                  )
+                )}
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

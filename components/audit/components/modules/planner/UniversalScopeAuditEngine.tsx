@@ -94,8 +94,8 @@ export const UniversalScopeAuditEngine: React.FC = () => {
   const [testFormMgmtResponse, setTestFormMgmtResponse] = useState<string>('');
 
   // Draft Review & Finalization State
-  const [reviewComment, setReviewComment] = useState(draftReport.leadAuditorComments || '');
-  const [selectedExecutiveOpinion, setSelectedExecutiveOpinion] = useState<'SATISFACTORY' | 'NEEDS_IMPROVEMENT' | 'UNSATISFACTORY'>(draftReport.overallOpinion);
+  const [reviewComment, setReviewComment] = useState(draftReport?.leadAuditorComments || '');
+  const [selectedExecutiveOpinion, setSelectedExecutiveOpinion] = useState<'SATISFACTORY' | 'NEEDS_IMPROVEMENT' | 'UNSATISFACTORY'>(draftReport?.overallOpinion || 'SATISFACTORY');
   const [isSignOffModalOpen, setIsSignOffModalOpen] = useState(false);
   const [signOffName, setSignOffName] = useState(currentUser.name || 'Senior Internal Auditor');
 
@@ -348,17 +348,17 @@ export const UniversalScopeAuditEngine: React.FC = () => {
     const dossierText = `================================================================================
 CHANDAK GROUP — ${auditTitle.toUpperCase()} (${financialYear})
 ================================================================================
-Report Number: ${draftReport.reportNumber}
-Status: ${draftReport.status}
+Report Number: ${draftReport?.reportNumber || 'CAL/IAD/DRAFT'}
+Status: ${draftReport?.status || 'NOT_COMPILED'}
 Financial Year: ${financialYear}
-Lead Auditor Reviewer: ${draftReport.reviewedByLead || 'Lead Auditor'}
-Final Signatory: ${draftReport.finalSignedBy || 'Chief Audit Executive'}
-Cryptographic Seal: ${draftReport.sha256Seal || 'PENDING'}
-Date: ${draftReport.finalSignedDate || new Date().toISOString().slice(0, 10)}
+Lead Auditor Reviewer: ${draftReport?.reviewedByLead || 'Not reviewed yet'}
+Final Signatory: ${draftReport?.finalSignedBy || 'Pending sign-off'}
+Cryptographic Seal: ${draftReport?.sha256Seal || 'PENDING'}
+Date: ${draftReport?.finalSignedDate || new Date().toISOString().slice(0, 10)}
 
 1. EXECUTIVE AUDIT OPINION
 --------------------------------------------------------------------------------
-Overall Opinion: ${draftReport.overallOpinion}
+Overall Opinion: ${draftReport?.overallOpinion || 'PENDING'}
 Total Checkpoints Audited: ${stats.tested}
 Total Identified Gaps: ${stats.gapsCount}
 Total Quantified Financial Risk: ${formatINR(stats.totalExposure)}
@@ -399,7 +399,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `CHANDAK_AUDIT_REPORT_${draftReport.reportNumber}.txt`;
+    a.download = `CHANDAK_AUDIT_REPORT_${draftReport?.reportNumber || 'DRAFT'}.txt`;
     a.click();
     URL.revokeObjectURL(url);
     addToast('Dossier Exported', 'Board dossier downloaded successfully', 'SUCCESS');
@@ -501,7 +501,13 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
         >
           <div style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Step 5</div>
           <div style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: 2 }}>Final Report & Release</div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{draftReport.status === 'FINAL_LOCKED' ? 'Sealed & Locked' : 'Pending Sign-Off'}</div>
+          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+            {draftReport?.status === 'FINAL_LOCKED'
+              ? 'Sealed & Locked'
+              : draftReport
+                ? 'Pending Sign-Off'
+                : 'Not compiled yet'}
+          </div>
         </button>
       </div>
 
@@ -549,7 +555,7 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
         <div className="cal-card" style={{ padding: 14 }}>
           <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Report Opinion</div>
           <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: 6 }}>
-            {draftReport.overallOpinion}
+            {draftReport?.overallOpinion || 'Not compiled'}
           </div>
         </div>
       </div>
@@ -952,7 +958,20 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
       {/* ======================================================================= */}
       {/* STEP 4: DRAFT AUDIT REPORT & SENIOR AUDITOR REVIEW                      */}
       {/* ======================================================================= */}
-      {activeStage === 'DRAFT_REVIEW' && (
+      {activeStage === 'DRAFT_REVIEW' && !draftReport && (
+        <div className="cal-card p-8 text-center flex flex-col items-center gap-3">
+          <Sparkles size={28} style={{ color: 'var(--accent-gold)' }} />
+          <div style={{ fontSize: '0.95rem', fontWeight: 700 }}>No FY draft report compiled yet</div>
+          <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', maxWidth: 460, margin: 0 }}>
+            Record your substantive audit checkpoints under Fieldwork &amp; Gaps, then compile the draft report.
+          </p>
+          <button className="btn btn-primary" onClick={handleCompileDraftReport}>
+            Compile Draft Report
+          </button>
+        </div>
+      )}
+
+      {activeStage === 'DRAFT_REVIEW' && draftReport && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div className="cal-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
@@ -1050,7 +1069,20 @@ CONFIDENTIAL — STRICTLY FOR BOARD AUDIT COMMITTEE ONLY
       {/* ======================================================================= */}
       {/* STEP 5: FINAL REPORT & BOARD DOSSIER RELEASE                            */}
       {/* ======================================================================= */}
-      {activeStage === 'FINAL_REPORT' && (
+      {activeStage === 'FINAL_REPORT' && !draftReport && (
+        <div className="cal-card p-8 text-center flex flex-col items-center gap-3">
+          <Lock size={28} style={{ color: 'var(--text-muted)' }} />
+          <div style={{ fontSize: '0.95rem', fontWeight: 700 }}>No final audit report issued yet</div>
+          <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', maxWidth: 460, margin: 0 }}>
+            Compile a draft report and complete senior auditor review before issuing the final signed report.
+          </p>
+          <button className="btn btn-secondary" onClick={() => setActiveStage('FIELDWORK_GAPS')}>
+            Go to Fieldwork &amp; Gaps
+          </button>
+        </div>
+      )}
+
+      {activeStage === 'FINAL_REPORT' && draftReport && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div className="cal-card" style={{ border: '1px solid color-mix(in srgb, var(--status-pass) 40%, transparent)', background: 'color-mix(in srgb, var(--status-pass) 6%, transparent)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

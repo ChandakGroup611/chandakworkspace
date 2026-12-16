@@ -17,6 +17,7 @@ import { CommercialLeasingAuditView } from './realestate/CommercialLeasingAuditV
 import { Form3SimulatorModal } from './realestate/Form3SimulatorModal';
 import { exportContractorBillsToCSV, resolveAuditDepartmentId } from '../../utils/exportUtils';
 import { useAuditSearchParamSync, useAuditUrlSubTab } from '../../hooks/useAuditSearchParamSync';
+import { AuditLiveSummaryBanner } from '../common/AuditLiveSummaryBanner';
 
 const REAL_ESTATE_SUB_TABS = [
   'RA_BILLS',
@@ -361,6 +362,16 @@ export const RealEstateAuditHub: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <AuditLiveSummaryBanner
+        title="Live engineering, RERA & Salesforce checks"
+        ruleFilter={(r) =>
+          r.ruleKey.startsWith('CTC_') ||
+          r.ruleKey.startsWith('LEASE_') ||
+          r.ruleKey.startsWith('SF_') ||
+          r.ruleKey.startsWith('RERA_')
+        }
+      />
 
       {/* Navigation Sub-Tabs */}
       <div style={{ display: 'flex', borderBottom: '1px solid var(--border-medium)', gap: 6, overflowX: 'auto', paddingBottom: 4 }}>

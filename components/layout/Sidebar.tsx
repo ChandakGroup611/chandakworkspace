@@ -430,7 +430,7 @@ const auditNavGroups: NavGroup[] = [
       { label: "CAPA action tracker", href: "/audit/capa", icon: Workflow, permission: ["AUDIT_CAPA_MANAGE", "AUDIT_CAPA_RESPOND", "AUDIT_VIEW"] },
       { label: "Audit reports", href: "/audit/reports", icon: FileText, permission: ["AUDIT_REPORT_APPROVE", "AUDIT_VIEW"] },
       { label: "Analytics & fraud", href: "/audit/analytics", icon: LineChart, permission: "AUDIT_VIEW" },
-      { label: "Live IN4 & SFDC data", href: "/audit/data-feeds", icon: Database, permission: "AUDIT_DATA_ACCESS" },
+      { label: "Live tracking", href: "/audit/data-feeds", icon: Database, permission: "AUDIT_VIEW" },
     ],
   },
   {

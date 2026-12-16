@@ -42,6 +42,7 @@ import { MahaReraThreeWayEscrowReconciler } from '../graphics/MahaReraThreeWayEs
 import { AuditorResourceBurnGantt } from '../graphics/AuditorResourceBurnGantt';
 import { AuditCommitteePresentationDeckModal } from '../graphics/AuditCommitteePresentationDeckModal';
 import { ExecutiveDrilldownModal, DrilldownFilter } from '../common/ExecutiveDrilldownModal';
+import { AuditLiveSummaryBanner } from '../common/AuditLiveSummaryBanner';
 
 import {
   TrendingUp,
@@ -332,6 +333,8 @@ export const ExecutiveDashboard: React.FC = () => {
           </button>
         </div>
       </div>
+
+      <AuditLiveSummaryBanner title="Live automated assurance" />
 
       {/* Multi-Dimensional Dynamic Filter Bar */}
       <div className="enterprise-filter-bar">

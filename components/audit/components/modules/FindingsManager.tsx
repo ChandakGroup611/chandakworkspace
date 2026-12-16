@@ -31,6 +31,7 @@ import {
 import { exportFindingsToCSV, resolveAuditDepartmentId } from '../../utils/exportUtils';
 import { useAuditSearchParamSync, useAuditUrlSubTab } from '../../hooks/useAuditSearchParamSync';
 import { decideAuditExceptionAction, releaseAuditFindingWithCapaAction } from '@/lib/actions/audit-auto';
+import { AuditLiveSummaryBanner } from '../common/AuditLiveSummaryBanner';
 
 const FINDINGS_VIEWS = ['REGISTER', 'FISHBONE_RCA', 'AGING_PYRAMID'] as const;
 
@@ -171,6 +172,8 @@ export const FindingsManager: React.FC = () => {
           )}
         </div>
       </div>
+
+      <AuditLiveSummaryBanner title="Open automated exceptions awaiting review" />
 
       {/* Graphic View Mode Switcher */}
       <div style={{ marginBottom: 16 }}>

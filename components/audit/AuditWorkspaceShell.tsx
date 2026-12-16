@@ -53,7 +53,7 @@ const SECTION_LABELS: Record<NavigationTab, string> = {
   REPORT_STUDIO: "Audit Reports",
   CORRECTIVE_ACTIONS: "CAPA Tracker",
   CONTINUOUS_ANALYTICS: "Analytics & Fraud",
-  LIVE_DATA_FEEDS: "Live IN4 & SFDC Data",
+  LIVE_DATA_FEEDS: "Live tracking",
   SOP_KNOWLEDGE_CENTER: "SOP Repository",
   PROCESS_CONTROL_LIBRARY: "Controls Library",
   REAL_ESTATE_HUB: "Real Estate Projects",

@@ -21,6 +21,7 @@ import {
 import { RbapCapacityPlannerModal } from '../graphics/RbapCapacityPlannerModal';
 import { AuditorResourceBurnGantt } from '../graphics/AuditorResourceBurnGantt';
 import { downloadCSV, resolveAuditDepartmentId } from '../../utils/exportUtils';
+import { AuditLiveSummaryBanner } from '../common/AuditLiveSummaryBanner';
 
 export const AuditPlan: React.FC = () => {
   const { engagements, departments, allUsers, createEngagement, setActiveTab, setSelectedEngagementId, hasAuditPermission, addToast } = useAudit();
@@ -141,6 +142,8 @@ export const AuditPlan: React.FC = () => {
           )}
         </div>
       </div>
+
+      <AuditLiveSummaryBanner title="Live control exceptions for risk-based planning" />
 
       {/* Auditor Capacity Strip */}
       <div className="cal-card" style={{ marginBottom: 24 }}>

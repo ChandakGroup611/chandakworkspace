@@ -4,6 +4,7 @@ import { ReraComplianceRecord } from '../../types';
 import { MahaReraThreeWayEscrowReconciler } from '../graphics/MahaReraThreeWayEscrowReconciler';
 import { exportReraEscrowToCSV, resolveAuditDepartmentId } from '../../utils/exportUtils';
 import { seedAuditReraAccountsAction, confirmAuditReraAccountAction } from '@/lib/actions/audit-auto';
+import { AuditLiveSummaryBanner } from '../common/AuditLiveSummaryBanner';
 import {
   ShieldCheck,
   AlertTriangle,
@@ -167,6 +168,11 @@ export const ReraComplianceHub: React.FC = () => {
           </button>
         </div>
       </div>
+
+      <AuditLiveSummaryBanner
+        title="Live MahaRERA escrow & diversion checks"
+        ruleFilter={(r) => r.ruleKey.startsWith('RERA_')}
+      />
 
       {/* 3-Way Statutory Escrow Reconciler Graphic */}
       <MahaReraThreeWayEscrowReconciler />

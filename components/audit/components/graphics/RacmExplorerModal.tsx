@@ -47,7 +47,7 @@ export const RacmExplorerModal: React.FC<RacmExplorerModalProps> = ({ isOpen, on
 
   return (
     <div className="modal-backdrop">
-      <div className="modal-card" style={{ width: 1100, maxHeight: '92vh' }}>
+      <div className="modal-card" style={{ width: '100%', maxWidth: 1100, maxHeight: '92dvh' }}>
         {/* Header */}
         <div style={{
           padding: '20px 24px',
@@ -151,7 +151,13 @@ export const RacmExplorerModal: React.FC<RacmExplorerModalProps> = ({ isOpen, on
                 </tr>
               </thead>
               <tbody>
-                {filteredItems.map(item => (
+                {filteredItems.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>
+                      No risk &amp; control matrix items recorded yet. Add controls in the Controls Library or adjust filters.
+                    </td>
+                  </tr>
+                ) : filteredItems.map(item => (
                   <tr key={item.id}>
                     <td style={{ maxWidth: 280 }}>
                       <div style={{ fontWeight: 700, color: 'var(--accent-gold)', fontFamily: 'var(--font-mono)' }}>
