@@ -328,6 +328,7 @@ export function DailyTrackerClient({
                             </button>
                           )}
                         </div>
+                        <HalfDayLog first={r.first_half_log} second={r.second_half_log} />
                       </td>
                       <td className="px-4 py-2.5">
                         <div className="font-medium text-foreground">{r.project_name}</div>
@@ -418,6 +419,7 @@ export function DailyTrackerClient({
                         {r.project_name}
                         {r.sub_project_name ? ` / ${r.sub_project_name}` : ""} · {r.user_name}
                       </p>
+                      <HalfDayLog first={r.first_half_log} second={r.second_half_log} />
                     </div>
                     <AppBadge variant={r.sla_label === "On time" ? "success" : r.sla_label === "Extended" ? "warning" : "danger"}>
                       {r.sla_label}
@@ -536,5 +538,25 @@ export function DailyTrackerClient({
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function HalfDayLog({ first, second }: { first: string | null; second: string | null }) {
+  if (!first && !second) return null;
+  return (
+    <dl className="mt-1.5 space-y-0.5 text-[12px] leading-snug">
+      {first && (
+        <div className="flex gap-1.5">
+          <dt className="shrink-0 font-medium text-subtle">1st half:</dt>
+          <dd className="whitespace-pre-line text-foreground">{first}</dd>
+        </div>
+      )}
+      {second && (
+        <div className="flex gap-1.5">
+          <dt className="shrink-0 font-medium text-subtle">2nd half:</dt>
+          <dd className="whitespace-pre-line text-foreground">{second}</dd>
+        </div>
+      )}
+    </dl>
   );
 }
