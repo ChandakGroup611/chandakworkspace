@@ -193,7 +193,6 @@ const liaisonManifest: ModuleManifest = {
           actions: {
             view: ["LIAISON_DAILY_TRACKER_VIEW"],
             create: ["LIAISON_DAILY_TRACKER_CREATE"],
-            edit: ["LIAISON_TASK_EDIT"],
             approve: ["LIAISON_DAILY_TRACKER_APPROVE", "LIAISON_EXTENSION_APPROVE"],
           },
         },
