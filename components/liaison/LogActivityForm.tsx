@@ -14,7 +14,7 @@ import {
   type LiaisonTaskPriorityMaster,
   type LiaisonTaskStatusMaster,
 } from "@/lib/liaison/constants";
-import { Field, fieldClass } from "./bits";
+import { Field, fieldClass, fmtDate } from "./bits";
 
 function addDays(iso: string, delta: number): string {
   const d = new Date(`${iso.slice(0, 10)}T12:00:00Z`);
@@ -61,7 +61,8 @@ export function LogActivityForm(props: LogActivityFormProps) {
       ""
   );
   const [coOwnerId, setCoOwnerId] = useState("");
-  const [logDate, setLogDate] = useState(props.today);
+  // Work log date is always today (IST) and cannot be changed.
+  const logDate = props.today;
   const [startDate, setStartDate] = useState(props.today);
   const [dueDate, setDueDate] = useState(addDays(props.today, initSlaDays - 1));
   const [subtasks, setSubtasks] = useState<{ title: string; owner_id: string }[]>([]);
@@ -299,7 +300,13 @@ export function LogActivityForm(props: LogActivityFormProps) {
             </select>
           </Field>
           <Field label="Work log date" required>
-            <input type="date" className={fieldClass} value={logDate} onChange={(e) => setLogDate(e.target.value)} />
+            <div
+              aria-readonly="true"
+              title="Work is always logged for today"
+              className="flex h-10 items-center rounded-md border border-border bg-sunken px-3 text-[13.5px] font-semibold tabular-nums text-heading sm:h-9"
+            >
+              {fmtDate(logDate)}
+            </div>
           </Field>
         </div>
       </section>
