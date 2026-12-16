@@ -1058,7 +1058,8 @@ export async function createDailyActivity(input: {
   }
 
   // Create Daily Work Tracker entry
-  const logDate = input.log_date && DATE_RE.test(input.log_date) ? input.log_date : todayIST();
+  // The work log date is always today (IST); a date sent by the client is ignored.
+  const logDate = todayIST();
   const { data: logRow, error: logErr } = await supabaseAdmin
     .from("liaison_daily_work_logs")
     .insert({
