@@ -7,7 +7,11 @@ import { getDailyTrackerData } from "@/lib/actions/liaison-daily";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Daily work tracker · Liaison · Chandak Workspace" };
 
-export default async function LiaisonDailyTrackerPage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
+export default async function LiaisonDailyTrackerPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ date?: string; projectId?: string; ownerId?: string; sla?: string }>;
+}) {
   const sp = await searchParams;
   const res = await getDailyTrackerData(sp.date);
   if (!res.success) return <ErrorState message={res.error} />;
@@ -19,7 +23,12 @@ export default async function LiaisonDailyTrackerPage({ searchParams }: { search
         description="Log daily activities against milestones or projects with Start → Due SLA tracking."
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Daily tracker" }]}
       />
-      <DailyTrackerClient data={res.data} />
+      <DailyTrackerClient
+        data={res.data}
+        initialProjectId={sp.projectId || ""}
+        initialOwnerId={sp.ownerId || ""}
+        initialSla={sp.sla || ""}
+      />
     </div>
   );
 }

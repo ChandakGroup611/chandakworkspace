@@ -10,12 +10,13 @@ export const metadata = { title: "User performance · Liaison · Chandak Workspa
 export default async function LiaisonPerformancePage({
   searchParams,
 }: {
-  searchParams: Promise<{ range?: string; projectId?: string; userId?: string }>;
+  searchParams: Promise<{ range?: string; projectId?: string; userId?: string; open?: string }>;
 }) {
   const sp = await searchParams;
   const range = sp.range === "quarter" ? "quarter" : "month";
   const projectId = sp.projectId || "";
   const userId = sp.userId || "";
+  const initialOpen = sp.open === "workload" || sp.open === "breakdown" ? sp.open : undefined;
 
   const res = await getLiaisonUserPerformance({
     range,
@@ -31,7 +32,7 @@ export default async function LiaisonPerformancePage({
         description="Start → Due SLA scorecard, extensions, approval quality, and active capacity."
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Performance" }]}
       />
-      <PerformanceClient data={res.data} range={range} projectId={projectId} userId={userId} />
+      <PerformanceClient data={res.data} range={range} projectId={projectId} userId={userId} initialOpen={initialOpen} />
     </div>
   );
 }

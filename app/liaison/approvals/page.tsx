@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Approvals · Liaison · Chandak Workspace" };
 
 /** Everything waiting for the signed-in user's decision: milestone stages before their task is made, and tasks before they are done. */
-export default async function LiaisonApprovalsPage({ searchParams }: { searchParams: Promise<{ review?: string }> }) {
+export default async function LiaisonApprovalsPage({ searchParams }: { searchParams: Promise<{ review?: string; filter?: string }> }) {
   const sp = await searchParams;
   const [ctx, stages, tasks, wfRes] = await Promise.all([
     getLiaisonContext(),
@@ -70,7 +70,7 @@ export default async function LiaisonApprovalsPage({ searchParams }: { searchPar
       ) : (
         <>
           {items.length > 0 && <ApprovalReview items={items} selected={sp.review || null} />}
-          <WorkflowApprovalsPanel requests={wfRequests} />
+          <WorkflowApprovalsPanel requests={wfRequests} initialFilter={sp.filter} />
           <StageApprovals mine={[]} sentBack={sentBack} />
         </>
       )}

@@ -28,6 +28,7 @@ export function PerformanceClient({
   range,
   projectId,
   userId,
+  initialOpen,
 }: {
   data: {
     today: string;
@@ -39,10 +40,12 @@ export function PerformanceClient({
   range: "month" | "quarter";
   projectId: string;
   userId: string;
+  initialOpen?: "workload" | "breakdown";
 }) {
   const router = useRouter();
-  const [workloadUser, setWorkloadUser] = useState<UserPerformanceRow | null>(null);
-  const [breakdownUser, setBreakdownUser] = useState<UserPerformanceRow | null>(null);
+  const targetRow = userId ? data.rows.find((r) => r.user_id === userId) || null : data.rows.length === 1 ? data.rows[0] : null;
+  const [workloadUser, setWorkloadUser] = useState<UserPerformanceRow | null>(initialOpen === "workload" ? targetRow : null);
+  const [breakdownUser, setBreakdownUser] = useState<UserPerformanceRow | null>(initialOpen === "breakdown" ? targetRow : null);
 
   function pushFilter(next: { range?: "month" | "quarter"; projectId?: string; userId?: string }) {
     const p = new URLSearchParams();

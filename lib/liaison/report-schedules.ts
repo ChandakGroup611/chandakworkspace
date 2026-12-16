@@ -1,9 +1,13 @@
 import { randomBytes } from "crypto";
+import ExcelJS from "exceljs";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { loadCaseRows, type CaseRow } from "@/lib/liaison/case-rows";
 import { addDaysYYYYMMDD, formatTenantDate, todayIST } from "@/lib/utils/date-utils";
 import { escapeHtml } from "@/lib/email/email-renderer";
 import { milestoneTone as appMilestoneTone, stageTone, statusTone } from "@/components/liaison/statusColors";
+import { computeDateSla, computeWorkloadBand, type SlaHealthLabel, type WorkloadBand } from "@/lib/liaison/constants";
+import { getModuleScopedUsers } from "@/lib/permissions/module-users";
+import { isCorporateEmailDomain } from "@/lib/email/recipient-policy";
 
 /*
  * Liaison scheduled email reports.
@@ -19,8 +23,8 @@ const STORE = { module_key: "liaison", key: "report_schedules" } as const;
 const MAX_HISTORY = 20;
 
 export type Frequency = "daily" | "weekly" | "monthly";
-/** Which app view the email's button opens (read-only copy, no login). */
-export type LinkView = "timeline" | "dashboard" | "list";
+/** Which app view the email's button opens (authenticated @chandakgroup.com access only). */
+export type LinkView = "timeline" | "dashboard" | "list" | "daily-tracker" | "performance";
 
 export interface ReportRun {
   at: string;
@@ -44,7 +48,15 @@ export interface ReportSchedule {
   /** Time of day, India time, HH:MM. */
   time: string;
   filters: { project_ids: string[]; owner_ids: string[]; case_ids: string[]; include_closed: boolean };
-  sections: { summary: boolean; stages: boolean; tasks: boolean };
+  sections: {
+    summary: boolean;
+    stages: boolean;
+    tasks: boolean;
+    daily_tracker?: boolean;
+    extensions?: boolean;
+    performance?: boolean;
+    attach_excel?: boolean;
+  };
   tasks: { overdue: boolean; due_soon: boolean; open: boolean };
   link_view: LinkView;
   created_by: string | null;
@@ -103,9 +115,20 @@ function normalise(s: Partial<ReportSchedule>): ReportSchedule {
       case_ids: [],
       include_closed: true,
     },
-    sections: { summary: s.sections?.summary !== false, stages: s.sections?.stages !== false, tasks: s.sections?.tasks !== false },
+    sections: {
+      summary: s.sections?.summary !== false,
+      stages: s.sections?.stages !== false,
+      tasks: s.sections?.tasks !== false,
+      daily_tracker: Boolean(s.sections?.daily_tracker),
+      extensions: Boolean(s.sections?.extensions),
+      performance: Boolean(s.sections?.performance),
+      attach_excel: Boolean(s.sections?.attach_excel),
+    },
     tasks: { overdue: s.tasks?.overdue !== false, due_soon: s.tasks?.due_soon !== false, open: Boolean(s.tasks?.open) },
-    link_view: s.link_view === "dashboard" || s.link_view === "list" ? s.link_view : "timeline",
+    link_view:
+      s.link_view === "dashboard" || s.link_view === "list" || s.link_view === "daily-tracker" || s.link_view === "performance"
+        ? s.link_view
+        : "timeline",
     created_by: s.created_by ?? null,
     created_by_name: s.created_by_name ?? null,
     updated_at: String(s.updated_at || new Date().toISOString()),
@@ -172,6 +195,26 @@ export function nextSend(s: ReportSchedule, now = new Date()): string | null {
 
 type Row = Record<string, unknown>;
 
+export interface ReportDailyRow {
+  id: string;
+  task_id: string | null;
+  task_no: number | null;
+  title: string;
+  project_id: string;
+  project_name: string;
+  sub_project_name: string | null;
+  owner_id: string;
+  owner_name: string;
+  priority: string;
+  status: string;
+  start_date: string;
+  due_date: string;
+  extended_days: number;
+  tat_days: number;
+  plan_days: number;
+  sla_label: SlaHealthLabel;
+}
+
 export interface ReportData {
   today: string;
   milestones: {
@@ -193,6 +236,46 @@ export interface ReportData {
     stages: { id: string; task_statuses: string[]; responsible_party: string | null; is_milestone: boolean; seq: number; name: string; owner: string; start: string | null; end: string | null; actual_end: string | null; status: string; late_days: number }[];
   }[];
   tasks: { id: string; task_no: number; title: string; milestone: string; owner: string; priority: string; due: string | null; status: string; bucket: "Overdue" | "Due soon" | "Open" }[];
+  daily?: {
+    total: number;
+    on_time: number;
+    extended: number;
+    breached: number;
+    projects: { project_id: string; project_name: string; total: number; on_time: number; extended: number; breached: number }[];
+    rows: ReportDailyRow[];
+  };
+  extensions?: {
+    id: string;
+    request_no: string;
+    request_type: string;
+    title: string;
+    project_name: string;
+    requester_name: string;
+    current_step_seq: number;
+    total_steps: number;
+    current_due: string | null;
+    requested_due: string | null;
+    add_days: number | null;
+    reason: string | null;
+  }[];
+  performance?: {
+    capacity: number;
+    overloaded_count: number;
+    officers: {
+      user_id: string;
+      user_name: string;
+      active_count: number;
+      capacity: number;
+      overdue_count: number;
+      workload: WorkloadBand;
+      completed: number;
+      orig_sla_pct: number;
+      approved_sla_pct: number;
+      ext_count: number;
+      ext_days: number;
+      daily_log_pct: number;
+    }[];
+  };
 }
 
 const closedStage = (s: string) => s === "Done" || s === "Skipped";
@@ -308,7 +391,257 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
   }
   const order = { Overdue: 0, "Due soon": 1, Open: 2 };
   outTasks.sort((a, b) => order[a.bucket] - order[b.bucket] || String(a.due || "9").localeCompare(String(b.due || "9")));
-  return { today, milestones, tasks: outTasks };
+
+  let daily: ReportData["daily"] = undefined;
+  let extensions: ReportData["extensions"] = undefined;
+  let performance: ReportData["performance"] = undefined;
+
+  const needDaily = Boolean(s.sections.daily_tracker);
+  const needExt = Boolean(s.sections.extensions);
+  const needPerf = Boolean(s.sections.performance);
+
+  if (needDaily || needExt || needPerf) {
+    const projectIdsFilter = s.filters.project_ids.length ? s.filters.project_ids : null;
+
+    const [dailyTasksRes, extReqsRes, dailyLogsRes, extSetRes, scopedUsers] = await Promise.all([
+      needDaily || needPerf
+        ? (() => {
+            let qAll = supabaseAdmin
+              .from("liaison_tasks")
+              .select("id, task_no, title, status, priority, project_id, sub_project_id, owner_id, start_date, due_date, original_end_date, extended_days, extension_count, completed_at, approval_status")
+              .eq("is_deleted", false)
+              .is("parent_task_id", null)
+              .order("due_date", { ascending: true })
+              .limit(1000);
+            if (projectIdsFilter) qAll = qAll.in("project_id", projectIdsFilter);
+            return qAll;
+          })()
+        : Promise.resolve({ data: [] as Row[] }),
+      needExt
+        ? (() => {
+            let qr = supabaseAdmin
+              .from("liaison_approval_requests")
+              .select("id, request_no, request_type, title, project_id, requester_id, current_step_seq, total_steps, payload_json, reason, created_at")
+              .eq("status", "Pending")
+              .order("created_at", { ascending: false })
+              .limit(50);
+            if (projectIdsFilter) qr = qr.in("project_id", projectIdsFilter);
+            return qr;
+          })()
+        : Promise.resolve({ data: [] as Row[] }),
+      needDaily || needPerf
+        ? (() => {
+            const fromDate = addDaysYYYYMMDD(today, -30) || today;
+            let ql = supabaseAdmin
+              .from("liaison_daily_work_logs")
+              .select("id, log_date, user_id, project_id, task_id, activity_title, priority, status, start_date, due_date, original_end_date, extended_days, completed_at, approval_status")
+              .eq("is_deleted", false)
+              .gte("log_date", fromDate)
+              .order("log_date", { ascending: false })
+              .limit(1000);
+            if (projectIdsFilter) ql = ql.in("project_id", projectIdsFilter);
+            return ql;
+          })()
+        : Promise.resolve({ data: [] as Row[] }),
+      needPerf
+        ? supabaseAdmin.from("core_module_settings").select("value_json").eq("module_key", "liaison").eq("key", "extended_settings").maybeSingle()
+        : Promise.resolve({ data: null }),
+      getModuleScopedUsers("LIAISON", { includeSuperAdmins: true }),
+    ]);
+
+    const corporateUsers = scopedUsers.filter((u) => isCorporateEmailDomain(u.email || ""));
+    for (const u of corporateUsers) {
+      if (!nameOf.has(u.id)) nameOf.set(u.id, u.full_name || u.email || "—");
+    }
+
+    const allTaskRows = (dailyTasksRes.data || []) as Row[];
+    const extraUserIds = Array.from(
+      new Set([
+        ...allTaskRows.map((t) => String(t.owner_id || "")),
+        ...((extReqsRes.data || []) as Row[]).map((r) => String(r.requester_id || "")),
+      ].filter((id) => id && !nameOf.has(id)))
+    );
+    if (extraUserIds.length) {
+      const { data: extraUsers } = await supabaseAdmin.from("user_master").select("id, full_name, email").in("id", extraUserIds);
+      for (const u of (extraUsers || []) as Row[]) {
+        nameOf.set(String(u.id), String(u.full_name || u.email || "—"));
+      }
+    }
+
+    if (needDaily) {
+      const logsToday = ((dailyLogsRes.data || []) as Row[]).filter((l) => String(l.log_date) === today);
+      const loggedTaskIds = new Set(logsToday.map((l) => String(l.task_id || "")).filter(Boolean));
+      const dRows: ReportDailyRow[] = [];
+
+      for (const l of logsToday) {
+        const startDate = String(l.start_date || today);
+        const dueDate = String(l.due_date || today);
+        const isDone = String(l.status) === "Done";
+        const sla = computeDateSla({
+          startDate,
+          dueDate,
+          originalEndDate: l.original_end_date ? String(l.original_end_date) : null,
+          extendedDays: Number(l.extended_days || 0),
+          completedDate: l.completed_at ? String(l.completed_at).slice(0, 10) : null,
+          isDone,
+          today,
+        });
+        dRows.push({
+          id: String(l.id),
+          task_id: l.task_id ? String(l.task_id) : null,
+          task_no: null,
+          title: String(l.activity_title),
+          project_id: String(l.project_id),
+          project_name: projectOf.get(String(l.project_id)) || "—",
+          sub_project_name: null,
+          owner_id: String(l.user_id),
+          owner_name: nameOf.get(String(l.user_id)) || "—",
+          priority: String(l.priority || "Medium"),
+          status: String(l.status || "Open"),
+          start_date: startDate,
+          due_date: dueDate,
+          extended_days: Number(l.extended_days || 0),
+          tat_days: sla.tatDays,
+          plan_days: sla.planDays,
+          sla_label: sla.label,
+        });
+      }
+
+      for (const t of allTaskRows) {
+        const tid = String(t.id);
+        if (loggedTaskIds.has(tid)) continue;
+        const startDate = String(t.start_date || t.due_date || today);
+        const dueDate = String(t.due_date || today);
+        const isDone = String(t.status) === "Done";
+        const compDate = t.completed_at ? String(t.completed_at).slice(0, 10) : null;
+        if (isDone && compDate !== today) continue;
+        if (startDate > today) continue;
+        const sla = computeDateSla({
+          startDate,
+          dueDate,
+          originalEndDate: t.original_end_date ? String(t.original_end_date) : null,
+          extendedDays: Number(t.extended_days || 0),
+          completedDate: compDate,
+          isDone,
+          today,
+        });
+        dRows.push({
+          id: `task:${tid}`,
+          task_id: tid,
+          task_no: Number(t.task_no || 0) || null,
+          title: String(t.title),
+          project_id: String(t.project_id),
+          project_name: projectOf.get(String(t.project_id)) || "—",
+          sub_project_name: null,
+          owner_id: String(t.owner_id),
+          owner_name: nameOf.get(String(t.owner_id)) || "—",
+          priority: String(t.priority || "Medium"),
+          status: String(t.status || "Open"),
+          start_date: startDate,
+          due_date: dueDate,
+          extended_days: Number(t.extended_days || 0),
+          tat_days: sla.tatDays,
+          plan_days: sla.planDays,
+          sla_label: sla.label,
+        });
+      }
+
+      const projRollup = new Map<string, { project_id: string; project_name: string; total: number; on_time: number; extended: number; breached: number }>();
+      let onTime = 0;
+      let extended = 0;
+      let breached = 0;
+      for (const r of dRows) {
+        if (r.sla_label === "On time") onTime++;
+        else if (r.sla_label === "Extended") extended++;
+        else breached++;
+        const cur = projRollup.get(r.project_id) || { project_id: r.project_id, project_name: r.project_name, total: 0, on_time: 0, extended: 0, breached: 0 };
+        cur.total += 1;
+        if (r.sla_label === "On time") cur.on_time += 1;
+        else if (r.sla_label === "Extended") cur.extended += 1;
+        else cur.breached += 1;
+        projRollup.set(r.project_id, cur);
+      }
+      daily = {
+        total: dRows.length,
+        on_time: onTime,
+        extended,
+        breached,
+        projects: Array.from(projRollup.values()).sort((a, b) => b.breached - a.breached || b.total - a.total),
+        rows: dRows.sort((a, b) => {
+          const w = { Breached: 0, Extended: 1, "On time": 2 };
+          return w[a.sla_label] - w[b.sla_label] || a.due_date.localeCompare(b.due_date);
+        }),
+      };
+    }
+
+    if (needExt) {
+      extensions = ((extReqsRes.data || []) as Row[]).map((r) => {
+        const p = (r.payload_json || {}) as Record<string, unknown>;
+        return {
+          id: String(r.id),
+          request_no: String(r.request_no),
+          request_type: String(r.request_type),
+          title: String(r.title),
+          project_name: r.project_id ? projectOf.get(String(r.project_id)) || "—" : "—",
+          requester_name: nameOf.get(String(r.requester_id)) || "—",
+          current_step_seq: Number(r.current_step_seq || 1),
+          total_steps: Number(r.total_steps || 1),
+          current_due: typeof p.current_due_date === "string" ? p.current_due_date : null,
+          requested_due: typeof p.requested_due_date === "string" ? p.requested_due_date : null,
+          add_days: typeof p.add_days === "number" ? p.add_days : null,
+          reason: r.reason ? String(r.reason) : null,
+        };
+      });
+    }
+
+    if (needPerf) {
+      const extCfg = (extSetRes?.data?.value_json || {}) as { user_capacity?: number };
+      const capacity = Math.max(1, Number(extCfg.user_capacity || 4));
+      const allLogs30 = (dailyLogsRes.data || []) as Row[];
+      const officers = corporateUsers.map((u) => {
+        const uTasks = allTaskRows.filter((t) => String(t.owner_id) === u.id);
+        const activeTasks = uTasks.filter((t) => String(t.status) !== "Done");
+        const closedTasks = uTasks.filter((t) => String(t.status) === "Done");
+        const overdueCount = activeTasks.filter((t) => String(t.due_date) < today).length;
+        let origOk = 0;
+        let apprOk = 0;
+        let extCount = 0;
+        let extDays = 0;
+        for (const t of closedTasks) {
+          const due = String(t.due_date);
+          const origEnd = String(t.original_end_date || due);
+          const comp = t.completed_at ? String(t.completed_at).slice(0, 10) : today;
+          if (comp <= origEnd) origOk++;
+          if (comp <= due) apprOk++;
+          extCount += Number(t.extension_count || 0);
+          extDays += Number(t.extended_days || 0);
+        }
+        const totalClosed = closedTasks.length;
+        const distinctDays = new Set(allLogs30.filter((l) => String(l.user_id) === u.id).map((l) => String(l.log_date))).size;
+        return {
+          user_id: u.id,
+          user_name: u.full_name || u.email || "—",
+          active_count: activeTasks.length,
+          capacity,
+          overdue_count: overdueCount,
+          workload: computeWorkloadBand(activeTasks.length, overdueCount, capacity),
+          completed: totalClosed,
+          orig_sla_pct: totalClosed ? Math.round((origOk / totalClosed) * 100) : 100,
+          approved_sla_pct: totalClosed ? Math.round((apprOk / totalClosed) * 100) : 100,
+          ext_count: extCount,
+          ext_days: extDays,
+          daily_log_pct: Math.min(100, Math.round((distinctDays / 22) * 100)),
+        };
+      });
+      performance = {
+        capacity,
+        overloaded_count: officers.filter((o) => o.workload === "Overloaded").length,
+        officers: officers.sort((a, b) => b.active_count - a.active_count || b.completed - a.completed),
+      };
+    }
+  }
+
+  return { today, milestones, tasks: outTasks, daily, extensions, performance };
 }
 
 /* ------------------------------------------------------------------ */
@@ -485,26 +818,128 @@ function sectionTitle(text: string, sub?: string): string {
 }
 
 export function renderReportHtml(s: ReportSchedule, d: ReportData, site: string, projectNames: string[], ownerNames: string[] = [], snapshotUrl: string | null = null): string {
-  const link = (path: string, text: string) => `<a href="${site}${path}" style="color:#2563eb;text-decoration:none;">${text}</a>`;
+  const link = (path: string, text: string) => `<a href="${site}${path}" style="color:#702963;font-weight:600;text-decoration:none;">${text}</a>`;
   const behind = d.milestones.filter((m) => m.behind).length;
   const done = d.milestones.filter((m) => m.status === "Closed").length;
   const onTrack = d.milestones.length - behind - done - d.milestones.filter((m) => m.status === "Dropped").length;
   const overdue = d.tasks.filter((t) => t.bucket === "Overdue").length;
   const out: string[] = [];
 
-  // Header band
-  out.push(`<tr><td bgcolor="#0f172a" style="background:#0f172a;padding:22px 24px;border-radius:14px 14px 0 0;">
-<div style="font-size:11px;letter-spacing:.08em;color:#93c5fd;font-weight:700;">LIAISON TRACKER</div>
+  // Header band (Chandak Classic plum)
+  out.push(`<tr><td bgcolor="#702963" style="background:#702963;padding:22px 24px;border-radius:14px 14px 0 0;">
+<div style="font-size:11px;letter-spacing:.08em;color:#f3e8ff;font-weight:700;">LIAISON TRACKER · @CHANDAKGROUP.COM INTERNAL</div>
 <div style="font-size:22px;font-weight:700;color:#ffffff;margin-top:4px;line-height:28px;">${escapeHtml(s.name)}</div>
-<div style="font-size:12.5px;color:#cbd5e1;margin-top:4px;">${escapeHtml(formatTenantDate(d.today))} · ${escapeHtml(filtersLine(s, projectNames, ownerNames))}</div>
+<div style="font-size:12.5px;color:#f1e8f5;margin-top:4px;">${escapeHtml(formatTenantDate(d.today))} · ${escapeHtml(filtersLine(s, projectNames, ownerNames))}</div>
 </td></tr>`);
 
-  // KPI tiles
-  const tile = (label: string, value: number, hex: string) =>
-    `<td class="tile" width="25%" style="width:25%;padding:0 4px;vertical-align:top;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e8f0;border-radius:10px;border-top:3px solid ${hex};"><tr><td style="padding:10px 12px;"><div style="font-size:11.5px;color:#64748b;">${label}</div><div style="font-size:24px;font-weight:800;color:${value && hex !== "#0f172a" ? hex : "#0f172a"};line-height:30px;">${value}</div></td></tr></table></td>`;
-  out.push(`<tr><td style="padding:18px 20px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+  // Clickable KPI tiles
+  const tile = (label: string, value: number | string, hex: string, href?: string) => {
+    const inner = `<div style="font-size:11.5px;color:#64748b;">${label}</div><div style="font-size:22px;font-weight:800;color:${hex};line-height:28px;margin-top:2px;">${value}</div>${href ? `<div style="font-size:11px;color:#702963;font-weight:600;margin-top:4px;">View details →</div>` : ""}`;
+    return `<td class="tile" width="25%" style="width:25%;padding:0 4px;vertical-align:top;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e5eb;border-radius:10px;border-top:3px solid ${hex};"><tr><td style="padding:10px 12px;">${href ? `<a href="${site}${href}" style="text-decoration:none;display:block;">${inner}</a>` : inner}</td></tr></table></td>`;
+  };
+
+  if (d.daily || d.extensions || d.performance) {
+    const tiles: string[] = [];
+    if (d.daily) {
+      tiles.push(tile("Daily activities", d.daily.total, "#0d1220", `/liaison/daily-tracker?date=${d.today}`));
+      tiles.push(tile("On time", d.daily.on_time, "#16a34a", `/liaison/daily-tracker?date=${d.today}&sla=On+time`));
+      tiles.push(tile("Extended", d.daily.extended, "#d97706", `/liaison/daily-tracker?date=${d.today}&sla=Extended`));
+      tiles.push(tile("Breached", d.daily.breached, "#dc2626", `/liaison/daily-tracker?date=${d.today}&sla=Breached`));
+    } else {
+      tiles.push(tile("Milestones", d.milestones.length, "#0d1220", "/liaison/milestones"));
+      tiles.push(tile("On track", Math.max(0, onTrack), STATUS_HEX["in-progress"], "/liaison/milestones"));
+      tiles.push(tile("Behind plan", behind, STATUS_HEX.behind, "/liaison/milestones"));
+      tiles.push(tile("Overdue tasks", overdue, STATUS_HEX.behind, "/liaison/tasks"));
+    }
+    out.push(`<tr><td style="padding:18px 20px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${tiles.join("")}</tr></table></td></tr>`);
+  } else {
+    out.push(`<tr><td style="padding:18px 20px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
 ${tile("Milestones", d.milestones.length, "#0f172a")}${tile("On track", Math.max(0, onTrack), STATUS_HEX["in-progress"])}${tile("Behind plan", behind, STATUS_HEX.behind)}${tile("Overdue tasks", overdue, STATUS_HEX.behind)}
 </tr></table></td></tr>`);
+  }
+
+  // Daily Work Summary by Project + Quick Anchor to Detail
+  if (d.daily) {
+    out.push(sectionTitle("Daily work summary by project", `${d.daily.total} activit${d.daily.total === 1 ? "y" : "ies"} · Click any project for live drilldown or jump to details below.`));
+    if (d.daily.projects.length === 0) {
+      out.push(`<tr><td style="padding:0 24px;"><p style="font-size:13px;color:#64748b;margin:0;">No daily activities match this schedule.</p></td></tr>`);
+    } else {
+      out.push(`<tr><td style="padding:0 24px 8px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e5eb;border-radius:10px;border-collapse:separate;">
+<tr style="background:#f8fafc;"><th align="left" style="padding:8px 12px;font-size:11px;color:#64748b;text-transform:uppercase;">Project</th><th align="right" style="padding:8px 10px;font-size:11px;color:#64748b;text-transform:uppercase;">Active</th><th align="right" style="padding:8px 10px;font-size:11px;color:#16a34a;text-transform:uppercase;">On time</th><th align="right" style="padding:8px 10px;font-size:11px;color:#d97706;text-transform:uppercase;">Ext</th><th align="right" style="padding:8px 10px;font-size:11px;color:#dc2626;text-transform:uppercase;">Breached</th><th align="right" style="padding:8px 12px;font-size:11px;color:#64748b;text-transform:uppercase;">Detail</th></tr>
+${d.daily.projects
+  .map(
+    (p, i) => `<tr><td style="padding:9px 12px;${i ? "border-top:1px solid #eef2f6;" : ""}font-size:13px;font-weight:700;color:#0d1220;">${escapeHtml(p.project_name)}</td>
+<td align="right" style="padding:9px 10px;${i ? "border-top:1px solid #eef2f6;" : ""}font-size:13px;color:#0d1220;font-weight:600;">${p.total}</td>
+<td align="right" style="padding:9px 10px;${i ? "border-top:1px solid #eef2f6;" : ""}font-size:13px;color:#16a34a;font-weight:600;">${p.on_time}</td>
+<td align="right" style="padding:9px 10px;${i ? "border-top:1px solid #eef2f6;" : ""}font-size:13px;color:#d97706;font-weight:600;">${p.extended}</td>
+<td align="right" style="padding:9px 10px;${i ? "border-top:1px solid #eef2f6;" : ""}font-size:13px;color:#dc2626;font-weight:700;">${p.breached}</td>
+<td align="right" style="padding:9px 12px;${i ? "border-top:1px solid #eef2f6;" : ""}font-size:12px;white-space:nowrap;">${link(`/liaison/daily-tracker?date=${d.today}&projectId=${p.project_id}`, "Open live →")} &nbsp;·&nbsp; <a href="#daily-details" style="color:#475569;text-decoration:none;">Table ↓</a></td></tr>`
+  )
+  .join("\n")}
+</table></td></tr>`);
+    }
+  }
+
+  // User Performance & Workload Summary
+  if (d.performance) {
+    out.push(sectionTitle("Officer workload & SLA summary", `Active task capacity: ${d.performance.capacity} · Overloaded: ${d.performance.overloaded_count}`));
+    if (d.performance.officers.length === 0) {
+      out.push(`<tr><td style="padding:0 24px;"><p style="font-size:13px;color:#64748b;margin:0;">No scoped Liaison officers found.</p></td></tr>`);
+    } else {
+      out.push(`<tr><td style="padding:0 24px 8px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e5eb;border-radius:10px;border-collapse:separate;">
+<tr style="background:#f8fafc;"><th align="left" style="padding:8px 12px;font-size:11px;color:#64748b;text-transform:uppercase;">Officer</th><th align="left" style="padding:8px 10px;font-size:11px;color:#64748b;text-transform:uppercase;">Workload</th><th align="right" style="padding:8px 10px;font-size:11px;color:#64748b;text-transform:uppercase;">Closed</th><th align="right" style="padding:8px 10px;font-size:11px;color:#64748b;text-transform:uppercase;">Orig SLA</th><th align="right" style="padding:8px 10px;font-size:11px;color:#64748b;text-transform:uppercase;">Appr SLA</th><th align="right" style="padding:8px 12px;font-size:11px;color:#64748b;text-transform:uppercase;">Drilldown</th></tr>
+${d.performance.officers
+  .map((o, i) => {
+    const wHex = o.workload === "Overloaded" ? "#dc2626" : o.workload === "Loaded" ? "#d97706" : "#16a34a";
+    return `<tr><td style="padding:9px 12px;${i ? "border-top:1px solid #eef2f6;" : ""}font-size:13px;font-weight:700;color:#0d1220;">${escapeHtml(o.user_name)}</td>
+<td style="padding:9px 10px;${i ? "border-top:1px solid #eef2f6;" : ""}white-space:nowrap;">${pill(`${o.workload} (${o.active_count}/${o.capacity})`, wHex)}</td>
+<td align="right" style="padding:9px 10px;${i ? "border-top:1px solid #eef2f6;" : ""}font-size:13px;color:#0d1220;">${o.completed}</td>
+<td align="right" style="padding:9px 10px;${i ? "border-top:1px solid #eef2f6;" : ""}font-size:13px;color:#0d1220;">${o.orig_sla_pct}%</td>
+<td align="right" style="padding:9px 10px;${i ? "border-top:1px solid #eef2f6;" : ""}font-size:13px;font-weight:700;color:#0d1220;">${o.approved_sla_pct}%</td>
+<td align="right" style="padding:9px 12px;${i ? "border-top:1px solid #eef2f6;" : ""}font-size:12px;white-space:nowrap;">${link(`/liaison/performance?userId=${o.user_id}&open=workload`, "Workload →")} &nbsp;·&nbsp; ${link(`/liaison/performance?userId=${o.user_id}&open=breakdown`, "Projects →")}</td></tr>`;
+  })
+  .join("\n")}
+</table></td></tr>`);
+    }
+  }
+
+  // Pending Extensions & Daily Work Sign-offs
+  if (d.extensions) {
+    out.push(`<tr id="extensions-details"><td style="padding:20px 24px 8px;"><div style="font-size:14px;font-weight:700;color:#0d1220;">Pending extensions &amp; workflow approvals (${d.extensions.length})</div><div style="font-size:12px;color:#64748b;margin-top:2px;">Click Review to approve or send back inside Chandak Workspace.</div></td></tr>`);
+    if (!d.extensions.length) {
+      out.push(`<tr><td style="padding:0 24px;"><p style="font-size:13px;color:#64748b;margin:0;">No pending extension or daily sign-off requests.</p></td></tr>`);
+    } else {
+      out.push(`<tr><td style="padding:0 24px 8px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e5eb;border-radius:10px;border-collapse:separate;">
+${d.extensions
+  .map(
+    (e, i) => `<tr><td style="padding:9px 12px;${i ? "border-top:1px solid #eef2f6;" : ""}vertical-align:top;">
+<div style="font-size:13px;color:#0d1220;"><b style="color:#702963;">${escapeHtml(e.request_no)}</b> · ${escapeHtml(e.title)}</div>
+<div style="font-size:11.5px;color:#64748b;margin-top:2px;">${escapeHtml(e.requester_name)} · ${escapeHtml(e.project_name)} · Step ${e.current_step_seq}/${e.total_steps}${e.current_due && e.requested_due ? ` · ${date(e.current_due)} → ${date(e.requested_due)} (+${e.add_days || 0}d)` : ""}</div>
+${e.reason ? `<div style="font-size:12px;color:#475569;margin-top:3px;">${escapeHtml(e.reason)}</div>` : ""}</td>
+<td align="right" style="padding:9px 12px;${i ? "border-top:1px solid #eef2f6;" : ""}vertical-align:top;white-space:nowrap;font-size:12px;">${link(`/liaison/approvals?filter=${encodeURIComponent(e.request_type)}`, "Review →")}</td></tr>`
+  )
+  .join("\n")}
+</table></td></tr>`);
+    }
+  }
+
+  // Detailed Daily Activities Table inside Email (#daily-details)
+  if (d.daily && d.daily.rows.length > 0) {
+    const shown = d.daily.rows.slice(0, 25);
+    out.push(`<tr id="daily-details"><td style="padding:20px 24px 8px;"><div style="font-size:14px;font-weight:700;color:#0d1220;">Daily activity details (${shown.length}${d.daily.rows.length > shown.length ? ` of ${d.daily.rows.length}` : ""})</div><div style="font-size:12px;color:#64748b;margin-top:2px;">Click any activity to inspect task history, sub-tasks, or request an extension.</div></td></tr>`);
+    out.push(`<tr><td style="padding:0 24px 10px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e5eb;border-radius:10px;border-collapse:separate;">
+${shown
+  .map((r, i) => {
+    const slaHex = r.sla_label === "On time" ? "#16a34a" : r.sla_label === "Extended" ? "#d97706" : "#dc2626";
+    const taskLink = r.task_id ? `/liaison/tasks/${r.task_id}` : `/liaison/daily-tracker?date=${d.today}&projectId=${r.project_id}`;
+    return `<tr><td style="padding:9px 12px;${i ? "border-top:1px solid #eef2f6;" : ""}vertical-align:top;">
+<div style="font-size:13px;color:#0d1220;line-height:18px;">${r.task_no ? `${link(taskLink, `T-${r.task_no}`)} ` : ""}<b>${escapeHtml(r.title)}</b></div>
+<div style="font-size:11.5px;color:#64748b;margin-top:2px;">${escapeHtml(r.project_name)} · ${escapeHtml(r.owner_name)} · ${date(r.start_date)} → ${date(r.due_date)}${r.extended_days > 0 ? ` (+${r.extended_days}d ext)` : ""} · ${r.tat_days}d / ${r.plan_days}d</div></td>
+<td align="right" style="padding:9px 12px;${i ? "border-top:1px solid #eef2f6;" : ""}vertical-align:top;white-space:nowrap;">${pill(r.status, "#475569")} ${pill(r.sla_label, slaHex)}</td></tr>`;
+  })
+  .join("\n")}
+</table></td></tr>`);
+  }
 
   const r = timelineRange(d);
   if (s.sections.summary || s.sections.stages) {
@@ -558,9 +993,30 @@ ${list
     }
   }
 
-  out.push(`<tr><td style="padding:22px 24px 24px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#2563eb" style="background:#2563eb;border-radius:8px;"><a href="${snapshotUrl || `${site}/liaison/timeline`}" style="display:inline-block;padding:10px 18px;font-size:13.5px;font-weight:700;color:#ffffff;text-decoration:none;">${snapshotUrl ? (s.link_view === "dashboard" ? "View dashboard" : s.link_view === "list" ? "View milestones list" : "View full timeline") : "Open the live timeline"}</a></td></tr></table>
-${snapshotUrl ? `<div style="font-size:11.5px;color:#64748b;margin-top:8px;">Opens the same ${s.link_view === "dashboard" ? "dashboard" : s.link_view === "list" ? "Milestones list" : "Timeline view"} as the app (with Dashboard, Milestones and Timeline tabs), read only and as of ${escapeHtml(formatTenantDate(d.today))}. No login needed. The link works for ${SNAPSHOT_DAYS} days.</div>` : ""}
-<div style="font-size:11.5px;color:#94a3b8;margin-top:14px;">Sent by Chandak Workspace, Liaison Tracker. ${link("/liaison/settings#email-reports", "Manage this schedule")}</div></td></tr>`);
+  const ctaUrl =
+    s.link_view === "daily-tracker"
+      ? `${site}/liaison/daily-tracker?date=${d.today}`
+      : s.link_view === "performance"
+        ? `${site}/liaison/performance`
+        : s.link_view === "dashboard"
+          ? `${site}/liaison`
+          : s.link_view === "list"
+            ? `${site}/liaison/milestones`
+            : snapshotUrl || `${site}/liaison/timeline`;
+  const ctaLabel =
+    s.link_view === "daily-tracker"
+      ? "Open Daily Work Tracker"
+      : s.link_view === "performance"
+        ? "Open User Performance & Workload"
+        : s.link_view === "dashboard"
+          ? "Open Liaison Dashboard"
+          : s.link_view === "list"
+            ? "Open Milestones List"
+            : "Open Timeline in Workspace";
+
+  out.push(`<tr><td style="padding:22px 24px 24px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#702963" style="background:#702963;border-radius:8px;"><a href="${ctaUrl}" style="display:inline-block;padding:10px 18px;font-size:13.5px;font-weight:700;color:#ffffff;text-decoration:none;">${ctaLabel}</a></td></tr></table>
+<div style="font-size:11.5px;color:#64748b;margin-top:8px;">Internal @chandakgroup.com access only. Sign in with your Chandak Workspace account to inspect live drilldowns.${s.sections.attach_excel ? " Full tabular Excel workbook (.xlsx) attached." : ""}</div>
+<div style="font-size:11.5px;color:#94a3b8;margin-top:10px;">Sent by Chandak Workspace, Liaison Tracker. ${link("/liaison/settings#email-reports", "Manage this schedule")}</div></td></tr>`);
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light">
 <style>@media (max-width:600px){.tile{display:inline-block!important;width:50%!important;box-sizing:border-box;padding-bottom:8px!important;}}</style></head>
@@ -571,11 +1027,127 @@ ${out.join("\n")}
 </table></td></tr></table></body></html>`;
 }
 
+export interface EmailAttachment {
+  filename: string;
+  content: Buffer;
+  contentType: string;
+}
+
+export async function buildReportExcelBuffer(s: ReportSchedule, d: ReportData): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "Chandak Workspace · Liaison Tracker";
+  wb.created = new Date();
+
+  const styleHeader = (row: ExcelJS.Row) => {
+    row.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    row.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF702963" } };
+  };
+
+  // 1. Summary Sheet
+  const wsSum = wb.addWorksheet("Summary");
+  wsSum.columns = [{ width: 32 }, { width: 22 }, { width: 16 }, { width: 16 }, { width: 16 }];
+  styleHeader(wsSum.addRow(["Report", "Date (IST)", "Total", "On Time", "Breached"]));
+  wsSum.addRow([
+    s.name,
+    formatTenantDate(d.today),
+    d.daily ? d.daily.total : d.milestones.length,
+    d.daily ? d.daily.on_time : d.milestones.filter((m) => !m.behind).length,
+    d.daily ? d.daily.breached : d.milestones.filter((m) => m.behind).length,
+  ]);
+  if (d.daily && d.daily.projects.length) {
+    wsSum.addRow([]);
+    styleHeader(wsSum.addRow(["Project", "Active", "On time", "Extended", "Breached"]));
+    for (const p of d.daily.projects) wsSum.addRow([p.project_name, p.total, p.on_time, p.extended, p.breached]);
+  }
+
+  // 2. Daily Tracker Sheet
+  if (d.daily) {
+    const wsDaily = wb.addWorksheet("Daily Tracker");
+    wsDaily.columns = [{ width: 12 }, { width: 38 }, { width: 22 }, { width: 22 }, { width: 12 }, { width: 18 }, { width: 14 }, { width: 14 }, { width: 12 }, { width: 14 }];
+    styleHeader(wsDaily.addRow(["Task", "Activity", "Project", "Owner", "Priority", "Status", "Start Date", "Due Date", "TAT / SLA", "SLA Health"]));
+    for (const r of d.daily.rows) {
+      wsDaily.addRow([
+        r.task_no ? `T-${r.task_no}` : "LOG",
+        r.title,
+        r.project_name,
+        r.owner_name,
+        r.priority,
+        r.status,
+        formatTenantDate(r.start_date),
+        formatTenantDate(r.due_date),
+        `${r.tat_days}d / ${r.plan_days}d`,
+        r.sla_label,
+      ]);
+    }
+  }
+
+  // 3. Extensions & Approvals Sheet
+  if (d.extensions) {
+    const wsExt = wb.addWorksheet("Pending Approvals");
+    wsExt.columns = [{ width: 14 }, { width: 20 }, { width: 34 }, { width: 22 }, { width: 22 }, { width: 16 }, { width: 16 }, { width: 12 }, { width: 34 }];
+    styleHeader(wsExt.addRow(["Request #", "Type", "Title", "Project", "Requester", "Current Due", "Requested Due", "+Days", "Reason"]));
+    for (const e of d.extensions) {
+      wsExt.addRow([
+        e.request_no,
+        e.request_type,
+        e.title,
+        e.project_name,
+        e.requester_name,
+        e.current_due ? formatTenantDate(e.current_due) : "—",
+        e.requested_due ? formatTenantDate(e.requested_due) : "—",
+        e.add_days ?? 0,
+        e.reason || "—",
+      ]);
+    }
+  }
+
+  // 4. User Performance Sheet
+  if (d.performance) {
+    const wsPerf = wb.addWorksheet("User Performance");
+    wsPerf.columns = [{ width: 24 }, { width: 14 }, { width: 12 }, { width: 12 }, { width: 12 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }];
+    styleHeader(wsPerf.addRow(["Officer", "Workload", "Active", "Capacity", "Closed", "Orig SLA %", "Appr SLA %", "Extensions", "Daily Logs %"]));
+    for (const o of d.performance.officers) {
+      wsPerf.addRow([
+        o.user_name,
+        o.workload,
+        o.active_count,
+        o.capacity,
+        o.completed,
+        `${o.orig_sla_pct}%`,
+        `${o.approved_sla_pct}%`,
+        `${o.ext_count}x (+${o.ext_days}d)`,
+        `${o.daily_log_pct}%`,
+      ]);
+    }
+  }
+
+  // 5. Milestones Sheet
+  if (d.milestones.length) {
+    const wsMil = wb.addWorksheet("Milestones");
+    wsMil.columns = [{ width: 14 }, { width: 36 }, { width: 22 }, { width: 22 }, { width: 14 }, { width: 16 }, { width: 16 }];
+    styleHeader(wsMil.addRow(["Case #", "Milestone", "Project", "Owner", "Status", "Start Date", "Target Date"]));
+    for (const m of d.milestones) {
+      wsMil.addRow([
+        m.case_no,
+        m.title,
+        m.project,
+        m.owner,
+        m.status,
+        m.start ? formatTenantDate(m.start) : "—",
+        m.target_date ? formatTenantDate(m.target_date) : "—",
+      ]);
+    }
+  }
+
+  const out = await wb.xlsx.writeBuffer();
+  return Buffer.from(out);
+}
+
 /* ------------------------------------------------------------------ */
 /* Sending (To and CC, through the active email provider)              */
 /* ------------------------------------------------------------------ */
 
-export async function sendReportEmail(to: string[], cc: string[], subject: string, html: string): Promise<string | null> {
+export async function sendReportEmail(to: string[], cc: string[], subject: string, html: string, attachments?: EmailAttachment[]): Promise<string | null> {
   const { evaluateEmailRecipients } = await import("@/lib/email/recipient-policy");
   const [toEval, ccEval] = await Promise.all([
     evaluateEmailRecipients(to),
@@ -594,7 +1166,7 @@ export async function sendReportEmail(to: string[], cc: string[], subject: strin
   let last = "";
   for (const p of providers) {
     try {
-      await dispatchEmail({ recipient_email: allowedTo.join(", "), cc: allowedCc.length ? allowedCc.join(", ") : undefined, subject, html_body: html, body_template: html }, p);
+      await dispatchEmail({ recipient_email: allowedTo.join(", "), cc: allowedCc.length ? allowedCc.join(", ") : undefined, subject, html_body: html, body_template: html, ...(attachments?.length ? { attachments } : {}) }, p);
       return null;
     } catch (e) {
       last = e instanceof Error ? e.message : String(e);
@@ -608,12 +1180,15 @@ export function siteUrl(): string {
 }
 
 /** The email exactly as it would go out now: subject and HTML body. */
-export async function renderSchedule(s: ReportSchedule, opts: { snapshotDays?: number } = {}): Promise<{ subject: string; html: string; snapshotUrl: string | null }> {
+export async function renderSchedule(s: ReportSchedule, opts: { snapshotDays?: number; withExcel?: boolean } = {}): Promise<{ subject: string; html: string; snapshotUrl: string | null; attachments: EmailAttachment[] }> {
   const data = await buildReportData(s);
-  const snapshotUrl = await saveSnapshot(s, data, opts.snapshotDays ?? SNAPSHOT_DAYS).catch((e) => {
-    console.warn("[liaison-reports] snapshot not saved:", e);
-    return null;
-  });
+  const needsLegacySnapshot = !["daily-tracker", "performance"].includes(s.link_view);
+  const snapshotUrl = needsLegacySnapshot
+    ? await saveSnapshot(s, data, opts.snapshotDays ?? SNAPSHOT_DAYS).catch((e) => {
+        console.warn("[liaison-reports] snapshot not saved:", e);
+        return null;
+      })
+    : null;
   let projectNames: string[] = [];
   if (s.filters.project_ids.length) {
     const { data: ps } = await supabaseAdmin.from("liaison_projects").select("name").in("id", s.filters.project_ids);
@@ -624,14 +1199,23 @@ export async function renderSchedule(s: ReportSchedule, opts: { snapshotDays?: n
     const { data: us } = await supabaseAdmin.from("user_master").select("full_name").in("id", s.filters.owner_ids);
     ownerNames = ((us || []) as Row[]).map((u) => String(u.full_name || "")).filter(Boolean);
   }
-  return { subject: `${s.name} · ${formatTenantDate(data.today)}`, html: renderReportHtml(s, data, siteUrl(), projectNames, ownerNames, snapshotUrl), snapshotUrl };
+  const attachments: EmailAttachment[] = [];
+  if (opts.withExcel && s.sections.attach_excel) {
+    const buf = await buildReportExcelBuffer(s, data);
+    attachments.push({
+      filename: `Liaison-Summary-${data.today}.xlsx`,
+      content: buf,
+      contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+  }
+  return { subject: `${s.name} · ${formatTenantDate(data.today)}`, html: renderReportHtml(s, data, siteUrl(), projectNames, ownerNames, snapshotUrl), snapshotUrl, attachments };
 }
 
 /** Builds and sends one schedule's report. Returns null when sent, else the error. */
 export async function sendSchedule(s: ReportSchedule, to: string[], cc: string[]): Promise<string | null> {
   try {
-    const { subject, html } = await renderSchedule(s);
-    return await sendReportEmail(to, cc, subject, html);
+    const { subject, html, attachments } = await renderSchedule(s, { withExcel: Boolean(s.sections.attach_excel) });
+    return await sendReportEmail(to, cc, subject, html, attachments);
   } catch (e) {
     return e instanceof Error ? e.message : String(e);
   }

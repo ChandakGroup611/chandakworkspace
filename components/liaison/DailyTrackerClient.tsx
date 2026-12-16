@@ -31,14 +31,25 @@ function addDaysIso(iso: string, delta: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
-export function DailyTrackerClient({ data }: { data: DailyTrackerData }) {
+export function DailyTrackerClient({
+  data,
+  initialProjectId = "",
+  initialOwnerId = "",
+  initialSla = "",
+}: {
+  data: DailyTrackerData;
+  initialProjectId?: string;
+  initialOwnerId?: string;
+  initialSla?: string;
+}) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [q, setQ] = useState("");
-  const [projectId, setProjectId] = useState("");
-  const [ownerId, setOwnerId] = useState("");
+  const [projectId, setProjectId] = useState(initialProjectId);
+  const [ownerId, setOwnerId] = useState(initialOwnerId);
   const [statusId, setStatusId] = useState("");
   const [priorityId, setPriorityId] = useState("");
+  const [slaFilter, setSlaFilter] = useState(initialSla);
 
   // Sub-tasks modal for an individual parent task
   const [subModalRow, setSubModalRow] = useState<LiaisonDailyWorkRow | null>(null);
@@ -54,13 +65,14 @@ export function DailyTrackerClient({ data }: { data: DailyTrackerData }) {
       if (ownerId && r.user_id !== ownerId) return false;
       if (statusId && r.status_id !== statusId) return false;
       if (priorityId && r.priority_id !== priorityId) return false;
+      if (slaFilter && r.sla_label !== slaFilter) return false;
       if (query) {
         const hay = `${r.activity_title} ${r.task_no ? `t-${r.task_no}` : ""} ${r.project_name} ${r.sub_project_name || ""} ${r.case_no || ""} ${r.user_name}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
       return true;
     });
-  }, [data.logs, q, projectId, ownerId, statusId, priorityId]);
+  }, [data.logs, q, projectId, ownerId, statusId, priorityId, slaFilter]);
 
   const metrics = useMemo(() => {
     let onTime = 0;
@@ -231,6 +243,13 @@ export function DailyTrackerClient({ data }: { data: DailyTrackerData }) {
             {data.priorities.map((p) => (
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}
+          </select>
+
+          <select value={slaFilter} onChange={(e) => setSlaFilter(e.target.value)} aria-label="Filter by SLA health" className={`${fieldClass} sm:w-36`}>
+            <option value="">All SLA</option>
+            <option value="On time">On time</option>
+            <option value="Extended">Extended</option>
+            <option value="Breached">Breached</option>
           </select>
         </div>
 

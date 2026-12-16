@@ -45,6 +45,7 @@ type Lookups = { people: { id: string; name: string; email: string | null }[]; p
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const EMAIL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
+const isCorporateEmail = (e: string) => EMAIL_RE.test(e) && e.toLowerCase().endsWith("@chandakgroup.com");
 
 const blank = (): ScheduleInput => ({
   name: "",
@@ -56,9 +57,17 @@ const blank = (): ScheduleInput => ({
   day_of_month: 1,
   time: "09:00",
   filters: { project_ids: [], owner_ids: [], case_ids: [], include_closed: true },
-  sections: { summary: true, stages: true, tasks: true },
+  sections: {
+    summary: true,
+    stages: true,
+    tasks: true,
+    daily_tracker: true,
+    extensions: true,
+    performance: true,
+    attach_excel: true,
+  },
   tasks: { overdue: true, due_soon: true, open: false },
-  link_view: "timeline",
+  link_view: "daily-tracker",
 });
 
 function to12h(t: string): string {
@@ -74,24 +83,34 @@ function whenText(s: Pick<ScheduleInput, "frequency" | "days" | "day_of_month" |
 }
 
 function whatText(s: ScheduleInput): string {
-  const parts = [s.sections.summary && "milestones", s.sections.stages && "stages", s.sections.tasks && "tasks"].filter(Boolean);
+  const parts = [
+    s.sections.daily_tracker && "daily tracker",
+    s.sections.performance && "user performance",
+    s.sections.extensions && "extensions & approvals",
+    s.sections.summary && "milestones",
+    s.sections.stages && "stages",
+    s.sections.tasks && "tasks",
+    s.sections.attach_excel && "Excel (.xlsx)",
+  ].filter(Boolean);
   return parts.join(", ").replace(/^./, (c) => c.toUpperCase());
 }
 
-/* Chips with a picker: people from Liaison, or a typed email. */
+/* Chips with a picker: internal @chandakgroup.com Liaison people only. */
 function EmailChips({ label, value, onChange, people }: { label: string; value: string[]; onChange: (v: string[]) => void; people: Lookups["people"] }) {
   const [text, setText] = useState("");
   const add = (raw: string) => {
     const list = raw.split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
     const bad = list.filter((e) => !EMAIL_RE.test(e));
     if (bad.length) return void toast.error(`Not an email: ${bad.join(", ")}`);
+    const external = list.filter((e) => !isCorporateEmail(e));
+    if (external.length) return void toast.error(`Only @chandakgroup.com users are allowed in Liaison Tracker: ${external.join(", ")}`);
     onChange(Array.from(new Set([...value, ...list])));
     setText("");
   };
   const nameOf = (e: string) => people.find((p) => (p.email || "").toLowerCase() === e)?.name;
-  const choices = people.filter((p) => p.email && !value.includes(p.email.toLowerCase()));
+  const choices = people.filter((p) => p.email && isCorporateEmail(p.email) && !value.includes(p.email.toLowerCase()));
   return (
-    <Field label={label} hint="Pick a person, or type an email and press Enter.">
+    <Field label={label} hint="Pick an internal @chandakgroup.com Liaison user, or type a @chandakgroup.com address and press Enter.">
       {value.length > 0 && (
         <ul className="mb-2 flex flex-wrap gap-1.5">
           {value.map((e) => (
@@ -115,7 +134,7 @@ function EmailChips({ label, value, onChange, people }: { label: string; value: 
           aria-label={`Type an email for ${label}`}
           className={fieldClass}
           value={text}
-          placeholder="name@company.com"
+          placeholder="name@chandakgroup.com"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === ",") {
@@ -227,9 +246,13 @@ function ScheduleForm({ initial, lookups, onDone }: { initial: ScheduleInput; lo
       <div className="space-y-2">
         <p className="text-[13px] font-semibold text-foreground">What the email shows</p>
         <div className="flex flex-wrap gap-x-6">
+          <Check label="Daily work tracker summary" checked={Boolean(f.sections.daily_tracker)} onChange={(daily_tracker) => set({ sections: { ...f.sections, daily_tracker } })} />
+          <Check label="User performance &amp; workload" checked={Boolean(f.sections.performance)} onChange={(performance) => set({ sections: { ...f.sections, performance } })} />
+          <Check label="Pending extensions &amp; approvals" checked={Boolean(f.sections.extensions)} onChange={(extensions) => set({ sections: { ...f.sections, extensions } })} />
           <Check label="Milestones with status and dates" checked={f.sections.summary} onChange={(summary) => set({ sections: { ...f.sections, summary } })} />
           <Check label="Stages of each milestone" checked={f.sections.stages} onChange={(stages) => set({ sections: { ...f.sections, stages } })} />
           <Check label="Tasks" checked={f.sections.tasks} onChange={(tasks) => set({ sections: { ...f.sections, tasks } })} />
+          <Check label="Attach detailed Excel (.xlsx)" checked={Boolean(f.sections.attach_excel)} onChange={(attach_excel) => set({ sections: { ...f.sections, attach_excel } })} />
         </div>
         {f.sections.tasks && (
           <div className="flex flex-wrap gap-x-6 border-l-2 border-border pl-3">
@@ -238,8 +261,10 @@ function ScheduleForm({ initial, lookups, onDone }: { initial: ScheduleInput; lo
             <Check label="All other open tasks" checked={f.tasks.open} onChange={(open) => set({ tasks: { ...f.tasks, open } })} />
           </div>
         )}
-        <Field label="The email's button opens" hint="A read-only copy of that app page as of the send date. No login needed; the link works for 30 days. It has Dashboard, Milestones and Timeline tabs.">
-          <select className={`${fieldClass} sm:w-72`} value={f.link_view || "timeline"} onChange={(e) => set({ link_view: e.target.value as ScheduleInput["link_view"] })}>
+        <Field label="The email's primary button opens" hint="Internal @chandakgroup.com users only. Sign in with Chandak Workspace to open live project, user, and approval drilldowns.">
+          <select className={`${fieldClass} sm:w-72`} value={f.link_view || "daily-tracker"} onChange={(e) => set({ link_view: e.target.value as ScheduleInput["link_view"] })}>
+            <option value="daily-tracker">Daily work tracker</option>
+            <option value="performance">User performance &amp; workload</option>
             <option value="timeline">Timeline</option>
             <option value="dashboard">Dashboard</option>
             <option value="list">Milestones list</option>

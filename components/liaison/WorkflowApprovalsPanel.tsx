@@ -20,10 +20,14 @@ const TYPE_LABEL: Record<WorkflowTriggerType, string> = {
   TASK_COMPLETION: "Task completion",
 };
 
-export function WorkflowApprovalsPanel({ requests }: { requests: LiaisonApprovalRequest[] }) {
+export function WorkflowApprovalsPanel({ requests, initialFilter }: { requests: LiaisonApprovalRequest[]; initialFilter?: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [filter, setFilter] = useState<FilterKind>("pending");
+  const validInitial =
+    initialFilter === "all" || initialFilter === "DUE_DATE_EXTENSION" || initialFilter === "DAILY_SIGNOFF" || initialFilter === "TASK_COMPLETION"
+      ? initialFilter
+      : "pending";
+  const [filter, setFilter] = useState<FilterKind>(validInitial);
   const [notes, setNotes] = useState<Record<string, string>>({});
 
   const pendingCount = useMemo(() => requests.filter((r) => r.status === "Pending").length, [requests]);

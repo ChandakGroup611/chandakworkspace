@@ -531,6 +531,16 @@ assertPresent(
   /LIAISON_DAILY_TRACKER_VIEW[\s\S]*LIAISON_PERFORMANCE_VIEW/,
   "liaison manifest must register LIAISON_DAILY_TRACKER_VIEW and LIAISON_PERFORMANCE_VIEW"
 );
+assertPresent(
+  "app/share/[token]/page.tsx",
+  /SNAPSHOT_PREFIX[\s\S]{0,400}isCorporateEmailDomain[\s\S]{0,200}getLiaisonContext/,
+  "Liaison snapshot route must require authenticated @chandakgroup.com Liaison user access (no external users)"
+);
+assertPresent(
+  "lib/liaison/report-schedules.ts",
+  /getModuleScopedUsers\(["']LIAISON["'][\s\S]{0,200}isCorporateEmailDomain/,
+  "Liaison summary email builder must filter officers to scoped @chandakgroup.com users"
+);
 
 if (failures > 0) {
   console.error(`\n[RBAC CI Check] FAILED with ${failures} violation(s).`);
