@@ -84,6 +84,8 @@ export function SettingsClient({
   const [section, setSection] = useState<SettingsSection>("approvals");
   const [capacityInput, setCapacityInput] = useState(String(extendedSettings.user_capacity || 4));
   const [cutoffInput, setCutoffInput] = useState(extendedSettings.daily_cutoff || "18:30");
+  const [selfMaxDaysInput, setSelfMaxDaysInput] = useState(String(extendedSettings.self_extend_max_days ?? 2));
+  const [mgrMaxDaysInput, setMgrMaxDaysInput] = useState(String(extendedSettings.manager_extend_max_days ?? 10));
 
   const [wfEditing, setWfEditing] = useState<LiaisonApprovalWorkflow | "new" | null>(null);
   const [wfForm, setWfForm] = useState<{
@@ -250,6 +252,93 @@ export function SettingsClient({
                   value={extendedSettings.require_extension_approval}
                   onChange={(v) => v !== extendedSettings.require_extension_approval && saveExt({ require_extension_approval: v }, "Extension approval policy saved")}
                   disabled={!canEdit || pending}
+                />
+              </div>
+
+              <div className="flex flex-col gap-3 py-3 sm:flex-row sm:items-end sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-[14px] font-medium text-foreground">Day-based extension approval tiers</p>
+                  <p className="mt-0.5 text-[13px] text-muted">
+                    Up to {selfMaxDaysInput || 2} days: self-approved (unless custom workflow applies). Up to {mgrMaxDaysInput || 10} days: Liaison Manager. Above {mgrMaxDaysInput || 10} days: Management (custom rule based).
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="space-y-1 text-[12px] text-muted">
+                    <span>Self max (days)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={30}
+                      inputMode="numeric"
+                      disabled={!canEdit || pending}
+                      value={selfMaxDaysInput}
+                      onChange={(e) => setSelfMaxDaysInput(e.target.value)}
+                      className={`${fieldClass} w-20 text-center tabular-nums`}
+                      aria-label="Self approval max days"
+                    />
+                  </label>
+                  <label className="space-y-1 text-[12px] text-muted">
+                    <span>Manager max (days)</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={90}
+                      inputMode="numeric"
+                      disabled={!canEdit || pending}
+                      value={mgrMaxDaysInput}
+                      onChange={(e) => setMgrMaxDaysInput(e.target.value)}
+                      className={`${fieldClass} w-20 text-center tabular-nums`}
+                      aria-label="Manager approval max days"
+                    />
+                  </label>
+                  {canEdit && (
+                    <AppButton
+                      size="sm"
+                      variant="secondary"
+                      disabled={pending}
+                      onClick={() => {
+                        const selfD = Math.max(0, Math.min(30, Number(selfMaxDaysInput || 2)));
+                        const mgrD = Math.max(selfD, Math.min(90, Number(mgrMaxDaysInput || 10)));
+                        setSelfMaxDaysInput(String(selfD));
+                        setMgrMaxDaysInput(String(mgrD));
+                        saveExt(
+                          { self_extend_max_days: selfD, manager_extend_max_days: mgrD },
+                          `Extension tiers saved (self ≤ ${selfD}d, manager ≤ ${mgrD}d, > ${mgrD}d management)`
+                        );
+                      }}
+                    >
+                      Save
+                    </AppButton>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-[14px] font-medium text-foreground">Follow active custom workflow for date changes</p>
+                  <p className="mt-0.5 text-[13px] text-muted">When an active Due date extension workflow exists below, route applicable date extensions through its steps.</p>
+                </div>
+                <YesNo
+                  label="Follow custom workflow"
+                  value={extendedSettings.follow_custom_workflow}
+                  onChange={(v) => v !== extendedSettings.follow_custom_workflow && saveExt({ follow_custom_workflow: v }, "Custom workflow rule saved")}
+                  disabled={!canEdit || pending}
+                />
+              </div>
+
+              <div className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-[14px] font-medium text-foreground">Apply custom workflow even within self-limit ({selfMaxDaysInput || 2}d)</p>
+                  <p className="mt-0.5 text-[13px] text-muted">Yes = every date change uses the defined Approval workflow even if ≤ {selfMaxDaysInput || 2} days.</p>
+                </div>
+                <YesNo
+                  label="Apply custom workflow for all days"
+                  value={extendedSettings.follow_custom_workflow_for_all_days}
+                  onChange={(v) =>
+                    v !== extendedSettings.follow_custom_workflow_for_all_days &&
+                    saveExt({ follow_custom_workflow_for_all_days: v }, "Custom workflow scope saved")
+                  }
+                  disabled={!canEdit || pending || !extendedSettings.follow_custom_workflow}
                 />
               </div>
 

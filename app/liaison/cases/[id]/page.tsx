@@ -165,6 +165,16 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
           ["Open tasks", String(openTasks.length)],
           ["Started", fmtDate(c.start_date as string | null)],
           ["Target", c.target_date ? <DueDateCell key="t" value={c.target_date} done={c.status === "Closed" || c.status === "Dropped"} extension={extractDateExtension(c)} /> : "—"],
+          ...(d.parent_case
+            ? [
+                [
+                  "Parent milestone",
+                  <Link key="p" href={`/liaison/cases/${d.parent_case.id}`} className="font-semibold text-primary hover:underline">
+                    {d.parent_case.case_no} · {d.parent_case.title}
+                  </Link>,
+                ] as [string, React.ReactNode],
+              ]
+            : []),
           ...(c.route ? [["Route", <span key="r" className="font-semibold">{String(c.route)}</span>] as [string, React.ReactNode]] : []),
         ]}
       />

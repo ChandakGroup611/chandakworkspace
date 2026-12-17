@@ -4,7 +4,7 @@ import React, { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { Calendar, CalendarClock, CheckCircle2, ListChecks, Plus, Search, Send } from "lucide-react";
+import { Calendar, CalendarClock, CheckCircle2, CopyCheck, ListChecks, Pencil, Plus, Search, Send, Zap } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -12,11 +12,17 @@ import { EmptyState } from "@/components/ui/feedback/States";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import {
   addDailyTaskSubtask,
+  carryForwardYesterdayLogs,
+  getDailyTrackerQuickOptions,
   listDailyTaskSubtasks,
+  quickLogOpenTasksBatch,
   submitDailyWorkForApproval,
   toggleDailyTaskSubtask,
   updateDailyTrackerStatus,
+  updateDailyWorkHalfLogs,
+  type CarryForwardLogOption,
   type DailyTrackerData,
+  type QuickOpenTaskOption,
 } from "@/lib/actions/liaison-daily";
 import {
   masterColorBadgeVariant,
@@ -57,6 +63,27 @@ export function DailyTrackerClient({
   const [subLoading, setSubLoading] = useState(false);
   const [subTitle, setSubTitle] = useState("");
   const [subOwnerId, setSubOwnerId] = useState("");
+
+  // Smart quick-update open tasks modal
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [quickLoading, setQuickLoading] = useState(false);
+  const [quickTasks, setQuickTasks] = useState<QuickOpenTaskOption[]>([]);
+  const [quickEdits, setQuickEdits] = useState<
+    Record<string, { selected: boolean; status_id: string; first_half_log: string; second_half_log: string }>
+  >({});
+
+  // Carry-forward from previous work day modal
+  const [carryOpen, setCarryOpen] = useState(false);
+  const [carryLoading, setCarryLoading] = useState(false);
+  const [carryDate, setCarryDate] = useState<string | null>(null);
+  const [carryRows, setCarryRows] = useState<CarryForwardLogOption[]>([]);
+  const [carrySelected, setCarrySelected] = useState<Record<string, boolean>>({});
+
+  // Inline half-day remark & status editor for logged rows
+  const [noteRow, setNoteRow] = useState<LiaisonDailyWorkRow | null>(null);
+  const [noteFirst, setNoteFirst] = useState("");
+  const [noteSecond, setNoteSecond] = useState("");
+  const [noteStatusId, setNoteStatusId] = useState("");
 
   const filtered = useMemo(() => {
     const query = q.trim().toLowerCase();
@@ -158,6 +185,92 @@ export function DailyTrackerClient({
     ? data.people.filter((p) => !p.projectIds || p.projectIds.includes(subModalRow.project_id))
     : [];
 
+  async function openQuickUpdate() {
+    setQuickOpen(true);
+    setQuickLoading(true);
+    const res = await getDailyTrackerQuickOptions();
+    setQuickLoading(false);
+    if (!res.success) return void toast.error(res.error);
+    setQuickTasks(res.data.openTasks);
+    const map: Record<string, { selected: boolean; status_id: string; first_half_log: string; second_half_log: string }> = {};
+    for (const t of res.data.openTasks) {
+      map[t.task_id] = {
+        selected: false,
+        status_id: t.status_id || data.statuses[0]?.id || "",
+        first_half_log: "",
+        second_half_log: "",
+      };
+    }
+    setQuickEdits(map);
+  }
+
+  function saveQuickUpdates() {
+    const items = quickTasks
+      .filter((t) => quickEdits[t.task_id]?.selected)
+      .map((t) => ({
+        task_id: t.task_id,
+        status_id: quickEdits[t.task_id]?.status_id || t.status_id,
+        first_half_log: quickEdits[t.task_id]?.first_half_log || "",
+        second_half_log: quickEdits[t.task_id]?.second_half_log || "",
+      }));
+    if (!items.length) return void toast.error("Select at least one open task.");
+    start(async () => {
+      const res = await quickLogOpenTasksBatch(items);
+      if (!res.success) return void toast.error(res.error);
+      toast.success(`Logged ${res.data.logged} task update${res.data.logged === 1 ? "" : "s"} for today`);
+      setQuickOpen(false);
+      router.refresh();
+    });
+  }
+
+  async function openCarryForward() {
+    setCarryOpen(true);
+    setCarryLoading(true);
+    const res = await getDailyTrackerQuickOptions();
+    setCarryLoading(false);
+    if (!res.success) return void toast.error(res.error);
+    setCarryDate(res.data.carrySourceDate);
+    setCarryRows(res.data.carryForwardLogs);
+    const sel: Record<string, boolean> = {};
+    for (const r of res.data.carryForwardLogs) sel[r.log_id] = true;
+    setCarrySelected(sel);
+  }
+
+  function saveCarryForward() {
+    const ids = carryRows.filter((r) => carrySelected[r.log_id]).map((r) => r.log_id);
+    if (!ids.length) return void toast.error("Select at least one activity to carry forward.");
+    start(async () => {
+      const res = await carryForwardYesterdayLogs(ids);
+      if (!res.success) return void toast.error(res.error);
+      toast.success(`Carried forward ${res.data.copied} activit${res.data.copied === 1 ? "y" : "ies"} to today`);
+      setCarryOpen(false);
+      router.refresh();
+    });
+  }
+
+  function openHalfNoteEditor(row: LiaisonDailyWorkRow) {
+    setNoteRow(row);
+    setNoteFirst(row.first_half_log || "");
+    setNoteSecond(row.second_half_log || "");
+    setNoteStatusId(row.status_id || "");
+  }
+
+  function saveHalfNotes(e: React.FormEvent) {
+    e.preventDefault();
+    if (!noteRow) return;
+    start(async () => {
+      const res = await updateDailyWorkHalfLogs(noteRow.id, {
+        first_half_log: noteFirst,
+        second_half_log: noteSecond,
+        status_id: noteStatusId || null,
+      });
+      if (!res.success) return void toast.error(res.error);
+      toast.success("Day notes updated");
+      setNoteRow(null);
+      router.refresh();
+    });
+  }
+
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -256,6 +369,12 @@ export function DailyTrackerClient({
         <div className="flex flex-wrap items-center gap-2">
           {data.canCreate && (
             <>
+              <AppButton size="sm" variant="outline" disabled={pending} onClick={openQuickUpdate} leftIcon={<Zap className="h-3.5 w-3.5" />}>
+                Quick-update tasks
+              </AppButton>
+              <AppButton size="sm" variant="outline" disabled={pending} onClick={openCarryForward} leftIcon={<CopyCheck className="h-3.5 w-3.5" />}>
+                Carry forward
+              </AppButton>
               <AppButton size="sm" variant="secondary" disabled={pending} onClick={handleSubmitDay} leftIcon={<Send className="h-3.5 w-3.5" />}>
                 Submit day
               </AppButton>
@@ -391,6 +510,16 @@ export function DailyTrackerClient({
                       </td>
                       <td className="whitespace-nowrap px-4 py-2.5 text-right">
                         <div className="inline-flex items-center gap-1">
+                          {r.can_edit && !r.id.startsWith("task:") && (
+                            <AppButton
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => openHalfNoteEditor(r)}
+                              leftIcon={<Pencil className="h-3.5 w-3.5" />}
+                            >
+                              Day log
+                            </AppButton>
+                          )}
                           {r.task_id && r.status_category !== "Done" && r.can_edit && (
                             <Link href={`/liaison/daily-tracker/${r.task_id}/extend`}>
                               <AppButton size="sm" variant="outline" leftIcon={<CalendarClock className="h-3.5 w-3.5" />}>
@@ -451,6 +580,11 @@ export function DailyTrackerClient({
                     {r.task_id && (
                       <AppButton size="sm" variant="secondary" className="min-h-10" onClick={() => openSubtasks(r)} leftIcon={<ListChecks className="h-3.5 w-3.5" />}>
                         Sub-tasks ({r.subtask_done_count}/{r.subtask_count})
+                      </AppButton>
+                    )}
+                    {r.can_edit && !r.id.startsWith("task:") && (
+                      <AppButton size="sm" variant="ghost" className="min-h-10" onClick={() => openHalfNoteEditor(r)} leftIcon={<Pencil className="h-3.5 w-3.5" />}>
+                        Day log
                       </AppButton>
                     )}
                     {r.task_id && r.status_category !== "Done" && r.can_edit && (
@@ -535,6 +669,201 @@ export function DailyTrackerClient({
           <DialogFooter>
             <AppButton type="button" variant="secondary" onClick={() => setSubModalRow(null)}>Close</AppButton>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Quick-update open assigned tasks (preserves all task columns: Project, Sub-project, Milestone, Stage, Priority, Dates) */}
+      <Dialog open={quickOpen} onOpenChange={(o) => !o && setQuickOpen(false)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
+          <DialogHeader>
+            <DialogTitle>Quick-update my open tasks ({fmtDate(data.today)})</DialogTitle>
+          </DialogHeader>
+          <p className="text-[12.5px] text-muted">
+            Select tasks you worked on today, update their status, and record 1st/2nd half notes. All existing task fields (Project, Sub-project, Milestone, Stage, Priority, Dates) are saved automatically.
+          </p>
+          {quickLoading ? (
+            <p className="py-6 text-center text-[13px] text-muted">Loading open tasks...</p>
+          ) : quickTasks.length === 0 ? (
+            <p className="py-6 text-center text-[13px] text-muted">All open tasks assigned to you are already logged for today, or none are open.</p>
+          ) : (
+            <div className="space-y-3">
+              {quickTasks.map((t) => {
+                const ed = quickEdits[t.task_id] || { selected: false, status_id: t.status_id || "", first_half_log: "", second_half_log: "" };
+                const patch = (next: Partial<typeof ed>) =>
+                  setQuickEdits((p) => ({
+                    ...p,
+                    [t.task_id]: { ...ed, selected: next.selected ?? true, ...next },
+                  }));
+                return (
+                  <div key={t.task_id} className={`rounded-xl border p-3 ${ed.selected ? "border-primary/50 bg-primary/[0.03]" : "border-border bg-surface"}`}>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          className="mt-1 h-4 w-4 accent-primary"
+                          checked={ed.selected}
+                          onChange={(e) => setQuickEdits((p) => ({ ...p, [t.task_id]: { ...ed, selected: e.target.checked } }))}
+                        />
+                        <div className="min-w-0">
+                          <p className="text-[13.5px] font-semibold text-heading">
+                            <span className="mr-1.5 font-mono text-[12px] text-primary">T-{t.task_no}</span>
+                            {t.title}
+                          </p>
+                          <p className="mt-0.5 text-[12px] text-muted">
+                            {t.project_name}
+                            {t.sub_project_name ? ` / ${t.sub_project_name}` : ""}
+                            {t.case_no ? ` · ${t.case_no}` : ""}
+                            {t.stage_seq ? ` (Step ${t.stage_seq})` : ""}
+                            {` · ${t.task_type} · ${t.priority} · ${fmtDate(t.start_date)} → ${fmtDate(t.due_date)}`}
+                          </p>
+                        </div>
+                      </label>
+                      <select
+                        aria-label={`Status for T-${t.task_no}`}
+                        value={ed.status_id}
+                        onChange={(e) => patch({ status_id: e.target.value })}
+                        className="h-9 rounded-md border border-border bg-surface px-2.5 text-[12.5px] font-medium text-foreground"
+                      >
+                        {data.statuses.map((s) => (
+                          <option key={s.id} value={s.id}>{s.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                      <input
+                        className={fieldClass}
+                        value={ed.first_half_log}
+                        onChange={(e) => patch({ first_half_log: e.target.value })}
+                        placeholder="1st half remark (morning)"
+                      />
+                      <input
+                        className={fieldClass}
+                        value={ed.second_half_log}
+                        onChange={(e) => patch({ second_half_log: e.target.value })}
+                        placeholder="2nd half remark (afternoon)"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <DialogFooter className="gap-2">
+            <AppButton type="button" variant="secondary" onClick={() => setQuickOpen(false)}>Cancel</AppButton>
+            <AppButton
+              type="button"
+              variant="primary"
+              isLoading={pending}
+              disabled={quickLoading || !quickTasks.some((t) => quickEdits[t.task_id]?.selected)}
+              onClick={saveQuickUpdates}
+            >
+              Save selected updates
+            </AppButton>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Carry forward previous work day logs (all columns preserved) */}
+      <Dialog open={carryOpen} onOpenChange={(o) => !o && setCarryOpen(false)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Carry forward ongoing activities to today</DialogTitle>
+          </DialogHeader>
+          {carryLoading ? (
+            <p className="py-6 text-center text-[13px] text-muted">Checking previous logs...</p>
+          ) : carryRows.length === 0 ? (
+            <p className="py-6 text-center text-[13px] text-muted">No unlogged open activities found from your previous work day.</p>
+          ) : (
+            <div className="space-y-2.5">
+              <p className="text-[12.5px] text-muted">
+                Found {carryRows.length} open item{carryRows.length === 1 ? "" : "s"} from {carryDate ? fmtDate(carryDate) : "previous day"}. Every column (Project, Sub-project, Milestone, Stage, Type, Priority, Dates) stays preserved.
+              </p>
+              <ul className="divide-y divide-border rounded-xl border border-border">
+                {carryRows.map((r) => (
+                  <li key={r.log_id} className="p-3">
+                    <label className="flex cursor-pointer items-start gap-2.5">
+                      <input
+                        type="checkbox"
+                        className="mt-1 h-4 w-4 accent-primary"
+                        checked={Boolean(carrySelected[r.log_id])}
+                        onChange={(e) => setCarrySelected((p) => ({ ...p, [r.log_id]: e.target.checked }))}
+                      />
+                      <div className="min-w-0">
+                        <p className="text-[13.5px] font-semibold text-heading">
+                          {r.task_no ? <span className="mr-1.5 font-mono text-[12px] text-primary">T-{r.task_no}</span> : null}
+                          {r.activity_title}
+                        </p>
+                        <p className="mt-0.5 text-[12px] text-muted">
+                          {r.project_name}
+                          {r.sub_project_name ? ` / ${r.sub_project_name}` : ""}
+                          {r.case_no ? ` · ${r.case_no}` : ""}
+                          {r.stage_seq ? ` (Step ${r.stage_seq})` : ""}
+                          {` · ${r.activity_type} · ${r.priority} · ${r.status}`}
+                        </p>
+                      </div>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <DialogFooter className="gap-2">
+            <AppButton type="button" variant="secondary" onClick={() => setCarryOpen(false)}>Cancel</AppButton>
+            <AppButton
+              type="button"
+              variant="primary"
+              isLoading={pending}
+              disabled={carryLoading || !carryRows.some((r) => carrySelected[r.log_id])}
+              onClick={saveCarryForward}
+            >
+              Copy selected to today
+            </AppButton>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit 1st/2nd half log + status inline on a logged row */}
+      <Dialog open={noteRow !== null} onOpenChange={(o) => !o && setNoteRow(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Update day notes · {noteRow?.task_no ? `T-${noteRow.task_no} ` : ""}{noteRow?.activity_title}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={saveHalfNotes} className="space-y-3">
+            {data.statuses.length > 0 && (
+              <label className="block space-y-1 text-[12.5px]">
+                <span className="font-medium text-subtle">Status</span>
+                <select className={fieldClass} value={noteStatusId} onChange={(e) => setNoteStatusId(e.target.value)}>
+                  {data.statuses.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="block space-y-1 text-[12.5px]">
+              <span className="font-medium text-subtle">1st half of the day</span>
+              <textarea
+                className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[72px] py-2`}
+                value={noteFirst}
+                maxLength={2000}
+                onChange={(e) => setNoteFirst(e.target.value)}
+                placeholder="Morning work done..."
+              />
+            </label>
+            <label className="block space-y-1 text-[12.5px]">
+              <span className="font-medium text-subtle">2nd half of the day</span>
+              <textarea
+                className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[72px] py-2`}
+                value={noteSecond}
+                maxLength={2000}
+                onChange={(e) => setNoteSecond(e.target.value)}
+                placeholder="Afternoon work done..."
+              />
+            </label>
+            <DialogFooter className="gap-2">
+              <AppButton type="button" variant="secondary" onClick={() => setNoteRow(null)}>Cancel</AppButton>
+              <AppButton type="submit" variant="primary" isLoading={pending}>Save notes</AppButton>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

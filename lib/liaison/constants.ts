@@ -281,6 +281,10 @@ export interface LiaisonTaskPriorityMaster {
 
 export interface LiaisonExtendedSettings {
   require_extension_approval: boolean;
+  self_extend_max_days: number;
+  manager_extend_max_days: number;
+  follow_custom_workflow: boolean;
+  follow_custom_workflow_for_all_days: boolean;
   require_daily_signoff: boolean;
   user_capacity: number;
   exclude_off_days_from_sla: boolean;
@@ -292,6 +296,10 @@ export interface LiaisonExtendedSettings {
 
 export const DEFAULT_EXTENDED_SETTINGS: LiaisonExtendedSettings = {
   require_extension_approval: true,
+  self_extend_max_days: 2,
+  manager_extend_max_days: 10,
+  follow_custom_workflow: true,
+  follow_custom_workflow_for_all_days: false,
   require_daily_signoff: true,
   user_capacity: 4,
   exclude_off_days_from_sla: true,
@@ -341,6 +349,12 @@ export interface LiaisonApprovalRequest {
   task_id: string | null;
   task_no: number | null;
   task_title: string | null;
+  case_id?: string | null;
+  case_no?: string | null;
+  case_title?: string | null;
+  stage_id?: string | null;
+  stage_seq?: number | null;
+  stage_name?: string | null;
   daily_log_date: string | null;
   requester_id: string;
   requester_name: string;

@@ -32,7 +32,15 @@ import {
   type LiaisonLookups,
   type StageInput,
 } from "@/lib/actions/liaison";
-import { CASE_STATUSES, PRIORITIES, STAGE_STATUSES } from "@/lib/liaison/constants";
+import { CASE_STATUSES, DEFAULT_EXTENDED_SETTINGS, PRIORITIES, STAGE_STATUSES, type LiaisonExtendedSettings } from "@/lib/liaison/constants";
+import {
+  computeInclusiveDurationDays,
+  computeInclusiveEndDate,
+  computeStartAfterDate,
+  evaluateMilestoneBoundary,
+  getDownstreamStageKeys,
+  wouldCreateStageCycle,
+} from "@/lib/liaison/schedule-rules";
 import { todayIST } from "@/lib/utils/date-utils";
 import { addDaysCalendar, diffDaysCalendar, extractDateExtension } from "@/lib/utils/date-extension";
 import { DueDateCell } from "@/components/ui/data";
@@ -679,26 +687,62 @@ export function CaseStatusSelect({ id, status, canClose, openStages, openTasks }
 
 type StageRow = CaseDetail["stages"][number];
 
-function StageDialog({ caseId, stage, stages, lookups, canPlan, canRecord, onClose }: { caseId: string; stage: StageRow | null; stages: StageRow[]; lookups: LiaisonLookups; canPlan: boolean; canRecord: boolean; onClose: () => void }) {
+function StageDialog({
+  caseId,
+  caseStart,
+  caseEnd,
+  stage,
+  stages,
+  lookups,
+  canPlan,
+  canRecord,
+  onClose,
+}: {
+  caseId: string;
+  caseStart?: string;
+  caseEnd?: string;
+  extPolicy?: { settings: LiaisonExtendedSettings; hasCustomWorkflow: boolean };
+  stage: StageRow | null;
+  stages: StageRow[];
+  lookups: LiaisonLookups;
+  canPlan: boolean;
+  canRecord: boolean;
+  onClose: () => void;
+}) {
   const router = useRouter();
   const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
   // A milestone in strict order (each stage waits on the one before) keeps it: a new stage waits on the last one.
   const bySeq = [...stages].sort((a, b) => a.seq - b.seq);
   const strict = bySeq.length > 1 && bySeq.every((x, i) => i === 0 || (x.depends_on_stage_ids || []).includes(bySeq[i - 1].id));
   const last = bySeq[bySeq.length - 1];
+  const defaultNewDeps = strict && last ? [last.id] : [];
+  const defaultNewStart =
+    stages.length === 0
+      ? str(caseStart)
+      : defaultNewDeps.length && last?.planned_end
+        ? computeStartAfterDate([str(last.planned_end)])
+        : "";
+  const initStart = stage ? str(stage.planned_start) : defaultNewStart;
+  const initEnd = str(stage?.planned_end);
+  const initDur = stage?.duration_days
+    ? String(stage.duration_days)
+    : initStart && initEnd && initEnd >= initStart
+      ? String(computeInclusiveDurationDays(initStart, initEnd) || "")
+      : "";
   const initial = {
     name: str(stage?.name),
     responsible_party: str(stage?.responsible_party),
     authority_id: str(stage?.authority_id),
-    planned_start: str(stage?.planned_start),
-    planned_end: str(stage?.planned_end),
+    planned_start: initStart,
+    planned_end: initEnd,
+    duration_days: initDur,
     actual_start: str(stage?.actual_start),
     actual_end: str(stage?.actual_end),
     is_milestone: Boolean(stage?.is_milestone),
     needs_approval: Boolean(stage?.needs_approval),
     remarks: str(stage?.remarks),
     owner_id: str(stage?.owner_id),
-    depends_on_stage_ids: stage ? stage.depends_on_stage_ids || [] : strict && last ? [last.id] : [],
+    depends_on_stage_ids: stage ? stage.depends_on_stage_ids || [] : defaultNewDeps,
   };
   // Stages this one can wait on: any other stage of the case.
   const others = stages.filter((x) => x.id !== stage?.id);
@@ -720,17 +764,64 @@ function StageDialog({ caseId, stage, stages, lookups, canPlan, canRecord, onClo
   const origPlanCompare = stageExtInfo?.originalEndDate || curPlanEnd || todayStr;
   const extPreviewDays = extDate ? Math.max(0, diffDaysCalendar(origPlanCompare, extDate)) : null;
 
-  function save(e: React.FormEvent) {
+  async function save(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    let confirmBoundary = false;
+    if (canPlan && !isStageExtended) {
+      const check = evaluateMilestoneBoundary(caseStart, caseEnd, [
+        { planned_start: f.planned_start || null, planned_end: f.planned_end || null, status: stage?.status || "Not started" },
+      ]);
+      if (check.exceedsStart || check.exceedsEnd) {
+        const msg = check.exceedsStart
+          ? "Start date is going to be less than the Milestone start date. Do you want to continue?"
+          : "End date is going to be greater than the Milestone end date. Do you want to continue?";
+        const ok = await confirmAction({
+          title: msg,
+          confirmLabel: "Yes",
+          cancelLabel: "No",
+        });
+        if (!ok) {
+          setF((p) => ({
+            ...p,
+            planned_start: initial.planned_start,
+            planned_end: initial.planned_end,
+            duration_days: initial.duration_days,
+          }));
+          return;
+        }
+        confirmBoundary = true;
+      }
+    }
+
     const payload: StageInput = {};
-    if (canPlan) Object.assign(payload, { name: f.name, responsible_party: f.responsible_party, authority_id: f.authority_id, planned_start: f.planned_start, planned_end: f.planned_end, is_milestone: f.is_milestone, needs_approval: f.needs_approval, owner_id: f.owner_id, depends_on_stage_ids: f.depends_on_stage_ids });
+    if (canPlan) {
+      Object.assign(payload, {
+        name: f.name,
+        responsible_party: f.responsible_party,
+        authority_id: f.authority_id,
+        planned_start: f.planned_start,
+        planned_end: f.planned_end,
+        duration_days: f.duration_days ? Number(f.duration_days) : null,
+        is_milestone: f.is_milestone,
+        needs_approval: f.needs_approval,
+        owner_id: f.owner_id,
+        depends_on_stage_ids: f.depends_on_stage_ids,
+        confirm_boundary_extension: confirmBoundary,
+        boundary_reason: reason || null,
+      });
+    }
     if (canRecord && stage) Object.assign(payload, { actual_start: f.actual_start, actual_end: f.actual_end, remarks: f.remarks });
     start(async () => {
       const res = stage ? await editLiaisonStage(stage.id, payload, reason) : await addLiaisonStage(caseId, payload);
       if (!res.success) return setError(res.error);
       const moved = stage && "moved" in res.data ? Number(res.data.moved) : 0;
-      toast.success(`${stage ? "Stage saved" : "Stage added"}${moved ? `. ${moved} later stage${moved === 1 ? "" : "s"} moved to start after it` : ""}`);
+      const pendingApr = "pending_approval" in res.data && Boolean(res.data.pending_approval);
+      toast.success(
+        pendingApr
+          ? "Boundary change submitted for approval. Milestone dates stay unchanged until approved."
+          : `${stage ? "Stage saved" : "Stage added"}${moved ? `. ${moved} later stage${moved === 1 ? "" : "s"} moved to start after it` : ""}`
+      );
       onClose();
       router.refresh();
     });
@@ -764,25 +855,69 @@ function StageDialog({ caseId, stage, stages, lookups, canPlan, canRecord, onClo
                 {opts(lookups.authorities.map((a) => ({ id: a.id, label: a.name })), "None")}
               </select>
             </Field>
-            <Field label={isStageExtended ? "Original planned start" : "Planned start"}>
-              <input
-                type="date"
-                className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
-                value={isStageExtended ? (stageExtInfo?.originalStartDate || f.planned_start) : f.planned_start}
-                disabled={!canPlan || isStageExtended || Boolean(stage?.planned_start)}
-                onChange={(e) => setF((p) => ({ ...p, planned_start: e.target.value }))}
-              />
-            </Field>
-            <Field label={isStageExtended ? "Original planned end" : "Planned end"}>
-              <input
-                type="date"
-                className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
-                value={isStageExtended ? (stageExtInfo?.originalEndDate || f.planned_end) : f.planned_end}
-                min={f.planned_start || undefined}
-                disabled={!canPlan || isStageExtended || Boolean(stage?.planned_end)}
-                onChange={(e) => setF((p) => ({ ...p, planned_end: e.target.value }))}
-              />
-            </Field>
+            <div className="grid gap-3 sm:col-span-2 sm:grid-cols-3">
+              <Field label={isStageExtended ? "Original start" : "Planned start"} hint={f.depends_on_stage_ids.length ? "Chained from predecessor" : undefined}>
+                <input
+                  type="date"
+                  className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
+                  value={isStageExtended ? (stageExtInfo?.originalStartDate || f.planned_start) : f.planned_start}
+                  disabled={!canPlan || isStageExtended || f.depends_on_stage_ids.length > 0}
+                  onChange={(e) => {
+                    const nextStart = e.target.value;
+                    setF((p) => {
+                      const dur = p.duration_days ? Math.floor(Number(p.duration_days)) : null;
+                      const nextEnd = nextStart && dur && dur >= 1 ? computeInclusiveEndDate(nextStart, dur) : p.planned_end;
+                      const nextDur = nextStart && nextEnd && nextEnd >= nextStart ? String(computeInclusiveDurationDays(nextStart, nextEnd) || p.duration_days) : p.duration_days;
+                      return { ...p, planned_start: nextStart, planned_end: nextEnd, duration_days: nextDur };
+                    });
+                  }}
+                />
+              </Field>
+              <Field label="Duration (days)" hint="End = Start + (Days - 1)">
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
+                  value={f.duration_days}
+                  disabled={!canPlan || isStageExtended}
+                  placeholder="e.g. 15"
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    const dur = raw ? Math.floor(Number(raw)) : 0;
+                    setF((p) => {
+                      const baseStart = p.planned_start || str(caseStart) || todayIST();
+                      if (dur >= 1) {
+                        return {
+                          ...p,
+                          planned_start: baseStart,
+                          duration_days: String(dur),
+                          planned_end: computeInclusiveEndDate(baseStart, dur),
+                        };
+                      }
+                      return { ...p, duration_days: raw };
+                    });
+                  }}
+                />
+              </Field>
+              <Field label={isStageExtended ? "Original end" : "Planned end"}>
+                <input
+                  type="date"
+                  className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
+                  value={isStageExtended ? (stageExtInfo?.originalEndDate || f.planned_end) : f.planned_end}
+                  min={f.planned_start || undefined}
+                  disabled={!canPlan || isStageExtended}
+                  onChange={(e) => {
+                    const nextEnd = e.target.value;
+                    setF((p) => {
+                      const baseStart = p.planned_start || str(caseStart);
+                      const nextDur = baseStart && nextEnd && nextEnd >= baseStart ? String(computeInclusiveDurationDays(baseStart, nextEnd) || p.duration_days) : p.duration_days;
+                      return { ...p, planned_start: baseStart || p.planned_start, planned_end: nextEnd, duration_days: nextDur };
+                    });
+                  }}
+                />
+              </Field>
+            </div>
             {stage && (
               <>
                 <Field label="Actual start">
@@ -802,19 +937,42 @@ function StageDialog({ caseId, stage, stages, lookups, canPlan, canRecord, onClo
               <legend className="text-[13px] font-medium text-foreground">Depends on</legend>
               <p className="text-[12.5px] text-muted">This stage can start only after the ticked stages are done. If one of them ends late, this stage moves later by the same days.</p>
               <div className="grid gap-1.5 sm:grid-cols-2">
-                {others.map((o) => (
-                  <label key={o.id} className="flex items-center gap-2 text-[13.5px]">
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4"
-                      checked={f.depends_on_stage_ids.includes(o.id)}
-                      onChange={(e) => setF((p) => ({ ...p, depends_on_stage_ids: e.target.checked ? [...p.depends_on_stage_ids, o.id] : p.depends_on_stage_ids.filter((x) => x !== o.id) }))}
-                    />
-                    <span className="min-w-0 truncate">
-                      {o.seq}. {o.name}
-                    </span>
-                  </label>
-                ))}
+                {others.map((o) => {
+                  const stageNodes = stages.map((st) => ({ key: st.id, depends_on_keys: st.depends_on_stage_ids || [] }));
+                  const downstream = stage ? getDownstreamStageKeys(stageNodes, stage.id) : new Set<string>();
+                  const wouldCycle =
+                    Boolean(stage) &&
+                    !f.depends_on_stage_ids.includes(o.id) &&
+                    (downstream.has(o.id) || wouldCreateStageCycle(stageNodes, stage!.id, [...f.depends_on_stage_ids, o.id]));
+                  return (
+                    <label key={o.id} className={`flex items-center gap-2 text-[13.5px] ${wouldCycle ? "cursor-not-allowed opacity-50" : ""}`}>
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4"
+                        disabled={wouldCycle}
+                        checked={f.depends_on_stage_ids.includes(o.id)}
+                        onChange={(e) => {
+                          const nextDeps = e.target.checked ? [...f.depends_on_stage_ids, o.id] : f.depends_on_stage_ids.filter((x) => x !== o.id);
+                          const predEnds = nextDeps
+                            .map((id) => stages.find((st) => st.id === id))
+                            .filter((st): st is StageRow => Boolean(st && st.status !== "Skipped"))
+                            .map((st) => (st.status === "Done" ? st.actual_end || st.planned_end : st.planned_end))
+                            .filter((d): d is string => Boolean(d));
+                          setF((p) => {
+                            if (!predEnds.length) return { ...p, depends_on_stage_ids: nextDeps };
+                            const nextStart = computeStartAfterDate(predEnds);
+                            const dur = p.duration_days ? Math.floor(Number(p.duration_days)) : computeInclusiveDurationDays(p.planned_start, p.planned_end);
+                            const nextEnd = nextStart && dur && dur >= 1 ? computeInclusiveEndDate(nextStart, dur) : p.planned_end;
+                            return { ...p, depends_on_stage_ids: nextDeps, planned_start: nextStart || p.planned_start, planned_end: nextEnd };
+                          });
+                        }}
+                      />
+                      <span className="min-w-0 truncate">
+                        {o.seq}. {o.name}
+                      </span>
+                    </label>
+                  );
+                })}
               </div>
             </fieldset>
           )}
@@ -1033,6 +1191,7 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
                         <>
                           <span>Plan {fmtDate(s.planned_start)} to</span>
                           <DueDateCell value={s.planned_end} done={closed} extension={extractDateExtension(s)} />
+                          {s.duration_days ? <span className="tabular-nums text-subtle">({s.duration_days}d)</span> : null}
                         </>
                       ) : (
                         "Not scheduled"
@@ -1040,6 +1199,11 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
                       {s.actual_start && !s.actual_end ? ` · Started ${fmtDate(s.actual_start)}` : ""}
                       {late ? <span className="text-danger-text"> · Behind plan</span> : null}
                     </div>
+                    {s.pending_boundary_dates && !closed && (
+                      <p className="mt-0.5 text-[12.5px] text-warning-text">
+                        Boundary extension pending approval ({String((s.pending_boundary_dates as Record<string, unknown>).requested_start || "")} to {String((s.pending_boundary_dates as Record<string, unknown>).requested_end || "")}). Milestone bounds remain locked until approved.
+                      </p>
+                    )}
                     {deps.length > 0 && (
                       <p className={`mt-0.5 text-[12.5px] ${waitingOn.length ? "text-warning-text" : "text-muted"}`}>
                         {waitingOn.length
@@ -1152,7 +1316,20 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
           Add stage
         </AppButton>
       )}
-      {editing && <StageDialog caseId={caseId} stage={editing === "new" ? null : editing} stages={detail.stages} lookups={lookups} canPlan={editing === "new" ? canAddStage : canPlan} canRecord={canRecord} onClose={() => setEditing(null)} />}
+      {editing && (
+        <StageDialog
+          caseId={caseId}
+          caseStart={typeof detail.case.start_date === "string" ? detail.case.start_date : ""}
+          caseEnd={typeof detail.case.end_date === "string" ? detail.case.end_date : typeof detail.case.target_date === "string" ? detail.case.target_date : ""}
+          extPolicy={detail.extension_policy}
+          stage={editing === "new" ? null : editing}
+          stages={detail.stages}
+          lookups={lookups}
+          canPlan={editing === "new" ? canAddStage : canPlan}
+          canRecord={canRecord}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </>
   );
 }

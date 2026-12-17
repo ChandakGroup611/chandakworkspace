@@ -106,9 +106,13 @@ export function WorkflowApprovalsPanel({ requests, initialFilter }: { requests: 
         <div className="divide-y divide-border">
           {rows.map((req) => {
             const p = req.payload_json || {};
+            const isBoundary = p.kind === "STAGE_BOUNDARY_EXTENSION";
             const reqDue = typeof p.requested_due_date === "string" ? p.requested_due_date : null;
             const curDue = typeof p.current_due_date === "string" ? p.current_due_date : null;
-            const addDays = typeof p.add_days === "number" ? p.add_days : null;
+            const addDays = typeof p.add_days === "number" ? p.add_days : typeof p.delta_days === "number" ? p.delta_days : null;
+            const reqStart = typeof p.requested_start === "string" ? p.requested_start : null;
+            const reqEnd = typeof p.requested_end === "string" ? p.requested_end : null;
+            const tier = typeof p.tier === "string" ? p.tier : null;
             const logCount = typeof p.count === "number" ? p.count : null;
 
             return (
@@ -138,6 +142,10 @@ export function WorkflowApprovalsPanel({ requests, initialFilter }: { requests: 
                         <Link href={`/liaison/tasks/${req.task_id}`} className="ml-2 text-[12.5px] font-medium text-primary hover:underline">
                           Open T-{req.task_no}
                         </Link>
+                      ) : req.case_id ? (
+                        <Link href={`/liaison/cases/${req.case_id}`} className="ml-2 text-[12.5px] font-medium text-primary hover:underline">
+                          Open {req.case_no || "milestone"}
+                        </Link>
                       ) : null}
                     </h3>
                     <p className="text-[12.5px] text-muted">
@@ -148,7 +156,19 @@ export function WorkflowApprovalsPanel({ requests, initialFilter }: { requests: 
                   </div>
                 </div>
 
-                {req.request_type === "DUE_DATE_EXTENSION" && curDue && reqDue && (
+                {req.request_type === "DUE_DATE_EXTENSION" && isBoundary && reqStart && reqEnd && (
+                  <div className="inline-flex flex-wrap items-center gap-2 rounded-lg border border-border bg-sunken/60 px-3 py-1.5 text-[12.5px]">
+                    <CalendarClock className="h-4 w-4 text-primary" />
+                    <span className="text-muted">Stage boundary requested:</span>
+                    <span className="font-semibold tabular-nums text-heading">
+                      {fmtDate(reqStart)} → {fmtDate(reqEnd)}
+                    </span>
+                    {addDays !== null && <AppBadge variant="warning">+{addDays}d</AppBadge>}
+                    {tier && <AppBadge variant="neutral">{tier}</AppBadge>}
+                  </div>
+                )}
+
+                {req.request_type === "DUE_DATE_EXTENSION" && !isBoundary && curDue && reqDue && (
                   <div className="inline-flex flex-wrap items-center gap-2 rounded-lg border border-border bg-sunken/60 px-3 py-1.5 text-[12.5px]">
                     <CalendarClock className="h-4 w-4 text-primary" />
                     <span className="text-muted">Current due:</span>

@@ -38,6 +38,17 @@ export default async function EditLiaisonMilestonePage({ params }: { params: Pro
         types={lookups.data.types.map((t) => ({ id: t.id, name: t.name }))}
         authorities={lookups.data.authorities.map((a) => ({ id: a.id, name: a.name }))}
         people={lookups.data.people.map((p) => ({ id: p.id, name: p.name }))}
+        parentMilestones={lookups.data.cases
+          .filter((c) => c.id !== m.id)
+          .map((c) => ({
+            id: c.id,
+            case_no: c.case_no,
+            title: c.title,
+            project_id: c.project_id,
+            start_date: c.start_date || null,
+            end_date: c.end_date || c.target_date || null,
+          }))}
+        extensionPolicy={m.extension_policy}
         templates={[]}
       />
     </div>

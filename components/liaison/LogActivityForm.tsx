@@ -4,10 +4,10 @@ import React, { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { ArrowLeft, Lock, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Copy, Lock, Plus, Trash2 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { InlineAlert } from "@/components/ui/feedback/States";
-import { createDailyActivity } from "@/lib/actions/liaison-daily";
+import { createDailyActivitiesBatch, createDailyActivity } from "@/lib/actions/liaison-daily";
 import {
   TASK_TYPES,
   diffCalendarDays,
@@ -68,6 +68,128 @@ export function LogActivityForm(props: LogActivityFormProps) {
   const [startDate, setStartDate] = useState(props.today);
   const [dueDate, setDueDate] = useState(addDays(props.today, initSlaDays - 1));
   const [subtasks, setSubtasks] = useState<{ title: string; owner_id: string }[]>([]);
+  const [entryMode, setEntryMode] = useState<"single" | "sheet">("single");
+
+  type BatchDraftRow = {
+    key: string;
+    workLink: "milestone" | "project";
+    title: string;
+    taskType: string;
+    projectId: string;
+    subProjectId: string;
+    authorityId: string;
+    caseId: string;
+    stageId: string;
+    priorityId: string;
+    statusId: string;
+    ownerId: string;
+    coOwnerId: string;
+    startDate: string;
+    dueDate: string;
+    firstHalfLog: string;
+    secondHalfLog: string;
+    description: string;
+  };
+  const makeBatchRow = (seed?: Partial<BatchDraftRow>): BatchDraftRow => ({
+    key: `row-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    workLink: seed?.workLink || workLink,
+    title: "",
+    taskType: seed?.taskType || taskType,
+    projectId: seed?.projectId || projectId,
+    subProjectId: seed?.subProjectId || subProjectId,
+    authorityId: seed?.authorityId || authorityId,
+    caseId: seed?.caseId || "",
+    stageId: seed?.stageId || "",
+    priorityId: seed?.priorityId || priorityId,
+    statusId: seed?.statusId || statusId,
+    ownerId: seed?.ownerId || ownerId,
+    coOwnerId: seed?.coOwnerId || coOwnerId,
+    startDate: seed?.startDate || startDate,
+    dueDate: seed?.dueDate || dueDate,
+    firstHalfLog: "",
+    secondHalfLog: "",
+    description: "",
+  });
+  const [sheetRows, setSheetRows] = useState<BatchDraftRow[]>(() => [makeBatchRow()]);
+
+  function submit(e: React.FormEvent, stayForAnother = false) {
+    e.preventDefault();
+    setError(null);
+    if (!title.trim()) return setError("Enter an activity title.");
+    if (!projectId) return setError("Choose a project.");
+    if (!ownerId) return setError("Choose an owner.");
+    if (!startDate || !dueDate || dueDate < startDate) return setError("Due date cannot be before start date.");
+
+    start(async () => {
+      const res = await createDailyActivity({
+        title: title.trim(),
+        description: description.trim() || undefined,
+        task_type: taskType,
+        project_id: projectId,
+        sub_project_id: subProjectId || null,
+        authority_id: authorityId || null,
+        case_id: workLink === "milestone" && caseId ? caseId : null,
+        stage_id: workLink === "milestone" && stageId ? stageId : null,
+        owner_id: ownerId,
+        co_owner_id: coOwnerId || null,
+        status_id: statusId || null,
+        priority_id: priorityId || null,
+        start_date: startDate,
+        due_date: dueDate,
+        log_date: logDate,
+        first_half_log: firstHalfLog.trim() || undefined,
+        second_half_log: secondHalfLog.trim() || undefined,
+        subtasks: subtasks.filter((s) => s.title.trim()).map((s) => ({ title: s.title.trim(), owner_id: s.owner_id || ownerId })),
+      });
+      if (!res.success) return setError(res.error);
+      toast.success(`Activity logged as T-${res.data.task_no}`);
+      if (stayForAnother) {
+        // Smart batch flow: clear activity text while keeping Project, Sub-project, Owner, Priority, Dates pre-filled.
+        setTitle("");
+        setDescription("");
+        setFirstHalfLog("");
+        setSecondHalfLog("");
+        setSubtasks([]);
+        return;
+      }
+      router.push(`/liaison/daily-tracker?date=${logDate}`);
+      router.refresh();
+    });
+  }
+
+  function submitSheet(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const active = sheetRows.filter((r) => r.title.trim());
+    if (!active.length) return setError("Enter an activity title in at least one row.");
+    start(async () => {
+      const res = await createDailyActivitiesBatch(
+        active.map((r) => ({
+          title: r.title.trim(),
+          description: r.description.trim() || undefined,
+          task_type: r.taskType,
+          project_id: r.projectId,
+          sub_project_id: r.subProjectId || null,
+          authority_id: r.authorityId || null,
+          case_id: r.workLink === "milestone" && r.caseId ? r.caseId : null,
+          stage_id: r.workLink === "milestone" && r.stageId ? r.stageId : null,
+          owner_id: r.ownerId,
+          co_owner_id: r.coOwnerId || null,
+          status_id: r.statusId || null,
+          priority_id: r.priorityId || null,
+          start_date: r.startDate,
+          due_date: r.dueDate,
+          log_date: logDate,
+          first_half_log: r.firstHalfLog.trim() || undefined,
+          second_half_log: r.secondHalfLog.trim() || undefined,
+        }))
+      );
+      if (!res.success) return setError(res.error);
+      toast.success(`Saved ${res.data.created} activities (${res.data.taskNos.map((n) => `T-${n}`).join(", ")})`);
+      router.push(`/liaison/daily-tracker?date=${logDate}`);
+      router.refresh();
+    });
+  }
 
   const scopedPeople = useMemo(
     () => props.people.filter((p) => !p.projectIds || !projectId || p.projectIds.includes(projectId)),
@@ -121,50 +243,242 @@ export function LogActivityForm(props: LogActivityFormProps) {
     }
   }
 
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    if (!title.trim()) return setError("Enter an activity title.");
-    if (!projectId) return setError("Choose a project.");
-    if (!ownerId) return setError("Choose an owner.");
-    if (!startDate || !dueDate || dueDate < startDate) return setError("Due date cannot be before start date.");
+  if (entryMode === "sheet") {
+    return (
+      <form onSubmit={submitSheet} noValidate className="w-full space-y-4 rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+          <div>
+            <h2 className="text-[15px] font-semibold text-heading">Multi-row quick sheet · {fmtDate(logDate)}</h2>
+            <p className="text-[12.5px] text-muted">Log multiple general or project activities at once across projects. All existing columns are preserved.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <AppButton type="button" size="sm" variant="outline" onClick={() => setEntryMode("single")}>
+              Single activity form
+            </AppButton>
+            <AppButton
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => setSheetRows((p) => [...p, makeBatchRow(p[p.length - 1])])}
+              leftIcon={<Plus className="h-3.5 w-3.5" />}
+            >
+              Add row
+            </AppButton>
+          </div>
+        </div>
+        {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
-    start(async () => {
-      const res = await createDailyActivity({
-        title: title.trim(),
-        description: description.trim() || undefined,
-        task_type: taskType,
-        project_id: projectId,
-        sub_project_id: subProjectId || null,
-        authority_id: authorityId || null,
-        case_id: workLink === "milestone" && caseId ? caseId : null,
-        stage_id: workLink === "milestone" && stageId ? stageId : null,
-        owner_id: ownerId,
-        co_owner_id: coOwnerId || null,
-        status_id: statusId || null,
-        priority_id: priorityId || null,
-        start_date: startDate,
-        due_date: dueDate,
-        log_date: logDate,
-        first_half_log: firstHalfLog.trim() || undefined,
-        second_half_log: secondHalfLog.trim() || undefined,
-        subtasks: subtasks.filter((s) => s.title.trim()).map((s) => ({ title: s.title.trim(), owner_id: s.owner_id || ownerId })),
-      });
-      if (!res.success) return setError(res.error);
-      toast.success(`Activity logged as T-${res.data.task_no}`);
-      router.push(`/liaison/daily-tracker?date=${logDate}`);
-      router.refresh();
-    });
+        <div className="overflow-x-auto rounded-lg border border-border">
+          <table className="min-w-[1400px] w-full text-[12.5px]">
+            <thead className="border-b border-border bg-sunken text-left text-[11.5px] font-semibold uppercase tracking-wide text-muted">
+              <tr>
+                <th className="px-2.5 py-2">#</th>
+                <th className="px-2.5 py-2">Link</th>
+                <th className="px-2.5 py-2">Activity title *</th>
+                <th className="px-2.5 py-2">Type *</th>
+                <th className="px-2.5 py-2">Project *</th>
+                <th className="px-2.5 py-2">Sub-project</th>
+                <th className="px-2.5 py-2">Milestone / Stage</th>
+                <th className="px-2.5 py-2">Authority</th>
+                <th className="px-2.5 py-2">Priority</th>
+                <th className="px-2.5 py-2">Status</th>
+                <th className="px-2.5 py-2">Owner / Co-owner</th>
+                <th className="px-2.5 py-2">Start → Due</th>
+                <th className="px-2.5 py-2">1st / 2nd Half Log &amp; Notes</th>
+                <th className="px-2.5 py-2 text-right">Row</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {sheetRows.map((row, idx) => {
+                const rowSubs = props.subProjects.filter((sp) => sp.project_id === row.projectId);
+                const rowCases = props.cases.filter((c) => c.project_id === row.projectId);
+                const rowStages = props.stages.filter((s) => s.case_id === row.caseId);
+                const rowPeople = props.people.filter((p) => !p.projectIds || !row.projectId || p.projectIds.includes(row.projectId));
+                const upd = (patch: Partial<BatchDraftRow>) =>
+                  setSheetRows((p) => p.map((x) => (x.key === row.key ? { ...x, ...patch } : x)));
+                return (
+                  <tr key={row.key} className="align-top">
+                    <td className="px-2.5 py-2.5 font-mono text-muted">{idx + 1}</td>
+                    <td className="px-2 py-2">
+                      <select
+                        className={`${fieldClass} w-28`}
+                        value={row.workLink}
+                        onChange={(e) => upd({ workLink: e.target.value as "milestone" | "project", caseId: "", stageId: "" })}
+                      >
+                        <option value="project">Project</option>
+                        <option value="milestone">Milestone</option>
+                      </select>
+                    </td>
+                    <td className="px-2 py-2">
+                      <input
+                        className={`${fieldClass} min-w-[200px]`}
+                        value={row.title}
+                        onChange={(e) => upd({ title: e.target.value })}
+                        placeholder="General coordination / docket check..."
+                      />
+                    </td>
+                    <td className="px-2 py-2">
+                      <select className={`${fieldClass} w-32`} value={row.taskType} onChange={(e) => upd({ taskType: e.target.value })}>
+                        {TASK_TYPES.map((t) => (
+                          <option key={t} value={t}>{t}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="px-2 py-2">
+                      <select
+                        className={`${fieldClass} w-36`}
+                        value={row.projectId}
+                        onChange={(e) => {
+                          const pid = e.target.value;
+                          const validPpl = props.people.filter((p) => !p.projectIds || p.projectIds.includes(pid));
+                          upd({
+                            projectId: pid,
+                            subProjectId: "",
+                            caseId: "",
+                            stageId: "",
+                            ownerId: validPpl.some((u) => u.id === row.ownerId) ? row.ownerId : validPpl[0]?.id || "",
+                            coOwnerId: validPpl.some((u) => u.id === row.coOwnerId) ? row.coOwnerId : "",
+                          });
+                        }}
+                      >
+                        {props.projects.map((p) => (
+                          <option key={p.id} value={p.id}>{p.name}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="px-2 py-2">
+                      <select className={`${fieldClass} w-32`} value={row.subProjectId} onChange={(e) => upd({ subProjectId: e.target.value })}>
+                        <option value="">None</option>
+                        {rowSubs.map((sp) => (
+                          <option key={sp.id} value={sp.id}>{sp.name}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="px-2 py-2 space-y-1">
+                      <select
+                        className={`${fieldClass} w-36`}
+                        disabled={row.workLink !== "milestone"}
+                        value={row.caseId}
+                        onChange={(e) => upd({ caseId: e.target.value, stageId: "" })}
+                      >
+                        <option value="">None</option>
+                        {rowCases.map((c) => (
+                          <option key={c.id} value={c.id}>{c.case_no} · {c.title}</option>
+                        ))}
+                      </select>
+                      <select
+                        className={`${fieldClass} w-36`}
+                        disabled={row.workLink !== "milestone" || !row.caseId}
+                        value={row.stageId}
+                        onChange={(e) => upd({ stageId: e.target.value })}
+                      >
+                        <option value="">Whole milestone</option>
+                        {rowStages.map((s) => (
+                          <option key={s.id} value={s.id}>Step {s.seq} · {s.name}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="px-2 py-2">
+                      <select className={`${fieldClass} w-32`} value={row.authorityId} onChange={(e) => upd({ authorityId: e.target.value })}>
+                        <option value="">None</option>
+                        {props.authorities.map((a) => (
+                          <option key={a.id} value={a.id}>{a.name}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="px-2 py-2">
+                      <select className={`${fieldClass} w-28`} value={row.priorityId} onChange={(e) => upd({ priorityId: e.target.value })}>
+                        {props.priorities.map((p) => (
+                          <option key={p.id} value={p.id}>{p.name}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="px-2 py-2">
+                      <select className={`${fieldClass} w-28`} value={row.statusId} onChange={(e) => upd({ statusId: e.target.value })}>
+                        {props.statuses.map((s) => (
+                          <option key={s.id} value={s.id}>{s.name}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="px-2 py-2 space-y-1">
+                      <select className={`${fieldClass} w-36`} value={row.ownerId} onChange={(e) => upd({ ownerId: e.target.value })}>
+                        {rowPeople.map((u) => (
+                          <option key={u.id} value={u.id}>{u.name}</option>
+                        ))}
+                      </select>
+                      <select className={`${fieldClass} w-36`} value={row.coOwnerId} onChange={(e) => upd({ coOwnerId: e.target.value })}>
+                        <option value="">No co-owner</option>
+                        {rowPeople.filter((u) => u.id !== row.ownerId).map((u) => (
+                          <option key={u.id} value={u.id}>{u.name}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="px-2 py-2 space-y-1">
+                      <input type="date" className={`${fieldClass} w-36`} value={row.startDate} onChange={(e) => upd({ startDate: e.target.value })} />
+                      <input type="date" className={`${fieldClass} w-36`} min={row.startDate} value={row.dueDate} onChange={(e) => upd({ dueDate: e.target.value })} />
+                    </td>
+                    <td className="px-2 py-2 space-y-1">
+                      <input className={`${fieldClass} min-w-[180px]`} value={row.firstHalfLog} onChange={(e) => upd({ firstHalfLog: e.target.value })} placeholder="1st half..." />
+                      <input className={`${fieldClass} min-w-[180px]`} value={row.secondHalfLog} onChange={(e) => upd({ secondHalfLog: e.target.value })} placeholder="2nd half..." />
+                      <input className={`${fieldClass} min-w-[180px]`} value={row.description} onChange={(e) => upd({ description: e.target.value })} placeholder="Description / notes..." />
+                    </td>
+                    <td className="px-2 py-2 text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        <AppButton
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          title="Duplicate row"
+                          onClick={() => setSheetRows((p) => [...p, { ...makeBatchRow(row), title: row.title }])}
+                          aria-label="Duplicate row"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                        </AppButton>
+                        <AppButton
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          disabled={sheetRows.length <= 1}
+                          onClick={() => setSheetRows((p) => p.filter((x) => x.key !== row.key))}
+                          aria-label="Remove row"
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-danger-text" />
+                        </AppButton>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-border pt-4">
+          <Link href="/liaison/daily-tracker">
+            <AppButton type="button" variant="secondary" leftIcon={<ArrowLeft className="h-4 w-4" />}>
+              Cancel
+            </AppButton>
+          </Link>
+          <AppButton type="submit" variant="primary" isLoading={pending}>
+            Save all activities ({sheetRows.filter((r) => r.title.trim()).length})
+          </AppButton>
+        </div>
+      </form>
+    );
   }
 
   return (
-    <form onSubmit={submit} noValidate className="w-full space-y-6 rounded-xl border border-border bg-surface p-5 shadow-sm sm:p-6">
+    <form onSubmit={(e) => submit(e, false)} noValidate className="w-full space-y-6 rounded-xl border border-border bg-surface p-5 shadow-sm sm:p-6">
       {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
           <h2 className="text-[15px] font-semibold text-heading">1. Basic information</h2>
-          <div role="radiogroup" aria-label="Work link type" className="inline-flex rounded-lg border border-border bg-sunken p-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <AppButton type="button" size="sm" variant="outline" onClick={() => setEntryMode("sheet")}>
+              Multi-row quick sheet
+            </AppButton>
+            <div role="radiogroup" aria-label="Work link type" className="inline-flex rounded-lg border border-border bg-sunken p-0.5">
             {(["milestone", "project"] as const).map((kind) => (
               <button
                 key={kind}
@@ -186,6 +500,7 @@ export function LogActivityForm(props: LogActivityFormProps) {
               </button>
             ))}
           </div>
+        </div>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -407,6 +722,9 @@ export function LogActivityForm(props: LogActivityFormProps) {
             Cancel
           </AppButton>
         </Link>
+        <AppButton type="button" variant="outline" isLoading={pending} onClick={(e) => submit(e as unknown as React.FormEvent, true)}>
+          Save &amp; add another
+        </AppButton>
         <AppButton type="submit" variant="primary" isLoading={pending}>
           Save activity
         </AppButton>

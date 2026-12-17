@@ -3,7 +3,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { BackButton } from "@/components/liaison/BackButton";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { MilestoneEditorPage } from "@/components/liaison/MilestoneEditorPage";
-import { getLiaisonContext, getLiaisonLookups, listLiaisonTemplates } from "@/lib/actions/liaison";
+import { getLiaisonContext, getLiaisonExtensionPolicyInfo, getLiaisonLookups, listLiaisonTemplates } from "@/lib/actions/liaison";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Create milestone · Liaison · Chandak Workspace" };
@@ -14,7 +14,12 @@ export default async function NewLiaisonMilestonePage({
   searchParams: Promise<{ project?: string; template?: string }>;
 }) {
   const sp = await searchParams;
-  const [ctx, lookups, templates] = await Promise.all([getLiaisonContext(), getLiaisonLookups(), listLiaisonTemplates()]);
+  const [ctx, lookups, templates, extPolicy] = await Promise.all([
+    getLiaisonContext(),
+    getLiaisonLookups(),
+    listLiaisonTemplates(),
+    getLiaisonExtensionPolicyInfo(sp.project || null),
+  ]);
   if (!ctx.success) return <ErrorState message={ctx.error} />;
   if (!lookups.success) return <ErrorState message={lookups.error} />;
   const perms = ctx.data.permissions;
@@ -39,6 +44,15 @@ export default async function NewLiaisonMilestonePage({
         types={lookups.data.types.map((t) => ({ id: t.id, name: t.name }))}
         authorities={lookups.data.authorities.map((a) => ({ id: a.id, name: a.name }))}
         people={lookups.data.people.map((p) => ({ id: p.id, name: p.name }))}
+        parentMilestones={lookups.data.cases.map((c) => ({
+          id: c.id,
+          case_no: c.case_no,
+          title: c.title,
+          project_id: c.project_id,
+          start_date: c.start_date || null,
+          end_date: c.end_date || c.target_date || null,
+        }))}
+        extensionPolicy={extPolicy}
         templates={templates.success ? templates.data.templates.filter((t) => t.is_active) : []}
       />
     </div>

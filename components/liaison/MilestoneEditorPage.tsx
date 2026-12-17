@@ -8,12 +8,25 @@ import { ArrowDown, ArrowUp, CheckCircle2, ChevronDown, ChevronUp, Copy, Diamond
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { InlineAlert } from "@/components/ui/feedback/States";
+import { confirmAction } from "@/components/ui/feedback/confirm";
 import { saveLiaisonMilestone, uploadLiaisonFile, type MilestoneDetail, type TemplateDetail } from "@/lib/actions/liaison";
-import { PRIORITIES, TASK_TYPES } from "@/lib/liaison/constants";
+import { DEFAULT_EXTENDED_SETTINGS, PRIORITIES, TASK_TYPES, type LiaisonExtendedSettings } from "@/lib/liaison/constants";
+import {
+  cascadeStageSchedules,
+  computeInclusiveDurationDays,
+  computeInclusiveEndDate,
+  computeStartAfterDate,
+  evaluateMilestoneBoundary,
+  getDownstreamStageKeys,
+  recalculateMilestoneEnvelope,
+  resolveLiaisonExtensionGovernance,
+  wouldCreateStageCycle,
+} from "@/lib/liaison/schedule-rules";
 import { addDaysYYYYMMDD, todayIST } from "@/lib/utils/date-utils";
 import { Field, StatusBadge, fieldClass, fmtDate } from "./bits";
 
 type Opt = { id: string; name: string };
+type ParentMilestoneOpt = { id: string; case_no: string; title: string; project_id: string; start_date: string | null; end_date: string | null };
 type DocDraft = { key: string; id: string | null; name: string; status: string | null; files: { id: string; file_name: string }[]; pending: File[] };
 type StageDraft = {
   key: string;
@@ -24,6 +37,7 @@ type StageDraft = {
   task_type: string;
   planned_start: string;
   planned_end: string;
+  duration_days: string;
   depends_on: string[];
   is_milestone: boolean;
   needs_approval: boolean;
@@ -34,11 +48,12 @@ type StageDraft = {
   status: string | null;
   plan_status: string | null;
   plan_note: string | null;
+  pending_boundary_dates: Record<string, unknown> | null;
   task: { id: string; task_no: number; status: string } | null;
   locked: boolean;
   dates_locked: boolean;
 };
-type Draft = { title: string; description: string; project_id: string; sub_project_id: string; liaison_type_id: string; owner_id: string; priority: string; start_date: string; end_date: string; stages: StageDraft[] };
+type Draft = { title: string; description: string; project_id: string; sub_project_id: string; parent_case_id: string; liaison_type_id: string; owner_id: string; priority: string; start_date: string; end_date: string; stages: StageDraft[] };
 
 let keySeed = 0;
 const newKey = () => `n${Date.now().toString(36)}${(keySeed++).toString(36)}`;
@@ -59,8 +74,8 @@ function openPendingFile(file: File, download: boolean) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-function blankStage(owner = ""): StageDraft {
-  return { key: newKey(), id: null, name: "", owner_id: owner, authority_id: "", task_type: "Other", planned_start: "", planned_end: "", depends_on: [], is_milestone: false, needs_approval: false, approver_id: "", documents: [], docInput: "", status: null, plan_status: null, plan_note: null, task: null, locked: false, dates_locked: false };
+function blankStage(owner = "", defaultStart = ""): StageDraft {
+  return { key: newKey(), id: null, name: "", owner_id: owner, authority_id: "", task_type: "Other", planned_start: defaultStart, planned_end: "", duration_days: "", depends_on: [], is_milestone: false, needs_approval: false, approver_id: "", documents: [], docInput: "", status: null, plan_status: null, plan_note: null, pending_boundary_dates: null, task: null, locked: false, dates_locked: false };
 }
 
 function toDraft(m: MilestoneDetail | null, me: string, projects: Opt[], initialProject?: string): Draft {
@@ -70,39 +85,45 @@ function toDraft(m: MilestoneDetail | null, me: string, projects: Opt[], initial
       : projects.length === 1
         ? projects[0].id
         : "";
-  if (!m) return { title: "", description: "", project_id: defaultProject, sub_project_id: "", liaison_type_id: "", owner_id: me, priority: "Medium", start_date: todayIST(), end_date: "", stages: [] };
+  if (!m) return { title: "", description: "", project_id: defaultProject, sub_project_id: "", parent_case_id: "", liaison_type_id: "", owner_id: me, priority: "Medium", start_date: todayIST(), end_date: "", stages: [] };
   return {
     title: m.title,
     description: s(m.description),
     project_id: m.project_id,
     sub_project_id: s(m.sub_project_id),
+    parent_case_id: s(m.parent_case_id),
     liaison_type_id: s(m.liaison_type_id),
     owner_id: s(m.owner_id),
     priority: m.priority,
     start_date: s(m.start_date),
     end_date: s(m.end_date),
-    stages: m.stages.map((x) => ({
-      key: x.key,
-      id: x.id,
-      name: x.name,
-      owner_id: s(x.owner_id),
-      authority_id: s(x.authority_id),
-      task_type: x.task_type || "Other",
-      planned_start: s(x.planned_start),
-      planned_end: s(x.planned_end),
-      depends_on: x.depends_on_keys,
-      is_milestone: x.is_milestone,
-      needs_approval: x.needs_approval,
-      approver_id: s(x.approver_id),
-      documents: x.documents.map((d) => ({ key: d.id, id: d.id, name: d.name, status: d.status, files: d.files, pending: [] })),
-      docInput: "",
-      status: x.status,
-      plan_status: x.plan_status,
-      plan_note: x.plan_note,
-      task: x.task,
-      locked: x.locked,
-      dates_locked: x.dates_locked,
-    })),
+    stages: m.stages.map((x) => {
+      const calcDur = x.duration_days ?? computeInclusiveDurationDays(x.planned_start, x.planned_end);
+      return {
+        key: x.key,
+        id: x.id,
+        name: x.name,
+        owner_id: s(x.owner_id),
+        authority_id: s(x.authority_id),
+        task_type: x.task_type || "Other",
+        planned_start: s(x.planned_start),
+        planned_end: s(x.planned_end),
+        duration_days: calcDur ? String(calcDur) : "",
+        depends_on: x.depends_on_keys,
+        is_milestone: x.is_milestone,
+        needs_approval: x.needs_approval,
+        approver_id: s(x.approver_id),
+        documents: x.documents.map((d) => ({ key: d.id, id: d.id, name: d.name, status: d.status, files: d.files, pending: [] })),
+        docInput: "",
+        status: x.status,
+        plan_status: x.plan_status,
+        plan_note: x.plan_note,
+        pending_boundary_dates: x.pending_boundary_dates || null,
+        task: x.task,
+        locked: x.locked,
+        dates_locked: x.dates_locked,
+      };
+    }),
   };
 }
 
@@ -160,6 +181,7 @@ function buildDraftFromTemplate(base: Draft, t: TemplateDetail): { draft: Draft;
         authority_id: s(x.authority_id),
         planned_start: ps,
         planned_end: pe,
+        duration_days: String(Math.max(1, Number(x.default_days) || 1)),
         depends_on: deps,
         is_milestone: Boolean(x.is_milestone),
         needs_approval: Boolean(x.needs_approval),
@@ -190,6 +212,8 @@ export function MilestoneEditorPage({
   canManageTemplates = false,
   projects,
   subProjects,
+  parentMilestones = [],
+  extensionPolicy,
   types,
   authorities,
   people,
@@ -202,6 +226,8 @@ export function MilestoneEditorPage({
   canManageTemplates?: boolean;
   projects: Opt[];
   subProjects: { id: string; project_id: string; name: string }[];
+  parentMilestones?: ParentMilestoneOpt[];
+  extensionPolicy?: { settings: LiaisonExtendedSettings; hasCustomWorkflow: boolean };
   types: Opt[];
   authorities: Opt[];
   people: Opt[];
@@ -225,11 +251,28 @@ export function MilestoneEditorPage({
   const [saving, setSaving] = useState(false);
   const [tried, setTried] = useState(false);
   const [reason, setReason] = useState("");
+  const [confirmBoundaryExt, setConfirmBoundaryExt] = useState(false);
+  const [baselineBounds, setBaselineBounds] = useState<{ start: string; end: string }>(() => ({
+    start: milestone?.original_start_date || milestone?.start_date || todayIST(),
+    end: milestone?.original_end_date || milestone?.end_date || "",
+  }));
   const [templateId, setTemplateId] = useState(() => initialTpl?.id || "");
   const [section, setSection] = useState<"details" | "stages">("details");
   const bad = (empty: boolean) => (tried && empty ? `${fieldClass.replace("border-border", "border-danger")} ring-1 ring-danger/30` : fieldClass);
   const personName = useMemo(() => new Map(people.map((p) => [p.id, p.name])), [people]);
   const cancelHref = milestone ? `/liaison/cases/${milestone.id}` : "/liaison/milestones";
+
+  const selectedParent = useMemo(
+    () => parentMilestones.find((pm) => pm.id === d.parent_case_id) || (milestone?.parent_case ? { ...milestone.parent_case, project_id: d.project_id } : null),
+    [parentMilestones, d.parent_case_id, d.project_id, milestone?.parent_case]
+  );
+  const parentMinStart = selectedParent?.end_date || undefined;
+  const projectParents = useMemo(
+    () => parentMilestones.filter((pm) => pm.project_id === d.project_id && pm.id !== milestone?.id),
+    [parentMilestones, d.project_id, milestone?.id]
+  );
+  const extSettings = extensionPolicy?.settings || DEFAULT_EXTENDED_SETTINGS;
+  const hasCustomExtFlow = Boolean(extensionPolicy?.hasCustomWorkflow);
 
   const setStage = (key: string, patch: Partial<StageDraft>) => setD((p) => ({ ...p, stages: p.stages.map((x) => (x.key === key ? { ...x, ...patch } : x)) }));
   const posOf = (key: string) => d.stages.findIndex((x) => x.key === key) + 1;
@@ -263,11 +306,105 @@ export function MilestoneEditorPage({
   const serverError = error && errorAt && errorAt.d === d && errorAt.reason === reason ? error : null;
   const shownError = serverError ?? (tried ? (problems()[0]?.message ?? null) : null);
 
+  const boundarySummary = useMemo(
+    () =>
+      evaluateMilestoneBoundary(
+        d.start_date,
+        d.end_date,
+        d.stages.filter((x) => !x.locked)
+      ),
+    [d.start_date, d.end_date, d.stages]
+  );
+  const boundaryGovernance = useMemo(
+    () => resolveLiaisonExtensionGovernance(boundarySummary.maxExtensionDays, extSettings, hasCustomExtFlow),
+    [boundarySummary.maxExtensionDays, extSettings, hasCustomExtFlow]
+  );
+
+  /** Applies stage schedule changes, cascades downstream Start After links, and evaluates Rule 1 bounds. */
+  async function applyStageScheduleUpdate(
+    key: string,
+    buildNextStages: (stages: StageDraft[]) => StageDraft[],
+    mode: "manual" | "auto" = "manual"
+  ) {
+    const prevDraft = d;
+    const rawNext = buildNextStages(d.stages);
+    const cascaded = cascadeStageSchedules(
+      rawNext.map((st) => ({
+        ...st,
+        duration_days: st.duration_days ? Number(st.duration_days) : null,
+        depends_on_keys: st.depends_on,
+      }))
+    );
+    const nextStages: StageDraft[] = cascaded.stages.map((st) => ({
+      ...st,
+      duration_days: st.duration_days ? String(st.duration_days) : st.planned_start && st.planned_end && st.planned_end >= st.planned_start ? String(computeInclusiveDurationDays(st.planned_start, st.planned_end) || "") : "",
+    }));
+
+    const check = evaluateMilestoneBoundary(
+      prevDraft.start_date,
+      prevDraft.end_date,
+      nextStages.filter((x) => !x.locked)
+    );
+
+    if (check.exceedsStart || check.exceedsEnd) {
+      const gov = resolveLiaisonExtensionGovernance(check.maxExtensionDays, extSettings, hasCustomExtFlow);
+      const promptMsg = check.exceedsStart
+        ? "Start date is going to be less than the Milestone start date. Do you want to continue?"
+        : "End date is going to be greater than the Milestone end date. Do you want to continue?";
+      const ok = await confirmAction({
+        title: promptMsg,
+        description: gov.requiresWorkflow
+          ? `${gov.reasonSummary} Milestone dates stay locked until the boundary change is approved.`
+          : "Confirming will sync the milestone boundary automatically based on all stage schedules.",
+        confirmLabel: "Yes",
+        cancelLabel: "No",
+      });
+      if (!ok) return;
+      setConfirmBoundaryExt(true);
+      if (!gov.requiresWorkflow && (mode === "manual" || mode === "auto")) {
+        const env = recalculateMilestoneEnvelope({
+          stages: nextStages,
+          baselineStart: baselineBounds.start || prevDraft.start_date,
+          baselineEnd: baselineBounds.end || prevDraft.end_date,
+        });
+        setD((p) => ({
+          ...p,
+          start_date: env.start_date || p.start_date,
+          end_date: env.end_date || p.end_date,
+          stages: nextStages,
+        }));
+        return;
+      }
+      setD((p) => ({ ...p, stages: nextStages }));
+      return;
+    }
+
+    // Boundary Shrinkage (Phase 3): if dates came back inside bounds and baseline exists, cleanly shrink Milestone envelope.
+    const env = recalculateMilestoneEnvelope({
+      stages: nextStages,
+      baselineStart: baselineBounds.start || prevDraft.start_date,
+      baselineEnd: baselineBounds.end || prevDraft.end_date,
+    });
+    const prevWasExpanded = Boolean(
+      (baselineBounds.start && prevDraft.start_date < baselineBounds.start) ||
+      (baselineBounds.end && prevDraft.end_date > baselineBounds.end)
+    );
+    setD((p) => ({
+      ...p,
+      start_date: prevWasExpanded && env.start_date ? env.start_date : p.start_date,
+      end_date: prevWasExpanded && env.end_date ? env.end_date : p.end_date,
+      stages: nextStages,
+    }));
+  }
+
   function problems(): { message: string; key?: string }[] {
     const out: { message: string; key?: string }[] = [];
     if (!d.title.trim()) out.push({ message: "Add a milestone name." });
     if (!d.project_id) out.push({ message: "Choose a project." });
     if (!d.start_date) out.push({ message: "Choose a start date." });
+    if (parentMinStart && d.start_date && d.start_date < parentMinStart) {
+      out.push({ message: `Sub-milestone start date must be on or after the Parent milestone end date (${fmtDate(parentMinStart)}).` });
+    }
     if (!d.end_date) out.push({ message: "Choose the end date." });
     else if (d.start_date && d.end_date < d.start_date) out.push({ message: "The end date cannot be before the start date." });
     d.stages.forEach((x, i) => {
@@ -275,9 +412,8 @@ export function MilestoneEditorPage({
       const n = i + 1;
       if (!x.name.trim()) out.push({ key: x.key, message: `Stage ${n}: add a stage name.` });
       if (!x.owner_id) out.push({ key: x.key, message: `Stage ${n}: choose who does it.` });
-      if (!x.planned_end) out.push({ key: x.key, message: `Stage ${n}: choose a due date.` });
+      if (!x.planned_end) out.push({ key: x.key, message: `Stage ${n}: choose a due date or duration.` });
       if (x.planned_start && x.planned_end && x.planned_end < x.planned_start) out.push({ key: x.key, message: `Stage ${n}: the due date is before the start date.` });
-      if (x.planned_end && d.end_date && x.planned_end > d.end_date) out.push({ key: x.key, message: `Stage ${n}: it is due after the milestone's end date.` });
       if (x.needs_approval && !x.approver_id) out.push({ key: x.key, message: `Stage ${n}: choose whose approval it needs.` });
     });
     if (datesMoved && !reason.trim()) out.push({ message: "Give a reason for moving the dates." });
@@ -295,6 +431,19 @@ export function MilestoneEditorPage({
       } else if (!/reason/i.test(first.message)) setSection(/stage/i.test(first.message) ? "stages" : "details");
       return; // shown from problems() below, so it clears as soon as the field is filled
     }
+    let confirmed = confirmBoundaryExt;
+    if ((boundarySummary.exceedsStart || boundarySummary.exceedsEnd) && !confirmed) {
+      const ok = await confirmAction({
+        title: boundarySummary.exceedsStart
+          ? "Start date is going to be less than the Milestone start date. Do you want to continue?"
+          : "End date is going to be greater than the Milestone end date. Do you want to continue?",
+        confirmLabel: "Yes",
+        cancelLabel: "No",
+      });
+      if (!ok) return;
+      confirmed = true;
+      setConfirmBoundaryExt(true);
+    }
     setSaving(true);
     const res = await saveLiaisonMilestone(
       {
@@ -302,12 +451,14 @@ export function MilestoneEditorPage({
         description: d.description,
         project_id: d.project_id,
         sub_project_id: d.sub_project_id || null,
+        parent_case_id: d.parent_case_id || null,
         liaison_type_id: d.liaison_type_id || null,
         owner_id: d.owner_id || null,
         priority: d.priority,
         start_date: d.start_date,
         end_date: d.end_date,
         reason,
+        confirm_boundary_extension: confirmed,
         template_id: !milestone && templateId ? templateId : null,
         stages: d.stages.map((x) => ({
           id: x.id,
@@ -318,6 +469,7 @@ export function MilestoneEditorPage({
           task_type: x.task_type,
           planned_start: x.planned_start || null,
           planned_end: x.planned_end || null,
+          duration_days: x.duration_days ? Number(x.duration_days) : null,
           depends_on_keys: x.depends_on.filter((k) => posOf(k) > 0 && posOf(k) < posOf(x.key)),
           is_milestone: x.is_milestone,
           needs_approval: x.needs_approval,
@@ -357,7 +509,11 @@ export function MilestoneEditorPage({
     setSaving(false);
     if (uploaded) toast.success(`${uploaded} file${uploaded === 1 ? "" : "s"} uploaded`);
     if (failed.length) toast.error(`Not uploaded: ${failed.join(", ")}. Add them from the milestone's Documents list.`);
-    const bits = [res.data.tasks_made ? `${res.data.tasks_made} task${res.data.tasks_made === 1 ? "" : "s"} made` : "", res.data.sent_for_approval ? `${res.data.sent_for_approval} sent for approval` : ""].filter(Boolean);
+    const bits = [
+      res.data.tasks_made ? `${res.data.tasks_made} task${res.data.tasks_made === 1 ? "" : "s"} made` : "",
+      res.data.sent_for_approval ? `${res.data.sent_for_approval} sent for approval` : "",
+      res.data.pending_boundary_requests ? `${res.data.pending_boundary_requests} boundary extension${res.data.pending_boundary_requests === 1 ? "" : "s"} awaiting approval` : "",
+    ].filter(Boolean);
     toast.success(`${milestone ? "Milestone saved" : `Milestone ${res.data.case_no} created`}${bits.length ? `. ${bits.join(", ")}.` : ""}`);
     router.push(`/liaison/cases/${res.data.id}`);
     router.refresh();
@@ -366,27 +522,44 @@ export function MilestoneEditorPage({
   /** Strict order: every stage after the first starts only once the one before it is finished. */
   const strictOrder = d.stages.length > 1 && d.stages.every((x, i) => i === 0 || x.depends_on.includes(d.stages[i - 1].key));
   function setStrictOrder(on: boolean) {
-    setD((p) => ({
-      ...p,
-      stages: p.stages.map((x, i) => {
+    setD((p) => {
+      const updated = p.stages.map((x, i) => {
         if (x.locked || i === 0) return x;
         const prevKey = p.stages[i - 1].key;
         return { ...x, depends_on: on ? [prevKey] : x.depends_on.filter((k) => k !== prevKey) };
-      }),
-    }));
+      });
+      const cascaded = cascadeStageSchedules(
+        updated.map((st) => ({ ...st, duration_days: st.duration_days ? Number(st.duration_days) : null, depends_on_keys: st.depends_on }))
+      );
+      return {
+        ...p,
+        stages: cascaded.stages.map((st) => ({
+          ...st,
+          duration_days: st.duration_days ? String(st.duration_days) : st.planned_start && st.planned_end ? String(computeInclusiveDurationDays(st.planned_start, st.planned_end) || "") : "",
+        })),
+      };
+    });
   }
 
   function addStage() {
     const prev = d.stages[d.stages.length - 1];
     const st = blankStage(prev?.owner_id || d.owner_id);
-    if (prev && !prev.locked) st.depends_on = [prev.key];
+    if (d.stages.length === 0) {
+      // Rule 3: Pre-fill first stage start date with Milestone start date (editable).
+      st.planned_start = d.start_date || todayIST();
+    } else if (prev && !prev.locked) {
+      st.depends_on = [prev.key];
+      if (prev.planned_end) {
+        st.planned_start = computeStartAfterDate([prev.planned_end]);
+      }
+    }
     setD((p) => ({ ...p, stages: [...p.stages, st] }));
     setOpen(st.key);
   }
   function copyStage(key: string) {
     const src = d.stages.find((x) => x.key === key);
     if (!src) return;
-    const st: StageDraft = { ...src, key: newKey(), id: null, name: `${src.name} (copy)`, documents: src.documents.map((doc) => ({ ...doc, key: newKey(), id: null, status: null, files: [], pending: [] })), status: null, plan_status: null, plan_note: null, task: null, locked: false, dates_locked: false };
+    const st: StageDraft = { ...src, key: newKey(), id: null, name: `${src.name} (copy)`, documents: src.documents.map((doc) => ({ ...doc, key: newKey(), id: null, status: null, files: [], pending: [] })), status: null, plan_status: null, plan_note: null, pending_boundary_dates: null, task: null, locked: false, dates_locked: false };
     setD((p) => {
       const i = p.stages.findIndex((x) => x.key === key);
       const out = [...p.stages];
@@ -522,7 +695,7 @@ export function MilestoneEditorPage({
                 <input className={bad(!d.title.trim())} aria-invalid={tried && !d.title.trim()} value={d.title} onChange={(e) => setD((p) => ({ ...p, title: e.target.value }))} placeholder="NOC from BMC for Tower A" />
               </Field>
               <Field label="Project" required>
-                <select className={bad(!d.project_id)} aria-invalid={tried && !d.project_id} value={d.project_id} onChange={(e) => setD((p) => ({ ...p, project_id: e.target.value, sub_project_id: "" }))}>
+                <select className={bad(!d.project_id)} aria-invalid={tried && !d.project_id} value={d.project_id} onChange={(e) => setD((p) => ({ ...p, project_id: e.target.value, sub_project_id: "", parent_case_id: "" }))}>
                   <option value="">Choose a project</option>
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -537,6 +710,35 @@ export function MilestoneEditorPage({
                   {subs.map((x) => (
                     <option key={x.id} value={x.id}>
                       {x.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Parent milestone (Sub-milestone of)" hint="Optional. If selected, start date must be on or after parent's end date." className="sm:col-span-2">
+                <select
+                  className={fieldClass}
+                  value={d.parent_case_id}
+                  disabled={!projectParents.length && !d.parent_case_id}
+                  onChange={(e) => {
+                    const pid = e.target.value;
+                    const pm = projectParents.find((item) => item.id === pid);
+                    setD((p) => {
+                      let nextStart = p.start_date;
+                      if (pm?.end_date && (!nextStart || nextStart < pm.end_date)) {
+                        nextStart = pm.end_date;
+                      }
+                      let nextEnd = p.end_date;
+                      if (nextEnd && nextStart && nextEnd < nextStart) {
+                        nextEnd = addDaysYYYYMMDD(nextStart, 14) || nextEnd;
+                      }
+                      return { ...p, parent_case_id: pid, start_date: nextStart, end_date: nextEnd };
+                    });
+                  }}
+                >
+                  <option value="">{projectParents.length ? "None (top-level milestone)" : "No parent milestones in this project"}</option>
+                  {projectParents.map((pm) => (
+                    <option key={pm.id} value={pm.id}>
+                      {pm.case_no} · {pm.title}{pm.end_date ? ` (ends ${fmtDate(pm.end_date)})` : ""}
                     </option>
                   ))}
                 </select>
@@ -561,11 +763,33 @@ export function MilestoneEditorPage({
                 </select>
               </Field>
               <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3">
-                <Field label="Start date" required>
-                  <input type="date" className={bad(!d.start_date)} aria-invalid={tried && !d.start_date} value={d.start_date} onChange={(e) => setD((p) => ({ ...p, start_date: e.target.value }))} />
+                <Field label="Start date" required hint={parentMinStart ? `Min ${fmtDate(parentMinStart)} (parent end)` : undefined}>
+                  <input
+                    type="date"
+                    min={parentMinStart}
+                    className={bad(!d.start_date || Boolean(parentMinStart && d.start_date < parentMinStart))}
+                    aria-invalid={tried && (!d.start_date || Boolean(parentMinStart && d.start_date < parentMinStart))}
+                    value={d.start_date}
+                    onChange={(e) => {
+                      const nextStart = e.target.value;
+                      setBaselineBounds((b) => ({ ...b, start: nextStart || b.start }));
+                      setD((p) => ({ ...p, start_date: nextStart }));
+                    }}
+                  />
                 </Field>
-                <Field label="End date" required hint="When it must be achieved. Every stage is due on or before it.">
-                  <input type="date" min={d.start_date || undefined} className={bad(!d.end_date)} aria-invalid={tried && !d.end_date} value={d.end_date} onChange={(e) => setD((p) => ({ ...p, end_date: e.target.value }))} />
+                <Field label="End date" required hint="When it must be achieved. Stages crossing this trigger Rule 1.">
+                  <input
+                    type="date"
+                    min={d.start_date || undefined}
+                    className={bad(!d.end_date)}
+                    aria-invalid={tried && !d.end_date}
+                    value={d.end_date}
+                    onChange={(e) => {
+                      const nextEnd = e.target.value;
+                      setBaselineBounds((b) => ({ ...b, end: nextEnd || b.end }));
+                      setD((p) => ({ ...p, end_date: nextEnd }));
+                    }}
+                  />
                 </Field>
                 <Field label="Priority">
                   <select className={fieldClass} value={d.priority} onChange={(e) => setD((p) => ({ ...p, priority: e.target.value }))}>
@@ -725,12 +949,95 @@ export function MilestoneEditorPage({
                               ))}
                             </select>
                           </Field>
-                          <Field label="Start date" hint="Leave blank to start after the stages it waits for.">
-                            <input type="date" className={fieldClass} value={x.planned_start} disabled={x.dates_locked} onChange={(e) => setStage(x.key, { planned_start: e.target.value })} />
-                          </Field>
-                          <Field label="Due date" required hint={x.dates_locked ? "Extended. Change it with Extend on the milestone page." : undefined}>
-                            <input type="date" max={d.end_date || undefined} className={bad(!x.planned_end)} aria-invalid={tried && !x.planned_end} value={x.planned_end} disabled={x.dates_locked} onChange={(e) => setStage(x.key, { planned_end: e.target.value })} />
-                          </Field>
+                          <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3">
+                            <Field label="Start date" hint={x.depends_on.length ? "Auto-chained (predecessor end + 1d)" : i === 0 ? "Pre-filled from milestone start" : undefined}>
+                              <input
+                                type="date"
+                                className={fieldClass}
+                                value={x.planned_start}
+                                disabled={x.dates_locked || x.depends_on.length > 0}
+                                onChange={(e) => {
+                                  const nextStart = e.target.value;
+                                  void applyStageScheduleUpdate(x.key, (stages) =>
+                                    stages.map((st) => {
+                                      if (st.key !== x.key) return st;
+                                      const dur = st.duration_days ? Math.floor(Number(st.duration_days)) : null;
+                                      const nextEnd = nextStart && dur && dur >= 1 ? computeInclusiveEndDate(nextStart, dur) : st.planned_end;
+                                      const nextDur = nextStart && nextEnd && nextEnd >= nextStart ? String(computeInclusiveDurationDays(nextStart, nextEnd) || st.duration_days) : st.duration_days;
+                                      return { ...st, planned_start: nextStart, planned_end: nextEnd, duration_days: nextDur };
+                                    })
+                                  );
+                                }}
+                              />
+                            </Field>
+                            <Field label="Duration (days)" hint="End = Start + (Days - 1)">
+                              <input
+                                type="number"
+                                min={1}
+                                step={1}
+                                className={fieldClass}
+                                value={x.duration_days}
+                                disabled={x.dates_locked}
+                                placeholder="e.g. 15"
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  const dur = raw ? Math.floor(Number(raw)) : 0;
+                                  void applyStageScheduleUpdate(x.key, (stages) =>
+                                    stages.map((st) => {
+                                      if (st.key !== x.key) return st;
+                                      const baseStart = st.planned_start || (i === 0 ? d.start_date : "") || todayIST();
+                                      if (dur >= 1) {
+                                        return {
+                                          ...st,
+                                          planned_start: baseStart,
+                                          duration_days: String(dur),
+                                          planned_end: computeInclusiveEndDate(baseStart, dur),
+                                        };
+                                      }
+                                      return { ...st, duration_days: raw };
+                                    })
+                                  );
+                                }}
+                              />
+                            </Field>
+                            <Field label="Due date" required hint={x.dates_locked ? "Extended via Extend button." : undefined}>
+                              <input
+                                type="date"
+                                min={x.planned_start || undefined}
+                                className={bad(!x.planned_end)}
+                                aria-invalid={tried && !x.planned_end}
+                                value={x.planned_end}
+                                disabled={x.dates_locked}
+                                onChange={(e) => {
+                                  const nextEnd = e.target.value;
+                                  void applyStageScheduleUpdate(x.key, (stages) =>
+                                    stages.map((st) => {
+                                      if (st.key !== x.key) return st;
+                                      const baseStart = st.planned_start || (i === 0 ? d.start_date : "");
+                                      const computedDur = baseStart && nextEnd && nextEnd >= baseStart ? String(computeInclusiveDurationDays(baseStart, nextEnd) || "") : st.duration_days;
+                                      return { ...st, planned_start: baseStart || st.planned_start, planned_end: nextEnd, duration_days: computedDur };
+                                    })
+                                  );
+                                }}
+                              />
+                            </Field>
+                          </div>
+                          {((x.planned_start && d.start_date && x.planned_start < d.start_date) || (x.planned_end && d.end_date && x.planned_end > d.end_date)) && (
+                            <div className="sm:col-span-2">
+                              <InlineAlert tone="warning">
+                                {boundaryGovernance.requiresWorkflow
+                                  ? `Outside milestone dates — saves with Pending Approval (${boundaryGovernance.reasonSummary}) while milestone bounds stay unchanged until approved.`
+                                  : "Outside milestone dates — confirmed to extend the milestone bounds on save."}
+                              </InlineAlert>
+                            </div>
+                          )}
+                          {x.pending_boundary_dates && (
+                            <div className="sm:col-span-2">
+                              <InlineAlert tone="warning">
+                                Boundary extension request is currently Pending approval ({String(x.pending_boundary_dates.requested_start || "")} to {String(x.pending_boundary_dates.requested_end || "")}).
+                              </InlineAlert>
+                            </div>
+                          )}
                           <Field label="Authority" className="sm:col-span-2">
                             <select className={fieldClass} value={x.authority_id} onChange={(e) => setStage(x.key, { authority_id: e.target.value })}>
                               <option value="">No authority</option>
@@ -747,19 +1054,32 @@ export function MilestoneEditorPage({
                           <fieldset className="space-y-2">
                             <legend className="text-[12px] font-medium text-subtle">Starts after</legend>
                             <div className="grid gap-2 sm:grid-cols-2">
-                              {d.stages.slice(0, i).map((o, k) => (
-                                <label key={o.key} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[13.5px] ${x.depends_on.includes(o.key) ? "border-primary/40 bg-primary/[0.04]" : "border-border"}`}>
-                                  <input
-                                    type="checkbox"
-                                    className="h-4 w-4 accent-primary"
-                                    checked={x.depends_on.includes(o.key)}
-                                    onChange={(e) => setStage(x.key, { depends_on: e.target.checked ? [...x.depends_on, o.key] : x.depends_on.filter((y) => y !== o.key) })}
-                                  />
-                                  <span className="min-w-0 truncate">
-                                    <span className="tabular-nums text-muted">{k + 1}.</span> {o.name || "Unnamed stage"}
-                                  </span>
-                                </label>
-                              ))}
+                              {d.stages.slice(0, i).map((o, k) => {
+                                const stageNodes = d.stages.map((st) => ({ key: st.key, depends_on_keys: st.depends_on }));
+                                const downstreamSet = getDownstreamStageKeys(stageNodes, x.key);
+                                const wouldCycle = !x.depends_on.includes(o.key) && (downstreamSet.has(o.key) || wouldCreateStageCycle(stageNodes, x.key, [...x.depends_on, o.key]));
+                                return (
+                                  <label key={o.key} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-[13.5px] ${wouldCycle ? "cursor-not-allowed opacity-50 border-border" : x.depends_on.includes(o.key) ? "cursor-pointer border-primary/40 bg-primary/[0.04]" : "cursor-pointer border-border"}`}>
+                                    <input
+                                      type="checkbox"
+                                      className="h-4 w-4 accent-primary"
+                                      disabled={wouldCycle || x.dates_locked}
+                                      checked={x.depends_on.includes(o.key)}
+                                      onChange={(e) => {
+                                        const nextDeps = e.target.checked ? [...x.depends_on, o.key] : x.depends_on.filter((y) => y !== o.key);
+                                        void applyStageScheduleUpdate(
+                                          x.key,
+                                          (stages) => stages.map((st) => (st.key === x.key ? { ...st, depends_on: nextDeps } : st)),
+                                          "auto"
+                                        );
+                                      }}
+                                    />
+                                    <span className="min-w-0 truncate">
+                                      <span className="tabular-nums text-muted">{k + 1}.</span> {o.name || "Unnamed stage"}
+                                    </span>
+                                  </label>
+                                );
+                              })}
                             </div>
                           </fieldset>
                         )}
