@@ -162,7 +162,7 @@ const taskNavGroups: NavGroup[] = [
         subItems: [
           { label: "Design gallery", href: "/settings", permission: "SETTINGS_THEME_VIEW" },
           { label: "Organization & API", href: "/settings/organization", permission: "SETTINGS_MANAGE" },
-          { label: "Microsoft & identity", href: "/settings/identity", permission: "SETTINGS_IDENTITY_VIEW" },
+          { label: "Microsoft, SSO & SAML", href: "/settings/identity", permission: "SETTINGS_IDENTITY_VIEW" },
           { label: "Communication centre", href: "/settings/communication", permission: "SETTINGS_COMMUNICATION_VIEW" },
           { label: "Notifications", href: "/settings/notifications", permission: "SETTINGS_NOTIFICATIONS_VIEW" },
           { label: "Billing and subscription", href: "/subscription", permission: "SETTINGS_MANAGE" }

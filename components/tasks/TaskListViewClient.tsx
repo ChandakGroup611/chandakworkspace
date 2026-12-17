@@ -72,6 +72,7 @@ const TaskTimelineView = dynamic(() => import("@/components/tasks/TaskTimelineVi
 import { LayoutGrid, List as ListIcon, CalendarDays, ChevronDown, X } from "lucide-react";
 import { StatusBadge, PriorityIndicator, DateCell, DueDateCell, UserCell, UserStack, StatTile, StatTileRow } from "@/components/ui/data";
 import { daysFromToday, dueState, formatDate as formatDisplayDate } from "@/components/ui/data/format";
+import { toISTDateString } from "@/lib/utils/date-utils";
 import { extractDateExtension } from "@/lib/utils/date-extension";
 import { appendReturnTo, currentBrowserUrl } from "@/lib/navigation/list-state";
 import { ConfirmDialog } from "@/components/ui/enterprise/ConfirmDialog";
@@ -99,8 +100,32 @@ interface TaskFilterPayload {
   selectedPriorities?: string[];
   selectedAssigneeIds?: string[];
   showEscalatedOnly?: boolean;
+  dueQuickFilter?: "" | "OVERDUE" | "TODAY" | "NEXT7" | "EXTENDED" | "NONE";
   dateFrom?: string;
   dateTo?: string;
+}
+
+type DuePresetValue = "" | "OVERDUE" | "TODAY" | "NEXT7" | "EXTENDED" | "NONE";
+
+const DUE_PRESET_LABELS: Record<Exclude<DuePresetValue, "">, string> = {
+  OVERDUE: "Overdue",
+  TODAY: "Due today",
+  NEXT7: "Due in next 7 days",
+  EXTENDED: "Extended dates",
+  NONE: "No due date",
+};
+
+function matchesDuePreset(t: any, preset: string): boolean {
+  const completed = isTaskCompleted(t);
+  const state = dueState(t.end_date, { done: completed });
+  const days = daysFromToday(t.end_date);
+  const isExtended = Boolean(extractDateExtension(t)?.isExtended);
+  if (preset === "OVERDUE" || preset === "__OVERDUE__") return state === "overdue";
+  if (preset === "TODAY" || preset === "__TODAY__") return state === "today";
+  if (preset === "NEXT7" || preset === "__NEXT7__") return !completed && days !== null && days >= 0 && days <= 7;
+  if (preset === "EXTENDED" || preset === "__EXTENDED__") return isExtended;
+  if (preset === "NONE" || preset === "__NONE__") return !t.end_date;
+  return true;
 }
 
 const getSubWorkspaceName = (t: Task) => {
@@ -246,7 +271,7 @@ function DraggableTableHead({
   );
 }
 
-const MIN_COL_WIDTH: Record<string, number> = { assignee: 180, creator_name: 170, executors: 140, reviewers: 140, status: 170, due_date: 175, created_at: 120, updated_at: 120, start_date: 120, priority: 110, department: 150, workspace: 150, sub_workspace: 150 };
+const MIN_COL_WIDTH: Record<string, number> = { assignee: 180, creator_name: 170, executors: 140, reviewers: 140, status: 170, due_date: 175, created_at: 120, updated_at: 120, start_date: 120, priority: 135, department: 150, workspace: 150, sub_workspace: 150 };
 const SEG_ON = "bg-surface text-foreground font-semibold shadow-sm";
 const SEG_OFF = "text-muted hover:text-foreground";
 const ROW_ICON_BTN = "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
@@ -258,7 +283,7 @@ const INITIAL_TASK_FIELDS: UIFieldDefinition[] = [
   { field_key: "status", display_name: "Status", data_type: "badge", is_default: true, default_width: 150 },
   { field_key: "due_date", display_name: "Due Date", data_type: "date", is_default: true, default_width: 175 },
   { field_key: "assignee", display_name: "Assignee", data_type: "user", is_default: true, default_width: 180 },
-  { field_key: "priority", display_name: "Priority", data_type: "badge", is_default: true, default_width: 120 },
+  { field_key: "priority", display_name: "Priority", data_type: "badge", is_default: true, default_width: 140 },
   { field_key: "workspace", display_name: "Workspace", data_type: "text", is_default: true, default_width: 160 },
   { field_key: "department", display_name: "Department", data_type: "badge", is_default: true, default_width: 160 },
   { field_key: "actions", display_name: "Actions", data_type: "custom", is_default: true, default_width: 120 },
@@ -414,6 +439,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
   const [kpiFilter, setKpiFilter] = useState<string | null>(null);
   const [showEscalatedOnly, setShowEscalatedOnly] = useState<boolean>(false);
   const [showSubTasksOnly, setShowSubTasksOnly] = useState<boolean>(false);
+  const [dueQuickFilter, setDueQuickFilter] = useState<DuePresetValue>("");
   const [dateFrom, setDateFrom] = useState<string>("");
   const [dateTo, setDateTo] = useState<string>("");
   const [viewState, setViewState] = useState<any>(null);
@@ -467,6 +493,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
     }
     if (payload.selectedAssigneeIds !== undefined) setSelectedAssigneeIds(payload.selectedAssigneeIds);
     if (payload.showEscalatedOnly !== undefined) setShowEscalatedOnly(Boolean(payload.showEscalatedOnly));
+    if (payload.dueQuickFilter !== undefined) setDueQuickFilter(payload.dueQuickFilter || "");
     if (payload.dateFrom !== undefined) setDateFrom(payload.dateFrom);
     if (payload.dateTo !== undefined) setDateTo(payload.dateTo);
   });
@@ -489,6 +516,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
       selectedPriorities,
       selectedAssigneeIds,
       showEscalatedOnly,
+      dueQuickFilter,
       dateFrom,
       dateTo
     }, () => triggerToast("Filter saved successfully!"));
@@ -514,6 +542,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
         setSelectedPriorities(payload.selectedPriorities || (payload.selectedPriority ? [payload.selectedPriority] : []));
         setSelectedAssigneeIds(payload.selectedAssigneeIds || []);
         setShowEscalatedOnly(Boolean(payload.showEscalatedOnly));
+        setDueQuickFilter(payload.dueQuickFilter || "");
         setDateFrom(payload.dateFrom || "");
         setDateTo(payload.dateTo || "");
       },
@@ -548,6 +577,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
           if (Array.isArray(p.selectedAssigneeIds)) setSelectedAssigneeIds(p.selectedAssigneeIds);
           if (p.showEscalatedOnly !== undefined) setShowEscalatedOnly(Boolean(p.showEscalatedOnly));
           if (p.showSubTasksOnly !== undefined) setShowSubTasksOnly(Boolean(p.showSubTasksOnly));
+          if (typeof p.dueQuickFilter === "string") setDueQuickFilter(p.dueQuickFilter as DuePresetValue);
           if (typeof p.dateFrom === "string") setDateFrom(p.dateFrom);
           if (typeof p.dateTo === "string") setDateTo(p.dateTo);
         }
@@ -605,6 +635,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
           selectedAssigneeIds,
           showEscalatedOnly,
           showSubTasksOnly,
+          dueQuickFilter,
           dateFrom,
           dateTo,
         })
@@ -628,6 +659,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
     selectedAssigneeIds,
     showEscalatedOnly,
     showSubTasksOnly,
+    dueQuickFilter,
     dateFrom,
     dateTo,
   ]);
@@ -1013,9 +1045,10 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
     count += selectedAssigneeIds.length;
     if (showEscalatedOnly) count++;
     if (showSubTasksOnly) count++;
+    if (dueQuickFilter) count++;
     if (dateFrom || dateTo) count++;
     return count;
-  }, [selectedWorkspaceIds, selectedWorkspaceId, selectedSubWorkspaceIds, selectedStatuses, selectedStatus, selectedPriorities, selectedPriority, selectedDepartmentNames, selectedAssigneeIds, showEscalatedOnly, showSubTasksOnly, dateFrom, dateTo]);
+  }, [selectedWorkspaceIds, selectedWorkspaceId, selectedSubWorkspaceIds, selectedStatuses, selectedStatus, selectedPriorities, selectedPriority, selectedDepartmentNames, selectedAssigneeIds, showEscalatedOnly, showSubTasksOnly, dueQuickFilter, dateFrom, dateTo]);
 
   const handleResetAllFilters = () => {
     setSelectedStatus("");
@@ -1029,6 +1062,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
     setSelectedAssigneeIds([]);
     setShowEscalatedOnly(false);
     setShowSubTasksOnly(false);
+    setDueQuickFilter("");
     setDateFrom("");
     setDateTo("");
     setColumnFilters({});
@@ -1149,15 +1183,15 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
         if (!isStatusEscalated && !isOverdue) return false;
       }
 
-      if (dateFrom) {
-        const fromDate = new Date(dateFrom).getTime();
-        const taskDate = new Date(t.created_at).getTime();
-        if (taskDate < fromDate) return false;
+      if (dueQuickFilter && !matchesDuePreset(t, dueQuickFilter)) {
+        return false;
       }
-      if (dateTo) {
-        const toDate = new Date(dateTo).getTime() + 86400000;
-        const taskDate = new Date(t.created_at).getTime();
-        if (taskDate >= toDate) return false;
+
+      if (dateFrom || dateTo) {
+        const dueStr = toISTDateString(t.end_date);
+        if (!dueStr) return false;
+        if (dateFrom && dueStr < dateFrom) return false;
+        if (dateTo && dueStr > dateTo) return false;
       }
 
       if (query) {
@@ -1182,17 +1216,11 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
           continue;
         }
         if (key === "due_date") {
-          const completed = isTaskCompleted(t);
-          const state = dueState(t.end_date, { done: completed });
-          const days = daysFromToday(t.end_date);
           const formatted = t.end_date ? formatDisplayDate(t.end_date, "") : "";
-          const isExtended = Boolean(extractDateExtension(t)?.isExtended);
           const matchesDue = filterVals.some((fv) => {
-            if (fv === "__OVERDUE__") return state === "overdue";
-            if (fv === "__TODAY__") return state === "today";
-            if (fv === "__NEXT7__") return !completed && days !== null && days >= 0 && days <= 7;
-            if (fv === "__EXTENDED__") return isExtended;
-            if (fv === "__NONE__") return !t.end_date;
+            if (["__OVERDUE__", "__TODAY__", "__NEXT7__", "__EXTENDED__", "__NONE__"].includes(fv)) {
+              return matchesDuePreset(t, fv);
+            }
             return formatted !== "" && formatted === fv;
           });
           if (!matchesDue) return false;
@@ -1929,11 +1957,91 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                 selectedPriorities,
                 selectedAssigneeIds,
                 showEscalatedOnly,
+                dueQuickFilter,
                 dateFrom,
                 dateTo
               }}
             />
 
+          </div>
+
+          {/* Inline desktop/laptop Workspace -> Sub-workspace & Due quick filters */}
+          <div className="hidden md:flex flex-wrap items-center gap-2 border-t border-border pt-2 w-full">
+            <label className="inline-flex items-center gap-1.5 text-[12.5px] text-muted">
+              <span>Workspace</span>
+              <select
+                aria-label="Filter by workspace"
+                value={selectedWorkspaceIds.length === 1 ? selectedWorkspaceIds[0] : (selectedWorkspaceIds.length > 1 ? "__MULTI__" : (selectedWorkspaceId || ""))}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === "__MULTI__") return;
+                  if (!val) {
+                    setSelectedWorkspaceIds([]);
+                    setSelectedWorkspaceId(null);
+                  } else {
+                    setSelectedWorkspaceIds([val]);
+                    setSelectedWorkspaceId(val);
+                    setSelectedSubWorkspaceIds(prev => prev.filter(swId => {
+                      const sw = allSubWorkspaces.find(s => s.id === swId);
+                      const rootMatch = sw?.root_workspace_id === val;
+                      const parentMatch = sw?.parent_workspace_id === val;
+                      return Boolean(rootMatch || parentMatch);
+                    }));
+                  }
+                }}
+                className="h-8 max-w-[200px] rounded-md border border-input bg-surface px-2.5 text-[12.5px] text-foreground"
+              >
+                <option value="">All workspaces</option>
+                {selectedWorkspaceIds.length > 1 && (
+                  <option value="__MULTI__">{selectedWorkspaceIds.length} workspaces selected</option>
+                )}
+                {workspaceFilterOptions.map((w) => (
+                  <option key={w.id} value={w.id}>{w.label}</option>
+                ))}
+              </select>
+            </label>
+
+            <label className="inline-flex items-center gap-1.5 text-[12.5px] text-muted">
+              <span>Sub-workspace</span>
+              <select
+                aria-label="Filter by sub-workspace"
+                disabled={subWorkspaceFilterOptions.length === 0}
+                value={selectedSubWorkspaceIds.length === 1 ? selectedSubWorkspaceIds[0] : (selectedSubWorkspaceIds.length > 1 ? "__MULTI__" : "")}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === "__MULTI__") return;
+                  setSelectedSubWorkspaceIds(val ? [val] : []);
+                }}
+                className="h-8 max-w-[220px] rounded-md border border-input bg-surface px-2.5 text-[12.5px] text-foreground disabled:opacity-60"
+              >
+                <option value="">
+                  {subWorkspaceFilterOptions.length === 0 ? "No sub-workspaces" : "All sub-workspaces"}
+                </option>
+                {selectedSubWorkspaceIds.length > 1 && (
+                  <option value="__MULTI__">{selectedSubWorkspaceIds.length} sub-workspaces selected</option>
+                )}
+                {subWorkspaceFilterOptions.map((sw) => (
+                  <option key={sw.id} value={sw.id}>{sw.label}</option>
+                ))}
+              </select>
+            </label>
+
+            <label className="inline-flex items-center gap-1.5 text-[12.5px] text-muted">
+              <span>Due</span>
+              <select
+                aria-label="Filter by due status"
+                value={dueQuickFilter}
+                onChange={(e) => setDueQuickFilter(e.target.value as DuePresetValue)}
+                className="h-8 rounded-md border border-input bg-surface px-2.5 text-[12.5px] text-foreground"
+              >
+                <option value="">All due dates</option>
+                <option value="OVERDUE">Overdue</option>
+                <option value="TODAY">Due today</option>
+                <option value="NEXT7">Due in next 7 days</option>
+                <option value="EXTENDED">Extended dates</option>
+                <option value="NONE">No due date</option>
+              </select>
+            </label>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
@@ -1990,15 +2098,22 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                 </AppButton>
               </Popover.Trigger>
               <Popover.Portal>
-                <Popover.Content align="end" sideOffset={8} className="z-[var(--z-popover)] w-80 sm:w-96 max-h-[85vh] overflow-y-auto space-y-4 rounded-[10px] border border-border bg-elevated p-4 text-foreground shadow-lg outline-none">
-                  <div className="flex items-center justify-between mb-2">
+                <Popover.Content
+                  side="bottom"
+                  align="end"
+                  sideOffset={8}
+                  collisionPadding={{ top: 76, bottom: 16, left: 12, right: 12 }}
+                  avoidCollisions={true}
+                  className="z-[var(--z-popover)] flex w-[min(24rem,calc(100vw-24px))] max-h-[min(560px,calc(var(--radix-popover-content-available-height)-12px))] flex-col overflow-hidden rounded-[10px] border border-border bg-elevated text-foreground shadow-lg outline-none"
+                >
+                  <div className="flex shrink-0 items-center justify-between border-b border-border bg-elevated px-4 py-2.5">
                     <h4 className="text-[14px] font-semibold text-heading">Filters</h4>
                     <AppButton variant="ghost" size="sm" onClick={handleResetAllFilters} className="flex items-center gap-1 text-[12.5px] font-medium text-accent-soft-text">
                       <RotateCcw className="h-3 w-3" aria-hidden /> Reset all
                     </AppButton>
                   </div>
                   
-                  <div className="space-y-3">
+                  <div className="flex-1 overflow-y-auto p-4 space-y-3">
                     {/* Workspace Multi-Select */}
                     <WorkspaceFilterMultiSelect
                       label="Workspace"
@@ -2022,8 +2137,8 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                       onClose={() => setOpenDropdown(null)}
                     />
 
-                    {/* Sub-workspace Multi-Select */}
-                    {subWorkspaceFilterOptions.length > 0 && (
+                    {/* Sub-workspace Multi-Select (always visible & synced to Workspace) */}
+                    {subWorkspaceFilterOptions.length > 0 ? (
                       <WorkspaceFilterMultiSelect
                         label="Sub-workspace"
                         placeholder="All sub-workspaces"
@@ -2034,6 +2149,13 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                         onToggle={() => setOpenDropdown(prev => prev === 'subworkspace' ? null : 'subworkspace')}
                         onClose={() => setOpenDropdown(null)}
                       />
+                    ) : (
+                      <div className="space-y-1">
+                        <label className="block text-xs font-medium text-foreground">Sub-workspace</label>
+                        <div className="flex h-9 items-center rounded-md border border-border bg-sunken px-3 text-xs text-muted">
+                          No sub-workspaces for selected workspace
+                        </div>
+                      </div>
                     )}
 
                     {/* Status Multi-Select */}
@@ -2093,6 +2215,23 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                         onClose={() => setOpenDropdown(null)}
                       />
                     )}
+
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="filter-due-preset" className="text-[13px] font-medium text-subtle">Due status</label>
+                      <select
+                        id="filter-due-preset"
+                        value={dueQuickFilter}
+                        onChange={e => setDueQuickFilter(e.target.value as DuePresetValue)}
+                        className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-[13.5px] text-foreground"
+                      >
+                        <option value="">All due dates</option>
+                        <option value="OVERDUE">Overdue</option>
+                        <option value="TODAY">Due today</option>
+                        <option value="NEXT7">Due in next 7 days</option>
+                        <option value="EXTENDED">Extended dates</option>
+                        <option value="NONE">No due date</option>
+                      </select>
+                    </div>
 
                     <div className="flex flex-col gap-1.5">
                       <label className="text-[13px] font-medium text-subtle">Due between</label>
@@ -2235,6 +2374,16 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-danger-soft text-danger-text border border-danger-border">
                 Escalated only
                 <button type="button" aria-label="Remove escalated filter" onClick={() => setShowEscalatedOnly(false)} className="hover:text-danger">
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            )}
+
+            {/* Due quick preset */}
+            {dueQuickFilter && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-surface text-foreground border border-border">
+                Due: {DUE_PRESET_LABELS[dueQuickFilter]}
+                <button type="button" aria-label="Remove due status filter" onClick={() => setDueQuickFilter("")} className="hover:text-danger">
                   <X className="h-3 w-3" />
                 </button>
               </span>

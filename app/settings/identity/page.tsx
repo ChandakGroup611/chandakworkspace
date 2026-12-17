@@ -1,7 +1,7 @@
 import { checkServerPermission } from "@/lib/permissions";
 import React from "react";
 import { Metadata } from "next";
-import IdentityProviderForm from "@/components/settings/IdentityProviderForm";
+import SsoSamlWorkspace from "@/components/settings/SsoSamlWorkspace";
 import { AccessRestricted } from "@/components/errors/AccessRestricted";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -10,8 +10,8 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: "Microsoft & Identity · Chandak Workspace",
-  description: "Configure central Microsoft Entra ID (Azure AD) credentials, SSO, and Microsoft Graph user profile synchronization.",
+  title: "SSO & SAML configuration · Chandak Workspace",
+  description: "Configure Microsoft 365 OIDC SSO, SAML 2.0 Service Provider & Microsoft Entra ID settings, and user directory sync.",
 };
 
 export default async function IdentitySettingsPage() {
@@ -21,19 +21,19 @@ export default async function IdentitySettingsPage() {
       <AccessRestricted
         requiredRole="Super Admin"
         requiredPermission="SETTINGS_IDENTITY_VIEW"
-        moduleName="Microsoft & Identity"
+        moduleName="SSO & SAML Configuration"
       />
     );
   }
 
   return (
-    <PageContainer size="narrow">
+    <PageContainer size="default">
       <PageHeader
-        title="Microsoft & Identity"
-        description="Central Microsoft Entra ID (Azure AD) keys powering SSO, Microsoft Graph user profile sync, Microsoft Teams, Outlook Calendar, and Messenger."
+        title="SSO & SAML configuration"
+        description="Manage Microsoft Entra ID SAML 2.0 setup and vendor handoff details while keeping existing Microsoft 365 OIDC SSO and Graph profile sync active."
       />
 
-      <IdentityProviderForm />
+      <SsoSamlWorkspace />
     </PageContainer>
   );
 }
