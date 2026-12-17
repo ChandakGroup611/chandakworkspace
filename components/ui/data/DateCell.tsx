@@ -61,11 +61,11 @@ export function DueDateCell({
         tabIndex={0}
         title={nativeTooltip}
         className={cn(
-          "group relative inline-flex flex-col leading-tight focus:outline-none",
+          "group relative inline-flex max-w-full flex-col leading-tight focus:outline-none",
           className
         )}
       >
-        <span className="inline-flex w-fit items-center gap-1.5 rounded-md border border-warning-border bg-warning-soft/75 px-1.5 py-0.5">
+        <span className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-md border border-warning-border bg-warning-soft/75 px-1.5 py-0.5">
           <time
             dateTime={iso}
             className={cn(
@@ -75,7 +75,7 @@ export function DueDateCell({
           >
             {formatDate(value)}
           </time>
-          <span className="rounded bg-warning-soft px-1 py-0.2 text-[10.5px] font-semibold text-warning-text tabular-nums">
+          <span className="shrink-0 rounded bg-warning-soft px-1 py-0.2 text-[10.5px] font-semibold text-warning-text tabular-nums">
             +{extension.extendedDays}d
           </span>
         </span>

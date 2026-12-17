@@ -71,6 +71,7 @@ const TaskTimelineView = dynamic(() => import("@/components/tasks/TaskTimelineVi
 
 import { LayoutGrid, List as ListIcon, CalendarDays, ChevronDown, X } from "lucide-react";
 import { StatusBadge, PriorityIndicator, DateCell, DueDateCell, UserCell, UserStack, StatTile, StatTileRow } from "@/components/ui/data";
+import { daysFromToday, dueState, formatDate as formatDisplayDate } from "@/components/ui/data/format";
 import { extractDateExtension } from "@/lib/utils/date-extension";
 import { ConfirmDialog } from "@/components/ui/enterprise/ConfirmDialog";
 import { EmptyState } from "@/components/ui/feedback/States";
@@ -134,10 +135,19 @@ export const isTaskCompleted = (t: any): boolean => {
     code === "CLOSED" ||
     code === "RESOLVED" ||
     code === "DONE" ||
+    code === "ACTIONNOTREQUIRED" ||
+    code === "ACTIONCANNOTBEDONE" ||
+    code === "NOTAPPLICABLE" ||
+    code === "CANCELLED" ||
     name.includes("complete") ||
     name.includes("closed") ||
     name.includes("resolved") ||
-    name.includes("done")
+    name.includes("done") ||
+    name.includes("action not required") ||
+    name.includes("action cannot be done") ||
+    name.includes("not applicable") ||
+    name.includes("no action") ||
+    name.includes("cancel")
   );
 };
 
@@ -235,7 +245,7 @@ function DraggableTableHead({
   );
 }
 
-const MIN_COL_WIDTH: Record<string, number> = { assignee: 180, creator_name: 170, executors: 140, reviewers: 140, status: 170, due_date: 130, created_at: 120, updated_at: 120, start_date: 120, priority: 110, department: 150, workspace: 150, sub_workspace: 150 };
+const MIN_COL_WIDTH: Record<string, number> = { assignee: 180, creator_name: 170, executors: 140, reviewers: 140, status: 170, due_date: 175, created_at: 120, updated_at: 120, start_date: 120, priority: 110, department: 150, workspace: 150, sub_workspace: 150 };
 const SEG_ON = "bg-surface text-foreground font-semibold shadow-sm";
 const SEG_OFF = "text-muted hover:text-foreground";
 const ROW_ICON_BTN = "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
@@ -245,7 +255,7 @@ const INITIAL_TASK_FIELDS: UIFieldDefinition[] = [
   // available under the column settings.
   { field_key: "title_description", display_name: "Title", data_type: "custom", is_default: true, default_width: 300 },
   { field_key: "status", display_name: "Status", data_type: "badge", is_default: true, default_width: 150 },
-  { field_key: "due_date", display_name: "Due Date", data_type: "date", is_default: true, default_width: 120 },
+  { field_key: "due_date", display_name: "Due Date", data_type: "date", is_default: true, default_width: 175 },
   { field_key: "assignee", display_name: "Assignee", data_type: "user", is_default: true, default_width: 180 },
   { field_key: "priority", display_name: "Priority", data_type: "badge", is_default: true, default_width: 120 },
   { field_key: "workspace", display_name: "Workspace", data_type: "text", is_default: true, default_width: 160 },
@@ -367,7 +377,27 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
 
   const [columnFilters, setColumnFilters] = useState<Record<string, string[]>>({});
   const handleColumnFilterChange = (fieldId: string, values: string[]) => {
-    setColumnFilters(prev => ({ ...prev, [fieldId]: values }));
+    setColumnFilters(prev => {
+      const next = { ...prev, [fieldId]: values };
+      const col = combinedFields.find(c => ((c as any).field_id || c.field_key) === fieldId);
+      if (col?.field_key === "workspace") {
+        const subWsCol = combinedFields.find(c => c.field_key === "sub_workspace");
+        const subWsFieldId = (subWsCol as any)?.field_id || "sub_workspace";
+        if (next[subWsFieldId]?.length) {
+          if (values.length === 0) {
+            // Keep sub_workspace when all workspaces selected
+          } else {
+            const validSubs = new Set(
+              tasks
+                .filter(t => values.includes(String(t.workspace?.name || t.workspace?.code || "").trim()))
+                .map(t => getSubWorkspaceName(t))
+            );
+            next[subWsFieldId] = next[subWsFieldId].filter(v => validSubs.has(v));
+          }
+        }
+      }
+      return next;
+    });
   };
 
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(null);
@@ -650,6 +680,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
   const router = useRouter();
 
   const [allWorkspaces, setAllWorkspaces] = useState<any[]>([]);
+  const wsTree = useMemo(() => buildWorkspaceTreeIndex(allWorkspaces || []), [allWorkspaces]);
 
   const columnOptions = useMemo(() => {
     const optionsMap: Record<string, {label: string, value: string}[]> = {};
@@ -706,6 +737,61 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
         optionsMap[fieldId] = Array.from(namesSet)
           .sort((a, b) => a.localeCompare(b))
           .map((name) => ({ label: name, value: name }));
+        return;
+      }
+
+      if (key === "due_date") {
+        const dateStrings = new Set<string>();
+        tasks.forEach((t) => {
+          if (t.end_date) {
+            const formatted = formatDisplayDate(t.end_date, "");
+            if (formatted) dateStrings.add(formatted);
+          }
+        });
+        optionsMap[fieldId] = [
+          { label: "Overdue", value: "__OVERDUE__" },
+          { label: "Due today", value: "__TODAY__" },
+          { label: "Due in next 7 days", value: "__NEXT7__" },
+          { label: "Extended dates", value: "__EXTENDED__" },
+          { label: "No due date", value: "__NONE__" },
+          ...Array.from(dateStrings)
+            .sort((a, b) => a.localeCompare(b))
+            .map((d) => ({ label: d, value: d })),
+        ];
+        return;
+      }
+
+      if (key === "sub_workspace") {
+        const wsCol = visibleColumns.find(c => c.field_key === "workspace") || combinedFields.find(c => c.field_key === "workspace");
+        const wsFieldId = (wsCol as any)?.field_id || "workspace";
+        const selectedWsNames = columnFilters[wsFieldId] || [];
+        const topWsIds = selectedWorkspaceIds.length > 0 ? selectedWorkspaceIds : (selectedWorkspaceId ? [selectedWorkspaceId] : []);
+        const expandedTopIds = topWsIds.length > 0 ? wsTree.expandSelectedIds(topWsIds) : null;
+
+        const scopedTasks = tasks.filter(t => {
+          if (selectedWsNames.length > 0) {
+            const wsLabel = String(t.workspace?.name || t.workspace?.code || "").trim();
+            if (!selectedWsNames.includes(wsLabel)) return false;
+          }
+          if (expandedTopIds) {
+            const ancestors: string[] = Array.isArray((t as any).workspace_ancestor_ids) ? (t as any).workspace_ancestor_ids : [];
+            const ok = expandedTopIds.has(t.workspace_id) ||
+              (t.workspace?.id && expandedTopIds.has(t.workspace.id)) ||
+              (t.sub_workspace?.id && expandedTopIds.has(t.sub_workspace.id)) ||
+              ancestors.some(aid => topWsIds.includes(aid));
+            if (!ok) return false;
+          }
+          return true;
+        });
+
+        const subVals = new Set<string>();
+        scopedTasks.forEach(t => {
+          const sn = getSubWorkspaceName(t);
+          if (sn) subVals.add(sn);
+        });
+        optionsMap[fieldId] = Array.from(subVals)
+          .sort((a, b) => a.localeCompare(b))
+          .map(v => ({ label: v, value: v }));
         return;
       }
 
@@ -767,7 +853,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
     });
 
     return optionsMap;
-  }, [tasks, visibleColumns, departments, masterStatuses, allWorkspaces, masterPriorities, masterAssignees]);
+  }, [tasks, visibleColumns, combinedFields, columnFilters, selectedWorkspaceIds, selectedWorkspaceId, wsTree, departments, masterStatuses, allWorkspaces, masterPriorities, masterAssignees]);
 
   useEffect(() => {
     fetchWorkspaces().then(ws => setAllWorkspaces(ws)).catch(console.error);
@@ -782,8 +868,6 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
     });
     return Array.from(map.values()) as any[];
   }, [initialTasks]);
-
-  const wsTree = useMemo(() => buildWorkspaceTreeIndex(allWorkspaces || []), [allWorkspaces]);
 
   const rootWorkspaces = useMemo(() => {
     return (allWorkspaces || []).filter((w: any) => !w.parent_workspace_id);
@@ -1049,8 +1133,8 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
 
       if (showEscalatedOnly) {
         const sName = t.status?.name?.toLowerCase() || "";
-        const isStatusEscalated = sName.includes("escalat") || sName.includes("block");
-        const isResolved = sName.includes("resolv") || sName.includes("done") || t.status?.is_closed;
+        const isStatusEscalated = sName.includes("escalat") || sName.includes("block") || Number(t.active_escalations_count || 0) > 0;
+        const isResolved = isTaskCompleted(t);
         
         let isOverdue = false;
         if (!isResolved && t.end_date) {
@@ -1094,6 +1178,23 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
         if (key === "executors") {
           const executorNames = (t.executors || []).map((u: any) => u.full_name || u.name).filter(Boolean);
           if (!filterVals.some(fv => executorNames.includes(fv))) return false;
+          continue;
+        }
+        if (key === "due_date") {
+          const completed = isTaskCompleted(t);
+          const state = dueState(t.end_date, { done: completed });
+          const days = daysFromToday(t.end_date);
+          const formatted = t.end_date ? formatDisplayDate(t.end_date, "") : "";
+          const isExtended = Boolean(extractDateExtension(t)?.isExtended);
+          const matchesDue = filterVals.some((fv) => {
+            if (fv === "__OVERDUE__") return state === "overdue";
+            if (fv === "__TODAY__") return state === "today";
+            if (fv === "__NEXT7__") return !completed && days !== null && days >= 0 && days <= 7;
+            if (fv === "__EXTENDED__") return isExtended;
+            if (fv === "__NONE__") return !t.end_date;
+            return formatted !== "" && formatted === fv;
+          });
+          if (!matchesDue) return false;
           continue;
         }
         if (key === "reviewers" || key === "watchers") {
@@ -2276,9 +2377,26 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
 
                     {/* Title & Attachment */}
                     <div>
+                      <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                        <AppBadge size="sm" variant={task.parent_task_id ? "accent" : "neutral"}>
+                          {task.parent_task_id ? "Subtask" : "Main task"}
+                        </AppBadge>
+                        {Number(task.active_escalations_count || 0) > 0 && (
+                          <AppBadge size="sm" variant="danger">Escalated</AppBadge>
+                        )}
+                      </div>
                       <h3 className="line-clamp-2 text-[14px] font-semibold text-foreground">
                         {task.title || 'Untitled task'}
                       </h3>
+                      {task.parent_task_id && (
+                        <Link
+                          href={`/tasks/${task.parent_task_id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="mt-1 inline-block text-[11.5px] font-medium text-accent-soft-text hover:underline"
+                        >
+                          ↳ Parent: {task.parent_task?.code ? `${task.parent_task.code} · ` : ""}{task.parent_task?.title || "Open parent task"}
+                        </Link>
+                      )}
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-muted">
                         <span className="max-w-[140px] truncate text-subtle">{wsName}</span>
                         {subName !== '—' && (
@@ -2400,8 +2518,30 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                             );
                             case "title_description": return (
                               <AppTableCell className="text-left">
-                                <div className="flex items-center gap-2 max-w-[320px] md:max-w-none">
-                                  <div className="min-w-0 flex-1 whitespace-normal break-words text-[13.5px] font-medium leading-snug text-foreground" title={task.title || ''}>{task.title || '—'}</div>
+                                <div className="flex items-start gap-2 max-w-[340px] md:max-w-none">
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <AppBadge size="sm" variant={task.parent_task_id ? "accent" : "neutral"}>
+                                        {task.parent_task_id ? "Subtask" : "Main task"}
+                                      </AppBadge>
+                                      {Number(task.active_escalations_count || 0) > 0 && (
+                                        <AppBadge size="sm" variant="danger">Escalated</AppBadge>
+                                      )}
+                                      {Number(task.pending_extensions_count || 0) > 0 && (
+                                        <AppBadge size="sm" variant="warning">Ext. pending</AppBadge>
+                                      )}
+                                    </div>
+                                    <div className="mt-0.5 whitespace-normal break-words text-[13.5px] font-medium leading-snug text-foreground" title={task.title || ''}>{task.title || '—'}</div>
+                                    {task.parent_task_id && (
+                                      <Link
+                                        href={`/tasks/${task.parent_task_id}`}
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="mt-0.5 inline-block text-[11.5px] font-medium text-accent-soft-text hover:underline"
+                                      >
+                                        ↳ Parent: {task.parent_task?.code ? `${task.parent_task.code} · ` : ""}{task.parent_task?.title || "Open parent task"}
+                                      </Link>
+                                    )}
+                                  </div>
                                   {task.attachmentCount > 0 && (
                                     <div className="flex shrink-0 items-center justify-center rounded px-1 py-0.5 text-muted" title={`${task.attachmentCount} attachment(s)`}>
                                       <Paperclip className="h-3.5 w-3.5" aria-label={`${task.attachmentCount} attachment(s)`} />
@@ -2488,7 +2628,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                               </AppTableCell>
                             );
                             case "due_date": return (
-                              <AppTableCell className="whitespace-nowrap px-3"><DueDateCell value={task.end_date} done={isTaskCompleted(task)} extension={extractDateExtension(task)} /></AppTableCell>
+                              <AppTableCell className="overflow-hidden px-3"><DueDateCell value={task.end_date} done={isTaskCompleted(task)} extension={extractDateExtension(task)} /></AppTableCell>
                             );
                             case "status": return (
                               <AppTableCell className="px-3">
@@ -2545,7 +2685,14 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                             <AppTableCell className="px-3">
                               {(() => {
                                 const a = Array.isArray(task.assignee) ? task.assignee[0] : task.assignee;
-                                return <UserCell name={a?.full_name} photo={a?.profile_photo} />;
+                                return (
+                                  <UserCell
+                                    name={a?.full_name}
+                                    photo={a?.profile_photo}
+                                    subtitle={a?.is_active === false ? "Inactive user" : undefined}
+                                    emptyLabel={(task.executors?.length || 0) > 0 ? "Unassigned (No owner)" : "Unassigned"}
+                                  />
+                                );
                               })()}
                             </AppTableCell>
                           );

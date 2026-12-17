@@ -1847,11 +1847,6 @@ export async function updateWorkspace(id: string, formData: any) {
                 .delete()
                 .in("task_id", wsTaskIds)
                 .in("user_id", removedUserIds),
-              supabaseAdmin
-                .from("tasks")
-                .update({ assigned_to: null, updated_at: new Date().toISOString() })
-                .in("id", wsTaskIds)
-                .in("assigned_to", removedUserIds)
             ]);
           }
         } catch (cascadeErr) {
@@ -2148,7 +2143,7 @@ export async function fetchTasksByWorkspace(workspaceId: string, includeDescenda
       });
       let userMap: Record<string, any> = {};
       if (userIds.size > 0) {
-        const { data: usersData } = await supabaseAdmin.from("user_master").select("id, full_name, profile_photo, manager_id").in("id", Array.from(userIds));
+        const { data: usersData } = await supabaseAdmin.from("user_master").select("id, full_name, profile_photo, manager_id, is_active, is_deleted").in("id", Array.from(userIds));
         if (usersData) usersData.forEach((u: any) => userMap[u.id] = u);
       }
 
@@ -2326,14 +2321,16 @@ export async function fetchAllTasks(timings?: Record<string, number>) {
       return { data: res.flatMap((r: any) => r.data || []) };
     };
 
-    const [pWsRes, usersRes, checklistsData, attachmentsData, commentsData] = await Promise.all([
+    const [pWsRes, usersRes, checklistsData, attachmentsData, commentsData, escalationsData, extReqData] = await Promise.all([
       supabaseAdmin.from("workspaces").select("id, name:workspace_name, code:workspace_code, parent_workspace_id").eq("is_deleted", false),
       userIds.size > 0
-        ? supabaseAdmin.from("user_master").select("id, full_name, profile_photo, manager_id").in("id", Array.from(userIds))
+        ? supabaseAdmin.from("user_master").select("id, full_name, profile_photo, manager_id, is_active, is_deleted").in("id", Array.from(userIds))
         : Promise.resolve({ data: [] as any[] }),
       byTask("task_checklists", "task_id, is_completed"),
       byTask("task_attachments", "task_id"),
       byTask("task_comments", "task_id"),
+      byTask("task_escalations", "task_id, status").catch(() => ({ data: [] as any[] })),
+      byTask("task_due_extension_requests", "task_id, status").catch(() => ({ data: [] as any[] })),
     ]);
     mark("details");
 
@@ -2351,6 +2348,45 @@ export async function fetchAllTasks(timings?: Record<string, number>) {
     const commentCountMap: Record<string, number> = {};
     if (commentsData.data) commentsData.data.forEach((c: any) => { commentCountMap[c.task_id] = (commentCountMap[c.task_id] || 0) + 1; });
 
+    const activeEscalationsMap: Record<string, number> = {};
+    if ((escalationsData as any)?.data) {
+      (escalationsData as any).data.forEach((e: any) => {
+        if (e.status !== "Resolved") {
+          activeEscalationsMap[e.task_id] = (activeEscalationsMap[e.task_id] || 0) + 1;
+        }
+      });
+    }
+
+    const pendingExtMap: Record<string, number> = {};
+    if ((extReqData as any)?.data) {
+      (extReqData as any).data.forEach((r: any) => {
+        if (r.status === "Pending") {
+          pendingExtMap[r.task_id] = (pendingExtMap[r.task_id] || 0) + 1;
+        }
+      });
+    }
+
+    const parentTaskMap: Record<string, { id: string; title: string; code: string }> = {};
+    allTasks.forEach((t: any) => {
+      parentTaskMap[t.id] = { id: t.id, title: t.title || t.subject, code: t.task_code || "" };
+    });
+    const missingParentIds = Array.from(
+      new Set(
+        allTasks
+          .map((t: any) => t.parent_task_id)
+          .filter((pid: any) => Boolean(pid) && !parentTaskMap[pid])
+      )
+    );
+    if (missingParentIds.length > 0) {
+      const { data: missingParents } = await supabaseAdmin
+        .from("tasks")
+        .select("id, subject, task_code")
+        .in("id", missingParentIds);
+      (missingParents || []).forEach((p: any) => {
+        parentTaskMap[p.id] = { id: p.id, title: p.subject, code: p.task_code || "" };
+      });
+    }
+
     allTasks.forEach((t: any) => {
       applyFullTaskWorkspaceHierarchy(t, wsTree);
 
@@ -2359,6 +2395,11 @@ export async function fetchAllTasks(timings?: Record<string, number>) {
       t.checklists = checklistMap[t.id] || [];
       t.attachmentCount = attachmentCountMap[t.id] || 0;
       t.commentCount = commentCountMap[t.id] || 0;
+      t.active_escalations_count = activeEscalationsMap[t.id] || 0;
+      t.pending_extensions_count = pendingExtMap[t.id] || 0;
+      if (t.parent_task_id && parentTaskMap[t.parent_task_id]) {
+        t.parent_task = parentTaskMap[t.parent_task_id];
+      }
 
       t.creator = userMap[t.created_by] || null;
       t.assignee = userMap[t.assigned_to] || null;

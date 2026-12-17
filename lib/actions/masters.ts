@@ -482,7 +482,11 @@ export async function executeMasterMutation(table: string, payload: any, action:
       console.warn("[executeMasterMutation] Ancillary log skipped:", ancillaryErr);
     }
 
+    mastersCacheByScope.clear();
     revalidatePath("/masters");
+    revalidatePath("/workspaces/tasks");
+    revalidatePath("/workspaces");
+    revalidatePath("/tasks");
     return { success: true, data: { id: recordId } };
   } catch (err: any) {
     return { success: false, error: err.message || JSON.stringify(err) };

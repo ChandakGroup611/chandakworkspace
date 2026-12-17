@@ -22,8 +22,14 @@ import {
   initializeTaskAttachmentUpload, createTaskAttachment, renameTaskAttachment, deleteTaskAttachment,
   getTaskComments, addTaskRemark, getTaskStatuses,
   getTaskChecklists, getTaskAttachments, executeTaskBatchOperation,
-  stopTaskRecurrence, extendTaskDueDate
+  stopTaskRecurrence, extendTaskDueDate, decideTaskDueExtensionAction
 } from "@/lib/actions/tasks";
+import {
+  getTaskGovernanceStateAction,
+  escalateTaskToLeaderAction,
+  resolveTaskEscalationAction,
+  type TaskExtensionPolicy,
+} from "@/lib/actions/task-governance";
 import { validateFileSecurity } from "@/lib/security/file-guard";
 import { createClient as createBrowserClient } from "@/utils/supabase/client";
 import { toggleChecklistItem } from "@/lib/actions/workspaces";
@@ -190,6 +196,40 @@ export default function TaskExecutionController({
   const [extendDueDateValue, setExtendDueDateValue] = useState("");
   const [extendReason, setExtendReason] = useState("");
   const [extendingSubmitting, setExtendingSubmitting] = useState(false);
+
+  const [govState, setGovState] = useState<{
+    policy: TaskExtensionPolicy;
+    tlUser: { id: string; full_name: string } | null;
+    headUser: { id: string; full_name: string } | null;
+    extensionRequests: any[];
+    escalations: any[];
+  } | null>(null);
+  const [escModalOpen, setEscModalOpen] = useState(false);
+  const [escLevel, setEscLevel] = useState<"TL" | "HEAD">("TL");
+  const [escReason, setEscReason] = useState("");
+  const [escSubmitting, setEscSubmitting] = useState(false);
+  const [decidingExtId, setDecidingExtId] = useState<string | null>(null);
+  const [resolvingEscId, setResolvingEscId] = useState<string | null>(null);
+
+  const loadGovState = () => {
+    getTaskGovernanceStateAction(taskId)
+      .then((res) => {
+        if (res && res.ok) {
+          setGovState({
+            policy: res.policy!,
+            tlUser: res.tlUser || null,
+            headUser: res.headUser || null,
+            extensionRequests: res.extensionRequests || [],
+            escalations: res.escalations || [],
+          });
+        }
+      })
+      .catch(console.error);
+  };
+
+  useEffect(() => {
+    loadGovState();
+  }, [taskId]);
 
   useEffect(() => {
     if (task?.subtasks) {
@@ -1300,9 +1340,15 @@ export default function TaskExecutionController({
   const canDeleteTask = !readOnly && !effectivelyFrozenForUser && (isSuperAdmin || isTaskAssignee || Boolean(task.workspace?.workspace_owner_id && task.workspace.workspace_owner_id === currentUid)) && canDelete;
 
   // Status stage calculations (Decision D1, D2, D3)
-  const isClosedTask = Boolean(task.status?.is_closed || task.status?.is_terminal);
   const curCode = (task.status?.code || task.status?.status_code || currentStatusCode || '').toUpperCase();
   const curName = (task.status?.name || task.status?.status_name || '').toUpperCase();
+  const isClosedTask = Boolean(
+    task.status?.is_closed ||
+    task.status?.is_terminal ||
+    ["CLOSED", "DONE", "COMPLETED", "RESOLVED", "ACTION NOT REQUIRED", "ACTION CANNOT BE DONE", "NOT APPLICABLE", "CANCELLED"].some(
+      (k) => curCode.includes(k) || curName.includes(k)
+    )
+  );
 
   const isReviewStage = !isClosedTask && (curCode === 'NEED TO CHECK' || curName === 'NEED TO CHECK' || curCode === 'RESOLVED' || curCode === 'ST_RESOLVED' || curName === 'RESOLVED');
   const isInProgressStage = !isClosedTask && !isReviewStage && (curCode.includes('INPROGRESS') || curCode.includes('IN PROGRESS') || curCode === 'ST_IN_PROGRESS' || curName.includes('IN PROGRESS'));
@@ -1511,9 +1557,21 @@ export default function TaskExecutionController({
             <nav aria-label="Task navigation" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
               <TaskBackButton
                 fallbackHref={task.parent_task_id ? `/tasks/${task.parent_task_id}` : (task.sub_workspace_id ? `/workspaces/tasks?workspaceId=${task.sub_workspace_id}` : (task.workspace_id ? `/workspaces/tasks?workspaceId=${task.workspace_id}` : "/workspaces"))}
-                label={`Back to ${task.parent_task_id ? "parent task" : "task list"}`}
+                forceHref={Boolean(task.parent_task_id)}
+                label={task.parent_task_id ? `Back to parent task${task.parent_task?.code ? ` (${task.parent_task.code})` : ""}` : "Back to task list"}
                 className="inline-flex items-center gap-1.5 font-medium text-accent-soft-text hover:underline"
               />
+              {task.parent_task_id && (
+                <>
+                  <span aria-hidden className="text-muted">/</span>
+                  <Link
+                    href={task.sub_workspace_id ? `/workspaces/tasks?workspaceId=${task.sub_workspace_id}` : (task.workspace_id ? `/workspaces/tasks?workspaceId=${task.workspace_id}` : "/workspaces/tasks")}
+                    className="font-medium text-muted transition-colors hover:text-foreground"
+                  >
+                    All tasks
+                  </Link>
+                </>
+              )}
               <span aria-hidden className="text-muted">/</span>
               <Link
                 href={`/workspaces?${new URLSearchParams({
@@ -1528,6 +1586,17 @@ export default function TaskExecutionController({
             </nav>
           )}
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2 empty:hidden max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-[var(--z-mobile-nav)] max-sm:m-0 max-sm:flex-wrap max-sm:justify-between max-sm:border-t max-sm:border-border max-sm:bg-surface max-sm:px-3 max-sm:pt-2.5 max-sm:pb-[calc(10px+env(safe-area-inset-bottom))] max-sm:shadow-[0_-6px_24px_rgba(16,24,40,0.10)] max-sm:[&>*:last-child]:flex-1 max-sm:[&>*:last-child]:min-h-11">
+                    {canAddRemark && !isClosedTask && (
+                      <AppButton
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setEscModalOpen(true)}
+                        disabled={actionLoading}
+                        leftIcon={<ShieldAlert className="h-4 w-4 text-danger-text" />}
+                      >
+                        Escalate
+                      </AppButton>
+                    )}
                     {canTransferTask && (
                       <AppButton
                         variant="secondary"
@@ -1698,6 +1767,155 @@ export default function TaskExecutionController({
                     )}
                 </div>
               )}
+
+              {/* Escalation Banners (Point 9) */}
+              {govState?.escalations?.filter((e) => e.status !== "Resolved").map((esc) => {
+                const canResolveEsc = isSuperAdmin || esc.escalated_to === currentUid || esc.escalated_by === currentUid;
+                return (
+                  <div key={esc.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-danger-border bg-danger-soft/45 px-3.5 py-2.5 text-xs">
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="font-semibold text-danger-text flex flex-wrap items-center gap-1.5">
+                        <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                        <span>
+                          Escalated to {esc.escalation_level === "HEAD" ? "Dept Head" : "TL"} ({esc.escalated_to_name || "Leader"}) · {esc.status}
+                        </span>
+                      </div>
+                      <p className="text-foreground">
+                        <span className="text-muted">By {esc.escalated_by_name}:</span> {esc.reason}
+                      </p>
+                    </div>
+                    {canResolveEsc && (
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        {esc.status === "Open" && (
+                          <AppButton
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={resolvingEscId === esc.id}
+                            onClick={async () => {
+                              setResolvingEscId(esc.id);
+                              try {
+                                const r = await resolveTaskEscalationAction({ escalationId: esc.id, status: "Acknowledged" });
+                                if (!r.ok) toast.error(r.error || "Failed to acknowledge");
+                                else {
+                                  toast.success("Escalation acknowledged");
+                                  loadGovState();
+                                  setTimelineRefreshKey((k) => k + 1);
+                                }
+                              } finally {
+                                setResolvingEscId(null);
+                              }
+                            }}
+                          >
+                            Acknowledge
+                          </AppButton>
+                        )}
+                        <AppButton
+                          type="button"
+                          size="sm"
+                          variant="primary"
+                          disabled={resolvingEscId === esc.id}
+                          onClick={async () => {
+                            setResolvingEscId(esc.id);
+                            try {
+                              const r = await resolveTaskEscalationAction({ escalationId: esc.id, status: "Resolved" });
+                              if (!r.ok) toast.error(r.error || "Failed to resolve escalation");
+                              else {
+                                toast.success("Escalation marked resolved");
+                                loadGovState();
+                                setTimelineRefreshKey((k) => k + 1);
+                              }
+                            } finally {
+                              setResolvingEscId(null);
+                            }
+                          }}
+                        >
+                          Mark resolved
+                        </AppButton>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              {/* Pending Due-Date Extension Approval Banner (Point 8) */}
+              {govState?.extensionRequests?.filter((r) => r.status === "Pending").map((req) => {
+                const canDecide = isSuperAdmin || req.approver_id === currentUid;
+                return (
+                  <div key={req.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning-border bg-warning-soft/50 px-3.5 py-2.5 text-xs">
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="font-semibold text-warning-text flex flex-wrap items-center gap-1.5">
+                        <Clock className="h-3.5 w-3.5 shrink-0" />
+                        <span>
+                          Due-date extension pending {req.approval_tier === "MANAGER" ? "Manager" : "TL"} approval ({req.approver_name || "Approver"})
+                        </span>
+                      </div>
+                      <p className="text-foreground">
+                        {req.requester_name} requested <strong>+{req.extension_days}d</strong> → <strong>{formatDate(req.requested_end_date)}</strong>
+                        {req.reason ? <span className="text-muted"> · “{req.reason}”</span> : null}
+                      </p>
+                    </div>
+                    {canDecide && (
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <AppButton
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={decidingExtId === req.id}
+                          onClick={async () => {
+                            setDecidingExtId(req.id);
+                            try {
+                              const res = await decideTaskDueExtensionAction({ requestId: req.id, decision: "Rejected" });
+                              if (res.error) toast.error(res.error);
+                              else {
+                                toast.success("Extension request rejected");
+                                loadGovState();
+                                setTimelineRefreshKey((k) => k + 1);
+                              }
+                            } finally {
+                              setDecidingExtId(null);
+                            }
+                          }}
+                        >
+                          Reject
+                        </AppButton>
+                        <AppButton
+                          type="button"
+                          size="sm"
+                          variant="primary"
+                          disabled={decidingExtId === req.id}
+                          onClick={async () => {
+                            setDecidingExtId(req.id);
+                            try {
+                              const res = await decideTaskDueExtensionAction({ requestId: req.id, decision: "Approved" });
+                              if (res.error) toast.error(res.error);
+                              else {
+                                if (res.task) {
+                                  setTask((prev: any) => ({ ...prev, ...res.task }));
+                                  savedDatesRef.current = {
+                                    start_date: res.task.start_date ?? null,
+                                    end_date: res.task.end_date ?? null,
+                                  };
+                                }
+                                toast.success("Due-date extension approved");
+                                loadGovState();
+                                setTimelineRefreshKey((k) => k + 1);
+                                router.refresh();
+                                if (onUpdate) onUpdate();
+                              }
+                            } finally {
+                              setDecidingExtId(null);
+                            }
+                          }}
+                        >
+                          Approve
+                        </AppButton>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
               {readOnly || !canEditCore ? (
                 <h1 className="w-full whitespace-normal break-words text-[21px] font-bold leading-snug tracking-[-0.015em] text-heading sm:text-[26px]">{task.title || task.subject}</h1>
               ) : (
@@ -2652,11 +2870,18 @@ export default function TaskExecutionController({
                               </div>
                             )}
                             <span className="truncate text-[13.5px] text-foreground">{a.full_name}</span>
+                            {a.is_active === false && (
+                              <span className="shrink-0 rounded bg-sunken px-1.5 py-0.5 text-[10.5px] font-medium text-muted">
+                                Inactive
+                              </span>
+                            )}
                           </>
                         );
                       })()
                     ) : (
-                      <span className="text-muted">Unassigned</span>
+                      <span className="text-muted text-[13px]">
+                        {explicitExecutors.length > 0 ? "Unassigned (No primary owner)" : "Unassigned"}
+                      </span>
                     )}
                   </div>
                 </div>
@@ -2959,11 +3184,35 @@ export default function TaskExecutionController({
                                 className="h-8 w-full rounded-md border border-border bg-surface px-2.5 text-xs text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ring"
                               />
                             </div>
-                            {previewDaysAdded !== null && (
-                              <div className="text-[11px] font-medium text-warning-text tabular-nums">
-                                Will extend by +{previewDaysAdded} {previewDaysAdded === 1 ? "day" : "days"} vs original ({displayOrigEndDate ? formatDate(displayOrigEndDate) : "today"})
-                              </div>
-                            )}
+                            {previewDaysAdded !== null && (() => {
+                              const pol = govState?.policy || {
+                                self_extend_max_days: 2,
+                                tl_approval_max_days: 5,
+                                manager_approval_min_days: 10,
+                                mid_tier_approver: "MANAGER" as const,
+                                super_admin_can_direct_extend: true,
+                              };
+                              const deltaDays = Math.max(0, diffDaysCalendar(toISTDateString(task.end_date) || todayStr, extendDueDateValue) ?? previewDaysAdded);
+                              let routeText = `≤ ${pol.self_extend_max_days}d: Self-extends immediately`;
+                              if (!(isSuperAdmin && pol.super_admin_can_direct_extend)) {
+                                if (deltaDays > pol.self_extend_max_days && deltaDays <= pol.tl_approval_max_days) {
+                                  routeText = `Routes to TL approval (${govState?.tlUser?.full_name || "Reporting Manager"})`;
+                                } else if (deltaDays > pol.tl_approval_max_days) {
+                                  const needMgr = deltaDays > pol.manager_approval_min_days || pol.mid_tier_approver === "MANAGER";
+                                  routeText = needMgr
+                                    ? `Routes to Manager approval (${govState?.headUser?.full_name || "Dept Head"})`
+                                    : `Routes to TL approval (${govState?.tlUser?.full_name || "Reporting Manager"})`;
+                                }
+                              }
+                              return (
+                                <div className="space-y-0.5 text-[11px] font-medium text-warning-text tabular-nums">
+                                  <div>
+                                    Will extend by +{previewDaysAdded} {previewDaysAdded === 1 ? "day" : "days"} vs original ({displayOrigEndDate ? formatDate(displayOrigEndDate) : "today"})
+                                  </div>
+                                  <div className="text-foreground/80">{routeText}</div>
+                                </div>
+                              );
+                            })()}
                             <div className="flex items-center justify-end gap-1.5 pt-1">
                               <AppButton
                                 type="button"
@@ -2995,6 +3244,15 @@ export default function TaskExecutionController({
                                       toast.error(res.error);
                                       return;
                                     }
+                                    if (res?.pendingApproval) {
+                                      toast.info(`Extension request sent for ${res.tier === "MANAGER" ? "Manager" : "TL"} approval (${res.approverName || "Approver"}).`);
+                                      setIsExtendingDate(false);
+                                      setExtendDueDateValue("");
+                                      setExtendReason("");
+                                      loadGovState();
+                                      setTimelineRefreshKey((k) => k + 1);
+                                      return;
+                                    }
                                     if (res?.task) {
                                       setTask((prev: any) => ({ ...prev, ...res.task }));
                                       savedDatesRef.current = {
@@ -3005,6 +3263,7 @@ export default function TaskExecutionController({
                                     setIsExtendingDate(false);
                                     setExtendDueDateValue("");
                                     setExtendReason("");
+                                    loadGovState();
                                     setTimelineRefreshKey((k) => k + 1);
                                     toast.success("Due date extended");
                                     router.refresh();
@@ -3014,7 +3273,7 @@ export default function TaskExecutionController({
                                   }
                                 }}
                               >
-                                {extendingSubmitting ? "Saving…" : "Extend date"}
+                                {extendingSubmitting ? "Submitting…" : "Submit extension"}
                               </AppButton>
                             </div>
                           </div>
@@ -3642,6 +3901,121 @@ export default function TaskExecutionController({
             onClose={() => setIsAddingSubtask(false)}
             onSuccess={handleSubtaskCreated}
           />
+        )}
+
+        {/* Escalate to TL / Dept Head Modal (Point 9) */}
+        {escModalOpen && (
+          <div
+            className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4"
+            style={{ background: "color-mix(in srgb, var(--foreground) 45%, transparent)" }}
+            onClick={() => !escSubmitting && setEscModalOpen(false)}
+          >
+            <div
+              className="w-full max-w-md rounded-xl border border-border bg-surface p-5 shadow-2xl space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-[15px] font-semibold text-foreground flex items-center gap-2">
+                    <ShieldAlert className="h-4 w-4 text-danger-text" />
+                    <span>Escalate to TL / Head</span>
+                  </h3>
+                  <p className="text-xs text-muted mt-0.5">
+                    Notify your Team Lead or Department Head for urgent intervention.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close escalate modal"
+                  onClick={() => setEscModalOpen(false)}
+                  className="h-8 w-8 rounded-md border border-border flex items-center justify-center hover:bg-sunken"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEscLevel("TL")}
+                  className={`rounded-lg border p-2.5 text-left text-xs transition-colors ${
+                    escLevel === "TL" ? "border-primary bg-accent-soft/40" : "border-border hover:bg-sunken"
+                  }`}
+                >
+                  <div className="font-semibold text-foreground">Reporting TL</div>
+                  <div className="text-[11px] text-muted truncate mt-0.5">
+                    {govState?.tlUser?.full_name || "Reporting Manager"}
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEscLevel("HEAD")}
+                  className={`rounded-lg border p-2.5 text-left text-xs transition-colors ${
+                    escLevel === "HEAD" ? "border-primary bg-accent-soft/40" : "border-border hover:bg-sunken"
+                  }`}
+                >
+                  <div className="font-semibold text-foreground">Department Head</div>
+                  <div className="text-[11px] text-muted truncate mt-0.5">
+                    {govState?.headUser?.full_name || "Dept Head / Owner"}
+                  </div>
+                </button>
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-xs font-medium text-foreground">
+                  Reason for intervention <span className="text-danger-text">*</span>
+                </label>
+                <textarea
+                  rows={3}
+                  value={escReason}
+                  onChange={(e) => setEscReason(e.target.value)}
+                  placeholder="Describe blocker, dependency, or approval needed to complete this work…"
+                  className="w-full rounded-md border border-border bg-surface px-3 py-2 text-xs text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ring"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <AppButton
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={escSubmitting}
+                  onClick={() => setEscModalOpen(false)}
+                >
+                  Cancel
+                </AppButton>
+                <AppButton
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  disabled={escSubmitting || escReason.trim().length < 3}
+                  onClick={async () => {
+                    setEscSubmitting(true);
+                    try {
+                      const res = await escalateTaskToLeaderAction({
+                        taskId: task.id,
+                        level: escLevel,
+                        reason: escReason,
+                      });
+                      if (!res.ok) {
+                        toast.error(res.error || "Failed to escalate task");
+                        return;
+                      }
+                      toast.success(`Escalated to ${res.escalation?.escalated_to_name || escLevel}`);
+                      setEscModalOpen(false);
+                      setEscReason("");
+                      loadGovState();
+                      setTimelineRefreshKey((k) => k + 1);
+                    } finally {
+                      setEscSubmitting(false);
+                    }
+                  }}
+                >
+                  {escSubmitting ? "Escalating…" : "Send Escalation"}
+                </AppButton>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </ExperienceProvider>

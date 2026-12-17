@@ -54,6 +54,10 @@ import { SystemMasterBulkImportModal } from "@/components/masters/SystemMasterBu
 
 // List of all master tables mapped to labels and icons
 const MASTER_TABLES = [
+  // ── WORKSPACE TASKS Category (Global Task Masters synced with /workspaces/tasks) ──
+  { id: "task_master_priorities", table: "priority_master", scopeId: null, scopeType: "TASK", label: "Task Priorities", category: "WORKSPACE TASKS", icon: Hash, desc: "Global priorities synced directly with Workspace Tasks", parentTable: null, parentKey: null, parentRequired: false },
+  { id: "task_workflow_states", table: "status_master", scopeId: null, scopeType: "TASK", label: "Task Statuses", category: "WORKSPACE TASKS", icon: Activity, desc: "Global statuses synced directly with Workspace Tasks & Subtasks", parentTable: null, parentKey: null, parentRequired: false },
+
   // ── IT INFRA Category (Tier 1) ──
   { id: "infra_issue_types", table: "issue_types", scopeId: "e1f8e8e8-e1e1-4e1e-a1e1-e1e1e1e1e1e1", label: "Issue Type", category: "IT INFRA", icon: Activity, desc: "Infra fault types and support requests", parentTable: null, parentKey: null, parentRequired: false },
   { id: "infra_issue_subtypes", table: "issue_subtypes", scopeId: "e1f8e8e8-e1e1-4e1e-a1e1-e1e1e1e1e1e1", label: "Issue Sub Type", category: "IT INFRA", icon: FileText, desc: "Specific infra problem details", parentTable: "issue_types", parentKey: "issue_type_id", parentRequired: true },
@@ -178,6 +182,11 @@ function MastersPageContent() {
       // Apply scope filtering if defined for this tab
       if (currentConfig.scopeId !== null && currentConfig.scopeId !== undefined) {
         query = query.eq('scope_id', currentConfig.scopeId);
+      } else if ((currentConfig as any).scopeType) {
+        query = query.is('scope_id', null);
+        if (currentConfig.table === "status_master") {
+          query = query.eq('scope_type', (currentConfig as any).scopeType);
+        }
       }
 
       const { data, error } = await query.order('created_at', { ascending: false });
@@ -414,9 +423,17 @@ function MastersPageContent() {
       payload.asset_tag = formAssetTag.trim().toUpperCase() || `TAG-${Date.now().toString().slice(-6)}`;
       payload.status = "OPERATIONAL";
     }
+    if (currentConfig.table === "priority_master" && (currentConfig as any).scopeType === "TASK") {
+      payload.scope_id = null;
+      payload.scope_type = "TASK";
+    }
     if (currentConfig.table === "status_master") {
       // Automap module and scope_type based on the Operational Governance Scope selected
-      if (formScopeId === 'e1f8e8e8-e1e1-4e1e-a1e1-e1e1e1e1e1e1') {
+      if ((currentConfig as any).scopeType === "TASK") {
+        payload.scope_id = null;
+        payload.module = 'workspaces';
+        payload.scope_type = 'TASK';
+      } else if (formScopeId === 'e1f8e8e8-e1e1-4e1e-a1e1-e1e1e1e1e1e1') {
         payload.module = 'infra';
         payload.scope_type = 'INFRA';
       } else if (formScopeId === 'e2f8e8e8-e2e2-4e2e-a2e2-e2e2e2e2e2e2') {
@@ -611,6 +628,7 @@ function MastersPageContent() {
           <div className="p-1 rounded-lg grid grid-cols-3 sm:grid-cols-6 gap-1 text-xs font-semibold tracking-tight bg-sunken text-muted">
             {[
               { id: "ALL", label: "All" },
+              { id: "WORKSPACE TASKS", label: "Tasks" },
               { id: "IT INFRA", label: "IT Infra" },
               { id: "ERP", label: "Software" },
               { id: "FLEET", label: "Fleet" },
@@ -669,6 +687,7 @@ function MastersPageContent() {
             }`}>
               {[
                 { id: "ALL", label: "All configs" },
+                { id: "WORKSPACE TASKS", label: "Tasks" },
                 { id: "IT INFRA", label: "IT Infra" },
                 { id: "ERP", label: "Software" },
                 { id: "FLEET", label: "Fleet" },
@@ -701,7 +720,7 @@ function MastersPageContent() {
             </div>
 
             <div className="flex-1 overflow-y-auto pr-1 scrollbar-thin">
-              {(["IT INFRA", "ERP", "FLEET", "USERS", "OTHERS"] as const).map((groupCategory) => {
+              {(["WORKSPACE TASKS", "IT INFRA", "ERP", "FLEET", "USERS", "OTHERS"] as const).map((groupCategory) => {
                 // If activeCategoryFilter is not "ALL", only show the requested tier
                 if (activeCategoryFilter !== "ALL" && groupCategory !== activeCategoryFilter) return null;
 

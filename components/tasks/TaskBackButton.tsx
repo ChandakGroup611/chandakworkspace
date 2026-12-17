@@ -11,15 +11,21 @@ interface TaskBackButtonProps {
   label?: string;
   icon?: React.ReactNode;
   className?: string;
+  forceHref?: boolean;
 }
 
-export function TaskBackButton({ fallbackHref, label = "Back", icon, className }: TaskBackButtonProps) {
+export function TaskBackButton({ fallbackHref, label = "Back", icon, className, forceHref = false }: TaskBackButtonProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const returnTo = getSafeReturnTo(searchParams);
 
   const handleBack = (e: React.MouseEvent) => {
     e.preventDefault();
+    if (forceHref) {
+      markReturningBack(fallbackHref);
+      router.push(fallbackHref);
+      return;
+    }
     if (returnTo) {
       markReturningBack(returnTo);
       router.push(returnTo);
