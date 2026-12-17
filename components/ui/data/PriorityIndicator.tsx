@@ -30,9 +30,9 @@ export function PriorityIndicator({ priority, className }: { priority?: string |
   const label = lvl?.label ?? priority.charAt(0).toUpperCase() + priority.slice(1).toLowerCase();
   const rank = lvl?.rank ?? 0;
   return (
-    <span className={cn("inline-flex items-center gap-2 whitespace-nowrap text-[13px] text-foreground", className)}>
+    <span className={cn("inline-flex max-w-full min-w-0 items-center gap-2 whitespace-nowrap text-[13px] text-foreground", className)} title={label}>
       {/* 3 stacked bars: filled up to the rank, so priority is readable without colour too */}
-      <span className="inline-flex items-end gap-[2px]" aria-hidden>
+      <span className="inline-flex shrink-0 items-end gap-[2px]" aria-hidden>
         {[1, 2, 3].map((i) => (
           <span
             key={i}
@@ -40,7 +40,7 @@ export function PriorityIndicator({ priority, className }: { priority?: string |
           />
         ))}
       </span>
-      <span className={cn(rank === 4 && "font-semibold text-danger-text")}>{label}</span>
+      <span className={cn("min-w-0 truncate", rank === 4 && "font-semibold text-danger-text")}>{label}</span>
     </span>
   );
 }

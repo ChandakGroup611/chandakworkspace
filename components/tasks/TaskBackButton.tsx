@@ -3,7 +3,7 @@
 import React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { BACK_BUTTON_CLASS, getSafeReturnTo, markReturningBack } from "@/lib/navigation/list-state";
+import { BACK_BUTTON_CLASS, appendReturnTo, getSafeReturnTo, markReturningBack } from "@/lib/navigation/list-state";
 import { hasInAppHistory } from "@/components/navigation/InAppHistory";
 
 interface TaskBackButtonProps {
@@ -21,9 +21,14 @@ export function TaskBackButton({ fallbackHref, label = "Back", icon, className, 
 
   const handleBack = (e: React.MouseEvent) => {
     e.preventDefault();
+    const nonTaskReturnTo = returnTo && !returnTo.startsWith("/tasks/") ? returnTo : null;
     if (forceHref) {
-      markReturningBack(fallbackHref);
-      router.push(fallbackHref);
+      // If navigating to a parent task (/tasks/[id]), preserve non-task list returnTo so Back to task list doesn't loop
+      const dest = fallbackHref.startsWith("/tasks/") && nonTaskReturnTo
+        ? appendReturnTo(fallbackHref, nonTaskReturnTo)
+        : (nonTaskReturnTo || fallbackHref);
+      markReturningBack(dest);
+      router.push(dest);
       return;
     }
     if (returnTo) {

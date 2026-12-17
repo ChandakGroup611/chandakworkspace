@@ -8,8 +8,8 @@ import { AppButton } from "@/components/ui/AppButton";
 import {
   getTaskExtensionPolicyAction,
   saveTaskExtensionPolicyAction,
-  type TaskExtensionPolicy,
 } from "@/lib/actions/task-governance";
+import type { TaskExtensionPolicy } from "@/lib/tasks/extension-policy";
 
 export function TaskExtensionPolicySettingsCard() {
   const [loading, setLoading] = useState(true);

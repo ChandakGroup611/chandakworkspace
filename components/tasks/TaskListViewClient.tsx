@@ -73,6 +73,7 @@ import { LayoutGrid, List as ListIcon, CalendarDays, ChevronDown, X } from "luci
 import { StatusBadge, PriorityIndicator, DateCell, DueDateCell, UserCell, UserStack, StatTile, StatTileRow } from "@/components/ui/data";
 import { daysFromToday, dueState, formatDate as formatDisplayDate } from "@/components/ui/data/format";
 import { extractDateExtension } from "@/lib/utils/date-extension";
+import { appendReturnTo, currentBrowserUrl } from "@/lib/navigation/list-state";
 import { ConfirmDialog } from "@/components/ui/enterprise/ConfirmDialog";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { useSavedFilters, SavedFilter } from "@/hooks/useSavedFilters";
@@ -2300,7 +2301,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                       "theme-card-structural relative cursor-pointer select-none space-y-3 p-4 transition-[border-color,box-shadow] hover:border-border-active hover:shadow-md",
                       isSelected && "border-primary ring-1 ring-primary"
                     )}
-                    onClick={() => router.push(`/tasks/${task.id}`)}
+                    onClick={() => router.push(appendReturnTo(`/tasks/${task.id}`, currentBrowserUrl()))}
                   >
                     {/* Top Row: Checkbox, Code, Status & Priority Badges, 3-Dots Menu */}
                     <div className="flex items-center justify-between gap-2">
@@ -2390,7 +2391,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                       </h3>
                       {task.parent_task_id && (
                         <Link
-                          href={`/tasks/${task.parent_task_id}`}
+                          href={appendReturnTo(`/tasks/${task.parent_task_id}`, currentBrowserUrl())}
                           onClick={(e) => e.stopPropagation()}
                           className="mt-1 inline-block text-[11.5px] font-medium text-accent-soft-text hover:underline"
                         >
@@ -2498,7 +2499,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                       <AppTableRow
                         key={task.id}
                         data-state={selectedTaskIds.has(task.id) ? "selected" : undefined}
-                        onClick={() => router.push(`/tasks/${task.id}`)}
+                        onClick={() => router.push(appendReturnTo(`/tasks/${task.id}`, currentBrowserUrl()))}
                         className="cursor-pointer"
                       >
                         <AppTableCell className="sticky left-0 z-[2] w-[40px] min-w-[40px] max-w-[40px] bg-surface p-0 text-center group-hover:bg-surface-hover group-data-[state=selected]:bg-selected" onClick={(e) => e.stopPropagation()}>
@@ -2533,9 +2534,9 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                                     </div>
                                     <div className="mt-0.5 whitespace-normal break-words text-[13.5px] font-medium leading-snug text-foreground" title={task.title || ''}>{task.title || '—'}</div>
                                     {task.parent_task_id && (
-                                      <Link
-                                        href={`/tasks/${task.parent_task_id}`}
-                                        onClick={(e) => e.stopPropagation()}
+                                        <Link
+                                          href={appendReturnTo(`/tasks/${task.parent_task_id}`, currentBrowserUrl())}
+                                          onClick={(e) => e.stopPropagation()}
                                         className="mt-0.5 inline-block text-[11.5px] font-medium text-accent-soft-text hover:underline"
                                       >
                                         ↳ Parent: {task.parent_task?.code ? `${task.parent_task.code} · ` : ""}{task.parent_task?.title || "Open parent task"}
@@ -2623,7 +2624,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                               </AppTableCell>
                             );
                             case "priority": return (
-                              <AppTableCell className="px-3">
+                              <AppTableCell className="overflow-hidden px-3">
                                 <PriorityIndicator priority={task.priority?.name} />
                               </AppTableCell>
                             );

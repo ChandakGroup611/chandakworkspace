@@ -28,8 +28,8 @@ import {
   getTaskGovernanceStateAction,
   escalateTaskToLeaderAction,
   resolveTaskEscalationAction,
-  type TaskExtensionPolicy,
 } from "@/lib/actions/task-governance";
+import { resolveExtensionApprovalTier, type TaskExtensionPolicy } from "@/lib/tasks/extension-policy";
 import { validateFileSecurity } from "@/lib/security/file-guard";
 import { createClient as createBrowserClient } from "@/utils/supabase/client";
 import { toggleChecklistItem } from "@/lib/actions/workspaces";
@@ -1556,8 +1556,8 @@ export default function TaskExecutionController({
           {heroNav || (
             <nav aria-label="Task navigation" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
               <TaskBackButton
-                fallbackHref={task.parent_task_id ? `/tasks/${task.parent_task_id}` : (task.sub_workspace_id ? `/workspaces/tasks?workspaceId=${task.sub_workspace_id}` : (task.workspace_id ? `/workspaces/tasks?workspaceId=${task.workspace_id}` : "/workspaces"))}
-                forceHref={Boolean(task.parent_task_id)}
+                fallbackHref={task.parent_task_id ? `/tasks/${task.parent_task_id}` : (task.sub_workspace_id ? `/workspaces/tasks?workspaceId=${task.sub_workspace_id}` : (task.workspace_id ? `/workspaces/tasks?workspaceId=${task.workspace_id}` : "/workspaces/tasks"))}
+                forceHref={true}
                 label={task.parent_task_id ? `Back to parent task${task.parent_task?.code ? ` (${task.parent_task.code})` : ""}` : "Back to task list"}
                 className="inline-flex items-center gap-1.5 font-medium text-accent-soft-text hover:underline"
               />
@@ -1565,7 +1565,7 @@ export default function TaskExecutionController({
                 <>
                   <span aria-hidden className="text-muted">/</span>
                   <Link
-                    href={task.sub_workspace_id ? `/workspaces/tasks?workspaceId=${task.sub_workspace_id}` : (task.workspace_id ? `/workspaces/tasks?workspaceId=${task.workspace_id}` : "/workspaces/tasks")}
+                    href="/workspaces/tasks"
                     className="font-medium text-muted transition-colors hover:text-foreground"
                   >
                     All tasks
@@ -3186,6 +3186,7 @@ export default function TaskExecutionController({
                             </div>
                             {previewDaysAdded !== null && (() => {
                               const pol = govState?.policy || {
+                                policy_key: "DEFAULT",
                                 self_extend_max_days: 2,
                                 tl_approval_max_days: 5,
                                 manager_approval_min_days: 10,
@@ -3193,16 +3194,15 @@ export default function TaskExecutionController({
                                 super_admin_can_direct_extend: true,
                               };
                               const deltaDays = Math.max(0, diffDaysCalendar(toISTDateString(task.end_date) || todayStr, extendDueDateValue) ?? previewDaysAdded);
+                              const tier = resolveExtensionApprovalTier(deltaDays, pol);
+                              const tlLabel = `TL approval (${govState?.tlUser?.full_name || "Reporting Manager"})`;
+                              const mgrLabel = `Manager approval (${govState?.headUser?.full_name || "Dept Head"})`;
                               let routeText = `≤ ${pol.self_extend_max_days}d: Self-extends immediately`;
-                              if (!(isSuperAdmin && pol.super_admin_can_direct_extend)) {
-                                if (deltaDays > pol.self_extend_max_days && deltaDays <= pol.tl_approval_max_days) {
-                                  routeText = `Routes to TL approval (${govState?.tlUser?.full_name || "Reporting Manager"})`;
-                                } else if (deltaDays > pol.tl_approval_max_days) {
-                                  const needMgr = deltaDays > pol.manager_approval_min_days || pol.mid_tier_approver === "MANAGER";
-                                  routeText = needMgr
-                                    ? `Routes to Manager approval (${govState?.headUser?.full_name || "Dept Head"})`
-                                    : `Routes to TL approval (${govState?.tlUser?.full_name || "Reporting Manager"})`;
-                                }
+                              if (tier !== "SELF") {
+                                const standardLabel = tier === "TL" ? tlLabel : mgrLabel;
+                                routeText = isSuperAdmin && pol.super_admin_can_direct_extend
+                                  ? `+${deltaDays}d: Super Admin bypass (policy tier: ${standardLabel})`
+                                  : `+${deltaDays}d: Routes to ${standardLabel}`;
                               }
                               return (
                                 <div className="space-y-0.5 text-[11px] font-medium text-warning-text tabular-nums">

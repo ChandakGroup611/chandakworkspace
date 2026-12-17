@@ -4052,7 +4052,10 @@ export async function extendTaskDueDate({
       return { error: ext.error };
     }
 
-    const { getTaskExtensionPolicy, resolveExtensionApprovalTier } = await import("@/lib/actions/task-governance");
+    const [{ getTaskExtensionPolicy }, { resolveExtensionApprovalTier }] = await Promise.all([
+      import("@/lib/actions/task-governance"),
+      import("@/lib/tasks/extension-policy"),
+    ]);
     const policy = await getTaskExtensionPolicy();
     const tier = resolveExtensionApprovalTier(ext.added_days, policy);
 
