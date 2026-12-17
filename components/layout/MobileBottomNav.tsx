@@ -198,6 +198,7 @@ export default function MobileBottomNav({ onOpenMobileMenu }: { onOpenMobileMenu
     );
   };
   const half = Math.ceil(tabs.length / 2);
+  const anyTabOn = tabs.some((t) => t.match(pathname));
   return (
     <>
     <nav
@@ -219,8 +220,15 @@ export default function MobileBottomNav({ onOpenMobileMenu }: { onOpenMobileMenu
           </div>
         )}
         {showCreate && tabs.slice(half).map(renderTab)}
-        <button type="button" onClick={onOpenMobileMenu} className={cn(item, "text-muted hover:text-foreground")}>
-          <span className="inline-flex h-7 w-12 items-center justify-center"><Menu className="h-5 w-5" aria-hidden /></span>
+        <button
+          type="button"
+          onClick={onOpenMobileMenu}
+          aria-current={!anyTabOn ? "page" : undefined}
+          className={cn(item, !anyTabOn ? "font-semibold text-accent-soft-text" : "text-muted hover:text-foreground")}
+        >
+          <span className={cn("inline-flex h-7 w-12 items-center justify-center rounded-full transition-colors", !anyTabOn && "bg-accent-soft")}>
+            <Menu className="h-5 w-5" aria-hidden />
+          </span>
           <span>More</span>
         </button>
       </div>

@@ -131,7 +131,7 @@ export async function fetchAuditBootstrapAction() {
     supabaseAdmin.from("audit_control_tests").select("*").order("created_at", { ascending: false }).limit(500),
     supabaseAdmin.from("audit_test_runs").select("*").order("started_at", { ascending: false }).limit(100),
     supabaseAdmin.from("audit_exceptions").select("*").order("updated_at", { ascending: false }).limit(300),
-    supabaseAdmin.from("audit_exceptions").select("*").not("finding_id", "is", null).order("updated_at", { ascending: false }).limit(500),
+    supabaseAdmin.from("audit_exceptions").select("id, run_id, test_id, record_key, amount_inr, party_name, project, company, txn_date, state, ai_triage, ai_reason, ai_citations, auditor_decision, finding_id, department_id, project_id, updated_at").not("finding_id", "is", null).order("updated_at", { ascending: false }).limit(3000),
     supabaseAdmin.from("audit_rera_accounts").select("*").order("bank_account_name").limit(300),
   ]);
 
