@@ -37,6 +37,7 @@ import { ToastContainer } from "./components/common/ToastContainer";
 import { QuickActionModal } from "./components/common/QuickActionModal";
 import { SystemHealthModal } from "./components/common/SystemHealthModal";
 import { CalculationInspectorModal } from "./components/common/CalculationInspectorModal";
+import { AuditRecordModal } from "./components/drilldown/AuditRecordModal";
 import { ChandakAICopilot } from "./components/common/ChandakAICopilot";
 
 const SECTION_LABELS: Record<NavigationTab, string> = {
@@ -255,6 +256,7 @@ function AuditInnerShell() {
         defaultFormula={formulaInspectorDefault}
       />
       <ChandakAICopilot />
+      <AuditRecordModal />
       <ToastContainer />
     </div>
   );

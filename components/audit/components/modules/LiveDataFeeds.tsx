@@ -15,6 +15,8 @@ import {
   XCircle,
 } from "lucide-react";
 import { useAudit } from "../../context/AuditContext";
+import { resolveAuditRecordTargetAction } from "@/lib/actions/audit-drilldown";
+import { AuditDatasetExplorer } from "../drilldown/AuditDatasetExplorer";
 import {
   getAuditClusterRcaAction,
   getAuditRuleExceptionsAction,
@@ -100,6 +102,52 @@ const FEEDBACK_OPTIONS: Array<{ key: AuditExceptionFeedback; label: string }> = 
   { key: "NEEDS_DATA", label: "Needs data" },
 ];
 
+function DeepDrillButton({
+  exc,
+  onClose,
+}: {
+  exc: AuditRuleExceptionDetail;
+  onClose: () => void;
+}) {
+  const { openRecordModal, addToast } = useAudit();
+  const [busy, setBusy] = useState(false);
+
+  const handleOpen = async () => {
+    setBusy(true);
+    try {
+      const res = await resolveAuditRecordTargetAction({
+        token: exc.recordKey,
+        ruleKey: exc.ruleKey,
+        rawRecord: exc.record,
+      });
+      if (res.ok && res.kind && res.id) {
+        onClose();
+        openRecordModal(res.kind, res.id);
+      } else {
+        addToast(
+          "Source record unavailable",
+          res.error || `No cached chain record matched ${exc.recordKey}.`,
+          "WARNING"
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => void handleOpen()}
+      className="btn btn-secondary min-h-11 sm:min-h-9"
+    >
+      {busy ? <Loader2 size={14} className="animate-spin" /> : <ExternalLink size={14} />}
+      <span>{busy ? "Loading chain…" : "Full Parent Chain"}</span>
+    </button>
+  );
+}
+
 export const LiveDataFeeds: React.FC = () => {
   const {
     liveSummary,
@@ -110,8 +158,20 @@ export const LiveDataFeeds: React.FC = () => {
     hasAuditPermission,
     setActiveTab,
     setIsCopilotOpen,
+    datasetViewSpec,
+    openDatasetView,
     addToast,
   } = useAudit();
+
+  const [viewMode, setViewMode] = useState<"RULES" | "EXPLORER">(
+    datasetViewSpec ? "EXPLORER" : "RULES"
+  );
+
+  useEffect(() => {
+    if (datasetViewSpec) {
+      setViewMode("EXPLORER");
+    }
+  }, [datasetViewSpec]);
 
   const canManageFindings = hasAuditPermission("AUDIT_FINDINGS_MANAGE");
 
@@ -519,6 +579,39 @@ export const LiveDataFeeds: React.FC = () => {
         </div>
       </div>
 
+      {/* Mode Switcher: Live Rules vs Dataset Explorer & Chain Lookup */}
+      <div className="flex flex-wrap items-center gap-2 border-b pb-3" style={{ borderColor: "var(--cal-border)" }}>
+        <button
+          type="button"
+          onClick={() => setViewMode("RULES")}
+          className={`px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors min-h-10 ${
+            viewMode === "RULES"
+              ? "bg-theme-btn-primary text-theme-btn-primary-text border-transparent"
+              : "hover:bg-slate-100 dark:hover:bg-slate-800"
+          }`}
+          style={viewMode === "RULES" ? undefined : { borderColor: "var(--cal-border)" }}
+        >
+          Automated checks &amp; AI triage ({liveSummary?.totalRulesCount ?? 33})
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewMode("EXPLORER")}
+          className={`px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors min-h-10 ${
+            viewMode === "EXPLORER"
+              ? "bg-theme-btn-primary text-theme-btn-primary-text border-transparent"
+              : "hover:bg-slate-100 dark:hover:bg-slate-800"
+          }`}
+          style={viewMode === "EXPLORER" ? undefined : { borderColor: "var(--cal-border)" }}
+        >
+          Dataset explorer &amp; document chain lookup
+        </button>
+      </div>
+
+      {viewMode === "EXPLORER" ? (
+        <AuditDatasetExplorer />
+      ) : (
+        <>
+
       {liveSummaryError && (
         <div
           className="cal-card flex flex-wrap items-center justify-between gap-2"
@@ -534,9 +627,14 @@ export const LiveDataFeeds: React.FC = () => {
         </div>
       )}
 
-      {/* 4 KPI Tiles (2 cols mobile, 4 cols desktop) */}
+      {/* 4 KPI Tiles (2 cols mobile, 4 cols desktop) — click to drill into cached datasets */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="cal-card" style={{ padding: "14px 16px" }}>
+        <button
+          type="button"
+          onClick={() => openDatasetView({ dataset: "expense_bills", preset: "paid_no_clear" })}
+          className="cal-card text-left cursor-pointer hover:border-indigo-500 transition-colors"
+          style={{ padding: "14px 16px" }}
+        >
           <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 500 }}>Open exceptions</div>
           <div
             className="tabular-nums"
@@ -550,11 +648,16 @@ export const LiveDataFeeds: React.FC = () => {
             {liveSummaryLoading && !liveSummary ? "—" : liveSummary?.totalOpenExceptions ?? 0}
           </div>
           <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
-            {liveSummary?.scopeFiltered ? "In your permitted projects" : "Across all controls"}
+            {liveSummary?.scopeFiltered ? "In your permitted projects · Click to drill" : "Across all controls · Click to drill"}
           </div>
-        </div>
+        </button>
 
-        <div className="cal-card" style={{ padding: "14px 16px" }}>
+        <button
+          type="button"
+          onClick={() => openDatasetView({ dataset: "payments", preset: "high_value_pay" })}
+          className="cal-card text-left cursor-pointer hover:border-indigo-500 transition-colors"
+          style={{ padding: "14px 16px" }}
+        >
           <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 500 }}>Exposure</div>
           <div className="tabular-nums" style={{ fontSize: "1.5rem", fontWeight: 700, marginTop: 4 }}>
             {liveSummaryLoading && !liveSummary
@@ -562,11 +665,16 @@ export const LiveDataFeeds: React.FC = () => {
               : formatAuditExposureInr(liveSummary?.totalExposureInr ?? 0)}
           </div>
           <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
-            Open exception value
+            Open exception value · Explore payments
           </div>
-        </div>
+        </button>
 
-        <div className="cal-card" style={{ padding: "14px 16px" }}>
+        <button
+          type="button"
+          onClick={() => openDatasetView({ dataset: "expense_bills", preset: "unpaid_60d" })}
+          className="cal-card text-left cursor-pointer hover:border-indigo-500 transition-colors"
+          style={{ padding: "14px 16px" }}
+        >
           <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 500 }}>High-risk rules</div>
           <div
             className="tabular-nums"
@@ -580,11 +688,16 @@ export const LiveDataFeeds: React.FC = () => {
             {liveSummaryLoading && !liveSummary ? "—" : liveSummary?.highRiskRulesCount ?? 0}
           </div>
           <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
-            {liveSummary?.highRiskExceptionsCount ?? 0} high-risk exceptions
+            {liveSummary?.highRiskExceptionsCount ?? 0} high-risk · Overdue bills
           </div>
-        </div>
+        </button>
 
-        <div className="cal-card" style={{ padding: "14px 16px" }}>
+        <button
+          type="button"
+          onClick={() => openDatasetView({ dataset: "in4_sfdc_mismatches" })}
+          className="cal-card text-left cursor-pointer hover:border-indigo-500 transition-colors"
+          style={{ padding: "14px 16px" }}
+        >
           <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 500 }}>Rules checked</div>
           <div className="tabular-nums" style={{ fontSize: "1.5rem", fontWeight: 700, marginTop: 4 }}>
             {liveSummaryLoading && !liveSummary
@@ -592,9 +705,9 @@ export const LiveDataFeeds: React.FC = () => {
               : `${liveSummary?.rulesExecutedCount ?? 0} / ${liveSummary?.totalRulesCount ?? 30}`}
           </div>
           <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
-            {liveSummary?.rulesClearCount ?? 0} clear · {liveSummary?.rulesWithExceptionsCount ?? 0} flagged
+            {liveSummary?.rulesClearCount ?? 0} clear · IN4 vs SFDC mismatches
           </div>
-        </div>
+        </button>
       </div>
 
       {/* Grouped Rule Tables / Mobile Cards */}
@@ -1031,6 +1144,8 @@ export const LiveDataFeeds: React.FC = () => {
           )}
         </div>
       </div>
+        </>
+      )}
 
       {/* Responsive Transaction Detail Modal / Mobile Bottom Sheet */}
       <Dialog open={Boolean(selectedTransaction)} onOpenChange={(open) => !open && setSelectedTransaction(null)}>
@@ -1180,6 +1295,7 @@ export const LiveDataFeeds: React.FC = () => {
               )}
 
               <DialogFooter className="pt-3 border-t" style={{ borderColor: "var(--border-subtle, rgba(148,163,184,0.2))" }}>
+                <DeepDrillButton exc={selectedTransaction} onClose={() => setSelectedTransaction(null)} />
                 <button
                   type="button"
                   onClick={() => setSelectedTransaction(null)}

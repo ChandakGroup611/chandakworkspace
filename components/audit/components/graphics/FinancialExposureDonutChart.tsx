@@ -13,8 +13,21 @@ interface ExposureSegment {
 }
 
 export const FinancialExposureDonutChart: React.FC = () => {
-  const { setActiveTab, liveSummary, findings, departments, contractorBills } = useAudit();
+  const { setActiveTab, openDatasetView, liveSummary, findings, departments, contractorBills } = useAudit();
   const [activeSegmentIndex, setActiveSegmentIndex] = useState<number | null>(null);
+
+  const openSegmentDataset = (seg: ExposureSegment) => {
+    const k = `${seg.id} ${seg.department}`.toUpperCase();
+    if (k.includes('SFDC') || k.includes('BOOKING') || k.includes('VARIANCE')) {
+      openDatasetView({ dataset: 'in4_sfdc_mismatches' });
+    } else if (k.includes('PAY') || k.includes('OUTLIER') || k.includes('HOLIDAY')) {
+      openDatasetView({ dataset: 'payments' });
+    } else if (k.includes('RA_') || k.includes('CERT')) {
+      openDatasetView({ dataset: 'ra_certificates' });
+    } else {
+      openDatasetView({ dataset: 'expense_bills' });
+    }
+  };
 
   const deptMap = new Map(departments.map((d) => [d.id, d.name]));
   const palette = [
@@ -224,6 +237,8 @@ export const FinancialExposureDonutChart: React.FC = () => {
                 key={seg.id}
                 onMouseEnter={() => setActiveSegmentIndex(idx)}
                 onMouseLeave={() => setActiveSegmentIndex(null)}
+                onClick={() => openSegmentDataset(seg)}
+                title="Click to inspect underlying cached dataset records"
                 style={{
                   display: 'flex',
                   alignItems: 'center',

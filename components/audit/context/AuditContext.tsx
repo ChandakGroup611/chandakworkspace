@@ -255,6 +255,11 @@ interface AuditContextType {
   formulaInspectorDefault: "RERA_FORM3" | "RA_BILL_NET" | "STATISTICAL_SAMPLING" | "GST_RULE42" | "STEEL_BBS_YIELD";
   setFormulaInspectorDefault: (formula: "RERA_FORM3" | "RA_BILL_NET" | "STATISTICAL_SAMPLING" | "GST_RULE42" | "STEEL_BBS_YIELD") => void;
   openFormulaInspector: (formula?: "RERA_FORM3" | "RA_BILL_NET" | "STATISTICAL_SAMPLING" | "GST_RULE42" | "STEEL_BBS_YIELD") => void;
+  recordModalTarget: { kind: string; id: string } | null;
+  openRecordModal: (kind: string, id: string) => void;
+  closeRecordModal: () => void;
+  datasetViewSpec: { dataset: string; preset?: string; filters?: Record<string, string>; search?: string } | null;
+  openDatasetView: (spec: { dataset: string; preset?: string; filters?: Record<string, string>; search?: string }) => void;
 
   toasts: ToastNotification[];
   addToast: (title: string, message: string, type?: ToastNotification["type"]) => void;
@@ -568,6 +573,31 @@ export const AuditProvider: React.FC<{
     setFormulaInspectorDefault(formula);
     setIsFormulaInspectorOpen(true);
   };
+
+  const [recordModalTarget, setRecordModalTarget] = useState<{ kind: string; id: string } | null>(null);
+  const [datasetViewSpec, setDatasetViewSpec] = useState<{
+    dataset: string;
+    preset?: string;
+    filters?: Record<string, string>;
+    search?: string;
+  } | null>(null);
+
+  const openRecordModal = useCallback((kind: string, id: string) => {
+    if (!kind || !id) return;
+    setRecordModalTarget({ kind, id });
+  }, []);
+
+  const closeRecordModal = useCallback(() => {
+    setRecordModalTarget(null);
+  }, []);
+
+  const openDatasetView = useCallback(
+    (spec: { dataset: string; preset?: string; filters?: Record<string, string>; search?: string }) => {
+      setDatasetViewSpec({ ...spec });
+      setActiveTab("LIVE_DATA_FEEDS");
+    },
+    []
+  );
 
   const [theme, setTheme] = useState<"light" | "dark">(portalThemeMode);
   useEffect(() => {
@@ -1393,6 +1423,11 @@ export const AuditProvider: React.FC<{
         formulaInspectorDefault,
         setFormulaInspectorDefault,
         openFormulaInspector,
+        recordModalTarget,
+        openRecordModal,
+        closeRecordModal,
+        datasetViewSpec,
+        openDatasetView,
         toasts,
         addToast,
         removeToast,

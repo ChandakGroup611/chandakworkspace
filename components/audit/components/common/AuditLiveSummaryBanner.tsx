@@ -24,6 +24,7 @@ export const AuditLiveSummaryBanner: React.FC<AuditLiveSummaryBannerProps> = ({
     liveSummaryLoading,
     refreshLiveSummary,
     setActiveTab,
+    openDatasetView,
   } = useAudit();
 
   const matchingRules = liveSummary
@@ -81,6 +82,14 @@ export const AuditLiveSummaryBanner: React.FC<AuditLiveSummaryBannerProps> = ({
           >
             <RefreshCw size={13} className={liveSummaryLoading ? "animate-spin" : ""} />
             <span>Refresh</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openDatasetView({ dataset: "expense_bills" })}
+            className="btn btn-secondary btn-sm min-h-10 sm:min-h-8"
+          >
+            <span>Explore datasets</span>
+            <ArrowRight size={13} />
           </button>
           <button
             type="button"

@@ -14,6 +14,8 @@ import {
   Bot
 } from 'lucide-react';
 import { formatTenantDate } from '@/lib/utils/date-utils';
+import { resolveAuditRecordTargetAction } from '@/lib/actions/audit-drilldown';
+import { ExternalLink } from 'lucide-react';
 
 export const ChandakAICopilot: React.FC = () => {
   const {
@@ -24,8 +26,25 @@ export const ChandakAICopilot: React.FC = () => {
     clearCopilotMessages,
     setActiveTab,
     selectedProjectId,
-    projects
+    projects,
+    openRecordModal,
+    addToast
   } = useAudit();
+
+  const [resolvingToken, setResolvingToken] = useState<string | null>(null);
+  const handleCitationClick = async (token: string, ruleKey?: string) => {
+    setResolvingToken(token);
+    try {
+      const res = await resolveAuditRecordTargetAction({ token, ruleKey });
+      if (res.ok && res.kind && res.id) {
+        openRecordModal(res.kind, res.id);
+      } else {
+        addToast('Source record not cached', res.error || `Could not locate ${token} in engine cache.`, 'WARNING');
+      }
+    } finally {
+      setResolvingToken(null);
+    }
+  };
 
   const [input, setInput] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -246,19 +265,30 @@ export const ChandakAICopilot: React.FC = () => {
                   {!isUser && msg.citations && msg.citations.length > 0 && (
                     <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                       {msg.citations.map((c, idx) => (
-                        <span
+                        <button
                           key={`${c.recordKey}-${idx}`}
+                          type="button"
+                          disabled={resolvingToken === c.recordKey}
+                          onClick={() => void handleCitationClick(c.recordKey, (c as any).ruleKey)}
+                          title="Click to open full source document & parent chain"
                           style={{
                             fontFamily: 'monospace',
                             fontSize: '0.7rem',
-                            padding: '2px 7px',
+                            padding: '3px 8px',
                             borderRadius: 6,
                             background: 'var(--bg-surface)',
-                            border: '1px solid var(--border-subtle, rgba(148,163,184,0.3))',
+                            border: '1px solid var(--accent-cyan-border, rgba(99,102,241,0.35))',
+                            color: 'var(--accent-cyan, #4f46e5)',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            fontWeight: 600,
                           }}
                         >
-                          {c.label}
-                        </span>
+                          <span>{resolvingToken === c.recordKey ? 'Opening…' : c.label}</span>
+                          <ExternalLink size={10} />
+                        </button>
                       ))}
                     </div>
                   )}
