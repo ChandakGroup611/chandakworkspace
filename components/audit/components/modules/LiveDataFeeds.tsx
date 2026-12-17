@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -10,19 +10,27 @@ import {
   Loader2,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   X,
   XCircle,
 } from "lucide-react";
 import { useAudit } from "../../context/AuditContext";
 import {
+  getAuditClusterRcaAction,
   getAuditRuleExceptionsAction,
+  getWeeklyFalsePositiveReportAction,
+  promoteClusterToFindingAction,
   raiseFindingFromExceptionAction,
+  submitExceptionFeedbackAction,
 } from "@/lib/actions/audit-auto";
 import {
   formatAuditExposureInr,
   isHighRiskRuleSummary,
+  type AuditClusterRcaItem,
+  type AuditExceptionFeedback,
   type AuditLiveRuleSummary,
   type AuditRuleExceptionDetail,
+  type AuditWeeklyFpRuleStat,
 } from "@/lib/audit/live-summary";
 import { formatTenantDate } from "@/lib/utils/date-utils";
 import {
@@ -73,6 +81,25 @@ function RiskLabel({ risk }: { risk: AuditLiveRuleSummary["riskRating"] }) {
   return "Low risk";
 }
 
+function RiskScorePill({ score }: { score: number | null }) {
+  if (score === null || score === undefined) return null;
+  const cls = score >= 75 ? "badge-critical" : score >= 50 ? "badge-high" : "badge-pass";
+  return <span className={`badge ${cls} tabular-nums`}>Risk {score}/100</span>;
+}
+
+function FpLikelihoodPill({ fp }: { fp: AuditRuleExceptionDetail["aiFpLikelihood"] }) {
+  if (!fp) return null;
+  const label = fp === "HIGH" ? "FP: High" : fp === "MEDIUM" ? "FP: Med" : "FP: Low";
+  const cls = fp === "HIGH" ? "badge-high" : fp === "MEDIUM" ? "badge-gold" : "badge-pass";
+  return <span className={`badge ${cls}`}>{label}</span>;
+}
+
+const FEEDBACK_OPTIONS: Array<{ key: AuditExceptionFeedback; label: string }> = [
+  { key: "VALID", label: "Valid" },
+  { key: "FALSE_POSITIVE", label: "False positive" },
+  { key: "NEEDS_DATA", label: "Needs data" },
+];
+
 export const LiveDataFeeds: React.FC = () => {
   const {
     liveSummary,
@@ -82,6 +109,7 @@ export const LiveDataFeeds: React.FC = () => {
     refreshAuditData,
     hasAuditPermission,
     setActiveTab,
+    setIsCopilotOpen,
     addToast,
   } = useAudit();
 
@@ -95,8 +123,98 @@ export const LiveDataFeeds: React.FC = () => {
 
   const [selectedTransaction, setSelectedTransaction] = useState<AuditRuleExceptionDetail | null>(null);
   const [raisingExceptionId, setRaisingExceptionId] = useState<string | null>(null);
+  const [savingFeedbackId, setSavingFeedbackId] = useState<string | null>(null);
+
+  const [fpRows, setFpRows] = useState<AuditWeeklyFpRuleStat[]>([]);
+  const [fpTotals, setFpTotals] = useState<{ totalReviewed: number; overallFpRatePct: number }>({
+    totalReviewed: 0,
+    overallFpRatePct: 0,
+  });
+  const [clusters, setClusters] = useState<AuditClusterRcaItem[]>([]);
+  const [promotingClusterId, setPromotingClusterId] = useState<string | null>(null);
 
   const exceptionsPanelRef = useRef<HTMLDivElement | null>(null);
+
+  const loadPhase3Analytics = useCallback(async () => {
+    try {
+      const [fpRes, clRes] = await Promise.all([
+        getWeeklyFalsePositiveReportAction(),
+        getAuditClusterRcaAction(),
+      ]);
+      if (fpRes.ok) {
+        setFpRows(fpRes.rows);
+        setFpTotals({
+          totalReviewed: fpRes.totalReviewed,
+          overallFpRatePct: fpRes.overallFpRatePct,
+        });
+      }
+      if (clRes.ok) {
+        setClusters(clRes.clusters);
+      }
+    } catch {
+      // Ignore transient load warnings
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPhase3Analytics();
+  }, [loadPhase3Analytics]);
+
+  const handleFeedback = useCallback(
+    async (exc: AuditRuleExceptionDetail, feedback: AuditExceptionFeedback) => {
+      if (!canManageFindings) {
+        addToast("Permission Denied", "AUDIT_FINDINGS_MANAGE permission required to submit feedback.", "ERROR");
+        return;
+      }
+      setSavingFeedbackId(exc.id);
+      try {
+        const res = await submitExceptionFeedbackAction({ exceptionId: exc.id, feedback });
+        if (!res.success) {
+          addToast("Feedback Failed", res.error || "Could not save exception feedback.", "ERROR");
+          return;
+        }
+        const nowIso = new Date().toISOString();
+        setExceptions((prev) =>
+          prev.map((item) =>
+            item.id === exc.id ? { ...item, auditorFeedback: feedback, feedbackAt: nowIso } : item
+          )
+        );
+        setSelectedTransaction((prev) =>
+          prev && prev.id === exc.id ? { ...prev, auditorFeedback: feedback, feedbackAt: nowIso } : prev
+        );
+        addToast("Feedback saved", `Marked ${exc.recordKey} as ${feedback.replace(/_/g, " ").toLowerCase()}.`, "SUCCESS");
+        void loadPhase3Analytics();
+      } catch (err) {
+        addToast("Feedback Failed", err instanceof Error ? err.message : "Could not save feedback.", "ERROR");
+      } finally {
+        setSavingFeedbackId(null);
+      }
+    },
+    [canManageFindings, addToast, loadPhase3Analytics]
+  );
+
+  const handlePromoteCluster = useCallback(
+    async (cluster: AuditClusterRcaItem) => {
+      if (!canManageFindings) {
+        addToast("Permission Denied", "AUDIT_FINDINGS_MANAGE permission required to promote cluster.", "ERROR");
+        return;
+      }
+      setPromotingClusterId(cluster.id);
+      try {
+        const res = await promoteClusterToFindingAction(cluster.id);
+        if (!res.success) {
+          addToast("Promotion Failed", res.error || "Could not promote cluster to finding.", "ERROR");
+          return;
+        }
+        addToast("Cluster finding created", `${res.findingCode || "Finding"} raised for ${cluster.exceptionCount} exceptions.`, "SUCCESS");
+        void loadPhase3Analytics();
+        void refreshAuditData();
+      } finally {
+        setPromotingClusterId(null);
+      }
+    },
+    [canManageFindings, addToast, loadPhase3Analytics, refreshAuditData]
+  );
 
   const handleSelectRule = useCallback(
     async (rule: AuditLiveRuleSummary) => {
@@ -380,7 +498,18 @@ export const LiveDataFeeds: React.FC = () => {
           </span>
           <button
             type="button"
-            onClick={() => void handleRefreshAll()}
+            onClick={() => setIsCopilotOpen(true)}
+            className="btn btn-secondary min-h-11 sm:min-h-9"
+          >
+            <Sparkles size={14} />
+            <span>Ask Audit Lens</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              void handleRefreshAll();
+              void loadPhase3Analytics();
+            }}
             disabled={liveSummaryLoading}
             className="btn btn-primary min-h-11 sm:min-h-9"
           >
@@ -560,38 +689,70 @@ export const LiveDataFeeds: React.FC = () => {
                 <table className="cal-table" style={{ width: "100%", borderCollapse: "collapse" }}>
                   <thead>
                     <tr>
-                      <th>Transaction / record</th>
-                      <th>Party</th>
-                      <th>Project</th>
+                      <th>Transaction / AI triage</th>
+                      <th>Party &amp; project</th>
                       <th>Date</th>
                       <th style={{ textAlign: "right" }}>Exposure</th>
+                      <th>Auditor feedback</th>
                       <th style={{ textAlign: "right" }}>Action</th>
                     </tr>
                   </thead>
                   <tbody>
                     {exceptions.map((exc) => {
                       const isRaising = raisingExceptionId === exc.id;
+                      const isSavingFb = savingFeedbackId === exc.id;
                       return (
                         <tr
                           key={exc.id}
                           onClick={() => setSelectedTransaction(exc)}
                           style={{ cursor: "pointer" }}
                         >
-                          <td>
-                            <div style={{ fontFamily: "monospace", fontWeight: 700, fontSize: "0.8125rem", color: "var(--accent-gold, #0f766e)" }}>
-                              {exc.recordKey}
+                          <td style={{ maxWidth: 340 }}>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span style={{ fontFamily: "monospace", fontWeight: 700, fontSize: "0.8125rem", color: "var(--accent-gold, #0f766e)" }}>
+                                {exc.recordKey}
+                              </span>
+                              <RiskScorePill score={exc.aiRiskScore} />
+                              <FpLikelihoodPill fp={exc.aiFpLikelihood} />
                             </div>
-                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                              Click row to open transaction details
+                            <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", marginTop: 3 }}>
+                              {exc.aiLikelyCause || exc.aiReason || "Click row to open transaction details"}
                             </div>
                           </td>
-                          <td style={{ fontSize: "0.8125rem" }}>{exc.partyName || "—"}</td>
-                          <td style={{ fontSize: "0.8125rem" }}>{exc.project || exc.company || "—"}</td>
+                          <td style={{ fontSize: "0.8125rem" }}>
+                            <div className="font-medium">{exc.partyName || "—"}</div>
+                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{exc.project || exc.company || "—"}</div>
+                          </td>
                           <td style={{ fontSize: "0.8125rem", whiteSpace: "nowrap" }}>
                             {exc.txnDate ? formatTenantDate(exc.txnDate) : "—"}
                           </td>
                           <td className="tabular-nums" style={{ textAlign: "right", fontWeight: 700 }}>
                             {formatAuditExposureInr(exc.amountInr)}
+                          </td>
+                          <td onClick={(e) => e.stopPropagation()}>
+                            {canManageFindings ? (
+                              <div className="flex flex-wrap gap-1">
+                                {FEEDBACK_OPTIONS.map((opt) => {
+                                  const active = exc.auditorFeedback === opt.key;
+                                  return (
+                                    <button
+                                      key={opt.key}
+                                      type="button"
+                                      disabled={isSavingFb}
+                                      onClick={() => void handleFeedback(exc, opt.key)}
+                                      className={`btn btn-sm ${active ? "btn-primary" : "btn-ghost"}`}
+                                      style={{ fontSize: "0.7rem", padding: "3px 8px" }}
+                                    >
+                                      {opt.label}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                                {exc.auditorFeedback ? exc.auditorFeedback.replace(/_/g, " ") : "Unreviewed"}
+                              </span>
+                            )}
                           </td>
                           <td
                             style={{ textAlign: "right", whiteSpace: "nowrap" }}
@@ -638,11 +799,12 @@ export const LiveDataFeeds: React.FC = () => {
               <div className="lg:hidden divide-y" style={{ borderColor: "var(--border-subtle, rgba(148,163,184,0.2))" }}>
                 {exceptions.map((exc) => {
                   const isRaising = raisingExceptionId === exc.id;
+                  const isSavingFb = savingFeedbackId === exc.id;
                   return (
                     <div
                       key={exc.id}
                       onClick={() => setSelectedTransaction(exc)}
-                      className="p-4 flex flex-col gap-2 cursor-pointer"
+                      className="p-4 flex flex-col gap-2.5 cursor-pointer"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span style={{ fontFamily: "monospace", fontWeight: 700, fontSize: "0.875rem", color: "var(--accent-gold, #0f766e)" }}>
@@ -652,13 +814,44 @@ export const LiveDataFeeds: React.FC = () => {
                           {formatAuditExposureInr(exc.amountInr)}
                         </span>
                       </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        <RiskScorePill score={exc.aiRiskScore} />
+                        <FpLikelihoodPill fp={exc.aiFpLikelihood} />
+                      </div>
                       <div style={{ fontSize: "0.875rem" }}>
                         {exc.partyName || "—"} · {exc.project || exc.company || "—"}
                       </div>
+                      {(exc.aiLikelyCause || exc.aiReason) && (
+                        <div
+                          className="p-2.5 rounded-lg"
+                          style={{ background: "var(--bg-surface-elevated)", fontSize: "0.75rem", color: "var(--text-secondary)" }}
+                        >
+                          {exc.aiLikelyCause || exc.aiReason}
+                        </div>
+                      )}
                       <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                        {exc.txnDate ? formatTenantDate(exc.txnDate) : "No transaction date"} · Tap card for full transaction
+                        {exc.txnDate ? formatTenantDate(exc.txnDate) : "No transaction date"} · Tap card for full details &amp; AI draft
                       </div>
-                      <div className="pt-1 flex flex-wrap gap-2" onClick={(e) => e.stopPropagation()}>
+                      <div className="pt-1 flex flex-col gap-2" onClick={(e) => e.stopPropagation()}>
+                        {canManageFindings && (
+                          <div className="grid grid-cols-3 gap-1.5">
+                            {FEEDBACK_OPTIONS.map((opt) => {
+                              const active = exc.auditorFeedback === opt.key;
+                              return (
+                                <button
+                                  key={opt.key}
+                                  type="button"
+                                  disabled={isSavingFb}
+                                  onClick={() => void handleFeedback(exc, opt.key)}
+                                  className={`btn btn-sm min-h-10 ${active ? "btn-primary" : "btn-secondary"}`}
+                                  style={{ fontSize: "0.725rem" }}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
                         {exc.findingId ? (
                           <button
                             type="button"
@@ -696,6 +889,148 @@ export const LiveDataFeeds: React.FC = () => {
           )}
         </div>
       )}
+
+      {/* Phase 3 Analytics: Cluster RCA (5+) & Weekly False-Positive Report */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+        <div className="cal-card" style={{ padding: 0, overflow: "hidden" }}>
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-5"
+            style={{
+              background: "var(--bg-surface-elevated)",
+              borderBottom: "1px solid var(--border-subtle, rgba(148,163,184,0.2))",
+            }}
+          >
+            <div>
+              <h3 style={{ margin: 0, fontSize: "0.9375rem", fontWeight: 700 }}>
+                Cluster root-cause drafts (5+ related exceptions)
+              </h3>
+              <p style={{ margin: "2px 0 0", fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                Systemic root cause and corrective recommendation auto-drafted per rule &amp; project or party
+              </p>
+            </div>
+            <span className="badge badge-gold">{clusters.length} cluster{clusters.length === 1 ? "" : "s"}</span>
+          </div>
+
+          {clusters.length === 0 ? (
+            <div className="p-6 text-center" style={{ fontSize: "0.8125rem", color: "var(--text-muted)" }}>
+              No clusters of 5 or more related open exceptions detected yet.
+            </div>
+          ) : (
+            <div className="divide-y" style={{ borderColor: "var(--border-subtle, rgba(148,163,184,0.2))" }}>
+              {clusters.map((cluster) => (
+                <div key={cluster.id} className="p-4 flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: "0.875rem" }}>{cluster.ruleTitle}</div>
+                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                        {cluster.groupLabel} · {cluster.exceptionCount} exceptions · {formatAuditExposureInr(cluster.totalExposureInr)}
+                      </div>
+                    </div>
+                    {cluster.findingId ? (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("FINDINGS_MANAGER")}
+                        className="badge badge-pass cursor-pointer"
+                      >
+                        Promoted
+                      </button>
+                    ) : canManageFindings ? (
+                      <button
+                        type="button"
+                        disabled={promotingClusterId === cluster.id}
+                        onClick={() => void handlePromoteCluster(cluster)}
+                        className="btn btn-primary btn-sm min-h-9"
+                      >
+                        {promotingClusterId === cluster.id ? "Promoting…" : "Promote to finding"}
+                      </button>
+                    ) : null}
+                  </div>
+                  <div
+                    className="p-2.5 rounded-lg"
+                    style={{ background: "var(--bg-surface-elevated)", fontSize: "0.8rem" }}
+                  >
+                    <div><strong>Draft root cause:</strong> {cluster.rootCause}</div>
+                    <div style={{ color: "var(--text-secondary)", marginTop: 4 }}>
+                      <strong>Recommendation:</strong> {cluster.recommendation}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="cal-card" style={{ padding: 0, overflow: "hidden" }}>
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-5"
+            style={{
+              background: "var(--bg-surface-elevated)",
+              borderBottom: "1px solid var(--border-subtle, rgba(148,163,184,0.2))",
+            }}
+          >
+            <div>
+              <h3 style={{ margin: 0, fontSize: "0.9375rem", fontWeight: 700 }}>
+                Weekly false-positive report (7 days)
+              </h3>
+              <p style={{ margin: "2px 0 0", fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                Tracks auditor Valid, False positive, and Needs data reviews per rule
+              </p>
+            </div>
+            <span className={`badge ${fpTotals.overallFpRatePct > 25 ? "badge-high" : "badge-pass"} tabular-nums`}>
+              Overall FP: {fpTotals.overallFpRatePct}% ({fpTotals.totalReviewed} reviewed)
+            </span>
+          </div>
+
+          {fpRows.length === 0 ? (
+            <div className="p-6 text-center" style={{ fontSize: "0.8125rem", color: "var(--text-muted)" }}>
+              No auditor feedback recorded in the past 7 days yet. Open any flagged rule and mark exceptions as Valid, False positive, or Needs data.
+            </div>
+          ) : (
+            <>
+              <div className="hidden md:block overflow-x-auto">
+                <table className="cal-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+                  <thead>
+                    <tr>
+                      <th>Rule</th>
+                      <th style={{ textAlign: "right" }}>Valid</th>
+                      <th style={{ textAlign: "right" }}>False pos.</th>
+                      <th style={{ textAlign: "right" }}>Needs data</th>
+                      <th style={{ textAlign: "right" }}>FP rate</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {fpRows.map((row) => (
+                      <tr key={row.ruleKey}>
+                        <td>
+                          <div style={{ fontWeight: 600, fontSize: "0.8125rem" }}>{row.ruleTitle}</div>
+                          <div style={{ fontFamily: "monospace", fontSize: "0.7rem", color: "var(--text-muted)" }}>{row.ruleKey}</div>
+                        </td>
+                        <td className="tabular-nums" style={{ textAlign: "right" }}>{row.validCount}</td>
+                        <td className="tabular-nums" style={{ textAlign: "right" }}>{row.falsePositiveCount}</td>
+                        <td className="tabular-nums" style={{ textAlign: "right" }}>{row.needsDataCount}</td>
+                        <td className="tabular-nums" style={{ textAlign: "right", fontWeight: 700 }}>{row.falsePositiveRatePct}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="md:hidden divide-y" style={{ borderColor: "var(--border-subtle, rgba(148,163,184,0.2))" }}>
+                {fpRows.map((row) => (
+                  <div key={row.ruleKey} className="p-3.5 flex flex-col gap-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <strong style={{ fontSize: "0.875rem" }}>{row.ruleTitle}</strong>
+                      <span className="badge badge-gold tabular-nums">{row.falsePositiveRatePct}% FP</span>
+                    </div>
+                    <div className="tabular-nums" style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                      {row.validCount} Valid · {row.falsePositiveCount} False pos. · {row.needsDataCount} Needs data
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
 
       {/* Responsive Transaction Detail Modal / Mobile Bottom Sheet */}
       <Dialog open={Boolean(selectedTransaction)} onOpenChange={(open) => !open && setSelectedTransaction(null)}>
@@ -748,19 +1083,71 @@ export const LiveDataFeeds: React.FC = () => {
                 </div>
               </div>
 
-              {selectedTransaction.aiReason && (
-                <div
-                  className="p-3 rounded-lg border flex items-start gap-2"
-                  style={{
-                    background: "color-mix(in srgb, var(--accent-gold, #b45309) 8%, transparent)",
-                    borderColor: "color-mix(in srgb, var(--accent-gold, #b45309) 30%, transparent)",
-                    fontSize: "0.8125rem",
-                  }}
-                >
-                  <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-                  <div>
-                    <div className="font-semibold">Triage summary</div>
-                    <div style={{ color: "var(--text-secondary)", marginTop: 2 }}>{selectedTransaction.aiReason}</div>
+              {(selectedTransaction.aiLikelyCause || selectedTransaction.aiReason || selectedTransaction.aiDraftFinding) && (
+                <div className="flex flex-col gap-2.5 my-2">
+                  <div
+                    className="p-3 rounded-lg border flex items-start gap-2"
+                    style={{
+                      background: "color-mix(in srgb, var(--accent-gold, #b45309) 8%, transparent)",
+                      borderColor: "color-mix(in srgb, var(--accent-gold, #b45309) 30%, transparent)",
+                      fontSize: "0.8125rem",
+                    }}
+                  >
+                    <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2 font-semibold">
+                        <span>AI likely cause</span>
+                        <RiskScorePill score={selectedTransaction.aiRiskScore} />
+                        <FpLikelihoodPill fp={selectedTransaction.aiFpLikelihood} />
+                      </div>
+                      <div style={{ color: "var(--text-secondary)", marginTop: 4 }}>
+                        {selectedTransaction.aiLikelyCause || selectedTransaction.aiReason}
+                      </div>
+                    </div>
+                  </div>
+
+                  {selectedTransaction.aiDraftFinding && (
+                    <div
+                      className="p-3 rounded-lg border"
+                      style={{
+                        background: "var(--bg-surface-elevated)",
+                        borderColor: "var(--border-subtle, rgba(148,163,184,0.2))",
+                        fontSize: "0.8125rem",
+                      }}
+                    >
+                      <div className="font-semibold mb-1">AI draft finding preview</div>
+                      <div style={{ fontWeight: 600 }}>{selectedTransaction.aiDraftFinding.title}</div>
+                      <div style={{ color: "var(--text-secondary)", marginTop: 4 }}>
+                        <strong>Criteria:</strong> {selectedTransaction.aiDraftFinding.criteria}
+                      </div>
+                      <div style={{ color: "var(--text-secondary)", marginTop: 3 }}>
+                        <strong>Recommended CAPA:</strong> {selectedTransaction.aiDraftFinding.corrective_action}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {canManageFindings && (
+                <div className="flex flex-wrap items-center justify-between gap-2 py-2 border-y" style={{ borderColor: "var(--border-subtle, rgba(148,163,184,0.2))" }}>
+                  <span style={{ fontSize: "0.75rem", fontWeight: 600, color: "var(--text-muted)" }}>
+                    Auditor triage feedback
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {FEEDBACK_OPTIONS.map((opt) => {
+                      const active = selectedTransaction.auditorFeedback === opt.key;
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          disabled={savingFeedbackId === selectedTransaction.id}
+                          onClick={() => void handleFeedback(selectedTransaction, opt.key)}
+                          className={`btn btn-sm min-h-9 ${active ? "btn-primary" : "btn-secondary"}`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}

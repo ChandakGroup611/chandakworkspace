@@ -44,6 +44,18 @@ export interface AuditLiveSummaryResult {
   rules: AuditLiveRuleSummary[];
 }
 
+export interface AuditExceptionDraftFinding {
+  title: string;
+  risk_rating: string;
+  criteria: string;
+  condition: string;
+  cause: string;
+  consequence: string;
+  corrective_action: string;
+}
+
+export type AuditExceptionFeedback = "VALID" | "FALSE_POSITIVE" | "NEEDS_DATA";
+
 export interface AuditRuleExceptionDetail {
   id: string;
   ruleKey: string;
@@ -60,12 +72,46 @@ export interface AuditRuleExceptionDetail {
   state: "OPEN" | "CLEARED";
   aiTriage: "LIKELY_BREACH" | "EXPLAINED" | "DATA_ISSUE" | null;
   aiReason: string | null;
+  aiRiskScore: number | null;
+  aiLikelyCause: string | null;
+  aiFpLikelihood: "LOW" | "MEDIUM" | "HIGH" | null;
+  aiDraftFinding: AuditExceptionDraftFinding | null;
+  auditorFeedback: AuditExceptionFeedback | null;
+  feedbackAt: string | null;
+  feedbackNote: string | null;
   auditorDecision: "CONFIRMED" | "DISMISSED" | null;
   findingId: string | null;
   findingCode: string | null;
   createdAt: string;
   updatedAt: string;
   record: Record<string, unknown>;
+}
+
+export interface AuditWeeklyFpRuleStat {
+  ruleKey: string;
+  ruleTitle: string;
+  validCount: number;
+  falsePositiveCount: number;
+  needsDataCount: number;
+  totalReviewed: number;
+  falsePositiveRatePct: number;
+}
+
+export interface AuditClusterRcaItem {
+  id: string;
+  clusterKey: string;
+  ruleKey: string;
+  ruleTitle: string;
+  groupLabel: string;
+  exceptionCount: number;
+  totalExposureInr: number;
+  recordKeys: string[];
+  rootCause: string;
+  recommendation: string;
+  status: "DRAFT" | "PROMOTED" | "DISMISSED";
+  findingId: string | null;
+  aiProvider: string;
+  updatedAt: string;
 }
 
 export interface AuditProjectMatcher {
@@ -161,4 +207,33 @@ export function isAuditExceptionInUserScope(
 export function isHighRiskRuleSummary(rule: Pick<AuditLiveRuleSummary, "riskRating" | "openExceptionsCount" | "highRiskExceptionsCount">): boolean {
   if (rule.openExceptionsCount === 0) return false;
   return rule.riskRating === "CRITICAL" || rule.riskRating === "HIGH" || rule.highRiskExceptionsCount > 0;
+}
+
+export function computeWeeklyFalsePositiveStats(
+  rows: Array<{ ruleKey: string; ruleTitle: string; feedback: AuditExceptionFeedback }>
+): AuditWeeklyFpRuleStat[] {
+  const byRule = new Map<string, AuditWeeklyFpRuleStat>();
+  for (const r of rows) {
+    const cur = byRule.get(r.ruleKey) || {
+      ruleKey: r.ruleKey,
+      ruleTitle: r.ruleTitle || r.ruleKey,
+      validCount: 0,
+      falsePositiveCount: 0,
+      needsDataCount: 0,
+      totalReviewed: 0,
+      falsePositiveRatePct: 0,
+    };
+    if (r.feedback === "VALID") cur.validCount += 1;
+    else if (r.feedback === "FALSE_POSITIVE") cur.falsePositiveCount += 1;
+    else if (r.feedback === "NEEDS_DATA") cur.needsDataCount += 1;
+    cur.totalReviewed += 1;
+    cur.falsePositiveRatePct =
+      cur.totalReviewed > 0
+        ? Math.round((cur.falsePositiveCount / cur.totalReviewed) * 1000) / 10
+        : 0;
+    byRule.set(r.ruleKey, cur);
+  }
+  return Array.from(byRule.values()).sort(
+    (a, b) => b.falsePositiveRatePct - a.falsePositiveRatePct || b.totalReviewed - a.totalReviewed
+  );
 }

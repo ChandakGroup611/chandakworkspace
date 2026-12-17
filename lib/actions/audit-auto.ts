@@ -9,21 +9,27 @@ import {
   type AuditEngineStatus,
   type AuditRuleDescriptor,
 } from "@/lib/audit/engine";
-import { sanitizeExceptionRecordForAi } from "@/lib/audit/ai";
 import {
+  computeWeeklyFalsePositiveStats,
   isAuditExceptionInUserScope,
   isHighRiskRuleSummary,
   normalizeAuditSource,
   normalizeRiskRating,
+  type AuditClusterRcaItem,
+  type AuditExceptionFeedback,
   type AuditLiveRuleSummary,
   type AuditLiveSummaryResult,
   type AuditProjectMatcher,
   type AuditRuleExceptionDetail,
+  type AuditWeeklyFpRuleStat,
 } from "@/lib/audit/live-summary";
 import {
   analyzeSopForAutomativeAuditAI,
+  askAuditLensAI,
   extractSopClausesAndParamsAI,
+  sanitizeExceptionRecordForAi,
   suggestControlRuleAI,
+  type AskAuditLensCitation,
 } from "@/lib/audit/ai";
 import { executeApprovedControlTest } from "@/lib/audit/auto-runner";
 
@@ -1477,6 +1483,7 @@ export async function getAuditRuleExceptionsAction(ruleKey: string): Promise<{
     .select("*")
     .in("test_id", testIds)
     .eq("state", "OPEN")
+    .order("ai_risk_score", { ascending: false, nullsFirst: false })
     .order("amount_inr", { ascending: false })
     .order("updated_at", { ascending: false })
     .limit(250);
@@ -1528,6 +1535,21 @@ export async function getAuditRuleExceptionsAction(ruleKey: string): Promise<{
       state: row.state === "CLEARED" ? "CLEARED" : "OPEN",
       aiTriage: row.ai_triage || null,
       aiReason: row.ai_reason || null,
+      aiRiskScore:
+        typeof row.ai_risk_score === "number"
+          ? row.ai_risk_score
+          : row.ai_risk_score !== null && row.ai_risk_score !== undefined
+            ? Number(row.ai_risk_score)
+            : null,
+      aiLikelyCause: row.ai_likely_cause || row.ai_reason || null,
+      aiFpLikelihood: row.ai_fp_likelihood || null,
+      aiDraftFinding:
+        row.ai_draft_finding && typeof row.ai_draft_finding === "object"
+          ? row.ai_draft_finding
+          : null,
+      auditorFeedback: row.auditor_feedback || null,
+      feedbackAt: row.feedback_at || null,
+      feedbackNote: row.feedback_note || null,
       auditorDecision: row.auditor_decision || null,
       findingId: row.finding_id || null,
       findingCode: row.finding_id ? findingCodeById.get(row.finding_id) || null : null,
@@ -1593,7 +1615,11 @@ export async function raiseFindingFromExceptionAction(exceptionId: string): Prom
   const ruleKey = test?.rule_key || "AUTO_RULE";
   const ruleTitle = control?.title || ruleKey;
   const exposure = Math.abs(Number(exc.amount_inr || 0));
-  const riskRating = normalizeRiskRating(control?.inherent_risk);
+  const aiDraft =
+    exc.ai_draft_finding && typeof exc.ai_draft_finding === "object"
+      ? (exc.ai_draft_finding as any)
+      : null;
+  const riskRating = normalizeRiskRating(aiDraft?.risk_rating || control?.inherent_risk);
   const sanitized = sanitizeExceptionRecordForAi((exc.record || {}) as Record<string, unknown>);
   const detailSnippet = Object.entries(sanitized)
     .slice(0, 8)
@@ -1609,21 +1635,32 @@ export async function raiseFindingFromExceptionAction(exceptionId: string): Prom
       finding_code: findingCode,
       department_id: exc.department_id || control?.department_id || null,
       project_id: exc.project_id || null,
-      title: `${ruleTitle}: ${exc.record_key}${exc.party_name ? ` (${exc.party_name})` : ""}`,
+      title: String(
+        aiDraft?.title || `${ruleTitle}: ${exc.record_key}${exc.party_name ? ` (${exc.party_name})` : ""}`
+      ).slice(0, 220),
       risk_rating: riskRating,
-      criteria: `${control?.code || ruleKey} — ${control?.objective || ruleTitle}`,
-      condition: `Automated ${test?.source || "ERP"} check flagged ${exc.record_key}${exc.project ? ` on project ${exc.project}` : ""}. ${detailSnippet}`,
-      cause: exc.ai_reason || `Transaction breached automated rule ${ruleKey}.`,
-      consequence:
-        exposure > 0
-          ? `Recorded exposure of ₹${exposure.toLocaleString("en-IN")}.`
-          : "Control deviation requiring process remediation.",
-      corrective_action:
-        "Review underlying transaction in source system, recover or regularize variance, and attach supporting evidence.",
+      criteria: String(aiDraft?.criteria || `${control?.code || ruleKey} — ${control?.objective || ruleTitle}`),
+      condition: String(
+        aiDraft?.condition ||
+          `Automated ${test?.source || "ERP"} check flagged ${exc.record_key}${exc.project ? ` on project ${exc.project}` : ""}. ${detailSnippet}`
+      ),
+      cause: String(
+        aiDraft?.cause || exc.ai_likely_cause || exc.ai_reason || `Transaction breached automated rule ${ruleKey}.`
+      ),
+      consequence: String(
+        aiDraft?.consequence ||
+          (exposure > 0
+            ? `Recorded exposure of ₹${exposure.toLocaleString("en-IN")}.`
+            : "Control deviation requiring process remediation.")
+      ),
+      corrective_action: String(
+        aiDraft?.corrective_action ||
+          "Review underlying transaction in source system, recover or regularize variance, and attach supporting evidence."
+      ),
       financial_exposure_inr: exposure,
       action_owner_name: "Department Head",
       finding_status: "FINALIZED",
-      is_ai_generated_proposal: Boolean(exc.ai_triage),
+      is_ai_generated_proposal: Boolean(exc.ai_triage || aiDraft),
       created_by: auth.userId,
     })
     .select("id, finding_code")
@@ -1638,6 +1675,9 @@ export async function raiseFindingFromExceptionAction(exceptionId: string): Prom
     .update({
       finding_id: created.id,
       auditor_decision: "CONFIRMED",
+      auditor_feedback: exc.auditor_feedback || "VALID",
+      feedback_by: exc.feedback_by || auth.userId,
+      feedback_at: exc.feedback_at || nowIso,
       decided_by: auth.userId,
       decided_at: nowIso,
       updated_at: nowIso,
@@ -1655,4 +1695,392 @@ export async function raiseFindingFromExceptionAction(exceptionId: string): Prom
   });
 
   return { success: true, findingId: created.id, findingCode: created.finding_code };
+}
+
+export async function submitExceptionFeedbackAction(input: {
+  exceptionId: string;
+  feedback: AuditExceptionFeedback;
+  note?: string;
+}): Promise<{ success: boolean; error?: string }> {
+  const { data: exc } = await supabaseAdmin
+    .from("audit_exceptions")
+    .select("id, record_key, test_id, department_id, project_id, project, auditor_feedback")
+    .eq("id", input.exceptionId)
+    .maybeSingle();
+  if (!exc) return { success: false, error: "Exception record not found." };
+
+  const auth = await requireAudit("AUDIT_FINDINGS_MANAGE", {
+    department_id: exc.department_id || null,
+    project_id: exc.project_id || null,
+  });
+
+  const permittedProjects = await loadPermittedAuditProjects();
+  if (!isAuditExceptionInUserScope(exc, auth.moduleRole?.scope, permittedProjects, auth.isAuditAdmin)) {
+    return { success: false, error: "This exception is outside your permitted project scope." };
+  }
+
+  const nowIso = new Date().toISOString();
+  const mappedDecision =
+    input.feedback === "VALID"
+      ? "CONFIRMED"
+      : input.feedback === "FALSE_POSITIVE"
+        ? "DISMISSED"
+        : null;
+
+  const { error } = await supabaseAdmin
+    .from("audit_exceptions")
+    .update({
+      auditor_feedback: input.feedback,
+      feedback_by: auth.userId,
+      feedback_at: nowIso,
+      feedback_note: input.note ? String(input.note).slice(0, 500) : null,
+      auditor_decision: mappedDecision,
+      decided_by: auth.userId,
+      decided_at: nowIso,
+      updated_at: nowIso,
+    })
+    .eq("id", exc.id);
+
+  if (error) return { success: false, error: error.message };
+
+  await writeAuditTrail({
+    actorId: auth.userId,
+    actorName: auth.fullName,
+    actorRole: auth.roleCode,
+    action: "UPDATE",
+    entityType: "FINDING",
+    entityId: exc.id,
+    entityTitle: `Exception ${exc.record_key} feedback set to ${input.feedback}`,
+    previousValue: exc.auditor_feedback || "UNREVIEWED",
+    newValue: input.feedback,
+  });
+
+  return { success: true };
+}
+
+export async function getWeeklyFalsePositiveReportAction(): Promise<{
+  ok: boolean;
+  windowDays: number;
+  rows: AuditWeeklyFpRuleStat[];
+  totalReviewed: number;
+  overallFpRatePct: number;
+}> {
+  const auth = await requireAudit("AUDIT_VIEW");
+  const scope = auth.moduleRole?.scope;
+  const bypassScope = auth.isAuditAdmin;
+  const sinceIso = new Date(Date.now() - 7 * 86400_000).toISOString();
+
+  const [excRes, testsRes, controlsRes, permittedProjects] = await Promise.all([
+    supabaseAdmin
+      .from("audit_exceptions")
+      .select("id, test_id, department_id, project_id, project, auditor_feedback, feedback_at")
+      .not("auditor_feedback", "is", null)
+      .gte("feedback_at", sinceIso)
+      .limit(5000),
+    supabaseAdmin.from("audit_control_tests").select("id, control_id, rule_key").limit(500),
+    supabaseAdmin.from("audit_controls").select("id, code, title").limit(500),
+    loadPermittedAuditProjects(),
+  ]);
+
+  const testMap = new Map((testsRes.data || []).map((t: any) => [t.id, t]));
+  const controlById = new Map((controlsRes.data || []).map((c: any) => [c.id, c]));
+
+  const scoped = (excRes.data || [])
+    .filter((row: any) => isAuditExceptionInUserScope(row, scope, permittedProjects, bypassScope))
+    .map((row: any) => {
+      const t = testMap.get(row.test_id);
+      const c = t?.control_id ? controlById.get(t.control_id) : null;
+      return {
+        ruleKey: String(t?.rule_key || "UNKNOWN"),
+        ruleTitle: String(c?.title || t?.rule_key || "Automated Rule"),
+        feedback: row.auditor_feedback as AuditExceptionFeedback,
+      };
+    });
+
+  const rows = computeWeeklyFalsePositiveStats(scoped);
+  const totalReviewed = rows.reduce((s, r) => s + r.totalReviewed, 0);
+  const totalFp = rows.reduce((s, r) => s + r.falsePositiveCount, 0);
+  const overallFpRatePct = totalReviewed > 0 ? Math.round((totalFp / totalReviewed) * 1000) / 10 : 0;
+
+  return {
+    ok: true,
+    windowDays: 7,
+    rows,
+    totalReviewed,
+    overallFpRatePct,
+  };
+}
+
+export async function getAuditClusterRcaAction(): Promise<{
+  ok: boolean;
+  clusters: AuditClusterRcaItem[];
+}> {
+  const auth = await requireAudit("AUDIT_VIEW");
+  const scope = auth.moduleRole?.scope;
+  const bypassScope = auth.isAuditAdmin;
+
+  const [clustersRes, controlsRes, permittedProjects] = await Promise.all([
+    supabaseAdmin
+      .from("audit_exception_clusters")
+      .select("*")
+      .neq("status", "DISMISSED")
+      .gte("exception_count", 5)
+      .order("total_exposure_inr", { ascending: false })
+      .order("updated_at", { ascending: false })
+      .limit(100),
+    supabaseAdmin.from("audit_controls").select("id, code, title").limit(500),
+    loadPermittedAuditProjects(),
+  ]);
+
+  const titleByRule = new Map<string, string>();
+  for (const c of controlsRes.data || []) {
+    if (String(c.code || "").startsWith("CTL-AUTO-")) {
+      titleByRule.set(String(c.code).slice("CTL-AUTO-".length), String(c.title || ""));
+    }
+  }
+
+  const scoped = (clustersRes.data || []).filter((c: any) => {
+    const groupProj = String(c.group_label || "").startsWith("Project: ")
+      ? String(c.group_label).slice("Project: ".length)
+      : null;
+    return isAuditExceptionInUserScope(
+      { department_id: c.department_id, project_id: c.project_id, project: groupProj },
+      scope,
+      permittedProjects,
+      bypassScope
+    );
+  });
+
+  const clusters: AuditClusterRcaItem[] = scoped.map((c: any) => ({
+    id: c.id,
+    clusterKey: c.cluster_key,
+    ruleKey: c.rule_key,
+    ruleTitle: titleByRule.get(c.rule_key) || c.rule_key,
+    groupLabel: c.group_label,
+    exceptionCount: Number(c.exception_count || 0),
+    totalExposureInr: Number(c.total_exposure_inr || 0),
+    recordKeys: Array.isArray(c.record_keys) ? c.record_keys.map(String) : [],
+    rootCause: c.root_cause || "",
+    recommendation: c.recommendation || "",
+    status: c.status || "DRAFT",
+    findingId: c.finding_id || null,
+    aiProvider: c.ai_provider || "deterministic",
+    updatedAt: c.updated_at,
+  }));
+
+  return { ok: true, clusters };
+}
+
+export async function promoteClusterToFindingAction(clusterId: string): Promise<{
+  success: boolean;
+  findingId?: string;
+  findingCode?: string;
+  error?: string;
+}> {
+  const { data: cluster } = await supabaseAdmin
+    .from("audit_exception_clusters")
+    .select("*")
+    .eq("id", clusterId)
+    .maybeSingle();
+  if (!cluster) return { success: false, error: "Cluster draft not found." };
+
+  const auth = await requireAudit("AUDIT_FINDINGS_MANAGE", {
+    department_id: cluster.department_id || null,
+    project_id: cluster.project_id || null,
+  });
+
+  if (cluster.finding_id) {
+    const { data: existing } = await supabaseAdmin
+      .from("audit_findings")
+      .select("id, finding_code")
+      .eq("id", cluster.finding_id)
+      .maybeSingle();
+    if (existing) return { success: true, findingId: existing.id, findingCode: existing.finding_code };
+  }
+
+  const findingCode = `FND-CLU-${Date.now().toString().slice(-4)}`;
+  const exposure = Math.abs(Number(cluster.total_exposure_inr || 0));
+  const nowIso = new Date().toISOString();
+
+  const { data: created, error } = await supabaseAdmin
+    .from("audit_findings")
+    .insert({
+      finding_code: findingCode,
+      department_id: cluster.department_id || null,
+      project_id: cluster.project_id || null,
+      title: `Systemic Cluster: ${cluster.rule_key} — ${cluster.group_label} (${cluster.exception_count} cases)`,
+      risk_rating: "HIGH",
+      criteria: `Automated Control Cluster Analysis (${cluster.rule_key})`,
+      condition: `${cluster.exception_count} related open exceptions (${(cluster.record_keys || []).slice(0, 5).join(", ")}) totaling ₹${exposure.toLocaleString("en-IN")}.`,
+      cause: cluster.root_cause,
+      consequence: `Recurring systemic control gap with ₹${exposure.toLocaleString("en-IN")} cumulative exposure.`,
+      corrective_action: cluster.recommendation,
+      sample_exceptions_count: cluster.exception_count,
+      financial_exposure_inr: exposure,
+      action_owner_name: "Department Head",
+      finding_status: "FINALIZED",
+      is_ai_generated_proposal: true,
+      created_by: auth.userId,
+    })
+    .select("id, finding_code")
+    .single();
+
+  if (error || !created) return { success: false, error: error?.message || "Failed to promote cluster." };
+
+  await supabaseAdmin
+    .from("audit_exception_clusters")
+    .update({ status: "PROMOTED", finding_id: created.id, updated_at: nowIso })
+    .eq("id", cluster.id);
+
+  await writeAuditTrail({
+    actorId: auth.userId,
+    actorName: auth.fullName,
+    actorRole: auth.roleCode,
+    action: "CREATE",
+    entityType: "FINDING",
+    entityId: created.id,
+    entityTitle: `Promoted ${cluster.exception_count}-exception cluster (${cluster.group_label}) to ${created.finding_code}`,
+  });
+
+  return { success: true, findingId: created.id, findingCode: created.finding_code };
+}
+
+export async function askAuditLensAction(question: string): Promise<{
+  ok: boolean;
+  answer: string;
+  citations: AskAuditLensCitation[];
+  dataAsOf: string | null;
+  provider: "ai" | "deterministic";
+  error?: string;
+}> {
+  const auth = await requireAudit("AUDIT_VIEW");
+  const cleanQ = String(question || "").trim();
+  if (!cleanQ) {
+    return {
+      ok: false,
+      answer: "Please enter a question.",
+      citations: [],
+      dataAsOf: null,
+      provider: "deterministic",
+      error: "Question required.",
+    };
+  }
+
+  const scope = auth.moduleRole?.scope;
+  const bypassScope = auth.isAuditAdmin;
+  const canQueryEngine = auth.isAuditAdmin || auth.permissions.includes("AUDIT_DATA_ACCESS");
+  const canQueryHr = auth.isAuditAdmin || auth.permissions.includes("AUDIT_HR_DATA_ACCESS");
+
+  const [summary, excRes, testsRes, permittedProjects] = await Promise.all([
+    getAuditLiveSummaryAction(),
+    supabaseAdmin
+      .from("audit_exceptions")
+      .select("id, test_id, record_key, party_name, project, project_id, department_id, company, txn_date, amount_inr, ai_risk_score, ai_likely_cause, auditor_feedback")
+      .eq("state", "OPEN")
+      .order("ai_risk_score", { ascending: false, nullsFirst: false })
+      .order("amount_inr", { ascending: false })
+      .limit(120),
+    supabaseAdmin.from("audit_control_tests").select("id, rule_key").limit(500),
+    loadPermittedAuditProjects(),
+  ]);
+
+  const ruleKeyByTestId = new Map((testsRes.data || []).map((t: any) => [t.id, String(t.rule_key || "")]));
+  const scopedExceptions = (excRes.data || [])
+    .filter((row: any) => isAuditExceptionInUserScope(row, scope, permittedProjects, bypassScope))
+    .slice(0, 40)
+    .map((row: any) => ({
+      recordKey: String(row.record_key || row.id),
+      ruleKey: ruleKeyByTestId.get(row.test_id) || "UNKNOWN",
+      partyName: String(row.party_name || ""),
+      project: String(row.project || ""),
+      company: String(row.company || ""),
+      txnDate: row.txn_date || null,
+      amountInr: Number(row.amount_inr || 0),
+      aiRiskScore: typeof row.ai_risk_score === "number" ? row.ai_risk_score : null,
+      aiLikelyCause: row.ai_likely_cause || null,
+      auditorFeedback: row.auditor_feedback || null,
+    }));
+
+  const catalogData: Array<{
+    queryKey: string;
+    source: string;
+    returnedRows: number;
+    totalRows: number;
+    rows: Record<string, unknown>[];
+  }> = [];
+
+  if (summary.engineReachable && canQueryEngine) {
+    const qLow = cleanQ.toLowerCase();
+    const candidateKeys: string[] = [];
+    if (/vendor|bill|invoice|tds|duplicate|payment|paid|quarter/.test(qLow)) {
+      candidateKeys.push("in4.expense_bills", "in4.bank_payments");
+    }
+    if (/rera|escrow/.test(qLow)) candidateKeys.push("in4.rera_payments");
+    if (/contractor|ra |work order|cert/.test(qLow)) candidateKeys.push("in4.engg_certificates");
+    if (/booking|cancel|refund|sfdc|salesforce|cp|channel/.test(qLow)) candidateKeys.push("sfdc.bookings");
+    if (/dormant|inactive|sod|hr|role/.test(qLow) && canQueryHr) candidateKeys.push("in4.hr_sod");
+    if (candidateKeys.length === 0 && scopedExceptions.length === 0) {
+      candidateKeys.push("in4.expense_bills", "sfdc.bookings");
+    }
+
+    const queryCalls = candidateKeys.slice(0, 2).map((queryKey) =>
+      callAuditEngine<{
+        query_key: string;
+        source: string;
+        total_rows: number;
+        returned_rows: number;
+        rows: Record<string, unknown>[];
+      }>("/api/query", auth, {
+        method: "POST",
+        body: { query_key: queryKey, params: { limit: 20 } },
+        timeoutMs: 4500,
+      }).catch(() => ({ ok: false as const, status: 503, error: "Query skipped" }))
+    );
+
+    const queryResults = await Promise.all(queryCalls);
+    for (const qr of queryResults) {
+      if (qr.ok && qr.data) {
+        catalogData.push({
+          queryKey: qr.data.query_key,
+          source: qr.data.source,
+          totalRows: Number(qr.data.total_rows || 0),
+          returnedRows: Number(qr.data.returned_rows || 0),
+          rows: Array.isArray(qr.data.rows) ? qr.data.rows.slice(0, 20) : [],
+        });
+      }
+    }
+  }
+
+  const aiResult = await askAuditLensAI({
+    question: cleanQ,
+    dataAsOf: summary.dataAsOf,
+    rulesSummary: summary.rules.map((r) => ({
+      ruleKey: r.ruleKey,
+      title: r.title,
+      source: r.source,
+      openExceptionsCount: r.openExceptionsCount,
+      exposureInr: r.exposureInr,
+      lastRunAt: r.lastRunAt,
+    })),
+    exceptions: scopedExceptions,
+    catalogData,
+  });
+
+  await writeAuditTrail({
+    actorId: auth.userId,
+    actorName: auth.fullName,
+    actorRole: auth.roleCode,
+    action: "VIEW",
+    entityType: "EVIDENCE",
+    entityId: "ASK_AUDIT_LENS",
+    entityTitle: `Ask Audit Lens query (${aiResult.provider}, ${aiResult.citations.length} citations)`,
+  });
+
+  return {
+    ok: true,
+    answer: aiResult.answer,
+    citations: aiResult.citations,
+    dataAsOf: summary.dataAsOf,
+    provider: aiResult.provider,
+  };
 }

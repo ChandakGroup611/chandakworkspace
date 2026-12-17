@@ -174,6 +174,14 @@ export interface CopilotMessage {
   sender: 'USER' | 'COPILOT';
   text: string;
   timestamp: string;
+  citations?: Array<{
+    label: string;
+    recordKey: string;
+    ruleKey?: string;
+    source: string;
+  }>;
+  dataAsOf?: string | null;
+  provider?: 'ai' | 'deterministic';
   suggestedAction?: {
     label: string;
     tab?: string;

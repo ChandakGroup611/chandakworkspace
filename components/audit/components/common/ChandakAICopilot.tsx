@@ -5,9 +5,7 @@ import {
   X,
   Send,
   Trash2,
-  HelpCircle,
   Building,
-  FileCheck2,
   AlertTriangle,
   Scale,
   TrendingUp,
@@ -15,6 +13,7 @@ import {
   ShieldCheck,
   Bot
 } from 'lucide-react';
+import { formatTenantDate } from '@/lib/utils/date-utils';
 
 export const ChandakAICopilot: React.FC = () => {
   const {
@@ -58,7 +57,8 @@ export const ChandakAICopilot: React.FC = () => {
         className="drawer-panel"
         onClick={e => e.stopPropagation()}
         style={{
-          width: 520,
+          width: 'min(100vw, 520px)',
+          maxWidth: '100vw',
           background: 'var(--bg-surface)',
           display: 'flex',
           flexDirection: 'column',
@@ -91,14 +91,14 @@ export const ChandakAICopilot: React.FC = () => {
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <h3 style={{ fontSize: '1.05rem', margin: 0, fontWeight: 700 }}>
-                  Chandak AI Lens Copilot
+                  Ask Audit Lens
                 </h3>
                 <span className="badge badge-teal" style={{ fontSize: '0.625rem', padding: '1px 6px' }}>
-                  Enterprise RAG v4.2
+                  Read-only · Cited
                 </span>
               </div>
               <p style={{ fontSize: '0.725rem', color: 'var(--text-muted)', margin: 0, marginTop: 2 }}>
-                Trained on Chandak Group SOPs, MahaRERA rules & RCM matrices
+                Answers strictly from scoped IN4/SFDC engine &amp; exception records
               </p>
             </div>
           </div>
@@ -151,36 +151,40 @@ export const ChandakAICopilot: React.FC = () => {
           background: 'var(--bg-surface)'
         }}>
           <button
-            onClick={() => handlePromptClick('Explain RERA 70% Escrow Rule and our Nostalgia project status')}
-            className="filter-pill"
-            style={{ fontSize: '0.725rem', display: 'flex', alignItems: 'center', gap: 4 }}
-          >
-            <ShieldCheck size={12} color="var(--accent-cyan)" />
-            <span>RERA 70% Escrow Status</span>
-          </button>
-          <button
-            onClick={() => handlePromptClick('What are the SOP rules for sales discounts exceeding 2%?')}
-            className="filter-pill"
-            style={{ fontSize: '0.725rem', display: 'flex', alignItems: 'center', gap: 4 }}
-          >
-            <Scale size={12} color="var(--accent-teal)" />
-            <span>SOP Discount DoA</span>
-          </button>
-          <button
-            onClick={() => handlePromptClick('How do I structure a 5-Part Finding for unapproved procurement variance?')}
-            className="filter-pill"
-            style={{ fontSize: '0.725rem', display: 'flex', alignItems: 'center', gap: 4 }}
-          >
-            <AlertTriangle size={12} color="var(--risk-critical)" />
-            <span>Draft 5-Part Finding</span>
-          </button>
-          <button
-            onClick={() => handlePromptClick('Review UltraTech duplicate invoice anomaly')}
+            type="button"
+            onClick={() => handlePromptClick('Which vendors were paid twice this quarter?')}
             className="filter-pill"
             style={{ fontSize: '0.725rem', display: 'flex', alignItems: 'center', gap: 4 }}
           >
             <TrendingUp size={12} color="var(--risk-high)" />
-            <span>AI Anomaly Check</span>
+            <span>Duplicate vendor payments</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handlePromptClick('Summarize open high-risk exceptions in my projects')}
+            className="filter-pill"
+            style={{ fontSize: '0.725rem', display: 'flex', alignItems: 'center', gap: 4 }}
+          >
+            <AlertTriangle size={12} color="var(--risk-critical)" />
+            <span>High-risk exceptions</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handlePromptClick('Show RERA escrow or cross-project exceptions')}
+            className="filter-pill"
+            style={{ fontSize: '0.725rem', display: 'flex', alignItems: 'center', gap: 4 }}
+          >
+            <ShieldCheck size={12} color="var(--accent-cyan)" />
+            <span>RERA checks</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handlePromptClick('Which contractor RA bills exceed certified net payable?')}
+            className="filter-pill"
+            style={{ fontSize: '0.725rem', display: 'flex', alignItems: 'center', gap: 4 }}
+          >
+            <Scale size={12} color="var(--accent-teal)" />
+            <span>Contractor RA bills</span>
           </button>
         </div>
 
@@ -239,6 +243,32 @@ export const ChandakAICopilot: React.FC = () => {
                 >
                   <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{msg.text}</p>
 
+                  {!isUser && msg.citations && msg.citations.length > 0 && (
+                    <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      {msg.citations.map((c, idx) => (
+                        <span
+                          key={`${c.recordKey}-${idx}`}
+                          style={{
+                            fontFamily: 'monospace',
+                            fontSize: '0.7rem',
+                            padding: '2px 7px',
+                            borderRadius: 6,
+                            background: 'var(--bg-surface)',
+                            border: '1px solid var(--border-subtle, rgba(148,163,184,0.3))',
+                          }}
+                        >
+                          {c.label}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {!isUser && msg.dataAsOf !== undefined && (
+                    <div style={{ marginTop: 6, fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                      Data as of {msg.dataAsOf ? formatTenantDate(msg.dataAsOf, { withTime: true }) : 'awaiting first hourly run'}
+                    </div>
+                  )}
+
                   {/* Interactive Action Link from Copilot */}
                   {msg.suggestedAction && (
                     <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border-subtle)' }}>
@@ -289,7 +319,7 @@ export const ChandakAICopilot: React.FC = () => {
             type="text"
             value={input}
             onChange={e => setInput(e.target.value)}
-            placeholder="Ask about SOP clauses, RERA rules, 3-way match, or sample size..."
+            placeholder="Ask a read-only question over live IN4 & SFDC exceptions..."
             style={{
               flex: 1,
               background: 'var(--bg-surface)',

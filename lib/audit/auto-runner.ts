@@ -1,7 +1,11 @@
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { auditSha256, writeAuditTrail } from "@/lib/audit/trail";
 import { callAuditEngineService, STARTER_RULES_FALLBACK, type AuditRuleRunResult } from "@/lib/audit/engine";
-import { sanitizeExceptionRecordForAi, triageExceptionsAndDraftFindingAI } from "@/lib/audit/ai";
+import {
+  draftClusterRootCauseAI,
+  sanitizeExceptionRecordForAi,
+  triageExceptionsAndDraftFindingAI,
+} from "@/lib/audit/ai";
 
 function computePeriodBounds(lookback: string): { from: string; to: string } {
   const now = new Date();
@@ -160,7 +164,7 @@ export async function executeApprovedControlTest(
   // Fetch existing exceptions for this test to deduplicate & detect CLEARED items
   const { data: existingExcs } = await supabaseAdmin
     .from("audit_exceptions")
-    .select("id, record_key, state, first_seen_run_id, finding_id, ai_triage")
+    .select("id, record_key, state, first_seen_run_id, finding_id, ai_triage, ai_risk_score")
     .eq("test_id", test.id);
 
   const existingByKey = new Map<string, any>();
@@ -180,7 +184,7 @@ export async function executeApprovedControlTest(
   for (const exc of exceptions) {
     const cleanRecord = sanitizeExceptionRecordForAi(exc.record || {});
     const prev = existingByKey.get(exc.record_key);
-    if (!prev || !prev.ai_triage) {
+    if (!prev || !prev.ai_triage || prev.ai_risk_score === null) {
       newExceptionsForAi.push({
         record_key: exc.record_key,
         amount_inr: Number(exc.amount_inr || 0),
@@ -331,40 +335,133 @@ export async function executeApprovedControlTest(
     })
     .eq("id", test.control_id);
 
-  // Draft finding + AI triage when exceptions > 0 and >= materiality
+  // Phase 3: Triage every new/unscored exception (0-100 risk score, likely cause, FP likelihood, draft finding)
   const materiality = Number(test.materiality_inr || 0);
-  if (exceptions.length > 0 && result.exception_amount_inr >= materiality) {
-    const ruleMeta = STARTER_RULES_FALLBACK.find((r) => r.rule_key === test.rule_key);
-    const aiOut = await triageExceptionsAndDraftFindingAI({
-      ruleKey: test.rule_key,
-      ruleTitle: ruleMeta?.title || test.rule_key,
-      sopClauseNumber: clause?.clause_number || "",
-      sopClauseText: clause?.content || control?.objective || "",
-      populationCount: result.population_count,
-      exceptionCount: result.exception_count,
-      totalExposureInr: result.exception_amount_inr,
-      exceptions: newExceptionsForAi.length > 0
-        ? newExceptionsForAi
-        : exceptions.slice(0, 25).map((e) => ({
-            record_key: e.record_key,
-            amount_inr: e.amount_inr,
-            party_name: e.party_name,
-            company: e.company,
-            record: sanitizeExceptionRecordForAi(e.record || {}),
-          })),
-    });
+  const ruleMeta = STARTER_RULES_FALLBACK.find((r) => r.rule_key === test.rule_key);
+  let latestAiDraft: { cause: string; consequence: string; corrective_action: string } | null = null;
 
-    for (const t of aiOut.triage) {
-      await supabaseAdmin
-        .from("audit_exceptions")
-        .update({
-          ai_triage: t.ai_triage,
-          ai_reason: t.ai_reason,
-          ai_citations: t.ai_citations,
+  if (exceptions.length > 0 && newExceptionsForAi.length > 0) {
+    for (let offset = 0; offset < newExceptionsForAi.length; offset += 25) {
+      const batch = newExceptionsForAi.slice(offset, offset + 25);
+      const aiOut = await triageExceptionsAndDraftFindingAI({
+        ruleKey: test.rule_key,
+        ruleTitle: control?.title || ruleMeta?.title || test.rule_key,
+        sopClauseNumber: clause?.clause_number || "",
+        sopClauseText: clause?.content || control?.objective || "",
+        populationCount: result.population_count,
+        exceptionCount: result.exception_count,
+        totalExposureInr: result.exception_amount_inr,
+        exceptions: batch,
+      });
+      latestAiDraft = aiOut.draft;
+
+      for (const t of aiOut.triage) {
+        await supabaseAdmin
+          .from("audit_exceptions")
+          .update({
+            ai_triage: t.ai_triage,
+            ai_reason: t.ai_reason,
+            ai_citations: t.ai_citations,
+            ai_risk_score: t.risk_score,
+            ai_likely_cause: t.likely_cause,
+            ai_fp_likelihood: t.false_positive_likelihood,
+            ai_draft_finding: t.draft_finding,
+            updated_at: nowIso,
+          })
+          .eq("test_id", test.id)
+          .eq("record_key", t.record_key);
+      }
+    }
+  }
+
+  // Cluster detection: auto-draft root cause & recommendation for groups of >= 5 related OPEN exceptions
+  if (exceptions.length >= 5) {
+    const projectGroups = new Map<string, typeof exceptions>();
+    const partyGroups = new Map<string, typeof exceptions>();
+    for (const exc of exceptions) {
+      const proj = String(exc.project || "").trim();
+      if (proj) {
+        const list = projectGroups.get(proj) || [];
+        list.push(exc);
+        projectGroups.set(proj, list);
+      }
+      const party = String(exc.party_name || "").trim();
+      if (party) {
+        const list = partyGroups.get(party) || [];
+        list.push(exc);
+        partyGroups.set(party, list);
+      }
+    }
+
+    const candidates: Array<{ kind: "PROJECT" | "PARTY"; label: string; items: typeof exceptions }> = [];
+    for (const [label, items] of projectGroups) {
+      if (items.length >= 5) candidates.push({ kind: "PROJECT", label, items });
+    }
+    for (const [label, items] of partyGroups) {
+      if (items.length >= 5) candidates.push({ kind: "PARTY", label, items });
+    }
+
+    for (const cluster of candidates.slice(0, 10)) {
+      const totalClusterExp = cluster.items.reduce((s, e) => s + Number(e.amount_inr || 0), 0);
+      const rca = await draftClusterRootCauseAI({
+        ruleKey: test.rule_key,
+        ruleTitle: control?.title || ruleMeta?.title || test.rule_key,
+        groupLabel: `${cluster.kind === "PROJECT" ? "Project" : "Party"}: ${cluster.label}`,
+        exceptionCount: cluster.items.length,
+        totalExposureInr: totalClusterExp,
+        sampleExceptions: cluster.items.slice(0, 12).map((e) => ({
+          record_key: e.record_key,
+          amount_inr: Number(e.amount_inr || 0),
+          party_name: String(e.party_name || ""),
+          company: String(e.company || ""),
+          txn_date: e.txn_date || null,
+        })),
+      });
+
+      const normLabel = cluster.label.toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 60);
+      const clusterKey = `${test.rule_key}::${cluster.kind}::${normLabel}`;
+
+      await supabaseAdmin.from("audit_exception_clusters").upsert(
+        {
+          cluster_key: clusterKey,
+          rule_key: test.rule_key,
+          test_id: test.id,
+          department_id: test.department_id || control?.department_id || null,
+          project_id: test.project_id || null,
+          group_label: `${cluster.kind === "PROJECT" ? "Project" : "Party"}: ${cluster.label}`,
+          exception_count: cluster.items.length,
+          total_exposure_inr: totalClusterExp,
+          record_keys: cluster.items.slice(0, 50).map((e) => e.record_key),
+          root_cause: rca.root_cause,
+          recommendation: rca.recommendation,
+          ai_provider: rca.provider,
           updated_at: nowIso,
-        })
-        .eq("test_id", test.id)
-        .eq("record_key", t.record_key);
+        },
+        { onConflict: "cluster_key" }
+      );
+    }
+  }
+
+  // Draft finding when exceptions > 0 and >= materiality
+  if (exceptions.length > 0 && result.exception_amount_inr >= materiality) {
+    if (!latestAiDraft) {
+      const aiOut = await triageExceptionsAndDraftFindingAI({
+        ruleKey: test.rule_key,
+        ruleTitle: control?.title || ruleMeta?.title || test.rule_key,
+        sopClauseNumber: clause?.clause_number || "",
+        sopClauseText: clause?.content || control?.objective || "",
+        populationCount: result.population_count,
+        exceptionCount: result.exception_count,
+        totalExposureInr: result.exception_amount_inr,
+        exceptions: exceptions.slice(0, 25).map((e) => ({
+          record_key: e.record_key,
+          amount_inr: e.amount_inr,
+          party_name: e.party_name,
+          company: e.company,
+          record: sanitizeExceptionRecordForAi(e.record || {}),
+        })),
+      });
+      latestAiDraft = aiOut.draft;
     }
 
     // One finding per control/test per open cycle; AI NEVER transitions beyond DRAFT
@@ -404,9 +501,9 @@ export async function executeApprovedControlTest(
           risk_rating: control?.inherent_risk || "HIGH",
           criteria: clause?.content || control?.objective || ruleMeta?.description || "",
           condition: conditionText,
-          cause: aiOut.draft.cause,
-          consequence: aiOut.draft.consequence,
-          corrective_action: aiOut.draft.corrective_action,
+          cause: latestAiDraft.cause,
+          consequence: latestAiDraft.consequence,
+          corrective_action: latestAiDraft.corrective_action,
           affected_population_text: `${result.population_count} records (${test.source})`,
           sample_exceptions_count: result.exception_count,
           financial_exposure_inr: result.exception_amount_inr,

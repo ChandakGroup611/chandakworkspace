@@ -188,11 +188,45 @@ export async function suggestControlRuleAI(input: {
   };
 }
 
+export interface ExceptionDraftFinding {
+  title: string;
+  risk_rating: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
+  criteria: string;
+  condition: string;
+  cause: string;
+  consequence: string;
+  corrective_action: string;
+}
+
 export interface TriagedExceptionResult {
   record_key: string;
   ai_triage: "LIKELY_BREACH" | "EXPLAINED" | "DATA_ISSUE";
   ai_reason: string;
   ai_citations: string[];
+  risk_score: number;
+  likely_cause: string;
+  false_positive_likelihood: "LOW" | "MEDIUM" | "HIGH";
+  draft_finding: ExceptionDraftFinding;
+}
+
+export function clampRiskScore(score: unknown, fallback: number): number {
+  const n = Number(score);
+  if (!Number.isFinite(n)) return Math.max(0, Math.min(100, Math.round(fallback)));
+  return Math.max(0, Math.min(100, Math.round(n)));
+}
+
+function deterministicRiskScore(ruleKey: string, amountInr: number): number {
+  const absAmt = Math.abs(Number(amountInr || 0));
+  let base = 52;
+  if (ruleKey.startsWith("RERA_") || ruleKey === "SOD_CREATE_AND_APPROVE" || ruleKey === "DUPLICATE_PAYMENT") {
+    base = 76;
+  } else if (ruleKey.startsWith("CTC_") || ruleKey === "DOA_APPROVAL_LIMIT" || ruleKey === "SF_CANCEL_NO_REFUND") {
+    base = 68;
+  } else if (ruleKey === "DUE_BEFORE_INVOICE" || ruleKey === "DORMANT_PRIVILEGED") {
+    base = 44;
+  }
+  const amtBoost = absAmt >= 2_500_000 ? 20 : absAmt >= 500_000 ? 14 : absAmt >= 100_000 ? 8 : absAmt > 0 ? 3 : 0;
+  return Math.min(100, base + amtBoost);
 }
 
 export async function triageExceptionsAndDraftFindingAI(input: {
@@ -217,10 +251,19 @@ export async function triageExceptionsAndDraftFindingAI(input: {
   }));
 
   const ai = await runJsonPrompt<{
-    triage?: TriagedExceptionResult[];
+    triage?: Array<{
+      record_key?: string;
+      ai_triage?: string;
+      ai_reason?: string;
+      ai_citations?: unknown[];
+      risk_score?: number;
+      likely_cause?: string;
+      false_positive_likelihood?: string;
+      draft_finding?: Partial<ExceptionDraftFinding>;
+    }>;
     draft?: { cause?: string; consequence?: string; corrective_action?: string };
   }>(
-    "You are an internal audit triage assistant. Never alter numbers or approve findings. Return ONLY strict JSON: {\"triage\":[{\"record_key\",\"ai_triage\":\"LIKELY_BREACH|EXPLAINED|DATA_ISSUE\",\"ai_reason\",\"ai_citations\":[]}],\"draft\":{\"cause\",\"consequence\",\"corrective_action\"}}.",
+    "You are an internal audit triage assistant. Never alter numbers or approve findings. Return ONLY strict JSON: {\"triage\":[{\"record_key\",\"ai_triage\":\"LIKELY_BREACH|EXPLAINED|DATA_ISSUE\",\"ai_reason\",\"ai_citations\":[],\"risk_score\":0-100,\"likely_cause\",\"false_positive_likelihood\":\"LOW|MEDIUM|HIGH\",\"draft_finding\":{\"title\",\"risk_rating\":\"CRITICAL|HIGH|MEDIUM|LOW\",\"criteria\",\"condition\",\"cause\",\"consequence\",\"corrective_action\"}}],\"draft\":{\"cause\",\"consequence\",\"corrective_action\"}}.",
     JSON.stringify({
       ruleKey: input.ruleKey,
       ruleTitle: input.ruleTitle,
@@ -233,29 +276,112 @@ export async function triageExceptionsAndDraftFindingAI(input: {
     })
   );
 
+  const excByKey = new Map(input.exceptions.map((e) => [e.record_key, e]));
   const aiMap = new Map<string, TriagedExceptionResult>();
   for (const t of ai?.triage || []) {
     if (!t?.record_key) continue;
-    const cls = ["LIKELY_BREACH", "EXPLAINED", "DATA_ISSUE"].includes(t.ai_triage)
-      ? t.ai_triage
+    const rawExc = excByKey.get(t.record_key);
+    const detScore = deterministicRiskScore(input.ruleKey, rawExc?.amount_inr || 0);
+    const cls = ["LIKELY_BREACH", "EXPLAINED", "DATA_ISSUE"].includes(String(t.ai_triage))
+      ? (t.ai_triage as TriagedExceptionResult["ai_triage"])
       : "LIKELY_BREACH";
+    const fpRaw = String(t.false_positive_likelihood || "").toUpperCase();
+    const fp: TriagedExceptionResult["false_positive_likelihood"] =
+      fpRaw === "LOW" || fpRaw === "MEDIUM" || fpRaw === "HIGH"
+        ? fpRaw
+        : cls === "EXPLAINED"
+          ? "HIGH"
+          : cls === "DATA_ISSUE"
+            ? "MEDIUM"
+            : "LOW";
+    const score = clampRiskScore(t.risk_score, detScore);
+    const ratingRaw = String(t.draft_finding?.risk_rating || "").toUpperCase();
+    const riskRating: ExceptionDraftFinding["risk_rating"] =
+      ratingRaw === "CRITICAL" || ratingRaw === "HIGH" || ratingRaw === "MEDIUM" || ratingRaw === "LOW"
+        ? ratingRaw
+        : score >= 85
+          ? "CRITICAL"
+          : score >= 60
+            ? "HIGH"
+            : score >= 35
+              ? "MEDIUM"
+              : "LOW";
+    const likelyCause = maskPiiText(
+      String(t.likely_cause || t.ai_reason || `Control check ${input.ruleKey} triggered on ${t.record_key}.`)
+    ).slice(0, 400);
+
     aiMap.set(t.record_key, {
       record_key: t.record_key,
       ai_triage: cls,
-      ai_reason: String(t.ai_reason || "").slice(0, 300),
+      ai_reason: maskPiiText(String(t.ai_reason || likelyCause)).slice(0, 300),
       ai_citations: Array.isArray(t.ai_citations) ? t.ai_citations.map(String).slice(0, 5) : [input.sopClauseNumber || input.ruleKey],
+      risk_score: score,
+      likely_cause: likelyCause,
+      false_positive_likelihood: fp,
+      draft_finding: {
+        title: maskPiiText(
+          String(
+            t.draft_finding?.title ||
+              `${input.ruleTitle}: ${t.record_key}${rawExc?.party_name ? ` (${maskPiiText(rawExc.party_name)})` : ""}`
+          )
+        ).slice(0, 180),
+        risk_rating: riskRating,
+        criteria: String(t.draft_finding?.criteria || `${input.sopClauseNumber || input.ruleKey} — ${input.ruleTitle}`).slice(0, 400),
+        condition: maskPiiText(
+          String(
+            t.draft_finding?.condition ||
+              `Rule ${input.ruleKey} flagged ${t.record_key} with exposure ₹${Number(rawExc?.amount_inr || 0).toLocaleString("en-IN")}.`
+          )
+        ).slice(0, 600),
+        cause: likelyCause,
+        consequence: maskPiiText(
+          String(
+            t.draft_finding?.consequence ||
+              `Potential financial or compliance exposure of ₹${Number(rawExc?.amount_inr || 0).toLocaleString("en-IN")}.`
+          )
+        ).slice(0, 400),
+        corrective_action: String(
+          t.draft_finding?.corrective_action ||
+            "Verify transaction documentation in source system, recover or regularize exception, and attach evidence."
+        ).slice(0, 500),
+      },
     });
   }
 
-  const fallbackTriage = (e: { record_key: string; amount_inr: number }): TriagedExceptionResult => {
+  const fallbackTriage = (e: { record_key: string; amount_inr: number; party_name: string; company: string }): TriagedExceptionResult => {
     const isDataIssue = input.ruleKey === "DUE_BEFORE_INVOICE" || e.amount_inr <= 0;
+    const score = deterministicRiskScore(input.ruleKey, e.amount_inr);
+    const fp: TriagedExceptionResult["false_positive_likelihood"] = isDataIssue ? "MEDIUM" : "LOW";
+    const riskRating: ExceptionDraftFinding["risk_rating"] =
+      score >= 85 ? "CRITICAL" : score >= 60 ? "HIGH" : score >= 35 ? "MEDIUM" : "LOW";
+    const likelyCause = isDataIssue
+      ? `Date/metadata sequence anomaly flagged by ${input.ruleKey} on ${e.record_key}.`
+      : `Transaction (${e.record_key}) exceeded automated threshold or lacked mandatory preventative check under ${input.ruleKey}.`;
+    const reason = isDataIssue
+      ? `Date/metadata anomaly flagged by ${input.ruleKey} (${e.record_key}).`
+      : `Financial exception of ₹${e.amount_inr.toLocaleString("en-IN")} flagged by ${input.ruleKey} (${e.record_key}).`;
+
     return {
       record_key: e.record_key,
       ai_triage: isDataIssue ? "DATA_ISSUE" : "LIKELY_BREACH",
-      ai_reason: isDataIssue
-        ? `Date/metadata anomaly flagged by ${input.ruleKey} (${e.record_key}).`
-        : `Financial exception of ₹${e.amount_inr.toLocaleString("en-IN")} flagged by ${input.ruleKey} (${e.record_key}).`,
+      ai_reason: reason,
       ai_citations: [input.sopClauseNumber || input.ruleKey, e.record_key].filter(Boolean),
+      risk_score: score,
+      likely_cause: likelyCause,
+      false_positive_likelihood: fp,
+      draft_finding: {
+        title: `${input.ruleTitle}: ${e.record_key}${e.party_name ? ` (${maskPiiText(e.party_name)})` : ""}`.slice(0, 180),
+        risk_rating: riskRating,
+        criteria: `${input.sopClauseNumber || input.ruleKey} — ${input.ruleTitle}`,
+        condition: `Automated check ${input.ruleKey} flagged ${e.record_key} (${maskPiiText(e.company || "Company")}) for ₹${Number(e.amount_inr || 0).toLocaleString("en-IN")}.`,
+        cause: likelyCause,
+        consequence:
+          e.amount_inr > 0
+            ? `Direct exception exposure of ₹${Number(e.amount_inr || 0).toLocaleString("en-IN")}.`
+            : `Control compliance deviation requiring verification under ${input.ruleKey}.`,
+        corrective_action:
+          "Validate underlying voucher/booking record in IN4 or Salesforce, regularize or recover variance, and upload supporting evidence.",
+      },
     };
   };
 
@@ -436,4 +562,229 @@ export async function analyzeSopForAutomativeAuditAI(input: {
   }
 
   return { provider: normalized.length > 0 ? "ai" : "deterministic", mappings: fallback };
+}
+
+/**
+ * Drafts systemic root cause & preventative recommendation when >= 5 related exceptions
+ * cluster under the same rule + project or party.
+ */
+export async function draftClusterRootCauseAI(input: {
+  ruleKey: string;
+  ruleTitle: string;
+  groupLabel: string;
+  exceptionCount: number;
+  totalExposureInr: number;
+  sampleExceptions: Array<{
+    record_key: string;
+    amount_inr: number;
+    party_name: string;
+    company: string;
+    txn_date?: string | null;
+  }>;
+}): Promise<{
+  provider: "ai" | "deterministic";
+  root_cause: string;
+  recommendation: string;
+}> {
+  const safeSamples = input.sampleExceptions.slice(0, 12).map((s) => ({
+    record_key: s.record_key,
+    amount_inr: s.amount_inr,
+    party_name: maskPiiText(s.party_name || ""),
+    company: maskPiiText(s.company || ""),
+    txn_date: s.txn_date || null,
+  }));
+
+  const ai = await runJsonPrompt<{ root_cause?: string; recommendation?: string }>(
+    "You are an internal audit root-cause specialist analyzing a cluster of >= 5 related exceptions. Return ONLY strict JSON: {\"root_cause\":\"...\",\"recommendation\":\"...\"}. Never invent metrics.",
+    JSON.stringify({
+      ruleKey: input.ruleKey,
+      ruleTitle: input.ruleTitle,
+      clusterGroup: maskPiiText(input.groupLabel),
+      exceptionCount: input.exceptionCount,
+      totalExposureInr: input.totalExposureInr,
+      sampleExceptions: safeSamples,
+    })
+  );
+
+  if (ai?.root_cause && ai?.recommendation) {
+    return {
+      provider: "ai",
+      root_cause: maskPiiText(String(ai.root_cause)).slice(0, 600),
+      recommendation: maskPiiText(String(ai.recommendation)).slice(0, 600),
+    };
+  }
+
+  return {
+    provider: "deterministic",
+    root_cause: `Recurring pattern of ${input.exceptionCount} ${input.ruleKey} exceptions grouped under ${maskPiiText(input.groupLabel)} (total ₹${input.totalExposureInr.toLocaleString("en-IN")}) indicates a systemic preventative control gap rather than an isolated entry error.`,
+    recommendation: `Enforce pre-approval validation for ${input.ruleTitle} across ${maskPiiText(input.groupLabel)}, remediate all ${input.exceptionCount} open exceptions, and verify clearance on subsequent hourly runs.`,
+  };
+}
+
+export interface AskAuditLensCitation {
+  label: string;
+  recordKey: string;
+  ruleKey?: string;
+  source: string;
+}
+
+/**
+ * Grounded read-only Q&A over live rules, open exceptions, and engine catalog rows.
+ * Never invents figures; cites exact record keys and query keys observed in context.
+ */
+export async function askAuditLensAI(input: {
+  question: string;
+  dataAsOf: string | null;
+  rulesSummary: Array<{
+    ruleKey: string;
+    title: string;
+    source: string;
+    openExceptionsCount: number;
+    exposureInr: number;
+    lastRunAt: string | null;
+  }>;
+  exceptions: Array<{
+    recordKey: string;
+    ruleKey: string;
+    partyName: string;
+    project: string;
+    company: string;
+    amountInr: number;
+    txnDate: string | null;
+    aiRiskScore: number | null;
+    aiLikelyCause: string | null;
+    auditorFeedback: string | null;
+  }>;
+  catalogData: Array<{
+    queryKey: string;
+    source: string;
+    returnedRows: number;
+    totalRows: number;
+    rows: Record<string, unknown>[];
+  }>;
+}): Promise<{
+  answer: string;
+  citations: AskAuditLensCitation[];
+  provider: "ai" | "deterministic";
+}> {
+  const safeQuestion = maskPiiText(input.question).slice(0, 600);
+  const compactRules = input.rulesSummary.slice(0, 30);
+  const compactExceptions = input.exceptions.slice(0, 40).map((e) => ({
+    ...e,
+    partyName: maskPiiText(e.partyName),
+    project: maskPiiText(e.project),
+    aiLikelyCause: e.aiLikelyCause ? maskPiiText(e.aiLikelyCause) : null,
+  }));
+  const compactCatalog = input.catalogData.map((c) => ({
+    queryKey: c.queryKey,
+    source: c.source,
+    totalRows: c.totalRows,
+    returnedRows: c.returnedRows,
+    rows: c.rows.slice(0, 20).map((r) => sanitizeExceptionRecordForAi(r)),
+  }));
+
+  const ai = await runJsonPrompt<{
+    answer?: string;
+    citations?: Array<{ label?: string; recordKey?: string; ruleKey?: string; source?: string }>;
+  }>(
+    "You are Ask Audit Lens, a strict read-only audit analyst. Answer using ONLY facts present in rulesSummary, exceptions, and catalogData. NEVER invent numbers, vendors, projects, or dates. If no matching data exists or runs have 0 rows, state that explicitly. Return ONLY strict JSON: {\"answer\":\"...\",\"citations\":[{\"label\",\"recordKey\",\"ruleKey\",\"source\"}]}.",
+    JSON.stringify({
+      question: safeQuestion,
+      dataAsOf: input.dataAsOf,
+      rulesSummary: compactRules,
+      exceptions: compactExceptions,
+      catalogData: compactCatalog,
+    })
+  );
+
+  if (ai?.answer) {
+    const validRecordKeys = new Set(compactExceptions.map((e) => e.recordKey));
+    const validQueryKeys = new Set(compactCatalog.map((c) => c.queryKey));
+    const validRuleKeys = new Set(compactRules.map((r) => r.ruleKey));
+
+    const citations: AskAuditLensCitation[] = [];
+    for (const c of ai.citations || []) {
+      const rk = String(c?.recordKey || "").trim();
+      const rKey = c?.ruleKey ? String(c.ruleKey).trim() : undefined;
+      if (!rk) continue;
+      if (!validRecordKeys.has(rk) && !validQueryKeys.has(rk) && !validRuleKeys.has(rk)) continue;
+      citations.push({
+        label: maskPiiText(String(c?.label || rk)).slice(0, 120),
+        recordKey: rk,
+        ruleKey: rKey,
+        source: String(c?.source || "Supabase"),
+      });
+      if (citations.length >= 12) break;
+    }
+
+    return {
+      answer: maskPiiText(String(ai.answer)).slice(0, 2500),
+      citations,
+      provider: "ai",
+    };
+  }
+
+  // Deterministic grounded fallback (zero hallucinated figures)
+  const qWords = safeQuestion
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 3);
+
+  const scoredExceptions = compactExceptions
+    .map((e) => {
+      const hay = `${e.ruleKey} ${e.recordKey} ${e.partyName} ${e.project} ${e.company} ${e.aiLikelyCause || ""}`.toLowerCase();
+      const hits = qWords.filter((w) => hay.includes(w)).length;
+      return { e, hits };
+    })
+    .filter((x) => x.hits > 0 || qWords.length === 0)
+    .sort((a, b) => b.hits - a.hits || b.e.amountInr - a.e.amountInr)
+    .slice(0, 6)
+    .map((x) => x.e);
+
+  const flaggedRules = compactRules.filter((r) => r.openExceptionsCount > 0);
+  const totalEx = flaggedRules.reduce((s, r) => s + r.openExceptionsCount, 0);
+  const totalExp = flaggedRules.reduce((s, r) => s + r.exposureInr, 0);
+
+  if (compactExceptions.length === 0 && compactCatalog.every((c) => c.rows.length === 0)) {
+    return {
+      answer: `No open exceptions or live engine rows match your query in your permitted projects yet (Rules tracked: ${compactRules.length}, Open exceptions: ${totalEx}). Data as of ${input.dataAsOf || "awaiting first hourly run"}.`,
+      citations: [],
+      provider: "deterministic",
+    };
+  }
+
+  const lines: string[] = [
+    `Grounded summary across ${compactRules.length} scoped rules: ${totalEx} open exception(s) with total exposure ₹${totalExp.toLocaleString("en-IN")}.`,
+  ];
+  const citations: AskAuditLensCitation[] = [];
+
+  if (scoredExceptions.length > 0) {
+    lines.push("Top matching exception records:");
+    for (const exc of scoredExceptions) {
+      lines.push(
+        `- ${exc.recordKey} (${exc.ruleKey}): ${exc.partyName || "Party N/A"} · ${exc.project || exc.company || "Project N/A"} · ₹${exc.amountInr.toLocaleString("en-IN")}${exc.aiRiskScore !== null ? ` · Risk ${exc.aiRiskScore}/100` : ""}`
+      );
+      citations.push({
+        label: `${exc.ruleKey} · ${exc.recordKey}`,
+        recordKey: exc.recordKey,
+        ruleKey: exc.ruleKey,
+        source: "Exceptions",
+      });
+    }
+  } else {
+    for (const cat of compactCatalog.filter((c) => c.rows.length > 0).slice(0, 3)) {
+      lines.push(`- Engine dataset ${cat.queryKey} (${cat.source}): ${cat.totalRows} total rows available.`);
+      citations.push({
+        label: `${cat.source} · ${cat.queryKey}`,
+        recordKey: cat.queryKey,
+        source: cat.source,
+      });
+    }
+  }
+
+  return {
+    answer: lines.join("\n"),
+    citations,
+    provider: "deterministic",
+  };
 }

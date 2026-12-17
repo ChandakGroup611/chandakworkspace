@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAudit } from '../../context/AuditContext';
 import { AuditFinding, RiskRating } from '../../types';
 import { RiskBadge, StatusBadge } from '../common/Badge';
@@ -30,7 +30,13 @@ import {
 
 import { exportFindingsToCSV, resolveAuditDepartmentId } from '../../utils/exportUtils';
 import { useAuditSearchParamSync, useAuditUrlSubTab } from '../../hooks/useAuditSearchParamSync';
-import { decideAuditExceptionAction, releaseAuditFindingWithCapaAction } from '@/lib/actions/audit-auto';
+import {
+  decideAuditExceptionAction,
+  getAuditClusterRcaAction,
+  promoteClusterToFindingAction,
+  releaseAuditFindingWithCapaAction,
+} from '@/lib/actions/audit-auto';
+import { formatAuditExposureInr, type AuditClusterRcaItem } from '@/lib/audit/live-summary';
 import { AuditLiveSummaryBanner } from '../common/AuditLiveSummaryBanner';
 
 const FINDINGS_VIEWS = ['REGISTER', 'FISHBONE_RCA', 'AGING_PYRAMID'] as const;
@@ -48,9 +54,18 @@ export const FindingsManager: React.FC = () => {
     hasAuditPermission,
     departments,
     currentUser,
-    addToast
+    addToast,
+    refreshAuditData
   } = useAudit();
   const canManageFindings = hasAuditPermission('AUDIT_FINDINGS_MANAGE');
+  const [clusterDrafts, setClusterDrafts] = useState<AuditClusterRcaItem[]>([]);
+  const [promotingClusterId, setPromotingClusterId] = useState<string | null>(null);
+
+  useEffect(() => {
+    void getAuditClusterRcaAction().then((res) => {
+      if (res.ok) setClusterDrafts(res.clusters);
+    }).catch(() => undefined);
+  }, []);
   const canSubmitMgmtResponse = hasAuditPermission('AUDIT_CAPA_RESPOND') || canManageFindings;
 
   const [activeFindingsView, setActiveFindingsView] = useState<'REGISTER' | 'FISHBONE_RCA' | 'AGING_PYRAMID'>('REGISTER');
@@ -223,7 +238,7 @@ export const FindingsManager: React.FC = () => {
               </span>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10 }}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
               <div style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)', borderRadius: 6, padding: '10px 12px' }}>
                 <div style={{ fontSize: '0.675rem', fontWeight: 700, color: 'var(--accent-teal)', marginBottom: 2 }}>1. CRITERIA</div>
                 <div style={{ fontSize: '0.725rem', color: 'var(--text-secondary)' }}>Approved SOPs, DOA policies & MahaRERA regulations</div>
@@ -246,6 +261,55 @@ export const FindingsManager: React.FC = () => {
               </div>
             </div>
           </div>
+
+          {clusterDrafts.length > 0 && (
+            <div className="cal-card mb-5" style={{ padding: '14px 16px', borderLeft: '4px solid var(--risk-high, #b45309)' }}>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div style={{ fontSize: '0.875rem', fontWeight: 700 }}>
+                  Auto-drafted cluster root causes (5+ related exceptions)
+                </div>
+                <span className="badge badge-gold">{clusterDrafts.length} cluster{clusterDrafts.length === 1 ? '' : 's'}</span>
+              </div>
+              <div className="flex flex-col gap-2.5">
+                {clusterDrafts.slice(0, 4).map((cl) => (
+                  <div key={cl.id} className="p-3 rounded-lg border flex flex-col gap-1.5" style={{ background: 'var(--bg-surface-elevated)', borderColor: 'var(--border-subtle)' }}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div style={{ fontSize: '0.8125rem', fontWeight: 600 }}>
+                        {cl.ruleTitle} · {cl.groupLabel} ({cl.exceptionCount} cases · {formatAuditExposureInr(cl.totalExposureInr)})
+                      </div>
+                      {!cl.findingId && canManageFindings && (
+                        <button
+                          type="button"
+                          disabled={promotingClusterId === cl.id}
+                          onClick={async () => {
+                            setPromotingClusterId(cl.id);
+                            const r = await promoteClusterToFindingAction(cl.id);
+                            setPromotingClusterId(null);
+                            if (r.success) {
+                              addToast('Cluster finding created', `${r.findingCode || 'Finding'} raised.`, 'SUCCESS');
+                              setClusterDrafts((prev) => prev.map((x) => (x.id === cl.id ? { ...x, findingId: r.findingId || null, status: 'PROMOTED' } : x)));
+                              void refreshAuditData();
+                            } else {
+                              addToast('Promotion failed', r.error || 'Unable to promote cluster.', 'ERROR');
+                            }
+                          }}
+                          className="btn btn-primary btn-sm"
+                        >
+                          {promotingClusterId === cl.id ? 'Promoting…' : 'Promote to finding'}
+                        </button>
+                      )}
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                      <strong>Root cause:</strong> {cl.rootCause}
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                      <strong>Recommendation:</strong> {cl.recommendation}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Search, Filter Pills and AI Similarity Banner */}
           <div style={{

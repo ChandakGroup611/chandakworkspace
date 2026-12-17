@@ -38,7 +38,7 @@ import {
   type RealEstateSubledgerDomain,
   type FrameworkRecordType,
 } from "@/lib/actions/audit-phase2";
-import { getAuditLiveSummaryAction } from "@/lib/actions/audit-auto";
+import { askAuditLensAction, getAuditLiveSummaryAction } from "@/lib/actions/audit-auto";
 import type { AuditLiveSummaryResult } from "@/lib/audit/live-summary";
 import type {
   RoleType,
@@ -1323,78 +1323,33 @@ export const AuditProvider: React.FC<{
     setCopilotMessages((prev) => [
       ...prev,
       { id: `USR-${Date.now()}`, sender: "USER", text: trimmed, timestamp: now },
-      { id: msgId, sender: "COPILOT", text: "Analyzing Audit Lens records…", timestamp: now },
+      { id: msgId, sender: "COPILOT", text: "Querying live engine & exception records…", timestamp: now },
     ]);
 
     try {
-      const res = await fetch("/api/copilot/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message: trimmed,
-          moduleCode: "AUDIT_LENS",
-          contextPath: typeof window !== "undefined" ? window.location.pathname : "/audit",
-        }),
-      });
-
-      if (!res.ok) {
-        const errBody = await res.json().catch(() => null);
-        throw new Error(errBody?.message || `Copilot request failed (${res.status})`);
-      }
-
-      if (!res.body) {
-        throw new Error("No response stream received.");
-      }
-
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let accumulated = "";
-      let buffer = "";
-
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-
-        for (const line of lines) {
-          const clean = line.trim();
-          if (!clean) continue;
-          if (clean.startsWith("data:")) {
-            const raw = clean.slice(5).trim();
-            if (raw === "[DONE]") continue;
-            try {
-              const parsed = JSON.parse(raw);
-              const chunk = parsed?.delta || parsed?.token || parsed?.text || parsed?.content || "";
-              if (chunk) accumulated += chunk;
-            } catch {
-              accumulated += raw;
-            }
-          } else {
-            accumulated += line + "\n";
-          }
-        }
-
-        if (accumulated.trim()) {
-          setCopilotMessages((prev) =>
-            prev.map((m) => (m.id === msgId ? { ...m, text: accumulated.trim() } : m))
-          );
-        }
-      }
-
-      if (!accumulated.trim()) {
-        setCopilotMessages((prev) =>
-          prev.map((m) =>
-            m.id === msgId ? { ...m, text: "No response was returned by the Copilot service." } : m
-          )
-        );
-      }
+      const res = await askAuditLensAction(trimmed);
+      setCopilotMessages((prev) =>
+        prev.map((m) =>
+          m.id === msgId
+            ? {
+                ...m,
+                text: res.answer,
+                citations: res.citations,
+                dataAsOf: res.dataAsOf,
+                provider: res.provider,
+                suggestedAction:
+                  res.citations.length > 0
+                    ? { label: "Inspect in Live tracking", tab: "LIVE_DATA_FEEDS" }
+                    : undefined,
+              }
+            : m
+        )
+      );
     } catch (err: any) {
       setCopilotMessages((prev) =>
         prev.map((m) =>
           m.id === msgId
-            ? { ...m, text: `Unable to reach Copilot: ${err?.message || "Service error"}` }
+            ? { ...m, text: `Unable to query Audit Lens: ${err?.message || "Service error"}` }
             : m
         )
       );
