@@ -409,6 +409,8 @@ export interface LiaisonDailyWorkRow {
   approval_status: "Draft" | "Pending" | "Approved" | "Rejected";
   approval_request_id: string | null;
   notes: string | null;
+  first_half_log: string | null;
+  second_half_log: string | null;
   subtask_count: number;
   subtask_done_count: number;
   sla_label: SlaHealthLabel;

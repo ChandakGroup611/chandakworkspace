@@ -4,7 +4,7 @@ import React, { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Lock, Plus, Trash2 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { InlineAlert } from "@/components/ui/feedback/States";
 import { createDailyActivity } from "@/lib/actions/liaison-daily";
@@ -14,7 +14,7 @@ import {
   type LiaisonTaskPriorityMaster,
   type LiaisonTaskStatusMaster,
 } from "@/lib/liaison/constants";
-import { Field, fieldClass } from "./bits";
+import { Field, fieldClass, fmtDate } from "./bits";
 
 function addDays(iso: string, delta: number): string {
   const d = new Date(`${iso.slice(0, 10)}T12:00:00Z`);
@@ -61,7 +61,10 @@ export function LogActivityForm(props: LogActivityFormProps) {
       ""
   );
   const [coOwnerId, setCoOwnerId] = useState("");
-  const [logDate, setLogDate] = useState(props.today);
+  // Work log date is locked to today; the server also forces today.
+  const logDate = props.today;
+  const [firstHalfLog, setFirstHalfLog] = useState("");
+  const [secondHalfLog, setSecondHalfLog] = useState("");
   const [startDate, setStartDate] = useState(props.today);
   const [dueDate, setDueDate] = useState(addDays(props.today, initSlaDays - 1));
   const [subtasks, setSubtasks] = useState<{ title: string; owner_id: string }[]>([]);
@@ -143,6 +146,8 @@ export function LogActivityForm(props: LogActivityFormProps) {
         start_date: startDate,
         due_date: dueDate,
         log_date: logDate,
+        first_half_log: firstHalfLog.trim() || undefined,
+        second_half_log: secondHalfLog.trim() || undefined,
         subtasks: subtasks.filter((s) => s.title.trim()).map((s) => ({ title: s.title.trim(), owner_id: s.owner_id || ownerId })),
       });
       if (!res.success) return setError(res.error);
@@ -299,7 +304,34 @@ export function LogActivityForm(props: LogActivityFormProps) {
             </select>
           </Field>
           <Field label="Work log date" required>
-            <input type="date" className={fieldClass} value={logDate} onChange={(e) => setLogDate(e.target.value)} />
+            <div
+              aria-readonly="true"
+              title="Work log date is always today and cannot be changed"
+              className="flex h-10 cursor-not-allowed items-center justify-between gap-2 rounded-md border border-border bg-sunken px-3 text-[13.5px] font-medium tabular-nums text-heading sm:h-9"
+            >
+              <span>{fmtDate(logDate)} · Today</span>
+              <Lock className="h-3.5 w-3.5 text-muted" aria-hidden />
+            </div>
+          </Field>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="1st half of the day">
+            <textarea
+              className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[76px] py-2`}
+              value={firstHalfLog}
+              maxLength={2000}
+              onChange={(e) => setFirstHalfLog(e.target.value)}
+              placeholder="Work done in the morning, up to lunch"
+            />
+          </Field>
+          <Field label="2nd half of the day">
+            <textarea
+              className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[76px] py-2`}
+              value={secondHalfLog}
+              maxLength={2000}
+              onChange={(e) => setSecondHalfLog(e.target.value)}
+              placeholder="Work done after lunch, to end of day"
+            />
           </Field>
         </div>
       </section>

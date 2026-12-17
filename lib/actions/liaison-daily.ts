@@ -815,6 +815,8 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
       approval_status: (r.approval_status as LiaisonDailyWorkRow["approval_status"]) || "Draft",
       approval_request_id: r.approval_request_id ? String(r.approval_request_id) : null,
       notes: r.notes ? String(r.notes) : null,
+      first_half_log: r.first_half_log ? String(r.first_half_log) : null,
+      second_half_log: r.second_half_log ? String(r.second_half_log) : null,
       subtask_count: subStats.total,
       subtask_done_count: subStats.done,
       sla_label: sla.label,
@@ -900,6 +902,8 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
       approval_status: (t.approval_status as LiaisonDailyWorkRow["approval_status"]) || "Draft",
       approval_request_id: null,
       notes: null,
+      first_half_log: null,
+      second_half_log: null,
       subtask_count: subStats.total,
       subtask_done_count: subStats.done,
       sla_label: sla.label,
@@ -948,7 +952,10 @@ export async function createDailyActivity(input: {
   priority_id?: string | null;
   start_date: string;
   due_date: string;
+  /** Ignored: the work log date is always today (IST) and cannot be back- or forward-dated. */
   log_date?: string;
+  first_half_log?: string;
+  second_half_log?: string;
   subtasks?: { title: string; owner_id: string }[];
 }): Promise<Result<{ task_id: string; task_no: number; log_id: string }>> {
   const ctx = await loadDailyCtx();
@@ -1058,7 +1065,10 @@ export async function createDailyActivity(input: {
   }
 
   // Create Daily Work Tracker entry
-  const logDate = input.log_date && DATE_RE.test(input.log_date) ? input.log_date : todayIST();
+  // Work log date is locked to today (IST); the client value is never trusted.
+  const logDate = todayIST();
+  const firstHalf = String(input.first_half_log || "").trim().slice(0, 2000) || null;
+  const secondHalf = String(input.second_half_log || "").trim().slice(0, 2000) || null;
   const { data: logRow, error: logErr } = await supabaseAdmin
     .from("liaison_daily_work_logs")
     .insert({
@@ -1080,6 +1090,9 @@ export async function createDailyActivity(input: {
       completed_at: isDone ? nowIso : null,
       approval_status: "Draft",
       notes: input.description?.trim() || null,
+      // Only send the half-day columns when filled, so blank entries still save before the migration runs.
+      ...(firstHalf ? { first_half_log: firstHalf } : {}),
+      ...(secondHalf ? { second_half_log: secondHalf } : {}),
       created_by: ctx.userId,
       updated_by: ctx.userId,
     })
