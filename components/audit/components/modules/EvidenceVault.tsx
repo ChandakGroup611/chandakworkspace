@@ -595,7 +595,7 @@ export const EvidenceVault: React.FC = () => {
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Kavita Rao (GM Accounts)"
+                    placeholder="e.g. Department / Process Owner"
                     value={reqOwner}
                     onChange={e => setReqOwner(e.target.value)}
                     className="form-input"

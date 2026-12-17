@@ -13,68 +13,56 @@ interface ExposureSegment {
 }
 
 export const FinancialExposureDonutChart: React.FC = () => {
-  const { setActiveTab } = useAudit();
+  const { setActiveTab, liveSummary, findings, departments, contractorBills } = useAudit();
   const [activeSegmentIndex, setActiveSegmentIndex] = useState<number | null>(null);
 
-  const segments: ExposureSegment[] = [
-    {
-      id: 'SALES_DISCOUNTS',
-      category: 'Sales Tariff & Pricing Overrides',
-      amountLakhs: 48.65,
-      color: 'var(--risk-critical)', // Exception Red
-      department: 'Sales & CRM',
-      recoveryStatus: 'UNDER_QUERY',
-      remedyAction: 'ERP hard-stop implemented on 28-Sep-2026; CFO token required.'
-    },
-    {
-      id: 'CONTRACTOR_JMR',
-      category: 'Contractor RA Bill JMR Overclaims',
-      amountLakhs: 24.80,
-      color: 'var(--risk-medium)', // Review Amber
-      department: 'Civil Contracts',
-      recoveryStatus: 'HELD_IN_BILL',
-      remedyAction: 'Audit Debit Note #DN-CIV-018 deducted from Sept retention fund.'
-    },
-    {
-      id: 'AP_DUPLICATES',
-      category: 'Duplicate Vendor Invoices (AP)',
-      amountLakhs: 18.50,
-      color: 'var(--accent-cyan)', // Lens Cyan
-      department: 'Accounts Payable',
-      recoveryStatus: 'RECOVERED',
-      remedyAction: '₹18.50 L credit note received from Krystal Facade Systems.'
-    },
-    {
-      id: 'BROKERAGE_LEAK',
-      category: 'Channel Partner Brokerage Leakage',
-      amountLakhs: 18.40,
-      color: 'var(--accent-teal)', // Audit Teal
-      department: 'Sales Operations',
-      recoveryStatus: 'HELD_IN_BILL',
-      remedyAction: 'Disputed brokerage held pending MahaRERA certificate & buyer KYC.'
-    },
-    {
-      id: 'STEEL_SCRAP',
-      category: 'BBS Steel Material Scrap Wastage',
-      amountLakhs: 14.30,
-      color: 'var(--brand-navy)', // Brand Navy Accent
-      department: 'Store Logistics',
-      recoveryStatus: 'DEBIT_NOTE_SERVED',
-      remedyAction: 'Recovery notice served to steel contractor for 6.4% scrap.'
-    },
-    {
-      id: 'GHOST_LABOR',
-      category: 'Turnstile Ghost Labor Wages',
-      amountLakhs: 4.20,
-      color: 'var(--status-pass)', // Verified Green
-      department: 'HR & Site Admin',
-      recoveryStatus: 'DEBIT_NOTE_SERVED',
-      remedyAction: 'Debit note of ₹4.20 L issued against manpower contractor.'
-    }
+  const deptMap = new Map(departments.map((d) => [d.id, d.name]));
+  const palette = [
+    'var(--risk-critical)',
+    'var(--risk-medium)',
+    'var(--accent-cyan)',
+    'var(--accent-teal)',
+    'var(--brand-navy)',
+    'var(--status-pass)',
   ];
 
+  // Build segments dynamically from live automated rule exposure first, falling back to formal findings
+  const liveRulesWithExposure = (liveSummary?.rules || [])
+    .filter((r) => r.exposureInr > 0)
+    .sort((a, b) => b.exposureInr - a.exposureInr)
+    .slice(0, 6);
+
+  const segments: ExposureSegment[] = liveRulesWithExposure.length > 0
+    ? liveRulesWithExposure.map((r, idx) => ({
+        id: r.ruleKey,
+        category: r.title,
+        amountLakhs: Number((r.exposureInr / 100000).toFixed(2)),
+        color: palette[idx % palette.length],
+        department: r.source,
+        recoveryStatus: r.openExceptionsCount > 0 ? 'UNDER_QUERY' : 'RECOVERED',
+        remedyAction: `${r.openExceptionsCount} open exception(s) detected by continuous check ${r.ruleKey}.`
+      }))
+    : findings
+        .filter((f) => Number(f.financialExposureINR || 0) > 0)
+        .sort((a, b) => Number(b.financialExposureINR || 0) - Number(a.financialExposureINR || 0))
+        .slice(0, 6)
+        .map((f, idx) => ({
+          id: f.id,
+          category: f.title,
+          amountLakhs: Number((Number(f.financialExposureINR || 0) / 100000).toFixed(2)),
+          color: palette[idx % palette.length],
+          department: deptMap.get(f.departmentId) || 'Audit Scope',
+          recoveryStatus: f.findingStatus === 'FINALIZED' ? 'RECOVERED' : 'UNDER_QUERY',
+          remedyAction: f.correctiveAction || f.condition || f.title,
+        }));
+
   const totalExposureLakhs = segments.reduce((sum, s) => sum + s.amountLakhs, 0);
-  const totalRecoveredLakhs = 18.50 + 24.80; // Recovered or held
+  const totalDebitsInr = contractorBills.reduce((s, b) => s + Number(b.debitNoteIssuedINR || 0), 0);
+  const closedFindingsInr = findings
+    .filter((f) => f.findingStatus === 'FINALIZED' || f.findingStatus === 'AGREED')
+    .reduce((s, f) => s + Number(f.financialExposureINR || 0), 0);
+  const totalRecoveredLakhs = (totalDebitsInr + closedFindingsInr) / 100000;
+  const recoveryPct = totalExposureLakhs > 0 ? ((totalRecoveredLakhs / totalExposureLakhs) * 100).toFixed(1) : '0.0';
 
   // Calculate SVG arc paths for donut
   const size = 260;
@@ -116,6 +104,11 @@ export const FinancialExposureDonutChart: React.FC = () => {
       </div>
 
       {/* Donut Chart + Center Stats */}
+      {segments.length === 0 ? (
+        <div style={{ padding: 24, borderRadius: 'var(--radius-sm)', background: 'var(--bg-surface-elevated)', textAlign: 'center', fontSize: '0.8rem', color: 'var(--text-secondary)', margin: '10px 0' }}>
+          No quantified financial exposure recorded in active audit scope yet. Run automated rules or log finding exposures to populate breakdown.
+        </div>
+      ) : (
       <div style={{
         display: 'grid',
         gridTemplateColumns: '260px 1fr',
@@ -274,6 +267,7 @@ export const FinancialExposureDonutChart: React.FC = () => {
           })}
         </div>
       </div>
+      )}
 
       {/* Bottom Recovery Banner */}
       <div style={{
@@ -294,7 +288,7 @@ export const FinancialExposureDonutChart: React.FC = () => {
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <strong style={{ color: 'var(--status-pass)', fontSize: '0.95rem', fontFamily: 'var(--font-heading)' }}>
-            ₹43.30 Lakhs (33.6% Recovery Rate)
+            ₹{totalRecoveredLakhs.toFixed(2)} Lakhs ({recoveryPct}% Recovery Rate)
           </strong>
         </div>
       </div>

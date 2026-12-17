@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useAudit } from '../../context/AuditContext';
+import { formatAuditExposureInr } from '@/lib/audit/live-summary';
 import { ShieldAlert, TrendingUp, AlertTriangle, CheckCircle, Info } from 'lucide-react';
 
 interface ExecutiveRiskDialProps {
@@ -7,60 +8,77 @@ interface ExecutiveRiskDialProps {
 }
 
 export const ExecutiveRiskDial: React.FC<ExecutiveRiskDialProps> = ({ onDrilldown }) => {
-  const { findings, anomalies, correctiveActions, contractorBills, costToCompletes } = useAudit();
+  const { findings, anomalies, correctiveActions, contractorBills, costToCompletes, reraRecords, controlTests, liveSummary, departments } = useAudit();
   const [selectedPillar, setSelectedPillar] = useState<string | null>(null);
 
-  // Compute dynamic composite risk score (0-100)
   const criticalCount = findings.filter(f => f.riskRating === 'CRITICAL').length;
   const highCount = findings.filter(f => f.riskRating === 'HIGH').length;
   const overdueCount = correctiveActions.filter(a => a.status === 'OVERDUE').length;
   const anomalyCount = anomalies.filter(a => a.status === 'UNDER_AUDIT_INVESTIGATION').length;
+  const openLiveExceptions = liveSummary?.totalOpenExceptions ?? 0;
 
-  // Composite algorithm: base 40 + weighted components capped at 96
-  const computedScore = Math.min(
-    96,
-    Math.round(35 + criticalCount * 8 + highCount * 4 + overdueCount * 5 + anomalyCount * 3)
-  );
+  const totalFindingsExp = findings.reduce((s, f) => s + Number(f.financialExposureINR || 0), 0);
+  const totalExposureInr = liveSummary?.totalExposureInr ?? totalFindingsExp;
+  const reraCompliantCount = reraRecords.filter(r => r.status === 'FULLY_COMPLIANT').length;
+  const reraCompliancePct = reraRecords.length > 0 ? Math.round((reraCompliantCount / reraRecords.length) * 100) : 100;
+  const totalCtcVarCr = costToCompletes.reduce((s, c) => s + Math.abs(Number(c.varianceAtCompletionINR || 0)), 0) / 1e7;
+  const approvedRules = liveSummary?.totalRulesCount ?? controlTests.length;
+  const failingRules = liveSummary?.rulesWithExceptionsCount ?? 0;
 
-  // Convert score (0 - 100) to degrees (-90deg to +90deg)
+  const hasAnySignal = findings.length > 0 || openLiveExceptions > 0 || anomalies.length > 0;
+  const computedScore = !hasAnySignal
+    ? 0
+    : Math.min(
+        96,
+        Math.round(30 + criticalCount * 8 + highCount * 4 + overdueCount * 5 + Math.min(25, openLiveExceptions * 2) + anomalyCount * 3)
+      );
+
   const needleAngle = -90 + (computedScore / 100) * 180;
 
   const pillars = [
     {
       id: 'FINANCIAL',
       title: 'Financial Exposure & Leakage',
-      score: 74,
-      trend: '+6.2%',
-      color: 'var(--risk-critical)',
-      status: 'HIGH ALERT',
-      detail: '₹89.75 L total exposure identified across sales discounts & duplicate AP.'
+      score: Math.min(95, totalExposureInr > 0 ? Math.round(45 + Math.log10(Math.max(1000, totalExposureInr)) * 6) : 0),
+      trend: openLiveExceptions > 0 ? `${openLiveExceptions} open` : 'Clear',
+      color: totalExposureInr > 0 ? 'var(--risk-critical)' : 'var(--status-pass)',
+      status: totalExposureInr > 0 ? 'ACTIVE EXPOSURE' : 'CLEAR',
+      detail: totalExposureInr > 0
+        ? `${formatAuditExposureInr(totalExposureInr)} live exposure tracked across ${failingRules} rule(s) & ${findings.length} finding(s).`
+        : 'No quantified financial exposure recorded in active scope.'
     },
     {
       id: 'RERA',
       title: 'MahaRERA & Escrow Compliance',
-      score: 82,
-      trend: 'Compliant',
-      color: 'var(--status-pass)',
-      status: 'CONTROLLED',
-      detail: 'Sec 4(2)(l)(D) 70% bank sweep 100% active; Form 3 audit in progress.'
+      score: reraCompliancePct,
+      trend: reraRecords.length > 0 ? `${reraRecords.length} project(s)` : 'Pending sync',
+      color: reraCompliancePct >= 80 ? 'var(--status-pass)' : 'var(--risk-medium)',
+      status: reraRecords.length === 0 ? 'NO RECORDS' : reraCompliancePct >= 80 ? 'CONTROLLED' : 'ATTENTION',
+      detail: reraRecords.length > 0
+        ? `${reraCompliantCount} of ${reraRecords.length} tracked MahaRERA project record(s) compliant.`
+        : 'No MahaRERA compliance records added in current scope yet.'
     },
     {
       id: 'RACM',
-      title: 'Operational Internal Controls',
-      score: 58,
-      trend: '-3.1%',
-      color: 'var(--risk-medium)',
-      status: 'MODERATE',
-      detail: '4 of 42 tested key controls showed operating deficiencies during fieldwork.'
+      title: 'Automated & Key Controls',
+      score: approvedRules > 0 ? Math.round(((approvedRules - failingRules) / approvedRules) * 100) : 0,
+      trend: `${approvedRules} active rules`,
+      color: failingRules > 0 ? 'var(--risk-medium)' : 'var(--status-pass)',
+      status: approvedRules === 0 ? 'PENDING' : failingRules > 0 ? 'EXCEPTIONS' : 'PASSING',
+      detail: approvedRules > 0
+        ? `${failingRules} of ${approvedRules} automated rule(s) flagged exceptions in latest sync.`
+        : 'No automated control runs executed yet.'
     },
     {
       id: 'CAPEX',
       title: 'EPC & Cost-To-Complete Risk',
-      score: 69,
-      trend: '+8.4%',
-      color: 'var(--risk-high)',
-      status: 'ATTENTION',
-      detail: '₹4.32 Cr projected CTC variance across 34 Park Estate & Nostalgia.'
+      score: Math.min(95, Math.round(totalCtcVarCr * 8 + contractorBills.filter(b => b.auditConclusion !== 'VERIFIED_CLEAR').length * 15)),
+      trend: `${contractorBills.length} RA bill(s)`,
+      color: totalCtcVarCr > 0 ? 'var(--risk-high)' : 'var(--status-pass)',
+      status: costToCompletes.length === 0 && contractorBills.length === 0 ? 'NO DATA' : totalCtcVarCr > 0 ? 'VARIANCE' : 'NORMAL',
+      detail: costToCompletes.length > 0
+        ? `₹${totalCtcVarCr.toFixed(2)} Cr net CTC variance across ${costToCompletes.length} tracked project estimate(s).`
+        : `${contractorBills.length} contractor RA bill(s) monitored in scope.`
     }
   ];
 
@@ -235,7 +253,7 @@ export const ExecutiveRiskDial: React.FC<ExecutiveRiskDialProps> = ({ onDrilldow
             justifyContent: 'center',
             gap: 4
           }}>
-            <TrendingUp size={13} /> +3.8% risk index velocity vs Q1 audit cycle
+            <TrendingUp size={13} /> {criticalCount} Critical · {highCount} High · {openLiveExceptions} Live exception(s)
           </div>
         </div>
       </div>

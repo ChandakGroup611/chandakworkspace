@@ -27,7 +27,8 @@ import { RacmExplorerModal } from '../graphics/RacmExplorerModal';
 import { downloadCSV, resolveAuditDepartmentId } from '../../utils/exportUtils';
 
 export const TestingWorkspace: React.FC = () => {
-  const { sampleTransactions, departments, updateTestResult, bulkUpdateTestResults, createFinding, currentUser, hasAuditPermission, setActiveTab, addToast } = useAudit();
+  const { sampleTransactions, contractorBills, departments, updateTestResult, bulkUpdateTestResults, createFinding, currentUser, hasAuditPermission, setActiveTab, addToast } = useAudit();
+  const sampleMatchBill = contractorBills[0] || null;
   const canFieldwork = hasAuditPermission('AUDIT_FIELDWORK');
   const canManageFindings = hasAuditPermission('AUDIT_FINDINGS_MANAGE');
   const [selectedItem, setSelectedItem] = useState<SampleTransactionItem | null>(null);
@@ -246,71 +247,82 @@ export const TestingWorkspace: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-            {/* Document 1: PO */}
-            <div style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', padding: 14 }}>
-              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-gold)', marginBottom: 6 }}>
-                1. APPROVED SAP PURCHASE ORDER
-              </div>
-              <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>PO-2026-8821 (Tata Tiscon Fe500D)</div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>
-                Quantity: <strong>25.00 MT</strong> • Rate: <strong>₹52,000 / MT</strong>
-              </div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                Authorized By: VP Procurement (DoA Approved)
-              </div>
+          {!sampleMatchBill ? (
+            <div style={{ padding: 16, borderRadius: 'var(--radius-sm)', background: 'var(--bg-surface-elevated)', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+              No contractor RA bills recorded in current scope for live 3-way matching. Record or sync a bill in Real Estate Hub or Live tracking.
             </div>
+          ) : (
+            (() => {
+              const billed = Number(sampleMatchBill.grossAmountINR || 0);
+              const debit = Number(sampleMatchBill.debitNoteIssuedINR || 0);
+              const variancePct = billed > 0 ? Number(((debit / billed) * 100).toFixed(2)) : 0;
+              const withinTol = variancePct <= tolerancePercent;
+              return (
+                <>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                    <div style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', padding: 14 }}>
+                      <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-gold)', marginBottom: 6 }}>
+                        1. WORK ORDER / CONTRACT
+                      </div>
+                      <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>{sampleMatchBill.workOrderRef || sampleMatchBill.billNumber}</div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>
+                        Contractor: <strong>{sampleMatchBill.contractorName}</strong>
+                      </div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                        Package: {sampleMatchBill.packageCategory}
+                      </div>
+                    </div>
 
-            {/* Document 2: Weighbridge GRN */}
-            <div style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', padding: 14 }}>
-              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-teal)', marginBottom: 6 }}>
-                2. SITE WEIGHBRIDGE & STORE GRN
-              </div>
-              <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>GRN-WB-34P-0914 (Chandak 34 Park)</div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>
-                Net Weight Certified: <strong>25.10 MT</strong> (+0.4% deviation)
-              </div>
-              <div style={{ fontSize: '0.75rem', color: 0.4 <= tolerancePercent ? 'var(--status-pass)' : 'var(--risk-critical)', fontWeight: 600 }}>
-                Status: {0.4 <= tolerancePercent ? `Within ±${tolerancePercent}% Allowable Tolerance` : `Exceeds ±${tolerancePercent}% Allowable Tolerance`}
-              </div>
-            </div>
+                    <div style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', padding: 14 }}>
+                      <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-teal)', marginBottom: 6 }}>
+                        2. SITE JMR / VERIFICATION
+                      </div>
+                      <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>JMR: {sampleMatchBill.jmrVerification?.isVerified ? 'Verified' : 'Unverified'}</div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>
+                        Observed Variance: <strong>{variancePct}%</strong>
+                      </div>
+                      <div style={{ fontSize: '0.75rem', color: withinTol ? 'var(--status-pass)' : 'var(--risk-critical)', fontWeight: 600 }}>
+                        Status: {withinTol ? `Within ±${tolerancePercent}% Allowable Tolerance` : `Exceeds ±${tolerancePercent}% Allowable Tolerance`}
+                      </div>
+                    </div>
 
-            {/* Document 3: Vendor Tax Invoice */}
-            <div style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', padding: 14 }}>
-              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--risk-critical)', marginBottom: 6 }}>
-                3. VENDOR TAX INVOICE
-              </div>
-              <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>INV-TATA-2026-9921 (GST Billed)</div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>
-                Billed Qty: <strong>25.10 MT</strong> • Total Amount: <strong>₹15,40,120</strong>
-              </div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                GSTIN: 27AAACT2727Q1ZB (E-Way Bill Verified)
-              </div>
-            </div>
-          </div>
+                    <div style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', padding: 14 }}>
+                      <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--risk-critical)', marginBottom: 6 }}>
+                        3. CERTIFIED RA BILL
+                      </div>
+                      <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>{sampleMatchBill.billNumber}</div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>
+                        Gross Amount: <strong>₹{billed.toLocaleString('en-IN')}</strong>
+                      </div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                        Debit Hold: ₹{debit.toLocaleString('en-IN')}
+                      </div>
+                    </div>
+                  </div>
 
-          <div
-            className="flex flex-wrap justify-between items-center gap-2 text-[0.775rem] rounded-[var(--radius-sm)]"
-            style={{
-              padding: '10px 14px',
-              background: 0.4 <= tolerancePercent ? 'color-mix(in srgb, var(--status-pass) 10%, transparent)' : 'color-mix(in srgb, var(--risk-critical) 8%, transparent)',
-              border: 0.4 <= tolerancePercent ? '1px solid color-mix(in srgb, var(--status-pass) 30%, transparent)' : '1px solid color-mix(in srgb, var(--risk-critical) 30%, transparent)',
-            }}
-          >
-            <span style={{ color: 0.4 <= tolerancePercent ? 'var(--status-pass)' : 'var(--risk-critical)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              {0.4 <= tolerancePercent ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
-              3-Way Match Determination:{' '}
-              <strong>
-                {0.4 <= tolerancePercent ? 'FULL CONCORDANCE CONFIRMED' : `VARIANCE EXCEEDS ±${tolerancePercent}% TOLERANCE`}
-              </strong>
-            </span>
-            <span style={{ color: 'var(--text-muted)' }}>
-              {0.4 <= tolerancePercent
-                ? 'Net Variance: +0.4% within tolerance • Approved for Match'
-                : 'Net Variance: +0.4% (0.10 MT over PO) • Audit Exception Flagged'}
-            </span>
-          </div>
+                  <div
+                    className="flex flex-wrap justify-between items-center gap-2 text-[0.775rem] rounded-[var(--radius-sm)]"
+                    style={{
+                      padding: '10px 14px',
+                      background: withinTol ? 'color-mix(in srgb, var(--status-pass) 10%, transparent)' : 'color-mix(in srgb, var(--risk-critical) 8%, transparent)',
+                      border: withinTol ? '1px solid color-mix(in srgb, var(--status-pass) 30%, transparent)' : '1px solid color-mix(in srgb, var(--risk-critical) 30%, transparent)',
+                    }}
+                  >
+                    <span style={{ color: withinTol ? 'var(--status-pass)' : 'var(--risk-critical)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      {withinTol ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
+                      3-Way Match Determination:{' '}
+                      <strong>
+                        {withinTol ? 'WITHIN TOLERANCE' : `VARIANCE EXCEEDS ±${tolerancePercent}% TOLERANCE`}
+                      </strong>
+                    </span>
+                    <span style={{ color: 'var(--text-muted)' }}>
+                      Net Variance: {variancePct}% • Conclusion: {sampleMatchBill.auditConclusion}
+                    </span>
+                  </div>
+                </>
+              );
+            })()
+          )}
         </div>
       )}
 

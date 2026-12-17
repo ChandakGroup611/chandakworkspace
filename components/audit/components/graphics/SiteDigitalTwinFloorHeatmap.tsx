@@ -17,103 +17,55 @@ interface FloorDefect {
 }
 
 export const SiteDigitalTwinFloorHeatmap: React.FC = () => {
-  const { projects, selectedProjectId, setSelectedProjectId, setActiveTab } = useAudit();
+  const { projects, selectedProjectId, contractorBills, setActiveTab } = useAudit();
   const [selectedFloor, setSelectedFloor] = useState<FloorDefect | null>(null);
   const [activeCategoryFilter, setActiveCategoryFilter] = useState<'ALL' | 'STRUCTURAL' | 'MEP' | 'WATERPROOFING' | 'SAFETY'>('ALL');
 
-  const floorData: FloorDefect[] = [
-    {
-      floorLevel: 'Terrace & OHT',
-      floorNumber: 37,
-      label: 'Terrace Water-proofing & Solar Plant',
-      structuralDefects: 0,
-      mepIssues: 2,
-      waterproofingFlags: 3,
-      safetyObservations: 1,
-      financialExposureINR: 340000,
-      status: 'MAJOR_DEFICIENCIES',
-      contractor: 'AquaShield Technologies',
-      milestoneCertified: false
-    },
-    {
-      floorLevel: 'Floors 30 - 36',
-      floorNumber: 34,
-      label: 'Upper Penthouse & Luxury Duplexes',
-      structuralDefects: 0,
-      mepIssues: 1,
-      waterproofingFlags: 0,
-      safetyObservations: 0,
-      financialExposureINR: 120000,
-      status: 'MINOR_SNAGS',
-      contractor: 'Star MEP Solutions',
-      milestoneCertified: true
-    },
-    {
-      floorLevel: 'Floors 21 - 29',
-      floorNumber: 25,
-      label: 'High-Rise Typical Residential (2BHK / 3BHK)',
-      structuralDefects: 1,
-      mepIssues: 3,
-      waterproofingFlags: 2,
-      safetyObservations: 0,
-      financialExposureINR: 580000,
-      status: 'MAJOR_DEFICIENCIES',
-      contractor: 'Larsen & Toubro Infra',
-      milestoneCertified: false
-    },
-    {
-      floorLevel: 'Floors 11 - 20',
-      floorNumber: 15,
-      label: 'Mid-Rise Typical Residential Floors',
-      structuralDefects: 0,
-      mepIssues: 0,
-      waterproofingFlags: 0,
-      safetyObservations: 0,
-      financialExposureINR: 0,
-      status: 'AUDITED_CLEAN',
-      contractor: 'Larsen & Toubro Infra',
-      milestoneCertified: true
-    },
-    {
-      floorLevel: 'Floors 01 - 10',
-      floorNumber: 5,
-      label: 'Lower Residential Podium Wings',
-      structuralDefects: 0,
-      mepIssues: 1,
-      waterproofingFlags: 0,
-      safetyObservations: 1,
-      financialExposureINR: 85000,
-      status: 'MINOR_SNAGS',
-      contractor: 'Shapoorji Civil Works',
-      milestoneCertified: true
-    },
-    {
-      floorLevel: 'Podium 1 - 4',
-      floorNumber: 0,
-      label: 'Multi-Level Car Parking & Clubhouse Deck',
-      structuralDefects: 2,
-      mepIssues: 4,
-      waterproofingFlags: 4,
-      safetyObservations: 2,
-      financialExposureINR: 1450000,
-      status: 'CRITICAL_HOLD',
-      contractor: 'Apex MEP Engineers',
-      milestoneCertified: false
-    },
-    {
-      floorLevel: 'Basement P1 - P3',
-      floorNumber: -2,
-      label: 'Deep Basement, Diaphragm Wall & Sump Tanks',
-      structuralDefects: 1,
-      mepIssues: 2,
-      waterproofingFlags: 5,
-      safetyObservations: 3,
-      financialExposureINR: 2100000,
-      status: 'CRITICAL_HOLD',
-      contractor: 'Keller Ground Engineering',
-      milestoneCertified: false
-    }
-  ];
+  const currentProject = projects.find((p) => p.id === selectedProjectId) || projects[0] || null;
+  const scopedBills = contractorBills.filter(
+    (b) => selectedProjectId === 'ALL' || b.projectId === selectedProjectId
+  );
+
+  const floorData: FloorDefect[] = scopedBills.slice(0, 8).map((bill, idx) => {
+    const debitInr = Number(bill.debitNoteIssuedINR || 0);
+    const hasDispute = bill.auditConclusion !== 'VERIFIED_CLEAR' || debitInr > 0;
+    return {
+      floorLevel: bill.billNumber || `RA-${idx + 1}`,
+      floorNumber: idx + 1,
+      label: bill.seniorAuditorNotes || `${bill.packageCategory} · ${bill.workOrderRef}`,
+      structuralDefects: bill.packageCategory === 'CIVIL_STRUCTURE' && hasDispute ? 1 : 0,
+      mepIssues: bill.packageCategory === 'MEP' && hasDispute ? 1 : 0,
+      waterproofingFlags: (bill.packageCategory === 'FINISHING' || bill.packageCategory === 'FACADE_ALUMINUM') && hasDispute ? 1 : 0,
+      safetyObservations: !bill.jmrVerification?.isVerified ? 1 : 0,
+      financialExposureINR: debitInr,
+      status: hasDispute
+        ? debitInr >= 500000
+          ? 'CRITICAL_HOLD'
+          : 'MAJOR_DEFICIENCIES'
+        : 'AUDITED_CLEAN',
+      contractor: bill.contractorName || 'Contractor',
+      milestoneCertified: Boolean(bill.jmrVerification?.isVerified),
+    };
+  });
+
+  if (floorData.length === 0) {
+    return (
+      <div className="cal-glass-card" style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 24 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span className="badge badge-gold" style={{ fontSize: '0.65rem' }}>
+            <HardHat size={12} /> Site Inspection Telemetry
+          </span>
+          <span style={{ fontSize: '0.725rem', color: 'var(--text-muted)' }}>
+            Project: <strong>{currentProject?.name || 'All Permitted Projects'}</strong>
+          </span>
+        </div>
+        <h3 style={{ fontSize: '1.15rem', margin: 0 }}>Contractor Package &amp; Site Inspection Matrix</h3>
+        <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', margin: 0 }}>
+          No contractor site RA bills or physical snagging observations recorded in this project scope yet.
+        </p>
+      </div>
+    );
+  }
 
   const totalStructural = floorData.reduce((s, f) => s + f.structuralDefects, 0);
   const totalMep = floorData.reduce((s, f) => s + f.mepIssues, 0);
@@ -121,7 +73,7 @@ export const SiteDigitalTwinFloorHeatmap: React.FC = () => {
   const totalSafety = floorData.reduce((s, f) => s + f.safetyObservations, 0);
   const totalExposureLakhs = floorData.reduce((s, f) => s + f.financialExposureINR, 0) / 100000;
 
-  const activeFloor = selectedFloor || floorData[5]; // Default to Podium
+  const activeFloor = selectedFloor || floorData[0];
 
   const getDefectCountForFilter = (floor: FloorDefect) => {
     if (activeCategoryFilter === 'STRUCTURAL') return floor.structuralDefects;
@@ -149,7 +101,7 @@ export const SiteDigitalTwinFloorHeatmap: React.FC = () => {
               <HardHat size={12} /> Real Estate Site Digital Twin
             </span>
             <span style={{ fontSize: '0.725rem', color: 'var(--text-muted)' }}>
-              Project: <strong style={{ color: 'var(--accent-gold)' }}>34 Park Estate, Goregaon West</strong>
+              Project: <strong style={{ color: 'var(--accent-gold)' }}>{currentProject?.name || 'All Permitted Projects'}</strong>
             </span>
           </div>
           <h3 style={{ fontSize: '1.2rem', margin: 0 }}>

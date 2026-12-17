@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAudit } from '../../context/AuditContext';
+import { formatAuditExposureInr } from '@/lib/audit/live-summary';
 import {
   X,
   ChevronLeft,
@@ -31,9 +32,20 @@ export const AuditCommitteePresentationDeckModal: React.FC<AuditCommitteePresent
   isOpen,
   onClose
 }) => {
-  const { findings, correctiveActions, projects, engagements, anomalies } = useAudit();
+  const { findings, correctiveActions, projects, departments, liveSummary, reraRecords, contractorBills } = useAudit();
   const [currentSlideIndex, setCurrentSlideIndex] = useState<number>(0);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+
+  const totalFindingsExposureInr = findings.reduce((s, f) => s + Number(f.financialExposureINR || 0), 0);
+  const totalExposureInr = liveSummary?.totalExposureInr ?? totalFindingsExposureInr;
+  const totalRecoveredInr =
+    contractorBills.reduce((s, b) => s + Number(b.debitNoteIssuedINR || 0), 0) +
+    findings.filter((f) => f.findingStatus === 'FINALIZED' || f.findingStatus === 'AGREED').reduce((s, f) => s + Number(f.financialExposureINR || 0), 0);
+  const recoveryPct = totalExposureInr > 0 ? Math.round((totalRecoveredInr / totalExposureInr) * 100) : 0;
+  const reraCompliancePct = reraRecords.length > 0
+    ? Math.round((reraRecords.filter((r) => r.status === 'FULLY_COMPLIANT').length / reraRecords.length) * 100)
+    : 100;
+  const critHighCount = findings.filter((f) => f.riskRating === 'CRITICAL' || f.riskRating === 'HIGH').length;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -76,46 +88,51 @@ export const AuditCommitteePresentationDeckModal: React.FC<AuditCommitteePresent
                 Head of Internal Audit Assurance Statement
               </span>
             </div>
-            <h3 style={{ fontSize: '1.5rem', margin: '0 0 8px', color: 'var(--text-on-accent)' }}>
-              Overall Internal Control Environment: <span style={{ color: 'var(--brand-amber)' }}>"ADEQUATE WITH EXCEPTIONS"</span>
+            <h3 style={{ fontSize: '1.5rem', margin: '0 0 8px', color: 'var(--text-primary)' }}>
+              Overall Internal Control Environment:{' '}
+              <span style={{ color: critHighCount > 0 ? 'var(--risk-medium)' : 'var(--status-pass)' }}>
+                {critHighCount > 0 ? '"NEEDS IMPROVEMENT"' : '"SATISFACTORY"'}
+              </span>
             </h3>
             <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: 1.6, margin: 0 }}>
-              Based on the risk-based audits completed across 11 Chandak operating departments and 5 residential developments, internal financial controls (IFC) are operating satisfactorily. Key commercial risks identified in Sales Pricing Overrides (₹48.65 L) and Contractor RA Bill JMR calculations (₹24.80 L) have been ring-fenced with debit notes and ERP hard-stops.
+              Live board assurance across {departments.length} department(s), {projects.length} project(s), and{' '}
+              {liveSummary?.rulesExecutedCount || 0} executed automated rule(s) showing {formatAuditExposureInr(totalExposureInr)} exposure and{' '}
+              {formatAuditExposureInr(totalRecoveredInr)} recovered/held.
             </p>
           </div>
 
           {/* 4 Big Numbers */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }}>
             <div className="metric-box" style={{ background: 'color-mix(in srgb, var(--text-primary) 3%, transparent)' }}>
-              <span className="metric-title">Critical & High Findings</span>
+              <span className="metric-title">Critical &amp; High Findings</span>
               <div className="metric-value" style={{ color: 'var(--risk-critical)' }}>
-                {findings.filter(f => f.riskRating === 'CRITICAL' || f.riskRating === 'HIGH').length}
+                {critHighCount}
               </div>
-              <span className="metric-sub">100% CAPA Agreed by Management</span>
+              <span className="metric-sub">{correctiveActions.length} CAPA item(s) tracked</span>
             </div>
 
             <div className="metric-box" style={{ background: 'color-mix(in srgb, var(--text-primary) 3%, transparent)' }}>
               <span className="metric-title">Quantified Exposure</span>
               <div className="metric-value" style={{ color: 'var(--accent-gold)' }}>
-                ₹1.28 Cr
+                {formatAuditExposureInr(totalExposureInr)}
               </div>
-              <span className="metric-sub">Across 6 commercial audit packages</span>
+              <span className="metric-sub">{liveSummary?.totalOpenExceptions || 0} live open exception(s)</span>
             </div>
 
             <div className="metric-box" style={{ background: 'color-mix(in srgb, var(--text-primary) 3%, transparent)' }}>
               <span className="metric-title">Audit Recovery Secured</span>
               <div className="metric-value" style={{ color: 'var(--status-pass)' }}>
-                ₹43.30 L
+                {formatAuditExposureInr(totalRecoveredInr)}
               </div>
-              <span className="metric-sub">33.6% immediate recovery realized</span>
+              <span className="metric-sub">{recoveryPct}% recovery realized</span>
             </div>
 
             <div className="metric-box" style={{ background: 'color-mix(in srgb, var(--text-primary) 3%, transparent)' }}>
               <span className="metric-title">MahaRERA 70% Escrow</span>
               <div className="metric-value" style={{ color: 'var(--status-pass)' }}>
-                100%
+                {reraRecords.length > 0 ? `${reraCompliancePct}%` : '—'}
               </div>
-              <span className="metric-sub">Zero unapproved drawdowns</span>
+              <span className="metric-sub">{reraRecords.length} project record(s) monitored</span>
             </div>
           </div>
         </div>
@@ -204,10 +221,10 @@ export const AuditCommitteePresentationDeckModal: React.FC<AuditCommitteePresent
 
               <div style={{ textAlign: 'right' }}>
                 <span style={{ fontSize: '0.75rem', color: 'var(--status-pass)', fontWeight: 600 }}>
-                  Remediation Target: 31-Oct-2026
+                  Remediation Target: {f.targetClosureDate || 'Pending Date'}
                 </span>
                 <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-                  Assigned to: CFO & VP Operations
+                  Owner: {f.actionOwnerName || 'Unassigned'}
                 </div>
               </div>
             </div>

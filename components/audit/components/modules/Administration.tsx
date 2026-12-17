@@ -1156,7 +1156,7 @@ export const Administration: React.FC = () => {
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Chandak Nostalgia"
+                    placeholder="e.g. Project Name"
                     value={projName}
                     onChange={e => setProjName(e.target.value)}
                     className="form-input"

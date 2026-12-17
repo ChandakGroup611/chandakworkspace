@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAudit } from '../../context/AuditContext';
 import { Calendar, TrendingUp, CheckCircle, AlertTriangle, Layers } from 'lucide-react';
 
 interface MonthlyData {
@@ -10,24 +11,35 @@ interface MonthlyData {
   mandaysUtilized: number;
 }
 
+const FY_MONTHS = ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar'];
+
+function getFyMonthIndex(isoOrDate?: string): number {
+  if (!isoOrDate) return 0;
+  const dt = new Date(isoOrDate);
+  if (Number.isNaN(dt.getTime())) return 0;
+  const m = dt.getMonth(); // 0=Jan..11=Dec
+  return m >= 3 ? m - 3 : m + 9; // 0=Apr..11=Mar
+}
+
 export const AuditVelocityChart: React.FC = () => {
+  const { engagements, findings, correctiveActions } = useAudit();
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [metricFilter, setMetricFilter] = useState<'ALL' | 'AUDITS' | 'FINDINGS'>('ALL');
 
-  const data: MonthlyData[] = [
-    { month: 'Apr', plannedAudits: 1, completedAudits: 1, findingsRaised: 3, findingsRemediated: 1, mandaysUtilized: 26 },
-    { month: 'May', plannedAudits: 2, completedAudits: 2, findingsRaised: 4, findingsRemediated: 3, mandaysUtilized: 38 },
-    { month: 'Jun', plannedAudits: 1, completedAudits: 1, findingsRaised: 2, findingsRemediated: 4, mandaysUtilized: 22 },
-    { month: 'Jul', plannedAudits: 2, completedAudits: 2, findingsRaised: 5, findingsRemediated: 4, mandaysUtilized: 44 },
-    { month: 'Aug', plannedAudits: 2, completedAudits: 2, findingsRaised: 3, findingsRemediated: 4, mandaysUtilized: 40 },
-    { month: 'Sep', plannedAudits: 2, completedAudits: 1, findingsRaised: 6, findingsRemediated: 3, mandaysUtilized: 35 },
-    { month: 'Oct', plannedAudits: 2, completedAudits: 0, findingsRaised: 0, findingsRemediated: 0, mandaysUtilized: 0 },
-    { month: 'Nov', plannedAudits: 1, completedAudits: 0, findingsRaised: 0, findingsRemediated: 0, mandaysUtilized: 0 },
-    { month: 'Dec', plannedAudits: 2, completedAudits: 0, findingsRaised: 0, findingsRemediated: 0, mandaysUtilized: 0 },
-    { month: 'Jan', plannedAudits: 2, completedAudits: 0, findingsRaised: 0, findingsRemediated: 0, mandaysUtilized: 0 },
-    { month: 'Feb', plannedAudits: 1, completedAudits: 0, findingsRaised: 0, findingsRemediated: 0, mandaysUtilized: 0 },
-    { month: 'Mar', plannedAudits: 1, completedAudits: 0, findingsRaised: 0, findingsRemediated: 0, mandaysUtilized: 0 },
-  ];
+  const data: MonthlyData[] = FY_MONTHS.map((month, idx) => ({
+    month,
+    plannedAudits: engagements.filter((e) => getFyMonthIndex(e.plannedStartDate) === idx).length,
+    completedAudits: engagements.filter(
+      (e) => e.currentStage === 'CLOSED' && getFyMonthIndex(e.actualEndDate || e.plannedEndDate) === idx
+    ).length,
+    findingsRaised: findings.filter((f) => getFyMonthIndex(f.approvalDate || f.managementResponseDate || f.targetClosureDate) === idx).length,
+    findingsRemediated: correctiveActions.filter(
+      (a) => a.status === 'CLOSED' && getFyMonthIndex(a.targetDate) === idx
+    ).length,
+    mandaysUtilized: engagements
+      .filter((e) => getFyMonthIndex(e.plannedStartDate) === idx)
+      .reduce((sum, e) => sum + Number(e.stageProgressPercent ? Math.round(e.stageProgressPercent / 5) : 0), 0),
+  }));
 
   // SVG dimensions
   const svgWidth = 620;
@@ -40,7 +52,10 @@ export const AuditVelocityChart: React.FC = () => {
   const chartWidth = svgWidth - paddingLeft - paddingRight;
   const chartHeight = svgHeight - paddingTop - paddingBottom;
 
-  const maxVal = 7;
+  const maxVal = Math.max(
+    4,
+    ...data.flatMap((d) => [d.plannedAudits, d.completedAudits, d.findingsRaised, d.findingsRemediated])
+  );
   const stepX = chartWidth / (data.length - 1);
 
   // Points for Findings Raised line

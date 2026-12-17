@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useAudit } from '../../context/AuditContext';
+import { formatAuditExposureInr } from '@/lib/audit/live-summary';
 import { Sparkles, AlertTriangle, ArrowRight, CheckCircle2, ChevronRight, HelpCircle, Layers } from 'lucide-react';
 
 interface FishboneBranch {
@@ -11,80 +12,74 @@ interface FishboneBranch {
 
 export const FishboneRootCauseStudio: React.FC = () => {
   const { findings, setActiveTab } = useAudit();
-  const [selectedFindingId, setSelectedFindingId] = useState<string>('FND-001');
+  const [selectedFindingId, setSelectedFindingId] = useState<string>('');
   const [activeBranch, setActiveBranch] = useState<string | null>('PROCESS');
   const [fiveWhysStep, setFiveWhysStep] = useState<number>(3);
+
+  const activeFinding = findings.find((f) => f.id === selectedFindingId) || findings[0] || null;
 
   const branches: FishboneBranch[] = [
     {
       category: 'PEOPLE',
       label: 'Manpower & Competency',
       color: 'var(--risk-critical)',
-      causes: [
-        'Lack of junior billing engineer training on revised JMR SOP rev 4',
-        'High site engineer turnover during project ramp-up phase',
-        'Turnstile biometric supervisor unauthorized manual attendance punches'
-      ]
+      causes: activeFinding
+        ? [activeFinding.actionOwnerName ? `Assigned action owner: ${activeFinding.actionOwnerName}` : 'Role competency & maker training check required']
+        : ['No active finding selected in scope']
     },
     {
       category: 'PROCESS',
       label: 'Operating Process & Handshake',
       color: 'var(--risk-medium)',
-      causes: [
-        'No three-way match before RA Bill finance pass-through',
-        'Sales pricing subvention discounts entered post customer agreement',
-        'Goods Receipt Note (GRN) issued prior to laboratory core cube testing'
-      ]
+      causes: activeFinding
+        ? [activeFinding.condition || activeFinding.title, activeFinding.cause || 'Root cause pending fieldwork validation']
+        : ['No process exception recorded in current audit scope']
     },
     {
       category: 'POLICY',
       label: 'Delegation of Authority (DoA)',
       color: 'var(--accent-gold)',
-      causes: [
-        'VP Sales verbal approval overriding written DoA limit of ₹5 Lakhs',
-        'Petty cash site emergency spend limit without monthly imprest reconciliation',
-        'Procurement single-source vendor justification missing for contracts > ₹25L'
-      ]
+      causes: activeFinding
+        ? [activeFinding.criteria || 'SOP / Policy clause reference pending mapping']
+        : ['No DoA override recorded']
     },
     {
       category: 'PLATFORM_ERP',
-      label: 'SAP ERP & System Controls',
+      label: 'IN4 & SFDC System Controls',
       color: 'var(--risk-low)',
-      causes: [
-        'SAP S/4HANA duplicate invoice check disabled for alphanumeric suffix vendors',
-        'No automated hard-stop when customer payment is overdue > 60 days',
-        'Auto-sweep to MahaRERA 70% escrow account failed due to API webhook timeout'
-      ]
+      causes: activeFinding
+        ? [activeFinding.correctiveAction || 'Automated preventive control pending implementation']
+        : ['No ERP system control gap flagged']
     },
     {
       category: 'SITE_PLANT',
-      label: 'Site Operations & Equipment',
+      label: 'Site Operations & Execution',
       color: 'var(--status-pass)',
-      causes: [
-        'RMC batching plant load cell uncalibrated for 90 days (1.8% aggregate drift)',
-        'Steel rebar yard scrap storage mixed with prime Fe-550D rebar bundles',
-        'Tower crane inspection logbook signed without third-party load test certificate'
-      ]
+      causes: activeFinding
+        ? [activeFinding.consequence || 'Operational impact assessment in progress']
+        : ['No site operational deficiency linked']
     },
     {
       category: 'MEASUREMENT',
       label: 'Metrics, QA & Testing',
       color: 'var(--chart-6)',
-      causes: [
-        'Joint Measurement Record (JMR) signed on visual estimate rather than laser measurement',
-        'BBS reconciliation completed only at final bill rather than monthly running bills',
-        'Form 1 & Form 2 progress certificates not reconciled with ERP physical milestone progress'
-      ]
+      causes: activeFinding
+        ? [`Sample exceptions: ${activeFinding.sampleExceptionsCount ?? 0} · Financial exposure: ${formatAuditExposureInr(activeFinding.financialExposureINR || 0)}`]
+        : ['No testing variance recorded']
     }
   ];
 
-  const fiveWhysData = [
-    { step: 1, question: 'Why was the RA Bill overbilled by ₹24.80 Lakhs?', answer: 'Contractor claimed shuttering quantities for uncasted floor beams.' },
-    { step: 2, question: 'Why did the site engineer certify the uncasted beam quantity?', answer: 'Engineer relied on theoretical CAD schedule instead of physical site JMR.' },
-    { step: 3, question: 'Why was physical JMR not verified prior to bill certification?', answer: 'Project milestone deadline pressure led to premature signing.' },
-    { step: 4, question: 'Why did internal controls not catch this in the finance review?', answer: 'Accounts Payable did not mandate attached surveyor laser reports.' },
-    { step: 5, question: 'What is the root cause?', answer: 'Lack of automated 3-way gatekeeper in ERP linking JMR surveyor logs to Bill clearing.' }
-  ];
+  const fiveWhysData = activeFinding
+    ? [
+        { step: 1, question: `What exception was observed on ${activeFinding.findingCode}?`, answer: activeFinding.condition || activeFinding.title },
+        { step: 2, question: 'What criteria / SOP rule was breached?', answer: activeFinding.criteria || 'Standard internal control requirement' },
+        { step: 3, question: 'Why did the control fail?', answer: activeFinding.cause || 'Control execution gap under investigation' },
+        { step: 4, question: 'What is the quantified exposure / consequence?', answer: `${formatAuditExposureInr(activeFinding.financialExposureINR || 0)} — ${activeFinding.consequence || 'Requires remediation'}` },
+        { step: 5, question: 'What corrective control resolves this?', answer: activeFinding.correctiveAction || 'Preventive control & monitoring pending closure' },
+      ]
+    : [
+        { step: 1, question: 'No formal audit findings available yet.', answer: 'Promote an exception from Live tracking or create a finding to run root-cause analysis.' },
+      ];
 
   const activeBranchData = branches.find(b => b.category === activeBranch) || branches[1];
 
@@ -119,15 +114,20 @@ export const FishboneRootCauseStudio: React.FC = () => {
 
         {/* Finding Selector */}
         <select
-          value={selectedFindingId}
+          value={activeFinding?.id || ''}
           onChange={e => setSelectedFindingId(e.target.value)}
           className="form-select"
-          style={{ fontSize: '0.8rem', padding: '6px 12px' }}
+          style={{ fontSize: '0.8rem', padding: '6px 12px', maxWidth: 360 }}
         >
-          <option value="FND-001">🚨 FND-001: Sales Discount & Subvention Overrides (₹48.65 L)</option>
-          <option value="FND-002">⚠️ FND-002: Contractor RA Bill JMR Discrepancies (₹24.80 L)</option>
-          <option value="FND-003">⚠️ FND-003: Duplicate Vendor Invoices in AP (₹18.50 L)</option>
-          <option value="FND-004">⚠️ FND-004: BBS Steel Scrap Exceeding Threshold (₹14.30 L)</option>
+          {findings.length === 0 ? (
+            <option value="">No findings in current scope</option>
+          ) : (
+            findings.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.findingCode}: {f.title.slice(0, 48)} ({formatAuditExposureInr(f.financialExposureINR || 0)})
+              </option>
+            ))
+          )}
         </select>
       </div>
 
@@ -156,11 +156,11 @@ export const FishboneRootCauseStudio: React.FC = () => {
             <text x="70" y="32" fill="var(--risk-critical)" fontSize="10" fontWeight="800" textAnchor="middle" fontFamily="var(--font-heading)">
               AUDIT DEFICIENCY
             </text>
-            <text x="70" y="52" fill="var(--text-on-accent)" fontSize="11" fontWeight="700" textAnchor="middle" fontFamily="var(--font-sans)">
-              {selectedFindingId === 'FND-001' ? 'Sales Pricing Leak' : 'RA Bill JMR Overclaim'}
+            <text x="70" y="52" fill="var(--text-primary)" fontSize="11" fontWeight="700" textAnchor="middle" fontFamily="var(--font-sans)">
+              {activeFinding ? activeFinding.title.slice(0, 22) : 'No Finding'}
             </text>
             <text x="70" y="72" fill="var(--accent-gold)" fontSize="13" fontWeight="800" textAnchor="middle" fontFamily="var(--font-mono)">
-              {selectedFindingId === 'FND-001' ? '₹48.65 Lakhs' : '₹24.80 Lakhs'}
+              {formatAuditExposureInr(activeFinding?.financialExposureINR || 0)}
             </text>
             <text x="70" y="88" fill="var(--text-muted)" fontSize="8" textAnchor="middle">
               Click to view action plan

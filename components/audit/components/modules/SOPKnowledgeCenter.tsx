@@ -86,7 +86,7 @@ export const SOPKnowledgeCenter: React.FC = () => {
       setTitle('Real Estate Sales, Booking Agreements & Price Concessions SOP');
       setDeptId(resolveAuditDepartmentId(departments, 'sales', 'crm'));
       setVersion('3.4');
-      setOwner('Suresh Mehta (Chief Sales Officer)');
+      setOwner('Chief Sales Officer');
       setOcrFileName('SOP_SALES_BOOKING_OCR_SCAN_2026.pdf');
       setSummary('Mandatory verification of Sales Tariff card, CSO DoA threshold limit (max 2% discount), 10% Earnest Money Deposit forfeiture on cancellation, and active MahaRERA broker license check prior to brokerage release.');
       setOcrText(`[OCR TRANSCRIPTION - SOURCE: SCAN_0842.PDF - CONFIDENCE: 99.4%]
@@ -97,7 +97,7 @@ CLAUSE 7.3.1: In event of customer cancellation, 10% Earnest Money Deposit must 
       setTitle('Contractor RA Bill Verification, JMR Laser Measurement & Rebar Yield SOP');
       setDeptId(resolveAuditDepartmentId(departments, 'finance', 'account', 'acc'));
       setVersion('4.1');
-      setOwner('Kavita Rao (GM - Accounts Payable)');
+      setOwner('GM - Accounts Payable');
       setOcrFileName('SOP_CIV_RA_BILL_JMR_OCR_2026.pdf');
       setSummary('Standard 3-way matching between Work Order BOQ rates, Joint Measurement Records (JMR), and GFC drawings. Mandatory deduction of 5% Retention Money, 1% BOCW Cess, and verification of subcontractor PF/ESIC ECR challans.');
       setOcrText(`[OCR TRANSCRIPTION - SOURCE: SCAN_1192.PDF - CONFIDENCE: 98.9%]
@@ -108,7 +108,7 @@ CLAUSE 5.3.2: No contractor payment voucher may be disbursed without electronic 
       setTitle('Land Due Diligence, 30-Year Title Search & JDA Entitlement SOP');
       setDeptId(resolveAuditDepartmentId(departments, 'legal', 'compliance', 'rera'));
       setVersion('2.8');
-      setOwner('Adv. Manisha Trivedi (Legal Head)');
+      setOwner('Legal Head');
       setOcrFileName('SOP_LAND_DUE_DILIGENCE_OCR_2026.pdf');
       setSummary('Legal standards for land acquisition, 30-year title search by empanelled advocate, public notice objection handling, 7/12 extract mutation, and JDA carpet area entitlement reconciliation.');
       setOcrText(`[OCR TRANSCRIPTION - SOURCE: SCAN_0451.PDF - CONFIDENCE: 99.6%]
@@ -352,14 +352,18 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
     setNewClauseDoa('');
   };
 
-  // Mock OCR bounding boxes for visual inspection simulator
-  const mockBoundingBoxes = [
-    { id: 1, top: '14%', left: '10%', width: '80%', height: '10%', clause: 'Clause 4.1', title: 'Managing Director Approval Limits', confidence: 99.8, text: 'Any flat customer price discount exceeding 2.0% requires written approval of the Managing Director prior to CRM booking generation.' },
-    { id: 2, top: '27%', left: '10%', width: '80%', height: '14%', clause: 'Clause 4.2', title: 'Payment Milestones & Architect Verification', confidence: 98.9, text: 'Demand letter issuance must strictly mirror certified completion certificates by independent structural engineer & architect under RERA guidelines.' },
-    { id: 3, top: '44%', left: '10%', width: '80%', height: '12%', clause: 'Clause 4.3', title: 'Channel Partner Brokerage Clearance', confidence: 99.4, text: 'Brokerage commission is releaseable only upon receipt of minimum 20% flat value plus statutory taxes and verified customer agreement registration Index-II.' },
-    { id: 4, top: '59%', left: '10%', width: '80%', height: '13%', clause: 'Clause 4.4', title: 'Dual Authentication & Maker-Checker Protocol', confidence: 99.1, text: 'CRM customer master record changes including payment schedule alteration must be initiated by Sales Admin and verified by VP Finance.' },
-    { id: 5, top: '75%', left: '10%', width: '80%', height: '15%', clause: 'Clause 4.5', title: 'Audit Trail & Document Retention Standard', confidence: 97.9, text: 'All KYC documents, verified PAN copies, and stamped agreements shall be archived with immutable timestamping for a minimum tenure of 10 years.' }
-  ];
+  // Live clause bounding boxes mapped from the selected SOP's extracted clauses
+  const clauseBoxes = (activeSop?.clauses || []).slice(0, 6).map((c, idx) => ({
+    id: idx + 1,
+    top: `${12 + idx * 14}%`,
+    left: '10%',
+    width: '80%',
+    height: '12%',
+    clause: `Clause ${c.clauseNumber}`,
+    title: c.title,
+    confidence: Number(activeSop?.confidenceScore || 99),
+    text: c.content,
+  }));
 
   return (
     <div>
@@ -978,12 +982,15 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
                           CHANDAK REALTORS PRIVATE LIMITED
                         </div>
                         <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-                          Standard Operating Procedure: Sales, Pricing & Collections • Section IV
+                          {activeSop?.title || 'Standard Operating Procedure'} • {clauseBoxes.length} clause(s)
                         </div>
                       </div>
 
-                      {/* Interactive Bounding Boxes Overlay */}
-                      {mockBoundingBoxes.map(box => {
+                      {clauseBoxes.length === 0 ? (
+                        <div style={{ padding: 20, borderRadius: 6, background: 'var(--bg-surface)', color: 'var(--text-secondary)', fontSize: '0.8rem', fontFamily: 'sans-serif' }}>
+                          No extracted clauses on this SOP yet. Add clauses or run AI clause extraction to inspect clause structure.
+                        </div>
+                      ) : clauseBoxes.map(box => {
                         const isHovered = selectedBoundingBox === box.id;
                         return (
                           <div
@@ -1036,8 +1043,8 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
                         Vector & Spatial Clause Inspector
                       </div>
 
-                      {selectedBoundingBox ? (() => {
-                        const box = mockBoundingBoxes.find(b => b.id === selectedBoundingBox)!;
+                      {selectedBoundingBox && clauseBoxes.some(b => b.id === selectedBoundingBox) ? (() => {
+                        const box = clauseBoxes.find(b => b.id === selectedBoundingBox)!;
                         return (
                           <>
                             <div>
@@ -1190,7 +1197,7 @@ CLAUSE 4.2.1: Landowner share entitlement units in Joint Development Agreements 
                 <label className="form-label">Process Owner</label>
                 <input
                   type="text"
-                  placeholder="e.g. Adv. Manisha Trivedi (Legal Head)"
+                  placeholder="e.g. Department / Process Owner"
                   value={owner}
                   onChange={e => setOwner(e.target.value)}
                   className="form-input"
