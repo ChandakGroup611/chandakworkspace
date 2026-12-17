@@ -2,7 +2,7 @@
 import { MODULE_HOME, moduleOfPath, isDeepLink, markModuleChosen, clearModuleChosen } from "@/lib/module-gate";
 import { toast } from 'react-toastify';
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { AppInput } from "@/components/ui/AppInput";
@@ -23,7 +23,8 @@ import { LoginFormBackdrop, formMotion, loginBlend } from "@/components/auth/Log
 
 export default function LoginPage() {
   const router = useRouter();
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
+  const ssoTimerRef = useRef<number | null>(null);
   
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -314,6 +315,14 @@ export default function LoginPage() {
     }
   };
 
+  useEffect(() => {
+    return () => {
+      if (ssoTimerRef.current) {
+        window.clearTimeout(ssoTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleMicrosoftLogin = async () => {
     try {
       setErrorMsg(null);
@@ -324,10 +333,16 @@ export default function LoginPage() {
       const rawNext = cleanNext(searchParams.get("next"));
       const next = rawNext && rawNext !== "/" && !rawNext.includes("/select-module") ? rawNext : "/";
 
-      // Check if user is already authenticated before initiating SSO
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session) {
-        const destination = await resolvePostLoginDestination(rawNext);
+      // Check if user is already authenticated without letting a stalled token lock block SSO
+      const sessionRes = await Promise.race([
+        supabase.auth.getSession(),
+        new Promise<{ data: { session: null } }>((resolve) =>
+          setTimeout(() => resolve({ data: { session: null } }), 1500)
+        ),
+      ]).catch(() => ({ data: { session: null } }));
+
+      if (sessionRes?.data?.session) {
+        const destination = await resolvePostLoginDestination(rawNext, sessionRes.data.session.user.id);
         window.location.href = destination;
         return;
       }
@@ -336,16 +351,31 @@ export default function LoginPage() {
       // play the gold Chandak opening on the first page after Microsoft sign-in (owner, 7 Dec 2026)
       try { sessionStorage.setItem("cw_boot_next", "1"); } catch {}
 
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'azure',
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: "azure",
         options: {
-          scopes: 'email profile User.Read',
-          redirectTo: callbackUrl
-        }
+          scopes: "email profile User.Read",
+          redirectTo: callbackUrl,
+          skipBrowserRedirect: true,
+        },
       });
       if (error) throw error;
+      if (!data?.url) {
+        throw new Error("Could not generate Microsoft sign-in redirect URL.");
+      }
+
+      if (ssoTimerRef.current) window.clearTimeout(ssoTimerRef.current);
+      ssoTimerRef.current = window.setTimeout(() => {
+        if (window.location.pathname.startsWith("/login")) {
+          setSsoLoading(false);
+          setErrorMsg("Microsoft sign-in timed out while contacting the authentication server. Check Chrome Safe Browsing/network or sign in with your email & password.");
+        }
+      }, 10_000);
+
+      window.location.assign(data.url);
     } catch (err: any) {
-      setErrorMsg(err.message || "Couldn't start Microsoft sign-in. Try again.");
+      if (ssoTimerRef.current) window.clearTimeout(ssoTimerRef.current);
+      setErrorMsg(err?.message || "Couldn't start Microsoft sign-in. Try again.");
       setSsoLoading(false);
     }
   };
