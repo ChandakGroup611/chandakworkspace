@@ -63,7 +63,32 @@ Once you create/configure the Enterprise Application in Microsoft Entra ID, plea
 
 ---
 
-## Part 3: How Chandak Admin Will Import Your Returned Details
+## Part 3: SAML Functionality Receipt — Automatic Existing User Linking & Profile Updates
+
+When SAML 2.0 runtime authentication is activated with the returned Entra ID configuration, Chandak Workspace will execute the following automated existing-user pipeline on every SAML login (**without creating duplicate accounts or altering existing permissions**):
+
+### 1. Existing User Lookup Order (No Duplicate Accounts)
+1. **Primary match (Tenant-scoped stable ID):** Matches `user_master.microsoft_id` against the verified Entra SAML `objectidentifier` claim (after validating the SAML `tenantid` claim against the configured Entra Tenant ID).
+2. **First-time SAML link (Existing Email / UPN users):** If an existing ERP user has no `microsoft_id` stored yet, matches case-insensitively on `user_master.email` (SAML `emailaddress` / `NameID`) or `user_master.user_principal_name` (SAML `upn`) and **automatically saves `microsoft_id`** so future logins use the immutable Entra Object ID even if the user's email changes later.
+3. **Account eligibility gates:** Rejects unregistered users (unless controlled JIT provisioning is explicitly enabled by an administrator) and blocks disabled (`is_active = false`) or deleted (`is_deleted = true`) accounts before creating any session.
+
+### 2. Automatic Updates Applied to Existing `user_master` Rows on Login
+| Target Column in `user_master` | Source During SAML Sign-In | Behaviour |
+| :--- | :--- | :--- |
+| `microsoft_id` | SAML `objectidentifier` claim | Auto-linked & saved if blank on existing account |
+| `user_principal_name` | SAML `upn` claim | Synced to latest Microsoft Entra UPN |
+| `full_name`, `first_name`, `last_name` | SAML `displayname`, `givenname`, `surname` claims | Updated cleanly when non-empty |
+| `last_login_at`, `ms_profile_synced_at` | Current timestamp (IST / UTC) | Updated on every successful SAML authentication |
+| Department, Designation, Manager, Photo *(Optional)* | Server app-only Microsoft Graph lookup via `microsoft_id` | Fills missing org links / updates profile fields if central Entra Graph credentials are active |
+
+### 3. Strictly Preserved (Never Overwritten by SAML)
+- **`user_master.role_id`, `user_roles`, `user_modules`, `user_module_access`** — Existing ERP RBAC roles, workspace/project scopes, and module entitlements remain untouched.
+- **No automatic administrator escalation** — SAML claims or groups never grant `SUPER_ADMIN` or module admin roles.
+- **Existing Microsoft 365 OIDC SSO & Email/Password fallback** — Preserved until cutover is tested and approved.
+
+---
+
+## Part 4: How Chandak Admin Will Import Your Returned Details
 
 1. Open **Chandak Workspace → Settings → Microsoft & identity → Microsoft Entra ID (SAML)** (`/settings/identity`).
 2. Either paste/upload the returned **Federation Metadata XML** (auto-fills IdP Entity ID, Login URL, Logout URL, Signing Certificate, and Expiry Date) **or** paste the filled values from Part 2 above.

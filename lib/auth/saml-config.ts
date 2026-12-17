@@ -339,6 +339,16 @@ export function buildVendorHandoffMarkdown(sp: SamlSpEndpoints, state?: Partial<
 
 -----END CERTIFICATE-----
 \`\`\`
+
+---
+
+## Part 3: SAML Functionality Receipt (Automatic Existing User Linking & Updates)
+
+1. Matches existing \`user_master\` accounts by verified Tenant ID + SAML \`objectidentifier\` -> \`microsoft_id\` (falling back once to verified \`emailaddress\` / \`upn\` for pre-existing users and auto-saving \`microsoft_id\`).
+2. Automatically updates existing users on login: \`microsoft_id\` backfill, \`user_principal_name\`, \`full_name\`, \`first_name\`, \`last_name\`, \`last_login_at\`, \`ms_profile_synced_at\` (plus optional app-only Microsoft Graph org/photo enrichment when configured).
+3. Rejects disabled (\`is_active = false\`), deleted (\`is_deleted = true\`), and unauthorized accounts; never creates duplicates.
+4. Strictly preserves existing ERP \`role_id\`, \`user_roles\`, \`user_modules\`, \`user_module_access\`, and never auto-grants admin roles.
+5. Preserves existing Microsoft 365 OIDC SSO alongside SAML until cutover.
 `;
 }
 
@@ -371,6 +381,9 @@ export function buildVendorHandoffCsv(sp: SamlSpEndpoints, state?: Partial<SamlC
     ["Vendor Feed", "10. Assigned Users and Groups", "Required from Vendor", "", state?.assignedScopeNote || "", "List assigned AD groups or All Users"],
     ["Vendor Feed", "11. MFA & Conditional Access Confirmed", "Required from Vendor", "", state?.conditionalAccessConfirmed ? "Yes" : "", "Confirm redirect to chandakgroup.tech/api/auth/saml/acs allowed"],
     ["Vendor Feed", "12. SAML Pilot Test User", "Required from Vendor", "", state?.testUserEmail || "", "Non-admin @chandakgroup.com test user"],
+    ["Receipt", "Existing User Match Key", "ERP Runtime Spec", "Tenant ID + SAML objectidentifier -> microsoft_id (email/UPN link backfill)", "Auto-links existing account", "Prevents duplicates across email renames"],
+    ["Receipt", "Auto-Updated User Fields", "ERP Runtime Spec", "microsoft_id, user_principal_name, full_name, first_name, last_name, last_login_at, ms_profile_synced_at", "Updated on SAML login", "Optional Graph sync if app creds active"],
+    ["Receipt", "Role & Access Preservation", "ERP Runtime Spec", "Never overwrites role_id, user_roles, user_modules, user_module_access; rejects inactive/deleted users", "Strictly enforced", "Never auto-grants Super Admin"],
   ];
 
   return "\uFEFF" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n");

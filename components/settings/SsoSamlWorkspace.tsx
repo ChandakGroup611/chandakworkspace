@@ -1181,6 +1181,53 @@ export default function SsoSamlWorkspace() {
                   </AppTable>
                 </AppTableContainer>
               </div>
+
+              <div>
+                <h3 className="mb-2 text-[14px] font-semibold text-heading">
+                  Part C · SAML functionality receipt (automatic update for existing users)
+                </h3>
+                <AppTableContainer className="rounded-lg border border-border">
+                  <AppTable zebra cardsOnPhone>
+                    <AppTableHeader>
+                      <AppTableRow>
+                        <AppTableHead>Capability</AppTableHead>
+                        <AppTableHead>How Chandak Workspace handles existing users</AppTableHead>
+                        <AppTableHead>Guardrail</AppTableHead>
+                      </AppTableRow>
+                    </AppTableHeader>
+                    <AppTableBody>
+                      <AppTableRow>
+                        <AppTableCell className="font-medium">Existing user linking</AppTableCell>
+                        <AppTableCell className="text-subtle">
+                          Matches verified Tenant ID + SAML <span className="font-mono text-[12px]">objectidentifier</span> against <span className="font-mono text-[12px]">user_master.microsoft_id</span>; falls back once to <span className="font-mono text-[12px]">email</span> / <span className="font-mono text-[12px]">upn</span> and auto-backfills <span className="font-mono text-[12px]">microsoft_id</span>.
+                        </AppTableCell>
+                        <AppTableCell><AppBadge variant="success" size="sm">Zero duplicates</AppBadge></AppTableCell>
+                      </AppTableRow>
+                      <AppTableRow>
+                        <AppTableCell className="font-medium">Auto-updated fields on login</AppTableCell>
+                        <AppTableCell className="text-subtle">
+                          Automatically updates <span className="font-mono text-[12px]">microsoft_id</span>, <span className="font-mono text-[12px]">user_principal_name</span>, <span className="font-mono text-[12px]">full_name</span>, <span className="font-mono text-[12px]">first_name</span>, <span className="font-mono text-[12px]">last_name</span>, <span className="font-mono text-[12px]">last_login_at</span>, and <span className="font-mono text-[12px]">ms_profile_synced_at</span> (plus optional Graph org sync).
+                        </AppTableCell>
+                        <AppTableCell><AppBadge variant="info" size="sm">Auto-sync on SAML login</AppBadge></AppTableCell>
+                      </AppTableRow>
+                      <AppTableRow>
+                        <AppTableCell className="font-medium">Roles, scopes &amp; account status</AppTableCell>
+                        <AppTableCell className="text-subtle">
+                          Strictly preserves <span className="font-mono text-[12px]">role_id</span>, <span className="font-mono text-[12px]">user_roles</span>, <span className="font-mono text-[12px]">user_modules</span>, and <span className="font-mono text-[12px]">user_module_access</span>; blocks <span className="font-mono text-[12px]">is_active=false</span> / deleted / unregistered accounts.
+                        </AppTableCell>
+                        <AppTableCell><AppBadge variant="success" size="sm">No auto-admin</AppBadge></AppTableCell>
+                      </AppTableRow>
+                      <AppTableRow>
+                        <AppTableCell className="font-medium">Microsoft 365 OIDC fallback</AppTableCell>
+                        <AppTableCell className="text-subtle">
+                          Keeps existing Microsoft 365 OIDC SSO working without disruption until SAML cutover is verified and approved.
+                        </AppTableCell>
+                        <AppTableCell><AppBadge variant="success" size="sm">OIDC preserved</AppBadge></AppTableCell>
+                      </AppTableRow>
+                    </AppTableBody>
+                  </AppTable>
+                </AppTableContainer>
+              </div>
             </AppCardContent>
           </AppCard>
         </div>
