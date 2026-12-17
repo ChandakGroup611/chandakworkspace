@@ -67,12 +67,18 @@ export async function GET(request: Request) {
     
     if (!authError && sessionData?.user) {
       // Step 1: Automatically sync Microsoft identity & profile claims into user_master
-      const syncResult = await syncMicrosoftUserToMaster({
-        authUserId: sessionData.user.id,
-        email: sessionData.user.email,
-        userMetadata: sessionData.user.user_metadata,
-        providerToken: sessionData.session?.provider_token,
-      });
+      let syncResult: Awaited<ReturnType<typeof syncMicrosoftUserToMaster>> = { success: false, userRecord: null, isNewUser: false };
+      try {
+        syncResult = await syncMicrosoftUserToMaster({
+          authUserId: sessionData.user.id,
+          email: sessionData.user.email,
+          userMetadata: sessionData.user.user_metadata,
+          providerToken: sessionData.session?.provider_token,
+        });
+      } catch (syncErr: any) {
+        console.error("Auth Callback Sync Error:", syncErr?.message || syncErr);
+        return NextResponse.redirect(`${redirectOrigin}/login?error=auth-network-error`);
+      }
 
       const userRecord = syncResult.userRecord;
 
@@ -192,7 +198,13 @@ export async function GET(request: Request) {
 
       return response;
     } else {
-      console.error("Auth Callback Error:", authError?.message || "User data missing in session");
+      const msg = String(authError?.message || "");
+      const causeCode = String((authError as any)?.cause?.code || (authError as any)?.code || "");
+      console.error("Auth Callback Error:", msg || "User data missing in session", causeCode || "");
+      const isNetworkFail = /fetch failed|socket|timeout|econnreset|etimedout|other side closed/i.test(msg + " " + causeCode);
+      if (isNetworkFail) {
+        return NextResponse.redirect(`${redirectOrigin}/login?error=auth-network-error`);
+      }
     }
   }
 

@@ -180,6 +180,10 @@ export default function LoginPage() {
           setErrorMsg("Your account has been deleted. Please contact your administrator.");
         } else if (finalError === "no-module-access") {
           setErrorMsg("You do not currently have access to any active workspace modules. Please contact your administrator for module assignment.");
+        } else if (finalError === "auth-network-error") {
+          setErrorMsg("Connection to the authentication server was interrupted. Click Continue with Microsoft to retry, or sign in with email & password.");
+        } else if (finalError === "auth-callback-failed") {
+          setErrorMsg("Microsoft sign-in could not be completed. Please click Continue with Microsoft to try again.");
         } else if (finalError.includes("otp_expired") || finalError.includes("expired") || finalError === "invitation-expired" || finalError === "invitation-error") {
           setErrorMsg("This invitation link is invalid, expired, or has already been used. Please contact your administrator to request a new invitation link.");
         } else {
@@ -316,10 +320,18 @@ export default function LoginPage() {
   };
 
   useEffect(() => {
-    return () => {
+    const clearSsoTimer = () => {
       if (ssoTimerRef.current) {
         window.clearTimeout(ssoTimerRef.current);
+        ssoTimerRef.current = null;
       }
+    };
+    window.addEventListener("pagehide", clearSsoTimer);
+    window.addEventListener("beforeunload", clearSsoTimer);
+    return () => {
+      window.removeEventListener("pagehide", clearSsoTimer);
+      window.removeEventListener("beforeunload", clearSsoTimer);
+      clearSsoTimer();
     };
   }, []);
 
@@ -368,9 +380,9 @@ export default function LoginPage() {
       ssoTimerRef.current = window.setTimeout(() => {
         if (window.location.pathname.startsWith("/login")) {
           setSsoLoading(false);
-          setErrorMsg("Microsoft sign-in timed out while contacting the authentication server. Check Chrome Safe Browsing/network or sign in with your email & password.");
+          setErrorMsg("Microsoft sign-in did not finish redirecting in time. Click Continue with Microsoft to try again, or sign in with your email & password.");
         }
-      }, 10_000);
+      }, 25_000);
 
       window.location.assign(data.url);
     } catch (err: any) {

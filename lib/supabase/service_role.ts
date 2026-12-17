@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { resilientFetch } from '@/lib/supabase/resilient-fetch';
 
 // =========================================================================
 // SECURE BACKEND-ONLY CLIENT
@@ -35,7 +36,7 @@ export const supabaseAdmin = createClient(
     },
     global: {
       fetch: (url, options) => {
-        return fetch(url, { ...options, cache: 'no-store' });
+        return resilientFetch(url, options);
       }
     }
   }

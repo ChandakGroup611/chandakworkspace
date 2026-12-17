@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { resilientFetch } from "@/lib/supabase/resilient-fetch";
 
 try {
   if (typeof require !== 'undefined') {
@@ -22,6 +23,9 @@ export const createClient = (cookieStore: Awaited<ReturnType<typeof cookies>>) =
     supabaseUrl,
     supabaseKey,
     {
+      global: {
+        fetch: (url, options) => resilientFetch(url, options),
+      },
       cookies: {
         getAll() {
           return cookieStore.getAll()

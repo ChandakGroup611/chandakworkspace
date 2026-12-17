@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase/service_role";
+import { resilientFetch } from "@/lib/supabase/resilient-fetch";
 import { acquireMicrosoftGraphToken } from "@/lib/utils/meet-azure";
 
 export interface MicrosoftGraphManager {
@@ -81,13 +82,12 @@ async function fetchGraphWithStatus(
 ): Promise<{ ok: boolean; status: number; data: any | null; errorCode?: string; errorMessage?: string }> {
   if (!accessToken) return { ok: false, status: 401, data: null, errorMessage: "Missing access token" };
   try {
-    const res = await fetch(url, {
+    const res = await resilientFetch(url, {
       headers: {
         Authorization: `Bearer ${accessToken}`,
         Accept: "application/json",
         ...extraHeaders,
       },
-      cache: "no-store",
     });
     if (!res.ok) {
       let errorCode: string | undefined;

@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
+import { resilientFetch } from "@/lib/supabase/resilient-fetch";
 
 const DEFAULT_SUPABASE_URL = "https://tkovzymkubxtpcgynkgd.supabase.co";
 const DEFAULT_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRrb3Z6eW1rdWJ4dHBjZ3lua2dkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA5ODA2MjIsImV4cCI6MjA5NjU1NjYyMn0.CHw9iXsbW8Im7Ul4hnShVEOeZLWYHEJbvc3QG0VoK68";
@@ -18,6 +19,9 @@ export async function updateSession(request: NextRequest) {
     supabaseUrl!,
     supabaseKey!,
     {
+      global: {
+        fetch: (url, options) => resilientFetch(url, options),
+      },
       cookies: {
         getAll() {
           return request.cookies.getAll()

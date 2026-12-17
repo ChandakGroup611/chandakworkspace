@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { updateSession } from "@/utils/supabase/middleware";
 import { roleNeedsTwoFactor, TWO_FACTOR_PATH } from "@/lib/auth/two-factor";
 import { MODULE_CHOSEN_COOKIE, moduleOfPath } from "@/lib/module-gate";
+import { resilientFetch } from "@/lib/supabase/resilient-fetch";
 
 // Pages that never go through the module gate (sign-in flow, onboarding, public share links, shared user settings).
 const GATE_EXEMPT = /^\/(select-module|no-access|login|register|auth\/|api\/|profile|settings|share\/|verify-drawing\/|offline|_next\/)/;
@@ -185,6 +186,12 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // OAuth / invite / direct-token sign-in handlers exchange fresh credentials directly on the server;
+  // skip redundant middleware getUser() calls so transient socket contention cannot slow or fail callbacks.
+  if (pathname === "/auth/callback" || pathname === "/auth/accept" || pathname === "/auth/direct") {
+    return NextResponse.next();
+  }
+
   const { supabaseResponse, user, aal } = await updateSession(request);
 
   const isAuthPage = pathname === "/login" || pathname === "/register";
@@ -214,16 +221,16 @@ export async function middleware(request: NextRequest) {
       try {
         const srHeaders = { apikey: srKey, Authorization: `Bearer ${srKey}` };
         const [res, accessRes, umaRes, legacyModRes] = await Promise.all([
-          fetch(`${supaUrl}/rest/v1/user_master?id=eq.${encodeURIComponent(user.id)}&select=is_active,is_deleted,role:roles(code)&limit=1`, { headers: srHeaders, cache: "no-store" }),
+          resilientFetch(`${supaUrl}/rest/v1/user_master?id=eq.${encodeURIComponent(user.id)}&select=is_active,is_deleted,role:roles(code)&limit=1`, { headers: srHeaders }),
           // Two-step sign-in only matters until the session reaches aal2
           aal === "aal2"
             ? Promise.resolve(null)
-            : fetch(`${supaUrl}/rest/v1/design_user_access?user_id=eq.${encodeURIComponent(user.id)}&select=design_role&limit=1`, { headers: srHeaders, cache: "no-store" }),
+            : resilientFetch(`${supaUrl}/rest/v1/design_user_access?user_id=eq.${encodeURIComponent(user.id)}&select=design_role&limit=1`, { headers: srHeaders }),
           shouldCheckModuleGate
-            ? fetch(`${supaUrl}/rest/v1/user_module_access?user_id=eq.${encodeURIComponent(user.id)}&select=module_code,scope`, { headers: srHeaders, cache: "no-store" })
+            ? resilientFetch(`${supaUrl}/rest/v1/user_module_access?user_id=eq.${encodeURIComponent(user.id)}&select=module_code,scope`, { headers: srHeaders })
             : Promise.resolve(null),
           shouldCheckModuleGate
-            ? fetch(`${supaUrl}/rest/v1/user_modules?user_id=eq.${encodeURIComponent(user.id)}&select=module:modules_master(code)`, { headers: srHeaders, cache: "no-store" })
+            ? resilientFetch(`${supaUrl}/rest/v1/user_modules?user_id=eq.${encodeURIComponent(user.id)}&select=module:modules_master(code)`, { headers: srHeaders })
             : Promise.resolve(null),
         ]);
         if (res.ok) {
