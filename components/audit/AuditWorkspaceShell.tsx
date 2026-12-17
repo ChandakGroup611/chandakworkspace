@@ -152,7 +152,7 @@ function AuditInnerShell() {
   };
 
   return (
-    <div className="audit-module-root w-full" data-theme={theme}>
+    <div className="audit-module-root w-full" data-audit-mode={theme}>
       {/* Compact Workspace Utility Bar */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3.5 py-2.5 shadow-sm">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
