@@ -587,9 +587,8 @@ export const LiveDataFeeds: React.FC = () => {
           className={`px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors min-h-10 ${
             viewMode === "RULES"
               ? "bg-theme-btn-primary text-theme-btn-primary-text border-transparent"
-              : "hover:bg-slate-100 dark:hover:bg-slate-800"
+              : "border-border hover:bg-sunken"
           }`}
-          style={viewMode === "RULES" ? undefined : { borderColor: "var(--cal-border)" }}
         >
           Automated checks &amp; AI triage ({liveSummary?.totalRulesCount ?? 33})
         </button>
@@ -599,9 +598,8 @@ export const LiveDataFeeds: React.FC = () => {
           className={`px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors min-h-10 ${
             viewMode === "EXPLORER"
               ? "bg-theme-btn-primary text-theme-btn-primary-text border-transparent"
-              : "hover:bg-slate-100 dark:hover:bg-slate-800"
+              : "border-border hover:bg-sunken"
           }`}
-          style={viewMode === "EXPLORER" ? undefined : { borderColor: "var(--cal-border)" }}
         >
           Dataset explorer &amp; document chain lookup
         </button>
@@ -632,7 +630,7 @@ export const LiveDataFeeds: React.FC = () => {
         <button
           type="button"
           onClick={() => openDatasetView({ dataset: "expense_bills", preset: "paid_no_clear" })}
-          className="cal-card text-left cursor-pointer hover:border-indigo-500 transition-colors"
+          className="cal-card text-left cursor-pointer hover:bg-sunken transition-colors"
           style={{ padding: "14px 16px" }}
         >
           <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 500 }}>Open exceptions</div>
@@ -655,7 +653,7 @@ export const LiveDataFeeds: React.FC = () => {
         <button
           type="button"
           onClick={() => openDatasetView({ dataset: "payments", preset: "high_value_pay" })}
-          className="cal-card text-left cursor-pointer hover:border-indigo-500 transition-colors"
+          className="cal-card text-left cursor-pointer hover:bg-sunken transition-colors"
           style={{ padding: "14px 16px" }}
         >
           <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 500 }}>Exposure</div>
@@ -672,7 +670,7 @@ export const LiveDataFeeds: React.FC = () => {
         <button
           type="button"
           onClick={() => openDatasetView({ dataset: "expense_bills", preset: "unpaid_60d" })}
-          className="cal-card text-left cursor-pointer hover:border-indigo-500 transition-colors"
+          className="cal-card text-left cursor-pointer hover:bg-sunken transition-colors"
           style={{ padding: "14px 16px" }}
         >
           <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 500 }}>High-risk rules</div>
@@ -695,7 +693,7 @@ export const LiveDataFeeds: React.FC = () => {
         <button
           type="button"
           onClick={() => openDatasetView({ dataset: "in4_sfdc_mismatches" })}
-          className="cal-card text-left cursor-pointer hover:border-indigo-500 transition-colors"
+          className="cal-card text-left cursor-pointer hover:bg-sunken transition-colors"
           style={{ padding: "14px 16px" }}
         >
           <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 500 }}>Rules checked</div>

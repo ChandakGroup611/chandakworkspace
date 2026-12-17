@@ -56,7 +56,6 @@ export const AuditDatasetExplorer: React.FC = () => {
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupRes, setLookupRes] = useState<AuditLookupResult | null>(null);
 
-  // Sync external KPI/chart deep-links into explorer state
   useEffect(() => {
     if (!datasetViewSpec) return;
     if (datasetViewSpec.dataset) setActiveDataset(datasetViewSpec.dataset);
@@ -183,20 +182,19 @@ export const AuditDatasetExplorer: React.FC = () => {
       <div className="cal-card p-3.5 sm:p-4 space-y-3">
         <form onSubmit={handleLookup} className="flex flex-wrap items-center gap-2">
           <div className="relative flex-1 min-w-[220px]">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={lookupQuery}
               onChange={(e) => setLookupQuery(e.target.value)}
               placeholder="Lookup document chain: WO, EXP bill, Invoice, UTR, SFDC Booking (BK-...) or Receipt..."
-              className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border bg-transparent min-h-10"
-              style={{ borderColor: "var(--cal-border)" }}
+              className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-border bg-transparent min-h-10"
             />
           </div>
           <button
             type="submit"
             disabled={lookupLoading || !lookupQuery.trim()}
-            className="px-4 py-2 rounded-lg text-sm font-semibold bg-theme-btn-primary text-theme-btn-primary-text min-h-10 inline-flex items-center gap-1.5 disabled:opacity-50"
+            className="btn btn-primary min-h-10 inline-flex items-center gap-1.5 disabled:opacity-50"
           >
             {lookupLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
             <span>Trace Chain</span>
@@ -208,8 +206,7 @@ export const AuditDatasetExplorer: React.FC = () => {
                 setLookupRes(null);
                 setLookupQuery("");
               }}
-              className="px-2.5 py-2 rounded-lg text-xs border min-h-10 hover:bg-slate-100 dark:hover:bg-slate-800"
-              style={{ borderColor: "var(--cal-border)" }}
+              className="px-2.5 py-2 rounded-lg text-xs border border-border min-h-10 hover:bg-sunken"
             >
               Clear
             </button>
@@ -220,7 +217,7 @@ export const AuditDatasetExplorer: React.FC = () => {
           <div className="space-y-3 pt-1">
             {lookupRes.cards && lookupRes.cards.length > 0 ? (
               <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+                <div className="text-[11px] font-bold tracking-wider text-muted mb-2 theme-label">
                   Chain stages {lookupRes.root ? `· Root: ${lookupRes.root.title}` : ""}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
@@ -229,15 +226,17 @@ export const AuditDatasetExplorer: React.FC = () => {
                       key={`${st.kind}-${st.id}-${idx}`}
                       type="button"
                       onClick={() => openRecordModal(st.kind, st.id)}
-                      className="text-left rounded-lg border p-2.5 hover:border-indigo-500 transition-colors"
-                      style={{ borderColor: "var(--cal-border)" }}
+                      className="text-left rounded-lg border border-border p-2.5 hover:bg-sunken transition-colors"
                     >
-                      <div className="flex items-center justify-between text-[10px] font-bold uppercase text-indigo-600 dark:text-indigo-400">
+                      <div
+                        className="flex items-center justify-between text-[10px] font-bold"
+                        style={{ color: "var(--accent-teal, var(--accent-gold))" }}
+                      >
                         <span>{st.stage}</span>
                         <ChevronRight className="w-3 h-3" />
                       </div>
-                      <div className="mt-1 text-xs font-extrabold truncate">{st.no || st.id}</div>
-                      <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
+                      <div className="mt-1 text-xs font-bold truncate">{st.no || st.id}</div>
+                      <div className="mt-1 flex items-center justify-between text-[11px] text-muted">
                         <span>{st.status || st.date || "—"}</span>
                         <span className="font-bold tabular-nums">{formatInrCompact(st.amount)}</span>
                       </div>
@@ -249,7 +248,7 @@ export const AuditDatasetExplorer: React.FC = () => {
 
             {lookupRes.matches && lookupRes.matches.length > 1 && (
               <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                <div className="text-[11px] font-bold tracking-wider text-muted mb-1.5 theme-label">
                   Matching documents ({lookupRes.matches.length}) — click to open record card
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -258,8 +257,7 @@ export const AuditDatasetExplorer: React.FC = () => {
                       key={`${m.kind}-${m.id}-${i}`}
                       type="button"
                       onClick={() => openRecordModal(m.kind, m.id)}
-                      className="px-2.5 py-1 rounded-md border text-xs font-medium hover:border-indigo-500 transition-colors"
-                      style={{ borderColor: "var(--cal-border)" }}
+                      className="px-2.5 py-1 rounded-md border border-border text-xs font-medium hover:bg-sunken transition-colors"
                     >
                       <span className="font-bold">{m.title}</span>
                       {m.subtitle ? <span className="opacity-70"> · {m.subtitle}</span> : null}
@@ -270,7 +268,7 @@ export const AuditDatasetExplorer: React.FC = () => {
             )}
 
             {lookupRes.mode === "empty" && (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted">
                 {lookupRes.error || `No cached IN4 or SFDC document found matching "${lookupQuery}".`}
               </p>
             )}
@@ -281,7 +279,7 @@ export const AuditDatasetExplorer: React.FC = () => {
       {/* Presets & Dataset Selector */}
       <div className="cal-card p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mr-1">
+          <span className="text-[11px] font-bold tracking-wider text-muted mr-1 theme-label">
             Audit presets:
           </span>
           {presets.map((p) => {
@@ -295,9 +293,8 @@ export const AuditDatasetExplorer: React.FC = () => {
                 className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors min-h-8 ${
                   active
                     ? "bg-theme-btn-primary text-theme-btn-primary-text border-transparent"
-                    : "hover:bg-slate-100 dark:hover:bg-slate-800"
+                    : "border-border hover:bg-sunken"
                 }`}
-                style={active ? undefined : { borderColor: "var(--cal-border)" }}
               >
                 {p.label}
               </button>
@@ -307,16 +304,17 @@ export const AuditDatasetExplorer: React.FC = () => {
             <button
               type="button"
               onClick={() => setActivePreset(null)}
-              className="px-2 py-1 text-xs text-rose-600 hover:underline inline-flex items-center gap-1"
+              className="px-2 py-1 text-xs hover:underline inline-flex items-center gap-1"
+              style={{ color: "var(--status-fail, #dc2626)" }}
             >
               <X className="w-3 h-3" /> Reset preset
             </button>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 border-t pt-2.5" style={{ borderColor: "var(--cal-border)" }}>
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-2.5">
           {loadingMeta ? (
-            <span className="text-xs text-slate-500">Loading datasets...</span>
+            <span className="text-xs text-muted">Loading datasets...</span>
           ) : (
             datasetsMeta.map((ds) => {
               const active = activeDataset === ds.key && !activePreset;
@@ -326,11 +324,9 @@ export const AuditDatasetExplorer: React.FC = () => {
                   type="button"
                   onClick={() => handleSelectDataset(ds.key)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors min-h-9 ${
-                    active
-                      ? "border-indigo-500 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300"
-                      : "hover:bg-slate-100 dark:hover:bg-slate-800"
+                    active ? "bg-sunken" : "border-border hover:bg-sunken"
                   }`}
-                  style={active ? undefined : { borderColor: "var(--cal-border)" }}
+                  style={active ? { borderColor: "var(--accent-teal, var(--accent-gold))", color: "var(--accent-teal, var(--accent-gold))" } : undefined}
                 >
                   {ds.label}
                 </button>
@@ -345,14 +341,13 @@ export const AuditDatasetExplorer: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 flex-1">
             <div className="relative min-w-[200px] flex-1 max-w-sm">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search vendor, invoice, project, UTR..."
-                className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg border bg-transparent min-h-9"
-                style={{ borderColor: "var(--cal-border)" }}
+                className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg border border-border bg-transparent min-h-9"
               />
             </div>
 
@@ -368,8 +363,7 @@ export const AuditDatasetExplorer: React.FC = () => {
                       [qc]: e.target.value,
                     }))
                   }
-                  className="text-xs rounded-lg border px-2.5 py-1.5 bg-transparent min-h-9"
-                  style={{ borderColor: "var(--cal-border)" }}
+                  className="text-xs rounded-lg border border-border px-2.5 py-1.5 bg-transparent min-h-9"
                 >
                   <option value="">{formatColTitle(qc)}: All</option>
                   {opts.map((opt) => (
@@ -384,8 +378,7 @@ export const AuditDatasetExplorer: React.FC = () => {
             <select
               value={groupBy}
               onChange={(e) => setGroupBy(e.target.value)}
-              className="text-xs rounded-lg border px-2.5 py-1.5 bg-transparent min-h-9"
-              style={{ borderColor: "var(--cal-border)" }}
+              className="text-xs rounded-lg border border-border px-2.5 py-1.5 bg-transparent min-h-9"
             >
               <option value="">Group by: None</option>
               {(viewData?.quick_columns || []).map((qc) => (
@@ -401,18 +394,16 @@ export const AuditDatasetExplorer: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsColPickerOpen((o) => !o)}
-                className="px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 min-h-9 hover:bg-slate-100 dark:hover:bg-slate-800"
-                style={{ borderColor: "var(--cal-border)" }}
+                className="px-3 py-1.5 rounded-lg border border-border text-xs font-semibold inline-flex items-center gap-1.5 min-h-9 hover:bg-sunken"
               >
                 <Columns className="w-3.5 h-3.5" />
                 <span>Columns ({displayedCols.length})</span>
               </button>
               {isColPickerOpen && viewData && (
                 <div
-                  className="absolute right-0 mt-1 w-64 max-h-72 overflow-y-auto rounded-lg border p-2.5 shadow-xl z-30 space-y-1"
-                  style={{ background: "var(--cal-surface)", borderColor: "var(--cal-border)" }}
+                  className="absolute right-0 mt-1 w-64 max-h-72 overflow-y-auto rounded-lg border border-border p-2.5 shadow-xl z-30 space-y-1 bg-surface"
                 >
-                  <div className="flex items-center justify-between text-[11px] font-bold uppercase text-slate-500 pb-1 border-b" style={{ borderColor: "var(--cal-border)" }}>
+                  <div className="flex items-center justify-between text-[11px] font-bold text-muted pb-1 border-b border-border theme-label">
                     <span>Pick columns</span>
                     <button type="button" onClick={() => setIsColPickerOpen(false)} className="text-xs">
                       Done
@@ -436,8 +427,7 @@ export const AuditDatasetExplorer: React.FC = () => {
               type="button"
               onClick={handleExportCsv}
               disabled={!viewData?.rows?.length}
-              className="px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 min-h-9 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
-              style={{ borderColor: "var(--cal-border)" }}
+              className="px-3 py-1.5 rounded-lg border border-border text-xs font-semibold inline-flex items-center gap-1.5 min-h-9 hover:bg-sunken disabled:opacity-40"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Export CSV</span>
@@ -446,22 +436,22 @@ export const AuditDatasetExplorer: React.FC = () => {
         </div>
 
         {/* Metrics Summary Row */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
           <div className="flex items-center gap-3">
             <span>
-              Showing <strong className="text-slate-900 dark:text-slate-100">{viewData?.returned_rows ?? 0}</strong> of{" "}
-              <strong className="text-slate-900 dark:text-slate-100">{viewData?.total_rows ?? 0}</strong> records
+              Showing <strong className="text-foreground">{viewData?.returned_rows ?? 0}</strong> of{" "}
+              <strong className="text-foreground">{viewData?.total_rows ?? 0}</strong> records
             </span>
             {viewData?.amount_col && (
               <span>
                 Total ({formatColTitle(viewData.amount_col)}):{" "}
-                <strong className="text-slate-900 dark:text-slate-100 tabular-nums">
+                <strong className="text-foreground tabular-nums">
                   {formatInrCompact(viewData.total_amount_inr)}
                 </strong>
               </span>
             )}
           </div>
-          <span className="text-[11px]">Click any row to open full parent chain & audit history</span>
+          <span className="text-[11px]">Click any row to open full parent chain &amp; audit history</span>
         </div>
 
         {/* Group By Breakdown */}
@@ -478,29 +468,28 @@ export const AuditDatasetExplorer: React.FC = () => {
                     [groupBy]: g.group === "(blank)" ? "" : g.group,
                   }))
                 }
-                className="text-left rounded-lg border px-2.5 py-2 hover:border-indigo-500 transition-colors"
-                style={{ borderColor: "var(--cal-border)" }}
+                className="text-left rounded-lg border border-border px-2.5 py-2 hover:bg-sunken transition-colors"
               >
                 <div className="text-[11px] font-semibold truncate">{g.group}</div>
-                <div className="text-xs font-extrabold tabular-nums mt-0.5">{formatInrCompact(g.amount)}</div>
-                <div className="text-[10px] text-slate-500">{g.count} records</div>
+                <div className="text-xs font-bold tabular-nums mt-0.5">{formatInrCompact(g.amount)}</div>
+                <div className="text-[10px] text-muted">{g.count} records</div>
               </button>
             ))}
           </div>
         )}
 
         {/* Results Table */}
-        <div className="overflow-x-auto rounded-lg border" style={{ borderColor: "var(--cal-border)" }}>
+        <div className="overflow-x-auto rounded-lg border border-border">
           {loadingView ? (
-            <div className="py-12 flex items-center justify-center gap-2 text-xs text-slate-500">
+            <div className="py-12 flex items-center justify-center gap-2 text-xs text-muted">
               <Loader2 className="w-4 h-4 animate-spin" /> Loading cached dataset rows...
             </div>
           ) : viewData && !viewData.ok ? (
-            <div className="p-6 text-center text-xs text-rose-600">
+            <div className="p-6 text-center text-xs" style={{ color: "var(--status-fail, #dc2626)" }}>
               {viewData.error || "Unable to fetch dataset from Audit Lens engine."}
             </div>
           ) : !viewData?.rows?.length ? (
-            <div className="p-8 text-center text-xs text-slate-500">
+            <div className="p-8 text-center text-xs text-muted">
               No records match the current filters within your permitted projects.
             </div>
           ) : (
@@ -513,11 +502,11 @@ export const AuditDatasetExplorer: React.FC = () => {
                     </th>
                   ))}
                 </tr>
-                <tr className="border-t" style={{ borderColor: "var(--cal-border)" }}>
+                <tr className="border-t border-border">
                   {displayedCols.map((col) => (
                     <th key={`flt-${col}`} className="px-2 py-1 font-normal">
                       <div className="flex items-center gap-1">
-                        <Filter className="w-3 h-3 text-slate-400 shrink-0" />
+                        <Filter className="w-3 h-3 text-muted shrink-0" />
                         <input
                           type="text"
                           value={colFilters[col] || ""}
@@ -528,8 +517,7 @@ export const AuditDatasetExplorer: React.FC = () => {
                             }))
                           }
                           placeholder="Filter"
-                          className="w-full min-w-[64px] px-1.5 py-0.5 text-[11px] rounded border bg-transparent"
-                          style={{ borderColor: "var(--cal-border)" }}
+                          className="w-full min-w-[64px] px-1.5 py-0.5 text-[11px] rounded border border-border bg-transparent"
                         />
                       </div>
                     </th>
@@ -543,8 +531,7 @@ export const AuditDatasetExplorer: React.FC = () => {
                     <tr
                       key={`${recId}-${idx}`}
                       onClick={() => recId && openRecordModal(viewData.kind, recId)}
-                      className="border-t cursor-pointer hover:bg-indigo-500/5 transition-colors"
-                      style={{ borderColor: "var(--cal-border)" }}
+                      className="border-t border-border cursor-pointer hover:bg-sunken transition-colors"
                     >
                       {displayedCols.map((col) => {
                         const val = row[col];
