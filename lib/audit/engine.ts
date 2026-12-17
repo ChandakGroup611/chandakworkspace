@@ -382,6 +382,37 @@ export const STARTER_RULES_FALLBACK: AuditRuleDescriptor[] = [
     description: "Non-cancelled payment lines remaining un-cleared past pending_days or reversed.",
     params_schema: [{ name: "pending_days", type: "number", default: 15, label: "Aging threshold (days)" }],
   },
+  {
+    rule_key: "OUTLIER_VENDOR_PAYMENT",
+    version: "1.0",
+    source: "IN4",
+    title: "Statistical Outlier Payment Per Vendor",
+    description: "Cleared/processed bank payments exceeding a vendor's leave-one-out historical mean by >= 2.5 standard deviations.",
+    params_schema: [
+      { name: "z_threshold", type: "number", default: 2.5, label: "Minimum Z-score" },
+      { name: "min_history", type: "number", default: 4, label: "Minimum vendor payments" },
+      { name: "min_amount_inr", type: "number", default: 25000.0, label: "Minimum amount (INR)" },
+    ],
+  },
+  {
+    rule_key: "NEW_VENDOR_LARGE_FIRST_PAY",
+    version: "1.0",
+    source: "IN4",
+    title: "New Vendor With Large First Payment",
+    description: "Vendors with zero prior history in trailing lookback receiving a first-day disbursement >= threshold.",
+    params_schema: [
+      { name: "large_first_inr", type: "number", default: 200000.0, label: "Large first-payment threshold (INR)" },
+      { name: "history_days", type: "number", default: 730, label: "Vendor history lookback (days)" },
+    ],
+  },
+  {
+    rule_key: "WEEKEND_HOLIDAY_POSTING",
+    version: "1.0",
+    source: "IN4",
+    title: "Weekend or Holiday Bank Payment Posting",
+    description: "Processed/cleared bank payments recorded on Saturday, Sunday, or gazetted holidays above minimum amount.",
+    params_schema: [{ name: "min_amount_inr", type: "number", default: 10000.0, label: "Minimum amount (INR)" }],
+  },
 ];
 
 export function auditEngineUrl(): string {

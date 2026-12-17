@@ -1,99 +1,326 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useAudit } from '../../context/AuditContext';
 import { RiskBadge, StatusBadge } from '../common/Badge';
+import {
+  formatAuditExposureInr,
+  type AuditClusterRcaItem,
+  type AuditWeeklyFpRuleStat,
+} from '@/lib/audit/live-summary';
+import {
+  getAuditClusterRcaAction,
+  getWeeklyFalsePositiveReportAction,
+} from '@/lib/actions/audit-auto';
 import {
   FileText,
   Lock,
   Printer,
   ShieldCheck,
-  CheckCircle,
   Eye,
   Download,
-  Building,
-  UserCheck,
-  ArrowRight,
   GitCompare,
   Presentation,
-  FileCheck
+  FileCheck,
+  RefreshCw,
+  Clock,
+  Activity,
+  Sparkles,
 } from 'lucide-react';
 
+function formatAuditDateLabel(value: string | null | undefined): string {
+  if (!value) {
+    return new Date().toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+  }
+  const dt = new Date(value);
+  if (Number.isNaN(dt.getTime())) return String(value);
+  return dt.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function formatDataAsOfLabel(value: string | null | undefined): string {
+  if (!value) return 'Not yet synced';
+  const dt = new Date(value);
+  if (Number.isNaN(dt.getTime())) return String(value);
+  return dt.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+const ANOMALY_RULE_KEYS = new Set([
+  'OUTLIER_VENDOR_PAYMENT',
+  'NEW_VENDOR_LARGE_FIRST_PAY',
+  'WEEKEND_HOLIDAY_POSTING',
+]);
+
 export const ReportStudio: React.FC = () => {
-  const { reportData, updateReportData, lockFinalReport, findings, currentUser, hasAuditPermission, addToast } = useAudit();
+  const {
+    reportData,
+    updateReportData,
+    lockFinalReport,
+    findings,
+    correctiveActions,
+    auditLogs,
+    auditCommitteeKams,
+    liveSummary,
+    liveSummaryLoading,
+    refreshLiveSummary,
+    departments,
+    currentUser,
+    hasAuditPermission,
+    addToast,
+  } = useAudit();
+
   const [reportViewMode, setReportViewMode] = useState<'BOARD_DECK' | 'FORMAL_DOC' | 'VERSION_DIFF'>('FORMAL_DOC');
-  const [showWatermark, setShowWatermark] = useState(true);
   const [archivedReportUrl, setArchivedReportUrl] = useState<string | null>(null);
+  const [clusters, setClusters] = useState<AuditClusterRcaItem[]>([]);
+  const [fpStats, setFpStats] = useState<AuditWeeklyFpRuleStat[]>([]);
+  const [weeklyFpRatePct, setWeeklyFpRatePct] = useState<number>(0);
+  const [weeklyReviewedCount, setWeeklyReviewedCount] = useState<number>(0);
+  const [insightsLoading, setInsightsLoading] = useState<boolean>(true);
 
   const canSignFinalReport = hasAuditPermission('AUDIT_REPORT_APPROVE');
   const canArchiveReport = hasAuditPermission('AUDIT_EVIDENCE_UPLOAD');
   const canEditDraftReport = hasAuditPermission('AUDIT_PLAN_MANAGE');
-  const criticalCountLive = findings.filter(f => f.riskRating === 'CRITICAL').length;
-  const highCountLive = findings.filter(f => f.riskRating === 'HIGH').length;
-  const mediumCountLive = findings.filter(f => f.riskRating === 'MEDIUM').length;
-  const lowCountLive = findings.filter(f => f.riskRating === 'LOW').length;
+
+  useEffect(() => {
+    let active = true;
+    setInsightsLoading(true);
+    Promise.all([getAuditClusterRcaAction(), getWeeklyFalsePositiveReportAction()])
+      .then(([clusterRes, fpRes]) => {
+        if (!active) return;
+        if (clusterRes?.ok) {
+          setClusters(clusterRes.clusters || []);
+        }
+        if (fpRes?.ok) {
+          setFpStats(fpRes.rows || []);
+          setWeeklyFpRatePct(fpRes.overallFpRatePct || 0);
+          setWeeklyReviewedCount(fpRes.totalReviewed || 0);
+        }
+      })
+      .catch(() => {
+        // Live summary from context still renders if optional AI insights fail
+      })
+      .finally(() => {
+        if (active) setInsightsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const deptNameById = useMemo(
+    () => new Map(departments.map((d) => [d.id, d.name])),
+    [departments]
+  );
+
+  const criticalCountLive = findings.filter((f) => f.riskRating === 'CRITICAL').length;
+  const highCountLive = findings.filter((f) => f.riskRating === 'HIGH').length;
+  const mediumCountLive = findings.filter((f) => f.riskRating === 'MEDIUM').length;
+  const lowCountLive = findings.filter((f) => f.riskRating === 'LOW').length;
+
+  const totalFindingsExposureInr = useMemo(
+    () => findings.reduce((acc, f) => acc + Number(f.financialExposureINR || 0), 0),
+    [findings]
+  );
+
+  const topAutomatedRules = useMemo(() => {
+    const list = liveSummary?.rules || [];
+    return [...list]
+      .filter((r) => r.openExceptionsCount > 0 || r.runStatus === 'FAILED')
+      .sort(
+        (a, b) =>
+          b.exposureInr - a.exposureInr ||
+          b.openExceptionsCount - a.openExceptionsCount
+      )
+      .slice(0, 6);
+  }, [liveSummary]);
+
+  const statisticalAnomalies = useMemo(() => {
+    const list = liveSummary?.rules || [];
+    return list.filter((r) => ANOMALY_RULE_KEYS.has(r.ruleKey));
+  }, [liveSummary]);
+
+  const totalLiveExposureInr = liveSummary?.totalExposureInr ?? totalFindingsExposureInr;
+  const combinedOpenExceptions = liveSummary?.totalOpenExceptions ?? 0;
+  const verifiedOrClosedCapa = correctiveActions.filter(
+    (c) => c.status === 'CLOSED' || c.status === 'RISK_ACCEPTED'
+  ).length;
+  const capaCompletionPct =
+    correctiveActions.length > 0
+      ? Math.round((verifiedOrClosedCapa / correctiveActions.length) * 100)
+      : 0;
+
+  const liveOpinion = useMemo(() => {
+    if (reportData.overallOpinion && reportData.id) {
+      return reportData.overallOpinion;
+    }
+    if (criticalCountLive > 0 || (liveSummary?.highRiskExceptionsCount || 0) >= 10) {
+      return 'UNSATISFACTORY';
+    }
+    if (highCountLive > 0 || combinedOpenExceptions > 0) {
+      return 'NEEDS_IMPROVEMENT';
+    }
+    return 'SATISFACTORY';
+  }, [
+    reportData.overallOpinion,
+    reportData.id,
+    criticalCountLive,
+    liveSummary?.highRiskExceptionsCount,
+    highCountLive,
+    combinedOpenExceptions,
+  ]);
+
+  const recentAuditTransitions = useMemo(() => {
+    return [...auditLogs]
+      .filter((l) => ['FINDING', 'CAPA', 'REPORT', 'CONTROL'].includes(l.resourceType))
+      .slice(0, 6);
+  }, [auditLogs]);
+
+  const issuedDateFormatted = formatAuditDateLabel(reportData.issuedDate);
+  const dataAsOfText = formatDataAsOfLabel(liveSummary?.dataAsOf);
+
+  const handleRefreshPack = async () => {
+    await refreshLiveSummary();
+    try {
+      const [clusterRes, fpRes] = await Promise.all([
+        getAuditClusterRcaAction(),
+        getWeeklyFalsePositiveReportAction(),
+      ]);
+      if (clusterRes?.ok) setClusters(clusterRes.clusters || []);
+      if (fpRes?.ok) {
+        setFpStats(fpRes.rows || []);
+        setWeeklyFpRatePct(fpRes.overallFpRatePct || 0);
+        setWeeklyReviewedCount(fpRes.totalReviewed || 0);
+      }
+      addToast('Committee pack refreshed', 'Synced latest automated runs, findings, and AI insights.', 'SUCCESS');
+    } catch {
+      addToast('Partial refresh', 'Automated run metrics updated.', 'INFO');
+    }
+  };
 
   const handlePrint = () => {
-    addToast('Print Ready', 'Generating print preview layout...', 'INFO');
+    addToast('Print ready', 'Generating print preview layout...', 'INFO');
     setTimeout(() => {
       window.print();
     }, 300);
   };
 
   const handleDownloadBoardDossier = () => {
-    const criticalCount = findings.filter(f => f.riskRating === 'CRITICAL').length;
-    const highCount = findings.filter(f => f.riskRating === 'HIGH').length;
-    const totalExposure = findings.reduce((acc, f) => acc + (f.financialExposureINR || 0), 0);
+    const topRuleLines =
+      topAutomatedRules.length > 0
+        ? topAutomatedRules
+            .map(
+              (r, idx) =>
+                `  ${idx + 1}. ${r.title} (${r.ruleKey} · ${r.source}): ${r.openExceptionsCount} open exception(s), exposure ${formatAuditExposureInr(r.exposureInr)}`
+            )
+            .join('\n')
+        : '  No open automated exceptions recorded.';
+
+    const anomalyLines =
+      statisticalAnomalies.length > 0
+        ? statisticalAnomalies
+            .map(
+              (r) =>
+                `  - ${r.title} (${r.ruleKey}): ${r.openExceptionsCount} exception(s), exposure ${formatAuditExposureInr(r.exposureInr)} [${r.runStatus}]`
+            )
+            .join('\n')
+        : '  No statistical anomaly runs recorded yet.';
+
+    const clusterLines =
+      clusters.length > 0
+        ? clusters
+            .slice(0, 5)
+            .map(
+              (c, idx) =>
+                `  ${idx + 1}. ${c.groupLabel} (${c.ruleTitle}): ${c.exceptionCount} exceptions, ${formatAuditExposureInr(c.totalExposureInr)}\n     Root cause: ${c.rootCause}\n     Recommendation: ${c.recommendation}`
+            )
+            .join('\n')
+        : '  No systemic clusters (>= 5 related exceptions) active.';
+
+    const findingLines =
+      findings.length > 0
+        ? findings
+            .map(
+              (f, i) => `
+[${i + 1}] ${f.findingCode}: ${f.title}
+    Risk rating: ${f.riskRating} | Department: ${deptNameById.get(f.departmentId) || f.departmentId || 'Corporate'}
+    Exposure: ${formatAuditExposureInr(f.financialExposureINR || 0)}
+    Condition: ${f.condition}
+    Criteria / SOP ref: ${f.criteria}
+    Root cause: ${f.cause}
+    Business consequence: ${f.consequence}
+    Agreed action: ${f.correctiveAction}
+    Action owner: ${f.actionOwnerName} | Target closure: ${formatAuditDateLabel(f.targetClosureDate)}`
+            )
+            .join('\n')
+        : '  No formal findings recorded for this cycle.';
 
     const dossierContent = `========================================================================
-CHANDAK GROUP — AUDIT COMMITTEE EXECUTIVE DOSSIER
+CHANDAK GROUP — AUDIT COMMITTEE EXECUTIVE DOSSIER (LIVE PACK)
 ========================================================================
-Report Number: ${reportData.reportNumber}
+Report number: ${reportData.reportNumber}
 Status: ${reportData.isLockedFinal ? 'IMMUTABLE / SIGNED' : 'DRAFT FOR COMMITTEE REVIEW'}
 Version: ${reportData.version}
-Date Issued: ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+Date issued: ${issuedDateFormatted}
+Data as of: ${dataAsOfText} (IN4 standby refreshed up to every 2 hours)
 Signatory: ${reportData.signedByHead || currentUser.name || 'Chief Audit Executive'}
 
 EXECUTIVE SUMMARY:
 ------------------------------------------------------------------------
-${reportData.executiveSummary}
+${reportData.executiveSummary || 'Live continuous assurance summary generated from verified engine runs and formal audit observations.'}
 
-GOVERNANCE SCORECARD:
+LIVE GOVERNANCE SCORECARD:
 ------------------------------------------------------------------------
-- Overall Internal Control Opinion: ${reportData.overallOpinion}
-- Critical Risk Observations: ${criticalCount}
-- High Risk Observations: ${highCount}
-- Total Identified Financial Exposure: ₹${(totalExposure / 100000).toFixed(2)} Lakhs
+- Overall internal control opinion: ${liveOpinion.replace(/_/g, ' ')}
+- Findings severity breakdown: ${criticalCountLive} Critical · ${highCountLive} High · ${mediumCountLive} Medium · ${lowCountLive} Low
+- Automated rules executed: ${liveSummary?.rulesExecutedCount || 0} / ${liveSummary?.totalRulesCount || 33} (${combinedOpenExceptions} open exception(s))
+- Live automated exception exposure: ${formatAuditExposureInr(totalLiveExposureInr)}
+- Findings exposure total: ${formatAuditExposureInr(totalFindingsExposureInr)}
+- CAPA closure progress: ${verifiedOrClosedCapa} / ${correctiveActions.length} closed or audit-verified (${capaCompletionPct}%)
+- Weekly exception quality signal: ${weeklyFpRatePct}% false-positive rate (${weeklyReviewedCount} reviewed in last 7 days)
 
-DETAILED 5-PART OBSERVATIONS DIGEST:
+TOP AUTOMATED CONTROL EXCEPTIONS:
 ------------------------------------------------------------------------
-${findings.map((f, i) => `
-[${i + 1}] ${f.findingCode}: ${f.title}
-    Risk Rating: ${f.riskRating} | Department: ${f.departmentId}
-    Exposure: ₹${((f.financialExposureINR || 0) / 100000).toFixed(2)} Lakhs
-    Condition: ${f.condition}
-    Criteria / SOP Ref: ${f.criteria}
-    Root Cause: ${f.cause}
-    Business Consequence: ${f.consequence}
-    Agreed Recommendation & Action: ${f.correctiveAction}
-    Action Owner: ${f.actionOwnerName} | Target Closure: ${f.targetClosureDate}
-`).join('\n')}
+${topRuleLines}
+
+STATISTICAL ANOMALY CHECKS (PHASE 4):
+------------------------------------------------------------------------
+${anomalyLines}
+
+AI SYSTEMIC CLUSTER ROOT CAUSES (>= 5 EXCEPTIONS):
+------------------------------------------------------------------------
+${clusterLines}
+
+DETAILED AUDIT OBSERVATIONS & FINDINGS:
+------------------------------------------------------------------------
+${findingLines}
 
 ========================================================================
-CONFIDENTIAL — STRICTLY FOR CHANDAK GROUP BOARD OF DIRECTORS ONLY
+CONFIDENTIAL — STRICTLY FOR CHANDAK GROUP AUDIT COMMITTEE ONLY
 ========================================================================`;
 
     const blob = new Blob([dossierContent], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `Chandak_Board_Dossier_${reportData.reportNumber}.txt`;
+    link.download = `Chandak_Board_Dossier_${reportData.reportNumber.replace(/[^\w.-]/g, '_')}.txt`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
 
-    // Archive copy into audit-reports Supabase Storage bucket for persistent View / Download when authorized
     if (!canArchiveReport) {
-      addToast('Dossier Downloaded', `Executive Board Dossier for ${reportData.reportNumber} downloaded.`, 'SUCCESS');
+      addToast('Dossier downloaded', `Executive Board Dossier for ${reportData.reportNumber} downloaded.`, 'SUCCESS');
       return;
     }
     const archiveName = `Chandak_Board_Dossier_${reportData.reportNumber.replace(/[^\w.-]/g, '_')}.txt`;
@@ -106,384 +333,590 @@ CONFIDENTIAL — STRICTLY FOR CHANDAK GROUP BOARD OF DIRECTORS ONLY
         const resolvedUrl = json?.viewUrl || json?.fileUrl;
         if (json?.success && resolvedUrl) {
           setArchivedReportUrl(resolvedUrl);
-          addToast('Dossier Downloaded & Archived', `Executive Board Dossier archived to Supabase Storage.`, 'SUCCESS');
+          addToast('Dossier downloaded & archived', 'Executive Board Dossier archived to Supabase Storage.', 'SUCCESS');
         } else {
-          addToast('Dossier Downloaded', `Downloaded locally (archive skipped: ${json?.error || 'upload error'}).`, 'WARNING');
+          addToast('Dossier downloaded', `Downloaded locally (archive skipped: ${json?.error || 'upload error'}).`, 'WARNING');
         }
       })
       .catch(() => {
-        addToast('Dossier Downloaded', `Downloaded locally (archive upload failed).`, 'WARNING');
+        addToast('Dossier downloaded', 'Downloaded locally (archive upload failed).', 'WARNING');
       });
   };
 
   return (
-    <div>
-      <div className="flex flex-wrap justify-between items-start gap-4 mb-6">
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+    <div className="space-y-5">
+      {/* Page header */}
+      <div className="flex flex-wrap justify-between items-start gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2 mb-1">
             <span className="badge badge-gold">
-              <ShieldCheck size={12} /> Board-Ready Executive Reporting
+              <ShieldCheck size={12} /> Live Audit Committee Pack
             </span>
-            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-              Immutable Versioning • Human Gatekeeper Sign-Off
+            <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+              <Clock size={12} /> Data as of {dataAsOfText}
             </span>
+            {liveSummary?.scopeFiltered && (
+              <span className="badge badge-info">Scoped to your permitted projects</span>
+            )}
           </div>
-          <h2 style={{ fontSize: '1.75rem', margin: 0 }}>Executive Audit Report Studio</h2>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginTop: 4 }}>
-            Preview in Board Deck mode, Formal Report format, or Version Diff comparison
+          <h2 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] m-0">
+            Executive Audit Report Studio
+          </h2>
+          <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1 mb-0">
+            Live Board pack generated from verified IN4/SFDC runs, formal findings, CAPA progress, and AI root-cause clusters
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <button className="btn btn-secondary" onClick={handleDownloadBoardDossier}>
-            <Download size={16} /> Board Dossier (.txt)
+        <div className="flex flex-wrap gap-2">
+          <button
+            className="btn btn-secondary min-h-11 sm:min-h-0"
+            onClick={handleRefreshPack}
+            disabled={liveSummaryLoading}
+          >
+            <RefreshCw size={15} className={liveSummaryLoading ? 'animate-spin' : ''} />
+            <span>Refresh live pack</span>
+          </button>
+          <button className="btn btn-secondary min-h-11 sm:min-h-0" onClick={handleDownloadBoardDossier}>
+            <Download size={15} /> Board Dossier (.txt)
           </button>
           {archivedReportUrl && (
             <>
-              <a href={archivedReportUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">
-                <Eye size={16} /> View Archived
+              <a
+                href={archivedReportUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-secondary min-h-11 sm:min-h-0"
+              >
+                <Eye size={15} /> View archived
               </a>
-              <a href={`${archivedReportUrl}&download=${encodeURIComponent(`Chandak_Board_Dossier_${reportData.reportNumber.replace(/[^\w.-]/g, '_')}.txt`)}`} className="btn btn-secondary">
-                <Download size={16} /> Download Archived
+              <a
+                href={`${archivedReportUrl}&download=${encodeURIComponent(`Chandak_Board_Dossier_${reportData.reportNumber.replace(/[^\w.-]/g, '_')}.txt`)}`}
+                className="btn btn-secondary min-h-11 sm:min-h-0"
+              >
+                <Download size={15} /> Download archived
               </a>
             </>
           )}
-          <button className="btn btn-secondary" onClick={handlePrint}>
-            <Printer size={16} /> Print / Export PDF
+          <button className="btn btn-secondary min-h-11 sm:min-h-0" onClick={handlePrint}>
+            <Printer size={15} /> Print / Export PDF
           </button>
           {!reportData.isLockedFinal && !reportData.id && canEditDraftReport && (
             <button
-              className="btn btn-secondary"
+              className="btn btn-secondary min-h-11 sm:min-h-0"
               onClick={() => {
                 updateReportData({ title: reportData.title || 'Internal Audit Assurance Report' });
-                addToast('Draft Report Saved', 'Audit report draft persisted to Supabase.', 'SUCCESS');
+                addToast('Draft report saved', 'Audit report draft saved.', 'SUCCESS');
               }}
             >
-              <FileCheck size={16} /> Save Draft to Supabase
+              <FileCheck size={15} /> Save draft
             </button>
           )}
           {!reportData.isLockedFinal && canSignFinalReport && (
             <button
-              className="btn btn-primary"
+              className="btn btn-primary min-h-11 sm:min-h-0"
               onClick={lockFinalReport}
               disabled={!canSignFinalReport}
-              title={canSignFinalReport ? 'Issue Final Immutable Report' : 'Requires Head of Internal Audit (CAE) role'}
+              title="Sign and issue final immutable report"
             >
-              <Lock size={16} />
-              <span>Sign & Issue Final Report</span>
+              <Lock size={15} />
+              <span>Sign & issue final report</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Top Status Banner & View Switcher */}
-      <div style={{
-        background: reportData.isLockedFinal ? 'color-mix(in srgb, var(--status-pass) 12%, transparent)' : 'color-mix(in srgb, var(--accent-gold) 10%, transparent)',
-        border: `1px solid ${reportData.isLockedFinal ? 'var(--status-pass)' : 'var(--accent-gold)'}`,
-        borderRadius: 'var(--radius-md)',
-        padding: '16px 20px',
-        marginBottom: 20,
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        flexWrap: 'wrap',
-        gap: 16
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      {/* Status banner & view switcher */}
+      <div
+        className="rounded-lg p-4 flex flex-wrap justify-between items-center gap-4 border"
+        style={{
+          background: reportData.isLockedFinal
+            ? 'color-mix(in srgb, var(--status-pass) 12%, transparent)'
+            : 'color-mix(in srgb, var(--accent-gold) 10%, transparent)',
+          borderColor: reportData.isLockedFinal ? 'var(--status-pass)' : 'var(--accent-gold)',
+        }}
+      >
+        <div className="flex items-center gap-3 min-w-0">
           {reportData.isLockedFinal ? (
-            <ShieldCheck size={24} color="var(--status-pass)" />
+            <ShieldCheck size={22} color="var(--status-pass)" className="shrink-0" />
           ) : (
-            <Lock size={24} color="var(--accent-gold)" />
+            <Lock size={22} color="var(--accent-gold)" className="shrink-0" />
           )}
-          <div>
-            <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
-              {reportData.isLockedFinal ? 'FORMALLY ISSUED FINAL REPORT (IMMUTABLE)' : 'DRAFT REPORT UNDER AUDIT COMMITTEE REVIEW'}
+          <div className="min-w-0">
+            <div className="font-bold text-sm text-[var(--text-primary)]">
+              {reportData.isLockedFinal
+                ? 'Formally issued final report (immutable)'
+                : 'Draft committee pack under review'}
             </div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-              Report ID: <strong>{reportData.reportNumber}</strong> • Version: <strong>{reportData.version}</strong> • Classification: <strong>{reportData.classification}</strong>
+            <div className="text-xs text-[var(--text-secondary)] break-words">
+              Report ID: <strong>{reportData.reportNumber}</strong> · Version:{' '}
+              <strong>{reportData.version}</strong> · Classification:{' '}
+              <strong>{reportData.classification}</strong>
             </div>
           </div>
         </div>
 
-        {/* View Mode Switcher Pills */}
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <div className="flex flex-wrap gap-2">
           <button
-            className={`btn btn-sm ${reportViewMode === 'FORMAL_DOC' ? 'btn-primary' : 'btn-secondary'}`}
+            className={`btn btn-sm min-h-11 sm:min-h-0 ${reportViewMode === 'FORMAL_DOC' ? 'btn-primary' : 'btn-secondary'}`}
             onClick={() => setReportViewMode('FORMAL_DOC')}
           >
-            <FileText size={14} /> Formal Audit Report
+            <FileText size={14} /> Formal report
           </button>
           <button
-            className={`btn btn-sm ${reportViewMode === 'BOARD_DECK' ? 'btn-primary' : 'btn-secondary'}`}
+            className={`btn btn-sm min-h-11 sm:min-h-0 ${reportViewMode === 'BOARD_DECK' ? 'btn-primary' : 'btn-secondary'}`}
             onClick={() => setReportViewMode('BOARD_DECK')}
           >
-            <Presentation size={14} /> Board Executive 1-Pager
+            <Presentation size={14} /> Board 1-pager
           </button>
           <button
-            className={`btn btn-sm ${reportViewMode === 'VERSION_DIFF' ? 'btn-primary' : 'btn-secondary'}`}
+            className={`btn btn-sm min-h-11 sm:min-h-0 ${reportViewMode === 'VERSION_DIFF' ? 'btn-primary' : 'btn-secondary'}`}
             onClick={() => setReportViewMode('VERSION_DIFF')}
           >
-            <GitCompare size={14} /> Draft vs Final Diff
+            <GitCompare size={14} /> Audit trail & diff
           </button>
         </div>
       </div>
 
-      {/* Mode 1: Board Executive Deck Mode */}
+      {/* Mode 1: Board Executive 1-Pager (Live KPIs) */}
       {reportViewMode === 'BOARD_DECK' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20, marginBottom: 28 }}>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="cal-card">
-            <h3 style={{ fontSize: '1.05rem', marginBottom: 8, color: 'var(--accent-gold)' }}>1. Executive Verdict</h3>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, margin: '8px 0', color: 'var(--risk-medium)' }}>
-              NEEDS IMPROVEMENT
+            <div className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-gold)] mb-1">
+              1. Executive control opinion
             </div>
-            <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              Material control breakdown observed in SAP duplicate invoice detection logic. Remediation deployed and INR 18.50 Lakhs credit note confirmed.
+            <div
+              className="text-xl font-extrabold my-2"
+              style={{
+                color:
+                  liveOpinion === 'SATISFACTORY'
+                    ? 'var(--status-pass)'
+                    : liveOpinion === 'NEEDS_IMPROVEMENT'
+                    ? 'var(--risk-medium)'
+                    : 'var(--risk-critical)',
+              }}
+            >
+              {liveOpinion.replace(/_/g, ' ')}
+            </div>
+            <p className="text-xs text-[var(--text-secondary)] leading-relaxed m-0">
+              {liveSummary?.rulesExecutedCount || 0} of {liveSummary?.totalRulesCount || 33} automated rules active with{' '}
+              <strong>{combinedOpenExceptions}</strong> open exception(s) and{' '}
+              <strong>{criticalCountLive + highCountLive}</strong> Critical/High findings.
             </p>
           </div>
 
           <div className="cal-card">
-            <h3 style={{ fontSize: '1.05rem', marginBottom: 8, color: 'var(--risk-critical)' }}>2. Top Exposure Identified</h3>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, margin: '8px 0', color: 'var(--risk-critical)' }}>
-              ₹48.65 Lakhs
+            <div className="text-xs font-semibold uppercase tracking-wider text-[var(--risk-critical)] mb-1">
+              2. Live financial exposure
             </div>
-            <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              Sales discount overrides granted on premium 3BHK and 4BHK units at Chandak 34 Park Estate without Managing Director sign-off.
+            <div className="text-xl font-extrabold my-2 text-[var(--risk-critical)] tabular-nums">
+              {formatAuditExposureInr(totalLiveExposureInr)}
+            </div>
+            <p className="text-xs text-[var(--text-secondary)] leading-relaxed m-0">
+              {topAutomatedRules.length > 0
+                ? `Highest driver: ${topAutomatedRules[0].title} (${formatAuditExposureInr(topAutomatedRules[0].exposureInr)} across ${topAutomatedRules[0].openExceptionsCount} record(s)).`
+                : 'No open exception exposure detected across executed engine checks.'}
             </p>
           </div>
 
           <div className="cal-card">
-            <h3 style={{ fontSize: '1.05rem', marginBottom: 8, color: 'var(--status-pass)' }}>3. Agreed Action Items</h3>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, margin: '8px 0', color: 'var(--status-pass)' }}>
-              100% Commitment
+            <div className="text-xs font-semibold uppercase tracking-wider text-[var(--status-pass)] mb-1">
+              3. CAPA closure & quality
             </div>
-            <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              Management agreed to deploy automated hard-stops in SAP Sales & Distribution by November 15, 2026.
+            <div className="text-xl font-extrabold my-2 text-[var(--status-pass)] tabular-nums">
+              {capaCompletionPct}% Verified
+            </div>
+            <p className="text-xs text-[var(--text-secondary)] leading-relaxed m-0">
+              {verifiedOrClosedCapa} of {correctiveActions.length} corrective action(s) verified/closed ·{' '}
+              Weekly exception FP rate: <strong>{weeklyFpRatePct}%</strong> ({weeklyReviewedCount} reviewed).
             </p>
           </div>
         </div>
       )}
 
-      {/* Mode 2: Version Diff Comparison Mode */}
+      {/* Mode 2: Version Diff & Live Governance Trail */}
       {reportViewMode === 'VERSION_DIFF' && (
-        <div className="cal-card" style={{ marginBottom: 28, border: '1.5px solid var(--accent-gold)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-            <h3 style={{ fontSize: '1.1rem', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <GitCompare size={18} color="var(--accent-gold)" />
-              Audit Report Revisions: Draft v0.9 (Pre-Exit Conference) vs Final v1.0 (Post-Management Response)
+        <div className="cal-card border border-[var(--accent-gold)]">
+          <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
+            <h3 className="text-base font-bold m-0 flex items-center gap-2 text-[var(--text-primary)]">
+              <GitCompare size={17} color="var(--accent-gold)" />
+              Recent governance & report state transitions ({recentAuditTransitions.length})
             </h3>
-            <span className="badge badge-pass">Immutable Audit History</span>
+            <span className="badge badge-pass">SHA-256 audit trail</span>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: '0.8rem' }}>
-            <div style={{ padding: 12, background: 'color-mix(in srgb, var(--status-pass) 10%, transparent)', borderLeft: '3px solid var(--status-pass)', borderRadius: 4 }}>
-              <strong>Added Agreed Action:</strong> Incorporated CFO written commitment to institute SAP fuzzy duplicate matching patch by August 15, 2026.
+          {recentAuditTransitions.length === 0 ? (
+            <div className="p-4 rounded-md bg-[var(--bg-surface-elevated)] text-xs text-[var(--text-secondary)]">
+              No report, finding, or CAPA transitions recorded yet. Updates to findings, CAPAs, automated runs, or report sign-offs will appear here chronologically.
             </div>
-            <div style={{ padding: 12, background: 'color-mix(in srgb, var(--risk-medium) 10%, transparent)', borderLeft: '3px solid var(--risk-medium)', borderRadius: 4 }}>
-              <strong>Reclassified Finding:</strong> Revised Channel Partner brokerage observation from High to Medium after verifying customer agreement was registered retroactively.
+          ) : (
+            <div className="flex flex-col gap-2.5 text-xs">
+              {recentAuditTransitions.map((log) => (
+                <div
+                  key={log.id}
+                  className="p-3 rounded bg-[var(--bg-surface-elevated)] border-l-4 border-[var(--accent-gold)]"
+                >
+                  <div className="flex flex-wrap justify-between gap-2 mb-1">
+                    <strong className="text-[var(--text-primary)]">
+                      {log.action} · {log.resourceType}
+                    </strong>
+                    <span className="text-[var(--text-muted)] font-mono">
+                      {formatDataAsOfLabel(log.timestamp)} · {log.actorName}
+                    </span>
+                  </div>
+                  <div className="text-[var(--text-secondary)]">{log.resourceTitle}</div>
+                </div>
+              ))}
             </div>
-            <div style={{ padding: 12, background: 'color-mix(in srgb, var(--status-info) 10%, transparent)', borderLeft: '3px solid var(--status-info)', borderRadius: 4 }}>
-              <strong>Updated Recovery:</strong> Recorded INR 18.50 Lakhs credit note receipt from JSW Steel Ltd as mitigating financial recovery.
-            </div>
-          </div>
+          )}
         </div>
       )}
 
-      {/* Mode 3 / Default: Formal Audit Report Document Sheet */}
-      <div style={{
-        background: 'var(--bg-surface)',
-        border: '1px solid var(--border-medium)',
-        borderRadius: 'var(--radius-lg)',
-        boxShadow: 'var(--shadow-lg)',
-        padding: '48px 56px',
-        maxWidth: 960,
-        margin: '0 auto',
-        position: 'relative',
-        color: 'var(--text-primary)'
-      }}>
-        {/* Document Header & Crest */}
-        <div style={{
-          borderBottom: '2px solid var(--accent-cyan)',
-          paddingBottom: 24,
-          marginBottom: 32,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 20
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
-            <div style={{
-              background: 'var(--text-on-accent)',
-              padding: '6px 14px',
-              borderRadius: 'var(--radius-sm)',
-              boxShadow: '0 2px 8px color-mix(in srgb, var(--bg-app) 15%, transparent)',
-              display: 'flex',
-              alignItems: 'center',
-              border: '1px solid color-mix(in srgb, var(--accent-teal) 30%, transparent)'
-            }}>
+      {/* Formal Audit Committee Report Sheet */}
+      <div className="bg-[var(--bg-surface)] border border-[var(--border-medium)] rounded-xl shadow-lg p-5 sm:p-8 lg:p-12 max-w-[980px] mx-auto text-[var(--text-primary)]">
+        {/* Document header */}
+        <div className="border-b-2 border-[var(--accent-cyan)] pb-5 mb-6 flex flex-wrap justify-between items-center gap-4">
+          <div className="flex items-center gap-4 min-w-0">
+            <div
+              className="px-3 py-1.5 rounded flex items-center shrink-0 border"
+              style={{
+                background: 'var(--text-on-accent)',
+                borderColor: 'color-mix(in srgb, var(--accent-teal) 30%, transparent)',
+              }}
+            >
               <img
                 src="/Chandak_Group_Official_Logo.png"
                 alt="Chandak Audit Lens"
-                style={{ height: 42, width: 'auto', objectFit: 'contain' }}
+                className="h-9 sm:h-10 w-auto object-contain"
               />
             </div>
-            <div>
-              <div style={{
-                fontSize: '1.25rem',
-                fontWeight: 800,
-                fontFamily: 'var(--font-heading)',
-                letterSpacing: '0.02em',
-                color: 'var(--text-primary)'
-              }}>
+            <div className="min-w-0">
+              <div className="text-base sm:text-xl font-extrabold tracking-wide text-[var(--text-primary)]">
                 CHANDAK GROUP
               </div>
-              <div style={{
-                fontSize: '0.75rem',
-                color: 'var(--text-muted)',
-                textTransform: 'uppercase',
-                letterSpacing: '0.08em'
-              }}>
-                Office of the Chief Audit Executive • Internal Audit Directorate
+              <div className="text-[11px] text-[var(--text-muted)] uppercase tracking-wider">
+                Internal Audit Directorate · Audit Committee Pack
               </div>
-              <div style={{ fontSize: '0.725rem', color: 'var(--text-muted)', marginTop: 2 }}>
-                Chandak Chambers, Andheri East, Mumbai 400069
+              <div className="text-xs text-[var(--text-muted)] mt-0.5">
+                Data as of {dataAsOfText}
               </div>
             </div>
           </div>
 
-          <div style={{ textAlign: 'right' }}>
-            <span style={{
-              fontSize: '0.7rem',
-              fontWeight: 800,
-              padding: '4px 10px',
-              borderRadius: 4,
-              background: 'var(--risk-critical-subtle)',
-              color: 'var(--risk-critical)',
-              border: '1px solid var(--risk-critical-border)',
-              letterSpacing: '0.06em'
-            }}>
+          <div className="text-left sm:text-right">
+            <span
+              className="text-[11px] font-bold px-2.5 py-1 rounded inline-block tracking-wider"
+              style={{
+                background: 'var(--risk-critical-subtle)',
+                color: 'var(--risk-critical)',
+                border: '1px solid var(--risk-critical-border)',
+              }}
+            >
               {reportData.classification}
             </span>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 8 }}>
-              Date: <strong style={{ fontFamily: 'var(--font-mono)' }}>{reportData.issuedDate || '2026-09-30'}</strong>
+            <div className="text-xs text-[var(--text-muted)] mt-2">
+              Issued date: <strong className="font-mono">{issuedDateFormatted}</strong>
             </div>
           </div>
         </div>
 
-        {/* Report Title */}
-        <div style={{ marginBottom: 28 }}>
-          <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-gold)', textTransform: 'uppercase' }}>
-            Internal Audit Engagement Report
+        {/* Title & Overall Opinion */}
+        <div className="mb-7">
+          <span className="text-xs font-bold uppercase text-[var(--accent-gold)]">
+            Audit Committee Executive Report
           </span>
-          <h1 style={{ fontSize: '1.65rem', margin: '6px 0 10px 0', lineHeight: 1.3 }}>
-            {reportData.title}
+          <h1 className="text-xl sm:text-2xl font-bold mt-1.5 mb-3 leading-snug">
+            {reportData.title || 'Internal Audit & Continuous Assurance Pack'}
           </h1>
-          <div style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '6px 12px',
-            background: 'var(--bg-surface-elevated)',
-            borderRadius: 'var(--radius-sm)',
-            fontSize: '0.8rem'
-          }}>
-            <span>Overall Audit Opinion:</span>
-            <strong style={{
-              color: reportData.overallOpinion === 'SATISFACTORY' ? 'var(--status-pass)' :
-                     reportData.overallOpinion === 'NEEDS_IMPROVEMENT' ? 'var(--risk-medium)' : 'var(--risk-critical)'
-            }}>
-              {reportData.overallOpinion.replace(/_/g, ' ')}
+          <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 bg-[var(--bg-surface-elevated)] rounded text-xs">
+            <span>Overall audit opinion:</span>
+            <strong
+              style={{
+                color:
+                  liveOpinion === 'SATISFACTORY'
+                    ? 'var(--status-pass)'
+                    : liveOpinion === 'NEEDS_IMPROVEMENT'
+                    ? 'var(--risk-medium)'
+                    : 'var(--risk-critical)',
+              }}
+            >
+              {liveOpinion.replace(/_/g, ' ')}
             </strong>
           </div>
         </div>
 
-        {/* Executive Summary */}
-        <div style={{ marginBottom: 32 }}>
-          <h3 style={{ fontSize: '1.1rem', borderBottom: '1px solid var(--border-subtle)', paddingBottom: 6, marginBottom: 12 }}>
-            1. Executive Summary & Purpose
+        {/* Section 1: Executive Summary */}
+        <div className="mb-7">
+          <h3 className="text-base font-bold border-b border-[var(--border-subtle)] pb-1.5 mb-3">
+            1. Executive summary & live control posture
           </h3>
-          <p style={{ fontSize: '0.875rem', lineHeight: 1.7, color: 'var(--text-primary)' }}>
-            {reportData.executiveSummary}
+          <p className="text-sm leading-relaxed text-[var(--text-primary)] mb-3">
+            {reportData.executiveSummary ||
+              `Across ${liveSummary?.rulesExecutedCount || 0} executed continuous assurance rules, ${combinedOpenExceptions} open exception(s) totalling ${formatAuditExposureInr(totalLiveExposureInr)} are tracked alongside ${findings.length} formal audit finding(s) and ${correctiveActions.length} corrective action(s).`}
           </p>
+          {reportData.positiveObservations.length > 0 && (
+            <ul className="pl-5 text-xs sm:text-sm space-y-1 text-[var(--text-secondary)]">
+              {reportData.positiveObservations.map((obs, idx) => (
+                <li key={idx}>{obs}</li>
+              ))}
+            </ul>
+          )}
         </div>
 
-        {/* Positive Observations */}
-        <div style={{ marginBottom: 32 }}>
-          <h3 style={{ fontSize: '1.1rem', borderBottom: '1px solid var(--border-subtle)', paddingBottom: 6, marginBottom: 12, color: 'var(--status-pass)' }}>
-            2. Commendable & Positive Controls Observed
-          </h3>
-          <ul style={{ paddingLeft: 20, fontSize: '0.85rem', lineHeight: 1.7 }}>
-            {reportData.positiveObservations.map((obs, i) => (
-              <li key={i}>{obs}</li>
-            ))}
-          </ul>
-        </div>
-
-        {/* Findings Summary Matrix */}
-        <div style={{ marginBottom: 32 }}>
-          <h3 style={{ fontSize: '1.1rem', borderBottom: '1px solid var(--border-subtle)', paddingBottom: 6, marginBottom: 14 }}>
-            3. Summary of Detailed Audit Observations & Findings
+        {/* Section 2: Automated Engine & Statistical Anomaly Highlights */}
+        <div className="mb-7">
+          <h3 className="text-base font-bold border-b border-[var(--border-subtle)] pb-1.5 mb-3 flex items-center gap-2">
+            <Activity size={16} color="var(--accent-gold)" />
+            2. Live automated controls & statistical anomalies
           </h3>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
-            <div style={{ padding: 12, background: 'var(--bg-surface-elevated)', borderRadius: 6, textAlign: 'center' }}>
-              <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Critical</span>
-              <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--risk-critical)' }}>{criticalCountLive}</div>
+            <div className="p-3 bg-[var(--bg-surface-elevated)] rounded-md text-center">
+              <div className="text-[11px] text-[var(--text-muted)]">Open exceptions</div>
+              <div className="text-xl font-bold text-[var(--risk-critical)] tabular-nums">
+                {combinedOpenExceptions}
+              </div>
             </div>
-            <div style={{ padding: 12, background: 'var(--bg-surface-elevated)', borderRadius: 6, textAlign: 'center' }}>
-              <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>High</span>
-              <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--risk-high)' }}>{highCountLive}</div>
+            <div className="p-3 bg-[var(--bg-surface-elevated)] rounded-md text-center">
+              <div className="text-[11px] text-[var(--text-muted)]">Live exposure</div>
+              <div className="text-xl font-bold text-[var(--risk-high)] tabular-nums">
+                {formatAuditExposureInr(totalLiveExposureInr)}
+              </div>
             </div>
-            <div style={{ padding: 12, background: 'var(--bg-surface-elevated)', borderRadius: 6, textAlign: 'center' }}>
-              <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Medium</span>
-              <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--risk-medium)' }}>{mediumCountLive}</div>
+            <div className="p-3 bg-[var(--bg-surface-elevated)] rounded-md text-center">
+              <div className="text-[11px] text-[var(--text-muted)]">Rules executed</div>
+              <div className="text-xl font-bold text-[var(--text-primary)] tabular-nums">
+                {liveSummary?.rulesExecutedCount || 0} / {liveSummary?.totalRulesCount || 33}
+              </div>
             </div>
-            <div style={{ padding: 12, background: 'var(--bg-surface-elevated)', borderRadius: 6, textAlign: 'center' }}>
-              <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Low</span>
-              <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--status-pass)' }}>{lowCountLive}</div>
+            <div className="p-3 bg-[var(--bg-surface-elevated)] rounded-md text-center">
+              <div className="text-[11px] text-[var(--text-muted)]">Weekly FP rate</div>
+              <div className="text-xl font-bold text-[var(--accent-gold)] tabular-nums">
+                {weeklyFpRatePct}%
+              </div>
             </div>
           </div>
 
-          <div className="cal-table-wrapper">
-            <table className="cal-table">
-              <thead>
-                <tr>
-                  <th>Finding Ref</th>
-                  <th>Observation Title</th>
-                  <th>Risk</th>
-                  <th>Agreed Remediation Action</th>
-                  <th>Owner & Target Date</th>
-                </tr>
-              </thead>
-              <tbody>
-                {findings.slice(0, 3).map(f => (
-                  <tr key={f.id}>
-                    <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem' }}>{f.findingCode}</td>
-                    <td style={{ fontWeight: 600, fontSize: '0.8rem' }}>{f.title}</td>
-                    <td><RiskBadge rating={f.riskRating} /></td>
-                    <td style={{ fontSize: '0.75rem', maxWidth: 220 }}>{f.correctiveAction.substring(0, 80)}...</td>
-                    <td style={{ fontSize: '0.75rem' }}>{f.actionOwnerName} ({f.targetClosureDate})</td>
+          {topAutomatedRules.length === 0 ? (
+            <div className="p-3.5 rounded bg-[var(--bg-surface-elevated)] text-xs text-[var(--text-secondary)]">
+              No failing automated controls or failed runs in current scope. Run checks from Automation Health to populate live control metrics.
+            </div>
+          ) : (
+            <div className="cal-table-wrapper overflow-x-auto mb-4">
+              <table className="cal-table">
+                <thead>
+                  <tr>
+                    <th>Rule / Control</th>
+                    <th>Source</th>
+                    <th>Risk</th>
+                    <th>Open exceptions</th>
+                    <th>Exposure</th>
+                    <th>Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {topAutomatedRules.map((rule) => (
+                    <tr key={rule.ruleKey}>
+                      <td>
+                        <div className="font-semibold text-xs">{rule.title}</div>
+                        <div className="text-[11px] font-mono text-[var(--text-muted)]">{rule.ruleKey}</div>
+                      </td>
+                      <td className="text-xs">{rule.source}</td>
+                      <td>
+                        <RiskBadge rating={rule.riskRating} />
+                      </td>
+                      <td className="font-mono text-xs tabular-nums">{rule.openExceptionsCount}</td>
+                      <td className="font-semibold text-xs tabular-nums">
+                        {formatAuditExposureInr(rule.exposureInr)}
+                      </td>
+                      <td>
+                        <StatusBadge status={rule.runStatus} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Phase 4 Statistical Anomalies Strip */}
+          {statisticalAnomalies.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {statisticalAnomalies.map((item) => (
+                <div
+                  key={item.ruleKey}
+                  className="p-3 rounded-lg bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)]"
+                >
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="text-[11px] font-mono text-[var(--text-muted)] truncate">
+                      {item.ruleKey}
+                    </span>
+                    <StatusBadge status={item.runStatus} />
+                  </div>
+                  <div className="text-xs font-semibold text-[var(--text-primary)] mb-1">
+                    {item.title}
+                  </div>
+                  <div className="text-xs text-[var(--text-secondary)] tabular-nums">
+                    {item.openExceptionsCount} exception(s) · {formatAuditExposureInr(item.exposureInr)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
-        {/* Formal Human Signatures */}
-        <div className="mt-12 pt-6 border-t-2 border-[var(--border-medium)] grid grid-cols-1 sm:grid-cols-2 gap-6">
-          <div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Fieldwork Lead:</div>
-            <div style={{ fontWeight: 700, marginTop: 16 }}>Rajesh Shenoy, ACA, DISA</div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Lead Internal Auditor — Real Estate Operations</div>
+        {/* Section 3: AI Root-Cause Clusters & Weekly Exception Quality */}
+        <div className="mb-7">
+          <h3 className="text-base font-bold border-b border-[var(--border-subtle)] pb-1.5 mb-3 flex items-center gap-2">
+            <Sparkles size={16} color="var(--accent-gold)" />
+            3. AI systemic root causes (&gt;= 5 related exceptions) & signal quality
+          </h3>
+
+          {insightsLoading ? (
+            <div className="p-3 rounded bg-[var(--bg-surface-elevated)] text-xs text-[var(--text-muted)]">
+              Loading AI cluster root causes and weekly signal metrics...
+            </div>
+          ) : clusters.length === 0 ? (
+            <div className="p-3 rounded bg-[var(--bg-surface-elevated)] text-xs text-[var(--text-secondary)]">
+              No exception clusters (&gt;= 5 related items) detected in current scope.
+            </div>
+          ) : (
+            <div className="space-y-2.5 mb-3">
+              {clusters.slice(0, 4).map((cluster) => (
+                <div
+                  key={cluster.id}
+                  className="p-3 rounded-lg bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)]"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                    <span className="text-xs font-bold text-[var(--text-primary)]">
+                      {cluster.groupLabel} · {cluster.ruleTitle}
+                    </span>
+                    <span className="text-xs font-semibold text-[var(--risk-high)] tabular-nums">
+                      {cluster.exceptionCount} exceptions · {formatAuditExposureInr(cluster.totalExposureInr)}
+                    </span>
+                  </div>
+                  <div className="text-xs text-[var(--text-secondary)] mb-1">
+                    <strong>Root cause:</strong> {cluster.rootCause}
+                  </div>
+                  <div className="text-xs text-[var(--text-secondary)]">
+                    <strong>Recommendation:</strong> {cluster.recommendation}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {fpStats.length > 0 && (
+            <div className="text-xs text-[var(--text-secondary)]">
+              Weekly auditor feedback ({weeklyReviewedCount} reviewed in 7 days): top FP rule{' '}
+              <strong>{fpStats[0].ruleTitle}</strong> at {fpStats[0].falsePositiveRatePct}% false positive.
+            </div>
+          )}
+        </div>
+
+        {/* Section 4: Findings Matrix */}
+        <div className="mb-7">
+          <h3 className="text-base font-bold border-b border-[var(--border-subtle)] pb-1.5 mb-3">
+            4. Formal audit observations & CAPA status
+          </h3>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+            <div className="p-3 bg-[var(--bg-surface-elevated)] rounded-md text-center">
+              <div className="text-[11px] text-[var(--text-muted)]">Critical</div>
+              <div className="text-xl font-bold text-[var(--risk-critical)] tabular-nums">{criticalCountLive}</div>
+            </div>
+            <div className="p-3 bg-[var(--bg-surface-elevated)] rounded-md text-center">
+              <div className="text-[11px] text-[var(--text-muted)]">High</div>
+              <div className="text-xl font-bold text-[var(--risk-high)] tabular-nums">{highCountLive}</div>
+            </div>
+            <div className="p-3 bg-[var(--bg-surface-elevated)] rounded-md text-center">
+              <div className="text-[11px] text-[var(--text-muted)]">Medium</div>
+              <div className="text-xl font-bold text-[var(--risk-medium)] tabular-nums">{mediumCountLive}</div>
+            </div>
+            <div className="p-3 bg-[var(--bg-surface-elevated)] rounded-md text-center">
+              <div className="text-[11px] text-[var(--text-muted)]">Low</div>
+              <div className="text-xl font-bold text-[var(--status-pass)] tabular-nums">{lowCountLive}</div>
+            </div>
           </div>
 
-          <div style={{ textAlign: 'right' }}>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Authorized Signatory:</div>
-            <div style={{ fontWeight: 700, marginTop: 16, color: 'var(--accent-gold)' }}>
+          {findings.length === 0 ? (
+            <div className="p-4 rounded bg-[var(--bg-surface-elevated)] text-xs text-[var(--text-secondary)]">
+              No formal findings raised yet in this audit scope. Use Live tracking or Exception Review to promote verified exceptions into findings.
+            </div>
+          ) : (
+            <div className="cal-table-wrapper overflow-x-auto">
+              <table className="cal-table">
+                <thead>
+                  <tr>
+                    <th>Finding ref</th>
+                    <th>Observation title</th>
+                    <th>Risk</th>
+                    <th>Exposure</th>
+                    <th>Owner & target date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {findings.slice(0, 8).map((f) => (
+                    <tr key={f.id}>
+                      <td className="font-mono text-xs">{f.findingCode}</td>
+                      <td>
+                        <div className="font-semibold text-xs">{f.title}</div>
+                        <div className="text-[11px] text-[var(--text-muted)]">
+                          {f.correctiveAction ? f.correctiveAction.slice(0, 85) : 'Action pending management response'}
+                        </div>
+                      </td>
+                      <td>
+                        <RiskBadge rating={f.riskRating} />
+                      </td>
+                      <td className="text-xs font-semibold tabular-nums">
+                        {formatAuditExposureInr(f.financialExposureINR || 0)}
+                      </td>
+                      <td className="text-xs">
+                        {f.actionOwnerName || 'Unassigned'} ({formatAuditDateLabel(f.targetClosureDate)})
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* Section 5: Audit Committee Key Audit Matters (if recorded) */}
+        {auditCommitteeKams.length > 0 && (
+          <div className="mb-7">
+            <h3 className="text-base font-bold border-b border-[var(--border-subtle)] pb-1.5 mb-3">
+              5. Audit committee key audit matters
+            </h3>
+            <div className="space-y-2">
+              {auditCommitteeKams.slice(0, 4).map((kam) => (
+                <div key={kam.id} className="p-3 rounded bg-[var(--bg-surface-elevated)] text-xs">
+                  <div className="font-bold text-[var(--text-primary)]">
+                    {kam.title} · <span className="text-[var(--accent-gold)]">{kam.status}</span>
+                  </div>
+                  <div className="text-[var(--text-secondary)] mt-0.5">{kam.description}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Signatures */}
+        <div className="mt-10 pt-5 border-t-2 border-[var(--border-medium)] grid grid-cols-1 sm:grid-cols-2 gap-6">
+          <div>
+            <div className="text-xs text-[var(--text-muted)]">Prepared & compiled by</div>
+            <div className="font-bold mt-3 text-sm">{currentUser.name || 'Internal Audit Team'}</div>
+            <div className="text-xs text-[var(--text-secondary)]">
+              {currentUser.title || 'Chandak Audit Lens'}
+            </div>
+          </div>
+
+          <div className="text-left sm:text-right">
+            <div className="text-xs text-[var(--text-muted)]">Authorized signatory</div>
+            <div className="font-bold mt-3 text-sm text-[var(--accent-gold)]">
               {reportData.signedByHead || currentUser.name || 'Chief Audit Executive'}
             </div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-              Chief Audit Executive (CAE) — Chandak Group
+            <div className="text-xs text-[var(--text-secondary)]">
+              Chief Audit Executive — Chandak Group
             </div>
           </div>
         </div>

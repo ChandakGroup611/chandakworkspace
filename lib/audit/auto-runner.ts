@@ -6,6 +6,7 @@ import {
   sanitizeExceptionRecordForAi,
   triageExceptionsAndDraftFindingAI,
 } from "@/lib/audit/ai";
+import { dispatchHighRiskExceptionAlerts } from "@/lib/audit/alerts";
 
 function computePeriodBounds(lookback: string): { from: string; to: string } {
   const now = new Date();
@@ -180,10 +181,36 @@ export async function executeApprovedControlTest(
     company: string;
     record: Record<string, unknown>;
   }> = [];
+  const newlyDiscoveredExceptions: Array<{
+    record_key: string;
+    amount_inr: number;
+    party_name: string;
+    project: string;
+    company: string;
+    txn_date: string | null;
+    department_id: string | null;
+    project_id: string | null;
+    risk_rating: string;
+    ai_risk_score: number | null;
+  }> = [];
 
   for (const exc of exceptions) {
     const cleanRecord = sanitizeExceptionRecordForAi(exc.record || {});
     const prev = existingByKey.get(exc.record_key);
+    if (!prev) {
+      newlyDiscoveredExceptions.push({
+        record_key: exc.record_key,
+        amount_inr: Number(exc.amount_inr || 0),
+        party_name: String(exc.party_name || ""),
+        project: String(exc.project || ""),
+        company: String(exc.company || ""),
+        txn_date: exc.txn_date || null,
+        department_id: test.department_id || control?.department_id || null,
+        project_id: test.project_id || null,
+        risk_rating: String(control?.inherent_risk || "HIGH"),
+        ai_risk_score: null,
+      });
+    }
     if (!prev || !prev.ai_triage || prev.ai_risk_score === null) {
       newExceptionsForAi.push({
         record_key: exc.record_key,
@@ -356,6 +383,10 @@ export async function executeApprovedControlTest(
       latestAiDraft = aiOut.draft;
 
       for (const t of aiOut.triage) {
+        const matchedNew = newlyDiscoveredExceptions.find((item) => item.record_key === t.record_key);
+        if (matchedNew) {
+          matchedNew.ai_risk_score = typeof t.risk_score === "number" ? t.risk_score : null;
+        }
         await supabaseAdmin
           .from("audit_exceptions")
           .update({
@@ -525,6 +556,22 @@ export async function executeApprovedControlTest(
         .eq("test_id", test.id)
         .eq("state", "OPEN")
         .is("finding_id", null);
+    }
+  }
+
+  // Phase 4: Scoped email & in-app alerts to Audit Owners for newly detected high-risk exceptions
+  if (newlyDiscoveredExceptions.length > 0) {
+    try {
+      await dispatchHighRiskExceptionAlerts({
+        ruleKey: test.rule_key,
+        ruleTitle: control?.title || ruleMeta?.title || test.rule_key,
+        controlId: test.control_id,
+        controlCode: control?.code || test.control_id,
+        runId: runRow.id,
+        newExceptions: newlyDiscoveredExceptions,
+      });
+    } catch (alertErr) {
+      console.warn("[auto-runner] High-risk exception alert dispatch warning:", alertErr);
     }
   }
 

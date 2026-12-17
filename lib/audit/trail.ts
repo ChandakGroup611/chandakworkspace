@@ -1,6 +1,23 @@
 import crypto from "node:crypto";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import type { ModuleScope } from "@/lib/permissions/module-access";
+import type { AuditProjectMatcher } from "@/lib/audit/live-summary";
+
+export async function loadAuditProjectMatchers(): Promise<AuditProjectMatcher[]> {
+  const [auditProjRes, designProjRes] = await Promise.all([
+    supabaseAdmin.from("audit_projects").select("id, code, name").eq("is_deleted", false).limit(400),
+    supabaseAdmin.from("design_projects").select("id, code, name").limit(400),
+  ]);
+  const combined: AuditProjectMatcher[] = [];
+  const seen = new Set<string>();
+  for (const row of [...(auditProjRes.data || []), ...(designProjRes.data || [])]) {
+    const id = String(row.id);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    combined.push({ id, code: String(row.code || ""), name: String(row.name || "") });
+  }
+  return combined;
+}
 
 export function auditSha256(input: string): string {
   return "sha256_" + crypto.createHash("sha256").update(input).digest("hex").slice(0, 32);

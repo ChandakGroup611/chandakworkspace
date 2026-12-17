@@ -2,7 +2,7 @@
 
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { requireAudit } from "@/lib/permissions/modules/audit";
-import { isAuditRecordInScope, writeAuditTrail } from "@/lib/audit/trail";
+import { isAuditRecordInScope, loadAuditProjectMatchers, writeAuditTrail } from "@/lib/audit/trail";
 import {
   callAuditEngine,
   STARTER_RULES_FALLBACK,
@@ -1220,19 +1220,7 @@ export async function triggerAuditDueTestsAction(): Promise<{
 }
 
 async function loadPermittedAuditProjects(): Promise<AuditProjectMatcher[]> {
-  const [auditProjRes, designProjRes] = await Promise.all([
-    supabaseAdmin.from("audit_projects").select("id, code, name").eq("is_deleted", false).limit(400),
-    supabaseAdmin.from("design_projects").select("id, code, name").limit(400),
-  ]);
-  const combined: AuditProjectMatcher[] = [];
-  const seen = new Set<string>();
-  for (const row of [...(auditProjRes.data || []), ...(designProjRes.data || [])]) {
-    const id = String(row.id);
-    if (seen.has(id)) continue;
-    seen.add(id);
-    combined.push({ id, code: String(row.code || ""), name: String(row.name || "") });
-  }
-  return combined;
+  return loadAuditProjectMatchers();
 }
 
 /**
