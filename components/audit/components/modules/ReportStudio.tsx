@@ -577,10 +577,9 @@ CONFIDENTIAL — STRICTLY FOR CHANDAK GROUP AUDIT COMMITTEE ONLY
         <div className="border-b-2 border-[var(--accent-cyan)] pb-5 mb-6 flex flex-wrap justify-between items-center gap-4">
           <div className="flex items-center gap-4 min-w-0">
             <div
-              className="px-3 py-1.5 rounded flex items-center shrink-0 border"
+              className="px-3 py-1.5 rounded flex items-center shrink-0 border bg-white"
               style={{
-                background: 'var(--text-on-accent)',
-                borderColor: 'color-mix(in srgb, var(--accent-teal) 30%, transparent)',
+                borderColor: 'var(--border-subtle)',
               }}
             >
               <img
