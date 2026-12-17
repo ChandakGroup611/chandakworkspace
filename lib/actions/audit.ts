@@ -99,6 +99,7 @@ export async function fetchAuditBootstrapAction() {
     controlTestsRes,
     testRunsRes,
     exceptionsRes,
+    linkedExceptionsRes,
     reraAccountsRes,
   ] = await Promise.all([
     supabaseAdmin.from("departments").select("id, code, name, is_deleted").eq("is_deleted", false).order("name").limit(300),
@@ -130,6 +131,7 @@ export async function fetchAuditBootstrapAction() {
     supabaseAdmin.from("audit_control_tests").select("*").order("created_at", { ascending: false }).limit(500),
     supabaseAdmin.from("audit_test_runs").select("*").order("started_at", { ascending: false }).limit(100),
     supabaseAdmin.from("audit_exceptions").select("*").order("updated_at", { ascending: false }).limit(300),
+    supabaseAdmin.from("audit_exceptions").select("*").not("finding_id", "is", null).order("updated_at", { ascending: false }).limit(500),
     supabaseAdmin.from("audit_rera_accounts").select("*").order("bank_account_name").limit(300),
   ]);
 
@@ -553,26 +555,32 @@ export async function fetchAuditBootstrapAction() {
         finishedAt: r.finished_at || undefined,
         triggeredBy: r.triggered_by || "CRON",
       })),
-    auditExceptions: (exceptionsRes.data || [])
-      .filter((e: any) => isRecordInScope(scope, { department_id: e.department_id, project_id: e.project_id }, bypassScope))
-      .map((e: any) => ({
-        id: e.id,
-        runId: e.run_id,
-        testId: e.test_id,
-        recordKey: e.record_key,
-        record: e.record || {},
-        amountInr: Number(e.amount_inr || 0),
-        partyName: e.party_name || "",
-        project: e.project || "",
-        company: e.company || "",
-        txnDate: e.txn_date || undefined,
-        state: e.state || "OPEN",
-        aiTriage: e.ai_triage || null,
-        aiReason: e.ai_reason || undefined,
-        aiCitations: Array.isArray(e.ai_citations) ? e.ai_citations : [],
-        auditorDecision: e.auditor_decision || null,
-        findingId: e.finding_id || undefined,
-      })),
+    auditExceptions: (() => {
+      const merged = new Map<string, any>();
+      for (const e of [...(exceptionsRes.data || []), ...(linkedExceptionsRes.data || [])]) {
+        if (e?.id && !merged.has(String(e.id))) merged.set(String(e.id), e);
+      }
+      return Array.from(merged.values())
+        .filter((e: any) => isRecordInScope(scope, { department_id: e.department_id, project_id: e.project_id }, bypassScope))
+        .map((e: any) => ({
+          id: e.id,
+          runId: e.run_id,
+          testId: e.test_id,
+          recordKey: e.record_key,
+          record: e.record || {},
+          amountInr: Number(e.amount_inr || 0),
+          partyName: e.party_name || "",
+          project: e.project || "",
+          company: e.company || "",
+          txnDate: e.txn_date || undefined,
+          state: e.state || "OPEN",
+          aiTriage: e.ai_triage || null,
+          aiReason: e.ai_reason || undefined,
+          aiCitations: Array.isArray(e.ai_citations) ? e.ai_citations : [],
+          auditorDecision: e.auditor_decision || null,
+          findingId: e.finding_id || undefined,
+        }));
+    })(),
     reraAccounts: (reraAccountsRes.data || [])
       .filter((a: any) => isRecordInScope(scope, { project_id: a.project_id }, bypassScope))
       .map((a: any) => ({

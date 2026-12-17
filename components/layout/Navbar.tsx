@@ -165,7 +165,7 @@ export default function Navbar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => 
         )}
         <Link href="/" prefetch={false} aria-label="Chandak Workspace home" className="flex h-9 items-center sm:hidden">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/Chandak_Group_Official_Logo.png" alt="Chandak Group" className="sidebar-logo h-7 w-auto max-w-[118px] object-contain" />
+          <img src="/Chandak_Group_Official_Logo.png" alt="Chandak Group" className={cn("h-7 w-auto max-w-[118px] object-contain", !isLight && "brightness-0 invert")} />
         </Link>
         <button
           type="button"

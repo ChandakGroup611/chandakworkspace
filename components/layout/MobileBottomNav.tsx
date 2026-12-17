@@ -71,7 +71,7 @@ const TABS: Record<string, Tab[]> = {
   audit: [
     { label: "Cockpit", href: "/audit", icon: LayoutDashboard, match: (p) => p === "/audit" || p === "/audit/my-work", permission: "AUDIT_VIEW" },
     { label: "Audits", href: "/audit/engagements", icon: FolderKanban, match: (p) => p.startsWith("/audit/engagements") || p.startsWith("/audit/plan") || p.startsWith("/audit/universe") || p.startsWith("/audit/ai-planner") || p.startsWith("/audit/sops") || p.startsWith("/audit/controls"), permission: "AUDIT_VIEW" },
-    { label: "Evidence", href: "/audit/evidence", icon: FileCheck2, match: (p) => p.startsWith("/audit/evidence") || p.startsWith("/audit/testing") || p.startsWith("/audit/sampling") || p.startsWith("/audit/data-feeds"), permission: ["AUDIT_EVIDENCE_UPLOAD", "AUDIT_VIEW"] },
+    { label: "Evidence", href: "/audit/evidence", icon: FileCheck2, match: (p) => p.startsWith("/audit/evidence") || p.startsWith("/audit/testing") || p.startsWith("/audit/sampling"), permission: ["AUDIT_EVIDENCE_UPLOAD", "AUDIT_VIEW"] },
     { label: "Findings", href: "/audit/findings", icon: ShieldCheck, match: (p) => p.startsWith("/audit/findings") || p.startsWith("/audit/capa") || p.startsWith("/audit/reports"), permission: ["AUDIT_FINDINGS_MANAGE", "AUDIT_VIEW"] },
   ],
 };

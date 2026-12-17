@@ -118,7 +118,11 @@ export const MahaReraThreeWayEscrowReconciler: React.FC = () => {
             <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--accent-teal)', textTransform: 'uppercase' }}>
               FORM 1 • ARCHITECT
             </span>
-            <span style={{ fontSize: '0.65rem', color: 'var(--status-pass)', fontWeight: 700 }}>✓ Verified</span>
+            {rera?.architectCertDate ? (
+              <span style={{ fontSize: '0.65rem', color: 'var(--status-pass)', fontWeight: 700 }}>✓ Filed</span>
+            ) : (
+              <span style={{ fontSize: '0.65rem', color: 'var(--risk-high)', fontWeight: 700 }}>Pending</span>
+            )}
           </div>
 
           <div style={{ fontSize: '1.45rem', fontWeight: 800, color: 'var(--accent-teal)' }}>
@@ -157,7 +161,11 @@ export const MahaReraThreeWayEscrowReconciler: React.FC = () => {
             <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--accent-gold)', textTransform: 'uppercase' }}>
               FORM 2 • STRUCTURAL ENGINEER
             </span>
-            <span style={{ fontSize: '0.65rem', color: 'var(--status-pass)', fontWeight: 700 }}>✓ Verified</span>
+            {rera?.engineerCertDate ? (
+              <span style={{ fontSize: '0.65rem', color: 'var(--status-pass)', fontWeight: 700 }}>✓ Filed</span>
+            ) : (
+              <span style={{ fontSize: '0.65rem', color: 'var(--risk-high)', fontWeight: 700 }}>Pending</span>
+            )}
           </div>
 
           <div style={{ fontSize: '1.45rem', fontWeight: 800, color: 'var(--accent-gold)' }}>
@@ -196,7 +204,11 @@ export const MahaReraThreeWayEscrowReconciler: React.FC = () => {
             <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--status-pass)', textTransform: 'uppercase' }}>
               FORM 3 • CHARTERED ACCOUNTANT
             </span>
-            <span style={{ fontSize: '0.65rem', color: 'var(--status-pass)', fontWeight: 700 }}>✓ Compliant</span>
+            {isCompliant && Boolean(form3 || (rera?.architectCertDate && rera?.engineerCertDate)) ? (
+              <span style={{ fontSize: '0.65rem', color: 'var(--status-pass)', fontWeight: 700 }}>✓ Compliant</span>
+            ) : (
+              <span style={{ fontSize: '0.65rem', color: 'var(--risk-high)', fontWeight: 700 }}>Review needed</span>
+            )}
           </div>
 
           <div style={{ fontSize: '1.45rem', fontWeight: 800, color: 'var(--status-pass)' }}>

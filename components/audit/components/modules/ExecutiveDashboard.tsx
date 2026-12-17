@@ -342,11 +342,16 @@ export const ExecutiveDashboard: React.FC = () => {
           {/* Date Range / Quarter Selector */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <Calendar size={14} color="var(--accent-gold)" />
-            <div className="date-pill-group">
+            <div className="date-pill-group flex flex-wrap items-center gap-1.5">
               {(['FY26-27', 'Q1', 'Q2', 'Q3', 'Q4', 'TTM'] as const).map(period => (
                 <button
                   key={period}
-                  className={`date-pill-btn ${dateRange === period ? 'active' : ''}`}
+                  type="button"
+                  className={`date-pill-btn rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                    dateRange === period
+                      ? 'active border-primary bg-primary text-primary-foreground'
+                      : 'border-border bg-surface text-foreground hover:bg-surface-hover'
+                  }`}
                   onClick={() => setDateRange(period)}
                 >
                   {period}

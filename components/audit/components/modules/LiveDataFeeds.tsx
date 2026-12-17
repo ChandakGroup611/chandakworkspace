@@ -43,6 +43,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { AppButton } from "@/components/ui/AppButton";
 
 function formatRecordKeyLabel(key: string): string {
   return key
@@ -105,15 +106,18 @@ const FEEDBACK_OPTIONS: Array<{ key: AuditExceptionFeedback; label: string }> = 
 function DeepDrillButton({
   exc,
   onClose,
+  onDrillError,
 }: {
   exc: AuditRuleExceptionDetail;
   onClose: () => void;
+  onDrillError?: (message: string | null) => void;
 }) {
   const { openRecordModal, addToast } = useAudit();
   const [busy, setBusy] = useState(false);
 
   const handleOpen = async () => {
     setBusy(true);
+    onDrillError?.(null);
     try {
       const res = await resolveAuditRecordTargetAction({
         token: exc.recordKey,
@@ -124,27 +128,31 @@ function DeepDrillButton({
         onClose();
         openRecordModal(res.kind, res.id);
       } else {
-        addToast(
-          "Source record unavailable",
-          res.error || `No cached chain record matched ${exc.recordKey}.`,
-          "WARNING"
-        );
+        const msg = res.error || `No cached chain record matched ${exc.recordKey}.`;
+        onDrillError?.(msg);
+        addToast("Source record unavailable", msg, "WARNING");
       }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Could not reach Audit Lens chain lookup.";
+      onDrillError?.(msg);
+      addToast("Source record unavailable", msg, "WARNING");
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <button
+    <AppButton
       type="button"
-      disabled={busy}
+      variant="secondary"
+      size="md"
+      isLoading={busy}
+      leftIcon={!busy ? <ExternalLink size={14} /> : undefined}
       onClick={() => void handleOpen()}
-      className="btn btn-secondary min-h-11 sm:min-h-9"
+      className="min-h-11 sm:min-h-9"
     >
-      {busy ? <Loader2 size={14} className="animate-spin" /> : <ExternalLink size={14} />}
-      <span>{busy ? "Loading chain…" : "Full Parent Chain"}</span>
-    </button>
+      {busy ? "Loading chain…" : "Full Parent Chain"}
+    </AppButton>
   );
 }
 
@@ -182,6 +190,7 @@ export const LiveDataFeeds: React.FC = () => {
   const [exceptionsError, setExceptionsError] = useState<string | null>(null);
 
   const [selectedTransaction, setSelectedTransaction] = useState<AuditRuleExceptionDetail | null>(null);
+  const [drillError, setDrillError] = useState<string | null>(null);
   const [raisingExceptionId, setRaisingExceptionId] = useState<string | null>(null);
   const [savingFeedbackId, setSavingFeedbackId] = useState<string | null>(null);
 
@@ -1146,7 +1155,15 @@ export const LiveDataFeeds: React.FC = () => {
       )}
 
       {/* Responsive Transaction Detail Modal / Mobile Bottom Sheet */}
-      <Dialog open={Boolean(selectedTransaction)} onOpenChange={(open) => !open && setSelectedTransaction(null)}>
+      <Dialog
+        open={Boolean(selectedTransaction)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSelectedTransaction(null);
+            setDrillError(null);
+          }
+        }}
+      >
         <DialogContent className="max-w-2xl">
           {selectedTransaction && (
             <>
@@ -1250,15 +1267,17 @@ export const LiveDataFeeds: React.FC = () => {
                     {FEEDBACK_OPTIONS.map((opt) => {
                       const active = selectedTransaction.auditorFeedback === opt.key;
                       return (
-                        <button
+                        <AppButton
                           key={opt.key}
                           type="button"
+                          variant={active ? "primary" : "secondary"}
+                          size="sm"
                           disabled={savingFeedbackId === selectedTransaction.id}
                           onClick={() => void handleFeedback(selectedTransaction, opt.key)}
-                          className={`btn btn-sm min-h-9 ${active ? "btn-primary" : "btn-secondary"}`}
+                          className="min-h-9"
                         >
                           {opt.label}
-                        </button>
+                        </AppButton>
                       );
                     })}
                   </div>
@@ -1292,46 +1311,76 @@ export const LiveDataFeeds: React.FC = () => {
                 </div>
               )}
 
+              {drillError && (
+                <div
+                  role="alert"
+                  className="p-2.5 rounded-lg border text-xs flex items-start gap-2"
+                  style={{
+                    background: "var(--status-warning-bg, rgba(245,158,11,0.08))",
+                    borderColor: "var(--status-warning, #d97706)",
+                    color: "var(--text-primary)",
+                  }}
+                >
+                  <AlertTriangle
+                    size={14}
+                    className="shrink-0 mt-0.5"
+                    style={{ color: "var(--status-warning, #d97706)" }}
+                  />
+                  <span>{drillError}</span>
+                </div>
+              )}
+
               <DialogFooter className="pt-3 border-t" style={{ borderColor: "var(--border-subtle, rgba(148,163,184,0.2))" }}>
-                <DeepDrillButton exc={selectedTransaction} onClose={() => setSelectedTransaction(null)} />
-                <button
+                <DeepDrillButton
+                  exc={selectedTransaction}
+                  onClose={() => {
+                    setSelectedTransaction(null);
+                    setDrillError(null);
+                  }}
+                  onDrillError={setDrillError}
+                />
+                <AppButton
                   type="button"
-                  onClick={() => setSelectedTransaction(null)}
-                  className="btn btn-secondary min-h-11 sm:min-h-9"
+                  variant="secondary"
+                  size="md"
+                  onClick={() => {
+                    setSelectedTransaction(null);
+                    setDrillError(null);
+                  }}
+                  className="min-h-11 sm:min-h-9"
                 >
                   Close
-                </button>
+                </AppButton>
                 {selectedTransaction.findingId ? (
-                  <button
+                  <AppButton
                     type="button"
+                    variant="primary"
+                    size="md"
+                    leftIcon={<ExternalLink size={14} />}
                     onClick={() => {
                       setSelectedTransaction(null);
+                      setDrillError(null);
                       setActiveTab("FINDINGS_MANAGER");
                     }}
-                    className="btn btn-primary min-h-11 sm:min-h-9"
+                    className="min-h-11 sm:min-h-9"
                   >
-                    <ExternalLink size={14} />
-                    <span>Open in Findings &amp; CAPA</span>
-                  </button>
+                    Open in Findings &amp; CAPA
+                  </AppButton>
                 ) : (
                   canManageFindings && (
-                    <button
+                    <AppButton
                       type="button"
-                      disabled={raisingExceptionId === selectedTransaction.id}
+                      variant="primary"
+                      size="md"
+                      isLoading={raisingExceptionId === selectedTransaction.id}
+                      leftIcon={raisingExceptionId !== selectedTransaction.id ? <FileWarning size={14} /> : undefined}
                       onClick={() => void handleRaiseFinding(selectedTransaction)}
-                      className="btn btn-primary min-h-11 sm:min-h-9"
+                      className="min-h-11 sm:min-h-9"
                     >
-                      {raisingExceptionId === selectedTransaction.id ? (
-                        <Loader2 size={14} className="animate-spin" />
-                      ) : (
-                        <FileWarning size={14} />
-                      )}
-                      <span>
-                        {raisingExceptionId === selectedTransaction.id
-                          ? "Raising finding…"
-                          : "Raise finding from transaction"}
-                      </span>
-                    </button>
+                      {raisingExceptionId === selectedTransaction.id
+                        ? "Raising finding…"
+                        : "Raise finding from transaction"}
+                    </AppButton>
                   )
                 )}
               </DialogFooter>
