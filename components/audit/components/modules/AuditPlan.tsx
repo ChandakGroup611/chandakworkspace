@@ -145,56 +145,50 @@ export const AuditPlan: React.FC = () => {
 
       <AuditLiveSummaryBanner title="Live control exceptions for risk-based planning" />
 
-      {/* Auditor Capacity Strip */}
+      {/* Auditor Capacity Strip (Live Scoped Team & Engagements) */}
       <div className="cal-card" style={{ marginBottom: 24 }}>
         <div className="flex flex-wrap justify-between items-center gap-2 mb-3.5">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Users size={18} color="var(--accent-gold)" />
-            <h3 style={{ fontSize: '1rem', margin: 0 }}>Audit Staff Capacity & Utilization Tracker (FY 2026-27)</h3>
+            <h3 style={{ fontSize: '1rem', margin: 0 }}>Audit staff capacity &amp; utilization tracker</h3>
           </div>
-          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Optimal Team Load Benchmark: 80%</span>
+          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Optimal team load benchmark: 80%</span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div style={{ background: 'var(--bg-surface-elevated)', padding: 12, borderRadius: 6 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', marginBottom: 4 }}>
-              <strong>Rajesh Shenoy (Lead Auditor)</strong>
-              <span style={{ color: 'var(--risk-high)', fontWeight: 700 }}>88% Allocated</span>
-            </div>
-            <div style={{ width: '100%', height: 6, background: 'color-mix(in srgb, var(--foreground) 8%, transparent)', borderRadius: 3, overflow: 'hidden' }}>
-              <div style={{ width: '88%', height: '100%', background: 'var(--risk-high)' }} />
-            </div>
-            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 4 }}>
-              Leading: Sales Booking Audit & GFC Drawings Review
-            </div>
+        {allUsers.length === 0 ? (
+          <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', padding: 12, background: 'var(--bg-surface-elevated)', borderRadius: 6 }}>
+            No scoped auditors assigned to this workspace yet. Grant Audit Lens access to staff in Administration to track engagement allocation.
           </div>
-
-          <div style={{ background: 'var(--bg-surface-elevated)', padding: 12, borderRadius: 6 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', marginBottom: 4 }}>
-              <strong>Ananya Deshmukh (Auditor)</strong>
-              <span style={{ color: 'var(--risk-critical)', fontWeight: 700 }}>94% Allocated</span>
-            </div>
-            <div style={{ width: '100%', height: 6, background: 'color-mix(in srgb, var(--foreground) 8%, transparent)', borderRadius: 3, overflow: 'hidden' }}>
-              <div style={{ width: '94%', height: '100%', background: 'var(--risk-critical)' }} />
-            </div>
-            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 4 }}>
-              Testing: Accounts Payable & Site Labor Biometrics
-            </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {allUsers.slice(0, 6).map((member) => {
+              const assigned = engagements.filter(
+                (e) =>
+                  (e.leadAuditor || '').toLowerCase() === (member.name || '').toLowerCase() ||
+                  (e.auditManager || '').toLowerCase() === (member.name || '').toLowerCase()
+              );
+              const pct = Math.min(100, assigned.length * 28);
+              const barColor =
+                pct >= 90 ? 'var(--risk-critical)' : pct >= 70 ? 'var(--risk-high)' : 'var(--status-pass)';
+              return (
+                <div key={member.id} style={{ background: 'var(--bg-surface-elevated)', padding: 12, borderRadius: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', marginBottom: 4, gap: 8 }}>
+                    <strong className="truncate">{member.name} ({member.title || member.role})</strong>
+                    <span style={{ color: barColor, fontWeight: 700, flexShrink: 0 }}>{pct}% Allocated</span>
+                  </div>
+                  <div style={{ width: '100%', height: 6, background: 'color-mix(in srgb, var(--foreground) 8%, transparent)', borderRadius: 3, overflow: 'hidden' }}>
+                    <div style={{ width: `${pct}%`, height: '100%', background: barColor }} />
+                  </div>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 4 }}>
+                    {assigned.length > 0
+                      ? `Leading: ${assigned.map((a) => a.title).slice(0, 2).join(', ')}`
+                      : 'No active audit engagements assigned'}
+                  </div>
+                </div>
+              );
+            })}
           </div>
-
-          <div style={{ background: 'var(--bg-surface-elevated)', padding: 12, borderRadius: 6 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', marginBottom: 4 }}>
-              <strong>Pooja Iyer (Audit Manager)</strong>
-              <span style={{ color: 'var(--status-pass)', fontWeight: 700 }}>72% Allocated</span>
-            </div>
-            <div style={{ width: '100%', height: 6, background: 'color-mix(in srgb, var(--foreground) 8%, transparent)', borderRadius: 3, overflow: 'hidden' }}>
-              <div style={{ width: '72%', height: '100%', background: 'var(--status-pass)' }} />
-            </div>
-            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 4 }}>
-              Reviewing: 4 Active Working Paper Batches
-            </div>
-          </div>
-        </div>
+        )}
       </div>
 
       {/* View Mode Toggle and Filter by Quarter */}

@@ -741,7 +741,7 @@ export const Administration: React.FC = () => {
                     >
                       {healthLoading && !automationHealth ? '—' : automationHealth?.dueTestsCount ?? 0}{' '}
                       <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 500 }}>
-                        / {automationHealth?.approvedTestsCount ?? 30} approved
+                        / {automationHealth?.approvedTestsCount ?? 33} approved
                       </span>
                     </div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 2 }}>
@@ -848,25 +848,29 @@ export const Administration: React.FC = () => {
           <div className="cal-card">
             <h3 style={{ fontSize: '1.1rem', marginBottom: 14, fontWeight: 700 }}>Active AI Model Gateway</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: '0.775rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', background: 'var(--bg-surface-elevated)', borderRadius: 4 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', background: 'var(--bg-surface-elevated)', borderRadius: 4, gap: 8, flexWrap: 'wrap' }}>
                 <span style={{ color: 'var(--text-muted)' }}>Inference Engine:</span>
-                <strong>AuditGPT-Enterprise-4.1 (Dedicated VPC)</strong>
+                <strong>
+                  {automationHealth?.aiProvider && automationHealth.aiProvider !== 'none'
+                    ? `${automationHealth.aiProvider.toUpperCase()} (${automationHealth.aiModel})`
+                    : 'Not configured (rule checks run deterministically)'}
+                </strong>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', background: 'var(--bg-surface-elevated)', borderRadius: 4 }}>
-                <span style={{ color: 'var(--text-muted)' }}>Embedding Vector Dimension:</span>
-                <strong>1536 (Cosine Similarity)</strong>
+              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', background: 'var(--bg-surface-elevated)', borderRadius: 4, gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ color: 'var(--text-muted)' }}>Active Automated Rules:</span>
+                <strong>{automationHealth?.approvedTestsCount ?? 33} approved rules · Hourly cadence</strong>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', background: 'var(--bg-surface-elevated)', borderRadius: 4 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', background: 'var(--bg-surface-elevated)', borderRadius: 4, gap: 8, flexWrap: 'wrap' }}>
                 <span style={{ color: 'var(--text-muted)' }}>Prompt Injection Defense:</span>
-                <span className="badge badge-pass">ENABLED & CERTIFIED</span>
+                <span className="badge badge-pass">ENABLED &amp; ENFORCED</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', background: 'var(--bg-surface-elevated)', borderRadius: 4 }}>
-                <span style={{ color: 'var(--text-muted)' }}>PII / Salary Redaction Filter:</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', background: 'var(--bg-surface-elevated)', borderRadius: 4, gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ color: 'var(--text-muted)' }}>PII / Bank Redaction Filter:</span>
                 <span className="badge badge-pass">ACTIVE ENFORCED</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', background: 'var(--bg-surface-elevated)', borderRadius: 4 }}>
-                <span style={{ color: 'var(--text-muted)' }}>Model Rollback Available:</span>
-                <strong>v4.0.8 (Quarantined Snapshot)</strong>
+              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', background: 'var(--bg-surface-elevated)', borderRadius: 4, gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ color: 'var(--text-muted)' }}>Source Boundary:</span>
+                <strong>Read-only IN4 Standby &amp; SFDC</strong>
               </div>
             </div>
           </div>

@@ -1139,38 +1139,44 @@ export const ExecutiveDashboard: React.FC = () => {
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {[
-                  { title: 'MahaRERA Q2 FY26-27 Form 3 Escrow Audit', date: '15-Oct-2026', daysLeft: 14, lead: 'Neha Singhania', risk: 'CRITICAL' as const },
-                  { title: 'Stella Goregaon JMR RA Bill #09 Site Verification', date: '22-Oct-2026', daysLeft: 21, lead: 'Rohit Kulkarni', risk: 'HIGH' as const },
-                  { title: 'ERP User Segregation of Duties (SoD) Audit', date: '28-Oct-2026', daysLeft: 27, lead: 'Vikram Joshi', risk: 'HIGH' as const },
-                  { title: 'Q3 Board Audit Committee (BAC) Presentation', date: '10-Nov-2026', daysLeft: 40, lead: 'CA Anand Verma', risk: 'MEDIUM' as const }
-                ].map(item => (
-                  <div
-                    key={item.title}
-                    style={{
-                      background: 'var(--bg-surface-elevated)',
-                      border: '1px solid var(--border-subtle)',
-                      borderRadius: 'var(--radius-sm)',
-                      padding: '10px 14px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between'
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontSize: '0.825rem', fontWeight: 600 }}>{item.title}</div>
-                      <div style={{ fontSize: '0.725rem', color: 'var(--text-muted)', marginTop: 2 }}>
-                        Target: {item.date} • Lead: {item.lead}
-                      </div>
-                    </div>
-
-                    <div style={{ textAlign: 'right' }}>
-                      <span className="badge badge-gold" style={{ fontSize: '0.7rem' }}>
-                        In {item.daysLeft} Days
-                      </span>
-                    </div>
+                {engagements.filter(e => e.currentStage !== 'CLOSED').length === 0 ? (
+                  <div style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-sm)', padding: '12px 14px', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                    No upcoming engagements scheduled in your audit scope. Create or schedule an engagement from Audit Plan.
                   </div>
-                ))}
+                ) : (
+                  engagements
+                    .filter(e => e.currentStage !== 'CLOSED')
+                    .slice(0, 4)
+                    .map(item => (
+                      <div
+                        key={item.id}
+                        style={{
+                          background: 'var(--bg-surface-elevated)',
+                          border: '1px solid var(--border-subtle)',
+                          borderRadius: 'var(--radius-sm)',
+                          padding: '10px 14px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 12,
+                          flexWrap: 'wrap'
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontSize: '0.825rem', fontWeight: 600 }}>{item.title}</div>
+                          <div style={{ fontSize: '0.725rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                            Target: {item.plannedEndDate ? new Date(item.plannedEndDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : item.quarter} • Lead: {item.leadAuditor || 'Unassigned'}
+                          </div>
+                        </div>
+
+                        <div style={{ textAlign: 'right' }}>
+                          <span className="badge badge-gold" style={{ fontSize: '0.7rem' }}>
+                            {item.currentStage.replace(/_/g, ' ')}
+                          </span>
+                        </div>
+                      </div>
+                    ))
+                )}
               </div>
             </div>
           </div>
