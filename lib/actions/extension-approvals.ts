@@ -124,7 +124,12 @@ export async function fetchEntityExtensionGovernanceAction(
     }
   }
 
-  const href = `/${entityType === "TICKET" ? "tickets" : entityType === "REQUIREMENT" ? "requirements" : "tasks"}/${entityId}`;
+  const href =
+    entityType === "TICKET"
+      ? `/tickets/${entityId}`
+      : entityType === "REQUIREMENT"
+        ? `/requirements/${entityId}`
+        : `/tasks/${entityId}`;
   const isAdmin = isSA || isModMgr;
 
   const requests: ExtensionRequestItem[] = rows.map((r: any) => {
