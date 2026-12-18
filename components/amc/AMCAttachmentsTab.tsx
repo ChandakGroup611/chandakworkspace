@@ -1,33 +1,26 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { createClient } from "@/utils/supabase/client";
 import { AppButton } from "@/components/ui/AppButton";
 import { toast } from 'react-toastify';
-import { Paperclip, Trash2, Download, Plus, Loader2, FileText, CheckCircle2, Eye, X } from "lucide-react";
+import { Paperclip, Trash2, Download, Plus, Loader2, FileText, Eye, X } from "lucide-react";
 import { AppTable, AppTableHeader, AppTableBody, AppTableRow, AppTableHead, AppTableCell } from "@/components/ui/AppTable";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { formatDate } from "@/components/ui/data";
 import { EmptyState } from "@/components/ui/feedback/States";
+import {
+  deleteAMCAttachment,
+  listAMCAttachments,
+  resolveAMCAttachmentUrl,
+  uploadAMCAttachment,
+  type AMCExistingAttachment,
+} from "@/lib/actions/amc-client";
 
-interface Attachment {
-  id: string;
-  file_name: string;
-  file_url: string;
-  file_type: string;
-  uploaded_at: string;
-  uploaded_by: string;
-  user_master?: {
-    full_name: string;
-  };
-}
-
-export function AMCAttachmentsTab({ amcId, isLightMode }: { amcId: string, isLightMode: boolean }) {
-  const supabase = createClient();
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
+export function AMCAttachmentsTab({ amcId }: { amcId: string; isLightMode?: boolean }) {
+  const [attachments, setAttachments] = useState<AMCExistingAttachment[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
-  const [fileType, setFileType] = useState("MSA");
+  const [fileType, setFileType] = useState("Purchase Order");
   const [fileToUpload, setFileToUpload] = useState<File | null>(null);
 
   useEffect(() => {
@@ -37,17 +30,9 @@ export function AMCAttachmentsTab({ amcId, isLightMode }: { amcId: string, isLig
   const fetchAttachments = async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from("amc_attachments")
-        .select(`
-          *,
-          user_master:uploaded_by(full_name)
-        `)
-        .eq("amc_id", amcId)
-        .order("uploaded_at", { ascending: false });
-
-      if (error) throw error;
-      setAttachments(data || []);
+      const res = await listAMCAttachments(amcId);
+      if (!res.success) throw new Error(res.error || "Failed to fetch attachments");
+      setAttachments(res.attachments);
     } catch (err: any) {
       toast.error("Failed to fetch attachments: " + err.message);
     } finally {
@@ -69,38 +54,16 @@ export function AMCAttachmentsTab({ amcId, isLightMode }: { amcId: string, isLig
 
     setUploading(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("Not authenticated");
-
-      const safeName = fileToUpload.name.replace(/[^a-zA-Z0-9.-]/g, '_');
-      const filePath = `${amcId}/${Date.now()}_${safeName}`;
-
-      // Upload to Storage
-      const { error: storageError } = await supabase.storage
-        .from("amc-attachments")
-        .upload(filePath, fileToUpload);
-
-      if (storageError) throw storageError;
-
-      // Save storage path to database (resolved via signed URLs at view/download time)
-      const { error: dbError } = await supabase.from("amc_attachments").insert([{
-        amc_id: amcId,
-        file_name: fileToUpload.name,
-        file_url: filePath,
-        file_type: fileType,
-        uploaded_by: user.id
-      }]);
-
-      if (dbError) throw dbError;
+      const res = await uploadAMCAttachment(amcId, fileToUpload, fileType);
+      if (!res.success) throw new Error(res.error || "Upload failed");
 
       toast.success("File uploaded successfully");
       setFileToUpload(null);
-      setFileType("MSA");
-      
-      // Clear file input
+      setFileType("Purchase Order");
+
       const fileInput = document.getElementById('file-upload') as HTMLInputElement;
       if (fileInput) fileInput.value = '';
-      
+
       fetchAttachments();
     } catch (err: any) {
       toast.error("Upload failed: " + err.message);
@@ -109,19 +72,15 @@ export function AMCAttachmentsTab({ amcId, isLightMode }: { amcId: string, isLig
     }
   };
 
-  const handleDelete = async (id: string, fileUrl: string) => {
-    if (!(await confirmAction("Are you sure you want to delete this attachment?"))) return;
-    
+  const handleDelete = async (file: AMCExistingAttachment) => {
+    if (!(await confirmAction({ title: `Remove "${file.displayName}"?`, description: "This removes the document from this contract.", confirmLabel: "Remove", tone: "danger" }))) return;
+
     try {
-      // Delete from DB
-      const { error: dbError } = await supabase.from("amc_attachments").delete().eq("id", id);
-      if (dbError) throw dbError;
+      const res = await deleteAMCAttachment({ id: file.id, filePath: file.filePath });
+      if (!res.success) throw new Error(res.error || "Delete failed");
 
       toast.success("Attachment deleted");
       fetchAttachments();
-      
-      // Note: In a robust production environment, you might also want to delete from storage, 
-      // but deleting from DB is sufficient for removing it from the UI.
     } catch (err: any) {
       toast.error("Delete failed: " + err.message);
     }
@@ -145,10 +104,12 @@ export function AMCAttachmentsTab({ amcId, isLightMode }: { amcId: string, isLig
                 onChange={(e) => setFileType(e.target.value)}
                 className="w-full h-10 px-3 rounded-lg text-sm bg-elevated border border-border text-foreground focus:outline-none focus:border-primary"
               >
+                <option value="Purchase Order">Purchase order (PO)</option>
+                <option value="Agreement">Signed agreement</option>
                 <option value="MSA">Master service agreement (MSA)</option>
                 <option value="NDA">Non-disclosure agreement (NDA)</option>
                 <option value="DPA">Data processing agreement (DPA)</option>
-                <option value="Invoice">Invoice / PO</option>
+                <option value="Invoice">Invoice</option>
                 <option value="SOW">Statement of work (SOW)</option>
                 <option value="Other">Other</option>
               </select>
@@ -266,23 +227,23 @@ export function AMCAttachmentsTab({ amcId, isLightMode }: { amcId: string, isLig
                 </AppTableRow>
               ) : (
                 attachments.map((file) => (
-                  <AppTableRow key={file.id} className="border-t border-border hover:bg-sunken transition-colors">
+                  <AppTableRow key={file.filePath} className="border-t border-border hover:bg-sunken transition-colors">
                     <AppTableCell className="p-3 font-medium">
                       <div className="flex items-center gap-2">
                         <FileText className="h-4 w-4 text-accent-soft-text/70 shrink-0" />
-                        <span className="truncate max-w-[200px] block" title={file.file_name}>{file.file_name}</span>
+                        <span className="truncate max-w-[200px] block" title={file.displayName}>{file.displayName}</span>
                       </div>
                     </AppTableCell>
                     <AppTableCell className="p-3 text-xs">
                       <span className="px-2 py-1 rounded bg-surface/50 border border-border">
-                        {file.file_type}
+                        {file.fileType}
                       </span>
                     </AppTableCell>
                     <AppTableCell className="p-3 text-muted text-xs">
-                      {file.user_master?.full_name || 'System'}
+                      {file.uploadedByName || 'System'}
                     </AppTableCell>
                     <AppTableCell className="p-3 text-muted text-xs whitespace-nowrap">
-                      {formatDate(file.uploaded_at)}
+                      {file.uploadedAt ? formatDate(file.uploadedAt) : "—"}
                     </AppTableCell>
                     <AppTableCell className="p-3 text-right">
                       <div className="flex items-center justify-end gap-1">
@@ -291,17 +252,13 @@ export function AMCAttachmentsTab({ amcId, isLightMode }: { amcId: string, isLig
                           size="sm" 
                           onClick={async () => {
                             try {
-                              const marker = "/amc-attachments/";
-                              const raw = file.file_url || "";
-                              const idx = raw.indexOf(marker);
-                              const storagePath = idx !== -1
-                                ? decodeURIComponent(raw.slice(idx + marker.length).split("?")[0])
-                                : raw.replace(/^storage:amc-attachments:/, "");
-                              const { data, error } = await supabase.storage
-                                .from("amc-attachments")
-                                .createSignedUrl(storagePath, 3600);
-                              if (error || !data?.signedUrl) throw error || new Error("Failed to generate preview URL");
-                              window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+                              let url = file.viewUrl;
+                              if (!url) {
+                                const res = await resolveAMCAttachmentUrl(file.filePath, false);
+                                if (!res.success || !res.url) throw new Error(res.error || "File not found");
+                                url = res.url;
+                              }
+                              window.open(url, "_blank", "noopener,noreferrer");
                             } catch (err: any) {
                               toast.error("Could not view attachment: " + (err.message || "File not found"));
                             }
@@ -316,24 +273,18 @@ export function AMCAttachmentsTab({ amcId, isLightMode }: { amcId: string, isLig
                           size="sm" 
                           onClick={async () => {
                             try {
-                              const marker = "/amc-attachments/";
-                              const raw = file.file_url || "";
-                              const idx = raw.indexOf(marker);
-                              const storagePath = idx !== -1
-                                ? decodeURIComponent(raw.slice(idx + marker.length).split("?")[0])
-                                : raw.replace(/^storage:amc-attachments:/, "");
-                              const { data, error } = await supabase.storage
-                                .from("amc-attachments")
-                                .download(storagePath);
-                              if (error || !data) throw error || new Error("Failed to download file");
-                              const blobUrl = URL.createObjectURL(data);
+                              let url = file.downloadUrl;
+                              if (!url) {
+                                const res = await resolveAMCAttachmentUrl(file.filePath, true);
+                                if (!res.success || !res.url) throw new Error(res.error || "File not found");
+                                url = res.url;
+                              }
                               const a = document.createElement("a");
-                              a.href = blobUrl;
-                              a.download = file.file_name;
+                              a.href = url;
+                              a.download = file.displayName;
                               document.body.appendChild(a);
                               a.click();
                               document.body.removeChild(a);
-                              URL.revokeObjectURL(blobUrl);
                             } catch (err: any) {
                               toast.error("Could not download attachment: " + (err.message || "File not found"));
                             }
@@ -346,7 +297,7 @@ export function AMCAttachmentsTab({ amcId, isLightMode }: { amcId: string, isLig
                         <AppButton aria-label="Delete document" 
                           variant="ghost" 
                           size="sm" 
-                          onClick={() => handleDelete(file.id, file.file_url)}
+                          onClick={() => handleDelete(file)}
                           className="text-danger-text hover:text-danger-text hover:bg-danger-soft"
                           title="Delete document"
                         >

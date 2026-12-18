@@ -20,7 +20,7 @@ const othersNote = (rows: AMCHomeRow[]) => {
   for (const r of rows) if (r.currency && r.currency.toUpperCase() !== "INR") m.set(r.currency.toUpperCase(), (m.get(r.currency.toUpperCase()) || 0) + r.amount);
   return Array.from(m.entries()).map(([c, n]) => `+ ${cur(c, n)}`).join(" ");
 };
-const date = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "");
+const date = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "");
 const href = (r: AMCHomeRow) => (r.type === "Subscription" ? `/amc/subscriptions/${r.id}` : `/amc/contracts/${r.id}`);
 
 function DaysChip({ days, pay }: { days: number | null; pay?: boolean }) {

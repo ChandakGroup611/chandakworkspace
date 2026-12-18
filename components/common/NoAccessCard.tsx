@@ -62,7 +62,7 @@ export function NoAccessCard({ moduleCode = "WORKSPACE", reason }: NoAccessCardP
               Request justification (optional):
             </label>
             <AppInput
-              placeholder="e.g. Need access to manage site drawings for Project A"
+              placeholder="e.g. Need access to handle work in this module"
               value={justification}
               onChange={(e) => setJustification(e.target.value)}
             />

@@ -76,21 +76,25 @@ export function AMCRecordFormPage({ kind, id }: { kind: Kind; id?: string }) {
   };
   const onClose = () => go(id && record ? amcRecordHref(record) : section);
 
-  const title = id ? `Edit ${kind === "subscription" ? "subscription" : "AMC contract"}` : `New ${kind === "subscription" ? "subscription" : "AMC contract"}`;
+  const effectiveKind: Kind = record ? (record.contract_type === "Subscription" ? "subscription" : "amc") : kind;
+  const effectiveSection = sectionOf(effectiveKind);
+  const title = id
+    ? `Edit ${effectiveKind === "subscription" ? "subscription" : "AMC contract"}`
+    : `New ${effectiveKind === "subscription" ? "subscription" : "AMC contract"}`;
   const crumbs = [
     { label: "AMC & Subscriptions", href: "/amc" },
-    { label: labelOf(kind), href: section },
+    { label: labelOf(effectiveKind), href: effectiveSection },
     ...(record ? [{ label: record.software_name || "Record", href: amcRecordHref(record) }] : []),
     { label: id ? "Edit" : "New" },
   ];
 
   let body: React.ReactNode;
   if (loading || permsLoading) body = <Loading />;
-  else if (!canAccessForm) body = <NotFound kind={kind} />;
-  else if (id && !record) body = <NotFound kind={kind} />;
+  else if (!canAccessForm) body = <NotFound kind={effectiveKind} />;
+  else if (id && !record) body = <NotFound kind={effectiveKind} />;
   else {
     const common = { variant: "page" as const, isOpen: true, onClose, onSaved, initialRecord: record || null, vendors, departments, users };
-    body = kind === "subscription" ? <SubscriptionContractModal {...common} /> : <AMCContractModal {...common} />;
+    body = effectiveKind === "subscription" ? <SubscriptionContractModal {...common} /> : <AMCContractModal {...common} />;
   }
 
   return (

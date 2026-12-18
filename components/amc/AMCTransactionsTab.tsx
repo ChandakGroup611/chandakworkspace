@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { toast } from "react-toastify";
 import { AppCard } from "@/components/ui/AppCard";
 import { AppButton } from "@/components/ui/AppButton";
@@ -25,7 +25,7 @@ import {
   Layers,
   X
 } from "lucide-react";
-import { saveAMCEntity, deleteAMCEntity } from "@/lib/actions/amc-client";
+import { saveAMCEntity, deleteAMCEntity, uploadAMCAttachment, resolveAMCAttachmentUrl } from "@/lib/actions/amc-client";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import { createClient } from "@/utils/supabase/client";
 import { confirmAction } from "@/components/ui/feedback/confirm";
@@ -51,6 +51,7 @@ export function AMCTransactionsTab({
   solutionLineItems = []
 }: AMCTransactionsTabProps) {
   const supabase = createClient();
+  const formRef = useRef<HTMLDivElement>(null);
   const [transactions, setTransactions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -150,13 +151,11 @@ export function AMCTransactionsTab({
 
       let uploadedFilePath = existingAttachmentPath;
 
-      // Handle file upload if provided
+      // Handle file upload if provided via server-backed endpoint
       if (attachedFile) {
-        const safeName = attachedFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const storagePath = `${amcId}/[TX_${Math.random().toString(36).substring(2, 7)}]_${safeName}`;
-        const { error: uploadErr } = await supabase.storage.from('amc-attachments').upload(storagePath, attachedFile);
-        if (uploadErr) throw uploadErr;
-        uploadedFilePath = storagePath;
+        const upRes = await uploadAMCAttachment(amcId, attachedFile, `${type} Document`, { skipDb: true });
+        if (!upRes.success || !upRes.filePath) throw new Error(upRes.error || "Upload failed");
+        uploadedFilePath = upRes.filePath;
       }
 
       const payload: any = {
@@ -203,11 +202,12 @@ export function AMCTransactionsTab({
     setPoNumber(tx.po_number || "");
     setCost(String(tx.cost || ""));
     setLicensesAdded(String(tx.licenses_added || "0"));
-    setTransactionDate(tx.transaction_date ? new Date(tx.transaction_date).toISOString().split('T')[0] : "");
+    setTransactionDate(tx.transaction_date ? String(tx.transaction_date).slice(0, 10) : "");
     setNotes(tx.notes || "");
     setExchangeRate(String(tx.exchange_rate || "1.0"));
     setExistingAttachmentPath(tx.attachment_file_path || null);
     setAttachedFile(null);
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const handleResetForm = () => {
@@ -311,11 +311,12 @@ export function AMCTransactionsTab({
       </div>
 
       {/* 2. Add / Edit Transaction Form */}
+      <div ref={formRef}>
       <AppCard className="p-6 border border-border bg-surface shadow-sm space-y-4">
         <div className="flex items-center justify-between pb-3 border-b border-border">
           <h4 className="text-base font-semibold text-foreground flex items-center gap-2">
             <Plus className="h-4 w-4 text-accent-soft-text" />
-            {editId ? "Edit Transaction Record" : "Log Mid-Year Transaction"}
+            {editId ? "Edit transaction" : "Log mid-year transaction"}
           </h4>
           {editId && (
             <AppButton type="button" variant="ghost" size="sm" onClick={handleResetForm} className="text-muted hover:text-foreground text-xs">
@@ -479,9 +480,9 @@ export function AMCTransactionsTab({
                         size="sm"
                         onClick={async () => {
                           try {
-                            const { data, error } = await supabase.storage.from('amc-attachments').createSignedUrl(existingAttachmentPath, 3600);
-                            if (error || !data?.signedUrl) throw error || new Error('Failed to generate preview URL');
-                            window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
+                            const res = await resolveAMCAttachmentUrl(existingAttachmentPath, false);
+                            if (!res.success || !res.url) throw new Error(res.error || 'Failed to generate preview URL');
+                            window.open(res.url, '_blank', 'noopener,noreferrer');
                           } catch (err: any) {
                             toast.error('Could not view document: ' + (err.message || 'File not found'));
                           }
@@ -498,16 +499,14 @@ export function AMCTransactionsTab({
                         size="sm"
                         onClick={async () => {
                           try {
-                            const { data, error } = await supabase.storage.from('amc-attachments').download(existingAttachmentPath);
-                            if (error || !data) throw error || new Error('Failed to download document');
-                            const blobUrl = URL.createObjectURL(data);
+                            const res = await resolveAMCAttachmentUrl(existingAttachmentPath, true);
+                            if (!res.success || !res.url) throw new Error(res.error || 'Failed to download document');
                             const a = document.createElement('a');
-                            a.href = blobUrl;
+                            a.href = res.url;
                             a.download = existingAttachmentPath.split('/').pop() || 'document';
                             document.body.appendChild(a);
                             a.click();
                             document.body.removeChild(a);
-                            URL.revokeObjectURL(blobUrl);
                           } catch (err: any) {
                             toast.error('Could not download document: ' + (err.message || 'File not found'));
                           }
@@ -549,6 +548,7 @@ export function AMCTransactionsTab({
           </div>
         </form>
       </AppCard>
+      </div>
 
       {/* 3. Transaction Ledger History */}
       <div className="space-y-4">
@@ -628,9 +628,9 @@ export function AMCTransactionsTab({
                           size="sm" 
                           onClick={async () => {
                             try {
-                              const { data, error } = await supabase.storage.from('amc-attachments').createSignedUrl(tx.attachment_file_path, 3600);
-                              if (error || !data?.signedUrl) throw error || new Error('Failed to generate preview URL');
-                              window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
+                              const res = await resolveAMCAttachmentUrl(tx.attachment_file_path, false);
+                              if (!res.success || !res.url) throw new Error(res.error || 'Failed to generate preview URL');
+                              window.open(res.url, '_blank', 'noopener,noreferrer');
                             } catch (err: any) {
                               toast.error('Could not view document: ' + (err.message || 'File not found'));
                             }
@@ -645,16 +645,14 @@ export function AMCTransactionsTab({
                           size="sm" 
                           onClick={async () => {
                             try {
-                              const { data, error } = await supabase.storage.from('amc-attachments').download(tx.attachment_file_path);
-                              if (error || !data) throw error || new Error('Failed to download document');
-                              const blobUrl = URL.createObjectURL(data);
+                              const res = await resolveAMCAttachmentUrl(tx.attachment_file_path, true);
+                              if (!res.success || !res.url) throw new Error(res.error || 'Failed to download document');
                               const a = document.createElement('a');
-                              a.href = blobUrl;
+                              a.href = res.url;
                               a.download = tx.attachment_file_path.split('/').pop() || 'attachment';
                               document.body.appendChild(a);
                               a.click();
                               document.body.removeChild(a);
-                              URL.revokeObjectURL(blobUrl);
                             } catch (err: any) {
                               toast.error('Could not download document: ' + (err.message || 'File not found'));
                             }

@@ -26,7 +26,7 @@ const money = (n: number, cur?: string) => {
   }
   return `${sym}${v.toLocaleString("en-IN")}`;
 };
-const fmt = (d?: string | null) => (d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—");
+const fmt = (d?: string | null) => (d ? new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—");
 const statusOf = (r: any) => String(r.status || "").toLowerCase();
 
 const TABS: { id: Tab; label: string }[] = [
@@ -197,7 +197,7 @@ export function AMCRegisterTable({
         </label>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-surface">
+      <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface md:block">
         <table className="w-full min-w-[760px] border-collapse text-left">
           <thead>
             <tr className="border-b border-border text-[12.5px] font-semibold text-muted">
@@ -301,6 +301,64 @@ export function AMCRegisterTable({
           </tbody>
         </table>
       </div>
+      <ul className="space-y-2.5 md:hidden">
+        {loading ? (
+          <li className="rounded-xl border border-border bg-surface px-4 py-8 text-center text-[14px] text-muted">Loading…</li>
+        ) : rows.length === 0 ? (
+          <li className="rounded-xl border border-border bg-surface px-4 py-8 text-center text-[14px] text-muted">Nothing matches.</li>
+        ) : (
+          rows.map(({ r, days, pay, payDays }) => {
+            const isSub = r.contract_type === "Subscription";
+            const st = statusOf(r);
+            return (
+              <li key={r.id} data-record-id={r.id} className="rounded-xl border border-border bg-surface p-3.5 shadow-xs space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <Link href={amcRecordHref(r)} className="block truncate text-[15px] font-semibold text-foreground hover:text-primary">
+                      {r.software_name || "Untitled"}
+                    </Link>
+                    <p className="mt-0.5 truncate text-[12.5px] text-muted">
+                      {[vendorName.get(r.vendor_id) || r.provider_name, deptName.get(r.department_id)].filter(Boolean).join(" · ")}
+                    </p>
+                  </div>
+                  <span className={`inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11.5px] font-semibold ${isSub ? "bg-success-soft text-success-text" : "bg-accent-soft text-accent-soft-text"}`}>
+                    {isSub ? "Subscription" : r.contract_type || "AMC"}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
+                  <span className="font-semibold tabular-nums text-foreground">{money(r.cost, r.currency)}</span>
+                  <span className="text-muted">Ends {fmt(r.expiry_date)}{days !== null ? ` (${days < 0 ? `${-days}d ago` : days === 0 ? "today" : `in ${days}d`})` : ""}</span>
+                  {pay && (
+                    <span className={`text-[12.5px] font-semibold ${payDays !== null && payDays < 0 ? "text-danger-text" : "text-muted"}`}>
+                      Due {money(pay.amount, r.currency)}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-3 border-t border-border/60 pt-2 text-[13px] font-semibold">
+                  {canEdit && (
+                    <button type="button" onClick={() => onRenew(r)} className="inline-flex min-h-9 items-center gap-1 text-primary hover:underline">
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Renew
+                    </button>
+                  )}
+                  {canEdit && (
+                    <Link href={amcRecordHref(r, "/edit")} className="inline-flex min-h-9 items-center gap-1 text-primary hover:underline">
+                      <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit
+                    </Link>
+                  )}
+                  <button type="button" onClick={() => onHistory(r.id)} className="inline-flex min-h-9 items-center gap-1 text-primary hover:underline">
+                    <History className="h-3.5 w-3.5" aria-hidden /> History
+                  </button>
+                  {canDelete && (
+                    <button type="button" onClick={() => onDelete(r)} className="ml-auto inline-flex min-h-9 items-center gap-1 text-danger-text hover:underline">
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden /> Delete
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })
+        )}
+      </ul>
       <p className="text-[13px] text-muted">{rows.length} shown · sorted by end date, soonest first</p>
     </div>
   );

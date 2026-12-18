@@ -843,6 +843,9 @@ export default function Sidebar({ isOpenMobile, onCloseMobile }: { isOpenMobile?
               if (isSuperAdmin || tickedDashboards.includes(dashKey)) return item;
               return null;
             }
+            if (item.href === "/amc" && assignedModules.length > 0 && !assignedModules.includes("AMC")) {
+              return null;
+            }
             if (!item.subItems) {
               return checkPerm(item.permission) ? item : null;
             }

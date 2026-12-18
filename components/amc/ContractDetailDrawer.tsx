@@ -144,20 +144,24 @@ export function ContractDetailDrawer({
   return (
     <div className={variant === "page" ? "flex flex-col rounded-xl border border-border bg-surface" : "fixed inset-0 z-[var(--z-modal)] flex flex-col animate-in slide-in-from-bottom-4 duration-300 bg-surface"}>
       {/* Drawer Top Header */}
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-5 py-3.5">
+      <div className="flex flex-wrap shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-5 py-3.5">
         <div className="flex items-center gap-3 min-w-0">
-          <div className={`p-2 rounded-lg border ${
-            isSubscription 
-              ? "bg-warning-soft text-warning-text border-warning-border" 
-              : "bg-primary/10 text-primary border-primary/20"
-          }`}>
-            {isSubscription ? <Zap className="h-5 w-5" /> : <ShieldCheck className="h-5 w-5" />}
-          </div>
+          {variant !== "page" && (
+            <div className={`p-2 rounded-lg border ${
+              isSubscription 
+                ? "bg-warning-soft text-warning-text border-warning-border" 
+                : "bg-primary/10 text-primary border-primary/20"
+            }`}>
+              {isSubscription ? <Zap className="h-5 w-5" /> : <ShieldCheck className="h-5 w-5" />}
+            </div>
+          )}
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h2 className="truncate text-base font-semibold text-heading">
-                {record.software_name}
-              </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              {variant !== "page" && (
+                <h2 className="truncate text-base font-semibold text-heading">
+                  {record.software_name}
+                </h2>
+              )}
               <AppBadge 
                 variant={isSubscription ? "warning" : "accent"} 
                 className="text-[11px] font-semibold"
@@ -171,7 +175,7 @@ export function ContractDetailDrawer({
                 {record.status || "Active"}
               </AppBadge>
             </div>
-            <p className="text-xs text-muted truncate">
+            <p className="mt-0.5 text-xs text-muted truncate">
               {record.po_number ? `PO: ${record.po_number} · ` : ""}
               Valid until: {record.expiry_date ? formatDate(record.expiry_date) : "Open"}
             </p>
@@ -283,13 +287,13 @@ export function ContractDetailDrawer({
         {activeTab === 'Overview' && (
           <div className="space-y-6 max-w-5xl mx-auto">
             {/* Action Bar */}
-            <div className="flex items-center justify-between p-4 rounded-xl border border-border bg-sunken/40">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl border border-border bg-sunken/40">
               <div>
                 <h3 className="text-sm font-semibold text-foreground">
-                  {isSubscription ? "SaaS Subscription Dossier" : "AMC Agreement & Itemwise Transactions"}
+                  {isSubscription ? "Subscription summary" : "Contract summary & line items"}
                 </h3>
                 <p className="text-xs text-muted mt-0.5">
-                  Record loaded in the exact saved state. Click Edit to adjust commercials, line items, or attachments.
+                  Loaded with the latest saved commercials, line items, and documents.
                 </p>
               </div>
               <AppButton
@@ -299,14 +303,14 @@ export function ContractDetailDrawer({
                 leftIcon={<Edit className="h-3.5 w-3.5" />}
                 className="text-xs font-semibold"
               >
-                Edit Record
+                Edit
               </AppButton>
             </div>
 
             {/* Section 1: Identification & Vendor */}
             <AppCard className="p-5 border-border shadow-xs space-y-4">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-muted flex items-center gap-2">
-                <Building2 className="h-4 w-4 text-theme-icon" /> 1. Provider & Identification
+              <h4 className="text-[13px] font-semibold text-heading flex items-center gap-2">
+                <Building2 className="h-4 w-4 text-theme-icon" /> Provider & identification
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                 <div>
@@ -366,8 +370,8 @@ export function ContractDetailDrawer({
 
             {/* Section 2: Commercial Terms & Dates */}
             <AppCard className="p-5 border-border shadow-xs space-y-4">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-muted flex items-center gap-2">
-                <DollarSign className="h-4 w-4 text-theme-icon" /> 2. Commercials & Timeline
+              <h4 className="text-[13px] font-semibold text-heading flex items-center gap-2">
+                <DollarSign className="h-4 w-4 text-theme-icon" /> Commercials & timeline
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
                 <div>
@@ -412,9 +416,9 @@ export function ContractDetailDrawer({
             {/* Section 3: Itemwise Solution Transactions (Created in AMC modal) */}
             {!isSubscription && (
               <AppCard className="p-5 border-border shadow-xs space-y-4">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-muted flex items-center gap-2">
-                    <Boxes className="h-4 w-4 text-theme-icon" /> 3. Itemwise Solution Breakdown ({lineItems.length} Line Items)
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-[13px] font-semibold text-heading flex items-center gap-2">
+                    <Boxes className="h-4 w-4 text-theme-icon" /> Itemwise breakdown ({lineItems.length} items)
                   </h4>
                   {record.is_line_item_wise && (
                     <AppBadge variant="accent" className="text-[11px]">Line-Item Wise Pricing Active</AppBadge>
@@ -462,8 +466,8 @@ export function ContractDetailDrawer({
             {/* Section 4: Payment Milestones */}
             {paymentMilestones.length > 0 && (
               <AppCard className="p-5 border-border shadow-xs space-y-4">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted flex items-center gap-2">
-                  <CreditCard className="h-4 w-4 text-theme-icon" /> 4. Payment Schedule Milestones ({paymentMilestones.length})
+                <h4 className="text-[13px] font-semibold text-heading flex items-center gap-2">
+                  <CreditCard className="h-4 w-4 text-theme-icon" /> Payment schedule milestones ({paymentMilestones.length})
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {paymentMilestones.map((m: any, idx: number) => (
@@ -488,8 +492,8 @@ export function ContractDetailDrawer({
 
             {/* Section 5: SLAs & Operational Notes */}
             <AppCard className="p-5 border-border shadow-xs space-y-3">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-muted flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 text-theme-icon" /> Service Level Agreements & Notes
+              <h4 className="text-[13px] font-semibold text-heading flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-theme-icon" /> Service level agreements & notes
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                 <div>
@@ -518,14 +522,11 @@ export function ContractDetailDrawer({
                 </div>
               )}
             </AppCard>
+            <section aria-label="Spend over the years" className="pt-2">
+              <h3 className="mb-3 text-[15px] font-semibold text-heading">Spend over the years</h3>
+              <AMCTCOSpendHistoryTab amcId={record.id} isLightMode={isLightMode} currency={record.currency || "INR"} record={record} onRefresh={onRefresh} />
+            </section>
           </div>
-        )}
-
-        {activeTab === 'Overview' && (
-          <section aria-label="Spend over the years" className="mt-6">
-            <h3 className="mb-3 text-[15px] font-semibold text-heading">Spend over the years</h3>
-            <AMCTCOSpendHistoryTab amcId={record.id} isLightMode={isLightMode} currency={record.currency || "INR"} record={record} onRefresh={onRefresh} />
-          </section>
         )}
 
         {activeTab === 'Implementation' && (
@@ -552,7 +553,11 @@ export function ContractDetailDrawer({
           <AMCTransactionsTab 
             amcId={record.id} 
             isLightMode={isLightMode} 
-            onUpdate={onRefresh} 
+            onUpdate={onRefresh}
+            currency={record.currency || "INR"}
+            baseContractCost={cost}
+            baseLicenses={record.total_licenses || 0}
+            solutionLineItems={lineItems}
           />
         )}
 

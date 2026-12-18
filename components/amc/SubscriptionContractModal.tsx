@@ -19,6 +19,7 @@ import {
   Eye,
   Download,
   FileText,
+  Trash2,
   ArrowRight,
   ArrowLeft
 } from "lucide-react";
@@ -26,10 +27,23 @@ import { AppCard } from "@/components/ui/AppCard";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppInput } from "@/components/ui/AppInput";
 import { AppBadge } from "@/components/ui/AppBadge";
-import { createClient } from "@/utils/supabase/client";
-import { saveAMCEntity } from "@/lib/actions/amc-client";
+import { confirmAction } from "@/components/ui/feedback/confirm";
+import {
+  deleteAMCAttachment,
+  listAMCAttachments,
+  resolveAMCAttachmentUrl,
+  saveAMCEntity,
+  uploadAMCAttachment,
+  type AMCExistingAttachment,
+} from "@/lib/actions/amc-client";
 import { toast } from "react-toastify";
 import { cn } from "@/lib/utils";
+
+const toDateStr = (val: unknown): string => {
+  if (!val) return "";
+  const s = String(val).trim();
+  return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : "";
+};
 
 interface AttachmentEntry {
   id: string;
@@ -61,7 +75,6 @@ export function SubscriptionContractModal({
   departments,
   users
 }: SubscriptionContractModalProps) {
-  const supabase = createClient();
   const [activeStep, setActiveStep] = useState<SubModalStep>("details");
   // On the full-page form (/new, /edit) every section shows at once, with a live summary.
   const onePage = variant === "page";
@@ -95,13 +108,15 @@ export function SubscriptionContractModal({
 
   // Attachments
   const [attachments, setAttachments] = useState<AttachmentEntry[]>([]);
-  const [existingAttachments, setExistingAttachments] = useState<any[]>([]);
+  const [existingAttachments, setExistingAttachments] = useState<AMCExistingAttachment[]>([]);
+  const [loadingAttachments, setLoadingAttachments] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Populate when editing
   useEffect(() => {
+    let active = true;
     if (initialRecord) {
       setSoftwareName(initialRecord.software_name || "");
       setVendorId(initialRecord.vendor_id || "");
@@ -111,8 +126,8 @@ export function SubscriptionContractModal({
       setBillingFrequency(initialRecord.billing_frequency || "Yearly");
       setTotalCost(initialRecord.cost !== null && initialRecord.cost !== undefined ? String(initialRecord.cost) : "");
       setCurrency(initialRecord.currency || "INR");
-      setPurchaseDate(initialRecord.purchase_date || "");
-      setExpiryDate(initialRecord.expiry_date || "");
+      setPurchaseDate(toDateStr(initialRecord.purchase_date));
+      setExpiryDate(toDateStr(initialRecord.expiry_date));
       setAutoRenewal(!!initialRecord.auto_renewal);
       setNotifyBeforeDays(initialRecord.notify_before_days ? String(initialRecord.notify_before_days) : "30");
       setTotalLicenses(initialRecord.total_licenses !== null && initialRecord.total_licenses !== undefined ? String(initialRecord.total_licenses) : "");
@@ -123,12 +138,20 @@ export function SubscriptionContractModal({
       setDpaSigned(!!initialRecord.dpa_signed);
       setNotes(initialRecord.notes || "");
 
-      // Fetch existing files
+      // Clear staged uploads and fetch authoritative attachment list from server
+      setAttachments([]);
       if (initialRecord.id) {
-        supabase.storage
-          .from("amc-attachments")
-          .list(initialRecord.id)
-          .then(({ data }) => setExistingAttachments(data || []));
+        setLoadingAttachments(true);
+        listAMCAttachments(initialRecord.id)
+          .then((res) => {
+            if (!active) return;
+            setExistingAttachments(res.success ? res.attachments : []);
+          })
+          .finally(() => {
+            if (active) setLoadingAttachments(false);
+          });
+      } else {
+        setExistingAttachments([]);
       }
     } else {
       // Defaults for new subscription
@@ -156,10 +179,14 @@ export function SubscriptionContractModal({
         { id: "2", docName: "Agreement", file: null }
       ]);
       setExistingAttachments([]);
+      setLoadingAttachments(false);
     }
     setActiveStep("details");
     setErrorMsg(null);
-  }, [initialRecord, isOpen, supabase]);
+    return () => {
+      active = false;
+    };
+  }, [initialRecord, isOpen]);
 
   if (!isOpen) return null;
 
@@ -188,35 +215,82 @@ export function SubscriptionContractModal({
     );
   };
 
-  // Preview existing file
-  const handleViewExistingAttachment = async (fileName: string) => {
+  // Preview / download / delete existing file via signed URLs
+  const handleViewExistingAttachment = async (file: AMCExistingAttachment) => {
     try {
-      const filePath = initialRecord?.id ? `${initialRecord.id}/${fileName}` : fileName;
-      const { data, error } = await supabase.storage.from("amc-attachments").createSignedUrl(filePath, 3600);
-      if (error || !data?.signedUrl) throw error || new Error("Failed to get preview URL");
-      window.open(data.signedUrl, "_blank");
+      let url = file.viewUrl;
+      if (!url) {
+        const res = await resolveAMCAttachmentUrl(file.filePath, false);
+        if (!res.success || !res.url) throw new Error(res.error || "Failed to get preview URL");
+        url = res.url;
+      }
+      window.open(url, "_blank", "noopener,noreferrer");
     } catch (err: any) {
       toast.error("Could not open attachment: " + (err.message || "File not found"));
     }
   };
 
-  const handleDownloadExistingAttachment = async (fileName: string) => {
+  const handleDownloadExistingAttachment = async (file: AMCExistingAttachment) => {
     try {
-      const filePath = initialRecord?.id ? `${initialRecord.id}/${fileName}` : fileName;
-      const { data, error } = await supabase.storage.from("amc-attachments").download(filePath);
-      if (error || !data) throw error || new Error("Failed to download file");
-      const blobUrl = URL.createObjectURL(data);
+      let url = file.downloadUrl;
+      if (!url) {
+        const res = await resolveAMCAttachmentUrl(file.filePath, true);
+        if (!res.success || !res.url) throw new Error(res.error || "Failed to download file");
+        url = res.url;
+      }
       const a = document.createElement("a");
-      a.href = blobUrl;
-      a.download = fileName;
+      a.href = url;
+      a.download = file.displayName || file.name;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      URL.revokeObjectURL(blobUrl);
     } catch (err: any) {
       toast.error("Could not download attachment: " + (err.message || "File not found"));
     }
   };
+
+  const handleDeleteExistingAttachment = async (file: AMCExistingAttachment) => {
+    const ok = await confirmAction({
+      title: `Remove "${file.displayName || file.name}"?`,
+      description: "This removes the document from this subscription.",
+      confirmLabel: "Remove",
+      tone: "danger",
+    });
+    if (!ok) return;
+    const res = await deleteAMCAttachment({ id: file.id, filePath: file.filePath });
+    if (!res.success) {
+      toast.error(res.error || "Could not remove document.");
+      return;
+    }
+    setExistingAttachments((prev) => prev.filter((x) => x.filePath !== file.filePath));
+    toast.success("Document removed.");
+  };
+
+  const handleViewStagedFile = (file: File) => {
+    const url = URL.createObjectURL(file);
+    window.open(url, "_blank", "noopener,noreferrer");
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+
+  const handleDownloadStagedFile = (file: File) => {
+    const url = URL.createObjectURL(file);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const isPoDoc = (text: string) => /purchase\s*order|\bpo\b/i.test(text);
+  const isAgreementDoc = (text: string) => /agreement|contract|sign\s*off|invoice|msa|sow/i.test(text);
+  const allDocLabels = [
+    ...attachments.filter((a) => a.file).flatMap((a) => [a.docName, a.file?.name || ""]),
+    ...existingAttachments.flatMap((f) => [f.fileType, f.name, f.displayName]),
+  ];
+  const hasPoDoc = allDocLabels.some(isPoDoc);
+  const hasAgreementDoc = allDocLabels.some(isAgreementDoc);
 
   const costNum = parseFloat(totalCost) || 0;
   const totalLicNum = parseInt(totalLicenses) || 0;
@@ -253,25 +327,19 @@ export function SubscriptionContractModal({
       return;
     }
     if (!purchaseDate) {
-      setErrorMsg("Purchase / Start Date is mandatory.");
+      setErrorMsg("Purchase / start date is required.");
+      setActiveStep("billing");
+      return;
+    }
+    if (expiryDate && expiryDate < purchaseDate) {
+      setErrorMsg("Next renewal / expiry date cannot be before start date.");
       setActiveStep("billing");
       return;
     }
 
-    // Attachment validation (PO and Agreement)
-    const isPoDoc = (type: string) => /purchase\s*order|po\b/i.test(type);
-    const isAgreementDoc = (type: string) => /agreement|contract|sign\s*off|invoice/i.test(type);
-
-    const allDocs = [
-      ...attachments.filter(a => a.file).map(a => a.docName),
-      ...existingAttachments.map(f => f.name)
-    ];
-
-    const hasPo = allDocs.some(isPoDoc);
-    const hasAgreement = allDocs.some(isAgreementDoc);
-
-    if (!hasPo || !hasAgreement) {
-      setErrorMsg("Both Purchase Order (PO) and Agreement / Invoice documents are mandatory.");
+    // PO and Agreement/Invoice are required when creating a new subscription; edits to saved subscriptions never get blocked on legacy docs.
+    if (!initialRecord?.id && (!hasPoDoc || !hasAgreementDoc)) {
+      setErrorMsg("Upload both Purchase Order (PO) and Agreement / Invoice documents.");
       setActiveStep("compliance");
       return;
     }
@@ -313,15 +381,13 @@ export function SubscriptionContractModal({
         recordId = res.data?.id;
       }
 
-      // Upload newly staged files
+      // Upload newly staged files via unified /api/amc/attachments (writes both Storage & amc_attachments)
       if (recordId && attachments.length > 0) {
         for (const entry of attachments) {
           if (!entry.file) continue;
-          const safeName = (entry.docName || "Document").replace(/[^a-zA-Z0-9 -]/g, "");
-          const fileName = `${recordId}/[HEAD_${safeName}]_${Math.random().toString(36).substring(2, 8)}_${entry.file.name}`;
-          const { error: upErr } = await supabase.storage.from("amc-attachments").upload(fileName, entry.file);
-          if (upErr) {
-            toast.warning(`Subscription saved, but upload failed for ${entry.file.name}: ${upErr.message}`);
+          const upRes = await uploadAMCAttachment(recordId, entry.file, entry.docName || "Contract Document");
+          if (!upRes.success) {
+            toast.warning(`Subscription saved, but upload failed for ${entry.file.name}: ${upRes.error}`);
           }
         }
       }
@@ -711,69 +777,101 @@ export function SubscriptionContractModal({
 
               {/* Attachments Section */}
               <div className="mt-4 pt-3 border-t border-border/40 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-foreground">Mandatory Documents (PO & Agreement / Invoice)</span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-foreground">
+                    {initialRecord ? "Subscription documents" : "Mandatory documents (PO & Agreement / Invoice)"}
+                  </span>
                   <AppButton
                     type="button"
                     variant="outline"
                     size="sm"
                     onClick={handleAddAttachment}
                     leftIcon={<Paperclip className="h-3 w-3" />}
-                    className="h-7 text-xs"
+                    className="h-8 text-xs"
                   >
-                    Add File
+                    Add file
                   </AppButton>
                 </div>
 
+                {initialRecord?.id && !loadingAttachments && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="text-muted">Upload new or review existing Purchase Order and Agreement / Invoice files.</span>
+                    <AppBadge variant={hasPoDoc && hasAgreementDoc ? "success" : "warning"}>
+                      {hasPoDoc && hasAgreementDoc ? "PO & Agreement on file" : "PO or Agreement missing"}
+                    </AppBadge>
+                  </div>
+                )}
+
                 <div className="space-y-2">
                   {attachments.map((entry) => (
-                    <div key={entry.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface p-2.5">
-                      <input
-                        type="text"
-                        placeholder="Document Title (e.g. Purchase Order, Invoice)"
-                        value={entry.docName}
-                        onChange={(e) => handleDocNameChange(entry.id, e.target.value)}
-                        className="h-8 flex-1 rounded border border-border bg-surface px-2.5 text-xs text-foreground min-w-[160px]"
-                      />
-                      <input
-                        type="file"
-                        onChange={(e) => handleFileChange(entry.id, e.target.files?.[0] || null)}
-                        className="w-full min-w-0 max-w-full text-xs text-muted file:mr-2 file:h-7 file:rounded file:border-0 file:bg-sunken file:px-2.5 file:text-xs file:font-semibold file:text-foreground"
-                      />
-                      {attachments.length > 2 && (
-                        <AppButton
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          onClick={() => handleRemoveAttachment(entry.id)}
-                          className="text-muted hover:text-danger-text"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </AppButton>
+                    <div key={entry.id} className="space-y-2 rounded-lg border border-border bg-surface p-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          placeholder="Document title (e.g. Purchase Order, Invoice)"
+                          value={entry.docName}
+                          onChange={(e) => handleDocNameChange(entry.id, e.target.value)}
+                          className="h-8 flex-1 rounded border border-border bg-surface px-2.5 text-xs text-foreground min-w-[160px]"
+                        />
+                        <input
+                          type="file"
+                          onChange={(e) => handleFileChange(entry.id, e.target.files?.[0] || null)}
+                          className="w-full sm:w-auto min-w-0 max-w-full flex-1 text-xs text-muted file:mr-2 file:h-7 file:rounded file:border-0 file:bg-sunken file:px-2.5 file:text-xs file:font-semibold file:text-foreground"
+                        />
+                        {(Boolean(initialRecord) || attachments.length > 2) && (
+                          <AppButton
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Remove document row"
+                            onClick={() => handleRemoveAttachment(entry.id)}
+                            className="text-muted hover:text-danger-text"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </AppButton>
+                        )}
+                      </div>
+                      {entry.file && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-sunken/50 px-2.5 py-1.5 text-xs">
+                          <span className="truncate font-medium text-foreground">
+                            {entry.file.name} ({(entry.file.size / 1024).toFixed(1)} KB · ready to upload)
+                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <AppButton type="button" variant="outline" size="sm" onClick={() => handleViewStagedFile(entry.file!)} leftIcon={<Eye className="h-3 w-3" />} className="h-6 px-2 text-[11px]">
+                              View
+                            </AppButton>
+                            <AppButton type="button" variant="ghost" size="sm" onClick={() => handleDownloadStagedFile(entry.file!)} leftIcon={<Download className="h-3 w-3" />} className="h-6 px-2 text-[11px]">
+                              Download
+                            </AppButton>
+                          </div>
+                        </div>
                       )}
                     </div>
                   ))}
                 </div>
 
-                {/* Existing Attachments with View & Download */}
-                {existingAttachments.length > 0 && (
+                {/* Existing Attachments with View, Download & Delete */}
+                {loadingAttachments ? (
+                  <p className="pt-2 text-xs text-muted">Loading uploaded documents…</p>
+                ) : existingAttachments.length > 0 && (
                   <div className="mt-3 pt-2">
-                    <span className="text-[11.5px] font-semibold text-foreground block mb-2">Existing Uploaded Documents:</span>
+                    <span className="text-[11.5px] font-semibold text-foreground block mb-2">Uploaded documents ({existingAttachments.length})</span>
                     <div className="space-y-2">
-                      {existingAttachments.map((file, idx) => (
-                        <div key={idx} className="flex items-center justify-between p-2 rounded-lg border border-border bg-surface text-xs">
-                          <div className="flex items-center gap-2 truncate">
+                      {existingAttachments.map((file) => (
+                        <div key={file.filePath} className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg border border-border bg-surface text-xs">
+                          <div className="flex items-center gap-2 min-w-0 flex-1">
                             <FileText className="h-4 w-4 text-warning-text shrink-0" />
-                            <span className="font-mono truncate">{file.name}</span>
+                            <AppBadge variant="neutral" className="shrink-0 text-[10.5px]">{file.fileType}</AppBadge>
+                            <span className="truncate font-medium text-foreground">{file.displayName}</span>
                           </div>
                           <div className="flex items-center gap-1 shrink-0">
                             <AppButton
                               type="button"
                               variant="outline"
                               size="sm"
-                              onClick={() => handleViewExistingAttachment(file.name)}
+                              onClick={() => handleViewExistingAttachment(file)}
                               leftIcon={<Eye className="h-3 w-3" />}
-                              className="h-6 px-2 text-[11px]"
+                              className="h-7 px-2 text-[11px]"
                             >
                               View
                             </AppButton>
@@ -781,11 +879,21 @@ export function SubscriptionContractModal({
                               type="button"
                               variant="ghost"
                               size="sm"
-                              onClick={() => handleDownloadExistingAttachment(file.name)}
+                              onClick={() => handleDownloadExistingAttachment(file)}
                               leftIcon={<Download className="h-3 w-3" />}
-                              className="h-6 px-2 text-[11px]"
+                              className="h-7 px-2 text-[11px]"
                             >
                               Download
+                            </AppButton>
+                            <AppButton
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Remove ${file.displayName}`}
+                              onClick={() => handleDeleteExistingAttachment(file)}
+                              className="h-7 w-7 text-danger-text hover:bg-danger/10"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
                             </AppButton>
                           </div>
                         </div>
@@ -807,7 +915,7 @@ export function SubscriptionContractModal({
           )}
 
           {/* Modal Footer */}
-          <div className={cn("flex items-center justify-between gap-3 pt-4 border-t border-border bg-surface", onePage && "sticky bottom-0 -mx-6 -mb-6 px-6 py-4 rounded-b-xl bg-surface z-10 shadow-xs")}>
+          <div className={cn("flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-border bg-surface", onePage && "sticky bottom-0 -mx-6 -mb-6 px-6 py-4 rounded-b-xl bg-surface z-10 shadow-xs")}>
             <div>
               {!onePage && activeStep !== "details" ? (
                 <AppButton

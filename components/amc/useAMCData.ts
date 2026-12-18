@@ -2,15 +2,13 @@
 
 /**
  * Shared data for every AMC page (dashboard, contracts, subscriptions, record pages).
- * Moved out of the old single-page app/amc/page.tsx so each section can be its own route.
+ * Reads through authenticated /api/amc so RLS & soft-delete filtering are consistent.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "react-toastify";
-import { createClient } from "@/utils/supabase/client";
-import { fetchModuleScopedUsersAction } from "@/lib/actions/module-users";
+import { fetchAMCData } from "@/lib/actions/amc-client";
 
 export function useAMCData() {
-  const supabase = useMemo(() => createClient(), []);
   const [records, setRecords] = useState<any[]>([]);
   const [vendors, setVendors] = useState<any[]>([]);
   const [departments, setDepartments] = useState<any[]>([]);
@@ -20,39 +18,23 @@ export function useAMCData() {
   const fetchRecords = useCallback(async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase.from("software_amc").select("*").order("created_at", { ascending: false });
-      if (error) throw error;
-      setRecords(data || []);
+      const data = await fetchAMCData();
+      if (!data?.success) throw new Error(data?.error || "Failed to load AMC records");
+      setRecords(data.records || []);
+      if (Array.isArray(data.vendors)) setVendors(data.vendors);
+      if (Array.isArray(data.departments)) setDepartments(data.departments);
+      if (Array.isArray(data.users)) setUsers(data.users);
     } catch (err: any) {
       console.error("Error loading contracts:", err);
       toast.error("Failed to load contracts: " + (err.message || "Network error"));
     } finally {
       setLoading(false);
     }
-  }, [supabase]);
-
-  const fetchDependencies = useCallback(async () => {
-    try {
-      const [vRes, dRes, uRes] = await Promise.all([
-        // vendor_master columns are name / contact_email / contact_name / tax_gstin / tax_pan; aliased to the names the AMC screens use
-        supabase.from("vendor_master").select("id, vendor_name:name, email:contact_email, phone, contact_person:contact_name, gst_number:tax_gstin, pan_number:tax_pan").order("name"),
-        supabase.from("departments").select("id, name").order("name"),
-        fetchModuleScopedUsersAction("AMC"),
-      ]);
-      if (vRes.error) console.error("Error loading vendors:", vRes.error);
-      if (dRes.error) console.error("Error loading departments:", dRes.error);
-      if (vRes.data) setVendors(vRes.data);
-      if (dRes.data) setDepartments(dRes.data);
-      if (uRes.success) setUsers(uRes.users);
-    } catch (err) {
-      console.error("Error fetching dependencies:", err);
-    }
-  }, [supabase]);
+  }, []);
 
   useEffect(() => {
     fetchRecords();
-    fetchDependencies();
-  }, [fetchRecords, fetchDependencies]);
+  }, [fetchRecords]);
 
   return { records, vendors, departments, users, loading, fetchRecords };
 }

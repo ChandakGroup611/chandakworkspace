@@ -78,8 +78,8 @@ export function AMCRegisterPage({ kind }: { kind: "amc" | "subscription" | "all"
         onRenew={(rec: any) => setRenewRecord(rec)}
         onHistory={(id: string) => setHistoryRecordId(id)}
         onDelete={(rec: any) => setDeleteCandidate(rec)}
-        canEdit
-        canDelete={hasPermission("AMC_DELETE")}
+        canEdit={hasPermission("SUPER_ADMIN") || hasPermission("AMC_EDIT") || hasPermission("AMC_UPDATE") || hasPermission("AMC_MANAGE")}
+        canDelete={hasPermission("SUPER_ADMIN") || hasPermission("AMC_DELETE") || hasPermission("AMC_MANAGE")}
       />
 
       {renewRecord && (
