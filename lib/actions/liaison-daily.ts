@@ -42,6 +42,10 @@ import {
   resolveLiaisonExtensionGovernance,
   type ExtensionGovernanceResolution,
 } from "@/lib/liaison/schedule-rules";
+import {
+  syncLiaisonStageScheduleFromTaskExtension,
+  syncLiaisonStageStatusFromTask,
+} from "@/lib/liaison/stage-sync";
 
 type Result<T = undefined> = { success: true; data: T } | { success: false; error: string };
 const ok = <T,>(data: T): Result<T> => ({ success: true, data });
@@ -1300,6 +1304,20 @@ export async function updateDailyTrackerStatus(
         actor_role: ctx.roleName,
         source: "Web",
       });
+
+      if (task.stage_id) {
+        const syncedStage = await syncLiaisonStageStatusFromTask(ctx, {
+          id: targetTaskId,
+          stage_id: String(task.stage_id),
+          status: statusName,
+          status_category: statusRow.category ? String(statusRow.category) : null,
+          reviewer_id: task.reviewer_id ? String(task.reviewer_id) : null,
+        });
+        if (syncedStage) {
+          revalidatePath(`/liaison/cases/${syncedStage.case_id}`);
+          revalidatePath("/liaison/milestones");
+        }
+      }
     }
 
     if (logRow) {
@@ -1650,6 +1668,21 @@ export async function requestLiaisonDateExtension(input: {
       actor_role: ctx.roleName,
       source: "Web",
     });
+    const stageExt = await syncLiaisonStageScheduleFromTaskExtension(ctx, {
+      taskId: String(task.id),
+      stageId: task.stage_id ? String(task.stage_id) : null,
+      extStart: ext.extended_start_date,
+      extEnd: ext.extended_end_date,
+      origStart: ext.original_start_date,
+      origEnd: ext.original_end_date,
+      extDays: ext.extended_days,
+      extCount: ext.extension_count,
+      reason,
+    });
+    if (stageExt.case_id) {
+      revalidatePath(`/liaison/cases/${stageExt.case_id}`);
+      revalidatePath("/liaison/milestones");
+    }
     revalidatePath("/liaison/daily-tracker");
     revalidatePath("/liaison/tasks");
     return ok({ request_id: "direct", auto_approved: true });
@@ -2246,6 +2279,22 @@ export async function decideWorkflowApprovalRequest(
       actor_role: ctx.roleName,
       source: "Web",
     });
+
+    const stageExt = await syncLiaisonStageScheduleFromTaskExtension(ctx, {
+      taskId: String(reqRow.task_id),
+      stageId: reqRow.stage_id ? String(reqRow.stage_id) : null,
+      extStart,
+      extEnd,
+      origStart,
+      origEnd,
+      extDays,
+      extCount: nextCount,
+      reason: reqRow.reason || cleanNote || null,
+    });
+    if (stageExt.case_id) {
+      revalidatePath(`/liaison/cases/${stageExt.case_id}`);
+      revalidatePath("/liaison/milestones");
+    }
   } else if (reqType === "DAILY_SIGNOFF") {
     const logIds = Array.isArray(payload.daily_log_ids) ? (payload.daily_log_ids as string[]) : [];
     if (logIds.length) {
@@ -2838,6 +2887,20 @@ export async function quickLogOpenTasksBatch(
         actor_role: ctx.roleName,
         source: "Web",
       });
+
+      if (t.stage_id) {
+        const syncedStage = await syncLiaisonStageStatusFromTask(ctx, {
+          id: String(t.id),
+          stage_id: String(t.stage_id),
+          status: statusName,
+          status_category: statusObj?.category ? String(statusObj.category) : null,
+          reviewer_id: t.reviewer_id ? String(t.reviewer_id) : null,
+        });
+        if (syncedStage) {
+          revalidatePath(`/liaison/cases/${syncedStage.case_id}`);
+          revalidatePath("/liaison/milestones");
+        }
+      }
     }
     alreadyLogged.add(String(t.id));
     logged += 1;

@@ -23,6 +23,13 @@ import { loadCaseRows, type CaseRow } from "@/lib/liaison/case-rows";
 import { readExtendedSettingsRaw } from "@/lib/actions/liaison-daily";
 import { processStageBoundaryGovernance } from "@/lib/liaison/extension-workflow";
 import {
+  findOpenStageDependencies,
+  rescheduleLiaisonDependents,
+  syncDailyLogsFromTaskUpdate,
+  syncLiaisonMilestoneTargetDates,
+  syncLiaisonStageStatusFromTask,
+} from "@/lib/liaison/stage-sync";
+import {
   addCalendarDays,
   computeInclusiveDurationDays,
   computeInclusiveEndDate,
@@ -1199,11 +1206,13 @@ export async function updateLiaisonTask(id: string, patch: Partial<TaskInput>, r
       update.priority_id = prRow.id;
     }
   }
+  let updatedStatusCategory: string | null = null;
   if (changed.includes("status")) {
     const { data: stRow } = await supabaseAdmin.from("liaison_task_statuses").select("id, name, category").ilike("name", String(values.status)).eq("is_deleted", false).maybeSingle();
     if (stRow) {
       update.status = stRow.name;
       update.status_id = stRow.id;
+      updatedStatusCategory = stRow.category ? String(stRow.category) : null;
     }
     const isDoneCat = values.status === "Done" || stRow?.category === "Done";
     update.completed_at = isDoneCat ? new Date().toISOString() : null;
@@ -1248,9 +1257,18 @@ export async function updateLiaisonTask(id: string, patch: Partial<TaskInput>, r
     await notifyLiaison([merged.reviewer_id], ctx.userId, `Approval needed: T-${current.task_no}`, `"${merged.title}" needs your approval.`, link, "LIAISON_APPROVAL_NEEDED");
   }
 
+  // Mirror edited task fields onto today's / upcoming Daily Tracker snapshots cleanly
+  await syncDailyLogsFromTaskUpdate(ctx.userId, id, {
+    ...(changed.includes("title") && update.title ? { activity_title: String(update.title) } : {}),
+    ...(changed.includes("status") ? { status: String(update.status || values.status), status_id: (update.status_id as string | null | undefined) ?? undefined, completed_at: (update.completed_at as string | null | undefined) ?? null } : {}),
+    ...(changed.includes("priority") ? { priority: String(update.priority || values.priority), priority_id: (update.priority_id as string | null | undefined) ?? undefined } : {}),
+    ...(changed.includes("start_date") ? { start_date: (update.start_date as string | null) ?? null } : {}),
+    ...(changed.includes("due_date") ? { due_date: (update.due_date as string | null) ?? null } : {}),
+  });
+
   const result: TaskUpdateResult = { changed: changed.length };
   if (changed.includes("status") && merged.stage_id) {
-    const moved = await syncStageFromTask(ctx, { id, stage_id: merged.stage_id, status: String(merged.status), reviewer_id: merged.reviewer_id });
+    const moved = await syncStageFromTask(ctx, { id, stage_id: merged.stage_id, status: String(update.status || merged.status), status_category: updatedStatusCategory, reviewer_id: merged.reviewer_id });
     if (moved) result.stage_moved = moved;
   }
   if (turningDone) {
@@ -1266,6 +1284,7 @@ export async function updateLiaisonTask(id: string, patch: Partial<TaskInput>, r
   }
 
   revalidatePath("/liaison");
+  revalidatePath("/liaison/daily-tracker");
   return ok(result);
 }
 
@@ -2184,106 +2203,15 @@ export async function updateLiaisonStage(stageId: string, patch: { status?: stri
 const OUT_OF_ORDER = "Not in order yet.";
 
 async function openDependencies(ids: unknown): Promise<{ id: string; seq: number; name: string }[]> {
-  const list = Array.isArray(ids) ? (ids as string[]).filter(Boolean) : [];
-  if (!list.length) return [];
-  const { data } = await supabaseAdmin.from("liaison_case_stages").select("id, seq, name, status").in("id", list).order("seq");
-  return (data || []).filter((d) => d.status !== "Done" && d.status !== "Skipped").map((d) => ({ id: String(d.id), seq: Number(d.seq), name: String(d.name) }));
+  return findOpenStageDependencies(ids);
 }
 
 /**
  * When a stage ends later than planned, moves the stages that wait on it (and the ones that wait
- * on those) later by the same number of days. A stage never moves earlier. The first plan is kept
- * as the baseline in original_start_date and original_end_date, and each move is written to the
- * case history. Returns how many stages moved.
+ * on those) later by the same number of days. Returns how many stages moved.
  */
 async function rescheduleDependents(ctx: LiaisonContext, caseId: string): Promise<number> {
-  const { data, error } = await supabaseAdmin
-    .from("liaison_case_stages")
-    .select("id, seq, name, status, task_id, planned_start, planned_end, duration_days, actual_end, depends_on_stage_ids, original_start_date, original_end_date, extension_count, pending_boundary_dates")
-    .eq("case_id", caseId)
-    .order("seq");
-  if (error || !data?.length) return 0;
-  const rows = data.map((r) => ({ ...r, depends_on_stage_ids: Array.isArray(r.depends_on_stage_ids) ? (r.depends_on_stage_ids as string[]) : [] }));
-  const byId = new Map(rows.map((r) => [String(r.id), r]));
-  const finish = (r: (typeof rows)[number]): string | null => (r.status === "Skipped" ? null : r.status === "Done" ? r.actual_end || r.planned_end : r.planned_end);
-  const audit: AuditInput[] = [];
-  let moved = 0;
-  // Rule 4 cascading: recompute Predecessor.endDate + 1 day and inclusive End = Start + (duration - 1), handling both shifts & shrinkage.
-  for (let pass = 0; pass < rows.length; pass++) {
-    let changedThisPass = false;
-    for (const r of rows) {
-      if (r.status === "Done" || r.status === "Skipped" || !r.depends_on_stage_ids.length) continue;
-      if (r.pending_boundary_dates) continue;
-      const ends = r.depends_on_stage_ids.map((id) => byId.get(String(id))).filter(Boolean).map((d) => finish(d!)).filter((d): d is string => !!d);
-      if (!ends.length) continue;
-      const earliest = computeStartAfterDate(ends);
-      if (!earliest) continue;
-      const span =
-        r.duration_days && Number(r.duration_days) >= 1
-          ? Number(r.duration_days)
-          : computeInclusiveDurationDays(r.planned_start, r.planned_end);
-      const newEnd = span ? computeInclusiveEndDate(earliest, span) : r.planned_end;
-      if (r.planned_start === earliest && (!newEnd || r.planned_end === newEnd)) continue;
-      const latest = ends.reduce((m, d) => (d > m ? d : m));
-      const update: Record<string, unknown> = {
-        planned_start: earliest,
-        planned_end: newEnd,
-        original_start_date: r.original_start_date || r.planned_start,
-        original_end_date: r.original_end_date || r.planned_end,
-        updated_at: new Date().toISOString(),
-      };
-      if (Number(r.extension_count || 0) > 0 && newEnd) update.extended_end_date = newEnd;
-      const { error: upErr } = await supabaseAdmin.from("liaison_case_stages").update(update).eq("id", r.id);
-      if (upErr) continue;
-      const waitedOn = r.depends_on_stage_ids.map((id) => byId.get(String(id))).filter(Boolean).map((d) => d!.seq).sort((a, b) => a - b);
-      const depReason = `Stage ${waitedOn.join(", ")} ends ${formatTenantDate(latest)}`;
-      audit.push({
-        entity_type: "stage",
-        entity_id: String(r.id),
-        case_id: caseId,
-        action: earliest > (r.planned_start || "") ? "Stage moved later" : "Stage schedule recalculated",
-        field_label: `Stage ${r.seq} · Planned dates`,
-        old_display: `${r.planned_start ? formatTenantDate(r.planned_start) : "—"} to ${r.planned_end ? formatTenantDate(r.planned_end) : "—"}`,
-        new_display: `${formatTenantDate(earliest)} to ${newEnd ? formatTenantDate(newEnd) : "—"}`,
-        reason: depReason,
-      });
-      // Cascade shifted stage dates onto the linked open task unless its dates were manually extended.
-      if (r.task_id && newEnd) {
-        const { data: linkedTask } = await supabaseAdmin
-          .from("liaison_tasks")
-          .select("id, task_no, status, start_date, due_date, extension_count, is_deleted")
-          .eq("id", r.task_id)
-          .maybeSingle();
-        if (linkedTask && !linkedTask.is_deleted && linkedTask.status !== "Done" && Number(linkedTask.extension_count || 0) === 0) {
-          const nextStart = earliest <= newEnd ? earliest : null;
-          if (linkedTask.due_date !== newEnd || linkedTask.start_date !== nextStart) {
-            await supabaseAdmin
-              .from("liaison_tasks")
-              .update({ start_date: nextStart, due_date: newEnd, updated_by: ctx.userId, updated_at: new Date().toISOString() })
-              .eq("id", linkedTask.id);
-            await writeTaskAudit(ctx, linkedTask.id, linkedTask.task_no, [
-              {
-                action: "Due date changed",
-                field_name: "due_date",
-                field_label: "Due date",
-                old_display: formatTenantDate(linkedTask.due_date),
-                new_display: formatTenantDate(newEnd),
-                reason: depReason,
-              },
-            ]);
-          }
-        }
-      }
-      r.planned_start = earliest;
-      r.planned_end = newEnd;
-      moved += 1;
-      changedThisPass = true;
-    }
-    if (!changedThisPass) break;
-  }
-  if (audit.length) await writeAudit(ctx, audit);
-  if (moved) await syncCaseTarget(caseId);
-  return moved;
+  return rescheduleLiaisonDependents(ctx, caseId);
 }
 
 /** Keeps each stage task's depends_on_task_id in sync with its stage's depends_on_stage_ids. */
@@ -2439,30 +2367,7 @@ async function stageCaseContext(ctx: LiaisonContext, caseId: string, perm: Liais
 
 /** Keeps the Milestone's start, end and target dates synced cleanly to its active Stage envelope + baseline. */
 async function syncCaseTarget(caseId: string) {
-  const { data: caseRow } = await supabaseAdmin.from("liaison_cases").select("*").eq("id", caseId).maybeSingle();
-  if (!caseRow || Number((caseRow as any)?.extension_count || 0) > 0) return;
-  const { data: stages } = await supabaseAdmin
-    .from("liaison_case_stages")
-    .select("planned_start, planned_end, status")
-    .eq("case_id", caseId);
-  const env = recalculateMilestoneEnvelope({
-    stages: (stages || []).map((s) => ({ planned_start: s.planned_start, planned_end: s.planned_end, status: s.status })),
-    baselineStart: (caseRow as any).original_start_date || caseRow.start_date,
-    baselineEnd: (caseRow as any).original_end_date || (caseRow as any).end_date || caseRow.target_date,
-  });
-  const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
-  if (env.start_date && env.start_date !== caseRow.start_date) patch.start_date = env.start_date;
-  if (env.end_date) {
-    if (env.end_date !== (caseRow as any).end_date) patch.end_date = env.end_date;
-    if (env.end_date !== caseRow.target_date) patch.target_date = env.end_date;
-  }
-  if (Object.keys(patch).length > 1) {
-    let { error } = await supabaseAdmin.from("liaison_cases").update(patch).eq("id", caseId);
-    if (error && /end_date/.test(error.message) && "end_date" in patch) {
-      delete patch.end_date;
-      await supabaseAdmin.from("liaison_cases").update(patch).eq("id", caseId);
-    }
-  }
+  return syncLiaisonMilestoneTargetDates(caseId);
 }
 
 /** Adds a stage at the end of a case, evaluating Rules 1, 3 & 4 against the immediate Milestone / Sub-Milestone. */
@@ -6147,28 +6052,9 @@ export async function listLiaisonStageApprovals(): Promise<Result<{ mine: StageA
  * the task is done, so the stage is done (signed off by the task's approver when it needs approval).
  * Waits quietly while a stage it depends on is still open.
  */
-async function syncStageFromTask(ctx: LiaisonContext, task: { id: string; stage_id: string | null; status: string; reviewer_id?: string | null }): Promise<{ id: string; seq: number; name: string; status: string } | null> {
-  if (!task.stage_id) return null;
-  const { data: st } = await supabaseAdmin.from("liaison_case_stages").select("*").eq("id", task.stage_id).maybeSingle();
-  if (!st || st.task_id !== task.id || st.status === "Done" || st.status === "Skipped") return null;
-  const to = task.status === "Done" ? "Done" : task.status === "In progress" ? "In progress" : task.status === "Waiting on authority" ? "Waiting on authority" : null;
-  if (!to || to === st.status) return null;
-  if ((to === "Done" || to === "In progress") && (await openDependencies(st.depends_on_stage_ids)).length) return null;
-  const today = todayIST();
-  const update: Record<string, unknown> = { status: to, updated_at: new Date().toISOString() };
-  if (!st.actual_start) update.actual_start = today;
-  if (to === "Done") {
-    update.actual_end = today;
-    if (st.needs_approval && !st.approved_at) {
-      update.approved_by = task.reviewer_id || ctx.userId;
-      update.approved_at = new Date().toISOString();
-    }
-  }
-  const { error } = await supabaseAdmin.from("liaison_case_stages").update(update).eq("id", st.id);
-  if (error) return null;
-  await writeAudit(ctx, [{ entity_type: "stage", entity_id: st.id, case_id: st.case_id, action: "Stage status changed", field_label: `Stage ${st.seq}: ${st.name}`, old_display: st.status, new_display: to, reason: `Its task is ${task.status.toLowerCase()}` }]);
-  if (to === "Done") await rescheduleDependents(ctx, st.case_id);
-  return { id: st.id, seq: st.seq, name: st.name, status: to };
+async function syncStageFromTask(ctx: LiaisonContext, task: { id: string; stage_id: string | null; status: string; status_category?: string | null; reviewer_id?: string | null }): Promise<{ id: string; seq: number; name: string; status: string } | null> {
+  const moved = await syncLiaisonStageStatusFromTask(ctx, task);
+  return moved ? { id: moved.id, seq: moved.seq, name: moved.name, status: moved.status } : null;
 }
 
 export interface TaskMilestoneCard {
