@@ -262,8 +262,8 @@ export function SettingsClient({
                     Up to {selfMaxDaysInput || 2} days: self-approved (unless custom workflow applies). Up to {mgrMaxDaysInput || 10} days: Liaison Manager. Above {mgrMaxDaysInput || 10} days: Management (custom rule based).
                   </p>
                 </div>
-                <div className="flex flex-wrap items-end gap-2">
-                  <label className="space-y-1 text-[12px] text-muted">
+                <div className="flex shrink-0 flex-wrap items-end gap-2.5">
+                  <label className="flex flex-col gap-1 text-[12px] text-muted">
                     <span>Self max (days)</span>
                     <input
                       type="number"
@@ -273,11 +273,11 @@ export function SettingsClient({
                       disabled={!canEdit || pending}
                       value={selfMaxDaysInput}
                       onChange={(e) => setSelfMaxDaysInput(e.target.value)}
-                      className={`${fieldClass} w-20 text-center tabular-nums`}
+                      className={`${fieldClass.replace("w-full", "w-20")} text-center tabular-nums`}
                       aria-label="Self approval max days"
                     />
                   </label>
-                  <label className="space-y-1 text-[12px] text-muted">
+                  <label className="flex flex-col gap-1 text-[12px] text-muted">
                     <span>Manager max (days)</span>
                     <input
                       type="number"
@@ -287,7 +287,7 @@ export function SettingsClient({
                       disabled={!canEdit || pending}
                       value={mgrMaxDaysInput}
                       onChange={(e) => setMgrMaxDaysInput(e.target.value)}
-                      className={`${fieldClass} w-20 text-center tabular-nums`}
+                      className={`${fieldClass.replace("w-full", "w-20")} text-center tabular-nums`}
                       aria-label="Manager approval max days"
                     />
                   </label>

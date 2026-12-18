@@ -477,7 +477,7 @@ export interface UserPerformanceRow {
   ext_days: number;
   first_pass_pct: number;
   daily_log_pct: number;
-  band: "Exceeds" | "On track" | "Needs attention";
+  band: "Exceeds" | "On track" | "Needs attention" | "No data";
   active_tasks: UserPerformanceActiveTask[];
   breakdown: UserPerformanceBreakdownRow[];
 }

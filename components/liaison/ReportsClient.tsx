@@ -168,8 +168,8 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
         <TimelineExplorer timelines={data.timelines} calendar={data.calendar} />
       ) : (
       <>
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface p-2.5 shadow-xs">
-        <label className="relative min-w-0 flex-1 sm:max-w-xs">
+      <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-surface p-2.5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+        <label className="relative block w-full sm:w-64 sm:shrink-0">
           <span className="sr-only">Search report rows</span>
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
           <input
@@ -180,7 +180,7 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
             className="h-10 w-full rounded-md border border-border bg-surface pl-8 pr-3 text-[13.5px] text-foreground focus:border-primary focus:outline-none sm:h-9"
           />
         </label>
-        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-3 gap-y-1">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 sm:justify-end">
           <p className="min-w-0 text-[12.5px] text-muted">{TITLES[tab].note}</p>
           {tab === "stages" && (
             <label className="flex shrink-0 items-center gap-2 whitespace-nowrap text-[13px]">

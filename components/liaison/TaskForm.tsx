@@ -153,16 +153,16 @@ export function TaskForm({
   const personOpts = people.map((p) => ({ id: p.id, label: p.department ? `${p.name} · ${p.department}` : p.name }));
 
   return (
-    <form onSubmit={save} noValidate className="w-full space-y-6 rounded-xl border border-border bg-surface p-5 shadow-sm sm:p-6">
+    <form onSubmit={save} noValidate className="w-full space-y-5 rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
       {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
-      {/* 1. Basic information */}
-      <section className="space-y-4">
-        <div className="border-b border-border pb-3">
-          <h2 className="text-[15px] font-semibold text-heading">1. Basic information</h2>
+      {/* Basic information */}
+      <section className="space-y-3">
+        <div className="border-b border-border pb-2.5">
+          <h2 className="text-[15px] font-semibold text-heading">Basic information</h2>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Title" required className="sm:col-span-2">
+        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-12">
+          <Field label="Title" required className="sm:col-span-2 lg:col-span-6">
             <input
               className={fieldClass}
               value={f.title}
@@ -172,35 +172,42 @@ export function TaskForm({
               autoFocus={!task}
             />
           </Field>
-          <Field label="Task type" required>
+          <Field label="Task type" required className={task ? "lg:col-span-2" : "lg:col-span-3"}>
             {select(f.task_type, (v) => set("task_type", v), plain(TASK_TYPES))}
           </Field>
-          <Field label="Priority" required>
+          <Field label="Priority" required className={task ? "lg:col-span-2" : "lg:col-span-3"}>
             {select(f.priority, (v) => set("priority", v), plain(PRIORITIES))}
           </Field>
           {task && (
-            <Field label="Status">
+            <Field label="Status" className="lg:col-span-2">
               {select(f.status, (v) => set("status", v), plain(statusOpts))}
             </Field>
           )}
-          <Field label="Description" className={task ? "sm:col-span-2 lg:col-span-3" : "sm:col-span-2"}>
+          <Field label="Description" className="sm:col-span-2 lg:col-span-6">
             <textarea
-              className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[76px] py-2`}
+              rows={2}
+              className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[54px] py-1.5`}
               value={f.description || ""}
               onChange={(e) => set("description", e.target.value)}
-              placeholder="What needs to happen, and anything the person visiting should know"
+              placeholder="What needs to happen, and anything the assignee should know"
             />
           </Field>
-          <Field label="Expected outcome" className="sm:col-span-2" hint="What counts as done, e.g. signed acknowledgement of request letter">
-            <input className={fieldClass} value={f.expected_outcome || ""} onChange={(e) => set("expected_outcome", e.target.value)} />
+          <Field label="Expected outcome" className="sm:col-span-2 lg:col-span-6" hint="What counts as done, e.g. signed acknowledgement">
+            <textarea
+              rows={2}
+              className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[54px] py-1.5`}
+              value={f.expected_outcome || ""}
+              onChange={(e) => set("expected_outcome", e.target.value)}
+              placeholder="Signed acknowledgement of request letter"
+            />
           </Field>
         </div>
       </section>
 
-      {/* 2. Location, project & milestone */}
-      <section className="space-y-4 border-t border-border pt-5">
-        <h2 className="text-[15px] font-semibold text-heading">2. Project, milestone &amp; authority</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Project, milestone & authority */}
+      <section className="space-y-3 border-t border-border pt-4">
+        <h2 className="text-[15px] font-semibold text-heading">Project, milestone &amp; authority</h2>
+        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Project" required>
             {select(
               f.project_id,
@@ -254,9 +261,9 @@ export function TaskForm({
         </div>
       </section>
 
-      {/* 3. People */}
-      <section className="space-y-4 border-t border-border pt-5">
-        <h2 className="text-[15px] font-semibold text-heading">3. People &amp; approval</h2>
+      {/* People & approval */}
+      <section className="space-y-3 border-t border-border pt-4">
+        <h2 className="text-[15px] font-semibold text-heading">People &amp; approval</h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Owner" required hint="Only Liaison Tracker users are listed">
             {select(f.owner_id, (v) => set("owner_id", v), personOpts, "Choose an owner")}
@@ -282,9 +289,9 @@ export function TaskForm({
         </div>
       </section>
 
-      {/* 4. Schedule & cost */}
-      <section className="space-y-4 border-t border-border pt-5">
-        <h2 className="text-[15px] font-semibold text-heading">4. Schedule, dependencies &amp; cost</h2>
+      {/* Schedule, dependencies & cost */}
+      <section className="space-y-3 border-t border-border pt-4">
+        <h2 className="text-[15px] font-semibold text-heading">Schedule, dependencies &amp; cost</h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label={isAlreadyExtended ? "Original start date" : "Start date"}>
             <input
@@ -336,9 +343,9 @@ export function TaskForm({
         )}
       </section>
 
-      {/* 5. Checklist, tags & documents */}
-      <section className="space-y-4 border-t border-border pt-5">
-        <h2 className="text-[15px] font-semibold text-heading">5. Checklist, tags &amp; linked documents</h2>
+      {/* Checklist, tags & linked documents */}
+      <section className="space-y-3 border-t border-border pt-4">
+        <h2 className="text-[15px] font-semibold text-heading">Checklist, tags &amp; linked documents</h2>
         <div className="grid gap-4 lg:grid-cols-3">
           <div>
             <p className="mb-1 text-[12px] font-medium text-subtle">Checklist</p>
@@ -362,7 +369,7 @@ export function TaskForm({
             <AddRow
               value={newItem}
               setValue={setNewItem}
-              placeholder="Carry the original request letter and 2 copies"
+              placeholder="Original request + 2 copies"
               onAdd={() => {
                 if (newItem.trim()) {
                   set("checklist", [...f.checklist, { text: newItem.trim(), done: false }]);
@@ -378,7 +385,7 @@ export function TaskForm({
             <AddRow
               value={newTag}
               setValue={setNewTag}
-              placeholder="Rent, Deposit, Follow-up"
+              placeholder="Rent, Deposit"
               onAdd={() => {
                 const t = newTag.trim();
                 if (t && !f.tags.includes(t)) set("tags", [...f.tags, t]);
@@ -393,7 +400,7 @@ export function TaskForm({
             <AddRow
               value={newDoc}
               setValue={setNewDoc}
-              placeholder="Request letter to MHADA, inward no. 4471"
+              placeholder="MHADA letter #4471"
               onAdd={() => {
                 const t = newDoc.trim();
                 if (t && !f.linked_documents.includes(t)) set("linked_documents", [...f.linked_documents, t]);

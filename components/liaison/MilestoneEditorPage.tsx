@@ -985,23 +985,35 @@ export function MilestoneEditorPage({
                           <Field label="Stage name" required className="sm:col-span-2">
                             <input className={bad(!x.name.trim())} aria-invalid={tried && !x.name.trim()} value={x.name} onChange={(e) => setStage(x.key, { name: e.target.value })} placeholder="Submit NOC application to BMC" autoFocus={!x.name} />
                           </Field>
-                          <Field label="Who does it" required hint="Their task is made from this stage.">
-                            <select className={bad(!x.owner_id)} aria-invalid={tried && !x.owner_id} value={x.owner_id} onChange={(e) => setStage(x.key, { owner_id: e.target.value })}>
-                              <option value="">Choose a person</option>
-                              {people.map((p) => (
-                                <option key={p.id} value={p.id}>
-                                  {p.name}
-                                </option>
-                              ))}
-                            </select>
-                          </Field>
-                          <Field label="Task type">
-                            <select className={fieldClass} value={x.task_type} onChange={(e) => setStage(x.key, { task_type: e.target.value })}>
-                              {TASK_TYPES.map((t) => (
-                                <option key={t}>{t}</option>
-                              ))}
-                            </select>
-                          </Field>
+                          <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3">
+                            <Field label="Who does it" required hint="Their task is made from this stage.">
+                              <select className={bad(!x.owner_id)} aria-invalid={tried && !x.owner_id} value={x.owner_id} onChange={(e) => setStage(x.key, { owner_id: e.target.value })}>
+                                <option value="">Choose a person</option>
+                                {people.map((p) => (
+                                  <option key={p.id} value={p.id}>
+                                    {p.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </Field>
+                            <Field label="Task type">
+                              <select className={fieldClass} value={x.task_type} onChange={(e) => setStage(x.key, { task_type: e.target.value })}>
+                                {TASK_TYPES.map((t) => (
+                                  <option key={t}>{t}</option>
+                                ))}
+                              </select>
+                            </Field>
+                            <Field label="Authority">
+                              <select className={fieldClass} value={x.authority_id} onChange={(e) => setStage(x.key, { authority_id: e.target.value })}>
+                                <option value="">No authority</option>
+                                {authorities.map((a) => (
+                                  <option key={a.id} value={a.id}>
+                                    {a.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </Field>
+                          </div>
                           <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3">
                               <Field label="Start date" hint={x.depends_on.length ? "Auto-chained (predecessor end + 1d)" : i === 0 ? "Pre-filled from milestone start" : undefined}>
                               <input
@@ -1111,16 +1123,6 @@ export function MilestoneEditorPage({
                               </InlineAlert>
                             </div>
                           )}
-                          <Field label="Authority" className="sm:col-span-2">
-                            <select className={fieldClass} value={x.authority_id} onChange={(e) => setStage(x.key, { authority_id: e.target.value })}>
-                              <option value="">No authority</option>
-                              {authorities.map((a) => (
-                                <option key={a.id} value={a.id}>
-                                  {a.name}
-                                </option>
-                              ))}
-                            </select>
-                          </Field>
                         </div>
 
                         {i > 0 && (

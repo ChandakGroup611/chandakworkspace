@@ -4,7 +4,7 @@ import React, { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { Calendar, CalendarClock, CheckCircle2, CopyCheck, ListChecks, Pencil, Plus, Search, Send, Zap } from "lucide-react";
+import { CalendarClock, CheckCircle2, CopyCheck, ListChecks, Pencil, Plus, Search, Send, Zap } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -292,83 +292,47 @@ export function DailyTrackerClient({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border bg-surface p-3 shadow-sm">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1 rounded-md border border-border bg-sunken px-2 py-1">
-            <AppButton size="sm" variant="ghost" onClick={() => changeDate(addDaysIso(data.selectedDate, -1))}>
-              Prev
-            </AppButton>
-            <label className="inline-flex items-center gap-1.5 px-1 text-[13px] font-medium text-foreground">
-              <Calendar className="h-3.5 w-3.5 text-muted" aria-hidden />
+      <div className="space-y-2.5 rounded-xl border border-border bg-surface p-3 shadow-sm">
+        <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="inline-flex w-full items-center justify-between gap-1 rounded-md border border-border bg-sunken px-2 py-1 sm:w-auto sm:justify-start">
+              <AppButton size="sm" variant="ghost" onClick={() => changeDate(addDaysIso(data.selectedDate, -1))}>
+                Prev
+              </AppButton>
+              <label className="inline-flex items-center px-1 text-[13px] font-medium text-foreground">
+                <input
+                  type="date"
+                  value={data.selectedDate}
+                  onChange={(e) => changeDate(e.target.value)}
+                  aria-label="Work date"
+                  className="bg-transparent text-[13px] font-medium focus:outline-none"
+                />
+              </label>
+              <AppButton size="sm" variant="ghost" onClick={() => changeDate(addDaysIso(data.selectedDate, 1))}>
+                Next
+              </AppButton>
+              {data.selectedDate !== data.today && (
+                <AppButton size="sm" variant="secondary" onClick={() => changeDate(data.today)}>
+                  Today
+                </AppButton>
+              )}
+            </div>
+
+            <label className="relative block w-full sm:w-64">
+              <span className="sr-only">Search activities</span>
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
               <input
-                type="date"
-                value={data.selectedDate}
-                onChange={(e) => changeDate(e.target.value)}
-                aria-label="Work date"
-                className="bg-transparent text-[13px] font-medium focus:outline-none"
+                type="search"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Search activity or T-no..."
+                className={`${fieldClass} pl-8`}
               />
             </label>
-            <AppButton size="sm" variant="ghost" onClick={() => changeDate(addDaysIso(data.selectedDate, 1))}>
-              Next
-            </AppButton>
-            {data.selectedDate !== data.today && (
-              <AppButton size="sm" variant="secondary" onClick={() => changeDate(data.today)}>
-                Today
-              </AppButton>
-            )}
           </div>
 
-          <label className="relative min-w-[200px]">
-            <span className="sr-only">Search activities</span>
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
-            <input
-              type="search"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search activity, T-no, project..."
-              className={`${fieldClass} pl-8 sm:w-56`}
-            />
-          </label>
-
-          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Filter by project" className={`${fieldClass} sm:w-44`}>
-            <option value="">All projects</option>
-            {data.projects.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-
-          <select value={ownerId} onChange={(e) => setOwnerId(e.target.value)} aria-label="Filter by user" className={`${fieldClass} sm:w-40`}>
-            <option value="">All users</option>
-            {data.people.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-
-          <select value={statusId} onChange={(e) => setStatusId(e.target.value)} aria-label="Filter by status" className={`${fieldClass} sm:w-36`}>
-            <option value="">All statuses</option>
-            {data.statuses.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
-            ))}
-          </select>
-
-          <select value={priorityId} onChange={(e) => setPriorityId(e.target.value)} aria-label="Filter by priority" className={`${fieldClass} sm:w-36`}>
-            <option value="">All priorities</option>
-            {data.priorities.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-
-          <select value={slaFilter} onChange={(e) => setSlaFilter(e.target.value)} aria-label="Filter by SLA health" className={`${fieldClass} sm:w-36`}>
-            <option value="">All SLA</option>
-            <option value="On time">On time</option>
-            <option value="Extended">Extended</option>
-            <option value="Breached">Breached</option>
-          </select>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
           {data.canCreate && (
-            <>
+            <div className="flex flex-wrap items-center gap-2">
               <AppButton size="sm" variant="outline" disabled={pending} onClick={openQuickUpdate} leftIcon={<Zap className="h-3.5 w-3.5" />}>
                 Quick-update tasks
               </AppButton>
@@ -383,8 +347,45 @@ export function DailyTrackerClient({
                   Log activity
                 </AppButton>
               </Link>
-            </>
+            </div>
           )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Filter by project" className={fieldClass}>
+            <option value="">All projects</option>
+            {data.projects.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+
+          <select value={ownerId} onChange={(e) => setOwnerId(e.target.value)} aria-label="Filter by user" className={fieldClass}>
+            <option value="">All users</option>
+            {data.people.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+
+          <select value={statusId} onChange={(e) => setStatusId(e.target.value)} aria-label="Filter by status" className={fieldClass}>
+            <option value="">All statuses</option>
+            {data.statuses.map((s) => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </select>
+
+          <select value={priorityId} onChange={(e) => setPriorityId(e.target.value)} aria-label="Filter by priority" className={fieldClass}>
+            <option value="">All priorities</option>
+            {data.priorities.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+
+          <select value={slaFilter} onChange={(e) => setSlaFilter(e.target.value)} aria-label="Filter by SLA health" className={`${fieldClass} col-span-2 sm:col-span-1`}>
+            <option value="">All SLA</option>
+            <option value="On time">On time</option>
+            <option value="Extended">Extended</option>
+            <option value="Breached">Breached</option>
+          </select>
         </div>
       </div>
 
@@ -405,7 +406,7 @@ export function DailyTrackerClient({
           <>
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-[13.5px]">
-                <thead className="border-b border-border bg-sunken text-left text-[12px] font-semibold uppercase tracking-wide text-muted">
+                <thead className="border-b border-border bg-sunken text-left text-[12px] font-semibold text-subtle">
                   <tr>
                     <th className="px-4 py-2.5">Activity</th>
                     <th className="px-4 py-2.5">Project</th>

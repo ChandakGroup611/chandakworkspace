@@ -778,7 +778,7 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
     supabaseAdmin
       .from("liaison_tasks")
       .select(
-        "id, task_no, title, task_type, status, status_id, priority, priority_id, project_id, sub_project_id, case_id, stage_id, owner_id, co_owner_ids, created_by, start_date, due_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, completed_at, approval_status, parent_task_id, owner:user_master!liaison_tasks_owner_id_fkey(full_name), project:liaison_projects(name), sub_project:liaison_sub_projects(name), kase:liaison_cases(case_no), stage:liaison_case_stages(seq, name)"
+        "id, task_no, title, task_type, status, status_id, priority, priority_id, project_id, sub_project_id, case_id, stage_id, owner_id, co_owner_ids, created_by, start_date, due_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, completed_at, approval_status, parent_task_id, owner:user_master!liaison_tasks_owner_id_fkey(full_name), project:liaison_projects(name), sub_project:liaison_sub_projects(name), kase:liaison_cases(case_no), stage:liaison_case_stages!liaison_tasks_stage_id_fkey(seq, name)"
       )
       .eq("is_deleted", false)
       .is("parent_task_id", null)
@@ -2441,27 +2441,46 @@ export async function getLiaisonUserPerformance(filters?: {
     }
 
     const totalClosed = closedTasks.length;
-    const origSlaPct = totalClosed ? Math.round((origOnTime / totalClosed) * 100) : 100;
-    const approvedSlaPct = totalClosed ? Math.round((apprOnTime / totalClosed) * 100) : 100;
+    const origSlaPct = totalClosed ? Math.round((origOnTime / totalClosed) * 100) : 0;
+    const approvedSlaPct = totalClosed ? Math.round((apprOnTime / totalClosed) * 100) : 0;
     const avgTat = totalClosed ? Number((sumTat / totalClosed).toFixed(1)) : 0;
     const avgSla = totalClosed ? Number((sumSla / totalClosed).toFixed(1)) : 0;
     const rejCount = rejectedByUser.get(u.id) || 0;
-    const firstPassPct = totalClosed + rejCount > 0 ? Math.round((totalClosed / (totalClosed + rejCount)) * 100) : 100;
+    const firstPassPct = totalClosed + rejCount > 0 ? Math.round((totalClosed / (totalClosed + rejCount)) * 100) : 0;
     const workingWindow = Math.max(1, Math.round((rangeDays * 5) / 7));
     const loggedDays = logDatesByUser.get(u.id)?.size || 0;
     const dailyLogPct = Math.min(100, Math.round((loggedDays / workingWindow) * 100));
 
     const band: UserPerformanceRow["band"] =
-      approvedSlaPct >= 90 && origSlaPct >= 80
+      totalClosed === 0
+        ? "No data"
+        : approvedSlaPct >= 90 && origSlaPct >= 80
         ? "Exceeds"
         : approvedSlaPct >= 70
         ? "On track"
         : "Needs attention";
 
+    const roleLabelMap: Record<string, string> = {
+      LIAISON_ADMIN: "Liaison admin",
+      LIAISON_MANAGEMENT: "Management",
+      LIAISON_MANAGER: "Liaison manager",
+      LIAISON_USER: "Officer",
+      LIAISON_EXECUTION: "Execution officer",
+      LIAISON_VIEWER: "Viewer",
+      SUPER_ADMIN: "Super admin",
+      ADMIN: "Admin",
+      MANAGEMENT: "Management",
+      STANDARD: "Standard user",
+    };
+    const rawRole = String(u.role_code || "").trim();
+    const roleLabel =
+      roleLabelMap[rawRole] ||
+      (rawRole ? rawRole.toLowerCase().replace(/^liaison_/, "").replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : "Liaison user");
+
     rows.push({
       user_id: u.id,
       user_name: u.full_name,
-      role_name: u.role_code || "Liaison user",
+      role_name: roleLabel,
       projects_label: Array.from(projectNames).join(", ") || "—",
       active_count: activeTasks.length,
       capacity,
@@ -2582,12 +2601,12 @@ export async function getDailyTrackerQuickOptions(): Promise<
     supabaseAdmin
       .from("liaison_tasks")
       .select(
-        "id, task_no, title, description, task_type, priority, priority_id, status, status_id, project_id, sub_project_id, case_id, stage_id, authority_id, owner_id, co_owner_ids, start_date, due_date, project:liaison_projects(name), sub_project:liaison_sub_projects(name), kase:liaison_cases(case_no), stage:liaison_case_stages(seq, name)"
+        "id, task_no, title, description, task_type, priority, priority_id, status, status_id, project_id, sub_project_id, case_id, stage_id, authority_id, owner_id, co_owner_ids, start_date, due_date, project:liaison_projects(name), sub_project:liaison_sub_projects(name), kase:liaison_cases(case_no), stage:liaison_case_stages!liaison_tasks_stage_id_fkey(seq, name)"
       )
       .eq("is_deleted", false)
       .is("parent_task_id", null)
       .order("due_date", { ascending: true })
-      .limit(200),
+      .limit(500),
     supabaseAdmin
       .from("liaison_daily_work_logs")
       .select("task_id, activity_title, project_id")

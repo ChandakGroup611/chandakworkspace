@@ -18,7 +18,7 @@ export default async function LogActivityPage() {
   if (!daily.data.canCreate) return <ErrorState message="Your role cannot log daily activities." />;
 
   return (
-    <div className="w-full space-y-4 pb-8">
+    <div className="mx-auto max-w-5xl space-y-4 pb-8">
       <PageHeader
         title="Log activity"
         description="Record a daily activity tied to a milestone stage or project."

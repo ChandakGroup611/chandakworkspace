@@ -287,7 +287,7 @@ export function LogActivityForm(props: LogActivityFormProps) {
                       {row.title.trim() || `Activity entry ${idx + 1}`}
                     </span>
                     <div role="radiogroup" aria-label={`Row ${idx + 1} work link`} className="inline-flex rounded-md border border-border bg-surface p-0.5">
-                      {(["project", "milestone"] as const).map((kind) => (
+                      {(["milestone", "project"] as const).map((kind) => (
                         <button
                           key={kind}
                           type="button"
@@ -493,12 +493,12 @@ export function LogActivityForm(props: LogActivityFormProps) {
   }
 
   return (
-    <form onSubmit={(e) => submit(e, false)} noValidate className="w-full space-y-6 rounded-xl border border-border bg-surface p-5 shadow-sm sm:p-6">
+    <form onSubmit={(e) => submit(e, false)} noValidate className="w-full space-y-5 rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
       {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-          <h2 className="text-[15px] font-semibold text-heading">1. Basic information</h2>
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border pb-2.5">
+          <h2 className="text-[15px] font-semibold text-heading">Basic information</h2>
           <div className="flex flex-wrap items-center gap-2">
             <AppButton type="button" size="sm" variant="outline" onClick={() => setEntryMode("sheet")}>
               Multi-row quick sheet
@@ -517,7 +517,7 @@ export function LogActivityForm(props: LogActivityFormProps) {
                     setStageId("");
                   }
                 }}
-                className={`min-h-9 rounded-md px-3.5 text-[13px] font-medium transition-colors ${
+                className={`min-h-8 rounded-md px-3 text-[12.5px] font-medium transition-colors ${
                   workLink === kind ? "bg-primary text-primary-foreground shadow-sm" : "text-subtle hover:text-foreground"
                 }`}
               >
@@ -528,8 +528,8 @@ export function LogActivityForm(props: LogActivityFormProps) {
         </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Activity title" required className="sm:col-span-2">
+        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-12">
+          <Field label="Activity title" required className="sm:col-span-2 lg:col-span-5">
             <input
               className={fieldClass}
               value={title}
@@ -537,30 +537,30 @@ export function LogActivityForm(props: LogActivityFormProps) {
               placeholder="Follow up with authority on CFO approval"
             />
           </Field>
-          <Field label="Activity type" required>
+          <Field label="Activity type" required className="lg:col-span-3">
             <select className={fieldClass} value={taskType} onChange={(e) => setTaskType(e.target.value)}>
               {TASK_TYPES.map((t) => (
                 <option key={t} value={t}>{t}</option>
               ))}
             </select>
           </Field>
-          <Field label="Priority" required>
+          <Field label="Priority" required className="lg:col-span-2">
             <select className={fieldClass} value={priorityId} onChange={(e) => handlePriorityChange(e.target.value)}>
               {props.priorities.map((p) => (
-                <option key={p.id} value={p.id}>{p.name} ({p.default_sla_days}d SLA)</option>
+                <option key={p.id} value={p.id}>{p.name} ({p.default_sla_days}d)</option>
               ))}
             </select>
           </Field>
-          <Field label="Status">
+          <Field label="Status" className="lg:col-span-2">
             <select className={fieldClass} value={statusId} onChange={(e) => setStatusId(e.target.value)}>
               {props.statuses.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </select>
           </Field>
-          <Field label="Description" className="sm:col-span-2 lg:col-span-3">
-            <textarea
-              className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[76px] py-2`}
+          <Field label="Description" className="sm:col-span-2 lg:col-span-12">
+            <input
+              className={fieldClass}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Activity context, docket reference, or notes..."
@@ -569,17 +569,17 @@ export function LogActivityForm(props: LogActivityFormProps) {
         </div>
       </section>
 
-      <section className="space-y-4 border-t border-border pt-5">
-        <h2 className="text-[15px] font-semibold text-heading">2. Project &amp; milestone</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Project" required>
+      <section className="space-y-3 border-t border-border pt-4">
+        <h2 className="text-[15px] font-semibold text-heading">Project &amp; milestone</h2>
+        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-12">
+          <Field label="Project" required className={workLink === "milestone" ? "lg:col-span-4" : "lg:col-span-4"}>
             <select className={fieldClass} value={projectId} onChange={(e) => handleProjectChange(e.target.value)}>
               {props.projects.map((p) => (
                 <option key={p.id} value={p.id}>{p.name}</option>
               ))}
             </select>
           </Field>
-          <Field label="Sub-project">
+          <Field label="Sub-project" className="lg:col-span-4">
             <select className={fieldClass} value={subProjectId} onChange={(e) => setSubProjectId(e.target.value)}>
               <option value="">None</option>
               {filteredSubProjects.map((sp) => (
@@ -587,7 +587,7 @@ export function LogActivityForm(props: LogActivityFormProps) {
               ))}
             </select>
           </Field>
-          <Field label="Authority">
+          <Field label="Authority" className="lg:col-span-4">
             <select className={fieldClass} value={authorityId} onChange={(e) => setAuthorityId(e.target.value)}>
               <option value="">None</option>
               {props.authorities.map((a) => (
@@ -597,7 +597,7 @@ export function LogActivityForm(props: LogActivityFormProps) {
           </Field>
           {workLink === "milestone" && (
             <>
-              <Field label="Milestone">
+              <Field label="Milestone" className="sm:col-span-1 lg:col-span-6">
                 <select
                   className={fieldClass}
                   value={caseId}
@@ -612,7 +612,7 @@ export function LogActivityForm(props: LogActivityFormProps) {
                   ))}
                 </select>
               </Field>
-              <Field label="Stage" className="sm:col-span-2 lg:col-span-2">
+              <Field label="Stage" className="sm:col-span-1 lg:col-span-6">
                 <select className={fieldClass} value={stageId} disabled={!caseId} onChange={(e) => setStageId(e.target.value)}>
                   <option value="">{caseId ? "Whole milestone (no single stage)" : "Select a milestone first"}</option>
                   {filteredStages.map((s) => (
@@ -625,17 +625,17 @@ export function LogActivityForm(props: LogActivityFormProps) {
         </div>
       </section>
 
-      <section className="space-y-4 border-t border-border pt-5">
-        <h2 className="text-[15px] font-semibold text-heading">3. People &amp; work date</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label="Primary owner" required>
+      <section className="space-y-3 border-t border-border pt-4">
+        <h2 className="text-[15px] font-semibold text-heading">People, schedule &amp; daily work log</h2>
+        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-12">
+          <Field label="Primary owner" required className="lg:col-span-3">
             <select className={fieldClass} value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>
               {scopedPeople.map((u) => (
                 <option key={u.id} value={u.id}>{u.name}</option>
               ))}
             </select>
           </Field>
-          <Field label="Co-owner">
+          <Field label="Co-owner" className="lg:col-span-3">
             <select className={fieldClass} value={coOwnerId} onChange={(e) => setCoOwnerId(e.target.value)}>
               <option value="">None</option>
               {scopedPeople.filter((u) => u.id !== ownerId).map((u) => (
@@ -643,59 +643,50 @@ export function LogActivityForm(props: LogActivityFormProps) {
               ))}
             </select>
           </Field>
-          <Field label="Work log date" required>
+          <Field label="Start date" required className="lg:col-span-2">
+            <input type="date" className={fieldClass} value={startDate} onChange={(e) => handleStartDateChange(e.target.value)} />
+          </Field>
+          <Field label="Due date" required hint={`${slaDays}d SLA`} className="lg:col-span-2">
+            <input type="date" className={fieldClass} min={startDate} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+          </Field>
+          <Field label="Work log date" required className="lg:col-span-2">
             <div
               aria-readonly="true"
               title="Work log date is always today and cannot be changed"
-              className="flex h-10 cursor-not-allowed items-center justify-between gap-2 rounded-md border border-border bg-sunken px-3 text-[13.5px] font-medium tabular-nums text-heading sm:h-9"
+              className="flex h-10 cursor-not-allowed items-center justify-between gap-1.5 rounded-md border border-border bg-sunken px-2.5 text-[12.5px] font-medium tabular-nums text-heading sm:h-9"
             >
-              <span>{fmtDate(logDate)} · Today</span>
-              <Lock className="h-3.5 w-3.5 text-muted" aria-hidden />
+              <span className="truncate">{fmtDate(logDate)}</span>
+              <Lock className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden />
             </div>
           </Field>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-3.5 sm:grid-cols-2">
           <Field label="1st half of the day">
             <textarea
-              className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[76px] py-2`}
+              rows={2}
+              className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[54px] py-1.5`}
               value={firstHalfLog}
               maxLength={2000}
               onChange={(e) => setFirstHalfLog(e.target.value)}
-              placeholder="Work done in the morning, up to lunch"
+              placeholder="Morning work up to lunch"
             />
           </Field>
           <Field label="2nd half of the day">
             <textarea
-              className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[76px] py-2`}
+              rows={2}
+              className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[54px] py-1.5`}
               value={secondHalfLog}
               maxLength={2000}
               onChange={(e) => setSecondHalfLog(e.target.value)}
-              placeholder="Work done after lunch, to end of day"
+              placeholder="Afternoon work to end of day"
             />
           </Field>
         </div>
       </section>
 
-      <section className="space-y-4 border-t border-border pt-5">
-        <h2 className="text-[15px] font-semibold text-heading">4. Schedule &amp; SLA</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label="Start date" required>
-            <input type="date" className={fieldClass} value={startDate} onChange={(e) => handleStartDateChange(e.target.value)} />
-          </Field>
-          <Field label="Due date" required>
-            <input type="date" className={fieldClass} min={startDate} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-          </Field>
-          <Field label="Planned SLA window">
-            <div className="flex h-10 items-center rounded-md border border-border bg-sunken px-3 text-[13.5px] font-semibold tabular-nums text-heading sm:h-9">
-              {slaDays} calendar day{slaDays === 1 ? "" : "s"}
-            </div>
-          </Field>
-        </div>
-      </section>
-
-      <section className="space-y-3 border-t border-border pt-5">
+      <section className="space-y-2.5 border-t border-border pt-4">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-[15px] font-semibold text-heading">5. Sub-tasks ({subtasks.length})</h2>
+          <h2 className="text-[15px] font-semibold text-heading">Sub-tasks {subtasks.length > 0 ? `(${subtasks.length})` : ""}</h2>
           <AppButton
             type="button"
             size="sm"

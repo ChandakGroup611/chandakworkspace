@@ -71,7 +71,7 @@ export function buildBoundaryConfirmOptions(input: BoundaryConfirmInput): Confir
         </div>
 
         <div className="rounded-lg border border-border bg-surface p-3 space-y-2">
-          <p className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-wide text-warning-text">
+          <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-warning-text">
             <CalendarClock className="h-3.5 w-3.5 shrink-0" aria-hidden />
             {requiresWorkflow ? "Milestone dates will update after approval" : "Milestone dates will update automatically"}
           </p>
@@ -153,7 +153,7 @@ export function buildParentFloorAlertOptions(input: {
         </div>
 
         <div className="rounded-lg border border-border bg-surface p-3 space-y-2">
-          <p className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-wide text-danger-text">
+          <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-danger-text">
             <CalendarClock className="h-3.5 w-3.5 shrink-0" aria-hidden />
             Parent milestone rule enforced
           </p>

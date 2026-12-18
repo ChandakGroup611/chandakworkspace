@@ -80,7 +80,7 @@ export function ExtendDueDateForm({ task }: { task: ExtendDueDateTaskInfo }) {
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
           <h2 className="text-[15px] font-semibold text-heading">
-            1. Baseline schedule · T-{task.task_no}
+            Baseline schedule · T-{task.task_no}
           </h2>
           <span className="text-[13px] text-muted">{task.project_name}</span>
         </div>
@@ -105,8 +105,8 @@ export function ExtendDueDateForm({ task }: { task: ExtendDueDateTaskInfo }) {
         </div>
       </section>
 
-      <section className="space-y-4 border-t border-border pt-5">
-        <h2 className="text-[15px] font-semibold text-heading">2. Extension request</h2>
+      <section className="space-y-3.5 border-t border-border pt-4">
+        <h2 className="text-[15px] font-semibold text-heading">Extension request</h2>
 
         <label className="inline-flex cursor-pointer items-center gap-2.5 rounded-lg border border-border bg-sunken/50 px-3.5 py-2.5 text-[13.5px] font-medium text-heading">
           <input
@@ -139,17 +139,18 @@ export function ExtendDueDateForm({ task }: { task: ExtendDueDateTaskInfo }) {
 
         <Field label="Reason for extension" required>
           <textarea
+            rows={2}
             disabled={!extendOptIn}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Authority inspection rescheduled; revised docket date shared by officer..."
-            className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[96px] py-2 ${!extendOptIn ? "cursor-not-allowed bg-sunken opacity-60" : ""}`}
+            className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[60px] py-2 ${!extendOptIn ? "cursor-not-allowed bg-sunken opacity-60" : ""}`}
           />
         </Field>
       </section>
 
-      <section className="space-y-3 border-t border-border pt-5">
-        <h2 className="text-[15px] font-semibold text-heading">3. Approval route</h2>
+      <section className="space-y-3 border-t border-border pt-4">
+        <h2 className="text-[15px] font-semibold text-heading">Approval route</h2>
         <div className="flex flex-wrap items-center gap-2">
           {task.workflow_steps.map((st, idx) => (
             <React.Fragment key={st.seq}>

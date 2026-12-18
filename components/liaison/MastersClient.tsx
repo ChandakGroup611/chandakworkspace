@@ -384,7 +384,7 @@ export function MastersClient({
           ) : (
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-[13.5px]">
-                <thead className="border-b border-border bg-sunken text-left text-[12px] font-semibold uppercase tracking-wide text-muted">
+                <thead className="border-b border-border bg-sunken text-left text-[12px] font-semibold text-subtle">
                   <tr>
                     <th className="px-4 py-2.5">Order</th>
                     <th className="px-4 py-2.5">Status</th>
@@ -431,7 +431,7 @@ export function MastersClient({
           ) : (
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-[13.5px]">
-                <thead className="border-b border-border bg-sunken text-left text-[12px] font-semibold uppercase tracking-wide text-muted">
+                <thead className="border-b border-border bg-sunken text-left text-[12px] font-semibold text-subtle">
                   <tr>
                     <th className="px-4 py-2.5">Order</th>
                     <th className="px-4 py-2.5">Priority</th>

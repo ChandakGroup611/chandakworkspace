@@ -15,7 +15,7 @@ export default async function ExtendDueDatePage({ params }: { params: Promise<{ 
   if (!res.success) return <ErrorState message={res.error} />;
 
   return (
-    <div className="w-full space-y-4 pb-8">
+    <div className="mx-auto max-w-5xl space-y-4 pb-8">
       <PageHeader
         title={`Extend due date · T-${res.data.task_no}`}
         description="Baseline dates stay locked. Requested extensions route through the configured approval workflow."

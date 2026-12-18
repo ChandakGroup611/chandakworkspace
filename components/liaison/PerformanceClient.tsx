@@ -17,9 +17,10 @@ function workloadVariant(band: WorkloadBand): "danger" | "warning" | "success" {
   return "success";
 }
 
-function perfBandVariant(band: UserPerformanceRow["band"]): "success" | "info" | "warning" {
+function perfBandVariant(band: UserPerformanceRow["band"]): "success" | "info" | "warning" | "neutral" {
   if (band === "Exceeds") return "success";
   if (band === "On track") return "info";
+  if (band === "No data") return "neutral";
   return "warning";
 }
 
@@ -61,13 +62,14 @@ export function PerformanceClient({
 
   const summary = useMemo(() => {
     const rows = data.rows;
-    if (!rows.length) return { avgOrig: 0, avgApproved: 0, avgTat: 0, avgSla: 0, overloaded: 0 };
-    const n = rows.length;
+    const closedRows = rows.filter((r) => r.completed > 0);
+    if (!rows.length) return { avgOrig: null as number | null, avgApproved: null as number | null, avgTat: 0, avgSla: 0, overloaded: 0 };
+    const cn = closedRows.length;
     return {
-      avgOrig: Math.round(rows.reduce((s, r) => s + r.orig_sla_pct, 0) / n),
-      avgApproved: Math.round(rows.reduce((s, r) => s + r.approved_sla_pct, 0) / n),
-      avgTat: Number((rows.reduce((s, r) => s + r.avg_tat, 0) / n).toFixed(1)),
-      avgSla: Number((rows.reduce((s, r) => s + r.avg_sla, 0) / n).toFixed(1)),
+      avgOrig: cn ? Math.round(closedRows.reduce((s, r) => s + r.orig_sla_pct, 0) / cn) : null,
+      avgApproved: cn ? Math.round(closedRows.reduce((s, r) => s + r.approved_sla_pct, 0) / cn) : null,
+      avgTat: cn ? Number((closedRows.reduce((s, r) => s + r.avg_tat, 0) / cn).toFixed(1)) : 0,
+      avgSla: cn ? Number((closedRows.reduce((s, r) => s + r.avg_sla, 0) / cn).toFixed(1)) : 0,
       overloaded: rows.filter((r) => r.workload === "Overloaded").length,
     };
   }, [data.rows]);
@@ -77,16 +79,22 @@ export function PerformanceClient({
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="rounded-xl border border-border bg-surface p-3.5 shadow-sm">
           <p className="text-[12px] font-medium text-muted">Original SLA compliance</p>
-          <p className="mt-1 text-[22px] font-bold tabular-nums text-heading">{summary.avgOrig}%</p>
+          <p className="mt-1 text-[22px] font-bold tabular-nums text-heading">{summary.avgOrig !== null ? `${summary.avgOrig}%` : "—"}</p>
         </div>
         <div className="rounded-xl border border-border bg-surface p-3.5 shadow-sm">
           <p className="text-[12px] font-medium text-muted">Approved SLA compliance</p>
-          <p className="mt-1 text-[22px] font-bold tabular-nums text-success-text">{summary.avgApproved}%</p>
+          <p className="mt-1 text-[22px] font-bold tabular-nums text-success-text">{summary.avgApproved !== null ? `${summary.avgApproved}%` : "—"}</p>
         </div>
         <div className="rounded-xl border border-border bg-surface p-3.5 shadow-sm">
           <p className="text-[12px] font-medium text-muted">Avg TAT / Planned SLA</p>
           <p className="mt-1 text-[22px] font-bold tabular-nums text-heading">
-            {summary.avgTat}d <span className="text-[14px] font-normal text-muted">/ {summary.avgSla}d</span>
+            {summary.avgOrig !== null ? (
+              <>
+                {summary.avgTat}d <span className="text-[14px] font-normal text-muted">/ {summary.avgSla}d</span>
+              </>
+            ) : (
+              "—"
+            )}
           </p>
         </div>
         <div className="rounded-xl border border-border bg-surface p-3.5 shadow-sm">
@@ -160,7 +168,7 @@ export function PerformanceClient({
           <>
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-[13px]">
-                <thead className="border-b border-border bg-sunken text-left text-[11px] font-semibold uppercase tracking-wide text-muted">
+                <thead className="border-b border-border bg-sunken text-left text-[12px] font-semibold text-subtle">
                   <tr>
                     <th className="px-3 py-2.5">Officer</th>
                     <th className="px-2.5 py-2.5">Workload</th>
@@ -198,15 +206,15 @@ export function PerformanceClient({
                         </button>
                       </td>
                       <td className="px-2.5 py-2.5 text-right font-medium tabular-nums text-foreground">{r.completed}</td>
-                      <td className="px-2.5 py-2.5 text-right font-medium tabular-nums text-foreground">{r.orig_sla_pct}%</td>
-                      <td className="px-2.5 py-2.5 text-right font-semibold tabular-nums text-heading">{r.approved_sla_pct}%</td>
+                      <td className="px-2.5 py-2.5 text-right font-medium tabular-nums text-foreground">{r.completed > 0 ? `${r.orig_sla_pct}%` : "—"}</td>
+                      <td className="px-2.5 py-2.5 text-right font-semibold tabular-nums text-heading">{r.completed > 0 ? `${r.approved_sla_pct}%` : "—"}</td>
                       <td className="whitespace-nowrap px-2.5 py-2.5 text-right tabular-nums text-foreground">
-                        {r.avg_tat}d / {r.avg_sla}d
+                        {r.completed > 0 ? `${r.avg_tat}d / ${r.avg_sla}d` : "—"}
                       </td>
                       <td className="whitespace-nowrap px-2.5 py-2.5 text-right tabular-nums text-subtle">
-                        {r.ext_count}x (+{r.ext_days}d)
+                        {r.ext_count > 0 ? `${r.ext_count}x (+${r.ext_days}d)` : "—"}
                       </td>
-                      <td className="px-2.5 py-2.5 text-right tabular-nums text-foreground">{r.first_pass_pct}%</td>
+                      <td className="px-2.5 py-2.5 text-right tabular-nums text-foreground">{r.completed > 0 ? `${r.first_pass_pct}%` : "—"}</td>
                       <td className="px-2.5 py-2.5 text-right tabular-nums text-foreground">{r.daily_log_pct}%</td>
                       <td className="whitespace-nowrap px-2.5 py-2.5">
                         <AppBadge variant={perfBandVariant(r.band)}>{r.band}</AppBadge>
@@ -240,15 +248,15 @@ export function PerformanceClient({
                   <div className="grid grid-cols-3 gap-2 rounded-lg border border-border bg-sunken/40 p-2.5 text-[12px]">
                     <div>
                       <span className="block text-muted">Orig SLA</span>
-                      <span className="font-semibold tabular-nums text-foreground">{r.orig_sla_pct}%</span>
+                      <span className="font-semibold tabular-nums text-foreground">{r.completed > 0 ? `${r.orig_sla_pct}%` : "—"}</span>
                     </div>
                     <div>
                       <span className="block text-muted">Appr SLA</span>
-                      <span className="font-semibold tabular-nums text-heading">{r.approved_sla_pct}%</span>
+                      <span className="font-semibold tabular-nums text-heading">{r.completed > 0 ? `${r.approved_sla_pct}%` : "—"}</span>
                     </div>
                     <div>
                       <span className="block text-muted">Avg TAT</span>
-                      <span className="font-semibold tabular-nums text-foreground">{r.avg_tat}d / {r.avg_sla}d</span>
+                      <span className="font-semibold tabular-nums text-foreground">{r.completed > 0 ? `${r.avg_tat}d / ${r.avg_sla}d` : "—"}</span>
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -327,7 +335,7 @@ export function PerformanceClient({
               ) : (
                 <div className="overflow-x-auto rounded-lg border border-border">
                   <table className="w-full text-[12.5px]">
-                    <thead className="border-b border-border bg-sunken text-left text-[11px] font-semibold uppercase text-muted">
+                    <thead className="border-b border-border bg-sunken text-left text-[12px] font-semibold text-subtle">
                       <tr>
                         <th className="px-3 py-2">Task</th>
                         <th className="px-3 py-2">Project</th>
@@ -379,7 +387,7 @@ export function PerformanceClient({
             ) : (
               <div className="overflow-x-auto rounded-lg border border-border">
                 <table className="w-full text-[13px]">
-                  <thead className="border-b border-border bg-sunken text-left text-[11.5px] font-semibold uppercase text-muted">
+                  <thead className="border-b border-border bg-sunken text-left text-[12px] font-semibold text-subtle">
                     <tr>
                       <th className="px-3 py-2">Project</th>
                       <th className="px-3 py-2 text-right">Closed</th>
