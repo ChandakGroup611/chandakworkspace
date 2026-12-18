@@ -56,7 +56,7 @@ export function TicketInspector({ ticket, onRefresh }: TicketInspectorProps) {
       "bg-surface"
     }`}>
       {/* Header Banner */}
-      <div className={`p-8 border-b space-y-6 theme-card-structural`}>
+      <div className="p-8 border-b border-border bg-surface space-y-6">
         <div className="flex items-start justify-between">
           <div className="space-y-1">
             <div className="flex items-center gap-3">
@@ -114,7 +114,7 @@ export function TicketInspector({ ticket, onRefresh }: TicketInspectorProps) {
       </div>
 
       {/* Navigation Tabs */}
-      <div className={`px-8 border-b flex items-center gap-8 theme-card-structural`}>
+      <div className="px-8 border-b border-border bg-surface flex items-center gap-8">
         {(["DETAILS", "COLLAB", "TIMELINE"] as const).map((tab) => (
           <AppButton 
             variant={activeTab === tab ? "primary" : "ghost"}

@@ -142,15 +142,15 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
         <>
           <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface shadow-sm md:block">
             <table className="w-full text-left text-[13.5px]">
-              <thead className="text-[12px] text-muted">
-                <tr className="border-b border-border">
-                  <th className="px-4 py-2.5 font-medium">Task</th>
-                  <th className="px-3 py-2.5 font-medium">Project</th>
-                  <th className="px-3 py-2.5 font-medium">Authority</th>
-                  <th className="px-3 py-2.5 font-medium">Owner</th>
-                  <th className="px-3 py-2.5 font-medium">Priority</th>
-                  <th className="px-3 py-2.5 font-medium">Status</th>
-                  <th className="px-4 py-2.5 font-medium">Due</th>
+              <thead className="border-b border-border bg-sunken text-[12px] font-semibold text-subtle">
+                <tr>
+                  <th className="px-4 py-2.5 font-semibold">Task</th>
+                  <th className="px-3 py-2.5 font-semibold">Project</th>
+                  <th className="px-3 py-2.5 font-semibold">Authority</th>
+                  <th className="px-3 py-2.5 font-semibold">Owner</th>
+                  <th className="px-3 py-2.5 font-semibold">Priority</th>
+                  <th className="px-3 py-2.5 font-semibold">Status</th>
+                  <th className="px-4 py-2.5 font-semibold">Due</th>
                   <th className="w-8" aria-hidden />
                 </tr>
               </thead>

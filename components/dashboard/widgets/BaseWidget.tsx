@@ -37,9 +37,9 @@ export function BaseWidget({
   return (
     <div 
       className={cn(
-        "flex flex-col rounded-lg theme-card-structural border border-border",
-        "text-foreground transition-all duration-300 shadow-xs",
-        isCollapsed ? "!h-auto !min-h-0 overflow-hidden" : "h-full overflow-hidden hover:shadow-xs hover:border-border-active",
+        "flex flex-col theme-card-structural overflow-hidden",
+        "text-foreground transition-all duration-300",
+        isCollapsed ? "!h-auto !min-h-0" : "h-full hover:border-border-active",
         "group",
         className
       )}
@@ -47,8 +47,8 @@ export function BaseWidget({
       {(title || icon || headerRight || collapsible) && (
         <div 
           className={cn(
-            "flex items-center justify-between px-4 py-3 sm:px-5 sm:py-3.5 theme-card-structural select-none transition-colors",
-            !isCollapsed ? "border-b border-border" : "hover:bg-surface/60",
+            "flex items-center justify-between px-4 py-3 sm:px-5 sm:py-3.5 bg-surface select-none transition-colors",
+            !isCollapsed ? "border-b border-border" : "hover:bg-surface-hover",
             collapsible && "cursor-pointer"
           )}
           onClick={collapsible ? () => setIsCollapsed(!isCollapsed) : undefined}

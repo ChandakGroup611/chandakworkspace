@@ -28,8 +28,8 @@ export function RecordHero({
   children?: React.ReactNode;
 }) {
   return (
-    <section className="relative rounded-xl border border-border bg-surface shadow-xs">
-      <div className="absolute inset-x-0 top-0 h-0.5 rounded-t-xl bg-gradient-to-r from-primary via-primary/70 to-accent" aria-hidden />
+    <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-xs">
+      <div className="h-1 bg-gradient-to-r from-primary via-primary/70 to-accent" aria-hidden />
       <div className="px-3.5 py-2.5 sm:px-4">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">

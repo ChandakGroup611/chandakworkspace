@@ -72,7 +72,7 @@ export function TaskDetailDrawer({ task, onClose }: { task: any, onClose: () => 
             <div className="animate-in fade-in zoom-in-95 duration-200">
               {/* Realtime Chat Engine - Lazy Loaded when tab active */}
               <section className="h-[500px] flex flex-col border border-border rounded-xl overflow-hidden">
-                <div className="theme-card-structural p-3 border-b">
+                <div className="bg-sunken/60 p-3 border-b border-border">
                   <h3 className="text-sm font-semibold text-foreground">Collaboration & audit</h3>
                 </div>
                 <div className="flex-1 bg-surface/20">

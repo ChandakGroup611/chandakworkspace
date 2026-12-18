@@ -16,7 +16,7 @@ function RowLink({ href, className, children }: { href: string | null; className
 export function MilestoneRows({ rows, linkable = true }: { rows: CaseRow[]; linkable?: boolean }) {
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
-      <div className="hidden gap-4 border-b border-border px-4 py-2.5 text-[12px] text-muted lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_170px_150px_20px]">
+      <div className="hidden gap-4 border-b border-border bg-sunken px-4 py-2.5 text-[12px] font-semibold text-subtle lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_170px_150px_20px]">
         <span>Milestone</span>
         <span>Journey</span>
         <span>Now</span>

@@ -208,9 +208,9 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
         <>
           <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface shadow-sm md:block">
             <table className="w-full text-left text-[13px]">
-              <thead className="text-[12px] text-muted">
-                <tr className="border-b border-border">
-                  {c.map((x) => <th key={x.header} className={`px-3 py-2.5 font-medium ${x.num ? "text-right" : ""}`}>{x.header}</th>)}
+              <thead className="border-b border-border bg-sunken text-[12px] font-semibold text-subtle">
+                <tr>
+                  {c.map((x) => <th key={x.header} className={`px-3 py-2.5 font-semibold ${x.num ? "text-right" : ""}`}>{x.header}</th>)}
                 </tr>
               </thead>
               <tbody>

@@ -464,7 +464,7 @@ export default function DecisionsClient({ initialDecisions, sessions }: Decision
       <div className="hidden sm:block bg-surface border border-border rounded-xl overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-elevated border-b border-border text-subtle font-medium">
+            <thead className="bg-sunken border-b border-border text-subtle font-semibold">
               <tr>
                 <th className="py-3 px-4">Code</th>
                 <th className="py-3 px-4">Decision</th>

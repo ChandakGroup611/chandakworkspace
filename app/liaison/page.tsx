@@ -150,12 +150,12 @@ export default async function LiaisonHomePage() {
             {d.projects.length ? (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-[13px]">
-                  <thead className="text-[12px] text-muted">
-                    <tr className="border-b border-border">
-                      <th className="py-2 pr-3 font-medium">Project</th>
-                      <th className="py-2 pr-3 text-right font-medium">Open</th>
-                      <th className="py-2 pr-3 text-right font-medium">Overdue</th>
-                      <th className="py-2 text-right font-medium">Milestones closed</th>
+                  <thead className="border-b border-border bg-sunken text-[12px] font-semibold text-subtle">
+                    <tr>
+                      <th className="px-3 py-2 font-semibold">Project</th>
+                      <th className="px-3 py-2 text-right font-semibold">Open</th>
+                      <th className="px-3 py-2 text-right font-semibold">Overdue</th>
+                      <th className="px-3 py-2 text-right font-semibold">Milestones closed</th>
                     </tr>
                   </thead>
                   <tbody>

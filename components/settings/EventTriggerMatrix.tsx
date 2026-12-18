@@ -63,7 +63,7 @@ export default function EventTriggerMatrix({ configList }: { configList: any[] }
           const modConfigs = configs.filter(c => c.module_code === mod);
           return (
             <div key={mod} className="border border-border rounded-lg overflow-hidden">
-              <div className="theme-card-structural px-4 py-3 border-b">
+              <div className="bg-sunken/70 px-4 py-3 border-b border-border">
                 <h3 className="text-sm font-semibold text-foreground">{mod}</h3>
               </div>
               <div className="divide-y divide-border">

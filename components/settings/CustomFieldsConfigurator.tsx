@@ -320,7 +320,7 @@ export default function CustomFieldsConfigurator() {
               )}
             </div>
 
-            <div className="p-4 theme-card-structural border-t border-border space-y-2">
+            <div className="p-4 bg-sunken/50 border-t border-border space-y-2">
               <span className="text-xs font-semibold text-muted block">End-to-end JSONB data capture simulation</span>
               <p className="text-[0.8rem] text-muted leading-snug">
                 Records inside the active view render dynamic input strips matching these declared payload parameters. Storage calls append directly to PostgreSQL database tuples automatically.

@@ -207,7 +207,7 @@ export function UserPerformanceWorkingSheetModal({
       <div className="w-full max-w-6xl max-h-[92vh] bg-background border border-border shadow-lg rounded-3xl flex flex-col overflow-hidden">
         
         {/* MODAL HEADER */}
-        <div className="p-4 md:p-5 border-b flex flex-wrap items-center justify-between gap-4 theme-card-structural">
+        <div className="p-4 md:p-5 border-b border-border bg-surface flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <div className="w-12 h-12 rounded-lg bg-accent-soft border border-border flex items-center justify-center text-primary font-semibold text-lg shadow-sm">
               {data?.user?.fullName ? data.user.fullName.substring(0, 2).toUpperCase() : (userNameOrId?.substring(0, 2).toUpperCase() || "UP")}
@@ -724,7 +724,7 @@ export function UserPerformanceWorkingSheetModal({
                     </div>
 
                     {/* TABLE FOOTER SUMMARY */}
-                    <div className="p-3 theme-card-structural border-t flex items-center justify-between text-xs text-muted-foreground">
+                    <div className="p-3 bg-sunken/40 border-t border-border flex items-center justify-between text-xs text-muted-foreground">
                       <span>Showing <strong>{filteredActivities.length}</strong> of <strong>{data.activities.length}</strong> recorded activities</span>
                       <span className="font-mono text-[11px]">User performance working sheet</span>
                     </div>
@@ -738,7 +738,7 @@ export function UserPerformanceWorkingSheetModal({
         </div>
 
         {/* MODAL FOOTER */}
-        <div className="p-4 border-t flex items-center justify-between theme-card-structural">
+        <div className="p-4 border-t border-border bg-surface flex items-center justify-between">
           <div className="text-xs text-muted-foreground flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-success animate-pulse"></span>
             <span>TaskForge intelligence governance • realtime multi-module sync</span>

@@ -732,13 +732,13 @@ export default function TemplateDesigner({ initialModule }: TemplateDesignerProp
                 </div>
               ) : (
                 <AppTable className="w-full text-left text-sm">
-                  <thead className="bg-background border-b border-border">
+                  <thead className="bg-sunken border-b border-border">
                     <tr>
-                      <th className="px-6 py-4 font-semibold text-muted">Template name</th>
-                      <th className="px-6 py-4 font-semibold text-muted">Module</th>
-                      <th className="px-6 py-4 font-semibold text-muted">Event</th>
-                      <th className="px-6 py-4 font-semibold text-muted text-center">Status</th>
-                      <th className="px-6 py-4 font-semibold text-muted text-right">Actions</th>
+                      <th className="px-6 py-4 font-semibold text-subtle">Template name</th>
+                      <th className="px-6 py-4 font-semibold text-subtle">Module</th>
+                      <th className="px-6 py-4 font-semibold text-subtle">Event</th>
+                      <th className="px-6 py-4 font-semibold text-subtle text-center">Status</th>
+                      <th className="px-6 py-4 font-semibold text-subtle text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -788,7 +788,7 @@ export default function TemplateDesigner({ initialModule }: TemplateDesignerProp
         {editingTemplateId && tpl && (
           <div className="theme-card-structural rounded-lg overflow-hidden  flex flex-col animate-in slide-in-from-right-4 duration-300">
             {/* Header Configuration */}
-            <div className="p-6 border-b grid grid-cols-1 md:grid-cols-3 gap-6 theme-card-structural">
+            <div className="p-6 border-b border-border bg-surface grid grid-cols-1 md:grid-cols-3 gap-6">
               <div className="space-y-2">
                 <label className="text-sm font-semibold text-muted">Template name</label>
                 <input 

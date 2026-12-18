@@ -512,7 +512,7 @@ export default function TicketRealtimeChat({ ticketId }: { ticketId: string }) {
       </div>
 
       {/* Chat Input Area */}
-      <div className={`p-3 border-t shrink-0 relative theme-card-structural`}>
+      <div className="p-3 border-t border-border bg-surface shrink-0 relative">
         
         {/* Mentions Dropdown */}
         {showMentions && (
@@ -577,7 +577,7 @@ export default function TicketRealtimeChat({ ticketId }: { ticketId: string }) {
         {/* Macros Dropdown */}
         {showMacros && macros.length > 0 && (
           <div className={`absolute bottom-full mb-2 left-16 w-64 rounded-xl  overflow-hidden flex flex-col z-50 animate-in slide-in-from-bottom-2 ${ "theme-card-structural " }`}>
-            <div className="theme-card-structural p-2 border-b text-xs font-bold text-muted">
+            <div className="bg-sunken/70 p-2 border-b border-border text-xs font-bold text-subtle">
               Quick responses (macros)
             </div>
             <div className="max-h-48 overflow-y-auto py-1">

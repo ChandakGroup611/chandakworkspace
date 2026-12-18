@@ -49,10 +49,10 @@ function SimpleTable({ head, rows }: { head: string[]; rows: CellV[][] }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-[13px]">
-        <thead className="text-[12px] text-muted">
-          <tr className="border-b border-border">
+        <thead className="border-b border-border bg-sunken text-[12px] font-semibold text-subtle">
+          <tr>
             {head.map((h, i) => (
-              <th key={h} className={`py-2 pr-3 font-medium ${i ? "text-right" : ""}`}>{h}</th>
+              <th key={h} className={`px-3 py-2 font-semibold ${i ? "text-right" : ""}`}>{h}</th>
             ))}
           </tr>
         </thead>

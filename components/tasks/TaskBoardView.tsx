@@ -144,8 +144,8 @@ function BoardColumn({ column, onTaskClick, canUpdateTask }: { column: any, onTa
   });
 
   return (
-    <div className="flex flex-col w-[260px] sm:w-[300px] min-w-[260px] sm:min-w-[300px] shrink-0 bg-surface rounded-xl border border-border h-full max-h-full">
-      <div className="p-3 border-b border-border dark:border-border flex items-center justify-between theme-card-structural rounded-t-xl shrink-0">
+    <div className="flex flex-col w-[260px] sm:w-[300px] min-w-[260px] sm:min-w-[300px] shrink-0 overflow-hidden bg-surface rounded-xl border border-border h-full max-h-full">
+      <div className="p-3 border-b border-border flex items-center justify-between bg-sunken/60 shrink-0">
         <div className="flex items-center gap-2">
           {column.color && (
             <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: column.color }} />

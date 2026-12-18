@@ -121,7 +121,7 @@ export function RealtimeChat({ recordId, moduleType }: { recordId: string, modul
         })}
       </div>
       
-      <form onSubmit={handleSend} className="p-3 theme-card-structural border-t flex gap-2">
+      <form onSubmit={handleSend} className="p-3 bg-surface border-t border-border flex gap-2">
         <input 
           type="text"
           value={input}

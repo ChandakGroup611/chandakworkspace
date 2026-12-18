@@ -617,14 +617,14 @@ function AuditTable({ rows }: { rows: TaskDetail["audit"] }) {
       <p className="mb-3 text-[12.5px] text-muted">Every change to this task, newest first. Entries cannot be edited or removed.</p>
       <div className="hidden overflow-x-auto md:block">
         <table className="w-full text-left text-[13px]">
-          <thead className="text-[12px] text-muted">
-            <tr className="border-b border-border">
-              <th className="py-2 pr-3 font-medium">When</th>
-              <th className="py-2 pr-3 font-medium">Who</th>
-              <th className="py-2 pr-3 font-medium">What</th>
-              <th className="py-2 pr-3 font-medium">From</th>
-              <th className="py-2 pr-3 font-medium">To</th>
-              <th className="py-2 font-medium">Reason</th>
+          <thead className="border-b border-border bg-sunken text-[12px] font-semibold text-subtle">
+            <tr>
+              <th className="px-3 py-2 font-semibold">When</th>
+              <th className="px-3 py-2 font-semibold">Who</th>
+              <th className="px-3 py-2 font-semibold">What</th>
+              <th className="px-3 py-2 font-semibold">From</th>
+              <th className="px-3 py-2 font-semibold">To</th>
+              <th className="px-3 py-2 font-semibold">Reason</th>
             </tr>
           </thead>
           <tbody>

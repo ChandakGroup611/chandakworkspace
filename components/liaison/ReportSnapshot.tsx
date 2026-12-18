@@ -204,13 +204,13 @@ function SnapshotDashboard({ snapshot }: { snapshot: ReportSnapshot }) {
         {projects.length ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-[13px]">
-              <thead className="text-[12px] text-muted">
-                <tr className="border-b border-border">
-                  <th className="py-2 pr-3 font-medium">Project</th>
-                  <th className="py-2 pr-3 text-right font-medium">In progress</th>
-                  <th className="py-2 pr-3 text-right font-medium">Behind plan</th>
-                  <th className="py-2 pr-3 text-right font-medium">Open tasks</th>
-                  <th className="py-2 text-right font-medium">Milestones closed</th>
+              <thead className="border-b border-border bg-sunken text-[12px] font-semibold text-subtle">
+                <tr>
+                  <th className="px-3 py-2 font-semibold">Project</th>
+                  <th className="px-3 py-2 text-right font-semibold">In progress</th>
+                  <th className="px-3 py-2 text-right font-semibold">Behind plan</th>
+                  <th className="px-3 py-2 text-right font-semibold">Open tasks</th>
+                  <th className="px-3 py-2 text-right font-semibold">Milestones closed</th>
                 </tr>
               </thead>
               <tbody>

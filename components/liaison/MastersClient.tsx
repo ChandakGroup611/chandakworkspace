@@ -531,9 +531,9 @@ export function MastersClient({
           <>
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-left text-[13.5px]">
-                <thead className="text-[12px] text-muted">
-                  <tr className="border-b border-border">
-                    {listCols.map((c) => <th key={c.key} className="px-4 py-2.5 font-medium">{c.label}</th>)}
+                <thead className="border-b border-border bg-sunken text-[12px] font-semibold text-subtle">
+                  <tr>
+                    {listCols.map((c) => <th key={c.key} className="px-4 py-2.5 font-semibold">{c.label}</th>)}
                     {(canEdit || canArchive) && <th className="px-4 py-2.5"><span className="sr-only">Actions</span></th>}
                   </tr>
                 </thead>

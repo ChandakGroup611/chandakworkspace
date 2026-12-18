@@ -51,7 +51,7 @@ export function WorkspaceConsole({ workspace, tasks }: { workspace: any, tasks: 
   // A heavy enterprise execution context dashboard
   return (
     <div className="flex flex-col h-full bg-background text-muted">
-      <header className="p-6 border-b flex justify-between items-center theme-card-structural">
+      <header className="p-6 border-b border-border bg-surface flex justify-between items-center">
         <div>
           <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading ">{workspace.workspace_name}</h1>
           

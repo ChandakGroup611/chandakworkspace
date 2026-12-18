@@ -262,7 +262,7 @@ export default function ReportsClient({ initialReportData }: ReportsClientProps)
         {activeTab === "r1" && (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-elevated border-b border-border text-subtle font-medium">
+              <thead className="bg-sunken border-b border-border text-subtle font-semibold">
                 <tr>
                   <th className="py-3 px-4">Meeting date</th>
                   <th className="py-3 px-4">Meeting series</th>
@@ -323,7 +323,7 @@ export default function ReportsClient({ initialReportData }: ReportsClientProps)
         {activeTab === "r2" && (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-elevated border-b border-border text-subtle font-medium">
+              <thead className="bg-sunken border-b border-border text-subtle font-semibold">
                 <tr>
                   <th className="py-3 px-4">Series code</th>
                   <th className="py-3 px-4">Meeting title</th>
@@ -363,7 +363,7 @@ export default function ReportsClient({ initialReportData }: ReportsClientProps)
         {activeTab === "r3" && (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-elevated border-b border-border text-subtle font-medium">
+              <thead className="bg-sunken border-b border-border text-subtle font-semibold">
                 <tr>
                   <th className="py-3 px-4">Point code</th>
                   <th className="py-3 px-4">Point title</th>
@@ -429,7 +429,7 @@ export default function ReportsClient({ initialReportData }: ReportsClientProps)
         {activeTab === "r4" && (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-elevated border-b border-border text-subtle font-medium">
+              <thead className="bg-sunken border-b border-border text-subtle font-semibold">
                 <tr>
                   <th className="py-3 px-4">Code</th>
                   <th className="py-3 px-4">Carried point title</th>
@@ -482,7 +482,7 @@ export default function ReportsClient({ initialReportData }: ReportsClientProps)
         {activeTab === "r5" && (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-elevated border-b border-border text-subtle font-medium">
+              <thead className="bg-sunken border-b border-border text-subtle font-semibold">
                 <tr>
                   <th className="py-3 px-4">Task code</th>
                   <th className="py-3 px-4">Action item</th>
@@ -536,7 +536,7 @@ export default function ReportsClient({ initialReportData }: ReportsClientProps)
         {activeTab === "r6" && (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-elevated border-b border-border text-subtle font-medium">
+              <thead className="bg-sunken border-b border-border text-subtle font-semibold">
                 <tr>
                   <th className="py-3 px-4">Action item owner</th>
                   <th className="py-3 px-4">Total assigned</th>
@@ -683,7 +683,7 @@ export default function ReportsClient({ initialReportData }: ReportsClientProps)
                 <h4 className="text-xs font-bold uppercase tracking-wider text-heading mb-2">1. Attendance Roster</h4>
                 <div className="border border-border rounded-lg overflow-hidden">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-elevated text-subtle uppercase">
+                    <thead className="bg-sunken border-b border-border text-subtle uppercase font-semibold">
                       <tr>
                         <th className="py-2 px-3">Name</th>
                         <th className="py-2 px-3">Role</th>

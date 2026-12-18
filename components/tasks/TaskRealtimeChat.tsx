@@ -497,7 +497,7 @@ export default function TaskRealtimeChat({ taskId }: { taskId: string }) {
       </div>
 
       {/* Chat Input Area */}
-      <div className={`p-3 border-t shrink-0 relative theme-card-structural`}>
+      <div className="p-3 border-t border-border bg-surface shrink-0 relative">
         
         {/* Mentions Dropdown */}
         {showMentions && (
